@@ -77,6 +77,8 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.ChatHistoryHydrator
+import app.linkpoint.viewer.data.ChatLogNavigationTarget
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.SavedAccountProfile
@@ -104,6 +106,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import java.util.UUID
 
 private val chatLogTimeFmt: DateTimeFormatter =
     DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
@@ -323,12 +326,19 @@ fun PresenceSettingsDialog(
 fun ChatLogHistorySheet(
     host: ViewerHost,
     onDismiss: () -> Unit,
+    onOpenLocal: (() -> Unit)? = null,
+    onOpenIm: ((peerId: UUID, peerName: String) -> Unit)? = null,
+    onOpenGroup: ((groupId: UUID, groupName: String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val logsEnabled by host.chatLogsEnabled.collectAsState()
+    val knownNames by host.session.knownNames.collectAsState()
+    val friends by host.session.friends.collectAsState()
+    val groups by host.session.groups.collectAsState()
+    val selfId = host.session.selfId
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var allRecords by remember { mutableStateOf<List<ChatLogRecord>>(emptyList()) }
@@ -589,11 +599,47 @@ fun ChatLogHistorySheet(
                             items = filtered,
                             key = { "${it.timestampMs}_${it.channelKey}_${it.senderName}_${it.message.hashCode()}" },
                         ) { entry ->
+                            val navTarget =
+                                remember(entry, selfId, knownNames, friends, groups) {
+                                    ChatHistoryHydrator.resolveNavigationTarget(
+                                        record = entry,
+                                        selfId = selfId,
+                                        knownNames = knownNames,
+                                        friends = friends,
+                                        groups = groups,
+                                    )
+                                }
+                            val canNavigate =
+                                when (navTarget) {
+                                    is ChatLogNavigationTarget.Local -> onOpenLocal != null
+                                    is ChatLogNavigationTarget.Im -> onOpenIm != null
+                                    is ChatLogNavigationTarget.Group -> onOpenGroup != null
+                                    null -> false
+                                }
+                            val openLabel = stringResource(R.string.social_presence_and_logs_open_conversation)
                             Surface(
                                 shape = MaterialTheme.shapes.medium,
                                 color = cs.surfaceContainerHigh.copy(alpha = 0.65f),
                                 border = BorderStroke(layout.borderWidth, cs.outlineVariant.copy(alpha = 0.45f)),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .clickable(
+                                        enabled = canNavigate,
+                                        role = Role.Button,
+                                        onClickLabel = openLabel,
+                                        onClick = {
+                                            when (val target = navTarget) {
+                                                is ChatLogNavigationTarget.Local -> onOpenLocal?.invoke()
+                                                is ChatLogNavigationTarget.Im -> onOpenIm?.invoke(target.peerId, target.peerName)
+                                                is ChatLogNavigationTarget.Group -> onOpenGroup?.invoke(target.groupId, target.groupName)
+                                                null -> Unit
+                                            }
+                                        },
+                                    )
+                                    .testTag("chat_log_card_${entry.channelKey}"),
                             ) {
                                 Column(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),

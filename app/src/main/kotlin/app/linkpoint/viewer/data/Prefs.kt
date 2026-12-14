@@ -667,6 +667,18 @@ class Prefs(private val sp: SharedPreferences) {
     val unacknowledgedCrashId: String?
         get() = sp.getString("bug_unacknowledged_crash_id", null)?.takeIf { it.isNotBlank() }
 
+    fun setUnacknowledgedCrashId(reportId: String?) {
+        val normalized = reportId?.takeIf { it.isNotBlank() }
+        if (normalized == unacknowledgedCrashId) return
+        sp.edit {
+            if (normalized == null) {
+                remove("bug_unacknowledged_crash_id")
+            } else {
+                putString("bug_unacknowledged_crash_id", normalized)
+            }
+        }
+    }
+
     @android.annotation.SuppressLint("ApplySharedPref")
     fun setUnacknowledgedCrashIdSync(reportId: String?) {
         sp.edit(commit = true) {

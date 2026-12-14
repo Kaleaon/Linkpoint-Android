@@ -17,6 +17,9 @@
     <string name="chat_group_session_active">Group session active</string>
     <string name="chat_group_session_starting">Starting group session…</string>
     <string name="chat_action_back_cd">Back</string>
+    <string name="chat_previous_session_divider">Previous session</string>
+    <string name="chat_previous_session_full_log">Full log</string>
+    <string name="social_presence_and_logs_open_conversation">Open conversation</string>
     <string name="social_chat_local">Local</string>
     <string name="social_chat_messages">Messages</string>
     <string name="social_chat_groups">Groups</string>
@@ -324,6 +327,7 @@
     <string name="social_info_landmark_no_destination_asset">This landmark has no destination asset ID.</string>
     <string name="social_info_landmark_confirm_teleport">Confirm to start teleporting to this landmark.</string>
     <string name="social_info_currently_worn_on_layer">Currently worn on %1$s layer</string>
+    <string name="social_info_attached_badge">Attached</string>
     <string name="social_info_attach_to_slot">Attach to slot</string>
     <string name="social_info_updates_wearable_layer_outfit">Updates %1$s wearable layer &amp; Current Outfit</string>
     <string name="social_info_wear_on_top_of_layers">Wear on top of existing %1$s layers</string>

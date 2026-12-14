@@ -12,7 +12,6 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.DiagnosticPickHit
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.RenderPipelineTelemetry
-import app.linkpoint.core.diagnostics.SceneDiagnosticsAnalyzer
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.AuroraAtmosphereFrame
@@ -75,7 +74,6 @@ import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterPrimRender
 import app.linkpoint.core.scene.WorldBeacon
-import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.scene.effectiveBaseColorTexture
 import app.linkpoint.core.scene.effectiveSlotTexture
 import app.linkpoint.viewer.world.AdaptiveVSyncController
@@ -111,6 +109,7 @@ import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
+import app.linkpoint.viewer.world.shared.SharedViewportPickCoordinator
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import app.linkpoint.viewer.world.shared.WorldLabelProjector
 import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
@@ -120,7 +119,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.UUID
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 import kotlin.math.cos
@@ -531,11 +529,42 @@ class GlesWorldRenderer(
         }
     }
 
-    private val pickExecutor =
-        Executors.newSingleThreadExecutor { r ->
-            Thread(r, "linkpoint-gles-picker").apply { isDaemon = true }
-        }
-    private val pickGeneration = AtomicLong(0L)
+    private val viewportPicker = SharedViewportPickCoordinator(
+        threadName = "linkpoint-gles-picker",
+        session = session,
+        cameraRig = cameraRig,
+        hudControls = hudControls,
+        pickingSupport = pickingSupport,
+        isDestroyed = { destroyed },
+        isStereoPreviewEnabled = { stereoPreviewEnabled },
+        isStereoHeadTrackingPaused = { stereoHeadTrackingPaused },
+        lastStereoEyesProvider = { lastStereoEyes },
+        lastCameraPoseProvider = { lastCameraPose },
+        targetProvider = { Vec3(targetX, targetY, targetZ) },
+        fovDegreesProvider = { fovDegrees },
+        isDiagnosticPickMode = { diagnosticPickMode },
+        setDiagnosticPickMode = { diagnosticPickMode = it },
+        ownLocalIdProvider = { ownLocalId },
+        assetBlacklistProvider = { assetBlacklist },
+        buildDiagnosticRayTargets = { activePose, fov ->
+            GlesSceneDiagnostics.buildDiagnosticRayTargets(
+                session = session,
+                drawn = drawn,
+                pose = activePose,
+                fov = fov,
+                culler = frustumCuller,
+                selfLocalId = ownLocalId,
+                lodFactor = lodFactor,
+                textures = textures ?: GlesTextureCache(textureFetcher, glContext.isEs3, sharedPool = sharedPool),
+                textureFetcher = textureFetcher,
+                waterHiddenLocalIds = waterHiddenLocalIds,
+                meshes = meshes,
+                sculpts = sculpts,
+            )
+        },
+        onWorldPickProvider = { onWorldPick },
+        onDiagnosticPickProvider = { onDiagnosticPick },
+    )
 
     override fun setVramBudgetMb(mb: Int) {
         val bytes = effectiveVramBudgetMb(mb, Runtime.getRuntime().maxMemory()).toLong() * 1024L * 1024L
@@ -624,52 +653,9 @@ class GlesWorldRenderer(
 
     override fun currentEyePosition(): Vec3 = lastCameraPose.eye
 
-    override fun pickCenter(): PickHit? {
-        val stereoEyes =
-            if (stereoPreviewEnabled && viewportWidth >= 2) {
-                lastStereoEyes ?: cameraRig.resolveStereoEyes(
-                    Vec3(targetX, targetY, targetZ),
-                    headTrackingPaused = stereoHeadTrackingPaused,
-                )
-            } else {
-                null
-            }
-        val pose = stereoEyes?.first ?: lastCameraPose
-        val pickAspect =
-            if (stereoEyes != null && viewportWidth >= 2) {
-                (viewportWidth / 2).toFloat() / viewportHeight.coerceAtLeast(1).toFloat()
-            } else {
-                aspect
-            }.coerceAtLeast(0.2f)
-        val ray = WorldPicker.centerRay(pose.eye, pose.center, fovDegrees, pickAspect)
-        val blacklist = assetBlacklist
-        return WorldPicker.pick(
-            ray = ray,
-            scene = session.scene,
-            ignoreLocalId = ownLocalId,
-            geometryProvider = ::cpuFacesForPick,
-            transformProvider = ::pickTransformForObject,
-            isRiggedProvider = ::isRiggedMeshObject,
-            derenderedIds = blacklist.objectAndAvatarIds,
-            selfAvatarId = session.selfId,
-        )
-    }
+    override fun pickCenter(): PickHit? = viewportPicker.pickCenter(viewportWidth, viewportHeight, aspect)
 
-    override fun pickDiagnosticCenter(): Boolean {
-        val sv = attachedSurface ?: return false
-        val w = sv.width
-        val h = sv.height
-        if (w <= 0 || h <= 0) return false
-        val centerX = if (stereoPreviewEnabled && w >= 2) w * 0.25f else w * 0.5f
-        val centerY = h * 0.5f
-        val wasDiag = diagnosticPickMode
-        diagnosticPickMode = true
-        return try {
-            dispatchViewportTap(sv, centerX, centerY)
-        } finally {
-            diagnosticPickMode = wasDiag
-        }
-    }
+    override fun pickDiagnosticCenter(): Boolean = viewportPicker.pickDiagnosticCenter(attachedSurface)
 
     override fun captureSceneDiagnostics(
         includeMeshIntegrityCheck: Boolean,
@@ -1133,7 +1119,7 @@ class GlesWorldRenderer(
                 val dist = sqrt(dx * dx + dy * dy + dz * dz)
                 val rawRad = maxOf(abs(o.scale.x), abs(o.scale.y), abs(o.scale.z), 0.5f)
                 val rad = if (ownerAv != null) maxOf(rawRad, AVATAR_ATTACHMENT_MIN_RADIUS) else rawRad
-                val desiredLod = MeshLod.selectLodName(dist, rad, effectiveLodFactor)
+                val desiredLod = MeshLod.selectLodName(dist, rad, effectiveLodFactor, currentLod = d.meshLod)
                 if (desiredLod != d.meshLod) {
                     forceSync = true
                     invalidateDrawCache = true
@@ -1204,6 +1190,7 @@ class GlesWorldRenderer(
         val culler = frustumCuller
         val sceneVersion = session.scene.structuralVersion
         val camVec = Vec3(camPos[0], camPos[1], camPos[2])
+        val camForward = BackgroundFramePrepWorker.cameraForwardFromPose(lastCameraPose)
         val keep = HashSet<Long>()
         val blacklist = assetBlacklist
         val blVer = blacklistVersion.get()
@@ -1218,6 +1205,7 @@ class GlesWorldRenderer(
                 filter = filter,
                 selfLocalId = selfLocalId,
                 blacklistVersion = blVer,
+                camForward = camForward,
             ) ?: SharedSceneCuller.collectCandidates(
                 scene = session.scene,
                 camX = camPos[0],
@@ -1250,6 +1238,7 @@ class GlesWorldRenderer(
             derenderedIds = derenderedIds,
             selfAvatarId = selfUuid,
             blacklistVersion = blVer,
+            camForward = camForward,
         )
         val candidates = culling.candidates
         val avatarsCount = culling.avatarsCount
@@ -1277,7 +1266,7 @@ class GlesWorldRenderer(
                 if (o.sculpt?.kind ==
                     SculptKind.MESH
                 ) {
-                    MeshLod.selectLodName(dist, rad, effectiveLodFactor)
+                    MeshLod.selectLodName(dist, rad, effectiveLodFactor, currentLod = drawn[o.localId]?.meshLod)
                 } else {
                     null
                 }
@@ -3241,107 +3230,7 @@ class GlesWorldRenderer(
         hostView: android.view.View,
         tapX: Float,
         tapY: Float,
-    ): Boolean {
-        val w = hostView.width
-        val h = hostView.height
-        if (w <= 0 || h <= 0) return false
-        val isDiagPick = diagnosticPickMode
-        hudControls.dispatchHudTap(hostView, tapX, tapY, isDiagPick)?.let { return it }
-        val pose = lastCameraPose
-        val fov = fovDegrees
-        val stereoEyes =
-            if (stereoPreviewEnabled && w >= 2) {
-                lastStereoEyes ?: cameraRig.resolveStereoEyes(
-                    Vec3(targetX, targetY, targetZ),
-                    headTrackingPaused = stereoHeadTrackingPaused,
-                )
-            } else {
-                null
-            }
-        val eyeMap =
-            cameraRig.resolveEyeViewport(
-                xPx = tapX,
-                yPx = tapY,
-                viewWidth = w,
-                viewHeight = h,
-                stereoEnabled = stereoPreviewEnabled,
-                monoPose = pose,
-                stereoEyes = stereoEyes,
-            )
-        val activePose = eyeMap.pose
-        val gen = pickGeneration.incrementAndGet()
-
-        if (isDiagPick) {
-            val targets =
-                GlesSceneDiagnostics.buildDiagnosticRayTargets(
-                    session = session,
-                    drawn = drawn,
-                    pose = activePose,
-                    fov = fov,
-                    culler = frustumCuller,
-                    selfLocalId = ownLocalId,
-                    lodFactor = lodFactor,
-                    textures = textures ?: GlesTextureCache(textureFetcher, glContext.isEs3, sharedPool = sharedPool),
-                    textureFetcher = textureFetcher,
-                    waterHiddenLocalIds = waterHiddenLocalIds,
-                    meshes = meshes,
-                    sculpts = sculpts,
-                )
-            pickExecutor.execute {
-                if (destroyed || pickGeneration.get() != gen) return@execute
-                val ray =
-                    WorldPicker.screenToRay(
-                        eyeMap.normX,
-                        eyeMap.normY,
-                        activePose.eye,
-                        activePose.center,
-                        activePose.up,
-                        fov,
-                        eyeMap.aspect,
-                    )
-                val hydrated =
-                    targets.map { t ->
-                        t.entity.copy(faces = t.obj?.let { cpuFacesForPick(it, t.distMeters) })
-                    }
-                val hits = SceneDiagnosticsAnalyzer.intersectDiagnosticEntities(ray, hydrated)
-                if (!destroyed && pickGeneration.get() == gen) {
-                    hostView.post { if (!destroyed) onDiagnosticPick?.invoke(hits) }
-                }
-            }
-            return true
-        }
-
-        val ignoreId = ownLocalId
-        pickExecutor.execute {
-            if (destroyed || pickGeneration.get() != gen) return@execute
-            val ray =
-                WorldPicker.screenToRay(
-                    eyeMap.normX,
-                    eyeMap.normY,
-                    activePose.eye,
-                    activePose.center,
-                    activePose.up,
-                    fov,
-                    eyeMap.aspect,
-                )
-            val blacklist = assetBlacklist
-            val hit =
-                WorldPicker.pick(
-                    ray = ray,
-                    scene = session.scene,
-                    ignoreLocalId = ignoreId,
-                    geometryProvider = ::cpuFacesForPick,
-                    transformProvider = ::pickTransformForObject,
-                    isRiggedProvider = ::isRiggedMeshObject,
-                    derenderedIds = blacklist.objectAndAvatarIds,
-                    selfAvatarId = session.selfId,
-                )
-            if (hit != null && !destroyed && pickGeneration.get() == gen) {
-                hostView.post { if (!destroyed) onWorldPick?.invoke(hit) }
-            }
-        }
-        return true
-    }
+    ): Boolean = viewportPicker.dispatchViewportTap(hostView, tapX, tapY)
 
     private fun buildVirtualAccessibilityNodes(
         width: Int,
@@ -3507,7 +3396,7 @@ class GlesWorldRenderer(
         }
         predictivePreloadCoordinator.clearWarmQueue()
         pickingSupport.clearSculptFaceCache()
-        pickExecutor.shutdownNow()
+        viewportPicker.shutdown()
         bgPrepWorker.shutdown()
         attachedSurface?.holder?.removeCallback(this)
         attachedSurface = null

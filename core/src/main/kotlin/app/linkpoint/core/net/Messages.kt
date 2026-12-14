@@ -16,7 +16,10 @@ import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupMember
 import app.linkpoint.core.model.GroupNoticeSummary
 import app.linkpoint.core.model.GroupProfile
+import app.linkpoint.core.model.GroupRoleChange
 import app.linkpoint.core.model.GroupRoleData
+import app.linkpoint.core.model.GroupRoleMemberPair
+import app.linkpoint.core.model.GroupRoleUpdateAction
 import app.linkpoint.core.model.GroupTitle
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -25,6 +28,7 @@ import app.linkpoint.core.model.MeanCollisionType
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelDirectoryInfo
+import app.linkpoint.core.model.ParcelObjectOwner
 import app.linkpoint.core.model.PaymentValidator
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
@@ -383,6 +387,7 @@ sealed class Incoming {
     data class DirGroupsReply(val queryId: UUID, val results: List<DirGroupResult>) : Incoming()
     data class DirClassifiedReply(val queryId: UUID, val results: List<DirClassifiedResult>) : Incoming()
     data class ParcelAccessListReply(val localId: Int, val flags: Long, val entries: List<ParcelAccessEntry>) : Incoming()
+    data class ParcelObjectOwnersReply(val owners: List<ParcelObjectOwner>) : Incoming()
 
     /** MuteListUpdate (Low 318): simulator announces a mute list file ready for Xfer download from LL_PATH_CACHE. */
     data class MuteListUpdate(val agentId: UUID, val filename: String) : Incoming()
@@ -441,6 +446,17 @@ sealed class Incoming {
         val requestId: UUID,
         val totalRoleCount: Int,
         val roles: List<GroupRoleData>,
+    ) : Incoming()
+    data class GroupRoleMembersReply(
+        val groupId: UUID,
+        val requestId: UUID,
+        val totalPairs: Int,
+        val pairs: List<GroupRoleMemberPair>,
+    ) : Incoming()
+    data class CreateGroupReply(
+        val groupId: UUID,
+        val success: Boolean,
+        val message: String,
     ) : Incoming()
     data class EjectGroupMemberReply(val groupId: UUID, val success: Boolean) : Incoming()
     data class ParcelInfoReply(val info: ParcelDirectoryInfo) : Incoming()
@@ -1841,6 +1857,9 @@ object Messages {
         passPrice: Int = 0,
         passHours: Float = 0f,
         landingType: Int = 0,
+        userLocation: Vec3 = Vec3.ZERO,
+        userLookAt: Vec3 = Vec3(1f, 0f, 0f),
+        authBuyerId: UUID = NULL_UUID,
     ) = Outgoing(
         Msg.ParcelPropertiesUpdate,
         agentData(agentId, sessionId)
@@ -1858,13 +1877,29 @@ object Messages {
             .s32(passPrice)
             .f32(passHours)
             .u8(0) // Category
-            .uuid(NULL_UUID) // AuthBuyerID
+            .uuid(authBuyerId) // AuthBuyerID
             .uuid(NULL_UUID) // SnapshotID
-            .vec3(0f, 0f, 0f) // UserLocation
-            .vec3(1f, 0f, 0f) // UserLookAt
+            .vec3(userLocation.x, userLocation.y, userLocation.z) // UserLocation
+            .vec3(userLookAt.x, userLookAt.y, userLookAt.z) // UserLookAt
             .u8(landingType)
             .toByteArray(),
         true,
+    )
+
+    /** Request per-owner prim counts for a parcel (`ParcelObjectOwnersRequest`, Low 56). */
+    fun parcelObjectOwnersRequest(agentId: UUID, sessionId: UUID, localId: Int) = Outgoing(
+        Msg.ParcelObjectOwnersRequest,
+        agentData(agentId, sessionId).s32(localId).toByteArray(),
+        reliable = true,
+        zeroCoded = true,
+    )
+
+    /** Set parcel auto-return timer in minutes (`ParcelSetOtherCleanTime`, Low 200; 0 disables). */
+    fun parcelSetOtherCleanTime(agentId: UUID, sessionId: UUID, localId: Int, otherCleanTime: Int) = Outgoing(
+        Msg.ParcelSetOtherCleanTime,
+        agentData(agentId, sessionId).s32(localId).s32(otherCleanTime.coerceAtLeast(0)).toByteArray(),
+        reliable = true,
+        zeroCoded = true,
     )
 
     /** Request parcel Allowed (flags=1) or Banned (flags=2) residents list. */
@@ -2968,6 +3003,120 @@ object Messages {
         return Outgoing(Msg.EjectGroupMemberRequest, w.toByteArray(), true)
     }
 
+    /** Create a new group (`CreateGroupRequest`, Low 339). */
+    fun createGroupRequest(
+        agentId: UUID,
+        sessionId: UUID,
+        name: String,
+        charter: String = "",
+        showInList: Boolean = true,
+        insigniaId: UUID = NULL_UUID,
+        membershipFee: Int = 0,
+        openEnrollment: Boolean = false,
+        allowPublish: Boolean = true,
+        maturePublish: Boolean = false,
+    ): Outgoing {
+        val cleanName = name.trim()
+        require(cleanName.isNotEmpty()) { "Group name must not be empty" }
+        return Outgoing(
+            Msg.CreateGroupRequest,
+            agentData(agentId, sessionId)
+                .str1(cleanName.take(254))
+                .str2(charter.take(1024))
+                .bool(showInList)
+                .uuid(insigniaId)
+                .s32(membershipFee.coerceAtLeast(0))
+                .bool(openEnrollment)
+                .bool(allowPublish)
+                .bool(maturePublish)
+                .toByteArray(),
+            true,
+        )
+    }
+
+    /** Update group charter, insignia, fee, and enrollment flags (`UpdateGroupInfo`, Low 341). */
+    fun updateGroupInfo(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID,
+        charter: String,
+        showInList: Boolean,
+        insigniaId: UUID = NULL_UUID,
+        membershipFee: Int = 0,
+        openEnrollment: Boolean = false,
+        allowPublish: Boolean = true,
+        maturePublish: Boolean = false,
+    ): Outgoing = Outgoing(
+        Msg.UpdateGroupInfo,
+        agentData(agentId, sessionId)
+            .uuid(groupId)
+            .str2(charter.take(1024))
+            .bool(showInList)
+            .uuid(insigniaId)
+            .s32(membershipFee.coerceAtLeast(0))
+            .bool(openEnrollment)
+            .bool(allowPublish)
+            .bool(maturePublish)
+            .toByteArray(),
+        true,
+    )
+
+    /** Add or remove members from group roles (`GroupRoleChanges`, Low 342). */
+    fun groupRoleChanges(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID,
+        changes: List<GroupRoleChange>,
+    ): Outgoing {
+        require(changes.size in 1..255) { "Role change count must be between 1 and 255" }
+        val w = agentData(agentId, sessionId)
+            .uuid(groupId)
+            .u8(changes.size)
+        changes.forEach { change ->
+            w.uuid(change.roleId)
+                .uuid(change.memberId)
+                .u32(if (change.add) 0L else 1L)
+        }
+        return Outgoing(Msg.GroupRoleChanges, w.toByteArray(), true)
+    }
+
+    /** Request the role-to-member mappings of [groupId] (`GroupRoleMembersRequest`, Low 373). */
+    fun groupRoleMembersRequest(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID,
+        requestId: UUID = UUID.randomUUID(),
+    ): Outgoing = Outgoing(
+        Msg.GroupRoleMembersRequest,
+        agentData(agentId, sessionId)
+            .uuid(groupId)
+            .uuid(requestId)
+            .toByteArray(),
+        true,
+    )
+
+    /** Create, update, or delete one or more roles in [groupId] (`GroupRoleUpdate`, Low 378). */
+    fun groupRoleUpdate(
+        agentId: UUID,
+        sessionId: UUID,
+        groupId: UUID,
+        actions: List<GroupRoleUpdateAction>,
+    ): Outgoing {
+        require(actions.size in 1..255) { "Role update action count must be between 1 and 255" }
+        val w = agentData(agentId, sessionId)
+            .uuid(groupId)
+            .u8(actions.size)
+        actions.forEach { action ->
+            w.uuid(action.roleId)
+                .str1(action.name.take(254))
+                .str1(action.description.take(254))
+                .str1(action.title.take(254))
+                .u64(action.powers)
+                .u8(action.updateType.code)
+        }
+        return Outgoing(Msg.GroupRoleUpdate, w.toByteArray(), true)
+    }
+
     fun logoutRequest(agentId: UUID, sessionId: UUID) = Outgoing(Msg.LogoutRequest, agentData(agentId, sessionId).toByteArray(), true)
 
     /** Pause simulator world/object updates while backgrounded (`AgentPause`, Low 78). */
@@ -3535,6 +3684,36 @@ object Messages {
                 Incoming.ParcelAccessListReply(localId, flags, entries)
             }
 
+            Msg.ParcelObjectOwnersReply -> {
+                val n = if (r.remaining >= 1) r.u8() else 0
+                val owners = ArrayList<ParcelObjectOwner>(n)
+                repeat(n) {
+                    if (r.remaining < 22) return@repeat
+                    val ownerId = r.uuid()
+                    val isGroupOwned = r.bool()
+                    val count = r.s32()
+                    val onlineStatus = r.bool()
+                    owners += ParcelObjectOwner(
+                        ownerId = ownerId,
+                        isGroupOwned = isGroupOwned,
+                        count = count,
+                        onlineStatus = onlineStatus,
+                    )
+                }
+                // DataExtended block (TimeStamp U32 per owner) is optional; OpenSim grids may omit it.
+                if (r.remaining >= 1) {
+                    val extCount = r.u8()
+                    for (i in 0 until extCount) {
+                        if (r.remaining < 4) break
+                        val ts = r.u32()
+                        if (i < owners.size) {
+                            owners[i] = owners[i].copy(timestamp = ts)
+                        }
+                    }
+                }
+                Incoming.ParcelObjectOwnersReply(owners)
+            }
+
             Msg.MuteListUpdate -> Incoming.MuteListUpdate(r.uuid(), r.str1())
 
             Msg.UseCachedMuteList -> Incoming.UseCachedMuteList(r.uuid())
@@ -3639,8 +3818,8 @@ object Messages {
                 r.s32() // Money
                 val memberCount = r.s32()
                 val roleCount = r.s32()
-                r.bool() // AllowPublish
-                r.bool() // MaturePublish
+                val allowPublish = r.bool()
+                val maturePublish = r.bool()
                 val ownerRole = if (r.remaining >= 16) r.uuid() else NULL_UUID // OwnerRole (optional on older OpenSim)
                 Incoming.GroupProfileReply(
                     GroupProfile(
@@ -3657,6 +3836,8 @@ object Messages {
                         showInList = showInList,
                         powersMask = powersMask,
                         ownerRole = ownerRole,
+                        allowPublish = allowPublish,
+                        maturePublish = maturePublish,
                     ),
                 )
             }
@@ -3763,6 +3944,40 @@ object Messages {
                     requestId = reqId,
                     totalRoleCount = totalCount,
                     roles = roles,
+                )
+            }
+
+            Msg.GroupRoleMembersReply -> {
+                r.uuid() // AgentID
+                val gid = r.uuid()
+                val reqId = r.uuid()
+                val totalPairs = r.u32().toInt().coerceAtLeast(0)
+                val n = r.u8()
+                val pairs = ArrayList<GroupRoleMemberPair>(n)
+                repeat(n) {
+                    val roleId = r.uuid()
+                    val memberId = r.uuid()
+                    if (memberId != NULL_UUID) {
+                        val _ = pairs.add(GroupRoleMemberPair(roleId = roleId, memberId = memberId))
+                    }
+                }
+                Incoming.GroupRoleMembersReply(
+                    groupId = gid,
+                    requestId = reqId,
+                    totalPairs = totalPairs,
+                    pairs = pairs,
+                )
+            }
+
+            Msg.CreateGroupReply -> {
+                r.uuid() // AgentID
+                val gid = r.uuid()
+                val success = r.bool()
+                val message = r.str1()
+                Incoming.CreateGroupReply(
+                    groupId = gid,
+                    success = success,
+                    message = message,
                 )
             }
 

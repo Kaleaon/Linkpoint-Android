@@ -1162,8 +1162,8 @@ fun WorldScreen(
     LaunchedEffect(pitchDownPressed) { if (pitchDownPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
 
     val decoupledYawState = remember(host.session) { DecoupledYawAccumulator(host.session.bodyYawRadians) }
-    LaunchedEffect(isSeated, isFlying) {
-        if (isSeated || !isFlying) {
+    LaunchedEffect(isSeated, isFlying, scriptControls.hasVerticalCapture) {
+        if (!shouldShowVerticalButtons(isSeated, scriptControls) || (!isFlying && !scriptControls.hasVerticalCapture)) {
             upStepJob?.cancel()
             stepUp = 0
         }
@@ -2886,9 +2886,10 @@ fun WorldScreen(
                             }
                         }
 
-                        if (!isSeated) {
-                            val upLabel = stringResource(if (isFlying) R.string.world_world_up else R.string.world_world_jump)
-                            val downLabel = stringResource(if (isFlying) R.string.world_world_down else R.string.world_world_crouch)
+                        if (shouldShowVerticalButtons(isSeated, scriptControls)) {
+                            val useFlightLabels = shouldUseFlightVerticalLabels(isFlying, isSeated, scriptControls)
+                            val upLabel = stringResource(if (useFlightLabels) R.string.world_world_up else R.string.world_world_jump)
+                            val downLabel = stringResource(if (useFlightLabels) R.string.world_world_down else R.string.world_world_crouch)
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -4578,13 +4579,27 @@ private fun BoxScope.WorldMinimapHud(
     compact: Boolean = false,
     minimapRestoreFocusRequester: FocusRequester? = null,
 ) {
-    val rlvaCanShowMinimap = !rlvaEnabled || host.session.rlva.canShowMinimap()
-    val rlvaCanShowLocation = !rlvaEnabled || host.session.rlva.canShowLocation()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val rlvaCanShowMinimap = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShowMinimap()
+    }
+    val rlvaCanShowLocation = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShowLocation()
+    }
+    val rlvaCanShowNames = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShowNames()
+    }
     if (!showMinimap || !miniMapState.visible || !rlvaCanShowMinimap) return
     val nearbyAvatars by host.session.nearby.collectAsState()
     val agentPos by host.session.agentPosition.collectAsState()
     val selfPosVec = agentPos ?: Vec3(128f, 128f, 25f)
     val cameraYawRad by cameraYawFlow.collectAsState()
+    val region by host.session.region.collectAsState()
+    val mapServerUrl by host.session.mapServerUrl.collectAsState()
+    val terrainVersion by host.session.terrainVersion.collectAsState()
+    val friends by host.session.friends.collectAsState()
+    val mutedIds by host.session.mutedIds.collectAsState()
+    val friendIds = remember(friends) { friends.mapTo(HashSet()) { it.id } }
     WorldMinimapOverlay(
         state = miniMapState,
         selfPos = selfPosVec,
@@ -4593,6 +4608,13 @@ private fun BoxScope.WorldMinimapHud(
         nearbyAvatars = nearbyAvatars,
         rlvaCanShowMinimap = rlvaCanShowMinimap,
         rlvaCanShowLocation = rlvaCanShowLocation,
+        rlvaCanShowNames = rlvaCanShowNames,
+        region = region,
+        mapServerUrl = mapServerUrl,
+        heightmap = host.session.heightmap,
+        terrainVersion = terrainVersion,
+        friendIds = friendIds,
+        mutedIds = mutedIds,
         onTapWalk = { x, y ->
             if (host.session.state.value == ConnectionState.CONNECTED) {
                 host.startWalkToWaypoint(x, y, z = null, label = "Mini-Map")
@@ -4829,6 +4851,17 @@ internal fun shouldShowFireButton(
     isMouselook: Boolean,
     scriptControls: ScriptControlState,
 ): Boolean = isMouselook || scriptControls.hasButtonCapture
+
+internal fun shouldShowVerticalButtons(
+    isSeated: Boolean,
+    scriptControls: ScriptControlState,
+): Boolean = !isSeated || scriptControls.hasVerticalCapture
+
+internal fun shouldUseFlightVerticalLabels(
+    isFlying: Boolean,
+    isSeated: Boolean,
+    scriptControls: ScriptControlState,
+): Boolean = isFlying || (isSeated && scriptControls.hasVerticalCapture)
 
 internal fun resolvePrimaryFireActive(
     touchFirePressed: Boolean,
