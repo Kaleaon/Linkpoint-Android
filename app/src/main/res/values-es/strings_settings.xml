@@ -500,4 +500,14 @@
     <string name="sound_ui_preview_payment">Pago</string>
     <string name="sound_ui_preview_teleport">Teletransporte</string>
     <string name="sound_ui_preview_shutter">Obturador</string>
+    <string name="settings_outfits_appearance_layers_header">Capas</string>
+    <string name="settings_outfits_appearance_layers_active_count">%1$d activas</string>
+    <string name="settings_notifications_panel_subtitle_blocked">Bloqueadas en la configuración de Android</string>
+    <string name="settings_notifications_blocked_title">Las notificaciones de Android están desactivadas</string>
+    <string name="settings_notifications_blocked_body">Los MI en segundo plano, alertas del mundo y llamadas de voz entrantes no pueden mostrarse hasta que habilites las notificaciones para Linkpoint.</string>
+    <string name="settings_notifications_allow_button">Permitir notificaciones</string>
+    <string name="settings_notifications_open_settings_button">Abrir configuración de Android</string>
+    <string name="settings_auto_send_dictated_chat_title">Enviar automáticamente mensajes dictados</string>
+    <string name="settings_auto_send_dictated_chat_summary_on">Activado — el dictado por voz en la barra de chat 3D se envía inmediatamente al finalizar el reconocimiento</string>
+    <string name="settings_auto_send_dictated_chat_summary_off">Desactivado — el texto dictado permanece en la barra de chat para que puedas revisarlo antes de enviar</string>
 </resources>

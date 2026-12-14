@@ -2,6 +2,7 @@ package app.linkpoint.core.inventory
 
 import app.linkpoint.core.FakeSim
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.awaitStateValue
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
@@ -223,15 +224,6 @@ class InventoryBulkOperationsTest {
         }
     }
 
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, check: () -> T?): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            check()?.let { return it }
-            delay(20)
-        }
-        throw AssertionError("Timed out waiting for condition")
-    }
-
     @Test
     fun pruneSelectedDescendantsDropsCoveredFoldersAndItemsWhilePreservingSiblingsAndUnknowns() {
         val folders = skeletonFolders().associateBy { it.id }
@@ -292,7 +284,7 @@ class InventoryBulkOperationsTest {
             )
             try {
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                val _ = eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
                 session.fetchInventoryFolder(parentFolderId)
                 session.fetchInventoryFolder(childFolderId)
                 calls.clear()
@@ -343,7 +335,7 @@ class InventoryBulkOperationsTest {
             )
             try {
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                val _ = eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
                 session.fetchInventoryFolder(trashId)
                 session.fetchInventoryFolder(trashedChildId)
                 calls.clear()
@@ -389,7 +381,7 @@ class InventoryBulkOperationsTest {
             )
             try {
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                val _ = eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
                 session.fetchInventoryFolder(parentFolderId)
                 session.fetchInventoryFolder(childFolderId)
                 session.fetchInventoryFolder(trashId)
@@ -424,8 +416,8 @@ class InventoryBulkOperationsTest {
                 assertNull("No-copy descendant must be removed from local inventory", session.inventory.value.findItem(childNoCopyItemId))
                 assertNotNull("Copyable descendant must remain in local inventory", session.inventory.value.findItem(parentCopyItemId))
 
-                val offers = eventually {
-                    val matched = sim.packets.filter { (msgId, pktBody) ->
+                val offers = sim.awaitState(what = "INVENTORY_OFFERED packet") { s ->
+                    val matched = s.packets.filter { (msgId, pktBody) ->
                         if (msgId != Msg.ImprovedInstantMessage) return@filter false
                         val r = WireReader(pktBody)
                         r.uuid()
@@ -570,7 +562,7 @@ class InventoryBulkOperationsTest {
             )
             try {
                 session.connect(buildLogin(sim, "http://sim.test/seed").copy(inventorySkeleton = extraFolders))
-                val _ = eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
                 session.fetchInventoryFolder(linkChildId)
                 session.fetchInventoryFolder(noTransferChildId)
 
