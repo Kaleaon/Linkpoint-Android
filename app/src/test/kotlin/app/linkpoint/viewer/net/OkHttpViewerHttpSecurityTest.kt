@@ -7,15 +7,23 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.ui.selectHttpsSplashUrl
 import app.linkpoint.viewer.ui.shouldBlockSplashNavigation
 import com.sun.net.httpserver.HttpServer
-import java.io.File
-import java.net.InetSocketAddress
-import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
+import java.io.File
+import java.io.IOException
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class OkHttpViewerHttpSecurityTest {
 
@@ -147,5 +155,156 @@ class OkHttpViewerHttpSecurityTest {
         val splashSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/GridSplashPanel.kt")
         assertTrue(splashSrc.contains("WebSettings.MIXED_CONTENT_NEVER_ALLOW"))
         assertFalse(splashSrc.contains("MIXED_CONTENT_COMPATIBILITY_MODE"))
+    }
+
+    @Test
+    fun pooledRequestsAndSameHostRedirectPerformSingleDnsLookup() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/pooled") { ex ->
+            val body = "pooled-ok".toByteArray(Charsets.UTF_8)
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        server.createContext("/start-redirect") { ex ->
+            ex.responseHeaders.add("Location", "/final-redirect")
+            ex.sendResponseHeaders(302, 0)
+            ex.responseBody.close()
+        }
+        server.createContext("/final-redirect") { ex ->
+            val body = "redirect-pooled-ok".toByteArray(Charsets.UTF_8)
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val port = server.address.port
+
+            val pooledLookups = AtomicInteger(0)
+            val pooledPolicy = EndpointPolicy.withResolver(allowsLocal = true) { host ->
+                pooledLookups.incrementAndGet()
+                listOf(InetAddress.getByAddress(host, byteArrayOf(127, 0, 0, 1)))
+            }
+            val pooledHttp = OkHttpViewerHttp(endpointPolicy = pooledPolicy)
+            repeat(10) {
+                val resp = pooledHttp.get("http://pooled.example.invalid:$port/pooled")
+                assertEquals(200, resp.status)
+                assertEquals("pooled-ok", resp.text)
+            }
+            assertEquals("Expected 1 total DNS lookup across 10 sequential pooled requests", 1, pooledLookups.get())
+
+            val redirectLookups = AtomicInteger(0)
+            val redirectPolicy = EndpointPolicy.withResolver(allowsLocal = true) { host ->
+                redirectLookups.incrementAndGet()
+                listOf(InetAddress.getByAddress(host, byteArrayOf(127, 0, 0, 1)))
+            }
+            val redirectHttp = OkHttpViewerHttp(endpointPolicy = redirectPolicy)
+            val redirectResp = redirectHttp.get("http://redirect.example.invalid:$port/start-redirect")
+            assertEquals(200, redirectResp.status)
+            assertEquals("redirect-pooled-ok", redirectResp.text)
+            assertEquals("Expected 1 total DNS lookup for a same-host redirect", 1, redirectLookups.get())
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun dynamicPolicySwitchFromAllowLocalToPublicOnlyBlocksWarmPooledConnection() = runBlocking {
+        val serverHits = AtomicInteger(0)
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/ping") { ex ->
+            serverHits.incrementAndGet()
+            val body = "pong".toByteArray(Charsets.UTF_8)
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val port = server.address.port
+
+            // 1. Direct 127.0.0.1 warm pooled connection blocked after ALLOW_LOCAL -> PUBLIC_ONLY
+            val literalPolicyRef = AtomicReference(EndpointPolicy.ALLOW_LOCAL)
+            val literalHttp = OkHttpViewerHttp(
+                endpointPolicy = EndpointPolicy.dynamic { literalPolicyRef.get() },
+            )
+            val warmResp = literalHttp.get("http://127.0.0.1:$port/ping")
+            assertEquals(200, warmResp.status)
+            assertEquals(1, serverHits.get())
+
+            literalPolicyRef.set(EndpointPolicy.PUBLIC_ONLY)
+            assertThrows(EndpointBlockedException::class.java) {
+                runBlocking { literalHttp.get("http://127.0.0.1:$port/ping") }
+            }
+            assertEquals("Expected 0 additional server hits after switching to PUBLIC_ONLY", 1, serverHits.get())
+
+            // 2. Hostname-backed warm pooled connection to 127.0.0.1 blocked by network interceptor
+            val hostPolicyRef = AtomicReference(
+                EndpointPolicy.withResolver(allowsLocal = true) { host ->
+                    listOf(InetAddress.getByAddress(host, byteArrayOf(127, 0, 0, 1)))
+                },
+            )
+            val hostHttp = OkHttpViewerHttp(
+                endpointPolicy = EndpointPolicy.dynamic { hostPolicyRef.get() },
+            )
+            val warmHostResp = hostHttp.get("http://warm-local.example.invalid:$port/ping")
+            assertEquals(200, warmHostResp.status)
+            assertEquals(2, serverHits.get())
+
+            hostPolicyRef.set(EndpointPolicy.PUBLIC_ONLY)
+            assertThrows(EndpointBlockedException::class.java) {
+                runBlocking { hostHttp.get("http://warm-local.example.invalid:$port/ping") }
+            }
+            assertEquals("Expected 0 additional server hits on stale pooled hostname socket", 2, serverHits.get())
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun dnsRebindingPublicToLoopbackNeverContactsLoopbackAndResolvesOnce() = runBlocking {
+        val loopbackHits = AtomicInteger(0)
+        val lookupCount = AtomicInteger(0)
+
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { listener ->
+            val acceptJob = launch(Dispatchers.IO) {
+                try {
+                    while (true) {
+                        listener.accept().use { sock ->
+                            loopbackHits.incrementAndGet()
+                            sock.getOutputStream().apply {
+                                write("HTTP/1.1 200 OK\r\nContent-Length: 8\r\n\r\nPROBE_OK".toByteArray())
+                                flush()
+                            }
+                        }
+                    }
+                } catch (_: Throwable) {
+                }
+            }
+
+            try {
+                val rebindingPolicy = EndpointPolicy.withResolver(allowsLocal = false) { host ->
+                    val call = lookupCount.incrementAndGet()
+                    if (call == 1) {
+                        // TEST-NET-1 (RFC 5737) public address passes PUBLIC_ONLY on lookup 1
+                        listOf(InetAddress.getByAddress(host, byteArrayOf(192.toByte(), 0, 2, 1)))
+                    } else {
+                        // Rebinds to loopback on lookup 2 if transport re-resolves DNS
+                        listOf(InetAddress.getByAddress(host, byteArrayOf(127, 0, 0, 1)))
+                    }
+                }
+                val http = OkHttpViewerHttp(endpointPolicy = rebindingPolicy)
+
+                try {
+                    http.get("http://rebind.example.invalid:${listener.localPort}/probe", timeoutMs = 400)
+                    fail("Expected IOException connecting to pinned 192.0.2.1")
+                } catch (_: IOException) {
+                    // Expected connect timeout or network unreachable to 192.0.2.1
+                }
+
+                assertEquals("Expected exactly one DNS lookup for the single hop", 1, lookupCount.get())
+                assertEquals("Loopback listener must never be contacted", 0, loopbackHits.get())
+            } finally {
+                acceptJob.cancel()
+            }
+        }
     }
 }

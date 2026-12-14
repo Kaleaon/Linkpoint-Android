@@ -58,6 +58,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.core.voice.VoiceAvailability
@@ -67,7 +68,10 @@ import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -86,9 +90,25 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
+import app.linkpoint.viewer.ui.components.hudChipActiveCueThickness
+import app.linkpoint.viewer.ui.components.hudChipBorderColor
+import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+
+internal fun shouldUseDirectHoldToTalkPill(
+    voiceState: VoiceSessionState,
+    pttEnabled: Boolean,
+    pttToggleMode: Boolean,
+    listenOnly: Boolean,
+    moderatorMuted: Boolean,
+): Boolean = voiceState == VoiceSessionState.CONNECTED &&
+    pttEnabled &&
+    !pttToggleMode &&
+    !listenOnly &&
+    !moderatorMuted
 
 /**
  * Compact theme-adapted WebRTC voice pill for the 3D HUD cockpit.
@@ -178,76 +198,181 @@ fun VoiceCockpitPill(
         else -> Icons.Filled.RecordVoiceOver
     }
 
+    val directHoldToTalk = shouldUseDirectHoldToTalkPill(
+        voiceState = voiceState,
+        pttEnabled = pttEnabled,
+        pttToggleMode = pttToggleMode,
+        listenOnly = listenOnly,
+        moderatorMuted = moderatorMuted,
+    )
+
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ThemedHudChip(
-            label = label,
-            icon = icon,
-            checked = voiceState == VoiceSessionState.CONNECTED,
-            stateDescription = when (voiceState) {
-                VoiceSessionState.CONNECTED -> if (micMuted) "Connected, muted" else "Connected, live"
-                VoiceSessionState.CONNECTING -> "Connecting"
-                VoiceSessionState.FAILED -> "Failed"
-                else -> "Disconnected"
-            },
-            accent = if (voiceState == VoiceSessionState.FAILED) cs.error else cs.primary,
-            onClick = {
-                when (voiceState) {
-                    VoiceSessionState.CONNECTED -> {
-                        when {
-                            listenOnly -> {
-                                val hasMic = ContextCompat.checkSelfPermission(
-                                    ctx,
-                                    Manifest.permission.RECORD_AUDIO,
-                                ) == PackageManager.PERMISSION_GRANTED
-                                if (hasMic) {
-                                    scope.launch {
-                                        try {
-                                            voice.rejoinActiveWithMicrophone()
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (_: Exception) {
-                                        }
-                                    }
-                                } else {
-                                    micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                }
-                            }
-
-                            moderatorMuted -> Unit
-
-                            pttEnabled -> {
-                                if (pttToggleMode) {
-                                    voice.toggleUserPttState()
-                                } else {
-                                    onOpenControls()
-                                }
-                            }
-
-                            else -> voice.setMicrophoneMuted(!micMuted)
-                        }
-                    }
-
-                    VoiceSessionState.CONNECTING -> Unit
-
-                    else -> {
-                        val hasMic = ContextCompat.checkSelfPermission(
-                            ctx,
-                            Manifest.permission.RECORD_AUDIO,
-                        ) == PackageManager.PERMISSION_GRANTED
-                        if (hasMic) {
-                            joinVoice(listenOnlyJoin = false)
-                        } else {
-                            micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                        }
-                    }
+        if (directHoldToTalk) {
+            val pack = LocalLinkpointLayout.current
+            val lp = LocalLinkpoint.current
+            val resolvedLook = LocalLinkpointLook.current
+            val holdIdleLabel = stringResource(R.string.social_voice_pill_ptt)
+            val holdToTalkLabel = stringResource(R.string.social_voice_ptt_hold_to_talk)
+            val holdTransmittingLabel = stringResource(R.string.social_voice_ptt_transmitting)
+            val holdLabel = if (pttActive) holdTransmittingLabel else holdIdleLabel
+            val holdContentDescription = if (pttActive) {
+                holdTransmittingLabel
+            } else {
+                "$holdIdleLabel, $holdToTalkLabel"
+            }
+            val holdStateDescription = stringResource(
+                if (pttActive) {
+                    R.string.social_voice_ptt_state_transmitting
+                } else {
+                    R.string.social_voice_ptt_state_idle
+                },
+            )
+            val (fg, baseBg) = hudChipColors(
+                active = pttActive,
+                accent = cs.primary,
+                navChrome = pack.navChrome,
+                colorScheme = cs,
+                extra = lp,
+            )
+            val containerColor = if (pttActive) {
+                baseBg
+            } else {
+                resolvedLook.chipInactiveContainer.copy(alpha = 0.88f)
+            }
+            val border = if (pttActive) {
+                BorderStroke(
+                    width = hudChipActiveCueThickness(pack.navChrome),
+                    color = hudChipActiveBorderColor(
+                        accent = cs.primary,
+                        navChrome = pack.navChrome,
+                        colorScheme = cs,
+                        extra = lp,
+                    ),
+                )
+            } else {
+                BorderStroke(
+                    width = resolvedLook.controlBorderWidth.coerceAtLeast(0.75.dp),
+                    color = hudChipBorderColor(
+                        active = false,
+                        accent = cs.primary,
+                        navChrome = pack.navChrome,
+                        colorScheme = cs,
+                    ),
+                )
+            }
+            val displayLabel = if (pack.uppercaseHeaders) holdLabel.uppercase() else holdLabel
+            ThemedHoldActionButton(
+                active = pttActive,
+                onHoldStart = { voice.setUserPttState(true) },
+                onHoldEnd = { voice.setUserPttState(false) },
+                onAccessibleActivate = { voice.toggleUserPttState() },
+                contentDescription = holdContentDescription,
+                stateDescription = holdStateDescription,
+                shape = resolvedLook.chipShape,
+                containerColor = containerColor,
+                contentColor = fg,
+                border = border,
+                pointerInputKey = voice,
+                modifier = Modifier.testTag("voice_cockpit_pill"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                ) {
+                    Icon(
+                        imageVector = if (pttActive) Icons.Filled.Mic else Icons.Filled.MicOff,
+                        contentDescription = null,
+                        tint = fg,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = displayLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (pttActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
+                                FontWeight.Bold
+                            } else {
+                                FontWeight.SemiBold
+                            },
+                            letterSpacing = if (pack.uppercaseHeaders) 0.9.sp else 0.sp,
+                        ),
+                        color = fg,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-            },
-            modifier = Modifier.testTag("voice_cockpit_pill"),
-        )
+            }
+        } else {
+            ThemedHudChip(
+                label = label,
+                icon = icon,
+                checked = voiceState == VoiceSessionState.CONNECTED,
+                stateDescription = when (voiceState) {
+                    VoiceSessionState.CONNECTED -> if (micMuted) "Connected, muted" else "Connected, live"
+                    VoiceSessionState.CONNECTING -> "Connecting"
+                    VoiceSessionState.FAILED -> "Failed"
+                    else -> "Disconnected"
+                },
+                accent = if (voiceState == VoiceSessionState.FAILED) cs.error else cs.primary,
+                onClick = {
+                    when (voiceState) {
+                        VoiceSessionState.CONNECTED -> {
+                            when {
+                                listenOnly -> {
+                                    val hasMic = ContextCompat.checkSelfPermission(
+                                        ctx,
+                                        Manifest.permission.RECORD_AUDIO,
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (hasMic) {
+                                        scope.launch {
+                                            try {
+                                                voice.rejoinActiveWithMicrophone()
+                                            } catch (e: CancellationException) {
+                                                throw e
+                                            } catch (_: Exception) {
+                                            }
+                                        }
+                                    } else {
+                                        micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    }
+                                }
+
+                                moderatorMuted -> Unit
+
+                                pttEnabled -> {
+                                    if (pttToggleMode) {
+                                        voice.toggleUserPttState()
+                                    } else {
+                                        onOpenControls()
+                                    }
+                                }
+
+                                else -> voice.setMicrophoneMuted(!micMuted)
+                            }
+                        }
+
+                        VoiceSessionState.CONNECTING -> Unit
+
+                        else -> {
+                            val hasMic = ContextCompat.checkSelfPermission(
+                                ctx,
+                                Manifest.permission.RECORD_AUDIO,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasMic) {
+                                joinVoice(listenOnlyJoin = false)
+                            } else {
+                                micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier.testTag("voice_cockpit_pill"),
+            )
+        }
         if (voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.FAILED) {
             ThemedHudChip(
                 label = stringResource(R.string.social_voice_pill_mixer),
