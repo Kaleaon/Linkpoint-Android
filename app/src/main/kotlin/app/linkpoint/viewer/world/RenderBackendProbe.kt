@@ -10,8 +10,10 @@ import android.opengl.EGLSurface
 import android.opengl.GLES20
 import android.os.Build
 import android.util.Log
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TextureMemoryTier
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
@@ -170,6 +172,24 @@ object RenderBackendProbe {
         val cfg = am?.deviceConfigurationInfo
         decodeGlEsVersion(cfg?.reqGlEsVersion ?: 0)
     }.getOrDefault(0 to 0)
+
+    /**
+     * Probe Android [ActivityManager] memory signals at startup and classify the device into
+     * [TextureMemoryTier.CONSTRAINED] or [TextureMemoryTier.STANDARD].
+     *
+     * Defaults to [TextureMemoryTier.STANDARD] when [ActivityManager] is unavailable.
+     */
+    fun detectTextureMemoryTier(context: Context): TextureMemoryTier = runCatching {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            ?: return TextureMemoryTier.STANDARD
+        val memInfo = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(memInfo)
+        TextureMemoryTier.classify(
+            isLowRamDevice = am.isLowRamDevice,
+            totalRamBytes = memInfo.totalMem,
+            memoryClassMb = am.memoryClass,
+        )
+    }.getOrDefault(TextureMemoryTier.STANDARD)
 
     /**
      * Probe the device's Vulkan hardware version and feature level via Android's [PackageManager]
@@ -576,6 +596,7 @@ object RenderBackendProbe {
         preloadedCorePayloads: Map<String, PreparedMaterialPayload>? = null,
         deferOptionalMaterials: Boolean = preloadedCorePayloads != null,
         filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.DEFAULT,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): Pair<WorldRenderEngine, RenderBackendStatus> {
         val (major, minor) = detectDeviceGlEsVersion(context)
         val vulkanCapability = detectDeviceVulkanCapability(context)
@@ -619,6 +640,7 @@ object RenderBackendProbe {
                 preloadedCorePayloads = preloadedCorePayloads,
                 deferOptionalMaterials = deferOptionalMaterials,
                 requestedFilamentApi = preFlight.activeFilamentApi,
+                deviceTier = deviceTier,
             )
             val resolvedStatus = filament.vulkanFallbackReason?.let { reason ->
                 Log.w(TAG, "Filament Vulkan fell back to OpenGL ES: $reason")

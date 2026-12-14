@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.StatFs
 import android.os.SystemClock
 import app.linkpoint.core.BackgroundPowerProfile
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.TransportRecoveryTrigger
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.SoundFetcher
@@ -17,6 +18,7 @@ import app.linkpoint.core.cache.CacheOverview
 import app.linkpoint.core.cache.CachingHttp
 import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
@@ -34,6 +36,7 @@ import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TextureMemoryTier
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridInfoClient
@@ -623,6 +626,10 @@ class ViewerHost(
     val bugReporter: AutoBugReporter = AutoBugReporter(app, prefs),
 ) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + bugReporter.coroutineExceptionHandler)
+    val deviceTier: DeviceTier
+        get() = prefs.deviceTierDefaults.tier
+    val recommendedGraphicsPreset: GraphicsPreset
+        get() = GraphicsPreset.byKey(prefs.deviceTierDefaults.recommendedGraphicsPresetKey)
     val networkMonitor = BasicNetworkMonitor()
     private val connectivityObserver = AndroidConnectivityObserver(app, networkMonitor)
     val errorRecoveryManager = ErrorRecoveryManager(networkMonitor, scope)
@@ -650,6 +657,7 @@ class ViewerHost(
     }
 
     private var streamingCacheRef: StreamingCacheController? = null
+    private var parcelAudioRef: ParcelAudioPlayer? = null
 
     val caches: AssetCacheManager = AssetCacheManager(
         initialRootDir = resolveCacheRoot(prefs.cacheLocationExternal),
@@ -677,6 +685,18 @@ class ViewerHost(
                     CacheBucket.STREAMING -> sc.clearStreamingCache()
                     CacheBucket.DOWNLOADS -> sc.clearDownloadsExtraCache()
                     else -> Unit
+                }
+            }
+        },
+        externalReclaimer = { bucket, bytesToFree ->
+            val sc = streamingCacheRef
+            if (sc == null || bytesToFree <= 0L) {
+                PurgeResult()
+            } else {
+                when (bucket) {
+                    CacheBucket.DOWNLOADS -> sc.reclaimDownloadsExtraBytes(bytesToFree)
+                    CacheBucket.STREAMING -> sc.reclaimStreamingBytes(bytesToFree)
+                    else -> PurgeResult()
                 }
             }
         },
@@ -713,6 +733,7 @@ class ViewerHost(
         initialDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
         initialStreamingEnabled = prefs.isCacheBucketEnabled(CacheBucket.STREAMING),
         initialDownloadsEnabled = prefs.isCacheBucketEnabled(CacheBucket.DOWNLOADS),
+        isMediaSessionActive = { parcelAudioRef?.state?.value?.isAnyStreamActive == true },
     ).also { streamingCacheRef = it }
 
     /** Cached HTTP GET client for general asset/tile/download traffic. */
@@ -822,7 +843,9 @@ class ViewerHost(
         }
         return current
     }
-    val textures = TextureFetcher(
+    val textureMemoryTier: TextureMemoryTier = RenderBackendProbe.detectTextureMemoryTier(app)
+    val textures = TextureFetcher.forMemoryTier(
+        tier = textureMemoryTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value["GetTexture"] },
@@ -883,7 +906,7 @@ class ViewerHost(
         settings = audioSettings,
         cacheController = streamingCache,
         audioFocusCoordinator = audioFocusCoordinator,
-    )
+    ).also { parcelAudioRef = it }
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
     val uiSounds = LocalUiSounds(
@@ -2986,6 +3009,7 @@ class ViewerHost(
             )
             activeGridCacheKey.value = targetKey
             cacheOverview.value = caches.overview()
+            backgroundCache.requestSweep(force = false)
         }
     }
 
@@ -4908,7 +4932,7 @@ class ViewerHost(
     }
 
     fun resetGraphicsToRecommended() {
-        applyGraphicsPreset(GraphicsPreset.RECOMMENDED)
+        applyGraphicsPreset(recommendedGraphicsPreset)
     }
 
     fun saveGraphicsPreset(rawName: String): Boolean {
@@ -5644,10 +5668,21 @@ class ViewerHost(
      * Raw assets remain persisted in [caches] so visible assets reload without re-downloading.
      */
     fun trimMemory(aggressive: Boolean) {
+        trimMemory(if (aggressive) MemoryTrimTier.AGGRESSIVE else MemoryTrimTier.NORMAL)
+    }
+
+    /**
+     * Release evictable CPU and GPU caches according to [tier] without clearing disk caches.
+     */
+    fun trimMemory(tier: MemoryTrimTier) {
+        val aggressive = tier.isAggressive
+        streamingCache.clearMemoryCache()
         textures.trimMemory()
         sculpts.trimMemory()
+        animations.trimMemory()
         sharedRenderPool.trimMemory(aggressive)
-        activeRenderEngineRegistry.dispatchTrimMemory(aggressive)
+        soundController.trimMemory(aggressive)
+        activeRenderEngineRegistry.dispatchTrimMemory(tier)
         if (aggressive) {
             meshes.trimMemory()
             materials.trimMemory()

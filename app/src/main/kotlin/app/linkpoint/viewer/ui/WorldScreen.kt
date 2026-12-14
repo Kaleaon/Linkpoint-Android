@@ -351,6 +351,7 @@ fun WorldScreen(
                     preloadedCorePayloads = corePayloads,
                     deferOptionalMaterials = corePayloads != null,
                     filamentApiPreference = filamentGraphicsApi,
+                    deviceTier = host.deviceTier,
                 ).also { (engine, _) ->
                     engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
                         host.soundController.updateCameraPose(eye, center, avatarPos)
