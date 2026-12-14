@@ -46,11 +46,13 @@ class SoundController(
     private val settings: StateFlow<AudioSettings>,
     soundStageDir: File? = null,
     private val powerProfile: StateFlow<BackgroundPowerProfile> = session.powerProfile,
+    maxPcmCacheBytes: Long = AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES,
 ) {
     private val backend = AndroidSoundBackend(
         context = context,
         sounds = sounds,
         cacheDir = soundStageDir ?: File(context.cacheDir, "sounds"),
+        maxPcmCacheBytes = maxPcmCacheBytes,
     )
     private val scene = SoundScene(
         backend = backend,

@@ -162,14 +162,12 @@ import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.ThumbstickPlacement
-import app.linkpoint.viewer.data.bootstrapFirstLaunchGraphicsPreset
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
-import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.NetworkHandoverCoordinator
@@ -752,6 +750,12 @@ class ViewerHost(
     /** Display label of the grid whose cache namespace is currently active. */
     val activeGridDisplayLabel = MutableStateFlow(initialGrid.label)
 
+    /** Centralized startup memory budget profile scaled to JVM heap, device RAM, and VRAM budget. */
+    val memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(
+        context = app,
+        vramBudgetMb = prefs.vramBudgetMb,
+    )
+
     /** Serializes per-grid cache switches, custom-grid deletions, and world-entry cache transitions. */
     private val gridCacheMutex = Mutex()
 
@@ -762,6 +766,7 @@ class ViewerHost(
         initialDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
         initialStreamingEnabled = prefs.isCacheBucketEnabled(CacheBucket.STREAMING),
         initialDownloadsEnabled = prefs.isCacheBucketEnabled(CacheBucket.DOWNLOADS),
+        initialMemoryCacheBytes = memoryBudgetProfile.coilMemoryCacheBytes,
         isMediaSessionActive = { parcelAudioRef?.state?.value?.isAnyStreamActive == true },
     ).also { streamingCacheRef = it }
 
@@ -872,20 +877,42 @@ class ViewerHost(
         }
         return current
     }
-    val textureMemoryTier: TextureMemoryTier = RenderBackendProbe.detectTextureMemoryTier(app)
+    val textureMemoryTier: TextureMemoryTier = TextureMemoryTier.fromDeviceTier(deviceTier)
     val textures = TextureFetcher.forMemoryTier(
         tier = textureMemoryTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value["GetTexture"] },
         diskCache = caches.textures,
+        maxDecodedCacheBytes = memoryBudgetProfile.textureDecodedCacheBytes,
+        maxMipCacheBytes = memoryBudgetProfile.textureMipCacheBytes,
         generateCpuMipChain = false,
+        maxStagedRawBytes = memoryBudgetProfile.textureStagedRawBytes,
     )
-    val sculpts = SculptFetcher(http, scope, { session.capabilities.value["GetTexture"] }, diskCache = caches.meshesAssets)
-    val meshes = MeshFetcher(http, scope, { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } }, diskCache = caches.meshesAssets)
+    val sculpts = SculptFetcher(
+        http = http,
+        scope = scope,
+        capability = { session.capabilities.value["GetTexture"] },
+        diskCache = caches.meshesAssets,
+        maxCachedBytes = memoryBudgetProfile.sculptCacheBytes,
+    )
+    val meshes = MeshFetcher(
+        http = http,
+        scope = scope,
+        capability = { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } },
+        diskCache = caches.meshesAssets,
+        maxRawCacheBytes = memoryBudgetProfile.meshRawCacheBytes,
+        maxDecodedCacheBytes = memoryBudgetProfile.meshDecodedCacheBytes,
+    )
 
     /** PBR glTF 2.0 material assets (design §6, step 3b): cached in dedicated glTF disk bucket. */
-    val materials = MaterialFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.gltfAssets)
+    val materials = MaterialFetcher(
+        http = http,
+        scope = scope,
+        capability = { session.capabilities.value["ViewerAsset"] },
+        diskCache = caches.gltfAssets,
+        maxCachedBytes = memoryBudgetProfile.materialCacheBytes,
+    )
 
     /** Legacy Blinn-Phong material alpha modes & cutoffs fetched from the RenderMaterials capability. */
     val legacyMaterials = LegacyMaterialFetcher(http, scope, { session.capabilities.value["RenderMaterials"] })
@@ -894,7 +921,13 @@ class ViewerHost(
     val animations = AnimFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.meshesAssets)
 
     /** Sound assets come from the region's ViewerAsset capability, backed by persistent disk cache. */
-    val sounds = SoundFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.sounds)
+    val sounds = SoundFetcher(
+        http = http,
+        scope = scope,
+        capability = { session.capabilities.value["ViewerAsset"] },
+        maxCacheBytes = memoryBudgetProfile.soundRawCacheBytes,
+        diskCache = caches.sounds,
+    )
 
     /** Persist and apply WebRTC voice audio processing settings (AEC, AGC, 5-level NS). */
     fun updateVoiceProcessingSettings(settings: VoiceProcessingSettings) {
@@ -927,6 +960,7 @@ class ViewerHost(
         settings = audioSettings,
         soundStageDir = File(caches.rootDirectory(), "sound_stage"),
         powerProfile = session.powerProfile,
+        maxPcmCacheBytes = memoryBudgetProfile.soundPcmCacheBytes,
     ).also { soundControllerRef = it }
 
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
@@ -1162,19 +1196,7 @@ class ViewerHost(
     val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
     val layout: MutableStateFlow<String> = MutableStateFlow(LayoutPacks.byKey(prefs.layoutKey).key)
     val appLanguageTag: MutableStateFlow<String> = MutableStateFlow(
-        AppLocaleController.readInitialTag(
-            context = app,
-            storedTag = prefs.appLanguageTag.ifBlank { prefs.appLocaleTags },
-            migratedToPlatform = prefs.appLocaleMigratedToPlatform,
-            onMigratedToPlatform = { prefs.appLocaleMigratedToPlatform = true },
-        ).also { resolved ->
-            if (prefs.appLanguageTag != resolved) {
-                prefs.appLanguageTag = resolved
-            }
-            if (prefs.appLocaleTags != resolved) {
-                prefs.appLocaleTags = resolved
-            }
-        },
+        AppLocaleController.readInitialTag(app, prefs),
     )
 
     /** Layout pack switcher backed by persisted per-pack panel/slot overrides in [Prefs]. */
@@ -1196,10 +1218,6 @@ class ViewerHost(
 
     /** Hardware capability profile probed at startup without opening EGL or Vulkan. */
     val deviceCapabilityProfile: DeviceCapabilityProfile = DeviceCapabilityProbe.probe(app)
-
-    init {
-        val _ = bootstrapFirstLaunchGraphicsPreset(prefs, recommendedGraphicsPreset)
-    }
 
     /** Dynamic-sky IBL flag (design §6): on by default; Settings → Graphics toggles it. */
     val dynamicSkyIbl = MutableStateFlow(prefs.dynamicSkyIbl)
@@ -1454,6 +1472,18 @@ class ViewerHost(
     /** True while at least one UI Activity is started; message notifications post only when false. */
     val appInForeground: StateFlow<Boolean> = lifecycleTracker.appInForeground
 
+    private val autoReconnectController = AutoReconnectController(
+        scope = scope,
+        networkMonitor = networkMonitor,
+        maxAttempts = ReconnectBackoff.MAX_ATTEMPTS,
+        baseDelayMs = ReconnectBackoff.BASE_DELAY_MS,
+        maxDelayMs = ReconnectBackoff.MAX_DELAY_MS,
+        delayCalculator = { attempt -> ReconnectBackoff.computeDelayMs(attempt - 1) },
+    )
+
+    /** Observable bounded exponential-backoff auto-reconnect state for UI banners and ViewerService. */
+    val autoReconnectState: StateFlow<AutoReconnectState> = autoReconnectController.state
+
     /** Channel-separated, InboxStyle background notification manager with deep-link routing. */
     val backgroundNotifications = BackgroundNotificationManager(
         context = app,
@@ -1474,6 +1504,23 @@ class ViewerHost(
         notifyChatBubbles = notifyChatBubbles,
         keywordMatcherProvider = ::currentKeywordMatcher,
         sessionScopeProvider = ::activeDirectReplySessionScope,
+        autoReconnectState = autoReconnectState,
+        willAutoReconnect = {
+            val reconnectAlreadyScheduled =
+                isAutoReconnectActive() &&
+                    userWantsConnected &&
+                    autoReconnect.value &&
+                    !userInitiatedLogout &&
+                    !lastDisconnectWasKick
+            val canStartAutoReconnect =
+                wasConnected &&
+                    userWantsConnected &&
+                    autoReconnect.value &&
+                    !userInitiatedLogout &&
+                    !lastDisconnectWasKick &&
+                    canAutoReconnect()
+            reconnectAlreadyScheduled || canStartAutoReconnect
+        },
     )
 
     /** Called from Activity.onStart() to keep foreground state and AgentPause/AgentResume in sync. */
@@ -1683,17 +1730,6 @@ class ViewerHost(
     @Volatile private var wasConnected = false
 
     @Volatile private var lastDisconnectWasKick = false
-    private val autoReconnectController = AutoReconnectController(
-        scope = scope,
-        networkMonitor = networkMonitor,
-        maxAttempts = ReconnectBackoff.MAX_ATTEMPTS,
-        baseDelayMs = ReconnectBackoff.BASE_DELAY_MS,
-        maxDelayMs = ReconnectBackoff.MAX_DELAY_MS,
-        delayCalculator = { attempt -> ReconnectBackoff.computeDelayMs(attempt - 1) },
-    )
-
-    /** Observable bounded exponential-backoff auto-reconnect state for UI banners and ViewerService. */
-    val autoReconnectState: StateFlow<AutoReconnectState> = autoReconnectController.state
 
     /** Active 3D rendering backend (Filament PBR or Lumiya-inspired OpenGL ES 3.0/2.0). */
     val renderEngineBackend = MutableStateFlow(
@@ -1748,7 +1784,7 @@ class ViewerHost(
             totalMemBytes = deviceCapabilityProfile.totalRamBytes,
             isLowRamDevice = deviceCapabilityProfile.isLowRamDevice,
         )
-        updateVramBudgetMb(prefs.vramBudgetMb)
+        applyBudgetProfile(memoryBudgetProfile)
     }
 
     /** Live predictive mipmap preloading telemetry for Settings and diagnostics. */
@@ -1792,6 +1828,9 @@ class ViewerHost(
     /** Optional Liquid Glass AGSL refractive shaders, frosted backdrop blur, and silk wave atmosphere. */
     val glassEffectsEnabled = MutableStateFlow(prefs.glassEffectsEnabled)
 
+    /** Semantic Large Type typography scale across all layout packs. */
+    val largeTypeEnabled = MutableStateFlow(prefs.largeTypeEnabled)
+
     /** Debug builds only: a tab to switch to (set by an intent extra). */
     val debugTab = MutableStateFlow<String?>(null)
 
@@ -1812,6 +1851,9 @@ class ViewerHost(
 
     /** Set when the resident starts or opens an ad-hoc conference; ChatScreen opens it in Messages. */
     val conferenceTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+
+    /** In-memory per-thread chat drafts preserved across tabs, threads, rotations, and reconnects. */
+    val chatDrafts = ChatDraftStore()
 
     /** One-shot request to open ChatScreen on a specific sub-tab (`0` = Local, `1` = Messages, `2` = Groups). */
     val chatTabTarget = MutableStateFlow<Pair<Long, Int>?>(null)
@@ -2059,6 +2101,7 @@ class ViewerHost(
                     block()
                 }
             },
+            onEvictHttpConnections = { http.evictIdleConnections() },
             probeOrReconnect = { session.probeOrReconnectAfterHandover() },
             rebindTransport = { session.probeOrReconnectAfterHandover() },
             onVoiceHandover = { session.voice.onNetworkHandover() },
@@ -2160,9 +2203,11 @@ class ViewerHost(
                             localHoverHeight.value = if (kotlin.math.abs(serverHover) < 0.004f) 0f else serverHover
                         }
                     }
-                    aoProfile.value = prefs.loadAoProfile(activeAccountKey())
+                    val accountKey = activeAccountKey()
+                    chatDrafts.bindAccount(accountKey)
+                    aoProfile.value = prefs.loadAoProfile(accountKey)
                     assetBlacklistStore.loadPermanent(
-                        entries = prefs.loadAssetBlacklist(activeAccountKey()),
+                        entries = prefs.loadAssetBlacklist(accountKey),
                         clearTemporary = true,
                         selfAvatarId = session.selfId,
                     )
@@ -2222,6 +2267,7 @@ class ViewerHost(
                     } else if (SessionLifecycleTracker.shouldStopService(st, willAutoReconnect, explicitDisconnect = userInitiatedLogout)) {
                         stopSessionForegroundService()
                     }
+                    val wasUserInitiatedLogout = userInitiatedLogout
                     userInitiatedLogout = false
                     lastDisconnectWasKick = false
                     hoverSyncJob?.cancel()
@@ -2245,7 +2291,13 @@ class ViewerHost(
                     assetBlacklistStore.clearTemporary()
                     pendingMapRegionQuery.value = null
                     if (!willAutoReconnect) {
-                        clearSessionNotifications()
+                        if (wasUserInitiatedLogout) {
+                            clearSessionNotifications()
+                        } else {
+                            backgroundNotifications.failPendingDirectRepliesAfter {
+                                clearSessionNotifications()
+                            }
+                        }
                     }
                     uiSoundPolicy.resetCooldowns()
                     silencedIncomingCallId.value = null
@@ -2519,7 +2571,9 @@ class ViewerHost(
                             autoReconnectController.cancel()
                             outboundChatQueue.clear()
                             stopViewerService()
-                            clearSessionNotifications()
+                            backgroundNotifications.failPendingDirectRepliesAfter {
+                                clearSessionNotifications()
+                            }
                             session.clearReconnectSnapshot()
                         }
                         if (!userInitiatedLogout) {
@@ -3417,13 +3471,17 @@ class ViewerHost(
     /** Clear all cache buckets for the currently active grid only, leaving other grids intact. */
     fun clearAllCaches() {
         scope.launch(Dispatchers.IO) {
-            withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
-            backgroundCache.resetPendingWrites()
-            clearInMemoryAssetCaches(clearStagedSoundFiles = true)
-            caches.clearAll()
-            cacheOverview.value = caches.overview()
-            withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
+            clearActiveGridCachesOnIo()
         }
+    }
+
+    private suspend fun clearActiveGridCachesOnIo() {
+        withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
+        backgroundCache.resetPendingWrites()
+        clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+        caches.clearAll()
+        cacheOverview.value = caches.overview()
+        withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
     }
 
     /** Clear cached data across ALL grids (active + inactive grids + any legacy un-namespaced caches). */
@@ -3437,6 +3495,31 @@ class ViewerHost(
             withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
         }
     }
+
+    /**
+     * Clear cached data for a single grid identified by [gridKey].
+     * Checks [AssetCacheManager.activeGridKey] inside [Dispatchers.IO] so UI callers never block
+     * on `AssetCacheManager.lock` while another deletion is running: clears the active grid via
+     * [clearActiveGridCachesOnIo] when [gridKey] matches the active grid, or deletes only the
+     * inactive grid directory without disturbing active caches or media otherwise.
+     */
+    fun clearGridCache(gridKey: String) {
+        val targetKey = GridCacheKey.sanitize(gridKey)
+        scope.launch(Dispatchers.IO) {
+            if (targetKey == caches.activeGridKey()) {
+                clearActiveGridCachesOnIo()
+                return@launch
+            }
+            caches.clearGrid(targetKey)
+            cacheOverview.value = caches.overview()
+        }
+    }
+
+    /**
+     * Resolve a human-readable display label for a per-grid cache directory key, matching built-in
+     * presets and saved [customGrids] before falling back to [gridKey].
+     */
+    fun resolveGridDisplayLabel(gridKey: String): String = resolveGridCacheDisplayLabel(gridKey, customGrids.value)
 
     fun setCacheAutoPurgeEnabled(enabled: Boolean) {
         prefs.cacheAutoPurgeEnabled = enabled
@@ -3551,13 +3634,17 @@ class ViewerHost(
                         onNeedsMfa = {
                             outboundChatQueue.clear()
                             stopViewerService()
-                            clearSessionNotifications()
+                            backgroundNotifications.failPendingDirectRepliesAfter {
+                                clearSessionNotifications()
+                            }
                             session.clearReconnectSnapshot()
                         },
                         onPermanentFailure = {
                             outboundChatQueue.clear()
                             stopViewerService()
-                            clearSessionNotifications()
+                            backgroundNotifications.failPendingDirectRepliesAfter {
+                                clearSessionNotifications()
+                            }
                             session.clearReconnectSnapshot()
                         },
                         onTimeoutCleanup = {
@@ -3574,7 +3661,9 @@ class ViewerHost(
                 if (session.state.value == ConnectionState.DISCONNECTED) {
                     stopViewerService()
                 }
-                clearSessionNotifications()
+                backgroundNotifications.failPendingDirectRepliesAfter {
+                    clearSessionNotifications()
+                }
                 session.clearReconnectSnapshot()
             },
         )
@@ -3684,6 +3773,7 @@ class ViewerHost(
         if (userInitiated) {
             userInitiatedLogout = true
             lastDisconnectNotice.value = null
+            chatDrafts.clearAll()
         }
         quickRoutineRunner.stop("Session ended")
         outboundChatQueue.clear()
@@ -4379,16 +4469,22 @@ class ViewerHost(
         glassEffectsEnabled.value = enabled
     }
 
+    fun setLargeTypeEnabled(enabled: Boolean) {
+        prefs.largeTypeEnabled = enabled
+        largeTypeEnabled.value = enabled
+    }
+
     fun setAppLanguage(tag: String) {
-        val normalized = AppLanguages.normalizeTag(tag)
+        val normalized = AppLocaleController.writeStoredTag(prefs, tag)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             prefs.appLocaleMigratedToPlatform = true
         }
-        prefs.appLanguageTag = normalized
-        prefs.appLocaleTags = normalized
         appLanguageTag.value = normalized
-        AppLocaleController.applyAppLocale(app, normalized)
-        LocaleRefreshCoordinator.refresh(app)
+        AppLocaleController.applyAppLocaleAndRefresh(app, normalized)
+    }
+
+    internal fun syncAppLanguageTagFromPlatform(tag: String) {
+        appLanguageTag.value = AppLocaleController.normalizeStoredTag(tag)
     }
 
     fun setDynamicSkyIbl(on: Boolean) {
@@ -4540,7 +4636,11 @@ class ViewerHost(
     fun setVramBudgetMb(mb: Int) {
         prefs.vramBudgetMb = mb
         vramBudgetMb.value = prefs.vramBudgetMb
-        sharedRenderPool.updateVramBudgetMb(prefs.vramBudgetMb)
+        sharedRenderPool.updateVramBudgetMb(
+            vramBudgetMb = prefs.vramBudgetMb,
+            maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
+            totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
+        )
     }
 
     fun setMaxAvatarComplexity(arc: Int) {
@@ -5650,10 +5750,14 @@ class ViewerHost(
         val _ = layoutPackController.reloadFromStore(resolvedPack.key, resolvedPalette)
         crtEffectsEnabled.value = prefs.crtEffectsEnabled
         glassEffectsEnabled.value = prefs.glassEffectsEnabled
+        largeTypeEnabled.value = prefs.largeTypeEnabled
         reduceMotionEnabled.value = prefs.reduceMotionEnabled
         showFavoritesBar.value = prefs.showFavoritesBar
         miniMapState.value = miniMapState.value.copy(visible = prefs.miniMapVisible)
         session.setDisplayNameFormat(prefs.displayNameFormat)
+        val restoredLanguageTag = AppLocaleController.readStoredTag(prefs)
+        appLanguageTag.value = restoredLanguageTag
+        AppLocaleController.applyAppLocaleAndRefresh(app, restoredLanguageTag)
 
         // Graphics & Phototools
         val nextBackend = RenderEngineBackend.byKey(prefs.renderEngineBackendKey)
@@ -5683,7 +5787,11 @@ class ViewerHost(
         ssaoQuality.value = prefs.ssaoQuality
         ssrEnabled.value = prefs.ssrEnabled
         vramBudgetMb.value = prefs.vramBudgetMb
-        sharedRenderPool.updateVramBudgetMb(prefs.vramBudgetMb)
+        sharedRenderPool.updateVramBudgetMb(
+            vramBudgetMb = prefs.vramBudgetMb,
+            maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
+            totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
+        )
         maxAvatarComplexity.value = prefs.maxAvatarComplexity
         avatarOverrides.value = prefs.loadAvatarOverrides()
         stereoPreviewEnabled.value = prefs.stereoPreviewEnabled
@@ -7342,4 +7450,19 @@ internal fun shouldClearSessionStateOnLogin(
     val prevName = previousResidentName?.trim().orEmpty()
     val nextName = targetResidentName?.trim().orEmpty()
     return prevName.isNotEmpty() && nextName.isNotEmpty() && !prevName.equals(nextName, ignoreCase = true)
+}
+
+/**
+ * Resolves a human-readable display label for a per-grid cache directory key by matching built-in
+ * grid presets (`AGNI`, `ADITI`, `OSGRID`, `KITELY`, `LOCAL`, etc.) and saved [customGrids] via
+ * [GridCacheKey.fromGrid], falling back to the raw [gridKey] for orphaned or unknown directories.
+ */
+internal fun resolveGridCacheDisplayLabel(
+    gridKey: String,
+    customGrids: Iterable<Grid>,
+): String {
+    val normalized = GridCacheKey.sanitize(gridKey)
+    Grid.ALL.firstOrNull { GridCacheKey.fromGrid(it) == normalized }?.let { return it.label }
+    customGrids.firstOrNull { GridCacheKey.fromGrid(it) == normalized }?.let { return it.label }
+    return gridKey
 }
