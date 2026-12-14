@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CenterFocusWeak
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
@@ -73,6 +74,8 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyOff
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.OpenWith
@@ -80,6 +83,7 @@ import androidx.compose.material.icons.filled.PanoramaPhotosphere
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.StopCircle
@@ -222,6 +226,7 @@ import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
+import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -1103,6 +1108,43 @@ fun WorldScreen(
         mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
     val isWorldResumed = isActive && isLifecycleResumed
+    val gyroViewfinder = remember(ctx) { HandheldGyroViewfinderController(ctx) }
+    val gyroViewfinderState by gyroViewfinder.state.collectAsState()
+    DisposableEffect(
+        gyroViewfinder,
+        renderer,
+        isWorldResumed,
+        activeTool,
+        gyroViewfinderState.enabled,
+        gyroViewfinderState.locked,
+    ) {
+        gyroViewfinder.onCameraDelta = { delta, applyRoll ->
+            renderer.cameraRig.applyGyroViewfinderDelta(
+                deltaYawRad = delta.deltaYawRad,
+                deltaPitchRad = delta.deltaPitchRad,
+                deltaRollDeg = delta.deltaRollDeg,
+                applyRoll = applyRoll,
+            )
+        }
+        val phototoolsOpen = activeTool == ActiveWorldTool.PHOTOTOOLS
+        val canTrack = isWorldResumed && phototoolsOpen
+        if (canTrack && gyroViewfinderState.enabled && !gyroViewfinderState.locked) {
+            if (!renderer.cameraRig.gyroViewfinderActive) {
+                renderer.cameraRig.beginGyroViewfinder()
+            }
+            gyroViewfinder.syncTracking(true)
+        } else {
+            gyroViewfinder.syncTracking(false)
+            if (!phototoolsOpen || !gyroViewfinderState.enabled) {
+                renderer.cameraRig.endGyroViewfinder()
+            }
+        }
+        onDispose {
+            gyroViewfinder.stopTracking()
+            gyroViewfinder.onCameraDelta = null
+            renderer.cameraRig.endGyroViewfinder()
+        }
+    }
     val syncWorldRenderState = remember(owner, isActive, renderer, keepWorldInBackground, batterySaver) {
         { resumed: Boolean, started: Boolean, inPip: Boolean ->
             isLifecycleResumed = resumed
@@ -2058,6 +2100,80 @@ fun WorldScreen(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .testTag("world_xr_exit_chip"),
                                 )
+                            }
+                            if (activeTool == ActiveWorldTool.PHOTOTOOLS && gyroViewfinderState.hasSensor) {
+                                ThemedHudChip(
+                                    label = stringResource(R.string.phototools_gyro_viewfinder),
+                                    icon = Icons.Filled.ScreenRotation,
+                                    checked = gyroViewfinderState.enabled,
+                                    accent = cs.secondary,
+                                    onClick = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        val next = !gyroViewfinderState.enabled
+                                        gyroViewfinder.setEnabled(next)
+                                        if (next) {
+                                            renderer.cameraRig.beginGyroViewfinder()
+                                        } else {
+                                            renderer.cameraRig.endGyroViewfinder()
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("world_gyro_viewfinder_toggle"),
+                                )
+                                if (gyroViewfinderState.enabled) {
+                                    ThemedHudChip(
+                                        label = stringResource(R.string.phototools_gyro_recenter),
+                                        icon = Icons.Filled.CenterFocusStrong,
+                                        enabled = !gyroViewfinderState.locked,
+                                        onClick = {
+                                            performHaptic(HapticEffect.CHIP_TAP)
+                                            gyroViewfinder.recenter()
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("world_gyro_recenter_chip"),
+                                    )
+                                    ThemedHudChip(
+                                        label = stringResource(
+                                            if (gyroViewfinderState.locked) {
+                                                R.string.phototools_gyro_locked
+                                            } else {
+                                                R.string.phototools_gyro_lock_framing
+                                            },
+                                        ),
+                                        icon = if (gyroViewfinderState.locked) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                                        checked = gyroViewfinderState.locked,
+                                        accent = cs.tertiary,
+                                        onClick = {
+                                            performHaptic(HapticEffect.CHIP_TAP)
+                                            val nextLocked = !gyroViewfinderState.locked
+                                            if (!nextLocked) {
+                                                renderer.cameraRig.beginGyroViewfinder()
+                                            }
+                                            gyroViewfinder.setLocked(nextLocked)
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("world_gyro_lock_chip"),
+                                    )
+                                    ThemedHudChip(
+                                        label = stringResource(
+                                            if (capturingPhoto) {
+                                                R.string.phototools_action_saving
+                                            } else {
+                                                R.string.phototools_gyro_shutter
+                                            },
+                                        ),
+                                        icon = Icons.Filled.CameraAlt,
+                                        active = true,
+                                        accent = cs.primary,
+                                        onClick = { if (!capturingPhoto) trigger2dSnapshot() },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("world_gyro_shutter_chip"),
+                                    )
+                                }
                             }
                             if (shouldShowReleaseKeysChip(scriptControls)) {
                                 val releaseKeysCd = stringResource(R.string.world_release_keys_cd)
@@ -3919,6 +4035,30 @@ fun WorldScreen(
                                                     onCameraChanged = { camModeLabel = renderer.cameraRig.mode.label },
                                                     onClose = { activeTool = ActiveWorldTool.NONE },
                                                     embeddedInSheet = true,
+                                                    gyroViewfinderState = gyroViewfinderState,
+                                                    onToggleGyroViewfinder = { enabled ->
+                                                        performHaptic(HapticEffect.CHIP_TAP)
+                                                        gyroViewfinder.setEnabled(enabled)
+                                                        if (enabled) {
+                                                            renderer.cameraRig.beginGyroViewfinder()
+                                                        } else {
+                                                            renderer.cameraRig.endGyroViewfinder()
+                                                        }
+                                                    },
+                                                    onRecenterGyroViewfinder = {
+                                                        performHaptic(HapticEffect.CHIP_TAP)
+                                                        gyroViewfinder.recenter()
+                                                    },
+                                                    onToggleGyroLock = {
+                                                        performHaptic(HapticEffect.CHIP_TAP)
+                                                        val nextLocked = !gyroViewfinderState.locked
+                                                        if (!nextLocked) {
+                                                            renderer.cameraRig.beginGyroViewfinder()
+                                                        }
+                                                        gyroViewfinder.setLocked(nextLocked)
+                                                    },
+                                                    onGyroSensitivityChange = { gyroViewfinder.setSensitivity(it) },
+                                                    onGyroDutchRollChange = { gyroViewfinder.setDutchRollEnabled(it) },
                                                     modifier = Modifier.fillMaxWidth(),
                                                 )
 
