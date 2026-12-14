@@ -33,13 +33,15 @@ Pull requests and GitHub Merge Queue runs are verified by `.github/workflows/ci.
   - Debug APK: `./gradlew :app:assembleDebug --dependency-verification=strict`
   - Release APK (R8 minification, resource shrinking, and vital lint) & symbols (R8 `mapping.txt` + native debug symbols when unstripped `.so` libraries are present): `./gradlew :app:assembleRelease :app:mergeReleaseNativeDebugMetadata --dependency-verification=strict --build-cache` (outputs in `app/build/outputs/apk/release/app-release.apk`, `app/build/outputs/mapping/release/mapping.txt`, and `app/build/outputs/native-debug-symbols/release/native-debug-symbols.zip`)
 - Updating Gradle dependency verification metadata after upgrading plugins or dependencies in `gradle/libs.versions.toml`:
-  1. Temporarily enable keyservers (or remove `<key-servers enabled="false"/>`) in `gradle/verification-metadata.xml` if new PGP keys must be fetched, then run:
-     `./gradlew :core:test :mockgrid:test :app:verifyDesignTokensParity :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --write-verification-metadata pgp,sha256 --export-keys`
-  2. Restore `<key-servers enabled="false"/>`, ensure every `<trusted-key>` in `gradle/verification-metadata.xml` is scoped to an explicit Maven `group` (never globally trusted), keep multi-OS `aapt2` SHA-256 entries (`linux`, `osx`, `windows`) updated, and commit `gradle/verification-metadata.xml` and `gradle/verification-keyring.keys` (do not commit the binary `gradle/verification-keyring.gpg` cache).
-  3. Re-verify offline with `--dependency-verification=strict`.
+  - Automated refresh on open Dependabot Gradle PRs (`dependabot/gradle/*`): maintainers with `write`, `maintain`, or `admin` permission can trigger `.github/workflows/refresh-verification-metadata.yml` either by commenting `/refresh-verification` on the PR or by running `workflow_dispatch` with `pr_number` (from the Actions tab or `gh workflow run refresh-verification-metadata.yml -f pr_number=<PR>`).
+  - Local refresh procedure:
+    1. Temporarily enable keyservers (or remove `<key-servers enabled="false"/>`) in `gradle/verification-metadata.xml` if new PGP keys must be fetched, then run:
+       `./gradlew :core:test :mockgrid:test :app:verifyDesignTokensParity :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --write-verification-metadata pgp,sha256 --export-keys`
+    2. Restore `<key-servers enabled="false"/>`, ensure every `<trusted-key>` in `gradle/verification-metadata.xml` is scoped to an explicit Maven `group` (never globally trusted), keep multi-OS `aapt2` SHA-256 entries (`linux`, `osx`, `windows`) updated, and commit `gradle/verification-metadata.xml` and `gradle/verification-keyring.keys` (do not commit the binary `gradle/verification-keyring.gpg` cache).
+    3. Re-verify offline with `--dependency-verification=strict`.
 - Against a REAL OpenSim, fully automated (downloads and configures OpenSim, creates an account, loads an OAR, runs the tests, stops it):
-  `python3 tools/opensim/live.py` (add `--big` for a 770 MB real-world OAR, `--oar PATH` for your own, `--keep` to leave OpenSim up).
-  Run `python3 -m unittest discover -s tools/opensim` to verify the helper script's SHA-256 and safe ZIP extraction tests.
+  `python3 tools/opensim/live.py` (add `--big` for a 770 MB real-world OAR, `--prefetch-big-oar` to download, verify SHA-256, and index that OAR into `~/.cache/linkpoint-opensim` without booting OpenSim, `--oar PATH` for your own, `--keep` to leave OpenSim up).
+  Run `python3 -m unittest discover -s tools/opensim` to verify the helper script's SHA-256, OAR prefetch, and safe ZIP extraction tests.
   Needs `dotnet-sdk-8.0` and `libgdiplus`. Exit code is the result; `LIVE ...` lines in the Gradle output show what was measured.
 - Live tests are in `core/src/test/kotlin/app/linkpoint/core/OpenSimLiveTest.kt` and skip themselves unless `OPENSIM_LOGIN_URL` is set.
 
