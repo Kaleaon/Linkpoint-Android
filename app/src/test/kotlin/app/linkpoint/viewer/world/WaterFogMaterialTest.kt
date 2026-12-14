@@ -101,18 +101,16 @@ class WaterFogMaterialTest {
         }
     }
 
-    @Test fun unlitFogUsesTheMaterialGammaPair() {
-        // The unlit path is display-encoded end to end (the hand-rolled model
-        // gamma-encodes with pow 1/2.2), so its fog linearises with pow 2.2
-        // and re-encodes — a trunk adaptation, not the viewer's exact EOTF.
-        // Filament unlit transparent blending uses premultiplied alpha
-        // (GL_ONE, GL_ONE_MINUS_SRC_ALPHA), so RGB must be multiplied by c.a.
+    @Test fun unlitFogRunsInLinearSpaceWithoutGammaRoundTrip() {
+        // The unlit blend path computes albedo, lighting, and underwater fog in
+        // linear scene-referred space, applying linearToSrgb only when
+        // uOutputLinear <= 0.5 (post-off HUD view), then premultiplying by c.a.
         assertTrue(blend.contains("depthWrite : false"))
-        assertTrue(blend.contains("vec3 lin = pow(color, vec3(2.2));"))
-        assertTrue(blend.contains("lin = lin * D + srgbToLinear(materialParams.uWaterFogColor) * L;"))
-        assertTrue(blend.contains("return pow(lin, vec3(1.0 / 2.2));"))
+        assertTrue(blend.contains("return color * D + srgbToLinear(materialParams.uWaterFogColor) * L;"))
+        assertFalse(blend.contains("vec3(1.0 / 2.2)"))
         assertTrue(blend.contains("vec3 fogged = waterFog(finalColor, getWorldPosition());"))
-        assertTrue(blend.contains("material.baseColor = vec4(fogged * c.a, c.a);"))
+        assertTrue(blend.contains("vec3 outColor = materialParams.uOutputLinear > 0.5 ? fogged : linearToSrgb(fogged);"))
+        assertTrue(blend.contains("material.baseColor = vec4(outColor * c.a, c.a);"))
     }
 
     @Test fun transparentAndParticleMaterialsPremultiplyAlphaAndStaySyncedWithAssets() {

@@ -66,15 +66,22 @@ vertex {
 }
 
 fragment {
+    vec3 srgbToLinear(vec3 c) {
+        vec3 low = c / vec3(12.92);
+        vec3 high = pow((c + vec3(0.055)) / vec3(1.055), vec3(2.4));
+        return mix(high, low, lessThanEqual(c, vec3(0.04045)));
+    }
+
     void material(inout MaterialInputs material) {
         prepareMaterial(material);
         // starsF.glsl:52-55 — mix the two bloom textures by blend_factor
         // (the C++ only ever sets 0.0, so this is the current texture),
-        // then multiply by the per-star vertex colour.
+        // then decode sRGB and multiply by the linearised per-star vertex colour.
         vec4 colA = texture(materialParams_uBloom, getUV0());
         vec4 colB = texture(materialParams_uBloomNext, getUV0());
         vec4 col = mix(colA, colB, materialParams.uBlendFactor);
-        col.rgb *= getColor().rgb;
+        col.rgb = srgbToLinear(col.rgb);
+        col.rgb *= srgbToLinear(getColor().rgb);
         // starsF.glsl:57-60 — the alpha ramp and the twinkle. custom_alpha is
         // star_brightness / 500, set by the renderer (renderStarsDeferred:230);
         // there is no uniform named star_alpha in the viewer shaders.
