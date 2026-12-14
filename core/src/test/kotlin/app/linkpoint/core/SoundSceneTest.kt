@@ -6,18 +6,24 @@ import app.linkpoint.core.mock.ObjectSpec
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Received
 import app.linkpoint.core.scene.*
-import java.util.UUID
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.UUID
 
 class SoundSceneTest {
     private class Call(val op: String, val channel: Int, val soundId: UUID? = null, val loop: Boolean = false, val left: Float = 0f, val right: Float = 0f)
 
     private class FakeBackend : SoundBackend {
         val calls = ArrayList<Call>()
-        override fun play(channel: Int, soundId: UUID, loop: Boolean, left: Float, right: Float) { calls += Call("play", channel, soundId, loop, left, right) }
-        override fun setVolume(channel: Int, left: Float, right: Float) { calls += Call("vol", channel, left = left, right = right) }
-        override fun stop(channel: Int) { calls += Call("stop", channel) }
+        override fun play(channel: Int, soundId: UUID, loop: Boolean, left: Float, right: Float) {
+            calls += Call("play", channel, soundId, loop, left, right)
+        }
+        override fun setVolume(channel: Int, left: Float, right: Float) {
+            calls += Call("vol", channel, left = left, right = right)
+        }
+        override fun stop(channel: Int) {
+            calls += Call("stop", channel)
+        }
         fun plays() = calls.filter { it.op == "play" }
         fun stops() = calls.filter { it.op == "stop" }
         fun clear() = calls.clear()
@@ -26,7 +32,9 @@ class SoundSceneTest {
     private class FakeAssets : SoundAssets {
         val ready = HashSet<UUID>()
         val requested = ArrayList<UUID>()
-        override fun request(soundId: UUID) { requested += soundId }
+        override fun request(soundId: UUID) {
+            requested += soundId
+        }
         override fun isReady(soundId: UUID) = soundId in ready
     }
 
@@ -41,9 +49,10 @@ class SoundSceneTest {
     private val world = SceneStore()
     private val here = Listener(Vec3(100f, 100f, 30f), Vec3(1f, 0f, 0f))
 
-    private fun put(spec: ObjectSpec) { world.process(Received(Msg.ObjectUpdate, ObjectPackets.full(spec))) }
-    private fun emitter(local: Long, x: Float, y: Float, sound: ObjectSound, parent: Long = 0, z: Float = 30f) =
-        put(ObjectSpec(local, position = Vec3(x, y, z), parent = parent, sound = sound))
+    private fun put(spec: ObjectSpec) {
+        world.process(Received(Msg.ObjectUpdate, ObjectPackets.full(spec)))
+    }
+    private fun emitter(local: Long, x: Float, y: Float, sound: ObjectSound, parent: Long = 0, z: Float = 30f) = put(ObjectSpec(local, position = Vec3(x, y, z), parent = parent, sound = sound))
     private fun loop(id: UUID, gain: Float = 1f, radius: Float = 0f) = ObjectSound(id, gain, SoundFlags.LOOP, radius)
     private fun once(id: UUID, gain: Float = 1f) = ObjectSound(id, gain, 0, 0f)
     private fun fullId(local: Long) = world.get(local)!!.fullId!!
@@ -59,16 +68,19 @@ class SoundSceneTest {
         assets.ready += a
         sounds.tick(here, world)
         val p = backend.plays().single()
-        assertEquals(a, p.soundId); assertTrue(p.loop)
+        assertEquals(a, p.soundId)
+        assertTrue(p.loop)
         val expected = SpatialAudio.spatialize(here, Vec3(105f, 100f, 30f), 1f)
-        assertEquals(expected.left, p.left, 1e-5f); assertEquals(expected.right, p.right, 1e-5f)
+        assertEquals(expected.left, p.left, 1e-5f)
+        assertEquals(expected.right, p.right, 1e-5f)
         assertEquals(1, sounds.activeChannels)
     }
 
     @Test fun aRunningLoopFollowsTheListener() {
         assets.ready += a
         emitter(1, 110f, 100f, loop(a))
-        sounds.tick(here, world); backend.clear()
+        sounds.tick(here, world)
+        backend.clear()
         sounds.tick(Listener(Vec3(108f, 100f, 30f), Vec3(1f, 0f, 0f)), world)
         val v = backend.calls.single()
         assertEquals("vol", v.op)
@@ -94,7 +106,8 @@ class SoundSceneTest {
         sounds.tick(here, world)
         assertEquals(1, sounds.activeChannels)
         sounds.tick(Listener(Vec3(160f, 100f, 30f)), world)
-        assertEquals(0, sounds.activeChannels); assertEquals(1, backend.stops().size)
+        assertEquals(0, sounds.activeChannels)
+        assertEquals(1, backend.stops().size)
         backend.clear()
         sounds.tick(here, world)
         assertEquals("it starts again", 1, backend.plays().size)
@@ -106,7 +119,8 @@ class SoundSceneTest {
         sounds.tick(here, world)
         world.process(Received(Msg.KillObject, app.linkpoint.core.net.WireWriter().u8(1).u32(1).toByteArray()))
         sounds.tick(here, world)
-        assertEquals(0, sounds.activeChannels); assertEquals(1, backend.stops().size)
+        assertEquals(0, sounds.activeChannels)
+        assertEquals(1, backend.stops().size)
     }
 
     @Test fun theStopFlagStopsALoop() {
@@ -128,19 +142,22 @@ class SoundSceneTest {
     }
 
     @Test fun anObjectSwitchingSoundsSwapsTheChannel() {
-        assets.ready += a; assets.ready += b
+        assets.ready += a
+        assets.ready += b
         emitter(1, 101f, 100f, loop(a))
-        sounds.tick(here, world); backend.clear()
+        sounds.tick(here, world)
+        backend.clear()
         emitter(1, 101f, 100f, loop(b))
         sounds.tick(here, world)
-        assertEquals(1, backend.stops().size); assertEquals(b, backend.plays().single().soundId)
+        assertEquals(1, backend.stops().size)
+        assertEquals(b, backend.plays().single().soundId)
         assertEquals(1, sounds.activeChannels)
     }
 
     @Test fun aLinkedChildSoundsFromItsParentsWorldPosition() {
         assets.ready += a
-        put(ObjectSpec(10, position = Vec3(120f, 100f, 30f)))            // root, 20 m east
-        emitter(11, 0f, 0f, loop(a), parent = 10, z = 0f)                // child at the root's origin
+        put(ObjectSpec(10, position = Vec3(120f, 100f, 30f))) // root, 20 m east
+        emitter(11, 0f, 0f, loop(a), parent = 10, z = 0f) // child at the root's origin
         sounds.tick(here, world)
         val p = backend.plays().single()
         assertEquals(SpatialAudio.spatialize(here, Vec3(120f, 100f, 30f), 1f).left, p.left, 1e-4f)
@@ -170,7 +187,8 @@ class SoundSceneTest {
     @Test fun aPlayOnceSoundPlaysAgainAfterItWasClearedAndSetAgain() {
         assets.ready += a
         emitter(1, 101f, 100f, once(a))
-        sounds.tick(here, world); sounds.onChannelFinished(backend.plays().single().channel)
+        sounds.tick(here, world)
+        sounds.onChannelFinished(backend.plays().single().channel)
         put(ObjectSpec(1, position = Vec3(101f, 100f, 30f)))
         sounds.tick(here, world)
         backend.clear()
@@ -188,7 +206,8 @@ class SoundSceneTest {
         val p = backend.plays().single()
         assertFalse(p.loop)
         assertEquals(SpatialAudio.spatialize(here, Vec3(103f, 100f, 30f), 0.5f).left, p.left, 1e-5f)
-        sounds.onChannelFinished(p.channel); backend.clear()
+        sounds.onChannelFinished(p.channel)
+        backend.clear()
         repeat(3) { sounds.tick(here, world) }
         assertTrue(backend.plays().isEmpty())
     }
@@ -196,8 +215,10 @@ class SoundSceneTest {
     @Test fun aTriggeredSoundWaitsForItsDataThenPlays() {
         sounds.onEvent(SoundEvent.Trigger(a, UUID.randomUUID(), UUID.randomUUID(), Vec3(101f, 100f, 30f), 1f))
         sounds.tick(here, world)
-        assertTrue(backend.plays().isEmpty()); assertTrue(a in assets.requested)
-        now += 2_000; assets.ready += a
+        assertTrue(backend.plays().isEmpty())
+        assertTrue(a in assets.requested)
+        now += 2_000
+        assets.ready += a
         sounds.tick(here, world)
         assertEquals(1, backend.plays().size)
     }
@@ -371,7 +392,8 @@ class SoundSceneTest {
         sounds.enabled = false
         sounds.tick(here, world)
         assertEquals(0, sounds.activeChannels)
-        backend.clear(); sounds.enabled = true
+        backend.clear()
+        sounds.enabled = true
         sounds.tick(here, world)
         assertEquals(1, backend.plays().size)
     }
@@ -396,7 +418,10 @@ class SoundSceneTest {
 
     @Test fun slowBackendStopDoesNotBlockOnChannelFinishedAndNeverDeadlocks() {
         val localWorld = SceneStore()
-        val localAssets = FakeAssets().apply { ready += a; ready += b }
+        val localAssets = FakeAssets().apply {
+            ready += a
+            ready += b
+        }
         val inSlowStop = java.util.concurrent.CountDownLatch(1)
         val allowStopFinish = java.util.concurrent.CountDownLatch(1)
         val backendLock = Any()
@@ -452,5 +477,56 @@ class SoundSceneTest {
         callbackThread.join(2000)
         assertFalse("worker thread should have finished", worker.isAlive)
         assertFalse("callback thread should have finished", callbackThread.isAlive)
+    }
+
+    @Test fun dispatchesListenerPoseAndChannelSpatialStateAlongsideStereoFallback() {
+        val poses = ArrayList<Listener>()
+        val spatialUpdates = ArrayList<Pair<Int, ChannelSpatialState>>()
+        val spatialBackend = object : SoundBackend {
+            var plays = 0
+            var volumes = 0
+            override fun play(channel: Int, soundId: UUID, loop: Boolean, left: Float, right: Float) {
+                plays++
+            }
+            override fun setVolume(channel: Int, left: Float, right: Float) {
+                volumes++
+            }
+            override fun stop(channel: Int) = Unit
+            override fun setListenerPose(listener: Listener) {
+                poses += listener
+            }
+            override fun setChannelSpatial(channel: Int, spatial: ChannelSpatialState) {
+                spatialUpdates += channel to spatial
+            }
+        }
+        val localAssets = FakeAssets().apply { ready += a }
+        val localScene = SoundScene(spatialBackend, localAssets, { now })
+        val localWorld = SceneStore()
+        localWorld.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(ObjectSpec(1, position = Vec3(100f, 95f, 32f), sound = loop(a))),
+            ),
+        )
+
+        localScene.tick(here, localWorld)
+        assertEquals(1, spatialBackend.plays)
+        assertEquals(1, poses.size)
+        assertEquals(here, poses.single())
+        val firstSpatial = spatialUpdates.single().second
+        assertEquals(Vec3(100f, 95f, 32f), firstSpatial.worldPosition)
+        assertEquals(5f, firstSpatial.relativeRight, 1e-4f)
+        assertEquals(0f, firstSpatial.relativeForward, 1e-4f)
+        assertEquals(2f, firstSpatial.relativeUp, 1e-4f)
+
+        // Turn the listener 180 degrees to face west: the same south emitter moves to the left (-5).
+        val facingWest = Listener.atYaw(here.position, Math.PI.toFloat())
+        localScene.tick(facingWest, localWorld)
+        assertEquals(1, spatialBackend.volumes)
+        assertEquals(2, poses.size)
+        assertEquals(facingWest, poses.last())
+        val turnedSpatial = spatialUpdates.last().second
+        assertEquals(-5f, turnedSpatial.relativeRight, 1e-3f)
+        assertEquals(2f, turnedSpatial.relativeUp, 1e-3f)
     }
 }

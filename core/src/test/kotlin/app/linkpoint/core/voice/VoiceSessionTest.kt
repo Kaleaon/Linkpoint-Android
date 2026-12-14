@@ -1609,6 +1609,7 @@ class VoiceSessionTest {
             scope = sc,
             eventQueueBaseBackoffMs = 5L,
             endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            eventQueueMinHeldPollMs = 0L,
         )
         viewer.voice.engine = engine
 
