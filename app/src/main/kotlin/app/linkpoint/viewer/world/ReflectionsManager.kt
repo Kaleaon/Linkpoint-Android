@@ -127,17 +127,15 @@ class ReflectionsManager(
             scheduler.clearRequestedOnFailure(ready.fingerprint)
             return null
         }
-        // Install: point the scene at the new skybox first (when not overridden by a
-        // studio backdrop), then destroy the old skybox. Defer destroying the old texture
-        // until after consumers (water, IndirectLight) have switched to the new texture
-        // via destroyRetired(engine).
+        // Install: point the scene at the new skybox first (when not overridden by
+        // Studio Backdrop), then destroy the old skybox. Defer destroying the old
+        // texture until after consumers (water, IndirectLight) have switched to the
+        // new texture via destroyRetired(engine).
         val oldSkybox = skybox
         val oldTexture = texture
         skybox = newSkybox
         texture = newTexture
-        if (attachToScene) {
-            scene.skybox = newSkybox
-        }
+        if (attachToScene) scene.skybox = newSkybox
         oldSkybox?.let { engine.destroySkybox(it) }
         retiredTexture?.let { engine.destroyTexture(it) }
         retiredTexture = oldTexture
@@ -171,9 +169,7 @@ class ReflectionsManager(
         val oldTexture = texture
         skybox = flat
         texture = null
-        if (attachToScene) {
-            scene.skybox = flat
-        }
+        if (attachToScene) scene.skybox = flat
         oldSkybox?.let { engine.destroySkybox(it) }
         oldTexture?.let { engine.destroyTexture(it) }
         destroyRetired(engine)

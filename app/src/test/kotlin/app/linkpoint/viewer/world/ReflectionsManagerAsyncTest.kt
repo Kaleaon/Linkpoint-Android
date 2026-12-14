@@ -136,7 +136,8 @@ class ReflectionsManagerAsyncTest {
 
         assertTrue(
             "WorldRenderer passes sharedPool.textureStagingPool to ReflectionsManager",
-            worldSrc.contains("stagingPool = sharedPool.textureStagingPool"),
+            worldSrc.contains("ReflectionsManager(") &&
+                worldSrc.contains("stagingPool = sharedPool.textureStagingPool"),
         )
         assertTrue(
             "WorldRenderer drains ready reflections atomically on the render thread",

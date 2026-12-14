@@ -404,7 +404,8 @@ class FilamentRendererSafetyTest {
         )
         assertTrue(
             "WorldRenderer updates flat skybox colour via reflections.activeSkybox",
-            worldSrc.contains("if (!reflections.installed) reflections.activeSkybox?.setColor(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f)"),
+            Regex("""if\s*\(!reflections\.installed\)\s*\{?\s*reflections\.activeSkybox\?\.setColor\(lighting\.sky\[0\], lighting\.sky\[1\], lighting\.sky\[2\], 1f\)""")
+                .containsMatchIn(worldSrc),
         )
 
         val backdropStart = worldSrc.indexOf("private fun syncStudioBackdrop(")
@@ -435,7 +436,7 @@ class FilamentRendererSafetyTest {
         assertTrue("ReflectionsManager.pollAndInstall accepts attachToScene", pollBody.contains("attachToScene: Boolean = true"))
         assertTrue(
             "ReflectionsManager.pollAndInstall guards scene.skybox write with attachToScene",
-            Regex("""if\s*\(\s*attachToScene\s*\)\s*\{\s*scene\.skybox\s*=\s*newSkybox\s*\}""").containsMatchIn(pollBody),
+            Regex("""if\s*\(\s*attachToScene\s*\)\s*(?:\{\s*)?scene\.skybox\s*=\s*newSkybox(?:\s*\})?""").containsMatchIn(pollBody),
         )
 
         val uninstallStart = reflectionsSrc.indexOf("fun uninstall(")
@@ -445,7 +446,7 @@ class FilamentRendererSafetyTest {
         assertTrue("ReflectionsManager.uninstall accepts attachToScene", uninstallBody.contains("attachToScene: Boolean = true"))
         assertTrue(
             "ReflectionsManager.uninstall guards scene.skybox write with attachToScene",
-            Regex("""if\s*\(\s*attachToScene\s*\)\s*\{\s*scene\.skybox\s*=\s*flat\s*\}""").containsMatchIn(uninstallBody),
+            Regex("""if\s*\(\s*attachToScene\s*\)\s*(?:\{\s*)?scene\.skybox\s*=\s*flat(?:\s*\})?""").containsMatchIn(uninstallBody),
         )
 
         val applyReadyStart = worldSrc.indexOf("private fun applyReadyReflections(")
@@ -460,11 +461,13 @@ class FilamentRendererSafetyTest {
         val syncEnvBody = worldSrc.substring(syncEnvStart, syncEnvEnd)
         assertTrue(
             "syncEnvironment passes attachToScene = !appliedStudioBackdrop.overridesWorldSky to reflections.uninstall",
-            syncEnvBody.contains("reflections.uninstall(engine, scene, lighting.sky, attachToScene = !appliedStudioBackdrop.overridesWorldSky)"),
+            Regex("""reflections\.uninstall\(\s*engine,\s*scene,\s*lighting\.sky,\s*attachToScene = !appliedStudioBackdrop\.overridesWorldSky,?\s*\)""")
+                .containsMatchIn(syncEnvBody),
         )
         assertTrue(
             "syncEnvironment passes attachToScene = !appliedStudioBackdrop.overridesWorldSky to reflections.update",
-            syncEnvBody.contains("reflections.update(engine, scene, sample, lighting.ambient, attachToScene = !appliedStudioBackdrop.overridesWorldSky)"),
+            Regex("""reflections\.update\(\s*engine,\s*scene,\s*sample,\s*lighting\.ambient,\s*attachToScene = !appliedStudioBackdrop\.overridesWorldSky,?\s*\)""")
+                .containsMatchIn(syncEnvBody),
         )
     }
 

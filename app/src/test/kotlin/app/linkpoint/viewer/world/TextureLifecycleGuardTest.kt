@@ -83,7 +83,7 @@ class TextureLifecycleGuardTest {
         assertTrue("syncEnvironment located", syncEnvStart in 0 until syncEnvEnd)
         val syncEnv = src.substring(syncEnvStart, syncEnvEnd)
         val unbindEnvAt = syncEnv.indexOf("bindWaterEnvironmentMap(null)")
-        val uninstallReflAt = syncEnv.indexOf("reflections.uninstall(engine, scene, lighting.sky,")
+        val uninstallReflAt = syncEnv.indexOf("reflections.uninstall(")
         assertTrue("water renderers unbind cubemap before reflections.uninstall", unbindEnvAt in 0 until uninstallReflAt)
 
         // Engine teardown must destroy all MaterialInstances BEFORE gpuTextures.destroy().

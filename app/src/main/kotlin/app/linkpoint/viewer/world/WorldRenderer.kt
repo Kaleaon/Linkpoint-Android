@@ -333,6 +333,8 @@ class WorldRenderer(
     private val gpuTextures = GpuTextures(engine, textureFetcher, sharedPool)
     private val textureFetcherRef = textureFetcher
     val lighting = Lighting()
+    // The flat-colour skybox is handed directly to ReflectionsManager below, which
+    // owns every world skybox transition (initial flat -> cubemap -> uninstalled flat).
 
     internal class Drawn(
         val entity: Int,
@@ -1352,7 +1354,9 @@ class WorldRenderer(
         viewportWidth = width
         viewportHeight = height
         aspect = width.toDouble() / height.coerceAtLeast(1)
-        camera.setProjection(60.0, aspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
+        val currentFov = fovDegrees.toDouble()
+        camera.setProjection(currentFov, aspect, CAMERA_NEAR.toDouble(), CAMERA_FAR.toDouble(), Camera.Fov.VERTICAL)
+        lastAppliedFov = currentFov
         hudRenderer.setViewport(width, height)
         // Unbind before resizing so no water MaterialInstance retains a
         // reference to a texture destroyed inside RefractionPass.resize(),
@@ -4885,7 +4889,12 @@ class WorldRenderer(
             bindWaterEnvironmentMap(null)
             if (ibl.installed || reflections.installed) {
                 ibl.destroy(engine, scene)
-                reflections.uninstall(engine, scene, lighting.sky, attachToScene = !appliedStudioBackdrop.overridesWorldSky)
+                reflections.uninstall(
+                    engine,
+                    scene,
+                    lighting.sky,
+                    attachToScene = !appliedStudioBackdrop.overridesWorldSky,
+                )
             }
         } else {
             // Dynamic-sky IBL (Lumiya P3 s31 splice, step 3): regenerate the reflections
@@ -4894,7 +4903,14 @@ class WorldRenderer(
             // Both rebuilds are fingerprint-gated on the same sample, so a still sky costs
             // nothing here; the flat-colour skybox keeps its setColor only until the first
             // cubemap skybox installs.
-            if (reflections.update(engine, scene, sample, lighting.ambient, attachToScene = !appliedStudioBackdrop.overridesWorldSky)) {
+            if (reflections.update(
+                    engine,
+                    scene,
+                    sample,
+                    lighting.ambient,
+                    attachToScene = !appliedStudioBackdrop.overridesWorldSky,
+                )
+            ) {
                 stats = stats.copy(reflectionsRebuilds = reflections.rebuilds)
             }
             // Water reflection env (design §6, W-3): the same cubemap feeds
@@ -4962,7 +4978,9 @@ class WorldRenderer(
             lm.setDirection(sunInst, -lighting.lightDir[0], -lighting.lightDir[1], -lighting.lightDir[2])
             lm.setColor(sunInst, lighting.lightColor[0], lighting.lightColor[1], lighting.lightColor[2])
         }
-        if (!reflections.installed) reflections.activeSkybox?.setColor(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f)
+        if (!reflections.installed) {
+            reflections.activeSkybox?.setColor(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f)
+        }
     }
 
     /**
