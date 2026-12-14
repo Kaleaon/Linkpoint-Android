@@ -545,6 +545,12 @@ object FilamentRenderPolicy {
     /** Minimum projector frustum scalar delta (`tanHalfFov`, `aspect`, `near`, `far`) before triggering a shadow redraw. */
     const val PROJECTOR_SHADOW_FRUSTUM_EPSILON: Float = 1e-4f
 
+    /** Offscreen projector shadow redraw cadence during in-cone motion (every 3 frames). */
+    const val PROJECTOR_SHADOW_MOTION_CADENCE_FRAMES: Int = 3
+
+    /** Reduced offscreen projector shadow redraw cadence under moderate load (every 6 frames). */
+    const val PROJECTOR_SHADOW_MODERATE_LOAD_CADENCE_FRAMES: Int = 6
+
     /** Maximum frames to hold a cached projector shadow map before refreshing for subtle dynamic content. */
     const val PROJECTOR_SHADOW_MAX_STALE_FRAMES: Int = 30
 
@@ -577,8 +583,11 @@ object FilamentRenderPolicy {
      * projector shadows are active, or reuse the previously rendered 512x512 depth map.
      *
      * Camera motion alone does not alter light-space occlusion, so stationary scenes skip
-     * offscreen shadow renders until the projector pose/frustum changes, scene geometry or
-     * avatars move, or [framesSinceLastRedraw] reaches [maxStaleFrames].
+     * offscreen shadow renders until [framesSinceLastRedraw] reaches [maxStaleFrames]. Projector
+     * pose/frustum changes, structural scene changes, invalid targets, and first-active frames
+     * redraw immediately; in-cone scene or avatar motion is throttled to
+     * [PROJECTOR_SHADOW_MOTION_CADENCE_FRAMES] (or [PROJECTOR_SHADOW_MODERATE_LOAD_CADENCE_FRAMES]
+     * when [moderateLoad] is true).
      */
     fun shouldRedrawProjectorShadowPass(
         hasValidTarget: Boolean,
@@ -589,16 +598,22 @@ object FilamentRenderPolicy {
         structuralVersionChanged: Boolean,
         hasSceneMotion: Boolean,
         avatarMoved: Boolean,
+        moderateLoad: Boolean = false,
         maxStaleFrames: Int = PROJECTOR_SHADOW_MAX_STALE_FRAMES,
     ): Boolean {
         if (!hasValidTarget || !wasActivePreviousFrame || previousProjector == null) {
             return true
         }
-        if (structuralVersionChanged || hasSceneMotion || avatarMoved) {
+        if (structuralVersionChanged || hasProjectorShadowPoseChanged(previousProjector, currentProjector)) {
             return true
         }
-        if (hasProjectorShadowPoseChanged(previousProjector, currentProjector)) {
-            return true
+        if (hasSceneMotion || avatarMoved) {
+            val cadence = if (moderateLoad) {
+                PROJECTOR_SHADOW_MODERATE_LOAD_CADENCE_FRAMES
+            } else {
+                PROJECTOR_SHADOW_MOTION_CADENCE_FRAMES
+            }
+            return framesSinceLastRedraw >= minOf(cadence, maxStaleFrames)
         }
         return framesSinceLastRedraw >= maxStaleFrames
     }

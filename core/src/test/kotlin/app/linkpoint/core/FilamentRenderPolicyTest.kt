@@ -1163,9 +1163,9 @@ class FilamentRenderPolicyTest {
             )
         }
 
-        // Structural version advance, motion batch, or avatar movement must trigger a redraw immediately.
+        // Structural version advance must trigger a redraw immediately even at framesSinceLastRedraw = 0 and moderateLoad = true.
         assertTrue(
-            "Structural version change must trigger shadow redraw",
+            "Structural version change must trigger shadow redraw immediately",
             FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
                 hasValidTarget = true,
                 wasActivePreviousFrame = true,
@@ -1175,34 +1175,143 @@ class FilamentRenderPolicyTest {
                 structuralVersionChanged = true,
                 hasSceneMotion = false,
                 avatarMoved = false,
+                moderateLoad = true,
             ),
         )
+
+        // Motion and avatar dirty flags obey normal (3-frame) and moderate-load (6-frame) cadences.
+        val normalCadence = FilamentRenderPolicy.PROJECTOR_SHADOW_MOTION_CADENCE_FRAMES
+        val moderateCadence = FilamentRenderPolicy.PROJECTOR_SHADOW_MODERATE_LOAD_CADENCE_FRAMES
+        for (frame in 0 until normalCadence) {
+            assertFalse(
+                "hasSceneMotion at frame $frame (< $normalCadence) must throttle",
+                FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
+                    hasValidTarget = true,
+                    wasActivePreviousFrame = true,
+                    framesSinceLastRedraw = frame,
+                    previousProjector = base,
+                    currentProjector = base,
+                    structuralVersionChanged = false,
+                    hasSceneMotion = true,
+                    avatarMoved = false,
+                    moderateLoad = false,
+                ),
+            )
+            assertFalse(
+                "avatarMoved at frame $frame (< $normalCadence) must throttle",
+                FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
+                    hasValidTarget = true,
+                    wasActivePreviousFrame = true,
+                    framesSinceLastRedraw = frame,
+                    previousProjector = base,
+                    currentProjector = base,
+                    structuralVersionChanged = false,
+                    hasSceneMotion = false,
+                    avatarMoved = true,
+                    moderateLoad = false,
+                ),
+            )
+        }
         assertTrue(
-            "Non-empty motion batch must trigger shadow redraw",
+            "hasSceneMotion must trigger shadow redraw at normal cadence ($normalCadence)",
             FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
                 hasValidTarget = true,
                 wasActivePreviousFrame = true,
-                framesSinceLastRedraw = 0,
+                framesSinceLastRedraw = normalCadence,
                 previousProjector = base,
                 currentProjector = base,
                 structuralVersionChanged = false,
                 hasSceneMotion = true,
                 avatarMoved = false,
+                moderateLoad = false,
             ),
         )
         assertTrue(
-            "Avatar movement must trigger shadow redraw",
+            "avatarMoved must trigger shadow redraw at normal cadence ($normalCadence)",
             FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
                 hasValidTarget = true,
                 wasActivePreviousFrame = true,
-                framesSinceLastRedraw = 0,
+                framesSinceLastRedraw = normalCadence,
                 previousProjector = base,
                 currentProjector = base,
                 structuralVersionChanged = false,
                 hasSceneMotion = false,
                 avatarMoved = true,
+                moderateLoad = false,
             ),
         )
+
+        for (frame in 0 until moderateCadence) {
+            assertFalse(
+                "Moderate load must throttle in-cone motion at frame $frame (< $moderateCadence)",
+                FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
+                    hasValidTarget = true,
+                    wasActivePreviousFrame = true,
+                    framesSinceLastRedraw = frame,
+                    previousProjector = base,
+                    currentProjector = base,
+                    structuralVersionChanged = false,
+                    hasSceneMotion = true,
+                    avatarMoved = true,
+                    moderateLoad = true,
+                ),
+            )
+        }
+        assertTrue(
+            "Moderate load must trigger shadow redraw at moderate cadence ($moderateCadence)",
+            FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = moderateCadence,
+                previousProjector = base,
+                currentProjector = base,
+                structuralVersionChanged = false,
+                hasSceneMotion = true,
+                avatarMoved = true,
+                moderateLoad = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `shouldRedrawProjectorShadowPass regression prevents per-frame redraws on continuous motion`() {
+        val base = sampleProjector()
+
+        fun simulateRedraws(frames: Int, hasSceneMotion: Boolean, avatarMoved: Boolean, moderateLoad: Boolean): Int {
+            var redraws = 0
+            var sinceRedraw = 0
+            repeat(frames) {
+                val redraw = FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
+                    hasValidTarget = true,
+                    wasActivePreviousFrame = true,
+                    framesSinceLastRedraw = sinceRedraw,
+                    previousProjector = base,
+                    currentProjector = base,
+                    structuralVersionChanged = false,
+                    hasSceneMotion = hasSceneMotion,
+                    avatarMoved = avatarMoved,
+                    moderateLoad = moderateLoad,
+                )
+                if (redraw) {
+                    redraws++
+                    sinceRedraw = 0
+                } else {
+                    sinceRedraw++
+                }
+            }
+            return redraws
+        }
+
+        val stationary = simulateRedraws(600, hasSceneMotion = false, avatarMoved = false, moderateLoad = false)
+        val normalMotion = simulateRedraws(600, hasSceneMotion = true, avatarMoved = false, moderateLoad = false)
+        val normalAvatar = simulateRedraws(600, hasSceneMotion = false, avatarMoved = true, moderateLoad = false)
+        val moderateMotion = simulateRedraws(600, hasSceneMotion = true, avatarMoved = true, moderateLoad = true)
+
+        assertTrue("Stationary 600-frame redraws must be <= 20, got $stationary", stationary in 1..20)
+        assertTrue("Normal-load scene motion must not redraw every frame (<= 200/600), got $normalMotion", normalMotion in 1..200)
+        assertTrue("Normal-load avatar motion must not redraw every frame (<= 200/600), got $normalAvatar", normalAvatar in 1..200)
+        assertTrue("Moderate-load motion must throttle further (<= 100/600), got $moderateMotion", moderateMotion in 1..100)
+        assertTrue("Moderate load ($moderateMotion) must draw strictly less than normal load ($normalMotion)", moderateMotion < normalMotion)
     }
 
     @Test
