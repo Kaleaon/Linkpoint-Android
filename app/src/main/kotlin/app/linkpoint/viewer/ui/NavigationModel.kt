@@ -130,23 +130,13 @@ enum class NavDestination(
     ),
     ;
 
-    /** Maps this destination to the legacy 5-item [Tab] enum for telemetry & back-stack compat. */
-    fun toCompatTab(): Tab = when (this) {
-        CHAT -> Tab.CHAT
-        FRIENDS, RADAR -> Tab.PEOPLE
-        MAP -> Tab.MAP
-        WORLD -> Tab.WORLD
-        INVENTORY, OUTFITS, OBJECTS, PARCEL, TRANSACTIONS, MUTE_LIST, MORE -> Tab.MORE
-    }
-
-    /** Returns the unread badge count for this destination from [LocalTabBadges]. */
-    fun badgeCount(badges: Map<Tab, Int>): Int = when (this) {
-        CHAT -> badges[Tab.CHAT] ?: 0
-        FRIENDS -> badges[Tab.PEOPLE] ?: 0
-        MAP -> badges[Tab.MAP] ?: 0
-        WORLD -> badges[Tab.WORLD] ?: 0
-        MORE -> badges[Tab.MORE] ?: 0
-        else -> 0
+    /** Maps this destination to the canonical 5-bucket telemetry tab name for [ViewerHost.activeAppTab]. */
+    fun toTelemetryTabName(): String = when (this) {
+        CHAT -> "CHAT"
+        FRIENDS, RADAR -> "PEOPLE"
+        MAP -> "MAP"
+        WORLD -> "WORLD"
+        INVENTORY, OUTFITS, OBJECTS, PARCEL, TRANSACTIONS, MUTE_LIST, MORE -> "MORE"
     }
 
     /** Maps wide-rail secondary destinations to their `MoreScreen` telemetry identifier. */
@@ -170,15 +160,7 @@ enum class NavDestination(
         /** 6-item compact projection for phone bottom bars (`< 680.dp`). */
         val COMPACT_ITEMS: List<NavDestination> = entries.filter { it.isCompactPrimary }
 
-        fun fromCompatTab(tab: Tab): NavDestination = when (tab) {
-            Tab.CHAT -> CHAT
-            Tab.PEOPLE -> FRIENDS
-            Tab.MAP -> MAP
-            Tab.WORLD -> WORLD
-            Tab.MORE -> MORE
-        }
-
-        /** Resolves both canonical 12-destination names and legacy [Tab] / MCP route names. */
+        /** Resolves both canonical 12-destination names and legacy telemetry / MCP route names. */
         fun fromRouteName(raw: String): NavDestination? {
             val normalized = raw.trim().uppercase()
             return when (normalized) {

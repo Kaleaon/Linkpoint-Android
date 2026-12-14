@@ -68,9 +68,15 @@ class NavigationAndSplitCockpitTest {
             NavDestination.MUTE_LIST,
         ).forEach { secondary ->
             assertEquals(NavDestination.MORE, secondary.compactSelection())
-            assertEquals(Tab.MORE, secondary.toCompatTab())
+            assertEquals("MORE", secondary.toTelemetryTabName())
             assertTrue(secondary.toCompatMoreSubscreen() != null)
         }
+        assertEquals("CHAT", NavDestination.CHAT.toTelemetryTabName())
+        assertEquals("PEOPLE", NavDestination.FRIENDS.toTelemetryTabName())
+        assertEquals("PEOPLE", NavDestination.RADAR.toTelemetryTabName())
+        assertEquals("MAP", NavDestination.MAP.toTelemetryTabName())
+        assertEquals("WORLD", NavDestination.WORLD.toTelemetryTabName())
+        assertEquals("MORE", NavDestination.MORE.toTelemetryTabName())
         assertNull(NavDestination.WORLD.toCompatMoreSubscreen())
         assertNull(NavDestination.MORE.toCompatMoreSubscreen())
     }

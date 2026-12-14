@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.activity.compose.PredictiveBackHandler
-import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -47,7 +46,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.ViewSidebar
 import androidx.compose.material.icons.filled.AccountCircle
@@ -56,17 +54,13 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material.icons.filled.Terminal
-import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -78,7 +72,6 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -91,7 +84,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -182,20 +174,6 @@ import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
 import app.linkpoint.viewer.update.UpdateGate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-
-enum class Tab(
-    val label: String,
-    @param:StringRes val labelRes: Int,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
-) {
-    CHAT("Chat", R.string.tab_chat, Icons.AutoMirrored.Filled.Chat),
-    PEOPLE("People", R.string.tab_people, Icons.Filled.People),
-    MAP("Map", R.string.tab_map, Icons.Filled.Map),
-    WORLD("World", R.string.tab_world, Icons.Filled.ViewInAr),
-    MORE("More", R.string.tab_more, Icons.Filled.MoreHoriz),
-}
-
-internal val LocalTabBadges = compositionLocalOf<Map<Tab, Int>> { emptyMap() }
 
 @Composable
 fun LinkpointApp(host: ViewerHost) {
@@ -368,8 +346,7 @@ private fun Main(
     val initialSplitEligible =
         resolveSplitCockpitMode(windowWidthDp.value, windowPosture) != SplitCockpitMode.NONE
     var destination by rememberSaveable { mutableStateOf(NavDestination.CHAT) }
-    val tab = destination.toCompatTab()
-    var returnTab by rememberSaveable { mutableStateOf<Tab?>(null) }
+    var returnDestination by rememberSaveable { mutableStateOf<NavDestination?>(null) }
     var zenMode by rememberSaveable { mutableStateOf(false) }
     var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
     var showBalanceDialog by rememberSaveable { mutableStateOf(false) }
@@ -388,7 +365,7 @@ private fun Main(
             val nav =
                 resolveDeepLinkNavigation(
                     currentDestination = destination,
-                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(tab, splitCockpitAvailable),
+                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(destination, splitCockpitAvailable),
                 )
             destination = nav.destination
             if (nav.enableSplitCockpit) {
@@ -404,7 +381,7 @@ private fun Main(
             val nav =
                 resolveDeepLinkNavigation(
                     currentDestination = destination,
-                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(tab, splitCockpitAvailable),
+                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(destination, splitCockpitAvailable),
                 )
             destination = nav.destination
             if (nav.enableSplitCockpit) {
@@ -420,7 +397,7 @@ private fun Main(
             val nav =
                 resolveDeepLinkNavigation(
                     currentDestination = destination,
-                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(tab, splitCockpitAvailable),
+                    isSplitViewport = shouldRouteChatTriggerToDockedCockpit(destination, splitCockpitAvailable),
                 )
             destination = nav.destination
             if (nav.enableSplitCockpit) {
@@ -472,8 +449,8 @@ private fun Main(
     }
     LaunchedEffect(destination) {
         if (destination != NavDestination.WORLD && zenMode) zenMode = false
-        if (destination != NavDestination.MORE && returnTab != null) returnTab = null
-        host.reportAppTab(destination.toCompatTab().name)
+        if (destination != NavDestination.MORE && returnDestination != null) returnDestination = null
+        host.reportAppTab(destination.toTelemetryTabName())
         if (destination != NavDestination.MORE) {
             host.reportMoreSubscreen(destination.toCompatMoreSubscreen())
         }
@@ -576,12 +553,12 @@ private fun Main(
                     onToggleZen = toggleZen,
                     onFocusChat = focusChat,
                     onOpenGraphicsSettings = {
-                        returnTab = Tab.WORLD
+                        returnDestination = NavDestination.WORLD
                         host.openSettingsRequested.value = true
                         destination = NavDestination.MORE
                     },
                     onOpenMoreDestination = { moreScreen ->
-                        returnTab = Tab.WORLD
+                        returnDestination = NavDestination.WORLD
                         host.requestAppNavigation(moreScreen = moreScreen)
                         destination = NavDestination.MORE
                     },
@@ -600,7 +577,6 @@ private fun Main(
     val activeContent =
         remember(host) {
             movableContentOf { currentDestination: NavDestination, isZen: Boolean, toggleZen: () -> Unit ->
-                val currentTab = currentDestination.toCompatTab()
                 val autoPilot by session.autoPilot.collectAsState()
                 val showFavoritesBarPref by host.showFavoritesBar.collectAsState()
                 val rlvaEnabled by host.rlvaEnabled.collectAsState()
@@ -657,7 +633,7 @@ private fun Main(
                             val canSplit = splitMode != SplitCockpitMode.NONE || isSplitCockpitEligible(currentWindowWidthDp)
                             val (worldWeight, dockedWeight) = splitCockpitWeights(currentWindowWidthDp)
                             SideEffect { splitCockpitAvailable = canSplit }
-                            val useSplitCockpit = currentTab == Tab.WORLD && !isZen && canSplit && splitCockpitEnabled
+                            val useSplitCockpit = currentDestination == NavDestination.WORLD && !isZen && canSplit && splitCockpitEnabled
                             val keepWorldReady = keepWorldInBackground && worldVisited
                             if (useSplitCockpit) {
                                 val expandFullScreen: (() -> Unit)? =
@@ -670,7 +646,7 @@ private fun Main(
                                         splitPaneTab.toMoreSubscreenKey() != null -> {
                                             val moreKey = splitPaneTab.toMoreSubscreenKey()!!
                                             {
-                                                returnTab = Tab.WORLD
+                                                returnDestination = NavDestination.WORLD
                                                 host.requestAppNavigation(moreScreen = moreKey)
                                                 destination = NavDestination.MORE
                                             }
@@ -832,7 +808,7 @@ private fun Main(
                                 }
                             } else {
                                 Box(Modifier.fillMaxSize()) {
-                                    if (currentTab != Tab.WORLD && keepWorldReady) {
+                                    if (currentDestination != NavDestination.WORLD && keepWorldReady) {
                                         worldViewport(false, false, toggleZen) { destination = NavDestination.CHAT }
                                     }
                                     when (currentDestination) {
@@ -916,10 +892,10 @@ private fun Main(
                                         NavDestination.MORE -> {
                                             MoreScreen(
                                                 host = host,
-                                                returnTab = returnTab,
-                                                onReturnToTab = { target ->
-                                                    destination = NavDestination.fromCompatTab(target)
-                                                    returnTab = null
+                                                returnDestination = returnDestination,
+                                                onReturnToDestination = { target ->
+                                                    destination = target
+                                                    returnDestination = null
                                                 },
                                             )
                                         }
@@ -929,7 +905,7 @@ private fun Main(
                         }
                         ErrorRecoveryModal(
                             host,
-                            onNavigateFallback = { destination = NavDestination.fromCompatTab(it) },
+                            onNavigateFallback = { destination = it },
                         )
                     }
                     val recentTeleportLocations by host.recentTeleportLocations.collectAsState()
@@ -967,7 +943,7 @@ private fun Main(
     val zenReducedMotion = rememberReducedMotionEnabled()
 
     CompositionLocalProvider(LocalSnackbarHostState provides snack) {
-        PredictiveBackHandler(enabled = zenMode && tab == Tab.WORLD) { progressFlow ->
+        PredictiveBackHandler(enabled = zenMode && destination == NavDestination.WORLD) { progressFlow ->
             try {
                 progressFlow.collect { event ->
                     zenBackPreviewState.onEvent(
@@ -984,11 +960,11 @@ private fun Main(
         }
 
         Box(Modifier.fillMaxSize()) {
-            if (isInPictureInPictureMode && tab == Tab.WORLD) {
+            if (isInPictureInPictureMode && destination == NavDestination.WORLD) {
                 // Chrome-free Picture-in-Picture 3D viewport preserving the live WorldSurfaceView
                 // and Filament WorldRenderEngine via movableContentOf.
                 worldViewport(true, true, { zenMode = false }) { destination = NavDestination.CHAT }
-            } else if (zenMode && tab == Tab.WORLD) {
+            } else if (zenMode && destination == NavDestination.WORLD) {
                 val zenChromePreviewAlpha = PredictiveBackDefaults.computeZenChromePreviewAlpha(
                     progress = zenBackPreviewState.progress,
                     reducedMotion = zenReducedMotion,
@@ -1062,11 +1038,11 @@ private fun Main(
                     }
                 }
             } else {
-                val unreadChatCount = rememberChatUnreadCount(session = session, selectedTab = tab)
+                val unreadChatCount = rememberChatUnreadCount(session = session, selectedDestination = destination)
                 val chatUnread by session.chatUnreadState.collectAsState()
                 val unreadNotices by session.unreadNoticeCount.collectAsState()
                 val pendingOffers by session.offers.collectAsState()
-                val tabBadges =
+                val destinationBadges =
                     remember(
                         chatUnread,
                         unreadChatCount,
@@ -1074,8 +1050,8 @@ private fun Main(
                         pendingOffers.size,
                     ) {
                         mapOf(
-                            Tab.CHAT to maxOf(chatUnread.totalCount, unreadChatCount),
-                            Tab.PEOPLE to (unreadNotices + pendingOffers.size),
+                            NavDestination.CHAT to maxOf(chatUnread.totalCount, unreadChatCount),
+                            NavDestination.FRIENDS to (unreadNotices + pendingOffers.size),
                         )
                     }
                 BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -1114,12 +1090,10 @@ private fun Main(
                             title = formattedTitle,
                             subtitle = residentSubtitle,
                             balance = balanceText,
-                            selectedTab = tab,
                             isWide = isWide,
                             snack = snack,
                             host = host,
-                            tabBadges = tabBadges,
-                            onSelectTab = { handleSelectDestination(NavDestination.fromCompatTab(it)) },
+                            destinationBadges = destinationBadges,
                             onOpenBalance = onOpenBalancePill,
                             onOpenMyProfile = host::openOwnProfile,
                             onOpenAppearance = { showAppearanceSheet = true },
@@ -1131,95 +1105,93 @@ private fun Main(
                     val shellBody: @Composable () -> Unit = {
                         activeContent(destination, false) { zenMode = !zenMode }
                     }
-                    CompositionLocalProvider(LocalTabBadges provides tabBadges) {
-                        when (layout.navChrome) {
-                            NavChrome.LCARS_SPLIT_FRAME -> {
-                                LcarsSplitFrameShell(
-                                    state = chromeState,
-                                    host = host,
-                                    content = shellBody,
-                                )
-                            }
+                    when (layout.navChrome) {
+                        NavChrome.LCARS_SPLIT_FRAME -> {
+                            LcarsSplitFrameShell(
+                                state = chromeState,
+                                host = host,
+                                content = shellBody,
+                            )
+                        }
 
-                            NavChrome.TOP_PIVOT -> {
-                                MetroPivotShell(state = chromeState, content = shellBody)
-                            }
+                        NavChrome.TOP_PIVOT -> {
+                            MetroPivotShell(state = chromeState, content = shellBody)
+                        }
 
-                            NavChrome.LEFT_RAIL -> {
-                                RuleAndRailShell(state = chromeState, content = shellBody)
-                            }
+                        NavChrome.LEFT_RAIL -> {
+                            RuleAndRailShell(state = chromeState, content = shellBody)
+                        }
 
-                            NavChrome.BOTTOM_TERMINAL -> {
-                                TerminalWireframeShell(state = chromeState, content = shellBody)
-                            }
+                        NavChrome.BOTTOM_TERMINAL -> {
+                            TerminalWireframeShell(state = chromeState, content = shellBody)
+                        }
 
-                            NavChrome.BOTTOM_EDITORIAL -> {
-                                PressEditorialShell(state = chromeState, content = shellBody)
-                            }
+                        NavChrome.BOTTOM_EDITORIAL -> {
+                            PressEditorialShell(state = chromeState, content = shellBody)
+                        }
 
-                            NavChrome.BOTTOM_DOCK -> {
-                                PolishedGlassShell(state = chromeState, content = shellBody)
-                            }
+                        NavChrome.BOTTOM_DOCK -> {
+                            PolishedGlassShell(state = chromeState, content = shellBody)
+                        }
 
-                            NavChrome.ORBITAL_HUD -> {
-                                OrbitalHudShell(state = chromeState, content = shellBody)
-                            }
+                        NavChrome.ORBITAL_HUD -> {
+                            OrbitalHudShell(state = chromeState, content = shellBody)
+                        }
 
-                            NavChrome.COMPACT_DOCK -> {
-                                CompactDockShell(state = chromeState, content = shellBody)
-                            }
+                        NavChrome.COMPACT_DOCK -> {
+                            CompactDockShell(state = chromeState, content = shellBody)
+                        }
 
-                            NavChrome.PIP_BOY -> {
-                                PipBoyConsoleShell(state = chromeState, content = shellBody)
-                            }
+                        NavChrome.PIP_BOY -> {
+                            PipBoyConsoleShell(state = chromeState, content = shellBody)
+                        }
 
-                            NavChrome.STARGATE_COMMAND -> {
-                                StargateCommandShell(state = chromeState, content = shellBody)
-                            }
+                        NavChrome.STARGATE_COMMAND -> {
+                            StargateCommandShell(state = chromeState, content = shellBody)
+                        }
 
-                            NavChrome.LIQUID_GLASS -> {
-                                LiquidGlassShell(state = chromeState, content = shellBody)
-                            }
+                        NavChrome.LIQUID_GLASS -> {
+                            LiquidGlassShell(state = chromeState, content = shellBody)
+                        }
 
-                            NavChrome.M3_EXPRESSIVE -> {
-                                M3ExpressiveShell(state = chromeState, content = shellBody)
-                            }
+                        NavChrome.M3_EXPRESSIVE -> {
+                            M3ExpressiveShell(state = chromeState, content = shellBody)
+                        }
 
-                            NavChrome.WINAMP_CLASSIC -> {
-                                WinampClassicShell(state = chromeState, content = shellBody)
-                            }
+                        NavChrome.WINAMP_CLASSIC -> {
+                            WinampClassicShell(state = chromeState, content = shellBody)
+                        }
 
-                            NavChrome.WIN95_CLASSIC -> {
-                                Win95ClassicShell(state = chromeState, content = shellBody)
-                            }
+                        NavChrome.WIN95_CLASSIC -> {
+                            Win95ClassicShell(state = chromeState, content = shellBody)
+                        }
 
-                            NavChrome.FRUTIGER_AERO -> {
-                                FrutigerAeroShell(state = chromeState, content = shellBody)
-                            }
+                        NavChrome.FRUTIGER_AERO -> {
+                            FrutigerAeroShell(state = chromeState, content = shellBody)
+                        }
 
-                            NavChrome.PSP_XMB -> {
-                                PspXmbShell(state = chromeState, content = shellBody)
-                            }
+                        NavChrome.PSP_XMB -> {
+                            PspXmbShell(state = chromeState, content = shellBody)
+                        }
 
-                            NavChrome.MAC_AQUA -> {
-                                MacAquaShell(state = chromeState, content = shellBody)
-                            }
+                        NavChrome.MAC_AQUA -> {
+                            MacAquaShell(state = chromeState, content = shellBody)
+                        }
 
-                            NavChrome.SWISS_GRID -> {
-                                SwissGridShell(state = chromeState, content = shellBody)
-                            }
+                        NavChrome.SWISS_GRID -> {
+                            SwissGridShell(state = chromeState, content = shellBody)
+                        }
 
-                            NavChrome.BRUTALIST -> {
-                                BrutalistShell(state = chromeState, content = shellBody)
-                            }
+                        NavChrome.BRUTALIST -> {
+                            BrutalistShell(state = chromeState, content = shellBody)
+                        }
 
-                            NavChrome.SKEUOMORPH -> {
-                                SkeuomorphShell(state = chromeState, content = shellBody)
-                            }
+                        NavChrome.SKEUOMORPH -> {
+                            SkeuomorphShell(state = chromeState, content = shellBody)
+                        }
 
-                            NavChrome.CYBERPUNK -> {
-                                CyberpunkShell(state = chromeState, content = shellBody)
-                            }
+                        NavChrome.CYBERPUNK -> {
+                            CyberpunkShell(state = chromeState, content = shellBody)
                         }
                     }
                 }
@@ -1647,6 +1619,19 @@ private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
     val pending by host.pendingTeleportPrompt.collectAsState()
     val dest = pending ?: return
     val cs = MaterialTheme.colorScheme
+    val sessionState by host.session.state.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
+    val canTeleportLocation = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canTeleportLocation()
+    }
+    val canTeleport = PlacesUiLogic.canExecuteLocationTeleport(
+        connectionState = sessionState,
+        rlvaEnabled = rlvaEnabled,
+        canTeleportLocation = canTeleportLocation,
+    )
+    var savedToRecent by remember(dest) { mutableStateOf(false) }
 
     Dialog(onDismissRequest = host::dismissPendingTeleport) {
         ThemedToolPanel(
@@ -1681,6 +1666,67 @@ private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
+            if (!isConnected) {
+                Text(
+                    text = stringResource(R.string.shell_root_teleport_blocked_disconnected),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.error,
+                    modifier = Modifier.testTag("external_teleport_blocked_reason"),
+                )
+            } else if (!canTeleportLocation) {
+                Text(
+                    text = stringResource(R.string.shell_root_teleport_blocked_rlva),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.error,
+                    modifier = Modifier.testTag("external_teleport_blocked_reason"),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedButton(
+                    onClick = {
+                        host.dismissPendingTeleport()
+                        host.openLocationOnMap(dest)
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("external_teleport_open_map"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(
+                        text = stringResource(R.string.shell_root_teleport_open_map),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ThemedButton(
+                    onClick = {
+                        host.saveLandmarkDestination(dest)
+                        savedToRecent = true
+                    },
+                    enabled = !savedToRecent,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("external_teleport_save_recent"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (savedToRecent) {
+                                R.string.shell_root_teleport_saved_recent
+                            } else {
+                                R.string.shell_root_teleport_save_recent
+                            },
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -1694,6 +1740,7 @@ private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
                 }
                 ThemedButton(
                     onClick = host::confirmPendingTeleport,
+                    enabled = canTeleport,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("external_teleport_confirm"),
                 ) {
                     Text(stringResource(R.string.shell_root_teleport))
@@ -2964,7 +3011,7 @@ private fun LcarsSplitFrameShell(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 ShellTabBadge(
-                                    count = maxOf(badgeCount, dest.badgeCount(LocalTabBadges.current)),
+                                    count = badgeCount,
                                     destination = dest,
                                     active = active,
                                 )
@@ -3204,7 +3251,7 @@ private fun MetroPivotShell(
                                 maxLines = 1,
                             )
                             LinkpointBadge(
-                                count = maxOf(badgeCount, dest.badgeCount(LocalTabBadges.current)),
+                                count = badgeCount,
                                 tag = "nav_badge_${dest.testTagKey}",
                                 modifier = Modifier.padding(top = 4.dp),
                             )

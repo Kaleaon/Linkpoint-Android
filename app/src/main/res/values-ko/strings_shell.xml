@@ -573,4 +573,15 @@
     <string name="qr_scan_confirm_apply">세부 정보 채우기</string>
     <string name="qr_places_share_current_cd">현재 위치의 QR 코드 표시</string>
     <string name="qr_places_share_item_cd">%1$s의 QR 코드 표시</string>
+    <string name="more_destinations_label">목적지</string>
+    <string name="more_destinations_subtitle">추천 그리드 목적지 가이드</string>
+    <string name="dest_guide_empty_title">목적지 가이드 없음</string>
+    <string name="dest_guide_empty_body">%1$s에는 목적지 가이드 URL이 없습니다. 그리드 검색 또는 텔레포트를 사용하여 지역을 탐색하세요.</string>
+    <string name="dest_guide_open_grid_search">그리드 검색</string>
+    <string name="dest_guide_open_teleport">텔레포트</string>
+    <string name="shell_root_teleport_open_map">지도에서 열기</string>
+    <string name="shell_root_teleport_save_recent">최근 기록에 저장</string>
+    <string name="shell_root_teleport_saved_recent">저장됨</string>
+    <string name="shell_root_teleport_blocked_disconnected">연결이 끊겼거나 재연결 중에는 텔레포트할 수 없습니다.</string>
+    <string name="shell_root_teleport_blocked_rlva">활성화된 RLVa 위치 제한으로 인해 텔레포트가 차단되었습니다.</string>
 </resources>

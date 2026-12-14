@@ -733,7 +733,10 @@ class VoiceAudioFocusControllerTest {
         }
         val hostSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
         assertTrue(hostSrc.contains("session.probeOrReconnectAfterHandover()"))
-        assertTrue(hostSrc.contains("session.voice.onNetworkHandover()"))
+        assertEquals(
+            1,
+            Regex("""session\.voice\.onNetworkHandover\(\)""").findAll(hostSrc).count(),
+        )
         assertTrue(hostSrc.contains("parcelAudio.reconnectActiveStreams()"))
     }
 }
