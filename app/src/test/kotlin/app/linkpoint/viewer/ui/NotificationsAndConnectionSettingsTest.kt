@@ -67,7 +67,33 @@ class NotificationsAndConnectionSettingsTest {
         assertTrue(soundSrc.contains("sound_notif_\${spec.channel.channelId}_choose_tone"))
         assertTrue(soundSrc.contains("sound_notif_\${spec.channel.channelId}_preview"))
         assertTrue(soundSrc.contains("sound_notif_\${spec.channel.channelId}_os_settings"))
+        assertTrue(soundSrc.contains("putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)"))
+        assertTrue(soundSrc.contains("R.string.sound_notif_tone_silent"))
+        assertTrue(soundSrc.contains("enabled = spec.enabled && !isSilent"))
         assertFalse("Must not hardcode Color(0x literals", soundSrc.contains("Color(0x"))
+    }
+
+    @Test
+    fun mapPickedNotificationToneUriMapsSilentDefaultAndCustomSelections() {
+        val defaultUri = "content://settings/system/notification_sound"
+        org.junit.Assert.assertEquals(
+            app.linkpoint.viewer.data.Prefs.NOTIFICATION_TONE_SILENT,
+            mapPickedNotificationToneUri(pickedUriString = null, defaultUriString = defaultUri),
+        )
+        org.junit.Assert.assertEquals(
+            app.linkpoint.viewer.data.Prefs.NOTIFICATION_TONE_SILENT,
+            mapPickedNotificationToneUri(pickedUriString = "   ", defaultUriString = defaultUri),
+        )
+        org.junit.Assert.assertNull(
+            mapPickedNotificationToneUri(pickedUriString = defaultUri, defaultUriString = defaultUri),
+        )
+        org.junit.Assert.assertEquals(
+            "content://media/internal/audio/media/55",
+            mapPickedNotificationToneUri(
+                pickedUriString = " content://media/internal/audio/media/55 ",
+                defaultUriString = defaultUri,
+            ),
+        )
     }
 
     @Test

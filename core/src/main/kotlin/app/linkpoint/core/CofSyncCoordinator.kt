@@ -120,6 +120,7 @@ internal class CofSyncCoordinator(
 
         var allSucceeded = true
         val inv = inventoryFlow.value
+        val effectiveBaseOutfitFolder = baseOutfitFolder?.takeUnless { it.id == cofId || inv.isCurrentOutfitFolder(it.id) }
         val existingCof = inv.items[cofId].orEmpty()
         val staleLinks = buildList {
             if (replacedItemIds.isNotEmpty()) {
@@ -131,7 +132,7 @@ internal class CofSyncCoordinator(
                     }
                 }
             }
-            if (baseOutfitFolder != null) {
+            if (effectiveBaseOutfitFolder != null) {
                 for (cofEntry in existingCof) {
                     if (cofEntry.assetType == ViewerSession.AT_LINK_FOLDER) {
                         add(cofEntry.id)
@@ -172,16 +173,16 @@ internal class CofSyncCoordinator(
                 flags = resolved.flags,
             )
         }
-        if (baseOutfitFolder != null) {
+        if (effectiveBaseOutfitFolder != null) {
             pendingLinks += PendingCofLink(
                 request = AisLinkRequest(
-                    targetId = baseOutfitFolder.id.toString(),
+                    targetId = effectiveBaseOutfitFolder.id.toString(),
                     assetType = ViewerSession.AT_LINK_FOLDER,
                     invType = 8,
-                    name = baseOutfitFolder.name,
+                    name = effectiveBaseOutfitFolder.name,
                     description = "",
                 ),
-                targetId = baseOutfitFolder.id,
+                targetId = effectiveBaseOutfitFolder.id,
                 flags = 0,
             )
         }
