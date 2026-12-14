@@ -23,6 +23,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -388,14 +389,19 @@ class InventoryGiveAndFilterTest {
                     inv.findItem(trashedId) != null
             }
 
-            // 1. Copyable + transferable item sends INVENTORY_OFFERED and stays in inventory
+            // 1. Copyable + transferable item sends INVENTORY_OFFERED with fresh random transaction UUID and stays in inventory
             val copyableItem = session.inventory.value.findItem(copyableId)!!
             session.giveInventoryItem(copyableItem, recipient)
 
             val firstIm = sim.imsSignal.awaitValue(timeoutMs = 5_000L, what = "copyable inventory offer IM") {
-                sim.imsReceived.firstOrNull { it.sessionId == copyableId }
+                sim.imsReceived.firstOrNull {
+                    it.dialog == ImDialog.INVENTORY_OFFERED &&
+                        runCatching { Messages.parseInventoryOfferBucket(it.binaryBucket).objectId }.getOrNull() == copyableId
+                }
             }
             assertEquals(ImDialog.INVENTORY_OFFERED, firstIm.dialog)
+            assertNotEquals("Offer transaction UUID must not reuse itemId", copyableId, firstIm.sessionId)
+            assertNotEquals("Offer transaction UUID must not be null UUID", Messages.NULL_UUID, firstIm.sessionId)
             assertEquals("Welcome Hub", firstIm.message)
             assertEquals("Tester Resident", firstIm.fromName)
             assertArrayEquals(
@@ -404,14 +410,19 @@ class InventoryGiveAndFilterTest {
             )
             assertNotNull("Copyable item must remain in local inventory", session.inventory.value.findItem(copyableId))
 
-            // 2. No-copy + transferable item sends INVENTORY_OFFERED and is removed from local inventory
+            // 2. No-copy + transferable item sends INVENTORY_OFFERED with fresh transaction UUID and is removed from local inventory
             val noCopyItem = session.inventory.value.findItem(noCopyId)!!
             session.giveInventoryItem(noCopyItem, recipient)
 
             val secondIm = sim.imsSignal.awaitValue(timeoutMs = 5_000L, what = "no-copy inventory offer IM") {
-                sim.imsReceived.firstOrNull { it.sessionId == noCopyId }
+                sim.imsReceived.firstOrNull {
+                    it.dialog == ImDialog.INVENTORY_OFFERED &&
+                        runCatching { Messages.parseInventoryOfferBucket(it.binaryBucket).objectId }.getOrNull() == noCopyId
+                }
             }
             assertEquals(ImDialog.INVENTORY_OFFERED, secondIm.dialog)
+            assertNotEquals("Offer transaction UUID must not reuse itemId", noCopyId, secondIm.sessionId)
+            assertNotEquals("Each offer must use a fresh transaction UUID", firstIm.sessionId, secondIm.sessionId)
             assertEquals("Rare Gacha Box", secondIm.message)
             assertArrayEquals(
                 Messages.encodeInventoryOfferBucket(6, noCopyId),

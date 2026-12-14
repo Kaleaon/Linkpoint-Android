@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -37,7 +34,6 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Checkroom
@@ -93,7 +89,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.GroupBanListState
 import app.linkpoint.core.model.GroupInfo
@@ -1633,6 +1628,7 @@ fun InventoryScreen(host: ViewerHost) {
         val latestItem = inv.findItem(item.id) ?: item
         val savedMsg = stringResource(R.string.inventory_properties_saved, latestItem.name)
         val saveFailedMsg = stringResource(R.string.inventory_properties_save_failed)
+        val copiedUuidTemplate = stringResource(R.string.inventory_properties_copied_uuid, "%s")
         InventoryPropertiesSheet(
             item = latestItem,
             inv = inv,
@@ -1653,7 +1649,7 @@ fun InventoryScreen(host: ViewerHost) {
                 }
             },
             onCopiedUuid = { label ->
-                outfitNotice = "Copied $label to clipboard."
+                outfitNotice = copiedUuidTemplate.replace("%s", label)
             },
         )
     }

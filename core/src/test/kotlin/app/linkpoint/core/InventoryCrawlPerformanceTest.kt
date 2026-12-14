@@ -98,7 +98,6 @@ class InventoryCrawlPerformanceTest {
             val _ = session.capabilities.awaitState(timeoutMs = 5_000L, what = "FetchInventoryDescendents2 cap") {
                 "FetchInventoryDescendents2" in it
             }
-            assertTrue("FetchInventoryDescendents2 must be negotiated", "FetchInventoryDescendents2" in session.capabilities.value)
         }
         return session
     }
