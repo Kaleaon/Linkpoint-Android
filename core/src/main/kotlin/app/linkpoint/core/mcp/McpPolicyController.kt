@@ -137,6 +137,16 @@ class McpPolicyController(
         }
     }
 
+    /** Reset permissions to catalog defaults and apply [saved] overrides (used after settings import/reset). */
+    fun reloadPersistedPermissions(saved: Map<String, String>) {
+        sessionApprovedTools.clear()
+        for (tool in McpCatalog.TOOLS) {
+            permissionsMap[tool.name] = tool.defaultPermission
+        }
+        applyPersistedPermissions(saved)
+        _permissions.value = permissionsMap.toMap()
+    }
+
     fun exportPermissions(): Map<String, String> = permissionsMap.mapValues { it.value.name }
 
     /** Resolve a live approval card from the 3D HUD or Agent Control Center. */
