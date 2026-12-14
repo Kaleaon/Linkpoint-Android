@@ -154,6 +154,10 @@
     <string name="commerce_grid_search_show_on_map">在地图上显示</string>
     <string name="commerce_grid_search_filters">筛选</string>
     <string name="commerce_grid_search_filters_count">筛选 (%1$d)</string>
+    <string name="commerce_grid_search_apply_filters">应用筛选</string>
+    <string name="commerce_grid_search_reset_filters">重置</string>
+    <string name="commerce_grid_search_loading">加载中</string>
+    <string name="commerce_grid_search_joining_group">正在加入…</string>
     <string name="commerce_grid_search_max_price">最高价格 (L$)</string>
     <string name="commerce_grid_search_min_area">最小面积 (m²)</string>
 </resources>

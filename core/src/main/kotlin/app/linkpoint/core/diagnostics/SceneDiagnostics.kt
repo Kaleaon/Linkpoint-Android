@@ -26,6 +26,8 @@ data class RenderDebugFilter(
     val showMeshes: Boolean = true,
     val showSculpts: Boolean = true,
     val showPrims: Boolean = true,
+    /** Reflection probe volumes (`PARAMS_REFLECTION_PROBE`, 0x90) stay hidden in normal mode; enable in build/debug mode to inspect bounds. */
+    val showReflectionProbes: Boolean = false,
     val showParticles: Boolean = true,
     val showTerrain: Boolean = true,
     val showWater: Boolean = true,
@@ -48,6 +50,7 @@ data class RenderDebugFilter(
             !showMeshes ||
             !showSculpts ||
             !showPrims ||
+            showReflectionProbes ||
             !showParticles ||
             !showTerrain ||
             !showWater ||
@@ -71,10 +74,12 @@ data class RenderDebugFilter(
         isSculpt: Boolean,
         isPrim: Boolean,
         isMouselook: Boolean,
+        isReflectionProbe: Boolean = false,
     ): Boolean {
         val isolated = isolatedLocalId
         if (isolated != null) return localId == isolated
         if (localId in hiddenLocalIds) return false
+        if (isReflectionProbe && !showReflectionProbes) return false
         if (isAvatar) {
             if (isSelfAvatar) {
                 if (!showSelfAvatar) return false
@@ -706,7 +711,7 @@ object SceneDiagnosticsFormatter {
             appendLine(
                 "- **Active Layer Filters:** SelfAv=${f.showSelfAvatar}, HideSelfMouselook=${f.hideSelfInMouselook}, SelfAtt=${f.showSelfAttachments}, " +
                     "OtherAv=${f.showOtherAvatars}, OtherAtt=${f.showOtherAttachments}, Meshes=${f.showMeshes}, Sculpts=${f.showSculpts}, " +
-                    "Prims=${f.showPrims}, Particles=${f.showParticles}, Terrain=${f.showTerrain}, Water=${f.showWater}, Sky=${f.showSky}, " +
+                    "Prims=${f.showPrims}, ReflectionProbes=${f.showReflectionProbes}, Particles=${f.showParticles}, Terrain=${f.showTerrain}, Water=${f.showWater}, Sky=${f.showSky}, " +
                     "CloudsStars=${f.showCloudsAndStars}, Aurora=${f.showSkyAurora}, GodRays=${f.showGodRays}, " +
                     "FilamentBloom=${f.showFilamentBloom}, FilamentViewFog=${f.showFilamentViewFog}, DynRes=${f.enableDynamicResolution}, " +
                     "HiddenIDs=${f.hiddenLocalIds.size}, Isolated=${f.isolatedLocalId ?: "none"}",
