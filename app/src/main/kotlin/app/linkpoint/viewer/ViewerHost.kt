@@ -141,6 +141,8 @@ import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.data.HudOverlayPaddingPreset
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.Prefs
@@ -1064,6 +1066,7 @@ class ViewerHost(
     val movementControlStyle = MutableStateFlow(prefs.movementControlStyle)
     val joystickHorizontalMode = MutableStateFlow(prefs.joystickHorizontalMode)
     val thumbstickPlacement = MutableStateFlow(prefs.thumbstickPlacement)
+    val hudOverlayLayoutSettings = MutableStateFlow(prefs.hudOverlayLayoutSettings)
     val chatLogsEnabled = MutableStateFlow(prefs.chatLogsEnabled)
     val chatLogStore = ChatLogStore(File(app.filesDir, "chat_logs"))
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
@@ -5222,6 +5225,7 @@ class ViewerHost(
         movementControlStyle.value = prefs.movementControlStyle
         joystickHorizontalMode.value = prefs.joystickHorizontalMode
         thumbstickPlacement.value = prefs.thumbstickPlacement
+        hudOverlayLayoutSettings.value = prefs.hudOverlayLayoutSettings
         quickTouchEnabled.value = prefs.quickTouchEnabled
         hapticFeedbackEnabled.value = prefs.hapticFeedbackEnabled
         autoSendDictatedChat.value = prefs.autoSendDictatedChat
@@ -5688,6 +5692,39 @@ class ViewerHost(
     fun setThumbstickPlacement(placement: ThumbstickPlacement) {
         prefs.thumbstickPlacement = placement
         thumbstickPlacement.value = placement
+    }
+
+    fun updateHudOverlayLayoutSettings(
+        transform: (HudOverlayLayoutSettings) -> HudOverlayLayoutSettings,
+    ) {
+        val next = transform(hudOverlayLayoutSettings.value).normalized()
+        if (next == hudOverlayLayoutSettings.value) return
+        prefs.hudOverlayLayoutSettings = next
+        hudOverlayLayoutSettings.value = next
+    }
+
+    fun setGlobalHudScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(globalScale = scale) }
+    }
+
+    fun setHudHorizontalPadding(padding: Float) {
+        updateHudOverlayLayoutSettings { it.copy(horizontalPadding = padding) }
+    }
+
+    fun setHudTopPadding(padding: Float) {
+        updateHudOverlayLayoutSettings { it.copy(topPadding = padding) }
+    }
+
+    fun setHudBottomPadding(padding: Float) {
+        updateHudOverlayLayoutSettings { it.copy(bottomPadding = padding) }
+    }
+
+    fun applyHudPaddingPreset(preset: HudOverlayPaddingPreset) {
+        updateHudOverlayLayoutSettings { it.withPreset(preset) }
+    }
+
+    fun resetHudOverlayLayoutSettings() {
+        updateHudOverlayLayoutSettings { HudOverlayLayoutSettings.DEFAULT }
     }
 
     // ---- Presence (Online / Away / Busy & Auto-Response) ---------------------------------------
