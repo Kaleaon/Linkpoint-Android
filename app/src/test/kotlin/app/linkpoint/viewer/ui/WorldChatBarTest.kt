@@ -335,6 +335,9 @@ class WorldChatBarTest {
         assertTrue("WorldChatBar must preserve world_chat_range_toggle", chatBar.contains("testTag(\"world_chat_range_toggle\")"))
         assertTrue("WorldChatBar must preserve world_chat_channel_label", chatBar.contains("testTag(\"world_chat_channel_label\")"))
         assertTrue("WorldChatBar must preserve world_chat_input", chatBar.contains("testTag(\"world_chat_input\")"))
+        assertTrue("WorldChatBar must emit outgoing local chat typing indicators", chatBar.contains("setLocalChatTyping(true)") && chatBar.contains("setLocalChatTyping(false)"))
+        assertTrue("WorldChatBar must suppress outgoing local typing for slash commands", chatBar.contains("!text.trimStart().startsWith(\"/\")"))
+        assertTrue("WorldChatBar must clear outgoing local typing on disposal", chatBar.contains("DisposableEffect(host)"))
         assertTrue("WorldScreen must wire compactLayout = isCompactChatBar", worldScreen.contains("compactLayout = isCompactChatBar"))
     }
 
