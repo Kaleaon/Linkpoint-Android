@@ -546,12 +546,12 @@ object GlesShaderCatalog {
             if (isEs3) {
                 indentBlock(
                     """
-                    float sunHalo = pow(sunDot, 28.0) * 0.45 + pow(sunDot, 6.0) * 0.14;
+                    float sunHalo = (pow(sunDot, 28.0) * 0.45 + pow(sunDot, 6.0) * 0.14) * horizonMask;
                     col += uSunColor * (sunDisc * 1.45 + sunHalo);
 
                     float moonDot = max(dot(d, normalize(uMoonDir)), 0.0);
-                    float moonDisc = smoothstep(0.9986, 0.9996, moonDot);
-                    col += vec3(0.75, 0.82, 0.95) * (moonDisc * 0.90 + pow(moonDot, 48.0) * 0.18);
+                    float moonDisc = smoothstep(0.9986, 0.9996, moonDot) * horizonMask;
+                    col += vec3(0.75, 0.82, 0.95) * (moonDisc * 0.90 + pow(moonDot, 48.0) * 0.18 * horizonMask);
 
                     // Aurora-Viewer inspired flowing northern lights curtains
                     if (elev > 0.05 && uAuroraStrength > 0.005) {
@@ -589,9 +589,11 @@ object GlesShaderCatalog {
             } else {
                 indentBlock(
                     """
-                    col += uSunColor * (sunDisc * 1.45 + pow(sunDot, 24.0) * 0.42 + pow(sunDot, 6.0) * 0.12);
+                    float sunHalo = (pow(sunDot, 24.0) * 0.42 + pow(sunDot, 6.0) * 0.12) * horizonMask;
+                    col += uSunColor * (sunDisc * 1.45 + sunHalo);
                     float moonDot = max(dot(d, normalize(uMoonDir)), 0.0);
-                    col += vec3(0.75, 0.82, 0.95) * (smoothstep(0.9986, 0.9996, moonDot) * 0.85 + pow(moonDot, 40.0) * 0.16);
+                    float moonDisc = smoothstep(0.9986, 0.9996, moonDot) * horizonMask;
+                    col += vec3(0.75, 0.82, 0.95) * (moonDisc * 0.85 + pow(moonDot, 40.0) * 0.16 * horizonMask);
                     if (elev > 0.05 && uAuroraStrength > 0.005) {
                         vec2 auv = d.xy / (elev + 0.32);
                         float wave1 = sin(auv.x * 2.4 + uAuroraPhase + sin(auv.y * 1.8 - uAuroraPhase * 0.6));
@@ -648,8 +650,9 @@ object GlesShaderCatalog {
                     vec3 d = normalize(vDir);
                     float elev = clamp(d.z, 0.0, 1.0);
                     vec3 col = mix(uHorizonColor, uZenithColor, pow(elev, 0.55));
+                    float horizonMask = smoothstep(0.0, 0.04, d.z);
                     float sunDot = max(dot(d, normalize(uSunDir)), 0.0);
-                    float sunDisc = smoothstep(0.9982, 0.9994, sunDot);
+                    float sunDisc = smoothstep(0.9982, 0.9994, sunDot) * horizonMask;
                     $skyAtmosphereBody
                 }
             """.trimIndent(),
@@ -1660,7 +1663,7 @@ object GlesShaderCatalog {
                     vec3 Fenv = F0 + (max(vec3(1.0 - roughness), F0) - F0) * pow(1.0 - ndv, 5.0);
                     vec3 envDiff = (vec3(1.0) - Fenv) * (1.0 - metallic) * albedoLin * ambEnv;
                     vec3 envSpec = Fenv * mix(uAmbientColor, uFogColor, 0.45) * (1.0 - roughness * 0.7) * ao;
-                    vec3 pbrLin = envDiff + envSpec + direct + emissive;
+                    vec3 pbrLin = envDiff + envSpec + direct;
                     shaded = pow(max(pbrLin, vec3(0.0)), vec3(1.0 / 2.2));
                 } else {
                     vec3 halfVec = normalize(lDir + viewDir);
@@ -1668,9 +1671,9 @@ object GlesShaderCatalog {
                     float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0) * 0.11;
                     vec3 accum = uAmbientColor * mix(0.74, 1.14, hemi) + uLightColor * (ndl * shadow);
                     ${blinnPhongPointLightsSnippet("                    ")}
-                    shaded = base.rgb * accum + uLightColor * spec + uFogColor * rim + emissive;
+                    shaded = base.rgb * accum + uLightColor * spec + uFogColor * rim;
                 }
-                vec3 lit = mix(shaded, base.rgb, clamp(uFullbright, 0.0, 1.0)) + base.rgb * (uGlow * (0.85 + uBloomStrength * 0.55));
+                vec3 lit = mix(shaded, base.rgb, clamp(uFullbright, 0.0, 1.0)) + emissive + base.rgb * (uGlow * (0.85 + uBloomStrength * 0.55));
                 ${litFogAndToneMapTailSnippet(d.outAssign, "                ")}
             }
         """.trimIndent()
@@ -1832,6 +1835,11 @@ internal class GlesUniformBuffers {
         GLES20.glBufferSubData(GLES30.GL_UNIFORM_BUFFER, 0, byteCount, boneBuf)
         GLES30.glBindBufferBase(GLES30.GL_UNIFORM_BUFFER, GlesShaderCatalog.UBO_BONE_BINDING, boneUbo)
         GLES20.glBindBuffer(GLES30.GL_UNIFORM_BUFFER, 0)
+    }
+
+    fun resetAfterContextLoss() {
+        frameUbo = 0
+        boneUbo = 0
     }
 
     fun destroy() {

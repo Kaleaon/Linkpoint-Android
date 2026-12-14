@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.scene.*
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -70,6 +71,10 @@ class SharedAvatarPoseCoordinator(
 
     private val complexitySettingsCounter = AtomicLong(0L)
     val complexitySettingsVersion: Long get() = complexitySettingsCounter.get()
+
+    private val pendingSkeletonReset = AtomicBoolean(false)
+
+    @Volatile private var pendingResetAvatarId: UUID? = null
 
     @Volatile var maxAvatarComplexity: Int = AvatarComplexity.DEFAULT_MAX_COMPLEXITY
         set(value) {
@@ -140,6 +145,49 @@ class SharedAvatarPoseCoordinator(
         }
     }
 
+    /**
+     * Request a thread-safe skeleton reset and undeform for [ownAvatarId] (or the local self avatar
+     * if null). Immediately clears [selfPoserOverrides] and schedules the render-thread reset on
+     * the next [updatePoses] pass with zero per-frame matrix allocations.
+     */
+    fun requestSelfSkeletonReset(ownAvatarId: UUID? = null) {
+        selfPoserOverrides = emptyMap()
+        pendingResetAvatarId = ownAvatarId
+        pendingSkeletonReset.set(true)
+    }
+
+    /**
+     * Immediately clear local animation tracks, poser overrides, and deformed joint position
+     * overrides for [ownAvatarId] (or self/all avatars when null), restoring rest bind transforms
+     * in-place inside each entity's [AvatarPoseWorkspace].
+     */
+    fun resetSkeletonAndUndeform(ownAvatarId: UUID? = null) {
+        selfPoserOverrides = emptyMap()
+        for ((localId, st) in states) {
+            val isTarget = when {
+                ownAvatarId != null -> st.fullId == ownAvatarId || st.cachedIsSelf
+                else -> st.cachedIsSelf || states.size == 1
+            }
+            if (!isTarget) continue
+            st.animPlayer.clear()
+            avatarJointOverrides.remove(localId)
+            st.jointPosOverrides = emptyMap()
+            st.indexedJointPosOverrides = IndexedJointPosOverrides.EMPTY
+            st.motion = AvatarMotionPose.STAND
+            st.phaseSeconds = 0f
+            st.overridesDirty = true
+            val scaleZ = st.cachedScaleZ.takeIf { it.isFinite() && it > 0.2f } ?: AvatarRig.REST_HEIGHT
+            st.pose = AvatarRig.resetWorkspaceToBindPose(
+                workspace = st.poseWorkspace,
+                avatarScaleZ = scaleZ,
+                hoverZ = st.cachedHoverZ,
+                shapeMorph = st.shapeMorph,
+            )
+            st.poseRevision++
+            st.lastSkinNanos = 0L
+        }
+    }
+
     /** Update skeletal poses, `.anim` clips, shape morphs, ARC JellyDoll state, and BoM visibility from a flat object list. */
     fun updatePoses(
         all: List<SimObject>,
@@ -154,6 +202,11 @@ class SharedAvatarPoseCoordinator(
         materialVersion: Long = UNVERSIONED,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
     ) {
+        if (pendingSkeletonReset.compareAndSet(true, false)) {
+            val targetId = pendingResetAvatarId ?: ownAvatarId
+            pendingResetAvatarId = null
+            resetSkeletonAndUndeform(targetId)
+        }
         seen.clear()
         seenAnimesh.clear()
         val bodyAttachments = HashMap<Long, ArrayList<SimObject>>()
