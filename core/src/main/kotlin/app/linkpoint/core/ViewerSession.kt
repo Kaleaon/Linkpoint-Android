@@ -654,7 +654,10 @@ class ViewerSession(
         debounceMs = appearanceBakeDebounceMs,
         retryBaseDelayMs = appearanceBakeRetryBaseDelayMs,
         onBakeEvent = { msg -> errorRecoveryManager?.logTelemetry("appearance", "SSA_BAKE", msg) },
-        fallbackSsaCapUrl = { _capabilities.value["UpdateAvatarAppearance"] },
+        fallbackSsaCapUrl = {
+            val centralBakeVersion = (_gridCapabilityProfile.value.simulatorFeatures["CentralBakeVersion"] as? Number)?.toInt()
+            if (centralBakeVersion == 0) null else _capabilities.value["UpdateAvatarAppearance"]
+        },
         onLegacyAppearanceWithIndices = { isRebake, forcedRebakeIndices ->
             scheduleLegacyBake(isRebake, forcedRebakeIndices)
         },
@@ -3108,9 +3111,7 @@ class ViewerSession(
                             simulatorFeatures = seedResult.simulatorFeatures,
                             loginRaw = login?.raw,
                         ) ?: return@launch
-                        configureRegionAppearanceSsa(updatedProfile.capabilities, seedResult.simulatorFeatures)
-                        _capabilities.value = updatedProfile.capabilities
-                        _gridCapabilityProfile.value = updatedProfile
+                        publishActiveCapabilities(updatedProfile, seedResult.simulatorFeatures)
                         if (caps.containsKey("ObjectMedia")) {
                             scene.markAllMediaDirty()
                             checkObjectMedia()
@@ -3265,9 +3266,7 @@ class ViewerSession(
                                                     loginRaw = login?.raw,
                                                 )
                                                 if (updated != null) {
-                                                    configureRegionAppearanceSsa(updated.capabilities, fetchedResult.simulatorFeatures)
-                                                    _capabilities.value = updated.capabilities
-                                                    _gridCapabilityProfile.value = updated
+                                                    publishActiveCapabilities(updated, fetchedResult.simulatorFeatures)
                                                     startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
                                                 }
                                             } catch (_: CapabilityGoneException) {
@@ -9981,6 +9980,15 @@ class ViewerSession(
         if (!_appearanceSyncState.value.isActive) {
             _appearanceSyncState.value = AppearanceSyncState.Idle
         }
+    }
+
+    private fun publishActiveCapabilities(
+        profile: GridCapabilityProfile,
+        inlineFeatures: Map<String, Any?>?,
+    ) {
+        _gridCapabilityProfile.value = profile
+        _capabilities.value = profile.capabilities
+        configureRegionAppearanceSsa(profile.capabilities, inlineFeatures)
     }
 
     private fun configureRegionAppearanceSsa(

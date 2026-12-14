@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -94,6 +93,7 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -311,17 +311,19 @@ fun OutfitsAppearanceScreen(
     var focusShapeSlotNonce by remember { mutableIntStateOf(0) }
     var showLayerManager by rememberSaveable { mutableStateOf(false) }
 
-    BackHandler(enabled = activeSubView == "outfits" && showLayerManager) {
-        showLayerManager = false
-    }
-
     Column(modifier = modifier.fillMaxSize()) {
         when (activeSubView) {
             "outfits" -> if (showLayerManager) {
-                BomLayerManagerTab(
-                    host = host,
-                    onBackToOutfits = { showLayerManager = false },
-                )
+                PredictiveBackContentHost(
+                    enabled = true,
+                    onBack = { showLayerManager = false },
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    BomLayerManagerTab(
+                        host = host,
+                        onBackToOutfits = { showLayerManager = false },
+                    )
+                }
             } else {
                 OutfitsAndWornTab(
                     host = host,
