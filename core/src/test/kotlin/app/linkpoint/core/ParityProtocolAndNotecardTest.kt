@@ -68,7 +68,8 @@ class ParityProtocolAndNotecardTest {
         val br = WireReader(buyPkt.body)
         assertEquals(agentId, br.uuid())
         assertEquals(sessionId, br.uuid())
-        br.uuid(); br.uuid() // group, category
+        br.uuid()
+        br.uuid() // group, category
         assertEquals(1, br.u8())
         assertEquals(777L, br.u32())
         assertEquals(2, br.u8())
@@ -77,7 +78,8 @@ class ParityProtocolAndNotecardTest {
         val namePkt = Messages.objectName(agentId, sessionId, 777L, "Neon Crate")
         assertEquals(Msg.ObjectName, namePkt.id)
         val nr = WireReader(namePkt.body)
-        nr.uuid(); nr.uuid()
+        nr.uuid()
+        nr.uuid()
         assertEquals(1, nr.u8())
         assertEquals(777L, nr.u32())
         assertEquals("Neon Crate", nr.str1())
@@ -117,8 +119,16 @@ class ParityProtocolAndNotecardTest {
         val sessionId = UUID.randomUUID()
         val params = byteArrayOf(128.toByte(), 200.toByte(), 45.toByte())
 
-        val appPkt = Messages.agentSetAppearance(agentId, sessionId, serialNum = 9L, size = Vec3(0.45f, 0.6f, 1.82f), visualParams = params)
+        val appPkt = Messages.agentSetAppearance(
+            agentId,
+            sessionId,
+            serialNum = 9L,
+            size = Vec3(0.45f, 0.6f, 1.82f),
+            visualParams = params,
+            hoverZ = -1.10f,
+        )
         assertEquals(Msg.AgentSetAppearance, appPkt.id)
+        assertTrue("AgentSetAppearance must remain zero-coded", appPkt.zeroCoded)
         val r = WireReader(appPkt.body)
         assertEquals(agentId, r.uuid())
         assertEquals(sessionId, r.uuid())
@@ -130,12 +140,44 @@ class ParityProtocolAndNotecardTest {
         assertEquals(128, r.u8())
         assertEquals(200, r.u8())
         assertEquals(45, r.u8())
+        // Trailing 12-byte AppearanceHover LLVector3(0f, 0f, hoverZ)
+        assertEquals(12, r.remaining)
+        val hover = r.vec3()
+        assertEquals(0f, hover[0], 1e-6f)
+        assertEquals(0f, hover[1], 1e-6f)
+        assertEquals(-1.10f, hover[2], 1e-5f)
+        assertEquals(0, r.remaining)
+
+        // Clamping beyond [-2.0f, +2.0f] and default hoverZ = 0f
+        val clampedHighPkt = Messages.agentSetAppearance(
+            agentId,
+            sessionId,
+            serialNum = 10L,
+            size = Vec3(0.45f, 0.6f, 1.82f),
+            visualParams = params,
+            hoverZ = 3.5f,
+        )
+        val rh = WireReader(clampedHighPkt.body)
+        rh.uuid()
+        rh.uuid()
+        rh.u32()
+        rh.vec3()
+        rh.u8()
+        rh.bin2()
+        val vpCount = rh.u8()
+        repeat(vpCount) { rh.u8() }
+        val clampedHover = rh.vec3()
+        assertEquals(0f, clampedHover[0], 1e-6f)
+        assertEquals(0f, clampedHover[1], 1e-6f)
+        assertEquals(2.0f, clampedHover[2], 1e-5f)
+        assertEquals(0, rh.remaining)
 
         val item1 = UUID.randomUUID()
         val wearPkt = Messages.agentIsNowWearing(agentId, sessionId, listOf(item1 to 4))
         assertEquals(Msg.AgentIsNowWearing, wearPkt.id)
         val wr = WireReader(wearPkt.body)
-        wr.uuid(); wr.uuid()
+        wr.uuid()
+        wr.uuid()
         assertEquals(1, wr.u8())
         assertEquals(item1, wr.uuid())
         assertEquals(4, wr.u8())

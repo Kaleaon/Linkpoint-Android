@@ -123,17 +123,8 @@ class OutfitWearablesAndAttachmentTest {
     private val outfitTattooLinkId = UUID.fromString("30000000-0000-4000-8000-000000000022")
     private val outfitRingLinkId = UUID.fromString("30000000-0000-4000-8000-000000000024")
 
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, check: () -> T?): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            check()?.let { return it }
-            delay(20)
-        }
-        throw AssertionError("Timed out waiting for condition")
-    }
-
     private suspend fun syncInitialWearables(sim: FakeSim) {
-        eventually { sim.received.firstOrNull { it == Msg.AgentWearablesRequest } }
+        val _ = sim.awaitPacket(Msg.AgentWearablesRequest)
         val w = WireWriter().uuid(sim.agent).uuid(UUID.randomUUID()).u32(1L).u8(0)
         sim.inject(Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true))
         delay(50)
@@ -206,8 +197,8 @@ class OutfitWearablesAndAttachmentTest {
                             )
                         } else {
                             val baseLink = if (cofFetchCount >= 3) {
-                                eventually {
-                                    sim.packets
+                                sim.awaitState(what = "base outfit link in COF") { f ->
+                                    f.packets
                                         .filter { it.first == Msg.LinkInventoryItem }
                                         .mapNotNull { (_, payload) ->
                                             val r = WireReader(payload)
@@ -375,7 +366,7 @@ class OutfitWearablesAndAttachmentTest {
                 wearables = listOf(Triple(shapeTargetId, shapeAssetId, WearableType.SHAPE.code)),
             ),
         )
-        eventually { session.wornWearables.value[WearableType.SHAPE] }
+        val _ = session.wornWearables.awaitState(what = "SHAPE worn") { WearableType.SHAPE in it }
     }
 
     private fun decodeAgentIsNowWearing(body: ByteArray): List<Pair<UUID, Int>> {
@@ -412,7 +403,7 @@ class OutfitWearablesAndAttachmentTest {
             try {
                 val session = ViewerSession(testHttp(sim), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
                 session.fetchInventoryFolder(cofId)
 
                 // Simulator sends initial AgentWearablesUpdate with Shape(0), Skin(1), Undershirt(10)
@@ -430,7 +421,7 @@ class OutfitWearablesAndAttachmentTest {
                         ),
                     ),
                 )
-                eventually { session.wornWearables.value[WearableType.SKIN] }
+                val _ = session.wornWearables.awaitState(what = "SKIN worn") { WearableType.SKIN in it }
                 assertEquals(3, session.wornWearables.value.size)
 
                 // Wear Casual Outfit (replace = true) containing AT_LINKs to Tattoo (14) + Object Ring.
@@ -439,16 +430,16 @@ class OutfitWearablesAndAttachmentTest {
 
                 // Existing COF attachment link must detach via unwrapped target UUID (never the link's own ID),
                 // and NO DetachAttachmentIntoInv may be sent for COF wearables!
-                val detachedIds = eventually {
-                    sim.packets.filter { it.first == Msg.DetachAttachmentIntoInv }
+                val detachedIds = sim.awaitState(what = "DetachAttachmentIntoInv") { f ->
+                    f.packets.filter { it.first == Msg.DetachAttachmentIntoInv }
                         .takeIf { it.isNotEmpty() }
                         ?.map { WireReader(it.second).also { r -> r.uuid() }.uuid() }
                 }
                 assertEquals(listOf(oldHudTargetId), detachedIds)
 
                 // Outfit attachment link must attach via RezMultipleAttachmentsFromInv with unwrapped target UUID and 0x80 addToPoint bit.
-                val rezzedAttachments = eventually {
-                    sim.packets.filter { it.first == Msg.RezMultipleAttachmentsFromInv }
+                val rezzedAttachments = sim.awaitState(what = "RezMultipleAttachmentsFromInv") { f ->
+                    f.packets.filter { it.first == Msg.RezMultipleAttachmentsFromInv }
                         .takeIf { it.isNotEmpty() }
                         ?.flatMap { (_, body) ->
                             val r = WireReader(body)
@@ -476,8 +467,8 @@ class OutfitWearablesAndAttachmentTest {
 
                 // Wearables must travel via AgentIsNowWearing across all wearable slots, preserving mandatory bodyparts (Shape, Skin),
                 // clearing replaced non-bodypart clothing (Undershirt -> NULL_UUID), and wearing Tattoo (14).
-                val wearingPayload = eventually {
-                    sim.packets.lastOrNull { it.first == Msg.AgentIsNowWearing }
+                val wearingPayload = sim.awaitState(what = "AgentIsNowWearing") { f ->
+                    f.packets.lastOrNull { it.first == Msg.AgentIsNowWearing }
                         ?.let { decodeAgentIsNowWearing(it.second) }
                 }
                 val wearingMap = wearingPayload.associate { (id, code) -> code to id }
@@ -505,8 +496,8 @@ class OutfitWearablesAndAttachmentTest {
 
                 val countBeforeTakeOff = sim.packets.count { it.first == Msg.AgentIsNowWearing }
                 assertTrue(session.takeOffOrDetachItem(cofTattooLink))
-                val afterTakeOff = eventually {
-                    sim.packets.filter { it.first == Msg.AgentIsNowWearing }
+                val afterTakeOff = sim.awaitState(what = "AgentIsNowWearing after takeOff") { f ->
+                    f.packets.filter { it.first == Msg.AgentIsNowWearing }
                         .takeIf { it.size > countBeforeTakeOff }
                         ?.last()
                         ?.let { decodeAgentIsNowWearing(it.second) }
@@ -527,8 +518,8 @@ class OutfitWearablesAndAttachmentTest {
                 val savedId = session.saveCurrentOutfitAs("Clean Saved Outfit")
                 assertNotNull(savedId)
                 assertEquals(47, session.inventory.value.folders[savedId]?.typeDefault)
-                val createdLinks = eventually {
-                    sim.packets.filter { it.first == Msg.LinkInventoryItem }
+                val createdLinks = sim.awaitState(what = "4 LinkInventoryItem packets") { f ->
+                    f.packets.filter { it.first == Msg.LinkInventoryItem }
                         .drop(linkCountBeforeSave)
                         .takeIf { it.size >= 4 }
                         ?.map {
@@ -679,7 +670,7 @@ class OutfitWearablesAndAttachmentTest {
             try {
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
                 syncInitialWearables(sim)
                 session.fetchInventoryFolder(cofId)
                 session.fetchInventoryFolder(clothingFolderId)
@@ -690,8 +681,8 @@ class OutfitWearablesAndAttachmentTest {
                 assertTrue(session.wearItem(jacket))
 
                 // UDP link creation learns a distinct server-assigned link ID (via UpdateCreateInventoryItem or COF refresh) and never stores jacketTargetId.
-                val jacketCofEntry = eventually {
-                    session.inventory.value.items[cofId]
+                val jacketCofEntry = session.inventory.awaitStateValue(what = "jacket COF link entry") { inv ->
+                    inv.items[cofId]
                         ?.firstOrNull { it.isLink && it.assetId == jacketTargetId && it.id != jacketTargetId }
                 }
                 assertFalse(
@@ -700,8 +691,8 @@ class OutfitWearablesAndAttachmentTest {
                 )
 
                 assertTrue(session.takeOffWearable(WearableType.JACKET))
-                val removedIds = eventually {
-                    sim.packets
+                val removedIds = sim.awaitState(what = "RemoveInventoryItem") { f ->
+                    f.packets
                         .filter { it.first == Msg.RemoveInventoryItem }
                         .takeIf { it.isNotEmpty() }
                         ?.flatMap { decodeRemoveInventoryItem(it.second) }
@@ -823,7 +814,7 @@ class OutfitWearablesAndAttachmentTest {
             try {
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
                 syncInitialWearables(sim)
                 session.fetchInventoryFolder(cofId)
                 session.fetchInventoryFolder(clothingFolderId)
@@ -834,9 +825,7 @@ class OutfitWearablesAndAttachmentTest {
                 failCofRefresh = true
                 val jacket = session.inventory.value.items[clothingFolderId]!!.single()
                 assertTrue(session.wearItem(jacket))
-                eventually {
-                    sim.packets.firstOrNull { it.first == Msg.LinkInventoryItem }
-                }
+                val _ = sim.awaitPacket(Msg.LinkInventoryItem)
                 delay(150)
                 assertFalse(
                     "Failed COF refresh must not fabricate a COF entry using targetId",
@@ -852,8 +841,8 @@ class OutfitWearablesAndAttachmentTest {
                 assertTrue(session.detachInventoryItem(bogusSelfLinkTargetId))
                 assertTrue(session.detachInventoryItem(oldHudTargetId))
 
-                eventually {
-                    sim.packets
+                val _ = sim.awaitState(what = "RemoveInventoryItem for cofOldHudLinkId") { f ->
+                    f.packets
                         .filter { it.first == Msg.RemoveInventoryItem }
                         .flatMap { decodeRemoveInventoryItem(it.second) }
                         .takeIf { cofOldHudLinkId in it }
@@ -896,7 +885,7 @@ class OutfitWearablesAndAttachmentTest {
                 val universal2LinkId = UUID.randomUUID()
 
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
 
                 val folders = mapOf(
                     rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
@@ -942,7 +931,7 @@ class OutfitWearablesAndAttachmentTest {
                         wearables = listOf(Triple(shapeId, shapeAssetId, WearableType.SHAPE.code)),
                     ),
                 )
-                eventually { session.wornWearables.value[WearableType.SHAPE] }
+                val _ = session.wornWearables.awaitState(what = "SHAPE worn") { WearableType.SHAPE in it }
 
                 assertTrue(session.wearOutfitFolder(bomOutfitId, replace = true))
 
@@ -951,8 +940,8 @@ class OutfitWearablesAndAttachmentTest {
                 assertEquals(listOf(tattoo1Id, tattoo2Id), worn[WearableType.TATTOO]?.map { it.itemId })
                 assertEquals(listOf(universal1Id, universal2Id), worn[WearableType.UNIVERSAL]?.map { it.itemId })
 
-                val wearingPayload = eventually {
-                    sim.packets.lastOrNull { it.first == Msg.AgentIsNowWearing }
+                val wearingPayload = sim.awaitState(what = "AgentIsNowWearing") { f ->
+                    f.packets.lastOrNull { it.first == Msg.AgentIsNowWearing }
                         ?.let { decodeAgentIsNowWearing(it.second) }
                 }
                 assertEquals(
@@ -982,8 +971,8 @@ class OutfitWearablesAndAttachmentTest {
                 val linkCountBeforeSave = sim.packets.count { it.first == Msg.LinkInventoryItem }
                 val savedId = session.saveCurrentOutfitAs("Saved BoM Stack")
                 assertNotNull(savedId)
-                val savedTargets = eventually {
-                    sim.packets.filter { it.first == Msg.LinkInventoryItem }
+                val savedTargets = sim.awaitState(what = "5 saved LinkInventoryItem targets") { f ->
+                    f.packets.filter { it.first == Msg.LinkInventoryItem }
                         .drop(linkCountBeforeSave)
                         .mapNotNull {
                             val r = WireReader(it.second)
@@ -1280,7 +1269,7 @@ class OutfitWearablesAndAttachmentTest {
             try {
                 val session = ViewerSession(testHttp(sim), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
                 session.fetchInventoryFolder(cofId)
 
                 val cofShapeLink = session.inventory.value.items[cofId]!!.first { it.id == cofShapeLinkId }
@@ -1466,7 +1455,7 @@ class OutfitWearablesAndAttachmentTest {
             try {
                 val session = ViewerSession(httpWithFetch2, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["FetchInventory2"] }
+                val _ = session.capabilities.awaitState(what = "FetchInventory2 cap") { "FetchInventory2" in it }
 
                 // Seed initial worn mandatory body parts (Shape + Skin)
                 sim.inject(
@@ -1480,13 +1469,13 @@ class OutfitWearablesAndAttachmentTest {
                         ),
                     ),
                 )
-                eventually { session.wornWearables.value[WearableType.SKIN] }
+                val _ = session.wornWearables.awaitState(what = "SKIN worn") { WearableType.SKIN in it }
 
                 // 1) wearOutfitFolder fetches unloaded AT_LINK targets via FetchInventory2 before classifying,
                 //    so zeroFlagShirtLink resolves to SHIRT (not SHAPE) with its real assetId, while preserving Shape + Skin.
                 assertTrue(session.wearOutfitFolder(casualOutfitId, replace = true))
-                val outfitWearing = eventually {
-                    sim.packets.lastOrNull { it.first == Msg.AgentIsNowWearing }
+                val outfitWearing = sim.awaitState(what = "outfit AgentIsNowWearing") { f ->
+                    f.packets.lastOrNull { it.first == Msg.AgentIsNowWearing }
                         ?.let { decodeAgentIsNowWearing(it.second) }
                 }
                 val outfitWearingByCode = outfitWearing.associate { (id, code) -> code to id }
@@ -1517,8 +1506,8 @@ class OutfitWearablesAndAttachmentTest {
                     flags = 0,
                 )
                 assertTrue(session.wearItem(unloadedNewShapeLink))
-                val shapeWearing = eventually {
-                    sim.packets.filter { it.first == Msg.AgentIsNowWearing }
+                val shapeWearing = sim.awaitState(what = "shape AgentIsNowWearing") { f ->
+                    f.packets.filter { it.first == Msg.AgentIsNowWearing }
                         .drop(countBeforeWearItem)
                         .lastOrNull()
                         ?.let { decodeAgentIsNowWearing(it.second) }
@@ -1537,8 +1526,8 @@ class OutfitWearablesAndAttachmentTest {
                 val folderCountBefore = sim.packets.count { it.first == Msg.AgentIsNowWearing }
                 val dispatched = session.wearFolderOutfitItems(myOutfitsId)
                 assertEquals(1, dispatched)
-                val folderWearing = eventually {
-                    sim.packets.filter { it.first == Msg.AgentIsNowWearing }
+                val folderWearing = sim.awaitState(what = "folder AgentIsNowWearing") { f ->
+                    f.packets.filter { it.first == Msg.AgentIsNowWearing }
                         .drop(folderCountBefore)
                         .lastOrNull()
                         ?.let { decodeAgentIsNowWearing(it.second) }
@@ -1671,7 +1660,7 @@ class OutfitWearablesAndAttachmentTest {
             try {
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["FetchInventory2"] }
+                val _ = session.capabilities.awaitState(what = "FetchInventory2 cap") { "FetchInventory2" in it }
 
                 sim.inject(
                     buildAgentWearablesUpdatePacket(
@@ -1681,7 +1670,7 @@ class OutfitWearablesAndAttachmentTest {
                         wearables = listOf(Triple(shapeTargetId, shapeAssetId, WearableType.SHAPE.code)),
                     ),
                 )
-                eventually { session.wornWearables.value[WearableType.SHAPE] }
+                val _ = session.wornWearables.awaitState(what = "SHAPE worn") { WearableType.SHAPE in it }
 
                 assertTrue(session.wearOutfitFolder(casualOutfitId, replace = true))
 
@@ -1783,10 +1772,9 @@ class OutfitWearablesAndAttachmentTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val session = ViewerSession(brokenHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-                val notices = mutableListOf<ViewerNotice>()
-                val noticeJob = scope.launch { session.notices.collect { notices += it } }
+                val notices = session.notices.recordIn(scope)
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["FetchInventory2"] }
+                val _ = session.capabilities.awaitState(what = "FetchInventory2 cap") { "FetchInventory2" in it }
                 sim.inject(
                     buildAgentWearablesUpdatePacket(
                         agentId = sim.agent,
@@ -1797,7 +1785,7 @@ class OutfitWearablesAndAttachmentTest {
                         ),
                     ),
                 )
-                eventually { session.wornWearables.value[WearableType.SHAPE] }
+                val _ = session.wornWearables.awaitState(what = "SHAPE worn") { WearableType.SHAPE in it }
 
                 val brokenLink = InventoryItem(
                     id = brokenLinkId,
@@ -1812,10 +1800,12 @@ class OutfitWearablesAndAttachmentTest {
 
                 val reqCountBefore = sim.packets.count { it.first == Msg.AgentWearablesRequest }
                 assertTrue(session.wearItem(brokenLink))
-                eventually {
-                    sim.packets.count { it.first == Msg.AgentWearablesRequest }.takeIf { it > reqCountBefore }
+                val _ = sim.awaitState(what = "AgentWearablesRequest after broken link") { f ->
+                    f.packets.count { it.first == Msg.AgentWearablesRequest }.takeIf { it > reqCountBefore }
                 }
-                eventually { notices.filterIsInstance<ViewerNotice.Error>().firstOrNull() }
+                val _ = notices.awaitStateValue(what = "error notice for broken link") {
+                    it.filterIsInstance<ViewerNotice.Error>().firstOrNull()
+                }
                 assertTrue(
                     "wearItem must never send AgentWearablesUpdate with NULL_UUID for broken link",
                     sim.packets.none { it.first == Msg.AgentWearablesUpdate },
@@ -1823,14 +1813,13 @@ class OutfitWearablesAndAttachmentTest {
 
                 val reqCountBeforeOutfit = sim.packets.count { it.first == Msg.AgentWearablesRequest }
                 assertFalse(session.wearOutfitFolder(casualOutfitId, replace = false))
-                eventually {
-                    sim.packets.count { it.first == Msg.AgentWearablesRequest }.takeIf { it > reqCountBeforeOutfit }
+                val _ = sim.awaitState(what = "AgentWearablesRequest after broken outfit") { f ->
+                    f.packets.count { it.first == Msg.AgentWearablesRequest }.takeIf { it > reqCountBeforeOutfit }
                 }
                 assertTrue(
                     "wearOutfitFolder must never send AgentWearablesUpdate with NULL_UUID for broken link",
                     sim.packets.none { it.first == Msg.AgentWearablesUpdate },
                 )
-                noticeJob.cancel()
             } finally {
                 scope.cancel()
             }
@@ -1842,7 +1831,7 @@ class OutfitWearablesAndAttachmentTest {
             try {
                 val session = ViewerSession(testHttp(sim), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
                 val unloadedLink = InventoryItem(
                     id = brokenLinkId,
                     parentId = casualOutfitId,
@@ -1855,8 +1844,8 @@ class OutfitWearablesAndAttachmentTest {
                 )
                 val reqCountBefore = sim.packets.count { it.first == Msg.AgentWearablesRequest }
                 assertFalse(session.wearItem(unloadedLink))
-                eventually {
-                    sim.packets.count { it.first == Msg.AgentWearablesRequest }.takeIf { it > reqCountBefore }
+                val _ = sim.awaitState(what = "AgentWearablesRequest for unloadedLink") { f ->
+                    f.packets.count { it.first == Msg.AgentWearablesRequest }.takeIf { it > reqCountBefore }
                 }
                 assertTrue(
                     "Missing FetchInventory2 must never send AgentWearablesUpdate with NULL_UUID",
@@ -1989,7 +1978,7 @@ class OutfitWearablesAndAttachmentTest {
             try {
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { "InventoryAPIv3" in it }
 
                 sim.inject(
                     buildAgentWearablesUpdatePacket(
@@ -1999,7 +1988,7 @@ class OutfitWearablesAndAttachmentTest {
                         wearables = listOf(Triple(shapeTargetId, shapeAssetId, WearableType.SHAPE.code)),
                     ),
                 )
-                eventually { session.wornWearables.value[WearableType.SHAPE] }
+                val _ = session.wornWearables.awaitState(what = "SHAPE worn") { WearableType.SHAPE in it }
 
                 assertTrue(session.wearOutfitFolder(casualOutfitId, replace = true))
 
@@ -2098,7 +2087,7 @@ class OutfitWearablesAndAttachmentTest {
             try {
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["FetchInventory2"] }
+                val _ = session.capabilities.awaitState(what = "FetchInventory2 cap") { "FetchInventory2" in it }
 
                 sim.inject(
                     buildAgentWearablesUpdatePacket(
@@ -2108,7 +2097,7 @@ class OutfitWearablesAndAttachmentTest {
                         wearables = listOf(Triple(shapeTargetId, shapeAssetId, WearableType.SHAPE.code)),
                     ),
                 )
-                eventually { session.wornWearables.value[WearableType.SHAPE] }
+                val _ = session.wornWearables.awaitState(what = "SHAPE worn") { WearableType.SHAPE in it }
 
                 assertFalse(session.wearOutfitFolder(casualOutfitId, replace = true))
 
@@ -2121,14 +2110,14 @@ class OutfitWearablesAndAttachmentTest {
 
                 val reqBeforeItem = sim.packets.count { it.first == Msg.AgentWearablesRequest }
                 session.wearItem(brokenLink)
-                eventually {
-                    sim.packets.count { it.first == Msg.AgentWearablesRequest }.takeIf { it > reqBeforeItem }
+                val _ = sim.awaitState(what = "AgentWearablesRequest for brokenLink") { f ->
+                    f.packets.count { it.first == Msg.AgentWearablesRequest }.takeIf { it > reqBeforeItem }
                 }
 
                 val reqBeforeFolder = sim.packets.count { it.first == Msg.AgentWearablesRequest }
                 session.wearFolderOutfitItems(casualOutfitId)
-                eventually {
-                    sim.packets.count { it.first == Msg.AgentWearablesRequest }.takeIf { it > reqBeforeFolder }
+                val _ = sim.awaitState(what = "AgentWearablesRequest for brokenFolder") { f ->
+                    f.packets.count { it.first == Msg.AgentWearablesRequest }.takeIf { it > reqBeforeFolder }
                 }
 
                 // Active SHAPE must remain intact with its real itemId and assetId (never NULL_UUID).
@@ -2150,8 +2139,8 @@ class OutfitWearablesAndAttachmentTest {
                 )
                 val reqBeforeSkin = sim.packets.count { it.first == Msg.AgentWearablesRequest }
                 session.wearItem(brokenSkinLink)
-                eventually {
-                    sim.packets.count { it.first == Msg.AgentWearablesRequest }.takeIf { it > reqBeforeSkin }
+                val _ = sim.awaitState(what = "AgentWearablesRequest for brokenSkinLink") { f ->
+                    f.packets.count { it.first == Msg.AgentWearablesRequest }.takeIf { it > reqBeforeSkin }
                 }
                 assertNull(session.wornWearables.value[WearableType.SKIN])
             } finally {
@@ -2274,7 +2263,7 @@ class OutfitWearablesAndAttachmentTest {
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 val folders = skeletonFolders() + InventoryFolder(nonWearableFolderId, myOutfitsId, "Notes Only", -1, 1)
                 session.connect(buildLogin(sim).copy(inventorySkeleton = folders))
-                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
                 session.fetchInventoryFolder(cofId)
 
                 sim.inject(
@@ -2288,7 +2277,7 @@ class OutfitWearablesAndAttachmentTest {
                         ),
                     ),
                 )
-                eventually { session.wornWearables.value[WearableType.SHIRT] }
+                val _ = session.wornWearables.awaitStateValue(what = "worn shirt") { it[WearableType.SHIRT] }
 
                 val result = session.wearOutfitFolderResult(nonWearableFolderId, replace = true)
                 assertTrue("Non-wearable folder must return Failed, got $result", result is OutfitActionResult.Failed)
@@ -2414,7 +2403,7 @@ class OutfitWearablesAndAttachmentTest {
             try {
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["FetchInventory2"] }
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventory2 cap") { it["FetchInventory2"] }
                 session.fetchInventoryFolder(cofId)
 
                 sim.inject(
@@ -2428,13 +2417,13 @@ class OutfitWearablesAndAttachmentTest {
                         ),
                     ),
                 )
-                eventually { session.wornWearables.value[WearableType.SHIRT] }
+                val _ = session.wornWearables.awaitStateValue(what = "worn shirt") { it[WearableType.SHIRT] }
 
                 val reqBefore = sim.packets.count { it.first == Msg.AgentWearablesRequest }
                 val result = session.wearOutfitFolderResult(casualOutfitId, replace = true)
                 assertTrue("Broken-link-only folder must return Failed, got $result", result is OutfitActionResult.Failed)
-                eventually {
-                    sim.packets.count { it.first == Msg.AgentWearablesRequest }.takeIf { it > reqBefore }
+                val _ = sim.awaitState(what = "AgentWearablesRequest after broken link replace") { f ->
+                    f.packets.count { it.first == Msg.AgentWearablesRequest }.takeIf { it > reqBefore }
                 }
                 assertEquals(shirtId, session.wornWearables.value[WearableType.SHIRT]?.singleOrNull()?.itemId)
                 assertEquals(shapeTargetId, session.wornWearables.value[WearableType.SHAPE]?.singleOrNull()?.itemId)
@@ -2458,7 +2447,7 @@ class OutfitWearablesAndAttachmentTest {
             try {
                 val session = ViewerSession(testHttp(sim), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
                 session.fetchInventoryFolder(cofId)
 
                 sim.inject(
@@ -2469,7 +2458,7 @@ class OutfitWearablesAndAttachmentTest {
                         wearables = listOf(Triple(shapeTargetId, shapeAssetId, WearableType.SHAPE.code)),
                     ),
                 )
-                eventually { session.wornWearables.value[WearableType.SHAPE] }
+                val _ = session.wornWearables.awaitStateValue(what = "worn shape") { it[WearableType.SHAPE] }
 
                 // 1) Non-COF attachment tracked via attachedItemIds (e.g. attached directly without COF entry)
                 val trackedItem = InventoryItem(
@@ -2530,8 +2519,8 @@ class OutfitWearablesAndAttachmentTest {
                     liveBodyAttachmentId,
                     liveHudAttachmentId,
                 )
-                val detachedIds = eventually {
-                    sim.packets
+                val detachedIds = sim.awaitState(what = "all expected attachments detached") { f ->
+                    f.packets
                         .filter { it.first == Msg.DetachAttachmentIntoInv }
                         .map { WireReader(it.second).also { r -> r.uuid() }.uuid() }
                         .takeIf { it.toSet().containsAll(expectedDetached) }
@@ -2629,15 +2618,14 @@ class OutfitWearablesAndAttachmentTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-                val notices = mutableListOf<ViewerNotice>()
-                val noticeJob = scope.launch { session.notices.collect { notices += it } }
+                val notices = session.notices.recordIn(scope)
                 val folders = skeletonFolders() +
                     InventoryFolder(unpackWearableFolderId, rootId, "Unpacked Shirt Box", -1, 1) +
                     InventoryFolder(unpackAttachFolderId, rootId, "Unpacked Hat Box", -1, 1)
                 session.connect(buildLogin(sim).copy(inventorySkeleton = folders))
-                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
                 // Wait for initial login AgentWearablesRequest, but do NOT inject AgentWearablesUpdate.
-                eventually { sim.received.firstOrNull { it == Msg.AgentWearablesRequest } }
+                val _ = sim.awaitPacket(Msg.AgentWearablesRequest)
                 session.fetchInventoryFolder(unpackWearableFolderId)
                 session.fetchInventoryFolder(unpackAttachFolderId)
 
@@ -2645,10 +2633,12 @@ class OutfitWearablesAndAttachmentTest {
                 val linkCountBefore = sim.packets.count { it.first == Msg.LinkInventoryItem }
                 val wearableDispatched = session.wearFolderOutfitItems(unpackWearableFolderId)
                 assertEquals("Unsynced wearable folder must not dispatch wearables", 0, wearableDispatched)
-                eventually {
-                    sim.packets.count { it.first == Msg.AgentWearablesRequest }.takeIf { it > reqCountBefore }
+                val _ = sim.awaitState(what = "AgentWearablesRequest after unsynced folder") { f ->
+                    f.packets.count { it.first == Msg.AgentWearablesRequest }.takeIf { it > reqCountBefore }
                 }
-                eventually { notices.filterIsInstance<ViewerNotice.Error>().firstOrNull() }
+                val _ = notices.awaitStateValue(what = "error notice for unsynced wearables") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull()
+                }
                 assertTrue("_wornWearables must remain untouched before sync", session.wornWearables.value.isEmpty())
                 assertTrue("Must not send AgentIsNowWearing before sync", sim.packets.none { it.first == Msg.AgentIsNowWearing })
                 assertEquals(
@@ -2660,9 +2650,8 @@ class OutfitWearablesAndAttachmentTest {
                 // Attachment-only folder must still work before wearable sync completes.
                 val attachDispatched = session.wearFolderOutfitItems(unpackAttachFolderId)
                 assertEquals(1, attachDispatched)
-                eventually { sim.packets.firstOrNull { it.first == Msg.RezMultipleAttachmentsFromInv } }
+                val _ = sim.awaitPacket(Msg.RezMultipleAttachmentsFromInv)
                 assertTrue(hatId in session.wornAttachmentIds.value)
-                noticeJob.cancel()
             } finally {
                 scope.cancel()
             }

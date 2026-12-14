@@ -21,8 +21,15 @@ class ParcelObjectsAndLandingUiTest {
     @Test
     fun parcelAdminScreenWiresObjectsTabAutoReturnAndSelectiveOwnerReturn() {
         val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt")
+        val rootSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
         assertTrue("Must define ParcelAdminTab.OBJECTS", src.contains("OBJECTS(\"Objects\")"))
-        assertTrue("Must tag Objects tab chip", src.contains("parcel_tab_objects"))
+        assertTrue("Must wire objects sub-view to ParcelAdminTab.OBJECTS", src.contains("\"objects\" -> ParcelAdminTab.OBJECTS"))
+        assertTrue(
+            "Must expose objects entry in CSUB[SCREEN_PARCEL] with parcel_tab_ test tag",
+            app.linkpoint.viewer.ScreenSubViewRegistry.CSUB[app.linkpoint.viewer.ScreenSubViewRegistry.SCREEN_PARCEL]
+                ?.any { it.id == "objects" } == true &&
+                rootSrc.contains("ScreenSubViewRegistry.SCREEN_PARCEL -> \"parcel_tab_\${entry.id}\""),
+        )
         assertTrue("Must request parcel object owners on Objects tab", src.contains("requestParcelObjectOwners()"))
         assertTrue("Must collect parcelObjectOwners", src.contains("parcelObjectOwners.collectAsState()"))
         assertTrue("Must define modular ParcelObjectsSection", src.contains("private fun ParcelObjectsSection("))

@@ -197,13 +197,17 @@ class TeleportSessionLifecycleTest {
             session.scene.setAvatarHoverHeight(avatarId, 1.25f)
             assertTrue(session.scene.version > initialVer)
             assertTrue(session.scene.structuralVersion > initialStructuralVer)
-            val clampedHigh = session.scene.avatarAppearance(avatarId)?.hoverHeight?.z
-            assertNotNull(clampedHigh)
-            assertEquals(0.5f, clampedHigh!!, 1e-4f)
+            val midHigh = session.scene.avatarAppearance(avatarId)?.hoverHeight?.z
+            assertNotNull(midHigh)
+            assertEquals(1.25f, midHigh!!, 1e-4f)
 
-            session.scene.setAvatarHoverHeight(avatarId, -1.25f)
+            session.scene.setAvatarHoverHeight(avatarId, 2.75f)
+            val clampedHigh = session.scene.avatarAppearance(avatarId)?.hoverHeight?.z
+            assertEquals(2.0f, clampedHigh!!, 1e-4f)
+
+            session.scene.setAvatarHoverHeight(avatarId, -2.75f)
             val clampedLow = session.scene.avatarAppearance(avatarId)?.hoverHeight?.z
-            assertEquals(-0.5f, clampedLow!!, 1e-4f)
+            assertEquals(-2.0f, clampedLow!!, 1e-4f)
 
             // Calling setLocalHoverHeight while disconnected stores override safely without throwing.
             session.setLocalHoverHeight(0.25f, syncToGrid = true)
@@ -218,6 +222,7 @@ class TeleportSessionLifecycleTest {
 
         val sim = FakeSim()
         val postedCalls = CopyOnWriteArrayList<Pair<String, String>>()
+        val postSignal = TestSignal()
         val http = object : Http {
             override suspend fun post(
                 url: String,
@@ -229,6 +234,7 @@ class TeleportSessionLifecycleTest {
             ): HttpResponse {
                 val text = body.toString(Charsets.UTF_8)
                 postedCalls += url to text
+                postSignal.signal()
                 return when (url) {
                     "http://sim.test/seed" -> HttpResponse(
                         200,
@@ -269,9 +275,8 @@ class TeleportSessionLifecycleTest {
             session.connect(login)
 
             // Wait for capabilities fetch so AgentPreferences URL is populated.
-            val capDeadline = System.currentTimeMillis() + 5_000L
-            while (session.capabilities.value["AgentPreferences"] == null && System.currentTimeMillis() < capDeadline) {
-                delay(20)
+            val _ = session.capabilities.awaitState(what = "AgentPreferences capability") {
+                it["AgentPreferences"] != null
             }
             assertEquals("http://sim.test/agent_prefs", session.capabilities.value["AgentPreferences"])
 
@@ -299,9 +304,8 @@ class TeleportSessionLifecycleTest {
 
             // Set local hover height and verify it posts LLSD XML to AgentPreferences without sending AgentSetAppearance.
             session.setLocalHoverHeight(0.25f, syncToGrid = true)
-            val postDeadline = System.currentTimeMillis() + 5_000L
-            while (postedCalls.none { it.first == "http://sim.test/agent_prefs" } && System.currentTimeMillis() < postDeadline) {
-                delay(20)
+            postSignal.awaitCondition(what = "POST to AgentPreferences capability") {
+                postedCalls.any { it.first == "http://sim.test/agent_prefs" }
             }
             val prefCall = postedCalls.lastOrNull { it.first == "http://sim.test/agent_prefs" }
             assertNotNull("Expected POST to AgentPreferences capability", prefCall)
@@ -319,10 +323,7 @@ class TeleportSessionLifecycleTest {
 
             // Verify syncAvatarAppearance encodes the avatar's actual bounding size.
             session.syncAvatarAppearance(serverParams)
-            val appDeadline = System.currentTimeMillis() + 5_000L
-            while (sim.packets.none { it.first == Msg.AgentSetAppearance } && System.currentTimeMillis() < appDeadline) {
-                delay(20)
-            }
+            val _ = sim.awaitPacket(Msg.AgentSetAppearance)
             val appearancePkt = sim.packets.lastOrNull { it.first == Msg.AgentSetAppearance }
             assertNotNull("Expected AgentSetAppearance packet", appearancePkt)
             val reader = WireReader(appearancePkt!!.second)
@@ -343,6 +344,222 @@ class TeleportSessionLifecycleTest {
         } finally {
             session.logout()
             sim.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun setLocalHoverHeightClampsFullRangeAndFallsBackToAgentSetAppearanceWithoutAgentPreferencesCap() = runBlocking {
+        val sim = FakeSim()
+        val http = object : Http {
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                // Deliberately omit AgentPreferences capability (legacy OpenSimulator region).
+                "http://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+
+                else -> HttpResponse(200, ByteArray(0))
+            }
+
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(200, ByteArray(0))
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val login = LoginResult(
+                agentId = sim.agent.toString(),
+                sessionId = UUID.randomUUID().toString(),
+                secureSessionId = "",
+                circuitCode = 43,
+                simIp = "127.0.0.1",
+                simPort = sim.socket.localPort,
+                seedCapability = "http://sim.test/seed",
+                firstName = "Fallback",
+                lastName = "Tester",
+                regionX = 256000,
+                regionY = 256256,
+                message = "",
+                buddies = emptyList(),
+                inventoryRootId = null,
+                inventorySkeleton = emptyList(),
+                mfaHash = null,
+                raw = emptyMap(),
+            )
+            session.connect(login)
+            delay(80)
+            assertNull("AgentPreferences must be absent in this test", session.capabilities.value["AgentPreferences"])
+
+            fun readHoverZFromAppearancePacket(body: ByteArray): Float {
+                val r = WireReader(body)
+                r.uuid() // AgentID
+                r.uuid() // SessionID
+                r.u32() // SerialNum
+                r.vec3() // Size
+                val wearableCount = r.u8()
+                repeat(wearableCount) {
+                    r.uuid()
+                    r.u8()
+                }
+                r.bin2() // TextureEntry
+                val vpCount = r.u8()
+                repeat(vpCount) { r.u8() }
+                val hover = r.vec3()
+                assertEquals(0f, hover[0], 1e-6f)
+                assertEquals(0f, hover[1], 1e-6f)
+                assertEquals(0, r.remaining)
+                return hover[2]
+            }
+
+            val beforeCount = sim.packets.count { it.first == Msg.AgentSetAppearance }
+            session.setLocalHoverHeight(-1.10f, syncToGrid = true)
+            assertEquals(-1.10f, session.scene.avatarAppearance(sim.agent)!!.hoverHeight.z, 1e-4f)
+
+            sim.awaitCondition(timeoutMs = 5_000L, what = "AgentSetAppearance #1") {
+                it.packets.count { p -> p.first == Msg.AgentSetAppearance } > beforeCount
+            }
+            val pkt1 = sim.packets.last { it.first == Msg.AgentSetAppearance }
+            assertEquals(-1.10f, readHoverZFromAppearancePacket(pkt1.second), 1e-4f)
+
+            // Values beyond [-2.0f, +2.0f] must clamp to +2.0f in both SceneStore and AppearanceHover.
+            val beforeCount2 = sim.packets.count { it.first == Msg.AgentSetAppearance }
+            session.setLocalHoverHeight(3.25f, syncToGrid = true)
+            assertEquals(2.0f, session.scene.avatarAppearance(sim.agent)!!.hoverHeight.z, 1e-4f)
+
+            sim.awaitCondition(timeoutMs = 5_000L, what = "AgentSetAppearance #2") {
+                it.packets.count { p -> p.first == Msg.AgentSetAppearance } > beforeCount2
+            }
+            val pkt2 = sim.packets.last { it.first == Msg.AgentSetAppearance }
+            assertEquals(2.0f, readHoverZFromAppearancePacket(pkt2.second), 1e-4f)
+        } finally {
+            session.logout()
+            sim.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun incomingAvatarAppearanceAppliesImmediatelyAndClearsPendingHoverOverrideOnConfirmGraceAndRegionChange() = runBlocking {
+        val sim = FakeSim()
+        val sim2 = FakeSim()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        var fakeClockMs = 10_000L
+        val session = ViewerSession(DummyHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        session.hoverClockMs = { fakeClockMs }
+
+        fun buildAvatarAppearancePacket(avatarId: UUID, cofVersion: Int, hoverZ: Float): Outgoing {
+            val w = WireWriter()
+                .uuid(avatarId)
+                .u8(0) // IsTrial
+                .bin2(ByteArray(0)) // TextureEntry
+                .u8(0) // VisualParam count
+                .u8(1) // AppearanceData count
+                .u8(1) // AppearanceVersion
+                .u32(cofVersion.toLong()) // CofVersion
+                .u32(0L) // Flags
+                .u8(1) // AppearanceHover count
+                .vec3(0f, 0f, hoverZ)
+            return Outgoing(Msg.AvatarAppearance, w.toByteArray(), reliable = false)
+        }
+
+        try {
+            val login = LoginResult(
+                agentId = sim.agent.toString(),
+                sessionId = UUID.randomUUID().toString(),
+                secureSessionId = "",
+                circuitCode = 44,
+                simIp = "127.0.0.1",
+                simPort = sim.socket.localPort,
+                seedCapability = "",
+                firstName = "Sync",
+                lastName = "Tester",
+                regionX = 256000,
+                regionY = 256256,
+                message = "",
+                buddies = emptyList(),
+                inventoryRootId = null,
+                inventorySkeleton = emptyList(),
+                mfaHash = null,
+                raw = emptyMap(),
+            )
+            session.connect(login)
+
+            // 1. Without a local override (simulating 0f savedHover skipped on connect), server +0.35m applies immediately.
+            assertFalse(session.hasPendingHoverHeightOverride)
+            sim.inject(buildAvatarAppearancePacket(sim.agent, cofVersion = 1, hoverZ = 0.35f))
+            val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "cofVersion >= 1") { s ->
+                s.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 1 }
+            }
+            assertEquals(0.35f, session.scene.avatarAppearance(sim.agent)!!.hoverHeight.z, 1e-4f)
+            assertEquals(0.35f, session.authoritativeSelfHoverHeight.value!!.second, 1e-4f)
+
+            // 2. Pending override (+0.80m) holds against stale in-flight +0.35m within grace window, then clears on confirmation.
+            session.setLocalHoverHeight(0.80f, syncToGrid = false)
+            assertTrue(session.hasPendingHoverHeightOverride)
+            sim.inject(buildAvatarAppearancePacket(sim.agent, cofVersion = 2, hoverZ = 0.35f))
+            val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "cofVersion >= 2") { s ->
+                s.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 2 }
+            }
+            assertTrue("Pending override should remain active on unconfirmed packet within grace window", session.hasPendingHoverHeightOverride)
+            assertEquals(0.80f, session.scene.avatarAppearance(sim.agent)!!.hoverHeight.z, 1e-4f)
+
+            // Confirming packet with +0.80m clears the pending override.
+            sim.inject(buildAvatarAppearancePacket(sim.agent, cofVersion = 3, hoverZ = 0.80f))
+            val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "cofVersion >= 3") { s ->
+                s.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 3 }
+            }
+            assertFalse("Pending override must clear once simulator confirms target Z", session.hasPendingHoverHeightOverride)
+            assertEquals(0.80f, session.authoritativeSelfHoverHeight.value!!.second, 1e-4f)
+
+            // Subsequent server update (-0.45m) applies immediately.
+            sim.inject(buildAvatarAppearancePacket(sim.agent, cofVersion = 4, hoverZ = -0.45f))
+            val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "cofVersion >= 4") { s ->
+                s.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 4 }
+            }
+            assertEquals(-0.45f, session.scene.avatarAppearance(sim.agent)!!.hoverHeight.z, 1e-4f)
+            assertEquals(-0.45f, session.authoritativeSelfHoverHeight.value!!.second, 1e-4f)
+
+            // 3. Pending override expires after grace window so server update (+0.15m) is not shadowed forever.
+            session.setLocalHoverHeight(1.20f, syncToGrid = false)
+            assertTrue(session.hasPendingHoverHeightOverride)
+            fakeClockMs += ViewerSession.HOVER_OVERRIDE_GRACE_MS + 100L
+            sim.inject(buildAvatarAppearancePacket(sim.agent, cofVersion = 5, hoverZ = 0.15f))
+            val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "cofVersion >= 5") { s ->
+                s.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 5 }
+            }
+            assertFalse("Pending override must clear after grace window expires", session.hasPendingHoverHeightOverride)
+            assertEquals(0.15f, session.scene.avatarAppearance(sim.agent)!!.hoverHeight.z, 1e-4f)
+            assertEquals(0.15f, session.authoritativeSelfHoverHeight.value!!.second, 1e-4f)
+
+            // 4. Region change via TeleportFinish -> enterSimulator clears any active pending override.
+            session.setLocalHoverHeight(0.90f, syncToGrid = false)
+            assertTrue(session.hasPendingHoverHeightOverride)
+            val loopback = byteArrayOf(127, 0, 0, 1)
+            val tpFinishBody = WireWriter()
+                .uuid(sim.agent)
+                .u32(0)
+                .bytes(loopback)
+                .u8((sim2.socket.localPort ushr 8) and 0xFF)
+                .u8(sim2.socket.localPort and 0xFF)
+                .u64((3000L * 256 shl 32) or (3001L * 256))
+                .str2("")
+                .u8(13)
+                .u32(0)
+                .toByteArray()
+            sim.inject(Outgoing(Msg.TeleportFinish, tpFinishBody, true))
+            val _ = session.region.awaitState(timeoutMs = 5_000L, what = "pending hover cleared on region change") {
+                !session.hasPendingHoverHeightOverride
+            }
+            assertFalse("enterSimulator must clear pending localHoverHeightOverride on region change", session.hasPendingHoverHeightOverride)
+        } finally {
+            session.logout()
+            sim.close()
+            sim2.close()
             scope.cancel()
         }
     }
@@ -373,8 +590,8 @@ class TeleportSessionLifecycleTest {
     @Test
     fun teleportFromHigherCofVersionRegionAcceptsLowerCofVersionSelfAppearance() = runBlocking {
         val loopback = byteArrayOf(127, 0, 0, 1)
-        val queues = HashMap<String, java.util.concurrent.ConcurrentLinkedQueue<Map<String, Any?>>>()
-        fun queue(sim: String) = queues.getOrPut(sim) { java.util.concurrent.ConcurrentLinkedQueue() }
+        val queues = java.util.concurrent.ConcurrentHashMap<String, ScriptedEventQueue>()
+        fun queue(sim: String) = queues.computeIfAbsent(sim) { ScriptedEventQueue() }
         fun seed(sim: String) = "http://caps.test/$sim/seed"
         fun eq(sim: String) = "http://caps.test/$sim/eq"
         fun teleportFinishEvent(sim: FakeSim, seedUrl: String) = mapOf(
@@ -427,30 +644,12 @@ class TeleportSessionLifecycleTest {
             out.write(ByteArray(12))
             return Outgoing(Msg.AvatarAppearance, out.toByteArray(), reliable = false)
         }
-        suspend fun <T> eventually(timeoutMs: Long = 8_000, check: () -> T?): T {
-            val deadline = System.currentTimeMillis() + timeoutMs
-            while (System.currentTimeMillis() < deadline) {
-                check()?.let { return it }
-                delay(20)
-            }
-            throw AssertionError("Timed out waiting for condition")
-        }
 
         val http = FakeHttp { url, _ ->
             val simName = url.removePrefix("http://caps.test/").substringBefore('/')
             when {
                 url.endsWith("/seed") -> HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to eq(simName))).toByteArray())
-
-                url.endsWith("/eq") -> {
-                    val events = generateSequence { queue(simName).poll() }.toList()
-                    if (events.isEmpty()) {
-                        delay(30)
-                        HttpResponse(499, ByteArray(0))
-                    } else {
-                        HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to events)).toByteArray())
-                    }
-                }
-
+                url.endsWith("/eq") -> queue(simName).pollResponse()
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -482,38 +681,44 @@ class TeleportSessionLifecycleTest {
                                 raw = emptyMap(),
                             ),
                         )
-                        eventually { session.capabilities.value["EventQueueGet"] }
+                        val _ = session.capabilities.awaitStateValue(timeoutMs = 8_000, what = "EventQueueGet cap") { it["EventQueueGet"] }
 
                         val originTex = UUID.fromString("10000000-0000-4000-8000-000000000010")
                         origin.inject(avatarAppearancePacket(sharedAgent, originTex, cofVersion = 10))
-                        val originState = eventually {
-                            session.scene.avatarAppearance(sharedAgent)?.takeIf { it.cofVersion == 10 }
+                        val originState = session.scene.awaitSceneValue(timeoutMs = 8_000, what = "origin cofVersion=10 appearance") {
+                            it.avatarAppearance(sharedAgent)?.takeIf { a -> a.cofVersion == 10 }
                         }
                         assertEquals(originTex, originState.textures?.default?.textureId)
 
                         // Teleport to a region that sends cofVersion = 0.
                         queue("origin").add(teleportFinishEvent(destZero, seed("destZero")))
-                        eventually { session.region.value?.takeIf { it.name == "NonSsaDest" } }
+                        val _ = session.region.awaitStateValue(timeoutMs = 8_000, what = "NonSsaDest region") {
+                            it?.takeIf { r -> r.name == "NonSsaDest" }
+                        }
 
                         val destZeroTex = UUID.fromString("20000000-0000-4000-8000-000000000000")
                         destZero.inject(avatarAppearancePacket(sharedAgent, destZeroTex, cofVersion = 0))
-                        val destZeroState = eventually {
-                            session.scene.avatarAppearance(sharedAgent)?.takeIf { it.textures?.default?.textureId == destZeroTex }
+                        val destZeroState = session.scene.awaitSceneValue(timeoutMs = 8_000, what = "destZero appearance") {
+                            it.avatarAppearance(sharedAgent)?.takeIf { a -> a.textures?.default?.textureId == destZeroTex }
                         }
                         assertEquals(0, destZeroState.cofVersion)
 
                         // Bump COF version back up to 10, then teleport to a region that sends cofVersion = 2.
                         val highTex = UUID.fromString("20000000-0000-4000-8000-000000000010")
                         destZero.inject(avatarAppearancePacket(sharedAgent, highTex, cofVersion = 10))
-                        eventually { session.scene.avatarAppearance(sharedAgent)?.takeIf { it.cofVersion == 10 } }
+                        val _ = session.scene.awaitSceneValue(timeoutMs = 8_000, what = "destZero cofVersion=10 appearance") {
+                            it.avatarAppearance(sharedAgent)?.takeIf { a -> a.cofVersion == 10 }
+                        }
 
                         queue("destZero").add(teleportFinishEvent(destTwo, seed("destTwo")))
-                        eventually { session.region.value?.takeIf { it.name == "LowCofDest" } }
+                        val _ = session.region.awaitStateValue(timeoutMs = 8_000, what = "LowCofDest region") {
+                            it?.takeIf { r -> r.name == "LowCofDest" }
+                        }
 
                         val destTwoTex = UUID.fromString("30000000-0000-4000-8000-000000000002")
                         destTwo.inject(avatarAppearancePacket(sharedAgent, destTwoTex, cofVersion = 2))
-                        val destTwoState = eventually {
-                            session.scene.avatarAppearance(sharedAgent)?.takeIf { it.textures?.default?.textureId == destTwoTex }
+                        val destTwoState = session.scene.awaitSceneValue(timeoutMs = 8_000, what = "destTwo appearance") {
+                            it.avatarAppearance(sharedAgent)?.takeIf { a -> a.textures?.default?.textureId == destTwoTex }
                         }
                         assertEquals(2, destTwoState.cofVersion)
                     } finally {

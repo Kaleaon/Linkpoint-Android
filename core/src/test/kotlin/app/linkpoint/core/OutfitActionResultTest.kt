@@ -14,7 +14,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,15 +44,6 @@ class OutfitActionResultTest {
             timeoutMs: Int,
             maxResponseBytes: Int,
         ): HttpResponse = HttpResponse(500, ByteArray(0))
-    }
-
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
     }
 
     private fun buildLogin(sim: FakeSim): LoginResult = LoginResult(
@@ -104,6 +94,7 @@ class OutfitActionResultTest {
             assertEquals(OutfitActionResult.NotConnected, session.wearOutfitFolderResult(folderId, replace = true))
             assertEquals(OutfitActionResult.NotConnected, session.attachInventoryItemResult(meshItem, 5 or 0x80))
             assertEquals(OutfitActionResult.NotConnected, session.detachInventoryItemResult(meshItem.id))
+            assertEquals(OutfitActionResult.NotConnected, session.detachWornObjectResult(777L, "Top Right"))
             assertEquals(OutfitActionResult.NotConnected, session.rezInventoryItemResult(meshItem))
             assertEquals(OutfitActionResult.NotConnected, session.renameInventoryFolderResult(folderId, "New Name"))
             assertEquals(OutfitActionResult.NotConnected, session.deleteInventoryFolderResult(folderId))
@@ -125,7 +116,7 @@ class OutfitActionResultTest {
             try {
                 val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim))
-                eventually { sim.received.firstOrNull { it == Msg.CompleteAgentMovement } }
+                val _ = sim.awaitPacket(Msg.CompleteAgentMovement)
 
                 val notecard = InventoryItem(
                     id = UUID.randomUUID(),
@@ -168,9 +159,7 @@ class OutfitActionResultTest {
                 val attachRes = session.attachInventoryItemResult(meshItem, addPt)
                 assertTrue(attachRes is OutfitActionResult.Success)
 
-                val addPacketBody = eventually {
-                    sim.packets.firstOrNull { it.first == Msg.RezSingleAttachmentFromInv }?.second
-                }
+                val addPacketBody = sim.awaitPacket(Msg.RezSingleAttachmentFromInv)
                 val reader = WireReader(addPacketBody)
                 reader.uuid() // agentId
                 reader.uuid() // sessionId
@@ -184,8 +173,8 @@ class OutfitActionResultTest {
                 val replacePt = 2
                 val replaceRes = session.attachInventoryItemResult(meshItem, replacePt)
                 assertTrue(replaceRes is OutfitActionResult.Success)
-                val replacePacketBody = eventually {
-                    sim.packets.filter { it.first == Msg.RezSingleAttachmentFromInv }.getOrNull(1)?.second
+                val replacePacketBody = sim.awaitState(what = "2nd RezSingleAttachmentFromInv") { s ->
+                    s.packets.filter { it.first == Msg.RezSingleAttachmentFromInv }.getOrNull(1)?.second
                 }
                 val replaceReader = WireReader(replacePacketBody)
                 replaceReader.uuid() // agentId
@@ -194,11 +183,23 @@ class OutfitActionResultTest {
                 replaceReader.uuid() // ownerId
                 assertEquals(replacePt, replaceReader.u8())
 
+                // Connected detachWornObjectResult succeeds before RLVa @detach=n
+                val detachOk = session.detachWornObjectResult(777L, "Top Right")
+                assertTrue(detachOk is OutfitActionResult.Success)
+                val _ = sim.awaitState(what = "ObjectDetach") { s ->
+                    s.packets.firstOrNull { it.first == Msg.ObjectDetach }
+                }
+
                 // RLVa restriction -> BlockedByRlva
                 session.rlva.enabled = true
-                session.rlva.processCommand(UUID.randomUUID(), "RLV Relay", "@addoutfit=n")
+                val rlvRelayId = UUID.randomUUID()
+                session.rlva.processCommand(rlvRelayId, "RLV Relay", "@addoutfit=n")
                 val rlvaBlocked = session.attachInventoryItemResult(meshItem, 2)
                 assertTrue(rlvaBlocked is OutfitActionResult.BlockedByRlva)
+
+                session.rlva.processCommand(rlvRelayId, "RLV Relay", "@detach=n")
+                val detachBlocked = session.detachWornObjectResult(778L, "Top Left")
+                assertTrue(detachBlocked is OutfitActionResult.BlockedByRlva)
             } finally {
                 scope.cancel()
             }

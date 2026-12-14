@@ -12,7 +12,7 @@
     <string name="tab_objects">Objects</string>
     <string name="tab_parcel">Parcel</string>
     <string name="tab_transactions">Transactions</string>
-    <string name="tab_transactions_rail">L$</string>
+    <string name="tab_transactions_rail" translatable="false">L$</string>
     <string name="tab_mute_list">Mute List</string>
     <string name="tab_mute_list_rail">Muted</string>
     <string name="tab_more">More</string>
@@ -93,6 +93,9 @@
     <string name="shell_root_collapse_side_cockpit">Collapse side cockpit</string>
     <string name="shell_root_collapse_bottom_cockpit">Collapse bottom cockpit</string>
     <string name="shell_root_split_cockpit_label">Cockpit</string>
+    <string name="shell_root_split_cockpit_tools">Tools</string>
+    <string name="shell_root_split_cockpit_tools_cd">Switch cockpit tool</string>
+    <string name="shell_root_split_cockpit_expand_fullscreen">Expand %1$s to full screen</string>
     <string name="shell_root_voice_status_cd">Voice controls</string>
     <string name="shell_root_voice_menu_item">Voice (%1$s)</string>
     <string name="shell_root_teleport_to_slurl">Teleport to SLurl?</string>
@@ -187,7 +190,7 @@
     <string name="report_abuse_cancel">Cancel</string>
     <string name="report_abuse_close">Close</string>
     <string name="report_abuse_confirmation_note">Abuse reports are only submitted when you tap Submit Report.</string>
-    <string name="more_empty_subtitle"></string>
+    <string name="more_empty_subtitle" translatable="false"></string>
     <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpoint crashed during your previous session. Passwords, auth tokens, session IDs, capability URLs, and public IPs were redacted automatically.</string>
     <string name="shell_bug_report_what_were_you_doing_optional">What were you doing? (optional)</string>
     <string name="shell_bug_report_included_diagnostics">Included diagnostics: %1$s</string>
@@ -293,6 +296,8 @@
     <string name="shell_login_start_at">Start at</string>
     <string name="shell_login_last_location">Last location</string>
     <string name="shell_login_home">Home</string>
+    <string name="shell_login_start_favorites">Favorites</string>
+    <string name="shell_login_start_recent_locations">Recent locations</string>
     <string name="shell_login_custom_region_or_slurl">Custom region or SLurl…</string>
     <string name="shell_login_region_region_x_y_z">Region, Region/x/y/z, or SLurl</string>
     <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 or secondlife://…</string>
@@ -309,7 +314,7 @@
     <string name="shell_login_add_custom_grid_2">Add Custom Grid</string>
     <string name="shell_login_enter_an_opensim_login_uri">Enter an OpenSim login URI. Linkpoint checks /get_grid_info automatically and falls back to the login URI if unavailable.</string>
     <string name="shell_login_login_uri">Login URI</string>
-    <string name="shell_login_http_grid_example_org_8002">http://grid.example.org:8002/</string>
+    <string name="shell_login_http_grid_example_org_8002" translatable="false">http://grid.example.org:8002/</string>
     <string name="shell_login_grid_label_optional">Grid label (optional)</string>
     <string name="shell_login_checking_grid_info">Checking grid info…</string>
     <string name="shell_login_add_grid">Add Grid</string>
@@ -340,6 +345,21 @@
     <string name="shell_more_unblock">Unblock</string>
     <string name="shell_more_add_to_block_list">Add to block list</string>
     <string name="shell_more_block">Block</string>
+    <string name="shell_more_mute_flag_text">Text</string>
+    <string name="shell_more_mute_flag_voice">Voice</string>
+    <string name="shell_more_mute_flag_particles">Particles</string>
+    <string name="shell_more_mute_flag_sounds">Sounds</string>
+    <string name="shell_more_block_search_residents">Search residents</string>
+    <string name="shell_more_block_search_objects">Search nearby objects</string>
+    <string name="shell_more_block_exact_name">Exact object/resident name</string>
+    <string name="shell_more_block_uuid_optional">UUID (optional)</string>
+    <string name="shell_more_block_no_residents">No matching residents found. Try typing a name or entering a UUID below.</string>
+    <string name="shell_more_block_no_objects">No matching nearby objects found. Try entering a UUID below.</string>
+    <string name="shell_more_block_error_select_resident">Select a resident or enter a valid non-null UUID.</string>
+    <string name="shell_more_block_error_select_object">Select a nearby object or enter a valid non-null UUID.</string>
+    <string name="shell_more_block_error_self">You cannot block yourself.</string>
+    <string name="shell_more_block_error_invalid_uuid">Enter a valid non-null UUID.</string>
+    <string name="shell_more_block_error_empty_name">Enter a name to block.</string>
     <string name="shell_notification_center_owner">%1$s · Owner: %2$s</string>
     <string name="shell_notification_center_requested">Requested: %1$s</string>
     <string name="shell_notification_center_grant">Grant</string>
@@ -361,6 +381,7 @@
     <string name="shell_notification_center_decline">Decline</string>
     <string name="shell_notification_center_response">Response</string>
     <string name="shell_notification_center_submit">Submit</string>
+    <string name="shell_notification_center_call_back">Call Back</string>
     <string name="shell_root_grid_host">Grid host: %1$s</string>
     <string name="shell_root_an_external_link_requested_an">An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.</string>
     <string name="shell_root_teleport">Teleport</string>
