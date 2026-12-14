@@ -15,8 +15,10 @@ object MapTiles {
     /** The tiles of a (2r+1) square around a region, north at the top (row 0). */
     fun around(centerX: Int, centerY: Int, radius: Int): List<MapTile> {
         val tiles = ArrayList<MapTile>()
-        for (row in 0..radius * 2) for (col in 0..radius * 2) {
-            tiles += MapTile(centerX + col - radius, centerY + radius - row, col, row, col == radius && row == radius)
+        for (row in 0..radius * 2) {
+            for (col in 0..radius * 2) {
+                tiles += MapTile(centerX + col - radius, centerY + radius - row, col, row, col == radius && row == radius)
+            }
         }
         return tiles.filter { it.x >= 0 && it.y >= 0 }
     }
@@ -32,12 +34,17 @@ object MapTiles {
     }
 
     /** True when a [MapBlockInfo] represents an allocated, reachable online simulator. */
-    fun isBlockOnline(block: MapBlockInfo?): Boolean =
-        block != null && block.name.isNotBlank() && block.access != 254 && block.access != 255
+    fun isBlockOnline(block: MapBlockInfo?): Boolean = block != null && block.name.isNotBlank() && block.access != 254 && block.access != 255
 
     /** Build a 64-bit Second Life / OpenSim region handle from grid coordinates ([gridX], [gridY]). */
-    fun regionHandle(gridX: Int, gridY: Int): Long =
-        ((gridX.toLong() * 256L) shl 32) or ((gridY.toLong() * 256L) and 0xFFFFFFFFL)
+    fun regionHandle(gridX: Int, gridY: Int): Long = ((gridX.toLong() * 256L) shl 32) or ((gridY.toLong() * 256L) and 0xFFFFFFFFL)
+
+    /** Extract `(gridX, gridY)` region grid coordinates from a 64-bit region handle. */
+    fun regionHandleToGrid(handle: Long): Pair<Int, Int> {
+        val gx = ((handle ushr 32) / 256L).toInt().coerceAtLeast(0)
+        val gy = ((handle and 0xFFFFFFFFL) / 256L).toInt().coerceAtLeast(0)
+        return gx to gy
+    }
 
     /** Convert global meters ([globalX], [globalY]) into a 64-bit region handle. */
     fun globalToRegionHandle(globalX: Double, globalY: Double): Long {
@@ -47,8 +54,59 @@ object MapTiles {
     }
 
     /** Convert a global coordinate in meters to a local region coordinate in `1..254`. */
-    fun globalToLocal(globalCoord: Double): Float =
-        ((((globalCoord % 256.0) + 256.0) % 256.0).toFloat()).coerceIn(1f, 254f)
+    fun globalToLocal(globalCoord: Double): Float = ((((globalCoord % 256.0) + 256.0) % 256.0).toFloat()).coerceIn(1f, 254f)
+
+    /** Number of regions along each axis covered by a single tile at [zoomLevel] (`1..8`). */
+    fun tileSpan(zoomLevel: Int): Int = 1 shl (zoomLevel.coerceIn(1, 8) - 1)
+
+    /** Align region coordinates `(x, y)` to the lower-left tile boundary for [zoomLevel]. */
+    fun alignedTileCoords(x: Int, y: Int, zoomLevel: Int): Pair<Int, Int> {
+        val step = tileSpan(zoomLevel)
+        return ((x.coerceAtLeast(0) / step) * step) to ((y.coerceAtLeast(0) / step) * step)
+    }
+
+    /** Choose an appropriate map tile zoom level (`1..8`) from rendered per-region pixel size. */
+    fun zoomLevelForTileSize(regionTileSizePx: Float): Int = when {
+        regionTileSizePx >= 48f -> 1
+        regionTileSizePx >= 24f -> 2
+        regionTileSizePx >= 12f -> 3
+        regionTileSizePx >= 6f -> 4
+        regionTileSizePx >= 3f -> 5
+        regionTileSizePx >= 1.5f -> 6
+        regionTileSizePx >= 0.75f -> 7
+        else -> 8
+    }
+
+    /**
+     * Decode standard Second Life / OpenSimulator `RegionFlags` bitmask into human-readable labels.
+     * Unknown/unset bits are omitted; returns empty list when `flags == 0L`.
+     */
+    fun decodeRegionFlags(flags: Long): List<String> {
+        if (flags == 0L) return emptyList()
+        val out = ArrayList<String>()
+        if ((flags and 0x00000001L) != 0L) out += "Damage"
+        if ((flags and 0x00000002L) != 0L) out += "Allow Landmark"
+        if ((flags and 0x00000004L) != 0L) out += "Allow Set Home"
+        if ((flags and 0x00000010L) != 0L) out += "Fixed Sun"
+        if ((flags and 0x00000040L) != 0L) out += "No Collisions"
+        if ((flags and 0x00000080L) != 0L) out += "No Scripts"
+        if ((flags and 0x00000100L) != 0L) out += "No Physics"
+        if ((flags and 0x00008000L) != 0L) out += "Sandbox"
+        if ((flags and 0x00010000L) != 0L) out += "No Fly"
+        if ((flags and 0x00020000L) != 0L) out += "Direct TP"
+        if ((flags and 0x00100000L) != 0L) out += "No Push"
+        if ((flags and 0x02000000L) != 0L) out += "Voice"
+        return out
+    }
+
+    /** Format a canonical SLurl (`secondlife://Region%20Name/x/y/z`) for copying or sharing. */
+    fun formatSlurl(regionName: String, localX: Int, localY: Int, localZ: Int): String {
+        val encoded = regionName.trim().ifEmpty { "Region" }.replace(" ", "%20")
+        val cx = localX.coerceIn(0, 255)
+        val cy = localY.coerceIn(0, 255)
+        val cz = localZ.coerceAtLeast(0)
+        return "secondlife://$encoded/$cx/$cy/$cz"
+    }
 
     /**
      * Grid-aware map tile URL built from the `map-server-url` advertised at login.

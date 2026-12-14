@@ -240,6 +240,12 @@ class GlesWorldRenderer(
 
     @Volatile override var glowOn: Boolean = true
 
+    // Bounce tint / adaptive exposure are Filament-path features for now;
+    // the GLES post chain keeps its fixed ACES curve (see glowOn above).
+    @Volatile override var bounceLightLevel: Int = 0
+
+    @Volatile override var adaptiveExposureEnabled: Boolean = false
+
     @Volatile override var antiAliasingMode: app.linkpoint.viewer.world.AntiAliasingMode =
         app.linkpoint.viewer.world.AntiAliasingMode.DEFAULT
 
@@ -350,6 +356,12 @@ class GlesWorldRenderer(
                 avatarTracker.selfPoserOverrides = AvatarPoser.toQuaternionMap(value)
             }
         }
+
+    override fun resetAvatarSkeleton(ownAvatarId: UUID?) {
+        avatarPoseState = app.linkpoint.core.scene.AvatarPoseState.INACTIVE
+        avatarTracker.requestSelfSkeletonReset(ownAvatarId)
+        forceSync = true
+    }
 
     @Volatile override var latestWeatherFrame: WeatherFrame = WeatherFrame.CLEAR
         private set
@@ -792,6 +804,9 @@ class GlesWorldRenderer(
             uniformBuffers.init()
         }
         val env = GlesEnvironmentPasses(texCache, isEs3 = glContext.isEs3).also { it.initGpuResources() }
+        texCache.onBeforeDestroyTexture = { _, oldGlId, replacementGlId ->
+            env.onBeforeDestroyTexture(oldGlId, replacementGlId)
+        }
         val hud =
             GlesHudPass(
                 session = session,
@@ -3337,6 +3352,8 @@ class GlesWorldRenderer(
                 height = height,
                 viewportOffsetX = 0,
                 viewportWidth = vpWidth,
+                nearPlane = CAMERA_NEAR,
+                farPlane = CAMERA_FAR,
             )
         if (hudNodes.isEmpty()) return sceneNodes
         val combined = ArrayList<VirtualWorldNode>(hudNodes.size + sceneNodes.size)
@@ -3491,6 +3508,7 @@ class GlesWorldRenderer(
             hudPass = null
             postBloomPass?.destroy()
             postBloomPass = null
+            textures?.onBeforeDestroyTexture = null
             envPasses?.destroy()
             envPasses = null
             textures?.destroy()

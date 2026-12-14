@@ -117,7 +117,7 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
    - Downloads the build artifact and re-verifies `sha256sum -c` for the APK
      and every symbol archive.
    - Generates SLSA build provenance attestations for the APK and symbol
-     archives with `actions/attest-build-provenance@v3`.
+     archives with `actions/attest-build-provenance@v4`.
    - Creates a GitHub Release tagged `v2.0.0.<run number>` (marked *latest*)
      via `gh release create` with the APK, symbol archives, and
      their `.sha256` files attached and their SHA-256 digests in the release

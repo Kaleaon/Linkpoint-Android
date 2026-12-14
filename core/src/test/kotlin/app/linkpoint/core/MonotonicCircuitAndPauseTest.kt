@@ -713,4 +713,62 @@ class MonotonicCircuitAndPauseTest {
             }
         }
     }
+
+    @Test
+    fun circuitScopeCancellationClosesSocketAndTerminatesReceiveLoop(): Unit = runBlocking {
+        val peer = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
+        val sc = scope()
+        val circuit = Circuit(
+            scope = sc,
+            remote = InetSocketAddress("127.0.0.1", peer.localPort),
+            ackIntervalMs = 20,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        circuit.start()
+        try {
+            assertFalse(circuit.isClosed)
+            assertFalse(circuit.isSocketClosed)
+
+            sc.cancel()
+
+            eventually { circuit.isClosed.takeIf { it } }
+            eventually { circuit.isSocketClosed.takeIf { it } }
+            withTimeout(1_000L) { sc.coroutineContext[Job]!!.join() }
+
+            // Explicit close() and rebind() after scope cancellation remain safe and idempotent.
+            circuit.close()
+            assertFalse(circuit.rebind())
+        } finally {
+            circuit.close()
+            peer.close()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun circuitExplicitCloseBeforeScopeCancellationIsIdempotent(): Unit = runBlocking {
+        val peer = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
+        val sc = scope()
+        val circuit = Circuit(
+            scope = sc,
+            remote = InetSocketAddress("127.0.0.1", peer.localPort),
+            ackIntervalMs = 20,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        circuit.start()
+        try {
+            circuit.close()
+            assertTrue(circuit.isClosed)
+            assertTrue(circuit.isSocketClosed)
+
+            sc.cancel()
+            withTimeout(1_000L) { sc.coroutineContext[Job]!!.join() }
+            assertTrue(circuit.isClosed)
+            assertTrue(circuit.isSocketClosed)
+        } finally {
+            circuit.close()
+            peer.close()
+            sc.cancel()
+        }
+    }
 }

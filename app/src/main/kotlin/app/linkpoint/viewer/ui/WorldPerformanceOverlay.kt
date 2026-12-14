@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,16 +19,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.world.WorldStats
-import java.util.Locale
 
 /**
  * Expanded live Performance Monitor Overlay displayed on [WorldScreen] when activated from
@@ -46,6 +46,7 @@ internal fun WorldPerformanceMonitorOverlay(
     diagnosticHudEnabled: Boolean,
     onDisableOverlay: () -> Unit,
     modifier: Modifier = Modifier,
+    maxWidth: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -57,7 +58,7 @@ internal fun WorldPerformanceMonitorOverlay(
         else -> cs.error
     }
     val frameTimeText = if (stats.frameTimeMs > 0f && stats.fps > 0) {
-        String.format(Locale.US, "%.1f ms", stats.frameTimeMs)
+        LocaleFormatters.formatMilliseconds(stats.frameTimeMs)
     } else {
         "—"
     }
@@ -67,10 +68,11 @@ internal fun WorldPerformanceMonitorOverlay(
         stats.vsyncStatus.isNotBlank() -> "${stats.vsyncStatus} (${stats.maxRenderScalePercent}%)"
         else -> "${stats.maxRenderScalePercent}%"
     }
+    val effectiveMaxWidth = maxWidth.coerceIn(HUD_PERF_OVERLAY_MIN_WIDTH, HUD_PERF_OVERLAY_MAX_WIDTH)
 
     ThemedHudSurface(
         modifier = modifier
-            .widthIn(min = 240.dp, max = 360.dp)
+            .widthIn(min = HUD_PERF_OVERLAY_MIN_WIDTH, max = effectiveMaxWidth)
             .testTag("world_performance_monitor_overlay"),
         accentColor = fpsColor,
         showTopStrip = true,

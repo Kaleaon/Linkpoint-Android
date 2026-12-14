@@ -14,9 +14,12 @@ interface SoundBackend {
 
     /**
      * Optional 3D listener pose update (region coordinates, Second Life Z-up).
-     * Software binaural HRTF backends override this to transform 3D sources into ear space.
+     * Software binaural HRTF and spatializer backends override this to transform 3D sources into ear space.
      */
     fun setListenerPose(listener: Listener) = Unit
+
+    /** Optional: receives per-channel 3D world and listener-relative coordinates plus attenuated gain. */
+    fun setChannelSpatial(channel: Int, spatial: ChannelSpatialState) = Unit
 
     /**
      * Optional 3D source pose update for a channel (world position, attenuated scalar gain,
@@ -83,6 +86,7 @@ class SoundScene(
         val label: String,
         val soundId: UUID,
         val loop: Boolean,
+        val worldPosition: Vec3,
         val params: SpatialParams,
         val pose: SpatialSourcePose,
     )
@@ -98,6 +102,7 @@ class SoundScene(
         data class Stop(val channel: Int) : BackendOp()
         data class Volume(val channel: Int, val left: Float, val right: Float) : BackendOp()
         data class Play(val channel: Int, val soundId: UUID, val loop: Boolean, val left: Float, val right: Float) : BackendOp()
+        data class Spatial(val channel: Int, val spatial: ChannelSpatialState) : BackendOp()
         data class SourcePose(val channel: Int, val pose: SpatialSourcePose) : BackendOp()
     }
 
@@ -206,7 +211,7 @@ class SoundScene(
                             ?: SpatialSourcePose(pos, p.loudness, p.distance, 0f, 0f)
                         val label = o.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
                             ?: "Object ${id.toString().take(8)}"
-                        wanted += Candidate(Key.Obj(id), id, o.ownerId, label, soundId, loops, p, pose)
+                        wanted += Candidate(Key.Obj(id), id, o.ownerId, label, soundId, loops, pos, p, pose)
                     }
                     for (o in scene.withSound()) {
                         val s = o.sound ?: continue
@@ -264,7 +269,7 @@ class SoundScene(
                             ?: SpatialSourcePose(sh.position, p.loudness, p.distance, 0f, 0f)
                         val label = sh.objectId?.let { scene.findByFullId(it)?.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf(String::isNotEmpty) }
                             ?: "Sound ${sh.soundId.toString().take(8)}"
-                        wanted += Candidate(Key.Shot(sh.n), sh.objectId, sh.ownerId, label, sh.soundId, false, p, pose)
+                        wanted += Candidate(Key.Shot(sh.n), sh.objectId, sh.ownerId, label, sh.soundId, false, sh.position, p, pose)
                     }
 
                     // ---- choose the loudest, then reconcile with what is playing
@@ -279,9 +284,16 @@ class SoundScene(
                         }
                     }
                     for (cand in chosen) {
+                        val spatial = SpatialAudio.channelSpatialState(
+                            listener = listener,
+                            source = cand.worldPosition,
+                            distance = cand.params.distance,
+                            attenuation = cand.params.loudness,
+                        )
                         val existing = channels[cand.key]
                         if (existing != null && existing.soundId == cand.soundId) {
                             ops += BackendOp.Volume(existing.id, cand.params.left, cand.params.right)
+                            ops += BackendOp.Spatial(existing.id, spatial)
                             ops += BackendOp.SourcePose(existing.id, cand.pose)
                             continue
                         }
@@ -295,6 +307,7 @@ class SoundScene(
                         channels[cand.key] = ch
                         channelKeys[id] = cand.key
                         ops += BackendOp.Play(id, cand.soundId, cand.loop, cand.params.left, cand.params.right)
+                        ops += BackendOp.Spatial(id, spatial)
                         ops += BackendOp.SourcePose(id, cand.pose)
                         when (val k = cand.key) {
                             is Key.Shot -> shots.removeAll { it.n == k.n }
@@ -325,6 +338,7 @@ class SoundScene(
                 is BackendOp.Stop -> backend.stop(op.channel)
                 is BackendOp.Volume -> backend.setVolume(op.channel, op.left, op.right)
                 is BackendOp.Play -> backend.play(op.channel, op.soundId, op.loop, op.left, op.right)
+                is BackendOp.Spatial -> backend.setChannelSpatial(op.channel, op.spatial)
                 is BackendOp.SourcePose -> backend.setSourcePose(op.channel, op.pose)
             }
         }

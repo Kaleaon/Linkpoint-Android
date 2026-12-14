@@ -43,6 +43,8 @@ object SharedSceneCuller {
     const val NEAR_GUARD_DIST_SQ = 64f // 8 m near-camera frustum guard
     const val AVATAR_FRUSTUM_RADIUS = 2.5f
 
+    private fun worldObjectRadius(o: SimObject): Float = (0.5f * o.scale.length()).coerceAtLeast(1f)
+
     fun collectCandidates(
         all: List<SimObject>,
         scene: SceneStore,
@@ -179,8 +181,9 @@ object SharedSceneCuller {
             val dy = wt.first.y - camY
             val dz = wt.first.z - camZ
             val d2 = dx * dx + dy * dy + dz * dz
-            if (!isIsolated && d2 > maxDistSq) continue
-            val radius = (0.5f * o.scale.length()).coerceAtLeast(1f)
+            val radius = worldObjectRadius(o)
+            val reach = drawDistanceMeters + radius
+            if (!isIsolated && d2 > reach * reach) continue
             if (!isIsolated && culler != null && d2 > NEAR_GUARD_DIST_SQ && !culler.intersectsSphere(wt.first, radius)) {
                 culled++
                 continue
@@ -377,7 +380,9 @@ object SharedSceneCuller {
             val dy = wt.first.y - camY
             val dz = wt.first.z - camZ
             val d2 = dx * dx + dy * dy + dz * dz
-            if (d2 > maxDistSq) continue
+            val radius = worldObjectRadius(o)
+            val reach = drawDistanceMeters + radius
+            if (d2 > reach * reach) continue
             val isMeshObj = o.sculpt?.kind == SculptKind.MESH
             val isSculptObj = o.sculpt?.kind == SculptKind.SCULPT
             val isPrimObj = !isMeshObj && !isSculptObj

@@ -32,21 +32,34 @@ class VoiceSessionTest {
 
     private class FakeDataChannel : VoiceDataChannel {
         override var listener: VoiceDataChannelListener? = null
-        override var isOpen: Boolean = false
+        private var openState: Boolean = false
+        override var isOpen: Boolean
+            get() {
+                if (closed && throwAfterClose) throw IllegalStateException("DataChannel has been disposed.")
+                return openState
+            }
+            set(value) {
+                openState = value
+            }
         val sent = CopyOnWriteArrayList<String>()
 
         @Volatile var closed = false
+
+        @Volatile var throwAfterClose = false
+        var onClose: (() -> Unit)? = null
         override fun send(text: String): Boolean {
-            if (!isOpen) return false
+            if (closed && throwAfterClose) throw IllegalStateException("DataChannel has been disposed.")
+            if (!openState) return false
             sent += text
             return true
         }
         override fun close() {
             closed = true
-            isOpen = false
+            openState = false
+            onClose?.invoke()
         }
         fun open() {
-            isOpen = true
+            openState = true
             listener?.onOpen()
         }
         fun incoming(text: String) = listener?.onMessage(text)
@@ -63,6 +76,7 @@ class VoiceSessionTest {
         var micCaptureAttached: Boolean = true
 
         @Volatile var closed = false
+        var onClose: (() -> Unit)? = null
         var restartIceCount = 0
         var createOfferIceRestartCount = 0
         val offerIceRestartFlags = CopyOnWriteArrayList<Boolean>()
@@ -110,6 +124,7 @@ class VoiceSessionTest {
         }
         override fun close() {
             closed = true
+            onClose?.invoke()
         }
         fun iceCandidate(candidate: String) = listener?.onIceCandidate(VoiceCandidate(candidate, "0", 0))
         fun iceComplete() = listener?.onIceGatheringComplete()
@@ -1594,6 +1609,7 @@ class VoiceSessionTest {
             scope = sc,
             eventQueueBaseBackoffMs = 5L,
             endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            eventQueueMinHeldPollMs = 0L,
         )
         viewer.voice.engine = engine
 
@@ -2122,6 +2138,216 @@ class VoiceSessionTest {
         sc.cancel()
     }
 
+    @Test fun leaveCancelsBackgroundCoroutinesBeforeClosingPeer() = runBlocking {
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
+        val events = CopyOnWriteArrayList<String>()
+        val restartStarted = CompletableDeferred<Unit>()
+        val restartGate = CompletableDeferred<String>()
+        engine.configure = { peer ->
+            peer.suspendOfferHook = { iceRestart ->
+                if (!iceRestart) {
+                    OFFER_SDP
+                } else {
+                    restartStarted.complete(Unit)
+                    try {
+                        restartGate.await()
+                    } finally {
+                        events += "restartOfferCancelled"
+                    }
+                }
+            }
+            peer.channel.onClose = { events += "channelClosed" }
+            peer.onClose = { events += "peerClosed" }
+        }
+        val s = session(http, engine, sc)
+        s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
+        val peer = engine.peers.single()
+        peer.channel.open()
+        eventually { peer.channel.sent.firstOrNull { it == "{\"j\":{\"p\":true}}" } }
+
+        // Start a background ICE restart coroutine and wait until it is suspended in createOffer().
+        s.onNetworkHandover()
+        restartStarted.await()
+
+        s.leave()
+        assertEquals(VoiceSessionState.CLOSED, s.state.value)
+        assertTrue(peer.channel.closed)
+        assertTrue(peer.closed)
+
+        val cancelledIdx = events.indexOf("restartOfferCancelled")
+        val channelClosedIdx = events.indexOf("channelClosed")
+        val peerClosedIdx = events.indexOf("peerClosed")
+        assertTrue("Expected restartOfferCancelled before channelClosed, events=$events", cancelledIdx in 0 until channelClosedIdx)
+        assertTrue("Expected channelClosed before peerClosed, events=$events", channelClosedIdx < peerClosedIdx)
+        sc.cancel()
+    }
+
+    @Test fun iceFailureCancelsBackgroundCoroutinesBeforeClosingPeer() = runBlocking {
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
+        val events = CopyOnWriteArrayList<String>()
+        val restartStarted = CompletableDeferred<Unit>()
+        val restartGate = CompletableDeferred<String>()
+        engine.configure = { peer ->
+            peer.suspendOfferHook = { iceRestart ->
+                if (!iceRestart) {
+                    OFFER_SDP
+                } else {
+                    restartStarted.complete(Unit)
+                    try {
+                        restartGate.await()
+                    } finally {
+                        events += "restartOfferCancelled"
+                    }
+                }
+            }
+            peer.channel.onClose = { events += "channelClosed" }
+            peer.onClose = { events += "peerClosed" }
+        }
+        val s = session(http, engine, sc)
+        s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
+        val peer = engine.peers.single()
+        peer.channel.open()
+
+        // Start an in-flight ICE restart coroutine, then trigger ICE failure from the engine callback.
+        s.onNetworkHandover()
+        restartStarted.await()
+        peer.iceFailed()
+
+        eventually { if (peer.closed && s.state.value == VoiceSessionState.FAILED) Unit else null }
+        eventually { bodies(http, "https://sim/provision").firstOrNull { it["logout"] == true } }
+
+        val cancelledIdx = events.indexOf("restartOfferCancelled")
+        val channelClosedIdx = events.indexOf("channelClosed")
+        val peerClosedIdx = events.indexOf("peerClosed")
+        assertTrue("Expected restartOfferCancelled before channelClosed, events=$events", cancelledIdx in 0 until channelClosedIdx)
+        assertTrue("Expected channelClosed before peerClosed, events=$events", channelClosedIdx < peerClosedIdx)
+        sc.cancel()
+    }
+
+    @Test fun iceDisconnectGraceTimeoutCompletesTeardownInsideNonCancellable() = runBlocking {
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
+        val restartGate = CompletableDeferred<String>()
+        engine.configure = { peer ->
+            peer.suspendOfferHook = { iceRestart ->
+                if (!iceRestart) OFFER_SDP else restartGate.await()
+            }
+        }
+        val s = VoiceChannelSession(
+            signaling = VoiceSignaling(http),
+            caps = { caps },
+            engine = engine,
+            parentScope = sc,
+            gridKey = { "agni" },
+            trickleFlushIntervalMs = 20,
+            spatialIntervalMs = 20,
+            iceDisconnectGraceMs = 40,
+        )
+        s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
+        val peer = engine.peers.single()
+
+        // Disconnect starts the grace timer; when the grace timer itself calls handleIceFailure(),
+        // NonCancellable must keep logout and closePeer() alive after cancelling sibling coroutines.
+        peer.iceDisconnected()
+        eventually { if (peer.closed && s.state.value == VoiceSessionState.FAILED) Unit else null }
+        val logouts = bodies(http, "https://sim/provision").filter { it["logout"] == true }
+        assertEquals(1, logouts.size)
+        assertTrue(peer.channel.closed)
+        assertTrue(peer.closed)
+        sc.cancel()
+    }
+
+    @Test fun concurrentControlsDuringLeaveAndIceFailureAreSafe() = runBlocking {
+        val target = UUID(71, 72)
+
+        // 1. Concurrent controls during leave() with a channel that throws after close().
+        run {
+            val http = http()
+            val engine = FakeEngine()
+            val sc = scope()
+            val s = session(http, engine, sc)
+            s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
+            val peer = engine.peers.single()
+            peer.channel.throwAfterClose = true
+            peer.channel.open()
+
+            val stopHammer = AtomicBoolean(false)
+            val errors = CopyOnWriteArrayList<Throwable>()
+            val hammer = launch(Dispatchers.Default) {
+                var toggle = false
+                while (!stopHammer.get()) {
+                    try {
+                        toggle = !toggle
+                        s.setPeerMuted(target, toggle)
+                        s.setPeerVolume(target, if (toggle) 0.5f else 0.8f, initialJoin = false)
+                        s.setPrimary(toggle)
+                        s.setMicrophoneEnabled(toggle)
+                    } catch (t: Throwable) {
+                        errors += t
+                    }
+                }
+            }
+            delay(15)
+            s.leave()
+            delay(15)
+            stopHammer.set(true)
+            hammer.join()
+
+            // Calls after teardown must also remain safe.
+            s.setPeerMuted(target, true)
+            s.setPeerVolume(target, 0.25f, initialJoin = false)
+            s.setPrimary(false)
+
+            assertTrue("Unexpected errors during leave(): $errors", errors.isEmpty())
+            assertEquals(VoiceSessionState.CLOSED, s.state.value)
+            assertTrue(peer.closed)
+            sc.cancel()
+        }
+
+        // 2. Concurrent controls during handleIceFailure() with a channel that throws after close().
+        run {
+            val http = http()
+            val engine = FakeEngine()
+            val sc = scope()
+            val s = session(http, engine, sc)
+            s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
+            val peer = engine.peers.single()
+            peer.channel.throwAfterClose = true
+            peer.channel.open()
+
+            val stopHammer = AtomicBoolean(false)
+            val errors = CopyOnWriteArrayList<Throwable>()
+            val hammer = launch(Dispatchers.Default) {
+                var toggle = false
+                while (!stopHammer.get()) {
+                    try {
+                        toggle = !toggle
+                        s.setPeerMuted(target, toggle)
+                        s.setPeerVolume(target, if (toggle) 0.3f else 0.9f, initialJoin = false)
+                        s.setPrimary(toggle)
+                    } catch (t: Throwable) {
+                        errors += t
+                    }
+                }
+            }
+            delay(15)
+            peer.iceFailed()
+            eventually { if (peer.closed && s.state.value == VoiceSessionState.FAILED) Unit else null }
+            delay(15)
+            stopHammer.set(true)
+            hammer.join()
+
+            assertTrue("Unexpected errors during handleIceFailure(): $errors", errors.isEmpty())
+            assertEquals(VoiceSessionState.FAILED, s.state.value)
+            assertTrue(peer.closed)
+            sc.cancel()
+        }
+    }
     companion object {
         private const val ANSWER_SDP = "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\n"
         private const val REOFFER_ANSWER_SDP = "v=0\r\no=- 3 3 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\na=ice-ufrag:newufrag\r\n"
