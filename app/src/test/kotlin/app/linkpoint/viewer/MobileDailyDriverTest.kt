@@ -11,11 +11,11 @@ import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.InventoryPrimaryTapDecision
 import app.linkpoint.viewer.ui.VirtualJoystickMath
+import org.junit.Assert.*
+import org.junit.Test
 import java.io.File
 import java.util.UUID
 import kotlin.io.path.createTempDirectory
-import org.junit.Assert.*
-import org.junit.Test
 
 class MobileDailyDriverTest {
 

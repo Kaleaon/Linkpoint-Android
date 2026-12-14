@@ -35,17 +35,17 @@ class MoreNavigationAndConsolidationTest {
         stack = MoreRouteStack.push(stack, Route.DIAGNOSTICS)
         assertEquals(listOf(Route.SETTINGS, Route.DEVELOPER_SETTINGS, Route.DIAGNOSTICS), stack)
 
-        val step1 = MoreRouteStack.stepBack(stack, returnTab = null)
+        val step1 = MoreRouteStack.stepBack(stack, returnDestination = null)
         assertEquals(listOf(Route.SETTINGS, Route.DEVELOPER_SETTINGS), step1.stack)
-        assertNull(step1.restoredTab)
+        assertNull(step1.restoredDestination)
 
-        val step2 = MoreRouteStack.stepBack(step1.stack, returnTab = null)
+        val step2 = MoreRouteStack.stepBack(step1.stack, returnDestination = null)
         assertEquals(listOf(Route.SETTINGS), step2.stack)
-        assertNull(step2.restoredTab)
+        assertNull(step2.restoredDestination)
 
-        val step3 = MoreRouteStack.stepBack(step2.stack, returnTab = null)
+        val step3 = MoreRouteStack.stepBack(step2.stack, returnDestination = null)
         assertTrue(step3.stack.isEmpty())
-        assertNull(step3.restoredTab)
+        assertNull(step3.restoredDestination)
     }
 
     @Test
@@ -53,13 +53,13 @@ class MoreNavigationAndConsolidationTest {
         var stack = listOf(Route.SETTINGS)
         stack = MoreRouteStack.push(stack, Route.DEVELOPER_SETTINGS)
 
-        val backToSettings = MoreRouteStack.stepBack(stack, returnTab = Tab.WORLD)
+        val backToSettings = MoreRouteStack.stepBack(stack, returnDestination = NavDestination.WORLD)
         assertEquals(listOf(Route.SETTINGS), backToSettings.stack)
-        assertNull("Intermediate Back must stay on Settings, not jump to World", backToSettings.restoredTab)
+        assertNull("Intermediate Back must stay on Settings, not jump to World", backToSettings.restoredDestination)
 
-        val backToWorld = MoreRouteStack.stepBack(backToSettings.stack, returnTab = Tab.WORLD)
+        val backToWorld = MoreRouteStack.stepBack(backToSettings.stack, returnDestination = NavDestination.WORLD)
         assertTrue(backToWorld.stack.isEmpty())
-        assertEquals(Tab.WORLD, backToWorld.restoredTab)
+        assertEquals(NavDestination.WORLD, backToWorld.restoredDestination)
     }
 
     @Test
@@ -74,9 +74,9 @@ class MoreNavigationAndConsolidationTest {
         val decoded = MoreRouteStack.decode(encoded + "UNKNOWN_REMOVED_ROUTE", Route.entries)
         assertEquals(multi, decoded)
 
-        val emptyStep = MoreRouteStack.stepBack(emptyList<Route>(), returnTab = Tab.WORLD)
+        val emptyStep = MoreRouteStack.stepBack(emptyList<Route>(), returnDestination = NavDestination.WORLD)
         assertTrue(emptyStep.stack.isEmpty())
-        assertNull(emptyStep.restoredTab)
+        assertNull(emptyStep.restoredDestination)
     }
 
     @Test
@@ -99,8 +99,8 @@ class MoreNavigationAndConsolidationTest {
         assertTrue("MoreScreen must use saveable backStack instead of single-slot returnScreen", moreSrc.contains("var backStack by rememberSaveable("))
         assertFalse("MoreScreen must not retain single-slot returnScreen", moreSrc.contains("returnScreen"))
         assertTrue("MoreScreen must expose return tab chip", moreSrc.contains("more_return_tab_chip"))
-        assertTrue("Root must track returnTab for World -> Graphics Settings return", rootSrc.contains("var returnTab by rememberSaveable"))
-        assertTrue("Root onOpenGraphicsSettings must store Tab.WORLD", rootSrc.contains("returnTab = Tab.WORLD"))
+        assertTrue("Root must track returnDestination for World -> Graphics Settings return", rootSrc.contains("var returnDestination by rememberSaveable"))
+        assertTrue("Root onOpenGraphicsSettings must store NavDestination.WORLD", rootSrc.contains("returnDestination = NavDestination.WORLD"))
     }
 
     @Test

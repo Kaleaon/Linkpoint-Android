@@ -43,6 +43,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.AccountMaturityState
+import app.linkpoint.core.model.MaturityRating
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportMessages
 import app.linkpoint.core.model.TeleportPhase
@@ -73,6 +75,13 @@ val TELEPORT_MILESTONES = listOf(
     TeleportMilestone("preparing", "Prepare", 65, Icons.Filled.Description),
     TeleportMilestone("arriving", "Arrive", 90, Icons.Filled.Explore),
 )
+
+@StringRes
+private fun teleportMaturityLabelResId(rating: MaturityRating): Int = when (rating) {
+    MaturityRating.GENERAL -> R.string.settings_maturity_option_general
+    MaturityRating.MODERATE -> R.string.settings_maturity_option_moderate
+    MaturityRating.ADULT -> R.string.settings_maturity_option_adult
+}
 
 @StringRes
 internal fun teleportFailureReasonResId(reasonCode: String?): Int? = when (reasonCode) {
@@ -165,8 +174,11 @@ fun TeleportModalSheet(
     recentLocations: List<TeleportHistoryEntry> = emptyList(),
     onSelectRecentLocation: (TeleportHistoryEntry) -> Unit = { entry -> session.teleportToHistoryEntry(entry) },
     onClearRecentHistory: (() -> Unit)? = null,
+    onRaiseMaturityAndRetry: (() -> Unit)? = null,
+    onOpenMaturitySettings: (() -> Unit)? = null,
 ) {
     val teleportState by session.teleportSession.collectAsState()
+    val accountMaturity by session.accountMaturity.collectAsState()
     val shouldShow = TeleportBannerTransitionDefaults.shouldShowBanner(teleportState)
     var lastTeleport by remember { mutableStateOf<TeleportSessionState?>(null) }
     if (shouldShow && teleportState != null) {
@@ -198,6 +210,9 @@ fun TeleportModalSheet(
             onSelectRecentLocation = onSelectRecentLocation,
             onClearRecentHistory = onClearRecentHistory,
             reducedMotion = reducedMotion,
+            accountMaturity = accountMaturity,
+            onRaiseMaturityAndRetry = onRaiseMaturityAndRetry,
+            onOpenMaturitySettings = onOpenMaturitySettings,
         )
     }
 }
@@ -214,6 +229,9 @@ fun TeleportModalSheetContent(
     onSelectRecentLocation: (TeleportHistoryEntry) -> Unit = {},
     onClearRecentHistory: (() -> Unit)? = null,
     reducedMotion: Boolean = false,
+    accountMaturity: AccountMaturityState = AccountMaturityState(),
+    onRaiseMaturityAndRetry: (() -> Unit)? = null,
+    onOpenMaturitySettings: (() -> Unit)? = null,
 ) {
     val isFailed = teleport.phase == TeleportPhase.FAILED
     val localizedFailureReason = if (isFailed) {
@@ -451,6 +469,7 @@ fun TeleportModalSheetContent(
                         }
                     }
                 } else {
+                    val isMaturityRestricted = teleport.reasonCode == TeleportMessages.CODE_MATURITY_RESTRICTED
                     val errorMessage = teleport.error
                     if (!errorMessage.isNullOrBlank() && errorMessage != teleport.statusText) {
                         Spacer(Modifier.height(6.dp))
@@ -459,20 +478,106 @@ fun TeleportModalSheetContent(
                             style = MaterialTheme.typography.bodySmall.copy(color = cs.onErrorContainer),
                         )
                     }
+                    val currentRating = accountMaturity.current
+                    if (isMaturityRestricted && currentRating != null) {
+                        val currentLabel = stringResource(teleportMaturityLabelResId(currentRating))
+                        val maxLabel = accountMaturity.maxAllowed?.let {
+                            stringResource(teleportMaturityLabelResId(it))
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = if (maxLabel != null) {
+                                stringResource(
+                                    R.string.teleport_maturity_account_summary,
+                                    currentLabel,
+                                    maxLabel,
+                                )
+                            } else {
+                                stringResource(
+                                    R.string.teleport_maturity_account_current_only,
+                                    currentLabel,
+                                )
+                            },
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                color = cs.onErrorContainer.copy(alpha = 0.88f),
+                            ),
+                            modifier = Modifier.testTag("teleport_maturity_account_summary"),
+                        )
+                    }
+                    if (isMaturityRestricted && !accountMaturity.lastError.isNullOrBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = accountMaturity.lastError.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall.copy(color = cs.onErrorContainer),
+                            modifier = Modifier.testTag("teleport_maturity_update_error"),
+                        )
+                    }
                     Spacer(Modifier.height(8.dp))
                     ThemedFlowActionRow(
                         horizontalSpacing = 8.dp,
                         verticalSpacing = 8.dp,
                     ) {
-                        ThemedButton(
-                            onClick = onRetry,
-                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = cs.primary,
-                                contentColor = cs.onPrimary,
-                            ),
-                        ) {
-                            Text(stringResource(R.string.shell_error_recovery_retry), fontWeight = FontWeight.SemiBold)
+                        if (isMaturityRestricted) {
+                            if (accountMaturity.canRaise && onRaiseMaturityAndRetry != null) {
+                                ThemedButton(
+                                    onClick = onRaiseMaturityAndRetry,
+                                    enabled = !accountMaturity.updating,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("teleport_maturity_raise_and_retry"),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = cs.primary,
+                                        contentColor = cs.onPrimary,
+                                    ),
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            if (accountMaturity.updating) {
+                                                R.string.teleport_maturity_raising
+                                            } else {
+                                                R.string.teleport_maturity_raise_and_retry
+                                            },
+                                        ),
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                            if (onOpenMaturitySettings != null) {
+                                ThemedButton(
+                                    onClick = onOpenMaturitySettings,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("teleport_maturity_settings"),
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.teleport_maturity_settings),
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            } else if (!accountMaturity.canRaise || onRaiseMaturityAndRetry == null) {
+                                ThemedButton(
+                                    onClick = onRetry,
+                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = cs.primary,
+                                        contentColor = cs.onPrimary,
+                                    ),
+                                ) {
+                                    Text(stringResource(R.string.shell_error_recovery_retry), fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        } else {
+                            ThemedButton(
+                                onClick = onRetry,
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = cs.primary,
+                                    contentColor = cs.onPrimary,
+                                ),
+                            ) {
+                                Text(stringResource(R.string.shell_error_recovery_retry), fontWeight = FontWeight.SemiBold)
+                            }
                         }
                         ThemedButton(
                             onClick = onRetryHome,

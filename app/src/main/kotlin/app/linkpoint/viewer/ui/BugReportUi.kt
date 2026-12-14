@@ -608,6 +608,7 @@ fun DiagnosticsAndBugReportsContent(
     val region by session.region.collectAsState()
     val caps by session.capabilities.collectAsState()
     val simTelemetry by session.simTelemetry.collectAsState()
+    val customGrids by host.customGrids.collectAsState()
     // C.17: age must advance even when no new sample arrives, so live flips to stale.
     var telemetryNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) {
@@ -731,6 +732,10 @@ fun DiagnosticsAndBugReportsContent(
             item(key = "session_diagnostics") {
                 val context = LocalContext.current
                 val appVersion = remember(context) { app.linkpoint.viewer.AppVersion.read(context) }
+                val activeGrid = remember(host.prefs.gridKey, customGrids) {
+                    app.linkpoint.core.login.Grid.byKey(host.prefs.gridKey, customGrids)
+                }
+                val systemInfoCopiedMsg = stringResource(R.string.diagnostics_system_info_copied)
                 val profileLabel = when (gridProfileFilter?.lowercase()) {
                     "aditi" -> "Aditi (Beta Grid)"
                     "agni" -> "Agni (Main Grid)"
@@ -762,6 +767,43 @@ fun DiagnosticsAndBugReportsContent(
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
                     )
+                    ThemedButton(
+                        onClick = {
+                            val formatted = SystemInfoFormatter.format(
+                                SystemInfoSnapshot(
+                                    viewerChannel = app.linkpoint.core.ViewerIdentity.CHANNEL,
+                                    versionName = appVersion.versionName,
+                                    versionCode = appVersion.versionCode,
+                                    gridLabel = activeGrid.label,
+                                    connectionState = connState.name,
+                                    regionName = region?.name,
+                                    regionHandle = region?.handle,
+                                    circuitRemote = session.currentCircuit?.remote?.toString(),
+                                    capabilityCount = caps.size,
+                                    androidRelease = android.os.Build.VERSION.RELEASE ?: "—",
+                                    androidSdkInt = android.os.Build.VERSION.SDK_INT,
+                                ),
+                            )
+                            scope.launch {
+                                clipboard.setClipEntry(
+                                    ClipData.newPlainText("Linkpoint System Info", formatted).toClipEntry(),
+                                )
+                                statusNotice = systemInfoCopiedMsg
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("diagnostics_copy_system_info_btn"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ContentCopy,
+                            contentDescription = null,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.diagnostics_copy_system_info))
+                    }
                 }
             }
 
