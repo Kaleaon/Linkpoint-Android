@@ -714,6 +714,8 @@
         <item quantity="one">%1$d Einstellungskategorie auf Standardwerte zurückgesetzt</item>
         <item quantity="other">%1$d Einstellungskategorien auf Standardwerte zurückgesetzt</item>
     </plurals>
+    <string name="settings_graphics_max_texture_res_title">Maximale Texturauflösung</string>
+    <string name="settings_graphics_max_texture_res_summary">Begrenzt die dekodierte Größe von Welt- und Avatar-Texturen (auf GPU-Hardwaregrenzen) für Schärfe und Speicherbalance</string>
     <string name="frame_rate_cap_title">Bildratenlimit</string>
     <string name="frame_rate_cap_summary">Begrenzt die Viewport-FPS unabhängig vom Energiesparmodus, ohne Renderauflösung oder visuelle Effekte zu verringern. Niedrigere Energiegrenzen haben weiterhin Vorrang.</string>
     <string name="frame_rate_cap_auto">Auto</string>

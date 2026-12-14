@@ -698,6 +698,8 @@
     <string name="more_profile_subtitle">自己紹介、ピック、グループ、住人詳細</string>
     <string name="profile_open_editor">プロフィール編集画面を開く</string>
     <string name="profile_picks_empty">この住人のピックはまだ読み込まれていません。</string>
+    <string name="settings_graphics_max_texture_res_title">最大テクスチャ解像度</string>
+    <string name="settings_graphics_max_texture_res_summary">ワールドとアバターのデコード後テクスチャサイズを制限し（GPU上限にクランプ）、鮮明さとメモリ使用量のバランスを調整します</string>
     <string name="frame_rate_cap_title">フレームレート上限</string>
     <string name="frame_rate_cap_summary">バッテリーセーバーとは独立してビューポートのFPSを制限し、描画解像度や視覚効果を維持します。より低い省電力制限は引き続き優先されます。</string>
     <string name="frame_rate_cap_auto">自動</string>

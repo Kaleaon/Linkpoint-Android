@@ -698,6 +698,8 @@
     <plurals name="settings_backup_reset_success_undo">
         <item quantity="other">已将 %1$d 个设置类别重置为默认值</item>
     </plurals>
+    <string name="settings_graphics_max_texture_res_title">最大纹理分辨率</string>
+    <string name="settings_graphics_max_texture_res_summary">限制世界与化身纹理的解码尺寸（受 GPU 硬件上限约束），以平衡清晰度与内存占用</string>
     <string name="frame_rate_cap_title">帧率上限</string>
     <string name="frame_rate_cap_summary">独立于省电模式限制视口 FPS，不降低渲染分辨率或视觉效果。更低的功耗限制仍优先适用。</string>
     <string name="frame_rate_cap_auto">自动</string>

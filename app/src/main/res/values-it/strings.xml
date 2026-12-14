@@ -730,6 +730,8 @@
         <item quantity="many">Reimpostate %1$d categorie di impostazioni</item>
         <item quantity="other">Reimpostate %1$d categorie di impostazioni</item>
     </plurals>
+    <string name="settings_graphics_max_texture_res_title">Risoluzione massima delle texture</string>
+    <string name="settings_graphics_max_texture_res_summary">Limita la dimensione decodificata delle texture del mondo e degli avatar (entro i limiti hardware della GPU) per bilanciare nitidezza e memoria</string>
     <string name="frame_rate_cap_title">Limite frequenza fotogrammi</string>
     <string name="frame_rate_cap_summary">Limita gli FPS della vista indipendentemente dal Risparmio energetico senza ridurre la risoluzione o gli effetti visivi. I limiti di consumo inferiori hanno comunque la priorità.</string>
     <string name="frame_rate_cap_auto">Auto</string>
