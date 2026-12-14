@@ -5,9 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,6 +68,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -79,6 +78,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
+import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -268,29 +268,21 @@ fun SnapshotPreviewSheet(
     val canDismiss = uploadState !is SnapshotUploadState.Uploading
 
     val sheetTitle = stringResource(R.string.snapshot_preview_title)
+    val dismissSheet = {
+        activeUploadJob?.cancel()
+        activeUploadJob = null
+        onDismiss()
+    }
 
-    Box(
-        modifier = modifier.fillMaxSize(),
+    AccessibleModalOverlayHost(
+        paneTitle = sheetTitle,
+        onDismiss = dismissSheet,
+        modifier = modifier,
+        canDismiss = canDismiss,
+        scrimColor = LocalLinkpoint.current.overlayScrim.copy(alpha = 0.55f),
         contentAlignment = Alignment.BottomCenter,
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(LocalLinkpoint.current.overlayScrim.copy(alpha = 0.55f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    enabled = canDismiss,
-                    role = Role.Button,
-                    onClickLabel = stringResource(R.string.world_snapshot_dismiss_cd),
-                    onClick = {
-                        activeUploadJob?.cancel()
-                        activeUploadJob = null
-                        onDismiss()
-                    },
-                )
-                .testTag("snapshot_preview_backdrop"),
-        )
+        scrimTestTag = "snapshot_preview_backdrop",
+    ) { headerFocusRequester ->
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -337,7 +329,9 @@ fun SnapshotPreviewSheet(
                         color = cs.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .linkpointFocusableHeader(headerFocusRequester),
                     )
                     ThemedButton(
                         onClick = {
