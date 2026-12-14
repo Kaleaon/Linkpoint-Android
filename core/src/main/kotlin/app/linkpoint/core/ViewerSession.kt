@@ -620,15 +620,30 @@ class ViewerSession(
     /** Blocked / muted resident and object UUIDs. */
     val mutedIds: StateFlow<Set<UUID>> = _mutedIds
 
+    internal var muteXferTimeoutMs: Long = MUTE_XFER_TIMEOUT_MS
+    internal var maxTaskInventoryXferBytes: Int = MAX_TASK_INVENTORY_XFER_BYTES
+    internal var maxMuteListXferBytes: Int = MAX_MUTE_LIST_XFER_BYTES
+
     private class PendingMuteXfer(
         val xferId: Long,
         val filename: String,
         var expectedPacket: Int = 0,
         var declaredSize: Int = -1,
         val buffer: java.io.ByteArrayOutputStream = java.io.ByteArrayOutputStream(),
+        var timeoutJob: Job? = null,
     )
     private val activeMuteXfers = java.util.concurrent.ConcurrentHashMap<Long, PendingMuteXfer>()
     private val nextXferId = AtomicLong(0x4D555445_00000001L)
+
+    internal fun activeMuteXferCount(): Int = activeMuteXfers.size
+
+    private fun clearMuteXfers() {
+        val entries = activeMuteXfers.values.toList()
+        activeMuteXfers.clear()
+        for (xfer in entries) {
+            xfer.timeoutJob?.cancel()
+        }
+    }
 
     @Volatile private var muteListSyncedFromServer = false
     private val _alwaysRun = MutableStateFlow(false)
@@ -1802,7 +1817,7 @@ class ViewerSession(
         activeSearchQueryId = null
         mediaImpls.clear()
         mediaFrameQueue.clear()
-        activeMuteXfers.clear()
+        clearMuteXfers()
         clearTaskInventoryXfers()
         udpAssetUploader.cancelAll("Session reset during connect.")
         muteListSyncedFromServer = false
@@ -1928,7 +1943,11 @@ class ViewerSession(
     )
     private val inventoryCallbackSeq = AtomicLong(1L)
     private val pendingCreations = java.util.concurrent.CopyOnWriteArrayList<PendingInventoryCreation>()
-    private val pendingDeRezFolders = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
+    private data class PendingDeRez(
+        val destFolderId: UUID?,
+        val destFolderType: Int,
+    )
+    private val pendingDeRezFolders = java.util.concurrent.ConcurrentHashMap<UUID, PendingDeRez>()
     private val inFlightFolderFetches = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<Unit>>()
 
     private fun nextInventoryCallbackId(): Long {
@@ -2284,6 +2303,7 @@ class ViewerSession(
         // simulator begins streaming terrain and objects as soon as it accepts us, and those must not be wiped.
         previousJobs.forEach { it.cancel() }
         appearanceBakeCoordinator.onRegionChanging()
+        lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
         // Release RLVa restrictions from non-attached scene objects before wiping the old region,
         // while preserving worn attachment restrictions across region crossings and teleports.
         var releasedRlvaOnRegionChange = false
@@ -2592,6 +2612,7 @@ class ViewerSession(
             regionEnvironment = RegionEnvironment.FALLBACK
             environmentBaseUrl = null
             appearanceBakeCoordinator.onRegionChanging()
+            lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
         }
         val initialCaps = if (reuseExistingCaps && _capabilities.value.isNotEmpty()) _capabilities.value else null
         if (seed.isBlank() && initialCaps == null) {
@@ -4135,7 +4156,7 @@ class ViewerSession(
 
             is Incoming.AbortXfer -> {
                 udpAssetUploader.onAbortXfer(m)
-                activeMuteXfers.remove(m.xferId)
+                activeMuteXfers.remove(m.xferId)?.timeoutJob?.cancel()
                 val abortedTask = activeTaskInvXfers.remove(m.xferId)
                 if (abortedTask != null) {
                     abortedTask.timeoutJob?.cancel()
@@ -4386,10 +4407,31 @@ class ViewerSession(
             }
 
             is Incoming.DeRezAck -> {
-                val destFolder = pendingDeRezFolders.remove(m.transactionId)
-                if (m.success) {
-                    val target = destFolder ?: _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id
-                    markInventoryFolderStale(target)
+                val pending = pendingDeRezFolders.remove(m.transactionId)
+                if (!m.success) {
+                    val actionLabel = when (pending?.destFolderType) {
+                        14 -> "move object to Trash"
+                        6 -> "take object"
+                        else -> "derez object"
+                    }
+                    system("Could not $actionLabel: simulator rejected the request.")
+                } else {
+                    val folderType = pending?.destFolderType ?: 6
+                    val target = pending?.destFolderId
+                        ?: _inventory.value.folders.values.firstOrNull { it.typeDefault == folderType }?.id
+                        ?: _inventory.value.rootId
+                    if (target != null && target != Messages.NULL_UUID) {
+                        markInventoryFolderStale(target)
+                        scope.launch {
+                            try {
+                                fetchInventoryFolder(target, force = true)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Throwable) {
+                                // Best-effort refresh; folder remains marked stale for next open.
+                            }
+                        }
+                    }
                 }
             }
 
@@ -8374,8 +8416,11 @@ class ViewerSession(
         val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: UUID(0, 0)
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         val txId = UUID.randomUUID()
+        pendingDeRezFolders[txId] = PendingDeRez(
+            destFolderId = objFolder.takeIf { it != Messages.NULL_UUID },
+            destFolderType = 6,
+        )
         if (objFolder != Messages.NULL_UUID) {
-            pendingDeRezFolders[txId] = objFolder
             markInventoryFolderStale(objFolder)
         }
         circuit!!.send(
@@ -8397,8 +8442,11 @@ class ViewerSession(
         val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: UUID(0, 0)
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         val txId = UUID.randomUUID()
+        pendingDeRezFolders[txId] = PendingDeRez(
+            destFolderId = objFolder.takeIf { it != Messages.NULL_UUID },
+            destFolderType = 6,
+        )
         if (objFolder != Messages.NULL_UUID) {
-            pendingDeRezFolders[txId] = objFolder
             markInventoryFolderStale(objFolder)
         }
         circuit!!.send(
@@ -8436,8 +8484,11 @@ class ViewerSession(
         val trashFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 14 }?.id ?: UUID(0, 0)
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         val txId = UUID.randomUUID()
+        pendingDeRezFolders[txId] = PendingDeRez(
+            destFolderId = trashFolder.takeIf { it != Messages.NULL_UUID },
+            destFolderType = 14,
+        )
         if (trashFolder != Messages.NULL_UUID) {
-            pendingDeRezFolders[txId] = trashFolder
             markInventoryFolderStale(trashFolder)
         }
         circuit!!.send(
@@ -10554,8 +10605,9 @@ class ViewerSession(
                 textureEntryBytes = ByteArray(0),
                 visualParams = visualParams.copyOf(),
                 appearanceVersion = prev?.appearanceVersion ?: 1,
-                cofVersion = prev?.cofVersion ?: 1,
+                cofVersion = prev?.cofVersion ?: 0,
                 hoverHeight = prev?.hoverHeight ?: Vec3.ZERO,
+                authoritative = false,
             )
         }
 
@@ -10855,8 +10907,9 @@ class ViewerSession(
                     textureEntryBytes = ByteArray(0),
                     visualParams = visualParams.copyOf(),
                     appearanceVersion = prev?.appearanceVersion ?: 1,
-                    cofVersion = prev?.cofVersion ?: 1,
+                    cofVersion = prev?.cofVersion ?: 0,
                     hoverHeight = prev?.hoverHeight ?: Vec3.ZERO,
+                    authoritative = false,
                 )
             }
             sendAgentSetAppearance(visualParams)
@@ -11028,8 +11081,9 @@ class ViewerSession(
             textureEntryBytes = ByteArray(0),
             visualParams = visualParams.copyOf(),
             appearanceVersion = prev?.appearanceVersion ?: 1,
-            cofVersion = prev?.cofVersion ?: 1,
+            cofVersion = prev?.cofVersion ?: 0,
             hoverHeight = prev?.hoverHeight ?: Vec3.ZERO,
+            authoritative = false,
         )
     }
 
@@ -13150,8 +13204,18 @@ class ViewerSession(
         if (!::agentId.isInitialized || m.agentId != agentId) return
         val cleanFilename = m.filename.substringAfterLast('/').substringAfterLast('\\').trim()
         if (cleanFilename.isEmpty()) return
+        while (activeMuteXfers.size >= MAX_ACTIVE_MUTE_XFERS) {
+            val oldestId = activeMuteXfers.keys.minOrNull() ?: break
+            activeMuteXfers.remove(oldestId)?.timeoutJob?.cancel()
+        }
         val xferId = nextXferId.getAndIncrement()
-        activeMuteXfers[xferId] = PendingMuteXfer(xferId, cleanFilename)
+        val pending = PendingMuteXfer(xferId, cleanFilename)
+        val timeoutMs = muteXferTimeoutMs
+        pending.timeoutJob = scope.launch {
+            delay(timeoutMs)
+            activeMuteXfers.remove(xferId, pending)
+        }
+        activeMuteXfers[xferId] = pending
         circuit?.send(
             Messages.requestXfer(
                 xferId = xferId,
@@ -13238,6 +13302,7 @@ class ViewerSession(
                     }
                     return
                 }
+                val maxTaskBytes = maxTaskInventoryXferBytes
                 var current: Incoming.SendXferPacket? = m
                 while (current != null) {
                     if (current.packetNum == 0) {
@@ -13249,9 +13314,27 @@ class ViewerSession(
                             }
                             return
                         }
-                        taskXfer.declaredSize = WireReader(current.data).s32()
-                        taskXfer.buffer.write(current.data, 4, current.data.size - 4)
+                        val declaredSize = WireReader(current.data).s32()
+                        val payloadLen = current.data.size - 4
+                        if (declaredSize < 0 || declaredSize > maxTaskBytes || payloadLen > maxTaskBytes) {
+                            activeTaskInvXfers.remove(m.xferId, taskXfer)
+                            taskXfer.timeoutJob?.cancel()
+                            _taskInventoryStates.update {
+                                it + (taskXfer.taskId to TaskInventoryLoadState.Failed("Task inventory transfer exceeded maximum allowed size."))
+                            }
+                            return
+                        }
+                        taskXfer.declaredSize = declaredSize
+                        taskXfer.buffer.write(current.data, 4, payloadLen)
                     } else {
+                        if (current.data.size > maxTaskBytes - taskXfer.buffer.size()) {
+                            activeTaskInvXfers.remove(m.xferId, taskXfer)
+                            taskXfer.timeoutJob?.cancel()
+                            _taskInventoryStates.update {
+                                it + (taskXfer.taskId to TaskInventoryLoadState.Failed("Task inventory transfer exceeded maximum allowed size."))
+                            }
+                            return
+                        }
                         taskXfer.buffer.write(current.data)
                     }
                     taskXfer.expectedPacket++
@@ -13275,38 +13358,56 @@ class ViewerSession(
         }
 
         val xfer = activeMuteXfers[m.xferId] ?: return
-        val pktNum = m.packetNum
-        if (pktNum != xfer.expectedPacket) {
-            if (pktNum == xfer.expectedPacket - 1) {
-                circuit?.send(Messages.confirmXferPacket(m.xferId, pktNum.toLong()))
-            }
-            return
-        }
-        if (pktNum == 0) {
-            if (m.data.size < 4) {
-                activeMuteXfers.remove(m.xferId)
+        synchronized(xfer) {
+            if (activeMuteXfers[m.xferId] !== xfer) return
+            val pktNum = m.packetNum
+            if (pktNum != xfer.expectedPacket) {
+                if (pktNum == xfer.expectedPacket - 1) {
+                    circuit?.send(Messages.confirmXferPacket(m.xferId, pktNum.toLong()))
+                }
                 return
             }
-            xfer.declaredSize = WireReader(m.data).s32()
-            xfer.buffer.write(m.data, 4, m.data.size - 4)
-        } else {
-            xfer.buffer.write(m.data)
-        }
-        xfer.expectedPacket++
-        circuit?.send(Messages.confirmXferPacket(m.xferId, pktNum.toLong()))
-        if (m.isLastPacket) {
-            activeMuteXfers.remove(m.xferId)
-            val assembled = xfer.buffer.toByteArray().let { bytes ->
-                if (xfer.declaredSize in 0 until bytes.size) bytes.copyOf(xfer.declaredSize) else bytes
+            val maxMuteBytes = maxMuteListXferBytes
+            if (pktNum == 0) {
+                if (m.data.size < 4) {
+                    activeMuteXfers.remove(m.xferId, xfer)
+                    xfer.timeoutJob?.cancel()
+                    return
+                }
+                val declaredSize = WireReader(m.data).s32()
+                val payloadLen = m.data.size - 4
+                if (declaredSize < 0 || declaredSize > maxMuteBytes || payloadLen > maxMuteBytes) {
+                    activeMuteXfers.remove(m.xferId, xfer)
+                    xfer.timeoutJob?.cancel()
+                    return
+                }
+                xfer.declaredSize = declaredSize
+                xfer.buffer.write(m.data, 4, payloadLen)
+            } else {
+                if (m.data.size > maxMuteBytes - xfer.buffer.size()) {
+                    activeMuteXfers.remove(m.xferId, xfer)
+                    xfer.timeoutJob?.cancel()
+                    return
+                }
+                xfer.buffer.write(m.data)
             }
-            val rawText = String(assembled, Charsets.UTF_8)
-            val parsed = MuteListCodec.parse(rawText)
-            val crc = MuteListCodec.crc32(assembled)
-            if (::agentId.isInitialized) {
-                muteCacheStore.save(agentId, rawText, crc)
+            xfer.expectedPacket++
+            circuit?.send(Messages.confirmXferPacket(m.xferId, pktNum.toLong()))
+            if (m.isLastPacket) {
+                activeMuteXfers.remove(m.xferId, xfer)
+                xfer.timeoutJob?.cancel()
+                val assembled = xfer.buffer.toByteArray().let { bytes ->
+                    if (xfer.declaredSize in 0 until bytes.size) bytes.copyOf(xfer.declaredSize) else bytes
+                }
+                val rawText = String(assembled, Charsets.UTF_8)
+                val parsed = MuteListCodec.parse(rawText)
+                val crc = MuteListCodec.crc32(assembled)
+                if (::agentId.isInitialized) {
+                    muteCacheStore.save(agentId, rawText, crc)
+                }
+                muteListSyncedFromServer = true
+                applyMuteEntries(parsed, persistToCache = false)
             }
-            muteListSyncedFromServer = true
-            applyMuteEntries(parsed, persistToCache = false)
         }
     }
 
@@ -14282,8 +14383,32 @@ class ViewerSession(
     fun copyInventoryToTask(localId: Long, item: InventoryItem) {
         requireConnected()
         circuit!!.send(Messages.updateTaskInventory(agentId, sessionId, localId, item))
-        circuit!!.send(Messages.requestTaskInventory(agentId, sessionId, localId))
-        system("Added \"${item.name}\" to object #$localId")
+        if (!item.canOwnerCopy) {
+            updateInventoryState { st, index ->
+                index.remove(item.id)
+                val updatedItems = st.items.mapValues { (_, list) ->
+                    if (list.any { it.id == item.id }) {
+                        list.filterNot { it.id == item.id }
+                    } else {
+                        list
+                    }
+                }
+                st.copy(items = updatedItems)
+            }
+        }
+        scope.launch {
+            delay(250L)
+            if (state.value == ConnectionState.CONNECTED) {
+                circuit?.send(Messages.requestTaskInventory(agentId, sessionId, localId))
+            }
+        }
+        system(
+            if (item.canOwnerCopy) {
+                "Added \"${item.name}\" to object #$localId"
+            } else {
+                "Moved \"${item.name}\" to object #$localId"
+            },
+        )
     }
 
     fun removeTaskInventoryItem(localId: Long, objectId: UUID, itemId: UUID) {
@@ -18145,7 +18270,7 @@ class ViewerSession(
         pendingLinkRequests.values.forEach { it.deferred.complete(null) }
         pendingLinkRequests.clear()
         activeSearchQueryId = null
-        activeMuteXfers.clear()
+        clearMuteXfers()
         clearTaskInventoryXfers()
         udpAssetUploader.cancelAll()
         clearOfferProvenance()
@@ -18867,6 +18992,10 @@ class ViewerSession(
         internal const val DEFAULT_MAX_EVENT_QUEUE_WATCHDOG_RECOVERIES = 2
         internal const val MAX_BUFFERED_TASK_XFER_PACKETS = 64
         internal const val TASK_INVENTORY_XFER_TIMEOUT_MS = 10_000L
+        internal const val MUTE_XFER_TIMEOUT_MS = 10_000L
+        internal const val MAX_ACTIVE_MUTE_XFERS = 8
+        internal const val MAX_TASK_INVENTORY_XFER_BYTES = 4 * 1024 * 1024
+        internal const val MAX_MUTE_LIST_XFER_BYTES = 1 * 1024 * 1024
 
         /** Minimum interval between ObjectGrabUpdate packets (50ms = max 20 updates/sec). */
         const val TOUCH_GRAB_UPDATE_MIN_INTERVAL_MS = 50L

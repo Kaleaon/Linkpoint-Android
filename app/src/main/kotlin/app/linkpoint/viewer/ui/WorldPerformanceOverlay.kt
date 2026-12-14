@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.R
@@ -45,6 +46,7 @@ internal fun WorldPerformanceMonitorOverlay(
     diagnosticHudEnabled: Boolean,
     onDisableOverlay: () -> Unit,
     modifier: Modifier = Modifier,
+    maxWidth: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -66,10 +68,11 @@ internal fun WorldPerformanceMonitorOverlay(
         stats.vsyncStatus.isNotBlank() -> "${stats.vsyncStatus} (${stats.maxRenderScalePercent}%)"
         else -> "${stats.maxRenderScalePercent}%"
     }
+    val effectiveMaxWidth = maxWidth.coerceIn(HUD_PERF_OVERLAY_MIN_WIDTH, HUD_PERF_OVERLAY_MAX_WIDTH)
 
     ThemedHudSurface(
         modifier = modifier
-            .widthIn(min = 240.dp, max = 360.dp)
+            .widthIn(min = HUD_PERF_OVERLAY_MIN_WIDTH, max = effectiveMaxWidth)
             .testTag("world_performance_monitor_overlay"),
         accentColor = fpsColor,
         showTopStrip = true,

@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -77,6 +79,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -103,6 +106,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -553,15 +558,17 @@ object AccessibleControlsDefaults {
         )
     }
 
-    fun formatChatSenderHeader(entry: ChatEntry): String {
-        val prefix = chatAuthorshipPrefix(entry)
-        val sender = entry.fromName.trim()
+    fun formatChatSenderHeader(fromName: String, outgoing: Boolean): String {
+        val prefix = if (outgoing) "You" else "Incoming"
+        val sender = fromName.trim()
         return if (sender.isEmpty() || sender.equals(prefix, ignoreCase = true)) {
             prefix
         } else {
             "$prefix · $sender"
         }
     }
+
+    fun formatChatSenderHeader(entry: ChatEntry): String = formatChatSenderHeader(fromName = entry.fromName, outgoing = entry.outgoing)
 
     fun formatChatBodyText(entry: ChatEntry): String = when {
         entry.kind == ChatKind.LOCAL && entry.chatType == 0 -> "(whispers) ${entry.text}"
@@ -1173,6 +1180,99 @@ fun Modifier.accessibleOverlayPane(
 )
 
 /**
+ * Pure key-event predicate for dismissing a modal overlay hosted in [AccessibleModalOverlayHost]
+ * on hardware Escape when dismissal is permitted (WCAG 2.2 SC 2.1.2, Technique G21).
+ */
+internal fun shouldDismissOverlayOnKeyEvent(
+    key: Key,
+    type: KeyEventType,
+    canDismiss: Boolean,
+): Boolean = canDismiss && type == KeyEventType.KeyDown && key == Key.Escape
+
+/**
+ * Shared modal overlay host backed by Compose [Dialog] so Android isolates keyboard, D-pad,
+ * Switch Access, and TalkBack traversal from obscured background screens and `WorldSurfaceView`
+ * (WCAG 2.2 SC 2.4.11, SC 2.4.7, SC 2.4.3, SC 2.1.2; Failures F85 & F78; Techniques G59 & G21).
+ *
+ * - Renders a touch-only backdrop scrim using [detectTapGestures] instead of a focusable
+ *   `Role.Button` with `indication = null`, eliminating invisible keyboard focus stops while
+ *   preserving pointer tap-outside dismissal.
+ * - Moves initial focus to the panel heading bound via [Modifier.linkpointFocusableHeader] using
+ *   [NonModalPanelFocusEffect] and marks the container with [Modifier.accessibleOverlayPane].
+ * - Handles hardware `Key.Escape` and Android Back when [canDismiss] is `true`.
+ */
+@Composable
+fun AccessibleModalOverlayHost(
+    paneTitle: String,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    canDismiss: Boolean = true,
+    scrimColor: Color = MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f),
+    contentAlignment: Alignment = Alignment.Center,
+    overlayTestTag: String? = null,
+    scrimTestTag: String? = null,
+    headerFocusRequester: FocusRequester = remember { FocusRequester() },
+    restoreFocusRequester: FocusRequester? = null,
+    focusKey: Any? = Unit,
+    content: @Composable BoxScope.(headerFocusRequester: FocusRequester) -> Unit,
+) {
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val currentCanDismiss by rememberUpdatedState(canDismiss)
+
+    Dialog(
+        onDismissRequest = {
+            if (currentCanDismiss) {
+                currentOnDismiss()
+            }
+        },
+        properties = DialogProperties(
+            dismissOnBackPress = canDismiss,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        NonModalPanelFocusEffect(
+            panelFocusRequester = headerFocusRequester,
+            restoreFocusRequester = restoreFocusRequester,
+            focusKey = focusKey,
+        )
+
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .then(if (overlayTestTag != null) Modifier.testTag(overlayTestTag) else Modifier)
+                .accessibleOverlayPane(paneTitle)
+                .onPreviewKeyEvent { keyEvent ->
+                    if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, currentCanDismiss)) {
+                        currentOnDismiss()
+                        true
+                    } else {
+                        false
+                    }
+                },
+            contentAlignment = contentAlignment,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(scrimColor)
+                    .pointerInput(Unit) {
+                        detectTapGestures {
+                            if (currentCanDismiss) {
+                                currentOnDismiss()
+                            }
+                        }
+                    }
+                    .then(if (scrimTestTag != null) Modifier.testTag(scrimTestTag) else Modifier),
+            )
+
+            content(headerFocusRequester)
+        }
+    }
+}
+
+/**
  * Per-field reference-counted focus handle backing [Modifier.worldTextInputFocus].
  *
  * Ensures [WorldInputController.textInputFocused] remains `true` while any tracked text field is
@@ -1261,6 +1361,7 @@ fun MasterAudioMuteButton(
     val cs = MaterialTheme.colorScheme
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
+    val performUiAudio = rememberUiAudioPerformer()
     val colors = AccessibleControlsDefaults.resolveMasterAudioMuteColors(
         muted = muted,
         surface = cs.surface,
@@ -1291,6 +1392,7 @@ fun MasterAudioMuteButton(
                 onValueChange = { nextMuted ->
                     LinkpointHaptics.performToggle(view, !nextMuted, hapticsEnabled)
                     onToggle()
+                    LinkpointUiAudio.performToggle(performUiAudio, !nextMuted)
                 },
             )
             .semantics(mergeDescendants = true) {
@@ -1327,6 +1429,7 @@ fun ThemedSwitchRow(
     val cs = MaterialTheme.colorScheme
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
+    val performUiAudio = rememberUiAudioPerformer()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1339,6 +1442,7 @@ fun ThemedSwitchRow(
                 onValueChange = { next ->
                     LinkpointHaptics.performToggle(view, next, hapticsEnabled)
                     onCheckedChange(next)
+                    LinkpointUiAudio.performToggle(performUiAudio, next)
                 },
             )
             .padding(vertical = 6.dp),
@@ -1391,6 +1495,7 @@ fun ThemedCheckboxRow(
     val cs = MaterialTheme.colorScheme
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
+    val performUiAudio = rememberUiAudioPerformer()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1403,6 +1508,7 @@ fun ThemedCheckboxRow(
                 onValueChange = { next ->
                     LinkpointHaptics.performToggle(view, next, hapticsEnabled)
                     onCheckedChange(next)
+                    LinkpointUiAudio.performToggle(performUiAudio, next)
                 },
             )
             .padding(vertical = 6.dp),
@@ -1448,6 +1554,7 @@ fun ThemedRadioRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
+    val performUiAudio = rememberUiAudioPerformer()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1460,6 +1567,7 @@ fun ThemedRadioRow(
                 onClick = {
                     if (!selected) {
                         performHaptic(HapticEffect.SELECTION_TICK)
+                        performUiAudio(UiInteractionSound.SELECTION_TICK)
                     }
                     onClick()
                 },
@@ -1639,6 +1747,7 @@ fun ThemedLabeledSlider(
 ) {
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
+    val performUiAudio = rememberUiAudioPerformer()
     val hapticTracker = remember(valueRange, steps) {
         SliderHapticTracker(initialValue = value, valueRange = valueRange, steps = steps)
     }
@@ -1684,6 +1793,7 @@ fun ThemedLabeledSlider(
             onValueChange = { next ->
                 if (hapticTracker.onUserValueChange(next, valueRange, steps)) {
                     performHaptic(HapticEffect.SLIDER_STEP)
+                    performUiAudio(UiInteractionSound.SLIDER_DETENT)
                 }
                 onValueChange(next)
             },

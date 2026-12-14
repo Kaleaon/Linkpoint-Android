@@ -469,6 +469,7 @@ class GlesWorldRenderer(
     private var targetZ = 30f
     private var lastAvatarEyeHeight: Float = AvatarRig.eyeOffsetZ(AvatarRig.REST_HEIGHT)
     private val camPos = FloatArray(3)
+    private val viewCamPos = FloatArray(3)
 
     @Volatile private var lastCameraPose: CameraPose =
         CameraPose(Vec3(122f, 128f, 32f), Vec3(128f, 128f, 30f), Vec3(0f, 0f, 1f))
@@ -815,6 +816,45 @@ class GlesWorldRenderer(
         stats = stats.copy(engineLabel = glContext.engineLabel)
     }
 
+    /**
+     * Recover from `EGL_CONTEXT_LOST`: drop all stale GL object handles without issuing `glDelete*`
+     * calls against the invalidated context, tear down and recreate the EGL context, re-attach the
+     * live [Surface] if valid, and re-initialize GL resources.
+     */
+    private fun handleContextLost() {
+        drawn.clear()
+        dynamicDrawnIndex.clear()
+        readyAttachmentsVersion++
+        retainedDrawCache.clear()
+        particleBatches.clear()
+        primCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
+        meshCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
+        sculptCache.destroyAll { /* context lost: do not call glDeleteBuffers */ }
+        waterPrimMeshes.clear()
+        hudPass = null
+        postBloomPass = null
+        envPasses = null
+        textures = null
+        uniformBuffers.resetAfterContextLoss()
+        shaders = null
+        glInitialized = false
+        lastEnvSyncNanos = 0L
+        lastStructuralVersion = -1L
+        forceSync = true
+
+        glContext.destroy()
+        val surface = attachedSurface?.holder?.surface
+        if (surface != null && surface.isValid) {
+            if (glContext.attachWindowSurface(surface)) {
+                ensureGlInitialized()
+                surfaceFrameRateApplier.reset()
+                vsyncDirty = true
+            }
+        } else if (glContext.initialize()) {
+            ensureGlInitialized()
+        }
+    }
+
     override fun doFrame(frameTimeNanos: Long) {
         if (!started || destroyed) return
         Choreographer.getInstance().postFrameCallback(this)
@@ -832,9 +872,17 @@ class GlesWorldRenderer(
                         }
                     lastBackgroundWarmupNanos = frameTimeNanos
                     lastFrameNanos = frameTimeNanos
-                    if (glContext.makeCurrentOffscreen()) {
-                        textures?.beginFrame(currentBudget)
-                        updateSceneAndCamera(dt, frameTimeNanos)
+                    when (glContext.makeCurrentOffscreenStatus()) {
+                        GlesEglStatus.OK -> {
+                            textures?.beginFrame(currentBudget)
+                            updateSceneAndCamera(dt, frameTimeNanos)
+                        }
+
+                        GlesEglStatus.CONTEXT_LOST -> {
+                            handleContextLost()
+                        }
+
+                        GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> Unit
                     }
                 }
             }
@@ -858,14 +906,26 @@ class GlesWorldRenderer(
         lastFrameNanos = frameTimeNanos
         elapsedSeconds += dt
 
-        if (!glContext.makeCurrentWindow()) return
+        when (glContext.makeCurrentWindowStatus()) {
+            GlesEglStatus.OK -> Unit
+
+            GlesEglStatus.CONTEXT_LOST -> {
+                handleContextLost()
+                return
+            }
+
+            GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> return
+        }
         val tex = textures ?: return
         val workStartNs = System.nanoTime()
         tex.beginFrame(currentBudget)
 
         updateSceneAndCamera(dt, frameTimeNanos)
         renderFrame()
-        glContext.swapBuffers()
+        if (glContext.swapBuffersStatus() == GlesEglStatus.CONTEXT_LOST) {
+            handleContextLost()
+            return
+        }
 
         currentBudget =
             frameGovernor.recordFrameTimeNanos(
@@ -2497,6 +2557,9 @@ class GlesWorldRenderer(
         directToneMap: Boolean,
     ) {
         GLES20.glViewport(vx, vy, vw, vh)
+        viewCamPos[0] = pose.eye.x
+        viewCamPos[1] = pose.eye.y
+        viewCamPos[2] = pose.eye.z
         Matrix.setLookAtM(
             viewMat,
             0,
@@ -2523,7 +2586,7 @@ class GlesWorldRenderer(
                 bloomStrength = aurora.bloomStrength,
                 toneMapEnabled = if (directToneMap) 1f else 0f,
                 fogInscatter = aurora.fogInscatterColor,
-                camPos = camPos,
+                camPos = viewCamPos,
                 lightCount = activeLights.size,
                 lightDir = lighting.lightDir,
                 lightColor = lighting.lightColor,
@@ -2540,12 +2603,18 @@ class GlesWorldRenderer(
             skyViewMat[13] = 0f
             skyViewMat[14] = 0f
             Matrix.multiplyMM(skyViewProjMat, 0, projMat, 0, skyViewMat, 0)
-            env.drawSky(lib[GlesShaderProgramId.SKY], skyViewProjMat, elapsedSeconds, aurora)
+            env.drawSky(
+                lib[GlesShaderProgramId.SKY],
+                skyViewProjMat,
+                elapsedSeconds,
+                aurora,
+                directToneMap = directToneMap,
+            )
         }
 
         // 2. Terrain heightmap
         if (effectiveFilter.showTerrain && effectiveFilter.isolatedLocalId == null) {
-            env.drawTerrain(lib[GlesShaderProgramId.TERRAIN], viewProjMat, lighting, camPos, aurora)
+            env.drawTerrain(lib[GlesShaderProgramId.TERRAIN], viewProjMat, lighting, viewCamPos, aurora)
         }
 
         // 3. Opaque prims, meshes, sculpts, avatars, attachments
@@ -2553,7 +2622,7 @@ class GlesWorldRenderer(
         GLES20.glDepthMask(true)
         GLES20.glEnable(GLES20.GL_CULL_FACE)
         GLES20.glCullFace(GLES20.GL_BACK)
-        drawBucket(buckets.opaque, lib, tex, env, aurora, directToneMap, isTransparentPass = false)
+        drawBucket(buckets.opaque, lib, tex, env, aurora, directToneMap, isTransparentPass = false, cameraPos = viewCamPos)
 
         // 4. Water surface & marked water prims
         if (effectiveFilter.showWater && effectiveFilter.isolatedLocalId == null) {
@@ -2563,7 +2632,7 @@ class GlesWorldRenderer(
                 lighting.waterHeight,
                 elapsedSeconds,
                 lighting,
-                camPos,
+                viewCamPos,
                 waterPrimMeshes,
             )
         }
@@ -2574,7 +2643,16 @@ class GlesWorldRenderer(
             GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
             GLES20.glDepthMask(false)
             GLES20.glDisable(GLES20.GL_CULL_FACE)
-            drawBucket(buckets.transparent, lib, tex, env, aurora, directToneMap, isTransparentPass = true)
+            drawBucket(
+                buckets.transparent,
+                lib,
+                tex,
+                env,
+                aurora,
+                directToneMap,
+                isTransparentPass = true,
+                cameraPos = viewCamPos,
+            )
             GLES20.glDepthMask(true)
             GLES20.glDisable(GLES20.GL_BLEND)
         }
@@ -2609,7 +2687,7 @@ class GlesWorldRenderer(
                 program = lib[GlesShaderProgramId.WEATHER_PRECIP],
                 viewProj = viewProjMat,
                 frame = weatherFrame,
-                cameraPos = camPos,
+                cameraPos = viewCamPos,
                 timeSeconds = elapsedSeconds,
             )
         }
@@ -3035,6 +3113,7 @@ class GlesWorldRenderer(
         aurora: AuroraAtmosphereFrame,
         directToneMap: Boolean,
         isTransparentPass: Boolean,
+        cameraPos: FloatArray,
     ) {
         var activeProg: GlesProgram? = null
         var boundTex = -1
@@ -3051,12 +3130,7 @@ class GlesWorldRenderer(
         val shadowTexel = if (env.shadowMapSize > 0) 1f / env.shadowMapSize.toFloat() else 0.001f
 
         for (item in items) {
-            val progId =
-                when {
-                    item.isRigged && item.boneMatrices != null -> GlesShaderProgramId.RIGGED_MESH
-                    item.fullbright -> GlesShaderProgramId.PRIM_UNLIT
-                    else -> GlesShaderProgramId.PRIM_LIT
-                }
+            val progId = GlesDrawListPlanner.resolveProgramId(item)
             val prog = lib[progId] ?: continue
             val isLitProg = progId != GlesShaderProgramId.PRIM_UNLIT
             if (prog !== activeProg) {
@@ -3104,7 +3178,7 @@ class GlesWorldRenderer(
                     GLES20.glUniform1f(prog.uniform("uBloomStrength"), aurora.bloomStrength)
                     GLES20.glUniform1f(prog.uniform("uToneMapEnabled"), toneMapFlag)
                     GLES20.glUniform1f(prog.uniform("uWaterHeight"), lighting.waterHeight)
-                    GLES20.glUniform3fv(prog.uniform("uCameraPos"), 1, camPos, 0)
+                    GLES20.glUniform3fv(prog.uniform("uCameraPos"), 1, cameraPos, 0)
                     if (isLitProg) {
                         GLES20.glUniform3fv(prog.uniform("uLightDir"), 1, lighting.lightDir, 0)
                         GLES20.glUniform3fv(prog.uniform("uLightColor"), 1, lighting.lightColor, 0)
@@ -3263,6 +3337,8 @@ class GlesWorldRenderer(
                 height = height,
                 viewportOffsetX = 0,
                 viewportWidth = vpWidth,
+                nearPlane = CAMERA_NEAR,
+                farPlane = CAMERA_FAR,
             )
         if (hudNodes.isEmpty()) return sceneNodes
         val combined = ArrayList<VirtualWorldNode>(hudNodes.size + sceneNodes.size)

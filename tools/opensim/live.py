@@ -440,7 +440,7 @@ def main(argv=None):
         env["OPENSIM_PROBE_MATERIALS"] = "1"
     try:
         sim.boot(); sim.load_oar(gen, merge=True)
-        rc = 0 if a.no_tests else gradle(":core:test", "--rerun", *[x for t in selected_tests for x in ("--tests", t)], "-i", env=env)  # prints LIVE lines
+        rc = 0 if a.no_tests else gradle(":core:liveTest", "--rerun", *[x for t in selected_tests for x in ("--tests", t)], "-i", env=env)  # prints LIVE lines
         big = a.oar
         big_verified = False
         if a.big and not big:
@@ -450,7 +450,7 @@ def main(argv=None):
             sim.load_oar(big, merge=False)
             ids = oar_asset_ids(big, verified=big_verified) if big.endswith((".tgz", ".gz", ".oar")) else None
             e2 = dict(env, OPENSIM_BIG="1", MESHES=a.meshes, TEXTURES=a.textures, SCULPTS=a.sculpts, **({"OPENSIM_ASSET_IDS": ids} if ids else {}))
-            rc = gradle(":core:test", "--rerun", "--tests", "app.linkpoint.core.OpenSimLiveTest.realWorldContentSummary", "-i", env=e2)
+            rc = gradle(":core:liveTest", "--rerun", "--tests", "app.linkpoint.core.OpenSimLiveTest.realWorldContentSummary", "-i", env=e2)
     finally:
         if a.keep or a.no_tests: log(f"leaving OpenSim running: login http://127.0.0.1:{a.login_port}/  user '{USER}' / '{PASSWORD}'  log {sim.logfile}")
         else: sim.stop()

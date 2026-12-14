@@ -667,6 +667,82 @@ class BuildAndTaskInventoryTest {
         }
     }
 
+    @Test
+    fun taskInventoryXferRejectsOversizedDeclaredSizeAndAccumulatedPayload() = runBlocking {
+        val taskIdDeclared = UUID.fromString("ffffffff-2222-4222-8222-222222222222")
+        TaskInvSim(
+            taskId = taskIdDeclared,
+            onXferRequest = { sim, xferId ->
+                // Packet 0 declares size larger than maxTaskInventoryXferBytes.
+                sim.send(
+                    Messages.sendXferPacket(
+                        xferId = xferId,
+                        packetNum = 0,
+                        payload = "abc".toByteArray(Charsets.UTF_8),
+                        isLast = true,
+                        totalSizePrefix = 1024,
+                    ),
+                )
+            },
+        ).use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            session.maxTaskInventoryXferBytes = 64
+            try {
+                session.connect(sim.login())
+                session.requestTaskInventory(43L)
+                val failed = eventually {
+                    session.taskInventoryStates.value[taskIdDeclared] as? TaskInventoryLoadState.Failed
+                }
+                assertTrue(failed.reason.contains("maximum allowed size", ignoreCase = true))
+                assertTrue("Oversized packet 0 must not be confirmed", sim.xferConfirms.isEmpty())
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+
+        val taskIdAccum = UUID.fromString("ffffffff-3333-4333-8333-333333333333")
+        TaskInvSim(
+            taskId = taskIdAccum,
+            onXferRequest = { sim, xferId ->
+                sim.send(
+                    Messages.sendXferPacket(
+                        xferId = xferId,
+                        packetNum = 0,
+                        payload = ByteArray(24) { 'a'.code.toByte() },
+                        isLast = false,
+                        totalSizePrefix = 32,
+                    ),
+                )
+                sim.send(
+                    Messages.sendXferPacket(
+                        xferId = xferId,
+                        packetNum = 1,
+                        payload = ByteArray(24) { 'b'.code.toByte() },
+                        isLast = true,
+                        totalSizePrefix = null,
+                    ),
+                )
+            },
+        ).use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            session.maxTaskInventoryXferBytes = 32
+            try {
+                session.connect(sim.login())
+                session.requestTaskInventory(44L)
+                val failed = eventually {
+                    session.taskInventoryStates.value[taskIdAccum] as? TaskInventoryLoadState.Failed
+                }
+                assertTrue(failed.reason.contains("maximum allowed size", ignoreCase = true))
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
     private val noHttp = object : Http {
         override suspend fun get(
             url: String,
@@ -890,7 +966,7 @@ class BuildAndTaskInventoryTest {
         ur.u32()
         ur.u32()
         assertFalse(ur.bool())
-        assertEquals(item.assetId, ur.uuid())
+        assertEquals(Messages.NULL_UUID, ur.uuid())
         assertEquals(7, ur.u8())
         assertEquals(7, ur.u8())
         assertEquals(0L, ur.u32())
@@ -899,8 +975,59 @@ class BuildAndTaskInventoryTest {
         assertEquals("Welcome Note", ur.str1())
         assertEquals("Info", ur.str1())
         assertEquals(1700000123, ur.s32())
-        ur.u32() // CRC
+        val expectedCrc = InventoryItem.computeCrc32(
+            itemId = item.id,
+            parentId = item.parentId,
+            creatorId = agentId,
+            ownerId = agentId,
+            lastOwnerId = item.lastOwnerId,
+            groupId = item.groupId,
+            baseMask = item.baseMask,
+            ownerMask = item.ownerMask,
+            everyoneMask = item.everyoneMask,
+            groupMask = item.groupMask,
+            nextOwnerMask = item.nextOwnerMask,
+            assetId = item.assetId ?: Messages.NULL_UUID,
+            assetType = item.assetType,
+            invType = item.invType,
+            flags = item.flags,
+            salePrice = item.salePrice,
+            saleType = item.saleType,
+            creationDate = item.creationDate,
+        )
+        assertEquals(expectedCrc, ur.u32())
         assertEquals(0, ur.remaining)
+
+        // When creatorId/ownerId are substituted, CRC32 must be recomputed even if item.crc32 was non-zero.
+        val staleCrcItem = item.copy(crc32 = 0x12345678L)
+        val staleCrcOut = Messages.updateTaskInventory(agentId, sessionId, 555L, staleCrcItem)
+        val sr = WireReader(staleCrcOut.body)
+        sr.uuid()
+        sr.uuid()
+        sr.u32()
+        sr.u8()
+        sr.uuid()
+        sr.uuid()
+        sr.uuid()
+        sr.uuid()
+        sr.uuid()
+        sr.u32()
+        sr.u32()
+        sr.u32()
+        sr.u32()
+        sr.u32()
+        sr.bool()
+        assertEquals(Messages.NULL_UUID, sr.uuid())
+        sr.u8()
+        sr.u8()
+        sr.u32()
+        sr.u8()
+        sr.s32()
+        sr.str1()
+        sr.str1()
+        sr.s32()
+        assertEquals(expectedCrc, sr.u32())
+        assertEquals(0, sr.remaining)
 
         assertTrue("Caps.WANTED must request UpdateScriptAgent", "UpdateScriptAgent" in Caps.WANTED)
     }
@@ -937,5 +1064,158 @@ class BuildAndTaskInventoryTest {
         assertEquals(0L, clamped and ObjectPermissionsLogic.PERM_MODIFY)
         assertEquals(0L, clamped and ObjectPermissionsLogic.PERM_TRANSFER)
         assertTrue((clamped and ObjectPermissionsLogic.PERM_COPY) != 0L)
+    }
+
+    @Test
+    fun copyInventoryToTaskRemovesNoCopyItemFromLocalInventoryAndDefersRefresh() = runBlocking {
+        val sim = FakeSim()
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000006")
+        val noCopyItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = objectsId,
+            name = "Rare Trophy",
+            assetType = 6,
+            invType = 6,
+            description = "One of a kind",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryItem.PERM_TRANSFER or InventoryItem.PERM_MODIFY,
+        )
+        val copyableItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = objectsId,
+            name = "Backup Script",
+            assetType = 10,
+            invType = 10,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_MODIFY or InventoryItem.PERM_TRANSFER,
+        )
+        assertFalse(noCopyItem.canOwnerCopy)
+        assertTrue(copyableItem.canOwnerCopy)
+
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(200, app.linkpoint.core.llsd.Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val login = LoginResult(
+                agentId = sim.agent.toString(),
+                sessionId = UUID.randomUUID().toString(),
+                secureSessionId = "",
+                circuitCode = 91,
+                simIp = "127.0.0.1",
+                simPort = sim.socket.localPort,
+                seedCapability = "http://fake.local/seed",
+                firstName = "Task",
+                lastName = "Mover",
+                regionX = 256000,
+                regionY = 256256,
+                message = "",
+                buddies = emptyList(),
+                inventoryRootId = rootId.toString(),
+                inventorySkeleton = listOf(
+                    app.linkpoint.core.model.InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
+                    app.linkpoint.core.model.InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+                ),
+                mfaHash = null,
+                raw = emptyMap(),
+            )
+            session.connect(login)
+            val deadline = System.currentTimeMillis() + 5000L
+            while (session.region.value == null && System.currentTimeMillis() < deadline) {
+                delay(20)
+            }
+            assertNotNull(session.region.value)
+
+            // Seed local inventory via BulkUpdateInventory
+            val seedBody = WireWriter()
+                .uuid(sim.agent)
+                .uuid(UUID.randomUUID())
+                .u8(0) // FolderData count
+                .u8(2) // ItemData count
+                .apply {
+                    for (it in listOf(noCopyItem, copyableItem)) {
+                        uuid(it.id)
+                        u32(0L)
+                        uuid(it.parentId)
+                        uuid(sim.agent)
+                        uuid(sim.agent)
+                        uuid(Messages.NULL_UUID)
+                        u32(it.baseMask)
+                        u32(it.ownerMask)
+                        u32(it.groupMask)
+                        u32(it.everyoneMask)
+                        u32(it.nextOwnerMask)
+                        bool(false)
+                        uuid(it.assetId!!)
+                        u8(it.assetType)
+                        u8(it.invType)
+                        u32(0L)
+                        u8(0)
+                        s32(0)
+                        str1(it.name)
+                        str1(it.description)
+                        s32(0)
+                        u32(0L)
+                    }
+                }
+                .toByteArray()
+            sim.inject(Outgoing(Msg.BulkUpdateInventory, seedBody, true))
+            val seedDeadline = System.currentTimeMillis() + 5000L
+            while (session.inventory.value.items[objectsId].orEmpty().size < 2 && System.currentTimeMillis() < seedDeadline) {
+                delay(20)
+            }
+            assertEquals(2, session.inventory.value.items[objectsId].orEmpty().size)
+
+            sim.packets.clear()
+            session.copyInventoryToTask(localId = 777L, item = noCopyItem)
+
+            // No-copy item must be removed from local inventory immediately
+            assertFalse(
+                "Moved no-copy item must be removed from local inventory",
+                session.inventory.value.items[objectsId].orEmpty().any { it.id == noCopyItem.id },
+            )
+            assertTrue(
+                "Other items in the same folder must remain intact",
+                session.inventory.value.items[objectsId].orEmpty().any { it.id == copyableItem.id },
+            )
+
+            // UpdateTaskInventory is sent first, followed by deferred RequestTaskInventory
+            val pktDeadline = System.currentTimeMillis() + 5000L
+            while (sim.packets.none { it.first == Msg.RequestTaskInventory } && System.currentTimeMillis() < pktDeadline) {
+                delay(20)
+            }
+            val updateIdx = sim.packets.indexOfFirst { it.first == Msg.UpdateTaskInventory }
+            val refreshIdx = sim.packets.indexOfFirst { it.first == Msg.RequestTaskInventory }
+            assertTrue("UpdateTaskInventory must be sent", updateIdx >= 0)
+            assertTrue("Deferred RequestTaskInventory must be sent after UpdateTaskInventory", refreshIdx > updateIdx)
+
+            // Copyable item remains in local inventory
+            session.copyInventoryToTask(localId = 777L, item = copyableItem)
+            assertTrue(
+                "Copyable item must stay in local inventory",
+                session.inventory.value.items[objectsId].orEmpty().any { it.id == copyableItem.id },
+            )
+        } finally {
+            session.logout()
+            scope.cancel()
+            sim.close()
+        }
     }
 }
