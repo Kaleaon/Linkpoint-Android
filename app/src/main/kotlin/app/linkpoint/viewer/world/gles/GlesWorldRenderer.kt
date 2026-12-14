@@ -33,6 +33,7 @@ import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarBodyMesh
+import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarPose
 import app.linkpoint.core.scene.AvatarPoseState
@@ -89,6 +90,7 @@ import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.MultiHudState
+import app.linkpoint.viewer.world.NativeTextureCompressor
 import app.linkpoint.viewer.world.PendingTrimSignal
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderThreadTrimDispatcher
@@ -578,7 +580,13 @@ class GlesWorldRenderer(
                 culler = frustumCuller,
                 selfLocalId = ownLocalId,
                 lodFactor = lodFactor,
-                textures = textures ?: GlesTextureCache(textureFetcher, glContext.isEs3, sharedPool = sharedPool),
+                textures = textures ?: GlesTextureCache(
+                    fetcher = textureFetcher,
+                    isEs3 = glContext.isEs3,
+                    sharedPool = sharedPool,
+                    compressionProfile = glContext.compressionProfile,
+                    blockCompressor = NativeTextureCompressor.takeIf { it.isAvailable },
+                ),
                 textureFetcher = textureFetcher,
                 waterHiddenLocalIds = waterHiddenLocalIds,
                 meshes = meshes,
@@ -705,7 +713,13 @@ class GlesWorldRenderer(
             culler = frustumCuller,
             selfLocalId = ownLocalId,
             lodFactor = lodFactor,
-            textures = tex ?: GlesTextureCache(textureFetcher, isEs3 = glContext.isEs3, sharedPool = sharedPool),
+            textures = tex ?: GlesTextureCache(
+                fetcher = textureFetcher,
+                isEs3 = glContext.isEs3,
+                sharedPool = sharedPool,
+                compressionProfile = glContext.compressionProfile,
+                blockCompressor = NativeTextureCompressor.takeIf { it.isAvailable },
+            ),
             textureFetcher = textureFetcher,
             waterHiddenLocalIds = waterHiddenLocalIds,
             meshes = meshes,
@@ -819,7 +833,13 @@ class GlesWorldRenderer(
     private fun ensureGlInitialized() {
         if (glInitialized) return
         val texCache =
-            GlesTextureCache(textureFetcher, isEs3 = glContext.isEs3, sharedPool = sharedPool).also {
+            GlesTextureCache(
+                fetcher = textureFetcher,
+                isEs3 = glContext.isEs3,
+                sharedPool = sharedPool,
+                compressionProfile = glContext.compressionProfile,
+                blockCompressor = NativeTextureCompressor.takeIf { it.isAvailable },
+            ).also {
                 it.budgetBytes = pendingVramBudgetBytes
                 it.initFallbacks()
             }
@@ -1145,6 +1165,11 @@ class GlesWorldRenderer(
             readyAttachmentsVersion = readyAttachmentsVersion,
             materialVersion = materialFetcher?.completionVersion ?: 0L,
             baseColorResolver = ::resolveBaseColorNoFetch,
+            triangleLookup = attachmentTriangleLookup,
+            meshDecodeVersion = meshes.decodeCompletionVersion,
+            frustumCuller = frustumCuller,
+            batterySaverEnabled = batterySaverEnabled,
+            governorTier = currentBudget.tier,
         )
 
         val structuralVer = session.scene.structuralVersion
@@ -1511,6 +1536,15 @@ class GlesWorldRenderer(
                 waterPrims = waterPrimMeshes.size,
                 engineLabel = glContext.engineLabel,
             )
+    }
+
+    private val attachmentTriangleLookup: (SimObject) -> Int = { obj ->
+        val sculpt = obj.sculpt
+        if (sculpt != null && sculpt.kind == SculptKind.MESH) {
+            meshes.peekTriangleCount(sculpt.assetId) ?: AvatarComplexity.defaultTriangleEstimate(obj)
+        } else {
+            AvatarComplexity.defaultTriangleEstimate(obj)
+        }
     }
 
     private fun resolveBaseColorNoFetch(o: SimObject, faceIndex: Int): UUID? {
@@ -2855,6 +2889,7 @@ class GlesWorldRenderer(
                             boneCount = if (canDrawRigged) faceBoneCount else 0,
                             distSq = distSq,
                             skeletonGroupKey = if (canDrawRigged) localId else 0L,
+                            textureFlipY = glesTex?.isTopDown == true,
                         )
                     continue
                 }
@@ -3110,6 +3145,10 @@ class GlesWorldRenderer(
                         hasNormalMap = normalTex != null,
                         hasMrMap = mrTex != null,
                         hasEmissiveMap = emissiveTex != null,
+                        textureFlipY = glesTex?.isTopDown == true,
+                        normalTexFlipY = normalTex?.isTopDown == true,
+                        mrTexFlipY = mrTex?.isTopDown == true,
+                        emissiveTexFlipY = emissiveTex?.isTopDown == true,
                         baseKhr = pbr?.transforms?.get(TextureSlot.BASE_COLOR),
                         normalKhr = pbr?.transforms?.get(TextureSlot.NORMAL),
                         mrKhr = pbr?.transforms?.get(TextureSlot.METALLIC_ROUGHNESS),
@@ -3349,6 +3388,16 @@ class GlesWorldRenderer(
                         0f,
                     )
                 }
+                val pbrFlipLoc = prog.uniform("uPbrMapFlipY")
+                if (pbrFlipLoc >= 0) {
+                    GLES20.glUniform4f(
+                        pbrFlipLoc,
+                        if (item.hasNormalMap && item.normalTexGlId != 0 && item.normalTexFlipY) 1f else 0f,
+                        if (item.hasMrMap && item.mrTexGlId != 0 && item.mrTexFlipY) 1f else 0f,
+                        if (item.hasEmissiveMap && item.emissiveTexGlId != 0 && item.emissiveTexFlipY) 1f else 0f,
+                        0f,
+                    )
+                }
                 uploadKhrUniform(prog, "uKhrBaseXform", "uKhrBaseRot", item.baseKhr)
                 uploadKhrUniform(prog, "uKhrNormalXform", "uKhrNormalRot", item.normalKhr)
                 uploadKhrUniform(prog, "uKhrMrXform", "uKhrMrRot", item.mrKhr)
@@ -3362,6 +3411,10 @@ class GlesWorldRenderer(
             GLES20.glUniform4f(prog.uniform("uColor"), item.colorR, item.colorG, item.colorB, item.colorA)
             GLES20.glUniform4f(prog.uniform("uUvTransform"), item.repeatU, item.repeatV, item.offsetU, item.offsetV)
             GLES20.glUniform2f(prog.uniform("uUvRot"), item.cosRot, item.sinRot)
+            val texFlipLoc = prog.uniform("uTexFlipY")
+            if (texFlipLoc >= 0) {
+                GLES20.glUniform1f(texFlipLoc, if (item.textureGlId != 0 && item.textureFlipY) 1f else 0f)
+            }
             GLES20.glUniform1f(prog.uniform("uAlphaCutoff"), item.alphaCutoff)
             GLES20.glUniform1f(prog.uniform("uGlow"), item.glow)
             val fullbrightLoc = prog.uniform("uFullbright")
