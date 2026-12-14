@@ -17,7 +17,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -90,6 +89,7 @@ class AgentWearablesAndCofSyncTest {
     private fun buildHttp(
         includeAis: Boolean,
         calls: MutableList<HttpCall>,
+        signal: TestSignal = TestSignal(),
         cofItemsProvider: ((Int) -> List<Map<String, Any>>)? = null,
     ): Http = object : Http {
         private var cofFetchCount = 0
@@ -114,6 +114,7 @@ class AgentWearablesAndCofSyncTest {
             maxResponseBytes: Int,
         ): HttpResponse {
             calls += HttpCall(method, url, body?.toString(Charsets.UTF_8))
+            signal.signal()
             return when {
                 url == "http://sim.test/seed" -> {
                     val caps = LinkedHashMap<String, String>().apply {
@@ -218,15 +219,6 @@ class AgentWearablesAndCofSyncTest {
         return slots
     }
 
-    private suspend fun <T> eventually(timeoutMs: Long = 4000, check: () -> T?): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            check()?.let { return it }
-            delay(20)
-        }
-        throw AssertionError("Timed out waiting for condition")
-    }
-
     private fun simAgentWearablesUpdate(
         agentId: UUID,
         sessionId: UUID,
@@ -248,7 +240,7 @@ class AgentWearablesAndCofSyncTest {
             val session = ViewerSession(buildHttp(includeAis = true, calls = calls), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim))
-                eventually { sim.received.firstOrNull { it == Msg.AgentWearablesRequest } }
+                val _ = sim.awaitPacket(Msg.AgentWearablesRequest)
 
                 sim.inject(
                     simAgentWearablesUpdate(
@@ -264,9 +256,7 @@ class AgentWearablesAndCofSyncTest {
                     ),
                 )
 
-                eventually {
-                    session.wornWearables.value.takeIf { it.size == 3 }
-                }
+                val _ = session.wornWearables.awaitState(what = "3 worn wearables") { it.size == 3 }
                 val worn = session.wornWearables.value
                 assertEquals(shapeItemId, worn[WearableType.SHAPE]?.single()?.itemId)
                 assertEquals(skinItemId, worn[WearableType.SKIN]?.single()?.itemId)
@@ -283,11 +273,12 @@ class AgentWearablesAndCofSyncTest {
     fun wearItemAndRemoveWearableSendAgentWearablesUpdateSyncCofAisv3AndProtectBodyParts(): Unit = runBlocking {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
+            val httpSignal = TestSignal()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(buildHttp(includeAis = true, calls = calls), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val session = ViewerSession(buildHttp(includeAis = true, calls = calls, signal = httpSignal), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
 
                 // Seed base mandatory body parts from simulator
                 sim.inject(
@@ -303,7 +294,7 @@ class AgentWearablesAndCofSyncTest {
                         ),
                     ),
                 )
-                eventually { session.wornWearables.value.takeIf { it.size == 4 } }
+                val _ = session.wornWearables.awaitState(what = "4 worn wearables") { it.size == 4 }
 
                 // Guardrail: mandatory base body parts cannot be removed without replacement
                 assertFalse(session.removeWearable(WearableType.SHAPE))
@@ -326,10 +317,11 @@ class AgentWearablesAndCofSyncTest {
                 assertTrue(session.attachInventoryItem(jacket))
                 assertEquals(jacketItemId, session.wornWearables.value[WearableType.JACKET]?.single()?.itemId)
 
-                val wearingSlots = eventually {
-                    sim.receivedPackets.lastOrNull { it.first == Msg.AgentIsNowWearing }
-                        ?.let { decodeAgentIsNowWearing(it.second) }
-                }
+                val wearingSlots =
+                    sim.awaitState(what = "AgentIsNowWearing packet") {
+                        sim.receivedPackets.lastOrNull { it.first == Msg.AgentIsNowWearing }
+                            ?.let { decodeAgentIsNowWearing(it.second) }
+                    }
                 assertEquals(WearableType.entries.size, wearingSlots.size)
                 assertEquals(jacketItemId, wearingSlots[WearableType.JACKET.code])
                 assertEquals(shapeItemId, wearingSlots[WearableType.SHAPE.code])
@@ -342,31 +334,34 @@ class AgentWearablesAndCofSyncTest {
                     "Clothing must never be sent via RezSingleAttachmentFromInv",
                     sim.received.any { it == Msg.RezSingleAttachmentFromInv },
                 )
-                eventually { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
-                eventually {
-                    calls.firstOrNull {
-                        it.method == "POST" &&
-                            it.url.startsWith("http://sim.test/ais/category/$cofId?tid=") &&
-                            it.body?.contains(jacketItemId.toString()) == true
+                val _ = sim.awaitPacket(Msg.AgentSetAppearance)
+                val _ =
+                    httpSignal.awaitValue(what = "AIS POST COF link") {
+                        calls.firstOrNull {
+                            it.method == "POST" &&
+                                it.url.startsWith("http://sim.test/ais/category/$cofId?tid=") &&
+                                it.body?.contains(jacketItemId.toString()) == true
+                        }
                     }
-                }
 
                 // Remove the jacket -> updates wornWearables, sends AgentIsNowWearing with NULL_UUID for jacket slot, deletes COF link
                 val beforeUpdateCount = sim.receivedPackets.count { it.first == Msg.AgentIsNowWearing }
                 assertTrue(session.removeWearable(WearableType.JACKET))
                 assertNull(session.wornWearables.value[WearableType.JACKET])
-                val afterRemoveSlots = eventually {
-                    sim.receivedPackets.filter { it.first == Msg.AgentIsNowWearing }
-                        .takeIf { it.size > beforeUpdateCount }
-                        ?.last()
-                        ?.let { decodeAgentIsNowWearing(it.second) }
-                }
+                val afterRemoveSlots =
+                    sim.awaitState(what = "AgentIsNowWearing after remove") {
+                        sim.receivedPackets.filter { it.first == Msg.AgentIsNowWearing }
+                            .takeIf { it.size > beforeUpdateCount }
+                            ?.last()
+                            ?.let { decodeAgentIsNowWearing(it.second) }
+                    }
                 assertEquals(WearableType.entries.size, afterRemoveSlots.size)
                 assertEquals(Messages.NULL_UUID, afterRemoveSlots[WearableType.JACKET.code])
                 assertFalse(sim.received.any { it == Msg.AgentWearablesUpdate })
-                eventually {
-                    calls.firstOrNull { it.method == "DELETE" && it.url.startsWith("http://sim.test/ais/item/") }
-                }
+                val _ =
+                    httpSignal.awaitValue(what = "AIS DELETE COF link") {
+                        calls.firstOrNull { it.method == "DELETE" && it.url.startsWith("http://sim.test/ais/item/") }
+                    }
             } finally {
                 session.logout()
                 scope.cancel()
@@ -448,7 +443,7 @@ class AgentWearablesAndCofSyncTest {
             )
             try {
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
 
                 // Seed initial wearables: 4 mandatory body parts + an old shirt
                 sim.inject(
@@ -465,7 +460,7 @@ class AgentWearablesAndCofSyncTest {
                         ),
                     ),
                 )
-                eventually { session.wornWearables.value.takeIf { it.size == 5 } }
+                val _ = session.wornWearables.awaitState(what = "5 worn wearables") { it.size == 5 }
 
                 assertTrue(session.wearOutfitFolder(outfitFolderId, replace = true))
 
@@ -481,10 +476,11 @@ class AgentWearablesAndCofSyncTest {
                 // Verify AgentIsNowWearing carried all wearable slots (with NULL_UUID for removed shirt),
                 // RezSingleAttachmentFromInv was sent ONLY for the 3D object,
                 // UDP LinkInventoryItem fallback was used for COF links, and AgentSetAppearance was sent.
-                val wearingSlots = eventually {
-                    sim.receivedPackets.lastOrNull { it.first == Msg.AgentIsNowWearing }
-                        ?.let { decodeAgentIsNowWearing(it.second) }
-                }
+                val wearingSlots =
+                    sim.awaitState(what = "AgentIsNowWearing after wearOutfitFolder") {
+                        sim.receivedPackets.lastOrNull { it.first == Msg.AgentIsNowWearing }
+                            ?.let { decodeAgentIsNowWearing(it.second) }
+                    }
                 assertEquals(WearableType.entries.size, wearingSlots.size)
                 assertEquals(jacketItemId, wearingSlots[WearableType.JACKET.code])
                 assertEquals(newShapeItemId, wearingSlots[WearableType.SHAPE.code])
@@ -494,19 +490,20 @@ class AgentWearablesAndCofSyncTest {
                     sim.received.any { it == Msg.AgentWearablesUpdate },
                 )
 
-                eventually { sim.received.firstOrNull { it == Msg.LinkInventoryItem } }
-                eventually { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
+                val _ = sim.awaitPacket(Msg.LinkInventoryItem)
+                val _ = sim.awaitPacket(Msg.AgentSetAppearance)
                 assertEquals(
                     "Only the 3D object attachment should use RezMultipleAttachmentsFromInv",
                     1,
                     sim.received.count { it == Msg.RezMultipleAttachmentsFromInv },
                 )
 
-                val cofItems = eventually {
-                    session.inventory.value.items[cofId].orEmpty().takeIf { items ->
-                        items.any { it.assetType == 25 && it.assetId == outfitFolderId }
+                val cofItems =
+                    session.inventory.awaitStateValue(what = "COF links populated") { inv ->
+                        inv.items[cofId].orEmpty().takeIf { items ->
+                            items.any { it.assetType == 25 && it.assetId == outfitFolderId }
+                        }
                     }
-                }
                 assertTrue("COF should contain AT_LINK_FOLDER (25) for the outfit folder", cofItems.any { it.assetType == 25 && it.assetId == outfitFolderId && it.id != outfitFolderId })
                 assertTrue("COF should contain AT_LINK (24) for the new jacket", cofItems.any { it.assetType == 24 && it.assetId == jacketItemId && it.id != jacketItemId })
                 assertTrue("COF should contain AT_LINK (24) for the attachment", cofItems.any { it.assetType == 24 && it.assetId == attachObjItemId && it.id != attachObjItemId })
@@ -525,7 +522,7 @@ class AgentWearablesAndCofSyncTest {
             val session = ViewerSession(buildHttp(includeAis = true, calls = calls), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
                 sim.inject(
                     simAgentWearablesUpdate(
                         agentId = sim.agent,
@@ -534,7 +531,7 @@ class AgentWearablesAndCofSyncTest {
                         wearables = listOf(WornWearable(WearableType.SHAPE, shapeItemId, shapeAssetId)),
                     ),
                 )
-                eventually { session.wornWearables.value.takeIf { it.size == 1 } }
+                val _ = session.wornWearables.awaitState(what = "1 worn wearable") { it.size == 1 }
 
                 val jacket = InventoryItem(
                     id = jacketItemId,
@@ -560,9 +557,10 @@ class AgentWearablesAndCofSyncTest {
                 session.rlva.processCommand(controllerObj, "RLV Collar", "@addoutfit:jacket=y")
                 assertTrue(session.wearItem(jacket))
                 assertNotNull(session.wornWearables.value[WearableType.JACKET])
-                val beforeCount = eventually {
-                    sim.received.count { it == Msg.AgentIsNowWearing }.takeIf { it >= 1 }
-                }
+                val beforeCount =
+                    sim.awaitState(what = "AgentIsNowWearing count >= 1") {
+                        sim.received.count { it == Msg.AgentIsNowWearing }.takeIf { it >= 1 }
+                    }
 
                 session.rlva.processCommand(controllerObj, "RLV Collar", "@remoutfit:jacket=n")
                 assertFalse(session.removeWearable(WearableType.JACKET))

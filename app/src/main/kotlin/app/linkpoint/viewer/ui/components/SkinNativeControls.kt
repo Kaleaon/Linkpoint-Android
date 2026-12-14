@@ -633,16 +633,124 @@ fun SkinCheckboxIndicator(
             }
         }
 
+        NavChrome.SWISS_GRID -> {
+            // International Typographic Style crisp 0dp square with 1dp hairline border
+            val resolved = LocalLinkpointLook.current
+            val borderColor = if (checked) resolved.controlTrackOn else resolved.controlBorder
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(20.dp)
+                    .background(if (checked) resolved.controlTrackOn else Color.Transparent, RectangleShape)
+                    .border(1.dp, borderColor, RectangleShape)
+                    .testTag("skin_checkbox_swiss"),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (checked) {
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = resolved.controlThumbOn,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+        }
+
+        NavChrome.BRUTALIST -> {
+            // Raw brutalist 0dp block with heavy 2dp border
+            val resolved = LocalLinkpointLook.current
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(20.dp)
+                    .background(if (checked) resolved.controlTrackOn else Color.Transparent, RectangleShape)
+                    .border(resolved.controlBorderWidth.coerceAtLeast(2.dp), resolved.controlBorder, RectangleShape)
+                    .testTag("skin_checkbox_brutalist"),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (checked) {
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = resolved.controlThumbOn,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+        }
+
+        NavChrome.SKEUOMORPH -> {
+            // Tactile rounded inset well with recessed vertical gradient & beveled rim
+            val resolved = LocalLinkpointLook.current
+            val wellShape = resolved.checkboxShape
+            val wellBrush = if (checked) {
+                Brush.verticalGradient(
+                    listOf(
+                        resolved.controlTrackOn.copy(alpha = 0.88f),
+                        resolved.controlTrackOn,
+                    ),
+                )
+            } else {
+                Brush.verticalGradient(
+                    listOf(
+                        cs.surfaceContainerHigh,
+                        cs.surfaceContainerLowest,
+                    ),
+                )
+            }
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(20.dp)
+                    .clip(wellShape)
+                    .background(wellBrush)
+                    .border(1.5.dp, if (checked) resolved.controlTrackOn else resolved.controlBorder, wellShape)
+                    .testTag("skin_checkbox_skeuomorph"),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (checked) {
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = resolved.controlThumbOn,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+        }
+
+        NavChrome.CYBERPUNK -> {
+            // Chamfered HUD frame with high-contrast telemetry border
+            val resolved = LocalLinkpointLook.current
+            val hudShape = resolved.checkboxShape
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(20.dp)
+                    .clip(hudShape)
+                    .background(if (checked) resolved.controlTrackOn else cs.surfaceContainerLowest)
+                    .border(1.5.dp, if (checked) cs.primary else resolved.controlBorder, hudShape)
+                    .testTag("skin_checkbox_cyberpunk"),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (checked) {
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = resolved.controlThumbOn,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
+            }
+        }
+
         else -> {
             // Semantic look-driven checkbox driven by ResolvedLook.checkboxShape
             val resolved = LocalLinkpointLook.current
             val boxShape = resolved.checkboxShape
             val fill = if (checked) resolved.controlTrackOn else Color.Transparent
-            val borderColor = when (navChrome) {
-                NavChrome.BRUTALIST -> resolved.controlBorder
-                NavChrome.CYBERPUNK -> if (checked) cs.primary else resolved.controlBorder
-                else -> if (checked) resolved.controlTrackOn else resolved.controlBorder
-            }
+            val borderColor = if (checked) resolved.controlTrackOn else resolved.controlBorder
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -650,7 +758,7 @@ fun SkinCheckboxIndicator(
                     .clip(boxShape)
                     .background(fill)
                     .border(
-                        width = if (navChrome == NavChrome.BRUTALIST) resolved.controlBorderWidth else 1.5.dp,
+                        width = 1.5.dp,
                         color = borderColor,
                         shape = boxShape,
                     )
@@ -840,6 +948,109 @@ fun SkinRadioIndicator(
             ) {
                 if (selected) {
                     Box(Modifier.size(8.dp).clip(CircleShape).background(cs.primary))
+                }
+            }
+        }
+
+        NavChrome.SWISS_GRID -> {
+            // International Typographic Style 0dp square frame with crisp square inner pip
+            val resolved = LocalLinkpointLook.current
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(20.dp)
+                    .border(1.dp, resolved.controlBorder, RectangleShape)
+                    .testTag("skin_radio_swiss"),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .background(resolved.controlTrackOn, RectangleShape),
+                    )
+                }
+            }
+        }
+
+        NavChrome.BRUTALIST -> {
+            // Raw brutalist 0dp heavy-bordered square frame with solid inner block
+            val resolved = LocalLinkpointLook.current
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(20.dp)
+                    .border(resolved.controlBorderWidth.coerceAtLeast(2.dp), resolved.controlBorder, RectangleShape)
+                    .testTag("skin_radio_brutalist"),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .background(resolved.controlTrackOn, RectangleShape),
+                    )
+                }
+            }
+        }
+
+        NavChrome.SKEUOMORPH -> {
+            // Tactile recessed circular well with raised glossy inner pip
+            val resolved = LocalLinkpointLook.current
+            val wellBrush = Brush.verticalGradient(
+                listOf(
+                    cs.surfaceContainerHigh,
+                    cs.surfaceContainerLowest,
+                ),
+            )
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(wellBrush)
+                    .border(1.5.dp, if (selected) resolved.controlTrackOn else resolved.controlBorder, CircleShape)
+                    .testTag("skin_radio_skeuomorph"),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) {
+                    val pipBrush = Brush.verticalGradient(
+                        listOf(
+                            ColorContrast.blend(resolved.controlTrackOn, resolved.controlThumbOn, 0.25f),
+                            resolved.controlTrackOn,
+                        ),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(pipBrush),
+                    )
+                }
+            }
+        }
+
+        NavChrome.CYBERPUNK -> {
+            // Chamfered HUD radio frame with matching chamfered inner pip
+            val resolved = LocalLinkpointLook.current
+            val hudShape = resolved.radioShape
+            Box(
+                modifier = modifier
+                    .alpha(disabledAlpha)
+                    .size(20.dp)
+                    .clip(hudShape)
+                    .background(cs.surfaceContainerLowest)
+                    .border(1.5.dp, if (selected) cs.primary else resolved.controlBorder, hudShape)
+                    .testTag("skin_radio_cyberpunk"),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (selected) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(resolved.controlThumbShape)
+                            .background(resolved.controlTrackOn),
+                    )
                 }
             }
         }

@@ -5,6 +5,7 @@ import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.HttpStatusException
 import app.linkpoint.core.net.PermanentFailureException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -241,5 +242,87 @@ class ErrorRecoveryTest {
         assertTrue(manager.telemetryLogs.value.any { it.code == "CAPS_PERM_GONE" })
         assertTrue(manager.telemetryLogs.value.any { it.code == "CIRCUIT_TIMEOUT_EXHAUSTED" })
     }
-}
 
+    @Test
+    fun testRapidOnlineOfflineFlapsDoNotLaunchDuplicateExecuteTaskLoops() = runTest {
+        val monitor = BasicNetworkMonitor(true)
+        val manager = ErrorRecoveryManager(monitor, backgroundScope)
+        val attempts = AtomicInteger(0)
+        val activeRuns = AtomicInteger(0)
+        val maxConcurrentRuns = AtomicInteger(0)
+
+        val taskJob = launch {
+            manager.enqueueRetry("api", "FLAP_OP", "Flapping operation", maxRetries = 3) {
+                val concurrent = activeRuns.incrementAndGet()
+                maxConcurrentRuns.updateAndGet { maxOf(it, concurrent) }
+                try {
+                    if (attempts.incrementAndGet() == 1) {
+                        throw RuntimeException("Transient failure on attempt 1")
+                    }
+                } finally {
+                    activeRuns.decrementAndGet()
+                }
+            }
+        }
+
+        // Let attempt 1 fail and enter its 1000ms backoff delay while still RUNNING.
+        testScheduler.advanceTimeBy(200)
+        testScheduler.runCurrent()
+        assertEquals(1, attempts.get())
+        assertTrue(manager.isRetrying.value)
+
+        // Rapidly flap offline/online and trigger processRetryQueue while the task is RUNNING.
+        manager.setOnlineStatus(false)
+        manager.setOnlineStatus(true)
+        manager.setOnlineStatus(false)
+        manager.setOnlineStatus(true)
+        manager.processRetryQueue()
+
+        testScheduler.advanceUntilIdle()
+        taskJob.join()
+        assertEquals("Only one executeTask loop may run at a time per RetryTask", 1, maxConcurrentRuns.get())
+        assertEquals("Task must succeed on attempt 2 without duplicate executions", 2, attempts.get())
+        assertNull(manager.activeError.value)
+        assertTrue(manager.telemetryLogs.value.any { it.code == "FLAP_OP_SUCCESS" })
+    }
+
+    @Test
+    fun testGoingOfflineMidBackoffPausesWithoutBurningAttemptsAndResumesOnReconnect() = runTest {
+        val monitor = BasicNetworkMonitor(true)
+        val manager = ErrorRecoveryManager(monitor, backgroundScope)
+        val attempts = AtomicInteger(0)
+
+        manager.enqueueRetryAsync("api", "OFFLINE_PAUSE", "Pausable operation", maxRetries = 3) {
+            val n = attempts.incrementAndGet()
+            if (n < 3) {
+                throw RuntimeException("Transient failure $n")
+            }
+        }
+
+        // Attempt 1 runs and enters its 1000ms backoff delay.
+        testScheduler.advanceTimeBy(200)
+        testScheduler.runCurrent()
+        assertEquals(1, attempts.get())
+
+        // Drop offline mid-backoff; task must pause in PAUSED_OFFLINE without burning attempts 2 or 3.
+        manager.setOnlineStatus(false)
+        testScheduler.advanceTimeBy(10_000)
+        testScheduler.runCurrent()
+
+        assertEquals("Offline pause must not consume remaining retry attempts", 1, attempts.get())
+        assertFalse("Paused offline task must not report isRetrying=true", manager.isRetrying.value)
+        assertNull("Offline pause must not emit activeError", manager.activeError.value)
+        assertTrue(
+            "Offline pause must not emit exhaustion telemetry",
+            manager.telemetryLogs.value.none { it.code == "OFFLINE_PAUSE_EXHAUSTED" },
+        )
+
+        // Restore connectivity -> task resumes from attempt 2 and succeeds on attempt 3.
+        manager.setOnlineStatus(true)
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(3, attempts.get())
+        assertNull(manager.activeError.value)
+        assertTrue(manager.telemetryLogs.value.any { it.code == "OFFLINE_PAUSE_SUCCESS" })
+    }
+}

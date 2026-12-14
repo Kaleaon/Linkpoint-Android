@@ -100,42 +100,46 @@ internal class AppearanceDraftController(
         updateLocked { it.onSyncStateChanged(syncState) }
     }
 
-    fun onWearableLoading(slot: WearableType) {
-        updateLocked { it.onWearableLoading(slot) }
+    fun onWearableLoading(slot: WearableType, itemId: UUID? = null) {
+        updateLocked { it.onWearableLoading(slot, itemId) }
     }
 
-    fun onWearableLoaded(slot: WearableType, wearable: LLWearable) {
-        updateLocked { it.onWearableLoaded(slot, wearable) }
+    fun onWearableLoaded(slot: WearableType, wearable: LLWearable, itemId: UUID? = null) {
+        updateLocked { it.onWearableLoaded(slot, wearable, itemId) }
     }
 
-    fun onWearableLoadFailed(slot: WearableType, reason: String? = null) {
-        updateLocked { it.onWearableLoadFailed(slot, reason) }
+    fun onWearableLoadFailed(slot: WearableType, reason: String? = null, itemId: UUID? = null) {
+        updateLocked { it.onWearableLoadFailed(slot, reason, itemId) }
     }
 
     fun onWearableEdited(
         slot: WearableType,
         nextWearable: LLWearable?,
         nextParams: ByteArray,
+        itemId: UUID? = null,
     ) {
-        updateLocked { it.onWearableEdited(slot, nextWearable, nextParams) }
+        updateLocked { it.onWearableEdited(slot, nextWearable, nextParams, itemId) }
     }
 
     fun onWearableSaved(
         slot: WearableType,
         savedWearable: LLWearable?,
+        itemId: UUID? = null,
+        newItemId: UUID? = itemId,
     ) {
-        updateLocked { it.onWearableSaved(slot, savedWearable) }
+        updateLocked { it.onWearableSaved(slot, savedWearable, itemId, newItemId) }
     }
 
-    fun onWearableDiscarded(slot: WearableType): BodyShapeEditorState = updateAndReturnLocked { it.onWearableDiscarded(slot) }
+    fun onWearableDiscarded(slot: WearableType, itemId: UUID? = null): BodyShapeEditorState = updateAndReturnLocked { it.onWearableDiscarded(slot, itemId) }
 
     fun restoreSlotSnapshot(
         slot: WearableType,
         previousWearable: LLWearable?,
         previousParams: ByteArray,
         wasSlotDirty: Boolean,
+        itemId: UUID? = null,
     ): BodyShapeEditorState = updateAndReturnLocked {
-        it.restoreSlotSnapshot(slot, previousWearable, previousParams, wasSlotDirty)
+        it.restoreSlotSnapshot(slot, previousWearable, previousParams, wasSlotDirty, itemId)
     }
 
     fun restoreStateSnapshot(snapshot: BodyShapeEditorState) {

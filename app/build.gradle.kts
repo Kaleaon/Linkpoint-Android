@@ -172,6 +172,10 @@ android {
         compose = true
         buildConfig = true
     }
+
+    androidResources {
+        generateLocaleConfig = true
+    }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     testOptions {
         unitTests.isReturnDefaultValues = true
@@ -272,6 +276,7 @@ dependencies {
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.window)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.filament.android)
     implementation(libs.filamat.android)

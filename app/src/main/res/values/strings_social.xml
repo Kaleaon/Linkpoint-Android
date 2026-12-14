@@ -375,7 +375,7 @@
         <item quantity="other">%1$d objects · %2$d in chat range</item>
     </plurals>
     <string name="radar_elevation_level">LEVEL</string>
-    <string name="radar_elevation_hidden">—</string>
+    <string name="radar_elevation_hidden" translatable="false">—</string>
     <string name="radar_objects_empty">No nearby scene objects detected.</string>
     <string name="radar_object_scripted">Scripted</string>
     <string name="radar_object_light">Light</string>
@@ -384,6 +384,25 @@
     <string name="radar_object_focus">Focus</string>
     <string name="radar_object_beacon">Track</string>
     <string name="radar_object_unnamed">Unnamed Object</string>
+    <string name="chat_conference_invite_title">Conference Invitation</string>
+    <string name="chat_conference_invite_from">Invited by %1$s</string>
+    <string name="chat_conference_join">Join</string>
+    <string name="chat_conference_decline">Decline</string>
+    <string name="chat_conference_leave">Leave</string>
+    <string name="chat_conference_roster">Participants</string>
+    <string name="chat_conference_roster_title">Conference Participants</string>
+    <string name="chat_conference_roster_empty">No participants listed yet.</string>
+    <string name="chat_conference_empty_transcript">No messages in this conference yet.</string>
+    <string name="chat_conference_tap_to_open">Tap to open conference</string>
+    <plurals name="chat_conference_participant_count">
+        <item quantity="one">%1$d participant</item>
+        <item quantity="other">%1$d participants</item>
+    </plurals>
+    <string name="social_conference_select">Conference</string>
+    <string name="social_conference_cancel">Cancel</string>
+    <string name="social_conference_selected_hint">Select 2 or more residents</string>
+    <string name="social_conference_start">Start Conference</string>
+    <string name="social_conference_start_count">Start Conference (%1$d)</string>
     <string name="social_alt_switch_biometric_title">Unlock Saved Account</string>
     <string name="social_alt_switch_biometric_subtitle">Verify your identity to sign in as %1$s</string>
     <string name="social_alt_switch_biometric_cancelled">Biometric unlock cancelled. Account switch aborted.</string>

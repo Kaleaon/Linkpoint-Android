@@ -7,26 +7,18 @@ import org.junit.Test
 import java.io.File
 
 /**
- * The sRGB→linear decode of the PBR texture channels (design §6, sRGB bullet;
- * session 194). The mapping lives entirely in the two lit materials' fragment
- * shaders, so this pins the shader source itself (same pattern as
- * OcclusionTest):
+ * Hardware sRGB decode contract for Filament lit materials:
  *
- * - the viewer uploads every PBR texture LINEAR — `LLViewerFetchedTexture`
- *   never sets an sRGB format (`llviewertexture.cpp` at pinned commit
- *   cf58687 contains no sRGB at all; the only `GL_SRGB8_ALPHA8` caller in
- *   the repo is environment cubemaps, `llcubemap.cpp:82-85`) — and decodes
- *   in the shader (`pbropaqueF.glsl:72-73` base colour, `:103-104`
- *   emissive), so the trunk must NOT use a Filament SRGB8_ALPHA8 upload
- *   (that would decode twice);
- * - base-colour RGB is decoded after sampling, before the face-colour
- *   multiply; alpha is NOT decoded (the viewer's discard tests
- *   `basecolor.a` after the RGB-only decode, `:75-77`);
- * - emissive RGB is decoded after sampling, before the factor multiply;
- * - normal and metallic-roughness samples are NEVER decoded (the viewer
- *   samples them as-is, `:85`, `:98-101`);
- * - the decode is the standard sRGB EOTF (`srgbF.glsl:26-42`: /12.92 below
- *   0.04045, pow((c+0.055)/1.055, 2.4) above).
+ * - Filament uploads lit base-color, emissive, avatar, and spot-projector
+ *   textures as hardware sRGB (`SRGB8_A8` or sRGB ASTC/ETC2) so the GPU
+ *   texture sampler decodes sRGB→linear in hardware (with linear-space
+ *   mipmap filtering) and lit fragment shaders MUST NOT apply a second
+ *   software `srgbToLinear(...)` decode to texture samples.
+ * - Normal and metallic-roughness maps are always uploaded LINEAR and
+ *   sampled as-is.
+ * - `uWaterFogColor` is a uniform (not a texture sampler), so masked/blend
+ *   lit materials that compute underwater fog still linearize
+ *   `materialParams.uWaterFogColor` with the standard sRGB EOTF helper.
  *
  * The materials dir is passed as `-Dlinkpoint.materials.dir=<repo>/materials`
  * by the sandbox verify script; Gradle runs resolve it relative to the module
@@ -51,50 +43,76 @@ class SrgbDecodeTest {
         return f.readText()
     }
 
-    private fun litMats(): List<Pair<String, String>> =
-        listOf("prim_lit.mat", "prim_lit_mask.mat").map { it to mat(it) }
+    private fun allLitMats(): List<Pair<String, String>> = listOf(
+        "prim_lit.mat",
+        "prim_lit_mask.mat",
+        "prim_lit_blend.mat",
+        "prim_lit_skinned.mat",
+        "prim_lit_skinned_mask.mat",
+        "prim_lit_skinned_blend.mat",
+    ).map { it to mat(it) }
+
+    private fun waterFogLitMats(): List<Pair<String, String>> = listOf(
+        "prim_lit_mask.mat",
+        "prim_lit_blend.mat",
+    ).map { it to mat(it) }
 
     @Test
-    fun decodeHelperUsesTheStandardSrgbEotf() {
-        for ((name, src) in litMats()) {
-            assertTrue("$name: srgbToLinear helper must be defined", src.contains("vec3 srgbToLinear(vec3 c)"))
+    fun waterFogMaterialsKeepStandardSrgbEotfHelperForUniformColor() {
+        for ((name, src) in waterFogLitMats()) {
+            assertTrue("$name: srgbToLinear helper must be defined for uWaterFogColor", src.contains("vec3 srgbToLinear(vec3 c)"))
             assertEquals("$name: helper must be defined exactly once", 1, src.split("vec3 srgbToLinear(vec3 c)").size - 1)
             assertTrue("$name: low-range threshold 0.04045", src.contains("0.04045"))
             assertTrue("$name: low-range divisor 12.92", src.contains("12.92"))
             assertTrue("$name: high-range offset 0.055 / 1.055", src.contains("0.055") && src.contains("1.055"))
             assertTrue("$name: high-range exponent 2.4", src.contains("2.4"))
+            assertTrue("$name: uWaterFogColor must remain linearized", src.contains("srgbToLinear(materialParams.uWaterFogColor)"))
         }
     }
 
     @Test
-    fun baseColourRgbIsDecodedAndAlphaIsNot() {
-        for ((name, src) in litMats()) {
-            assertTrue("$name: base-colour RGB must be decoded after sampling",
-                src.contains("tex.rgb = srgbToLinear(tex.rgb);"))
-            // No decode may ever touch alpha: the viewer's discard tests
-            // basecolor.a after an RGB-only decode.
-            assertFalse("$name: alpha must never be decoded",
+    fun litMaterialsDoNotSoftwareDecodeTextureSamples() {
+        for ((name, src) in allLitMats()) {
+            assertFalse(
+                "$name: base-colour texture must rely on hardware sRGB decode",
+                src.contains("srgbToLinear(tex.rgb)"),
+            )
+            assertFalse(
+                "$name: alpha must never be decoded",
                 src.contains("srgbToLinear(tex.a)") || src.contains("srgbToLinear(base.a") ||
-                    src.contains("tex.a = srgbToLinear"))
-            // The decode must happen before the face-colour multiply (the
-            // viewer decodes, then multiplies by vertex colour).
-            val decodeAt = src.indexOf("tex.rgb = srgbToLinear(tex.rgb);")
-            val multiplyAt = src.indexOf("vec4 c = base * materialParams.uColor;")
-            assertTrue("$name: decode must precede the colour multiply", decodeAt in 1..<multiplyAt)
+                    src.contains("tex.a = srgbToLinear"),
+            )
+            assertFalse(
+                "$name: emissive texture must rely on hardware sRGB decode",
+                src.contains("srgbToLinear(texture(materialParams_uEmissiveMap") ||
+                    src.contains("srgbToLinear(texture(materialParams_emissiveMap"),
+            )
+            assertFalse(
+                "$name: spot projector texture must rely on hardware sRGB decode",
+                src.contains("srgbToLinear(projPlcol.rgb)") || src.contains("srgbToLinear(projAmbTex.rgb)"),
+            )
+            assertTrue(
+                "$name: base colour multiplies factor uniform",
+                src.contains("vec4 c = base * materialParams.uColor;") ||
+                    src.contains("vec4 c = base * materialParams.baseColorFactor;"),
+            )
         }
     }
 
     @Test
-    fun emissiveRgbIsDecoded() {
-        for ((name, src) in litMats()) {
-            assertTrue("$name: emissive RGB must be decoded after sampling",
-                src.contains("emissive *= srgbToLinear(texture(materialParams_uEmissiveMap, euv).rgb);"))
+    fun emissiveTextureIsSampledDirectlyWithoutSoftwareDecode() {
+        for ((name, src) in allLitMats()) {
+            assertTrue(
+                "$name: emissive RGB must be sampled directly from hardware sRGB texture",
+                src.contains("emissive *= texture(materialParams_uEmissiveMap, euv).rgb;") ||
+                    src.contains("emissive *= texture(materialParams_emissiveMap, euv).rgb;"),
+            )
         }
     }
 
     @Test
     fun normalAndMetallicRoughnessAreNeverDecoded() {
-        for ((name, src) in litMats()) {
+        for ((name, src) in allLitMats()) {
             for (line in src.lines()) {
                 if (line.contains("uNormalMap") && line.contains("texture(")) {
                     assertFalse("$name: normal sample must not be decoded: $line", line.contains("srgbToLinear"))
@@ -107,20 +125,15 @@ class SrgbDecodeTest {
     }
 
     @Test
-    fun noSrgbTextureFormatIsUsed() {
-        // Pinned: the viewer never uploads a PBR texture as sRGB, so the
-        // trunk must not either — a Filament SRGB8_ALPHA8 upload would decode
-        // base colour / emissive a second time on top of the shader decode.
-        // A .mat file has no mechanism to select a texture format (formats
-        // are chosen in Kotlin at upload), so the pin is that any SRGB8
-        // mention here is confined to the explanatory comment, never code.
-        for ((name, src) in litMats()) {
-            for (line in src.lines()) {
-                if (line.contains("SRGB8")) {
-                    assertTrue("$name: SRGB8 may only appear in a comment, never code: $line",
-                        line.trimStart().startsWith("//"))
-                }
-            }
+    fun nonFogLitMaterialsHaveNoSoftwareSrgbCalls() {
+        val nonFog = listOf(
+            "prim_lit.mat",
+            "prim_lit_skinned.mat",
+            "prim_lit_skinned_mask.mat",
+            "prim_lit_skinned_blend.mat",
+        ).map { it to mat(it) }
+        for ((name, src) in nonFog) {
+            assertFalse("$name: must not contain srgbToLinear calls", src.contains("srgbToLinear("))
         }
     }
 }

@@ -21,7 +21,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -76,6 +75,7 @@ class GroupManagementProtocolTest {
         val lastMemberRequestId = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
         val lastRoleRequestId = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
         val lastTitleRequestId = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
+        val activitySignal = TestSignal()
 
         var onTitlesRequest: ((UUID, UUID) -> Unit)? = null
         var onMembersRequest: ((UUID, UUID) -> Unit)? = null
@@ -248,6 +248,7 @@ class GroupManagementProtocolTest {
                             )
                         }
                     }
+                    activitySignal.signal()
                 }
             }.apply {
                 isDaemon = true
@@ -266,26 +267,25 @@ class GroupManagementProtocolTest {
         }
     }
 
-    private fun login(sim: ManagementTestSim) =
-        LoginResult(
-            agentId = sim.agent.toString(),
-            sessionId = UUID.randomUUID().toString(),
-            secureSessionId = "",
-            circuitCode = 888,
-            simIp = "127.0.0.1",
-            simPort = sim.socket.localPort,
-            seedCapability = "",
-            firstName = "Officer",
-            lastName = "Resident",
-            regionX = 256000,
-            regionY = 256256,
-            message = "",
-            buddies = emptyList(),
-            inventoryRootId = null,
-            inventorySkeleton = emptyList(),
-            mfaHash = null,
-            raw = emptyMap(),
-        )
+    private fun login(sim: ManagementTestSim) = LoginResult(
+        agentId = sim.agent.toString(),
+        sessionId = UUID.randomUUID().toString(),
+        secureSessionId = "",
+        circuitCode = 888,
+        simIp = "127.0.0.1",
+        simPort = sim.socket.localPort,
+        seedCapability = "",
+        firstName = "Officer",
+        lastName = "Resident",
+        regionX = 256000,
+        regionY = 256256,
+        message = "",
+        buddies = emptyList(),
+        inventoryRootId = null,
+        inventorySkeleton = emptyList(),
+        mfaHash = null,
+        raw = emptyMap(),
+    )
 
     private val dummyHttp =
         object : Http {
@@ -305,18 +305,6 @@ class GroupManagementProtocolTest {
                 maxResponseBytes: Int,
             ) = HttpResponse(404, ByteArray(0))
         }
-
-    private suspend fun <T> eventually(
-        timeoutMs: Long = 5_000L,
-        check: () -> T?,
-    ): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            check()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("Condition not satisfied within ${timeoutMs}ms")
-    }
 
     @Test
     fun groupPowersBitmaskGatingMatchesOfficialRolesConstants() {
@@ -528,247 +516,255 @@ class GroupManagementProtocolTest {
     }
 
     @Test
-    fun viewerSessionEndToEndGroupManagementMultiPacketRosterAndCleanup() =
-        runBlocking {
-            val sim = ManagementTestSim()
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(dummyHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val groupId = UUID.randomUUID()
-            val ownerId = UUID.randomUUID()
-            val member1 = UUID.randomUUID()
-            val member2 = UUID.randomUUID()
-            val inviteeId = UUID.randomUUID()
-            val officerRoleId = UUID.randomUUID()
+    fun viewerSessionEndToEndGroupManagementMultiPacketRosterAndCleanup() = runBlocking {
+        val sim = ManagementTestSim()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val session = ViewerSession(dummyHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val groupId = UUID.randomUUID()
+        val ownerId = UUID.randomUUID()
+        val member1 = UUID.randomUUID()
+        val member2 = UUID.randomUUID()
+        val inviteeId = UUID.randomUUID()
+        val officerRoleId = UUID.randomUUID()
 
-            try {
-                session.connect(login(sim))
-                eventually { session.region.value }
+        try {
+            session.connect(login(sim))
+            val _ = session.region.awaitStateValue(what = "region") { it }
 
-                // Push AgentGroupDataUpdate with officer powers
-                val powers = GroupPowers.NOTICES_SEND or GroupPowers.MEMBER_INVITE or GroupPowers.MEMBER_EJECT
+            // Push AgentGroupDataUpdate with officer powers
+            val powers = GroupPowers.NOTICES_SEND or GroupPowers.MEMBER_INVITE or GroupPowers.MEMBER_EJECT
+            sim.send(
+                Outgoing(
+                    Msg.AgentGroupDataUpdate,
+                    WireWriter()
+                        .uuid(sim.agent)
+                        .u8(1)
+                        .uuid(groupId)
+                        .u64(powers)
+                        .bool(true)
+                        .uuid(UUID.randomUUID())
+                        .s32(0)
+                        .str1("Builders Brewery")
+                        .toByteArray(),
+                    true,
+                ),
+            )
+            val _ = session.groups.awaitStateValue(what = "group $groupId") { groups -> groups.firstOrNull { it.id == groupId } }
+
+            // 1. Toggle notice reception and profile visibility
+            session.setGroupAcceptNotices(groupId, acceptNotices = false, listInProfile = false)
+            val acceptCall = sim.activitySignal.awaitValue(what = "SetGroupAcceptNotices") { sim.acceptNoticesCalls.firstOrNull() }
+            assertEquals(groupId, acceptCall.groupId)
+            assertFalse(acceptCall.acceptNotices)
+            assertFalse(acceptCall.listInProfile)
+            val updatedGroup = session.groups.value.first { it.id == groupId }
+            assertFalse(updatedGroup.acceptNotices)
+            assertFalse(updatedGroup.listInProfile)
+
+            // 2. Request & switch role title
+            sim.onTitlesRequest = { gid, reqId ->
                 sim.send(
                     Outgoing(
-                        Msg.AgentGroupDataUpdate,
+                        Msg.GroupTitlesReply,
                         WireWriter()
                             .uuid(sim.agent)
-                            .u8(1)
-                            .uuid(groupId)
-                            .u64(powers)
+                            .uuid(gid)
+                            .uuid(reqId)
+                            .u8(2)
+                            .str1("Everyone")
+                            .uuid(Messages.NULL_UUID)
                             .bool(true)
-                            .uuid(UUID.randomUUID())
-                            .s32(0)
-                            .str1("Builders Brewery")
+                            .str1("Officer")
+                            .uuid(officerRoleId)
+                            .bool(false)
                             .toByteArray(),
                         true,
                     ),
                 )
-                eventually { session.groups.value.firstOrNull { it.id == groupId } }
-
-                // 1. Toggle notice reception and profile visibility
-                session.setGroupAcceptNotices(groupId, acceptNotices = false, listInProfile = false)
-                val acceptCall = eventually { sim.acceptNoticesCalls.firstOrNull() }
-                assertEquals(groupId, acceptCall.groupId)
-                assertFalse(acceptCall.acceptNotices)
-                assertFalse(acceptCall.listInProfile)
-                val updatedGroup = session.groups.value.first { it.id == groupId }
-                assertFalse(updatedGroup.acceptNotices)
-                assertFalse(updatedGroup.listInProfile)
-
-                // 2. Request & switch role title
-                sim.onTitlesRequest = { gid, reqId ->
-                    sim.send(
-                        Outgoing(
-                            Msg.GroupTitlesReply,
-                            WireWriter()
-                                .uuid(sim.agent)
-                                .uuid(gid)
-                                .uuid(reqId)
-                                .u8(2)
-                                .str1("Everyone")
-                                .uuid(Messages.NULL_UUID)
-                                .bool(true)
-                                .str1("Officer")
-                                .uuid(officerRoleId)
-                                .bool(false)
-                                .toByteArray(),
-                            true,
-                        ),
-                    )
-                }
-                session.requestGroupTitles(groupId)
-                val titles = eventually { session.groupTitles.value[groupId]?.takeIf { it.size == 2 } }
-                assertTrue(titles.first { it.roleId == Messages.NULL_UUID }.selected)
-
-                session.updateGroupTitle(groupId, officerRoleId)
-                val titleCall = eventually { sim.titleUpdateCalls.firstOrNull() }
-                assertEquals(officerRoleId, titleCall.roleId)
-                assertTrue(
-                    session.groupTitles.value[groupId]!!
-                        .first { it.roleId == officerRoleId }
-                        .selected,
-                )
-
-                // 3. Post group notice with attachment
-                val landmark =
-                    InventoryItem(
-                        id = UUID.randomUUID(),
-                        parentId = UUID.randomUUID(),
-                        name = "Brewery Sandbox",
-                        assetType = 3,
-                        invType = 3,
-                        assetId = UUID.randomUUID(),
-                        description = "Main build deck",
-                    )
-                session.sendGroupNotice(groupId, "Build Night", "Join us at 6 PM SLT!", landmark)
-                val sentNotice = eventually { sim.imsReceived.firstOrNull { it.dialog == ImDialog.GROUP_NOTICE } }
-                assertEquals(groupId, sentNotice.toAgentId)
-                val parsed =
-                    Messages.parseGroupNoticePayload(
-                        sentNotice.fromAgentId,
-                        sentNotice.message,
-                        sentNotice.binaryBucket,
-                    )
-                assertEquals("Build Night", parsed.subject)
-                assertEquals("Join us at 6 PM SLT!", parsed.body)
-                assertTrue(parsed.hasAttachment)
-                assertEquals(3, parsed.attachmentAssetType)
-                assertEquals("Brewery Sandbox", parsed.attachmentName)
-
-                // 4. Multi-packet GroupMembersReply assembly by RequestID (plus stale RequestID ignored)
-                sim.onMembersRequest = { gid, reqId ->
-                    // Send a stale packet with a different RequestID first (must be ignored)
-                    sim.send(
-                        Outgoing(
-                            Msg.GroupMembersReply,
-                            WireWriter()
-                                .uuid(sim.agent)
-                                .uuid(gid)
-                                .uuid(UUID.randomUUID())
-                                .s32(99)
-                                .u8(1)
-                                .uuid(UUID.randomUUID())
-                                .s32(0)
-                                .str1("Online")
-                                .u64(0L)
-                                .str1("Stale")
-                                .bool(false)
-                                .toByteArray(),
-                            true,
-                        ),
-                    )
-                    // Chunk 1 of 2 (2 of 3 members)
-                    sim.send(
-                        Outgoing(
-                            Msg.GroupMembersReply,
-                            WireWriter()
-                                .uuid(sim.agent)
-                                .uuid(gid)
-                                .uuid(reqId)
-                                .s32(3)
-                                .u8(2)
-                                .uuid(ownerId)
-                                .s32(0)
-                                .str1("Online")
-                                .u64(GroupPowers.ALL_POWERS)
-                                .str1("Owner")
-                                .bool(true)
-                                .uuid(member1)
-                                .s32(0)
-                                .str1("Online")
-                                .u64(powers)
-                                .str1("Officer")
-                                .bool(false)
-                                .toByteArray(),
-                            true,
-                        ),
-                    )
-                    // Chunk 2 of 2 (3rd member)
-                    sim.send(
-                        Outgoing(
-                            Msg.GroupMembersReply,
-                            WireWriter()
-                                .uuid(sim.agent)
-                                .uuid(gid)
-                                .uuid(reqId)
-                                .s32(3)
-                                .u8(1)
-                                .uuid(member2)
-                                .s32(0)
-                                .str1("04/01/2026")
-                                .u64(0L)
-                                .str1("Everyone")
-                                .bool(false)
-                                .toByteArray(),
-                            true,
-                        ),
-                    )
-                }
-                session.requestGroupMembers(groupId)
-                val roster =
-                    eventually {
-                        session.groupMembers.value[groupId]?.takeIf { it.complete && it.members.size == 3 }
-                    }
-                assertEquals(3, roster.totalCount)
-                assertEquals(listOf(ownerId, member1, member2), roster.members.map { it.agentId })
-
-                // 5. GroupRoleDataRequest / Reply
-                sim.onRolesRequest = { gid, reqId ->
-                    sim.send(
-                        Outgoing(
-                            Msg.GroupRoleDataReply,
-                            WireWriter()
-                                .uuid(sim.agent)
-                                .uuid(gid)
-                                .uuid(reqId)
-                                .s32(2)
-                                .u8(2)
-                                .uuid(
-                                    Messages.NULL_UUID,
-                                ).str1("Everyone")
-                                .str1("Member")
-                                .str1("All members")
-                                .u64(0L)
-                                .u32(142)
-                                .uuid(officerRoleId)
-                                .str1("Officers")
-                                .str1("Officer")
-                                .str1("Staff")
-                                .u64(powers)
-                                .u32(4)
-                                .toByteArray(),
-                            true,
-                        ),
-                    )
-                }
-                session.requestGroupRoles(groupId)
-                val roles = eventually { session.groupRoles.value[groupId]?.takeIf { it.size == 2 } }
-                assertEquals("Officers", roles[1].name)
-
-                // 6. Invite member
-                session.inviteGroupMember(groupId, inviteeId, officerRoleId)
-                val inviteCall = eventually { sim.inviteCalls.firstOrNull() }
-                assertEquals(groupId, inviteCall.groupId)
-                assertEquals(listOf(inviteeId to officerRoleId), inviteCall.invites)
-
-                // 7. Eject member
-                val ejected = session.ejectGroupMember(groupId, member2)
-                assertTrue(ejected)
-                assertEquals(1, sim.ejectCalls.size)
-                assertEquals(listOf(member2), sim.ejectCalls[0].ejectees)
-                val afterEject = session.groupMembers.value[groupId]!!
-                assertEquals(2, afterEject.members.size)
-                assertFalse(afterEject.members.any { it.agentId == member2 })
-
-                // 8. LeaveGroupReply clears cached roster, roles, and titles
-                session.leaveGroup(groupId)
-                eventually { if (session.groups.value.none { it.id == groupId }) true else null }
-                assertNull(session.groupMembers.value[groupId])
-                assertNull(session.groupRoles.value[groupId])
-                assertNull(session.groupTitles.value[groupId])
-            } finally {
-                val _ = runCatching { session.logout() }
-                scope.cancel()
-                sim.close()
             }
+            session.requestGroupTitles(groupId)
+            val titles =
+                session.groupTitles.awaitStateValue(what = "group titles") { map ->
+                    map[groupId]?.takeIf { it.size == 2 }
+                }
+            assertTrue(titles.first { it.roleId == Messages.NULL_UUID }.selected)
+
+            session.updateGroupTitle(groupId, officerRoleId)
+            val titleCall = sim.activitySignal.awaitValue(what = "GroupTitleUpdate") { sim.titleUpdateCalls.firstOrNull() }
+            assertEquals(officerRoleId, titleCall.roleId)
+            assertTrue(
+                session.groupTitles.value[groupId]!!
+                    .first { it.roleId == officerRoleId }
+                    .selected,
+            )
+
+            // 3. Post group notice with attachment
+            val landmark =
+                InventoryItem(
+                    id = UUID.randomUUID(),
+                    parentId = UUID.randomUUID(),
+                    name = "Brewery Sandbox",
+                    assetType = 3,
+                    invType = 3,
+                    assetId = UUID.randomUUID(),
+                    description = "Main build deck",
+                )
+            session.sendGroupNotice(groupId, "Build Night", "Join us at 6 PM SLT!", landmark)
+            val sentNotice =
+                sim.activitySignal.awaitValue(what = "GROUP_NOTICE IM") {
+                    sim.imsReceived.firstOrNull { it.dialog == ImDialog.GROUP_NOTICE }
+                }
+            assertEquals(groupId, sentNotice.toAgentId)
+            val parsed =
+                Messages.parseGroupNoticePayload(
+                    sentNotice.fromAgentId,
+                    sentNotice.message,
+                    sentNotice.binaryBucket,
+                )
+            assertEquals("Build Night", parsed.subject)
+            assertEquals("Join us at 6 PM SLT!", parsed.body)
+            assertTrue(parsed.hasAttachment)
+            assertEquals(3, parsed.attachmentAssetType)
+            assertEquals("Brewery Sandbox", parsed.attachmentName)
+
+            // 4. Multi-packet GroupMembersReply assembly by RequestID (plus stale RequestID ignored)
+            sim.onMembersRequest = { gid, reqId ->
+                // Send a stale packet with a different RequestID first (must be ignored)
+                sim.send(
+                    Outgoing(
+                        Msg.GroupMembersReply,
+                        WireWriter()
+                            .uuid(sim.agent)
+                            .uuid(gid)
+                            .uuid(UUID.randomUUID())
+                            .s32(99)
+                            .u8(1)
+                            .uuid(UUID.randomUUID())
+                            .s32(0)
+                            .str1("Online")
+                            .u64(0L)
+                            .str1("Stale")
+                            .bool(false)
+                            .toByteArray(),
+                        true,
+                    ),
+                )
+                // Chunk 1 of 2 (2 of 3 members)
+                sim.send(
+                    Outgoing(
+                        Msg.GroupMembersReply,
+                        WireWriter()
+                            .uuid(sim.agent)
+                            .uuid(gid)
+                            .uuid(reqId)
+                            .s32(3)
+                            .u8(2)
+                            .uuid(ownerId)
+                            .s32(0)
+                            .str1("Online")
+                            .u64(GroupPowers.ALL_POWERS)
+                            .str1("Owner")
+                            .bool(true)
+                            .uuid(member1)
+                            .s32(0)
+                            .str1("Online")
+                            .u64(powers)
+                            .str1("Officer")
+                            .bool(false)
+                            .toByteArray(),
+                        true,
+                    ),
+                )
+                // Chunk 2 of 2 (3rd member)
+                sim.send(
+                    Outgoing(
+                        Msg.GroupMembersReply,
+                        WireWriter()
+                            .uuid(sim.agent)
+                            .uuid(gid)
+                            .uuid(reqId)
+                            .s32(3)
+                            .u8(1)
+                            .uuid(member2)
+                            .s32(0)
+                            .str1("04/01/2026")
+                            .u64(0L)
+                            .str1("Everyone")
+                            .bool(false)
+                            .toByteArray(),
+                        true,
+                    ),
+                )
+            }
+            session.requestGroupMembers(groupId)
+            val roster =
+                session.groupMembers.awaitStateValue(what = "complete group roster") { map ->
+                    map[groupId]?.takeIf { it.complete && it.members.size == 3 }
+                }
+            assertEquals(3, roster.totalCount)
+            assertEquals(listOf(ownerId, member1, member2), roster.members.map { it.agentId })
+
+            // 5. GroupRoleDataRequest / Reply
+            sim.onRolesRequest = { gid, reqId ->
+                sim.send(
+                    Outgoing(
+                        Msg.GroupRoleDataReply,
+                        WireWriter()
+                            .uuid(sim.agent)
+                            .uuid(gid)
+                            .uuid(reqId)
+                            .s32(2)
+                            .u8(2)
+                            .uuid(
+                                Messages.NULL_UUID,
+                            ).str1("Everyone")
+                            .str1("Member")
+                            .str1("All members")
+                            .u64(0L)
+                            .u32(142)
+                            .uuid(officerRoleId)
+                            .str1("Officers")
+                            .str1("Officer")
+                            .str1("Staff")
+                            .u64(powers)
+                            .u32(4)
+                            .toByteArray(),
+                        true,
+                    ),
+                )
+            }
+            session.requestGroupRoles(groupId)
+            val roles =
+                session.groupRoles.awaitStateValue(what = "group roles") { map ->
+                    map[groupId]?.takeIf { it.size == 2 }
+                }
+            assertEquals("Officers", roles[1].name)
+
+            // 6. Invite member
+            session.inviteGroupMember(groupId, inviteeId, officerRoleId)
+            val inviteCall = sim.activitySignal.awaitValue(what = "InviteGroupRequest") { sim.inviteCalls.firstOrNull() }
+            assertEquals(groupId, inviteCall.groupId)
+            assertEquals(listOf(inviteeId to officerRoleId), inviteCall.invites)
+
+            // 7. Eject member
+            val ejected = session.ejectGroupMember(groupId, member2)
+            assertTrue(ejected)
+            assertEquals(1, sim.ejectCalls.size)
+            assertEquals(listOf(member2), sim.ejectCalls[0].ejectees)
+            val afterEject = session.groupMembers.value[groupId]!!
+            assertEquals(2, afterEject.members.size)
+            assertFalse(afterEject.members.any { it.agentId == member2 })
+
+            // 8. LeaveGroupReply clears cached roster, roles, and titles
+            session.leaveGroup(groupId)
+            val _ = session.groups.awaitState(what = "group $groupId removed") { groups -> groups.none { it.id == groupId } }
+            assertNull(session.groupMembers.value[groupId])
+            assertNull(session.groupRoles.value[groupId])
+            assertNull(session.groupTitles.value[groupId])
+        } finally {
+            val _ = runCatching { session.logout() }
+            scope.cancel()
+            sim.close()
         }
+    }
 }

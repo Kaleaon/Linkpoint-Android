@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Campaign
@@ -50,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ConferenceChatEntry
+import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
@@ -75,6 +78,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -102,6 +106,7 @@ fun ChatScreen(host: ViewerHost) {
     val mutedIds by host.session.mutedIds.collectAsState()
     val target by host.imTarget.collectAsState()
     val groupTarget by host.groupTarget.collectAsState()
+    val conferenceTarget by host.conferenceTarget.collectAsState()
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_CHAT] ?: "local"
     val chatTabTarget by host.chatTabTarget.collectAsState()
@@ -116,6 +121,9 @@ fun ChatScreen(host: ViewerHost) {
 
     LaunchedEffect(target) {
         if (target != null) host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
+    }
+    LaunchedEffect(conferenceTarget) {
+        if (conferenceTarget != null) host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "im")
     }
     LaunchedEffect(groupTarget) {
         if (groupTarget != null) host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
@@ -275,6 +283,7 @@ fun ChatScreen(host: ViewerHost) {
                     ims = chat.filter { it.kind == ChatKind.IM },
                     target = target,
                     isConnected = isConnected,
+                    conferenceTarget = conferenceTarget,
                     onOpenFullLog = { showLogsSheet = true },
                 )
 
@@ -600,35 +609,71 @@ private fun LocalChat(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Messages(
     host: ViewerHost,
     ims: List<ChatEntry>,
     target: Pair<UUID, String>?,
     isConnected: Boolean,
+    conferenceTarget: Pair<UUID, String>? = null,
     clearNotificationOnOpen: Boolean = true,
     onOpenFullLog: (() -> Unit)? = null,
 ) {
     val mutedIds by host.session.mutedIds.collectAsState()
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val offers by host.session.offers.collectAsState()
+    val conferenceSessions by host.session.conferenceSessions.collectAsState()
+    val conferenceChat by host.session.conferenceChat.collectAsState()
     val me = host.session.selfId
     val knownNames by host.session.knownNames.collectAsState()
     val friends by host.session.friends.collectAsState()
     val chatUnread by host.session.chatUnreadState.collectAsState()
     val unreadIms = chatUnread.imCounts
+    val unreadConferences = chatUnread.conferenceCounts
     var openId by remember { mutableStateOf<UUID?>(null) }
     var openName by remember { mutableStateOf("") }
+    var openConferenceId by remember { mutableStateOf<UUID?>(null) }
+    val conferenceInvites = remember(offers) {
+        offers.filterIsInstance<PendingOffer.ConferenceInvitation>()
+    }
+    val sortedConferences = remember(conferenceSessions, conferenceChat) {
+        conferenceSessions.values.sortedByDescending { conf ->
+            conferenceChat[conf.sessionId]?.lastOrNull()?.timestampMs ?: conf.startedAtMs
+        }
+    }
     LaunchedEffect(target) {
         target?.let {
+            openConferenceId = null
             openId = it.first
             openName = it.second
             host.imTarget.value = null
         }
     }
+    LaunchedEffect(conferenceTarget) {
+        conferenceTarget?.let { (confId, _) ->
+            openId = null
+            openConferenceId = confId
+            host.conferenceTarget.value = null
+        }
+    }
     LaunchedEffect(openId, clearNotificationOnOpen) {
         if (clearNotificationOnOpen) {
             openId?.let { host.backgroundNotifications.clearPrivateIm(it) }
+        }
+    }
+    LaunchedEffect(openConferenceId, clearNotificationOnOpen) {
+        openConferenceId?.let { confId ->
+            if (clearNotificationOnOpen) {
+                host.backgroundNotifications.clearConferenceChat(confId)
+            }
+            host.session.markConferenceRead(confId)
+        }
+    }
+    LaunchedEffect(openConferenceId, conferenceSessions) {
+        val cid = openConferenceId
+        if (cid != null && !conferenceSessions.containsKey(cid)) {
+            openConferenceId = null
         }
     }
 
@@ -643,11 +688,15 @@ private fun Messages(
     }
 
     val id = openId
+    val activeConfId = openConferenceId
     val look = LocalLinkpointLook.current
-    BackHandler(enabled = id != null) { openId = null }
+    BackHandler(enabled = id != null || activeConfId != null) {
+        openId = null
+        openConferenceId = null
+    }
 
     Column(Modifier.fillMaxSize()) {
-        if (look.look.chips && threads.isNotEmpty()) {
+        if (look.look.chips && (threads.isNotEmpty() || sortedConferences.isNotEmpty())) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
@@ -661,8 +710,22 @@ private fun Messages(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    for (conf in sortedConferences) {
+                        val isActive = activeConfId == conf.sessionId
+                        ThemedHudChip(
+                            label = conf.title,
+                            icon = Icons.Filled.Groups,
+                            selected = isActive,
+                            role = Role.Tab,
+                            onClick = {
+                                openId = null
+                                openConferenceId = conf.sessionId
+                            },
+                            modifier = Modifier.testTag("conference_thread_chip_${conf.sessionId}"),
+                        )
+                    }
                     for (thread in threads) {
-                        val isActive = id == thread.peerId
+                        val isActive = id == thread.peerId && activeConfId == null
                         ThemedHudChip(
                             label = if (thread.hasPendingLure) "${thread.peerName} · TP" else thread.peerName,
                             selected = isActive,
@@ -673,6 +736,7 @@ private fun Messages(
                                 MaterialTheme.colorScheme.primary
                             },
                             onClick = {
+                                openConferenceId = null
                                 openId = thread.peerId
                                 openName = thread.peerName
                             },
@@ -684,8 +748,34 @@ private fun Messages(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         }
 
+        if (activeConfId != null) {
+            val activeConf = conferenceSessions[activeConfId]
+            if (activeConf != null) {
+                val confUnread = unreadConferences[activeConfId] ?: 0
+                LaunchedEffect(activeConfId, confUnread) {
+                    if (confUnread > 0) {
+                        host.session.markConferenceRead(activeConfId)
+                    }
+                }
+                ConferenceConversationView(
+                    host = host,
+                    conference = activeConf,
+                    entries = conferenceChat[activeConfId].orEmpty(),
+                    mutedIds = mutedIds,
+                    knownNames = knownNames,
+                    onBack = { openConferenceId = null },
+                    onLeave = {
+                        host.session.leaveConferenceSession(activeConfId)
+                        openConferenceId = null
+                    },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                )
+                return
+            }
+        }
+
         if (id == null) {
-            if (threads.isEmpty()) {
+            if (threads.isEmpty() && sortedConferences.isEmpty() && conferenceInvites.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     Empty("No messages yet. Open someone from People to start one.")
                 }
@@ -702,6 +792,74 @@ private fun Messages(
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(look.listSpacing),
                 ) {
+                    items(conferenceInvites, key = { "conf_invite_${it.id}" }) { invite ->
+                        ConferenceInvitationBanner(
+                            invite = invite,
+                            onJoin = {
+                                host.session.acceptConferenceInvitation(invite)
+                                openId = null
+                                openConferenceId = invite.sessionId
+                            },
+                            onDecline = {
+                                host.session.declineConferenceInvitation(invite)
+                            },
+                        )
+                    }
+                    items(sortedConferences, key = { "conf_${it.sessionId}" }) { conf ->
+                        val confLines = conferenceChat[conf.sessionId].orEmpty()
+                        val lastLine = confLines.lastOrNull()
+                        val unreadCount = unreadConferences[conf.sessionId] ?: 0
+                        val participantLabel = pluralStringResource(
+                            R.plurals.chat_conference_participant_count,
+                            conf.participantIds.size,
+                            conf.participantIds.size,
+                        )
+                        val previewText = lastLine?.let { "${it.fromName}: ${it.text}" }
+                            ?: stringResource(R.string.chat_conference_tap_to_open)
+                        ThemedCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("conference_thread_row_${conf.sessionId}"),
+                            onClick = {
+                                host.session.markConferenceRead(conf.sessionId)
+                                openId = null
+                                openConferenceId = conf.sessionId
+                            },
+                        ) {
+                            SafeListItem(
+                                containerColor = Color.Transparent,
+                                leadingContent = {
+                                    Icon(
+                                        imageVector = Icons.Filled.Groups,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                },
+                                headlineContent = {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = conf.title,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        LinkpointBadge(count = unreadCount)
+                                    }
+                                },
+                                supportingContent = {
+                                    Text(
+                                        text = "$participantLabel · $previewText",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                            )
+                        }
+                    }
                     items(threads, key = { it.peerId }) { thread ->
                         val sessionKey = me?.let { app.linkpoint.core.net.Messages.imSessionId(it, thread.peerId) } ?: thread.peerId
                         val threadEntries = ims.filter { it.sessionId == sessionKey }
@@ -1011,6 +1169,273 @@ internal fun resolveImThreadTitle(
     ?: otherId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
     ?: otherId?.let { id -> friends.firstOrNull { it.id == id }?.name }?.takeIf { it.isNotBlank() }
     ?: "—"
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ConferenceInvitationBanner(
+    invite: PendingOffer.ConferenceInvitation,
+    onJoin: () -> Unit,
+    onDecline: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ThemedToolPanel(
+        title = invite.sessionName.ifBlank { stringResource(R.string.chat_conference_invite_title) },
+        subtitle = stringResource(R.string.chat_conference_invite_from, invite.fromName.ifBlank { "—" }),
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("conference_invite_banner_${invite.sessionId}"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (invite.text.isNotBlank()) {
+                Text(
+                    text = invite.text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedButton(
+                    onClick = onJoin,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("conference_invite_join_${invite.sessionId}"),
+                ) {
+                    Text(stringResource(R.string.chat_conference_join))
+                }
+                ThemedButton(
+                    onClick = onDecline,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("conference_invite_decline_${invite.sessionId}"),
+                ) {
+                    Text(stringResource(R.string.chat_conference_decline))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ConferenceConversationView(
+    host: ViewerHost,
+    conference: ConferenceSession,
+    entries: List<ConferenceChatEntry>,
+    mutedIds: Set<UUID>,
+    knownNames: Map<UUID, String>,
+    onBack: () -> Unit,
+    onLeave: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var text by remember(conference.sessionId) { mutableStateOf("") }
+    var showRoster by rememberSaveable(conference.sessionId) { mutableStateOf(false) }
+    val visibleEntries = remember(entries, mutedIds) {
+        entries.filter { e -> e.fromId == null || e.fromId !in mutedIds }
+    }
+    val listState = rememberLazyListState()
+    LaunchedEffect(visibleEntries.size) {
+        if (visibleEntries.isNotEmpty()) {
+            listState.animateScrollToItem(visibleEntries.lastIndex)
+        }
+    }
+
+    Column(modifier = modifier.testTag("conference_session_view")) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.chat_action_back_cd))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = conference.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.chat_conference_participant_count,
+                        conference.participantIds.size,
+                        conference.participantIds.size,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            ThemedHudChip(
+                label = stringResource(R.string.chat_conference_roster),
+                icon = Icons.Filled.Groups,
+                checked = showRoster,
+                onClick = { showRoster = true },
+                modifier = Modifier.testTag("conference_roster_button"),
+            )
+            ThemedHudChip(
+                label = stringResource(R.string.chat_conference_leave),
+                icon = Icons.AutoMirrored.Filled.ExitToApp,
+                accent = MaterialTheme.colorScheme.error,
+                onClick = onLeave,
+                modifier = Modifier.testTag("conference_leave_button"),
+            )
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+        if (visibleEntries.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                Empty(stringResource(R.string.chat_conference_empty_transcript))
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                items(visibleEntries, key = { it.id }) { line ->
+                    val ts = remember(line.timestampMs) {
+                        chatTimeFmt.format(Instant.ofEpochMilli(line.timestampMs).atZone(ZoneId.systemDefault()))
+                    }
+                    ThemedCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = if (line.outgoing) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                        } else {
+                            null
+                        },
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = line.fromName,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = ts,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Text(
+                                text = line.text,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Composer(
+            text = text,
+            onText = { text = it },
+            hint = stringResource(R.string.chat_message_hint, conference.title),
+            onFocusChange = { host.worldInput.textInputFocused = it },
+        ) {
+            host.session.sendConferenceChat(conference.sessionId, text)
+            text = ""
+        }
+    }
+
+    if (showRoster) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val participants = remember(conference.participantIds, conference.participantNames, knownNames) {
+            conference.participantIds
+                .map { pid ->
+                    val resolved = conference.participantNames[pid]?.takeIf { it.isNotBlank() && it != "—" }
+                        ?: knownNames[pid]?.takeIf { it.isNotBlank() }
+                        ?: "—"
+                    pid to resolved
+                }
+                .sortedBy { it.second.lowercase(Locale.ROOT) }
+        }
+        ModalBottomSheet(
+            onDismissRequest = { showRoster = false },
+            sheetState = sheetState,
+            shape = MaterialTheme.shapes.large,
+            containerColor = Color.Transparent,
+            dragHandle = null,
+        ) {
+            ThemedToolPanel(
+                title = stringResource(R.string.chat_conference_roster_title),
+                subtitle = pluralStringResource(
+                    R.plurals.chat_conference_participant_count,
+                    participants.size,
+                    participants.size,
+                ),
+                onClose = { showRoster = false },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .testTag("conference_roster_sheet"),
+            ) {
+                if (participants.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.chat_conference_roster_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        items(participants, key = { it.first }) { (pid, pname) ->
+                            SafeListItem(
+                                containerColor = Color.Transparent,
+                                leadingContent = {
+                                    Icon(Icons.Filled.Person, contentDescription = null)
+                                },
+                                headlineContent = {
+                                    Text(
+                                        text = pname,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                modifier = Modifier
+                                    .clickable(role = Role.Button) {
+                                        showRoster = false
+                                        host.openProfile(pid, pname)
+                                    }
+                                    .testTag("conference_roster_member_$pid"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 /**
  * Dedicated group chat sessions tab (`Local` / `Messages` / `Groups`).

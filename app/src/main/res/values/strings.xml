@@ -1,16 +1,20 @@
 <resources>
-    <string name="app_name">Linkpoint</string>
+    <string name="app_name" translatable="false">Linkpoint</string>
     <string name="service_channel">Connection</string>
     <string name="service_title">Linkpoint is connected</string>
     <string name="voice_incoming_channel">Incoming Voice Calls</string>
     <string name="voice_active_channel">Active Voice Calls</string>
+    <string name="voice_missed_channel">Missed Voice Calls</string>
     <string name="voice_action_accept">Accept</string>
     <string name="voice_action_reject">Reject</string>
+    <string name="voice_action_call_back">Call Back</string>
     <string name="voice_action_mute">Mute</string>
     <string name="voice_action_unmute">Unmute</string>
     <string name="voice_action_hang_up">Hang Up</string>
     <string name="voice_incoming_call_title">Incoming voice call</string>
     <string name="voice_incoming_group_call_title">Incoming group voice call</string>
+    <string name="voice_missed_call_title">Missed voice call</string>
+    <string name="voice_missed_group_call_title">Missed group voice call</string>
     <string name="voice_active_call_default_title">Voice call active</string>
     <string name="voice_status_connecting">Connecting…</string>
     <string name="voice_status_connected">Connected</string>
@@ -21,8 +25,8 @@
     <string name="loading_state_default">Loading…</string>
     <string name="loading_folder_contents">Loading folder contents</string>
     <plurals name="inventory_folder_item_count">
-        <item quantity="one">%d item</item>
-        <item quantity="other">%d items</item>
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
     </plurals>
     <string name="inventory_folder_empty">This folder is empty.</string>
     <string name="inventory_load_failed">Could not load this folder</string>
@@ -114,6 +118,8 @@
     </plurals>
     <string name="inventory_bulk_move">Move</string>
     <string name="inventory_bulk_delete">Delete</string>
+    <string name="inventory_bulk_restore">Restore</string>
+    <string name="inventory_bulk_delete_permanently">Delete Permanently</string>
     <string name="inventory_bulk_wear_add">Wear / Add</string>
     <string name="inventory_bulk_detach">Detach</string>
     <string name="inventory_bulk_share">Share</string>
@@ -124,6 +130,13 @@
         <item quantity="other">Move %1$d selected items to Trash?</item>
     </plurals>
     <string name="inventory_bulk_delete_confirm">Move to Trash</string>
+    <string name="inventory_bulk_permanent_delete_title">Delete permanently?</string>
+    <plurals name="inventory_bulk_permanent_delete_body">
+        <item quantity="one">Permanently delete %1$d selected item? This cannot be undone.</item>
+        <item quantity="other">Permanently delete %1$d selected items? This cannot be undone.</item>
+    </plurals>
+    <string name="inventory_bulk_permanent_delete_confirm">Delete Permanently</string>
+    <string name="inventory_bulk_errors_heading">Some items could not be updated:</string>
     <plurals name="inventory_bulk_move_title">
         <item quantity="one">Move %1$d item</item>
         <item quantity="other">Move %1$d items</item>
@@ -139,11 +152,15 @@
     <string name="inventory_bulk_protected_hint">System folders cannot be moved or deleted.</string>
     <string name="inventory_bulk_verb_moving">Moving</string>
     <string name="inventory_bulk_verb_deleting">Moving to Trash</string>
+    <string name="inventory_bulk_verb_restoring">Restoring</string>
+    <string name="inventory_bulk_verb_purging">Deleting permanently</string>
     <string name="inventory_bulk_verb_wearing">Wearing</string>
     <string name="inventory_bulk_verb_detaching">Detaching</string>
     <string name="inventory_bulk_verb_sharing">Sharing</string>
     <string name="inventory_bulk_past_moved">Moved</string>
     <string name="inventory_bulk_past_trashed">Moved to Trash</string>
+    <string name="inventory_bulk_past_restored">Restored</string>
+    <string name="inventory_bulk_past_deleted">Deleted permanently</string>
     <string name="inventory_bulk_past_worn">Wore/added</string>
     <string name="inventory_bulk_past_detached">Detached</string>
     <string name="inventory_bulk_past_shared">Shared</string>
@@ -171,6 +188,14 @@
     <string name="hover_height_decrease_cd">Lower hover height by 0.01 meters</string>
     <string name="hover_height_increase_cd">Raise hover height by 0.01 meters</string>
     <string name="hover_height_reset">Reset</string>
+    <string name="appearance_grid_hover_title">Grid Hover Offset</string>
+    <string name="appearance_grid_hover_subtitle">Ground clearance synced to the grid without changing shape bytes</string>
+    <string name="appearance_grid_hover_min">-2.00 m</string>
+    <string name="appearance_grid_hover_max">+2.00 m</string>
+    <string name="appearance_grid_hover_step_minus">-0.01 m</string>
+    <string name="appearance_grid_hover_step_plus">+0.01 m</string>
+    <string name="appearance_wearable_shape_hover_label">Wearable Shape Hover</string>
+    <string name="appearance_wearable_shape_hover_summary">Preserved separately while Grid Hover Offset is active</string>
     <string name="camera_mode_follow">Follow</string>
     <string name="camera_mode_free_orbit">Free Orbit</string>
     <string name="camera_mode_pan_only">Pan Only</string>
@@ -210,6 +235,14 @@
     <string name="group_pref_show_in_profile_desc">List this group publicly on your resident profile</string>
     <string name="group_role_title_section">Active Role Title</string>
     <string name="group_role_title_loading">Loading available role titles…</string>
+    <string name="group_roles_empty_hint">Join a group to inspect active group roles and titles.</string>
+    <string name="group_roles_loading_hint">No roles loaded yet for %1$s.</string>
+    <string name="group_roles_this_group">this group</string>
+    <plurals name="group_role_member_count">
+        <item quantity="one">%1$d member</item>
+        <item quantity="other">%1$d members</item>
+    </plurals>
+    <string name="group_role_title_prefix">Title: %1$s</string>
     <string name="group_charter_section">Charter</string>
     <string name="group_action_post_notice">Post Notice</string>
     <string name="group_action_invite_member">Invite Member</string>
@@ -357,6 +390,17 @@
     <string name="phototools_action_hide_hud">Hide HUD</string>
     <string name="phototools_action_full_eep_studio">Full EEP Studio</string>
     <string name="phototools_action_locked_rlva">Locked (RLVa)</string>
+    <string name="phototools_gyro_viewfinder">Gyro Viewfinder</string>
+    <string name="phototools_gyro_recenter">Recenter</string>
+    <string name="phototools_gyro_lock_framing">Lock Framing</string>
+    <string name="phototools_gyro_locked">Framing Locked</string>
+    <string name="phototools_gyro_sensitivity">Gyro Sensitivity</string>
+    <string name="phototools_gyro_dutch_roll_title">Dutch-Angle Roll</string>
+    <string name="phototools_gyro_dutch_roll_summary">Tilt phone clockwise or counter-clockwise to roll the horizon</string>
+    <string name="phototools_gyro_unavailable">Gyro Viewfinder requires a device gyroscope or rotation-vector sensor.</string>
+    <string name="phototools_gyro_status_live">Aim phone to frame shot · Tap Lock Framing before capture</string>
+    <string name="phototools_gyro_status_locked">Framing locked · Tap 2D Photo to capture without moving camera</string>
+    <string name="phototools_gyro_shutter">Shutter</string>
     <string name="snapshot_preview_title">Snapshot Preview</string>
     <string name="snapshot_preview_retake">Retake</string>
     <string name="snapshot_preview_close_cd">Close Snapshot Preview</string>
@@ -421,8 +465,29 @@
     <string name="settings_pip_summary_off">Off — leaving Linkpoint backgrounds the app without opening a floating Picture-in-Picture window</string>
     <string name="presence_widget_label">Linkpoint Presence</string>
     <string name="presence_widget_description">Shows your Second Life region, online friends, unread IMs, and quick links to World, Chat, and People.</string>
+    <string name="presence_status_offline">Offline</string>
+    <string name="presence_status_online">Online</string>
+    <string name="presence_status_away">Away</string>
+    <string name="presence_status_busy">Busy</string>
+    <plurals name="presence_widget_friends_online">
+        <item quantity="one">%1$d friend online</item>
+        <item quantity="other">%1$d friends online</item>
+    </plurals>
+    <string name="presence_widget_unread_im_badge">%1$s IM</string>
+    <string name="presence_widget_quick_link_with_badge">%1$s (%2$s)</string>
+    <string name="presence_widget_status_badge_cd">Status: %1$s</string>
+    <string name="presence_widget_unread_im_cd_one">%1$s unread IM</string>
+    <string name="presence_widget_unread_im_cd_other">%1$s unread IMs</string>
+    <string name="presence_widget_quick_link_cd">%1$s, %2$s</string>
     <string name="qs_tile_voice_mute_label">Linkpoint Voice</string>
+    <string name="qs_tile_voice_off">Voice off</string>
+    <string name="qs_tile_voice_mic_live">Mic live</string>
+    <string name="qs_tile_voice_offline_legacy_label">Voice: Offline</string>
+    <string name="qs_tile_voice_off_legacy_label">Voice: Off</string>
     <string name="qs_tile_away_label">Linkpoint Away</string>
+    <string name="qs_tile_away_offline_legacy_label">Away: Offline</string>
+    <string name="qs_tile_busy_label">Linkpoint Busy</string>
+    <string name="qs_tile_content_description">%1$s, %2$s</string>
     <string name="shortcut_teleport_home_short">Teleport Home</string>
     <string name="shortcut_teleport_home_long">Teleport Home</string>
     <string name="shortcut_upload_texture_short">Upload Texture</string>

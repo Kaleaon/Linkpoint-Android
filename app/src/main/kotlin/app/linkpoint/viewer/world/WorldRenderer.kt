@@ -43,6 +43,7 @@ import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.SharedViewportPickCoordinator
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
+import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.VirtualAccessibilityTarget
 import app.linkpoint.viewer.world.shared.WorldLabelProjector
 import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
@@ -2663,7 +2664,7 @@ class WorldRenderer(
             nowNanos, currentBudget.predictivePreloadsAllowed, predictiveTexturePreloadingEnabled,
             lastCameraPose, aspect.toFloat(), fovDegrees, drawDistanceMeters, batterySaverEnabled,
             gpuTextures::isResidentFull, gpuTextures::warmReadyPrefetches, gpuTextures::warmPreviewMip,
-        ) { gpuTextures.peekResident(it) != null }
+        ) { gpuTextures.peekAnyResident(it) != null }
     }
 
     /**
@@ -2894,7 +2895,7 @@ class WorldRenderer(
                     isInvisible = invisible,
                 )
             }
-            val resident = resolved.textureId?.let { gpuTextures.peekResident(it) }
+            val resident = resolved.textureId?.let { gpuTextures.peekAnyResident(it) }
             val effectiveAlpha = if (pbr != null) {
                 (app.color[3] * pbr.baseColor.getOrElse(3) { 1f }).coerceIn(0f, 1f)
             } else {
@@ -3317,7 +3318,8 @@ class WorldRenderer(
         val residentProjectorTextures = HashMap<UUID, GpuTexture>()
         for (spec in specs) {
             val tex = spec.projectionTexture ?: continue
-            gpuTextures.get(tex)?.let { residentProjectorTextures[tex] = it }
+            gpuTextures.get(tex, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = true)
+                ?.let { residentProjectorTextures[tex] = it }
         }
         // The bound projector is the FIRST textured spot in selection order
         // (closest-first) whose texture is resident. Its Filament entity is
@@ -3756,7 +3758,7 @@ class WorldRenderer(
                     )?.let { return it to "prim_unlit_skinned" }
             }
         }
-        val effectivePbr = resolved ?: if (isBom) AVATAR_SKIN_PBR else null
+        val effectivePbr = resolved ?: if (isBom) AVATAR_SKIN_PBR else LEGACY_PRIM_PBR
         return when (shader) {
             WorldRenderOptimization.FilamentFaceShader.HIDDEN ->
                 materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f) to "hidden"
@@ -3956,35 +3958,139 @@ class WorldRenderer(
                 val normalId = effectiveSlotTexture(pbr, TextureSlot.NORMAL, null)
                 val mrId = effectiveSlotTexture(pbr, TextureSlot.METALLIC_ROUGHNESS, null)
                 val emissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, null)
-                val tex = effectiveId?.let { id ->
+                val allowLitBlend = isLitBlendAllowed()
+                val initialBaseColorSpace = baseColorSpaceForFace(
+                    hud = false,
+                    fullbright = app?.fullbright == true,
+                    glow = app?.glow ?: 0f,
+                    allowLitBlend = allowLitBlend,
+                    faceAlpha = faceAlpha,
+                    isBom = false,
+                    textureHasAlpha = false,
+                    textureFullyTransparent = false,
+                    pbr = pbr,
+                    legacyMat = legacyMat,
+                )
+                var tex = effectiveId?.let { id ->
                     referencedTextures += id
-                    val res = gpuTextures.get(id, highPriority = false, targetMaxDimension = targetDim)
+                    val res = gpuTextures.get(
+                        id = id,
+                        highPriority = false,
+                        targetMaxDimension = targetDim,
+                        colorSpace = initialBaseColorSpace,
+                        allowCompactRgb565 = true,
+                    )
                     if (res == null || res.isPreviewMip) {
-                        gpuTextures.enqueuePriority(id, prioTier, distMeters * distMeters, targetDim, highPriority = false)
+                        gpuTextures.enqueuePriority(
+                            id = id,
+                            priorityTier = prioTier,
+                            distanceSq = distMeters * distMeters,
+                            targetMaxDimension = targetDim,
+                            highPriority = false,
+                            colorSpace = initialBaseColorSpace,
+                            allowCompactRgb565 = true,
+                        )
                     }
                     res
                 }
+                if (effectiveId != null && tex != null) {
+                    val resolvedBaseColorSpace = baseColorSpaceForFace(
+                        hud = false,
+                        fullbright = app?.fullbright == true,
+                        glow = app?.glow ?: 0f,
+                        allowLitBlend = allowLitBlend,
+                        faceAlpha = faceAlpha,
+                        isBom = false,
+                        textureHasAlpha = tex.hasAlpha,
+                        textureFullyTransparent = tex.isFullyTransparent,
+                        pbr = pbr,
+                        legacyMat = legacyMat,
+                    )
+                    if (resolvedBaseColorSpace != initialBaseColorSpace) {
+                        tex = gpuTextures.get(
+                            id = effectiveId,
+                            highPriority = false,
+                            targetMaxDimension = targetDim,
+                            colorSpace = resolvedBaseColorSpace,
+                            allowCompactRgb565 = true,
+                        ).also { res ->
+                            if (res == null || res.isPreviewMip) {
+                                gpuTextures.enqueuePriority(
+                                    id = effectiveId,
+                                    priorityTier = prioTier,
+                                    distanceSq = distMeters * distMeters,
+                                    targetMaxDimension = targetDim,
+                                    highPriority = false,
+                                    colorSpace = resolvedBaseColorSpace,
+                                    allowCompactRgb565 = true,
+                                )
+                            }
+                        }
+                    }
+                }
                 val normalTex = normalId?.let { id ->
                     referencedTextures += id
-                    val res = gpuTextures.get(id, highPriority = false, targetMaxDimension = targetDim)
+                    val res = gpuTextures.get(
+                        id = id,
+                        highPriority = false,
+                        targetMaxDimension = targetDim,
+                        colorSpace = TextureColorSpace.LINEAR,
+                        allowCompactRgb565 = false,
+                    )
                     if (res == null || res.isPreviewMip) {
-                        gpuTextures.enqueuePriority(id, prioTier, distMeters * distMeters, targetDim, highPriority = false)
+                        gpuTextures.enqueuePriority(
+                            id = id,
+                            priorityTier = prioTier,
+                            distanceSq = distMeters * distMeters,
+                            targetMaxDimension = targetDim,
+                            highPriority = false,
+                            colorSpace = TextureColorSpace.LINEAR,
+                            allowCompactRgb565 = false,
+                        )
                     }
                     res
                 }
                 val mrTex = mrId?.let { id ->
                     referencedTextures += id
-                    val res = gpuTextures.get(id, highPriority = false, targetMaxDimension = targetDim)
+                    val res = gpuTextures.get(
+                        id = id,
+                        highPriority = false,
+                        targetMaxDimension = targetDim,
+                        colorSpace = TextureColorSpace.LINEAR,
+                        allowCompactRgb565 = false,
+                    )
                     if (res == null || res.isPreviewMip) {
-                        gpuTextures.enqueuePriority(id, prioTier, distMeters * distMeters, targetDim, highPriority = false)
+                        gpuTextures.enqueuePriority(
+                            id = id,
+                            priorityTier = prioTier,
+                            distanceSq = distMeters * distMeters,
+                            targetMaxDimension = targetDim,
+                            highPriority = false,
+                            colorSpace = TextureColorSpace.LINEAR,
+                            allowCompactRgb565 = false,
+                        )
                     }
                     res
                 }
                 val emissiveTex = emissiveId?.let { id ->
                     referencedTextures += id
-                    val res = gpuTextures.get(id, highPriority = false, targetMaxDimension = targetDim)
+                    val res = gpuTextures.get(
+                        id = id,
+                        highPriority = false,
+                        targetMaxDimension = targetDim,
+                        colorSpace = TextureColorSpace.SRGB,
+                        allowCompactRgb565 = true,
+                    )
                     if (res == null || res.isPreviewMip) {
-                        gpuTextures.enqueuePriority(id, prioTier, distMeters * distMeters, targetDim, highPriority = false)
+                        gpuTextures.enqueuePriority(
+                            id = id,
+                            priorityTier = prioTier,
+                            distanceSq = distMeters * distMeters,
+                            targetMaxDimension = targetDim,
+                            highPriority = false,
+                            colorSpace = TextureColorSpace.SRGB,
+                            allowCompactRgb565 = true,
+                        )
                     }
                     res
                 }
@@ -4574,15 +4680,79 @@ class WorldRenderer(
                 else -> PriorityTextureLoadQueue.TIER_WORLD_DISTANT
             }
             val prioritize = auroraSettings.progressiveAvatarStreaming && isAvatarOrAtt
-            if (prioritize && effectiveId != null && gpuTextures.peekResident(effectiveId) == null) {
-                textureFetcherRef.requestAvatarProgressive(effectiveId)
+            val allowLitBlend = isLitBlendAllowed()
+            val initialBaseColorSpace = baseColorSpaceForFace(
+                hud = hud,
+                fullbright = app?.fullbright == true,
+                glow = app?.glow ?: 0f,
+                allowLitBlend = allowLitBlend,
+                faceAlpha = faceAlpha,
+                isBom = isBom,
+                textureHasAlpha = false,
+                textureFullyTransparent = false,
+                pbr = pbr,
+                legacyMat = legacyMat,
+            )
+            if (prioritize && effectiveId != null && gpuTextures.peekResident(effectiveId, initialBaseColorSpace) == null) {
+                val _ = textureFetcherRef.requestAvatarProgressive(effectiveId)
             }
-            val tex = effectiveId?.let { id ->
-                val res = gpuTextures.get(id, highPriority = prioritize, targetMaxDimension = targetDim)
+            var baseColorSpace = initialBaseColorSpace
+            var tex = effectiveId?.let { id ->
+                val res = gpuTextures.get(
+                    id = id,
+                    highPriority = prioritize,
+                    targetMaxDimension = targetDim,
+                    colorSpace = initialBaseColorSpace,
+                    allowCompactRgb565 = true,
+                )
                 if (res == null || res.isPreviewMip) {
-                    gpuTextures.enqueuePriority(id, prioTier, distMeters * distMeters, targetDim, highPriority = prioritize)
+                    gpuTextures.enqueuePriority(
+                        id = id,
+                        priorityTier = prioTier,
+                        distanceSq = distMeters * distMeters,
+                        targetMaxDimension = targetDim,
+                        highPriority = prioritize,
+                        colorSpace = initialBaseColorSpace,
+                        allowCompactRgb565 = true,
+                    )
                 }
                 res
+            }
+            if (effectiveId != null && tex != null) {
+                val resolvedBaseColorSpace = baseColorSpaceForFace(
+                    hud = hud,
+                    fullbright = app?.fullbright == true,
+                    glow = app?.glow ?: 0f,
+                    allowLitBlend = allowLitBlend,
+                    faceAlpha = faceAlpha,
+                    isBom = isBom,
+                    textureHasAlpha = tex.hasAlpha,
+                    textureFullyTransparent = tex.isFullyTransparent,
+                    pbr = pbr,
+                    legacyMat = legacyMat,
+                )
+                if (resolvedBaseColorSpace != initialBaseColorSpace) {
+                    baseColorSpace = resolvedBaseColorSpace
+                    tex = gpuTextures.get(
+                        id = effectiveId,
+                        highPriority = prioritize,
+                        targetMaxDimension = targetDim,
+                        colorSpace = resolvedBaseColorSpace,
+                        allowCompactRgb565 = true,
+                    ).also { res ->
+                        if (res == null || res.isPreviewMip) {
+                            gpuTextures.enqueuePriority(
+                                id = effectiveId,
+                                priorityTier = prioTier,
+                                distanceSq = distMeters * distMeters,
+                                targetMaxDimension = targetDim,
+                                highPriority = prioritize,
+                                colorSpace = resolvedBaseColorSpace,
+                                allowCompactRgb565 = true,
+                            )
+                        }
+                    }
+                }
             }
             if (d.isGpuSkinned &&
                 WorldRenderOptimization.faceRequiresCpuSkinning(
@@ -4624,23 +4794,65 @@ class WorldRenderer(
                 legacyAlphaMode = legacyMat?.diffuseAlphaMode,
             )
             val normalTex = normalId?.let { id ->
-                gpuTextures.get(id, highPriority = prioritize, targetMaxDimension = targetDim).also { res ->
+                gpuTextures.get(
+                    id = id,
+                    highPriority = prioritize,
+                    targetMaxDimension = targetDim,
+                    colorSpace = TextureColorSpace.LINEAR,
+                    allowCompactRgb565 = false,
+                ).also { res ->
                     if (res == null || res.isPreviewMip) {
-                        gpuTextures.enqueuePriority(id, prioTier, distMeters * distMeters, targetDim, highPriority = prioritize)
+                        gpuTextures.enqueuePriority(
+                            id = id,
+                            priorityTier = prioTier,
+                            distanceSq = distMeters * distMeters,
+                            targetMaxDimension = targetDim,
+                            highPriority = prioritize,
+                            colorSpace = TextureColorSpace.LINEAR,
+                            allowCompactRgb565 = false,
+                        )
                     }
                 }
             }
             val mrTex = mrId?.let { id ->
-                gpuTextures.get(id, highPriority = prioritize, targetMaxDimension = targetDim).also { res ->
+                gpuTextures.get(
+                    id = id,
+                    highPriority = prioritize,
+                    targetMaxDimension = targetDim,
+                    colorSpace = TextureColorSpace.LINEAR,
+                    allowCompactRgb565 = false,
+                ).also { res ->
                     if (res == null || res.isPreviewMip) {
-                        gpuTextures.enqueuePriority(id, prioTier, distMeters * distMeters, targetDim, highPriority = prioritize)
+                        gpuTextures.enqueuePriority(
+                            id = id,
+                            priorityTier = prioTier,
+                            distanceSq = distMeters * distMeters,
+                            targetMaxDimension = targetDim,
+                            highPriority = prioritize,
+                            colorSpace = TextureColorSpace.LINEAR,
+                            allowCompactRgb565 = false,
+                        )
                     }
                 }
             }
             val emissiveTex = emissiveId?.let { id ->
-                gpuTextures.get(id, highPriority = prioritize, targetMaxDimension = targetDim).also { res ->
+                gpuTextures.get(
+                    id = id,
+                    highPriority = prioritize,
+                    targetMaxDimension = targetDim,
+                    colorSpace = TextureColorSpace.SRGB,
+                    allowCompactRgb565 = true,
+                ).also { res ->
                     if (res == null || res.isPreviewMip) {
-                        gpuTextures.enqueuePriority(id, prioTier, distMeters * distMeters, targetDim, highPriority = prioritize)
+                        gpuTextures.enqueuePriority(
+                            id = id,
+                            priorityTier = prioTier,
+                            distanceSq = distMeters * distMeters,
+                            targetMaxDimension = targetDim,
+                            highPriority = prioritize,
+                            colorSpace = TextureColorSpace.SRGB,
+                            allowCompactRgb565 = true,
+                        )
                     }
                 }
             }
@@ -4648,7 +4860,6 @@ class WorldRenderer(
             val pbrIsPreview = (normalTex?.isPreviewMip == true) ||
                 (mrTex?.isPreviewMip == true) ||
                 (emissiveTex?.isPreviewMip == true)
-            val allowLitBlend = isLitBlendAllowed()
             val blendTierChanged = d.appliedLitBlendAllowed[i] != allowLitBlend &&
                 isBlendShaderPath(d.appliedShaderPath[i])
             if (d.applied[i] == effectiveId && d.appliedHidden[i] == texHidden && d.appliedIsBom[i] == isBom &&
@@ -4695,10 +4906,10 @@ class WorldRenderer(
             }
             // Re-resolve resident textures after all 4 PBR slots are fetched so an intra-frame
             // preview-mip promotion on a shared texture UUID cannot leave a destroyed Texture handle.
-            val liveTex = effectiveId?.let { gpuTextures.peekResident(it) } ?: tex
-            val liveNormalTex = normalId?.let { gpuTextures.peekResident(it) } ?: normalTex
-            val liveMrTex = mrId?.let { gpuTextures.peekResident(it) } ?: mrTex
-            val liveEmissiveTex = emissiveId?.let { gpuTextures.peekResident(it) } ?: emissiveTex
+            val liveTex = effectiveId?.let { gpuTextures.peekResident(it, baseColorSpace) } ?: tex
+            val liveNormalTex = normalId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) } ?: normalTex
+            val liveMrTex = mrId?.let { gpuTextures.peekResident(it, TextureColorSpace.LINEAR) } ?: mrTex
+            val liveEmissiveTex = emissiveId?.let { gpuTextures.peekResident(it, TextureColorSpace.SRGB) } ?: emissiveTex
             val (mi, shaderLabel) = instanceForWithLabel(o, f, liveTex, pbr, liveNormalTex, liveMrTex, liveEmissiveTex, hud, isBom = isBom, legacyMaterial = legacyMat)
             rm.setMaterialInstanceAt(inst, i, mi)
             d.applied[i] = effectiveId
@@ -4801,13 +5012,27 @@ class WorldRenderer(
             val rawId = AvatarAppearanceResolver.bakedTextureFor(slot, appState, o.textures)
             val resolved = AvatarAppearanceResolver.resolveTexture(rawId, appState, o.textures)
             val effectiveId = if (bomHidden || resolved.isInvisible) null else resolved.textureId
-            if (prioritize && effectiveId != null && gpuTextures.peekResident(effectiveId) == null) {
-                textureFetcherRef.requestAvatarProgressive(effectiveId)
+            if (prioritize && effectiveId != null && gpuTextures.peekResident(effectiveId, TextureColorSpace.SRGB) == null) {
+                val _ = textureFetcherRef.requestAvatarProgressive(effectiveId)
             }
             val tex = effectiveId?.let { id ->
-                val res = gpuTextures.get(id, highPriority = prioritize, targetMaxDimension = targetDim)
+                val res = gpuTextures.get(
+                    id = id,
+                    highPriority = prioritize,
+                    targetMaxDimension = targetDim,
+                    colorSpace = TextureColorSpace.SRGB,
+                    allowCompactRgb565 = true,
+                )
                 if (res == null || res.isPreviewMip) {
-                    gpuTextures.enqueuePriority(id, prioTier, distMeters * distMeters, targetDim, highPriority = prioritize)
+                    gpuTextures.enqueuePriority(
+                        id = id,
+                        priorityTier = prioTier,
+                        distanceSq = distMeters * distMeters,
+                        targetMaxDimension = targetDim,
+                        highPriority = prioritize,
+                        colorSpace = TextureColorSpace.SRGB,
+                        allowCompactRgb565 = true,
+                    )
                 }
                 res
             }
@@ -5859,7 +6084,7 @@ class WorldRenderer(
                 val app = live.apps.getOrNull(i) ?: faceApp(o, f)
                 val pbr = if (o.isAvatar) null else resolvePbrNoFetch(o, f.faceIndex)
                 val texId = live.applied[i] ?: (if (app?.hasTexture == true) app.textureId else null)
-                val resident = texId?.let { gpuTextures.peekResident(it) }
+                val resident = texId?.let { gpuTextures.peekAnyResident(it) }
                 val isInv = live.appliedInvisibleTex[i] || AvatarTextureSlots.isInvisibleTexture(texId)
                 val texState = when {
                     texId == null -> "none"
@@ -5904,7 +6129,7 @@ class WorldRenderer(
                         o.mediaTextureIds.getOrNull(fi)?.takeUnless { it == FaceAppearance.NULL_ID },
                     )
                     val isInv = AvatarTextureSlots.isInvisibleTexture(texId)
-                    val resident = texId?.let { gpuTextures.peekResident(it) }
+                    val resident = texId?.let { gpuTextures.peekAnyResident(it) }
                     val texState = when {
                         texId == null -> "none"
                         isInv -> "invisible_uuid"
@@ -5937,7 +6162,53 @@ class WorldRenderer(
         return facesDiag
     }
 
-    private fun peekDiagnosticTextureInfo(id: UUID): DiagnosticTextureInfo? = gpuTextures.peekResident(id)?.let { DiagnosticTextureInfo(it.isPreviewMip, it.isFullyTransparent) }
+    private fun peekDiagnosticTextureInfo(id: UUID): DiagnosticTextureInfo? = gpuTextures.peekAnyResident(id)?.let { DiagnosticTextureInfo(it.isPreviewMip, it.isFullyTransparent) }
+
+    private fun baseColorSpaceForFace(
+        hud: Boolean,
+        fullbright: Boolean,
+        glow: Float,
+        allowLitBlend: Boolean,
+        faceAlpha: Float,
+        isBom: Boolean,
+        textureHasAlpha: Boolean,
+        textureFullyTransparent: Boolean,
+        pbr: ResolvedPbr?,
+        legacyMat: LegacyMaterial?,
+    ): TextureColorSpace {
+        if (hud || fullbright) return TextureColorSpace.LINEAR
+        val resolvedAlpha = AlphaResolver.resolve(
+            hud = false,
+            isInvisibleTexture = false,
+            faceAlpha = faceAlpha,
+            isBom = isBom,
+            textureHasAlpha = textureHasAlpha,
+            textureFullyTransparent = textureFullyTransparent,
+            pbrAlphaMode = pbr?.alphaMode,
+            pbrAlphaCutoff = pbr?.alphaCutoff ?: 0.5f,
+            legacyAlphaMode = legacyMat?.diffuseAlphaMode,
+            legacyAlphaCutoff = legacyMat?.normalizedAlphaCutoff ?: 0f,
+        )
+        return when (
+            WorldRenderOptimization.selectFilamentFaceShader(
+                resolvedAlpha = resolvedAlpha,
+                fullbright = false,
+                glow = glow,
+                hud = false,
+                allowLitBlend = allowLitBlend,
+            )
+        ) {
+            WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT,
+            WorldRenderOptimization.FilamentFaceShader.MASKED_LIT,
+            WorldRenderOptimization.FilamentFaceShader.BLEND_LIT,
+            -> TextureColorSpace.SRGB
+
+            WorldRenderOptimization.FilamentFaceShader.HIDDEN,
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE,
+            WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND,
+            -> TextureColorSpace.LINEAR
+        }
+    }
 
     private fun buildDiagnosticRayTargetsOnMainThread(pose: CameraPose, fov: Float): List<SharedPendingRayTarget> {
         val me = session.selfId
@@ -6183,6 +6454,7 @@ class WorldRenderer(
             textures = emptyMap(),
             transforms = emptyMap(),
         )
+        val LEGACY_PRIM_PBR = LitMaterial.LEGACY_PRIM_PBR
     }
 }
 

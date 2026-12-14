@@ -28,6 +28,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -78,28 +79,7 @@ class SessionRobustnessTest {
         raw = emptyMap(),
     )
 
-    private suspend fun <T> eventually(
-        timeoutMs: Long = 8000,
-        f: () -> T?,
-    ): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
-    }
-
     private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
-    private fun collectNotices(
-        s: ViewerSession,
-        scope: CoroutineScope,
-    ): MutableList<ViewerNotice> {
-        val list = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { s.notices.collect { list += it } }
-        return list
-    }
 
     // ---- handshakes that never finish -------------------------------------------------------
 
@@ -107,7 +87,7 @@ class SessionRobustnessTest {
         FakeSim("Testville").use { origin ->
             val silent = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
             val sc = scope()
-            val events = java.util.concurrent.ConcurrentLinkedQueue<Map<String, Any?>>()
+            val eventQueue = ScriptedEventQueue()
             val http =
                 FakeHttp { url, _ ->
                     when {
@@ -119,22 +99,7 @@ class SessionRobustnessTest {
                         }
 
                         url.endsWith("/eq") -> {
-                            events.poll()?.let {
-                                HttpResponse(
-                                    200,
-                                    Llsd
-                                        .toXml(
-                                            mapOf(
-                                                "id" to 1,
-                                                "events" to listOf(it),
-                                            ),
-                                        ).toByteArray(),
-                                )
-                            }
-                                ?: run {
-                                    delay(30)
-                                    HttpResponse(499, ByteArray(0))
-                                }
+                            eventQueue.pollResponse()
                         }
 
                         else -> {
@@ -149,12 +114,12 @@ class SessionRobustnessTest {
                     handshakeTimeoutMs = 600,
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
-            val notices = collectNotices(s, sc)
+            val notices = s.notices.recordIn(sc)
             s.connect(login(origin.socket.localPort, origin.agent, "http://caps.test/seed"))
-            eventually { s.region.value?.takeIf { it.name == "Testville" } }
+            val _ = s.region.awaitState(timeoutMs = 8_000) { it?.name == "Testville" }
             val original = s.currentCircuit
 
-            events.add(
+            eventQueue.enqueue(
                 mapOf(
                     "message" to "TeleportFinish",
                     "body" to
@@ -170,7 +135,7 @@ class SessionRobustnessTest {
                         ),
                 ),
             )
-            val err = eventually { notices.filterIsInstance<ViewerNotice.Error>().firstOrNull() }
+            val err = notices.awaitStateValue(timeoutMs = 8_000) { it.filterIsInstance<ViewerNotice.Error>().firstOrNull() }
             assertTrue(err.text, err.text.startsWith("Teleport failed:") && err.text.contains("handshake"))
 
             assertEquals(ConnectionState.CONNECTED, s.state.value)
@@ -182,7 +147,7 @@ class SessionRobustnessTest {
             silent.receive(got)
             assertEquals(Msg.UseCircuitCode, PacketCodec.decode(got.data, got.length).messageId)
             s.sendChat("still here")
-            eventually { origin.chatSeen.firstOrNull { it == "still here" } }
+            val _ = origin.awaitChat(timeoutMs = 8_000) { it == "still here" }
             s.logout()
             silent.close()
             sc.cancel()
@@ -235,7 +200,7 @@ class SessionRobustnessTest {
         FakeSim().use { sim ->
             val sc = scope()
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val notices = collectNotices(s, sc)
+            val notices = s.notices.recordIn(sc)
             s.connect(login(sim.socket.localPort, sim.agent))
             sim.inject(
                 Outgoing(
@@ -250,9 +215,9 @@ class SessionRobustnessTest {
                     true,
                 ),
             )
-            val d = eventually { notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull() }
+            val d = notices.awaitStateValue(timeoutMs = 8_000) { it.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull() }
             assertEquals("Logged in elsewhere", d.reason)
-            eventually { s.state.value.takeIf { it == ConnectionState.DISCONNECTED } }
+            val _ = s.state.awaitState(timeoutMs = 8_000) { it == ConnectionState.DISCONNECTED }
             assertNull(s.currentCircuit)
             sc.cancel()
         }
@@ -269,14 +234,14 @@ class SessionRobustnessTest {
                 watchdogIntervalMs = 100,
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
-        val notices = collectNotices(s, sc)
+        val notices = s.notices.recordIn(sc)
         s.connect(login(sim.socket.localPort, sim.agent))
         sim.close() // the simulator vanishes without a goodbye
-        val d = eventually { notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull() }
+        val d = notices.awaitStateValue(timeoutMs = 8_000) { it.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull() }
         assertTrue(d.reason, d.reason.contains("stopped responding"))
         // The notice is emitted before teardown() flips the state, so wait
         // for the flip instead of asserting it in the same instant.
-        eventually { s.state.value.takeIf { it == ConnectionState.DISCONNECTED } }
+        val _ = s.state.awaitState(timeoutMs = 8_000) { it == ConnectionState.DISCONNECTED }
         sc.cancel()
     }
 
@@ -302,13 +267,13 @@ class SessionRobustnessTest {
                     sc,
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
-            val notices = collectNotices(s, sc)
+            val notices = s.notices.recordIn(sc)
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
-            val err = eventually { notices.filterIsInstance<ViewerNotice.Error>().firstOrNull() }
+            val err = notices.awaitStateValue(timeoutMs = 8_000) { it.filterIsInstance<ViewerNotice.Error>().firstOrNull() }
             assertTrue(err.text, err.text.contains("capabilities"))
             assertEquals(ConnectionState.CONNECTED, s.state.value)
             s.sendChat("ping")
-            eventually { sim.chatSeen.firstOrNull { it == "ping" } }
+            val _ = sim.awaitChat(timeoutMs = 8_000) { it == "ping" }
             s.logout()
             sc.cancel()
         }
@@ -403,7 +368,7 @@ class SessionRobustnessTest {
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
-            eventually { s.capabilities.value["FetchInventoryDescendents2"] }
+            val _ = s.capabilities.awaitStateValue(timeoutMs = 8_000) { it["FetchInventoryDescendents2"] }
             s.fetchInventoryFolder(rootId) // must not throw
             val items =
                 s.inventory.value.items[rootId]
@@ -507,7 +472,7 @@ class SessionRobustnessTest {
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
-            eventually { s.capabilities.value["FetchInventoryDescendents2"] }
+            val _ = s.capabilities.awaitStateValue(timeoutMs = 8_000) { it["FetchInventoryDescendents2"] }
             s.fetchInventoryFolder(rootId)
             val items =
                 s.inventory.value.items[rootId]
@@ -555,7 +520,7 @@ class SessionRobustnessTest {
                 }
             val s = ViewerSession(http, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
-            eventually { s.capabilities.value["FetchInventoryDescendents2"] }
+            val _ = s.capabilities.awaitStateValue(timeoutMs = 8_000) { it["FetchInventoryDescendents2"] }
             var caught: Throwable? = null
             try {
                 s.fetchInventoryFolder(rootId)
@@ -594,14 +559,15 @@ class SessionRobustnessTest {
                     eventQueueBaseBackoffMs = 5L,
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
-            val notices = collectNotices(s, sc)
+            val notices = s.notices.recordIn(sc)
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
-            val disconnected = eventually { notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull() }
+            val disconnected =
+                notices.awaitStateValue(timeoutMs = 8_000) { it.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull() }
             assertTrue(
                 disconnected.reason,
                 disconnected.reason.contains("404") || disconnected.reason.contains("event queue"),
             )
-            eventually { s.state.value.takeIf { it == ConnectionState.DISCONNECTED } }
+            val _ = s.state.awaitState(timeoutMs = 8_000) { it == ConnectionState.DISCONNECTED }
             assertEquals(4, seedFetches.get())
             assertTrue("capabilities must be cleared on 404 teardown", s.capabilities.value.isEmpty())
             assertNull("circuit must be torn down on 404 exhaustion", s.currentCircuit)
@@ -631,11 +597,11 @@ class SessionRobustnessTest {
                     eventQueueBaseBackoffMs = 5L,
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
-            val notices = collectNotices(s, sc)
+            val notices = s.notices.recordIn(sc)
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
-            val d = eventually { notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull() }
+            val d = notices.awaitStateValue(timeoutMs = 8_000) { it.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull() }
             assertTrue(d.reason, d.reason.contains("capabilities expired"))
-            eventually { s.state.value.takeIf { it == ConnectionState.DISCONNECTED } }
+            val _ = s.state.awaitState(timeoutMs = 8_000) { it == ConnectionState.DISCONNECTED }
             // Initial fetch + bounded re-probes, not an endless retry of a dead URL.
             assertEquals(5, seedFetches.get())
             assertTrue(s.capabilities.value.isEmpty())
@@ -672,8 +638,7 @@ class SessionRobustnessTest {
                         }
 
                         url.endsWith("/eq") -> {
-                            delay(30)
-                            HttpResponse(499, ByteArray(0))
+                            awaitCancellation()
                         }
 
                         else -> {
@@ -693,7 +658,10 @@ class SessionRobustnessTest {
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
-            eventually { recovery.telemetryLogs.value.firstOrNull { it.code == "ENV_FETCH_GONE" } }
+            val _ =
+                recovery.telemetryLogs.awaitStateValue(timeoutMs = 8_000) {
+                    it.firstOrNull { entry -> entry.code == "ENV_FETCH_GONE" }
+                }
             delay(300)
             assertEquals("a dead ExtEnvironment URL is not retried", 1, envFetches.get())
             assertEquals(ConnectionState.CONNECTED, s.state.value)
@@ -731,7 +699,7 @@ class SessionRobustnessTest {
                     true,
                 ),
             )
-            val msg = eventually { s.chat.value.firstOrNull { it.text == "marker-after" } }
+            val msg = s.chat.awaitStateValue(timeoutMs = 8_000) { it.firstOrNull { line -> line.text == "marker-after" } }
             assertEquals("marker-after", msg.text)
             s.logout()
             sc.cancel()
@@ -797,7 +765,9 @@ class SessionRobustnessTest {
                 .toLong() and 0xFFFFFFFFL
             s.setMovement(forward = 1, strafe = 0)
             val fwdWalk =
-                eventually { sim.agentUpdates.lastOrNull()?.takeIf { flags(it) and AgentControl.AT_POS != 0L } }
+                sim.awaitState(timeoutMs = 8_000) {
+                    sim.agentUpdates.lastOrNull()?.takeIf { flags(it) and AgentControl.AT_POS != 0L }
+                }
             assertTrue(
                 "Normal forward walk should not force FAST_AT",
                 flags(fwdWalk) and AgentControl.FAST_AT == 0L,
@@ -810,14 +780,16 @@ class SessionRobustnessTest {
             // Regression: pressing backward must send AT_NEG and NEVER NUDGE_AT_POS (0x80000) or AT_POS, even when running.
             s.setMovement(forward = -1, strafe = 0, fast = false)
             val backWalk =
-                eventually { sim.agentUpdates.lastOrNull()?.takeIf { flags(it) and AgentControl.AT_NEG != 0L } }
+                sim.awaitState(timeoutMs = 8_000) {
+                    sim.agentUpdates.lastOrNull()?.takeIf { flags(it) and AgentControl.AT_NEG != 0L }
+                }
             assertTrue(flags(backWalk) and AgentControl.AT_POS == 0L)
             assertTrue(flags(backWalk) and AgentControl.NUDGE_AT_POS == 0L)
             assertTrue(flags(backWalk) and AgentControl.FAST_AT == 0L)
 
             s.setMovement(forward = -1, strafe = 0, fast = true)
             val backRun =
-                eventually {
+                sim.awaitState(timeoutMs = 8_000) {
                     sim.agentUpdates.lastOrNull()?.takeIf {
                         (flags(it) and AgentControl.AT_NEG != 0L) && (flags(it) and AgentControl.FAST_AT != 0L)
                     }
@@ -829,7 +801,10 @@ class SessionRobustnessTest {
             )
 
             s.setMovement(forward = 0, strafe = -1, up = 1, fly = true, fast = true)
-            val last = eventually { sim.agentUpdates.lastOrNull()?.takeIf { flags(it) and AgentControl.FLY != 0L } }
+            val last =
+                sim.awaitState(timeoutMs = 8_000) {
+                    sim.agentUpdates.lastOrNull()?.takeIf { flags(it) and AgentControl.FLY != 0L }
+                }
             assertTrue(flags(last) and AgentControl.AT_POS == 0L)
             assertTrue(flags(last) and AgentControl.NUDGE_AT_POS == 0L)
             assertTrue("Strafing without forward must not set FAST_AT", flags(last) and AgentControl.FAST_AT == 0L)
@@ -838,7 +813,7 @@ class SessionRobustnessTest {
             assertTrue(flags(last) and AgentControl.UP_POS != 0L)
             assertTrue(flags(last) and AgentControl.FAST_UP != 0L)
             s.setMovement(0, 0)
-            eventually { sim.agentUpdates.lastOrNull()?.takeIf { flags(it) == 0L } }
+            val _ = sim.awaitState(timeoutMs = 8_000) { sim.agentUpdates.lastOrNull()?.takeIf { flags(it) == 0L } }
             s.logout()
             sc.cancel()
         }
@@ -885,7 +860,7 @@ class SessionRobustnessTest {
             // ImDialog.TYPING_START = 41 (updates typing state, not chat or friend offer)
             im(sim, 41, "typing indicator")
             im(sim, 0, "hello there")
-            eventually { s.chat.value.firstOrNull { it.text == "hello there" } }
+            val _ = s.chat.awaitState(timeoutMs = 8_000) { it.any { line -> line.text == "hello there" } }
             val texts = s.chat.value.map { it.kind to it.text }
             assertTrue(texts.contains(ChatKind.IM to "hello there"))
             assertTrue(texts.contains(ChatKind.OBJECT_IM to "scripted hello"))
@@ -909,8 +884,7 @@ class SessionRobustnessTest {
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
         c.start()
-        val got = java.util.concurrent.CopyOnWriteArrayList<Int>()
-        sc.launch(start = CoroutineStart.UNDISPATCHED) { c.messages.collect { got += it.id } }
+        val got = c.messages.recordIn(sc)
         c.send(Messages.useCircuitCode(1, UUID.randomUUID(), UUID.randomUUID())) // makes the circuit learn our port
         val hello = DatagramPacket(ByteArray(2048), 2048)
         sim.receive(hello)
@@ -929,9 +903,9 @@ class SessionRobustnessTest {
             )
         val dest = InetSocketAddress("127.0.0.1", c.localPort)
         repeat(3) { sim.send(DatagramPacket(pkt, pkt.size, dest)) }
-        eventually { got.firstOrNull() }
+        val _ = got.awaitState(timeoutMs = 8_000) { it.isNotEmpty() }
         delay(400)
-        assertEquals("delivered once", 1, got.count { it == Msg.KickUser })
+        assertEquals("delivered once", 1, got.value.count { it.id == Msg.KickUser })
 
         // Every copy is acknowledged: collect packet acks until sequence 77 shows up at least once.
         var acked = 0
@@ -1036,24 +1010,20 @@ class SessionRobustnessTest {
                     true,
                 ),
             )
-            eventually { s.agentPosition.value?.takeIf { it.x == 100f } }
+            val _ = s.agentPosition.awaitState(timeoutMs = 8_000) { it?.x == 100f }
             assertEquals(
                 app.linkpoint.core.scene
                     .Vec3(100f, 90f, 40f),
                 s.agentPosition.value,
             )
-            eventually {
-                s.region.value
-                    ?.name
-                    ?.takeIf { it == "Testville" }
-            } // the handshake may trail connect(); the teleport must not lose it
+            val _ = s.region.awaitState(timeoutMs = 8_000) { it?.name == "Testville" } // the handshake may trail connect(); the teleport must not lose it
             // The next AgentUpdate carries the new spot as camera centre (camera centre starts at byte 57: 32 ids + 2x12 rotation + 1 state).
-            eventually {
-                sim.agentUpdates.lastOrNull()?.takeIf {
-                    ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).getFloat(57) ==
-                        100f
+            val _ =
+                sim.awaitState(timeoutMs = 8_000) {
+                    sim.agentUpdates.lastOrNull()?.takeIf {
+                        ByteBuffer.wrap(it).order(ByteOrder.LITTLE_ENDIAN).getFloat(57) == 100f
+                    }
                 }
-            }
             s.logout()
             sc.cancel()
         }
@@ -1081,7 +1051,7 @@ class SessionRobustnessTest {
                     false,
                 ),
             )
-            val p = eventually { s.agentPosition.value?.takeIf { it.x == 200f } }
+            val p = s.agentPosition.awaitStateValue(timeoutMs = 8_000) { it?.takeIf { pos -> pos.x == 200f } }
             assertEquals(
                 app.linkpoint.core.scene
                     .Vec3(200f, 55f, 33f),
@@ -1098,18 +1068,10 @@ class SessionRobustnessTest {
             val sc = scope()
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim.socket.localPort, sim.agent))
-            eventually { s.region.value?.takeIf { it.name == "Testville" && it.handle != 0L } }
-            val regionEmissions = java.util.concurrent.CopyOnWriteArrayList<app.linkpoint.core.model.RegionInfo?>()
-            val posEmissions = java.util.concurrent.CopyOnWriteArrayList<app.linkpoint.core.scene.Vec3?>()
-            val regJob =
-                sc.launch(
-                    start = CoroutineStart.UNDISPATCHED,
-                ) { s.region.collect { regionEmissions += it } }
-            val posJob =
-                sc.launch(
-                    start = CoroutineStart.UNDISPATCHED,
-                ) { s.agentPosition.collect { posEmissions += it } }
-            val initialRegCount = regionEmissions.size
+            val _ = s.region.awaitState(timeoutMs = 8_000) { it != null && it.name == "Testville" && it.handle != 0L }
+            val regionEmissions = s.region.recordIn(sc)
+            val posEmissions = s.agentPosition.recordIn(sc)
+            val initialRegCount = regionEmissions.value.size
 
             s.setMovement(forward = 1, strafe = 0)
             try {
@@ -1131,15 +1093,14 @@ class SessionRobustnessTest {
                         false,
                     ),
                 )
-                eventually {
-                    posEmissions.lastOrNull()?.takeIf {
-                        it ==
+                val _ =
+                    posEmissions.awaitState(timeoutMs = 8_000) {
+                        it.lastOrNull() ==
                             app.linkpoint.core.scene
                                 .Vec3(120f, 80f, 25f)
                     }
-                }
 
-                val countAfterStep1 = posEmissions.size
+                val countAfterStep1 = posEmissions.value.size
                 // Sub-threshold jitter (< 0.01 m) is ignored
                 val jitter =
                     app.linkpoint.core.mock.ObjectSpec(
@@ -1159,7 +1120,7 @@ class SessionRobustnessTest {
                     ),
                 )
                 delay(250)
-                assertEquals("sub-0.01m jitter should not emit agentPosition", countAfterStep1, posEmissions.size)
+                assertEquals("sub-0.01m jitter should not emit agentPosition", countAfterStep1, posEmissions.value.size)
 
                 // Another >= 0.01 m step emits agentPosition
                 val step2 =
@@ -1179,26 +1140,23 @@ class SessionRobustnessTest {
                         false,
                     ),
                 )
-                eventually {
-                    posEmissions.lastOrNull()?.takeIf {
-                        it ==
+                val _ =
+                    posEmissions.awaitState(timeoutMs = 8_000) {
+                        it.lastOrNull() ==
                             app.linkpoint.core.scene.Vec3(
                                 121.5f,
                                 80f,
                                 25f,
                             )
                     }
-                }
 
                 assertEquals(
                     "region StateFlow must emit 0 updates while walking inside one region",
                     initialRegCount,
-                    regionEmissions.size,
+                    regionEmissions.value.size,
                 )
             } finally {
                 s.setMovement(0, 0)
-                regJob.cancel()
-                posJob.cancel()
             }
             s.logout()
             sc.cancel()

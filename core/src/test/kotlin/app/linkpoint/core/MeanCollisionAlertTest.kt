@@ -10,17 +10,16 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireWriter
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 
 class MeanCollisionAlertTest {
 
@@ -45,15 +44,6 @@ class MeanCollisionAlertTest {
         mfaHash = null,
         raw = emptyMap(),
     )
-
-    private suspend fun <T> eventually(timeoutMs: Long = 5_000, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
-    }
 
     private fun meanCollisionBody(vararg entries: Quad): ByteArray {
         val w = WireWriter().u8(entries.size)
@@ -118,8 +108,9 @@ class MeanCollisionAlertTest {
                 scope = s,
                 clock = fakeClock::get,
                 meanCollisionCooldownMs = 5_000L,
-            
-    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,)
+
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
             try {
                 session.connect(login(sim))
                 val perpA = UUID.randomUUID()
@@ -129,11 +120,11 @@ class MeanCollisionAlertTest {
                 sim.inject(Outgoing(Msg.MeanCollisionAlert, meanCollisionBody(Quad(perpA, 1700000000L, 4.2f, 1)), true))
 
                 // Recorded in meanCollisions, UUIDNameRequest resolves "Pal Friendly" from FakeSim, and alert posted.
-                eventually {
-                    session.meanCollisions.value.firstOrNull { it.perpetratorId == perpA && it.perpetratorName == "Pal Friendly" }
+                val _ = session.meanCollisions.awaitStateValue(what = "resolved mean collision") { list ->
+                    list.firstOrNull { it.perpetratorId == perpA && it.perpetratorName == "Pal Friendly" }
                 }
-                val initialAlerts = eventually {
-                    session.notifications.value.filter { it.kind == NotificationKind.SIMULATOR_ALERT }.takeIf { it.isNotEmpty() }
+                val initialAlerts = session.notifications.awaitStateValue(what = "initial simulator alert") { list ->
+                    list.filter { it.kind == NotificationKind.SIMULATOR_ALERT }.takeIf { it.isNotEmpty() }
                 }
                 assertEquals(1, initialAlerts.size)
                 assertTrue(initialAlerts[0].body.contains("bumped into you"))
@@ -144,32 +135,30 @@ class MeanCollisionAlertTest {
                     fakeClock.addAndGet(200L)
                     sim.inject(Outgoing(Msg.MeanCollisionAlert, meanCollisionBody(Quad(perpA, 1700000001L + it, 6.0f, 1)), true))
                 }
-                eventually {
-                    session.meanCollisions.value.takeIf { it.size >= 6 }
-                }
+                val _ = session.meanCollisions.awaitState(what = "6 recorded mean collisions") { it.size >= 6 }
                 val alertsAfterBurst = session.notifications.value.filter { it.kind == NotificationKind.SIMULATOR_ALERT }
                 assertEquals("Duplicate alerts within cooldown must be coalesced", 1, alertsAfterBurst.size)
 
                 // 3. Different collision type (llPushObject = 2) from perpA should alert immediately.
                 sim.inject(Outgoing(Msg.MeanCollisionAlert, meanCollisionBody(Quad(perpA, 1700000010L, 12.0f, 2)), true))
-                val alertsAfterPush = eventually {
-                    session.notifications.value.filter { it.kind == NotificationKind.SIMULATOR_ALERT }.takeIf { it.size >= 2 }
+                val alertsAfterPush = session.notifications.awaitStateValue(what = "2nd simulator alert after push") { list ->
+                    list.filter { it.kind == NotificationKind.SIMULATOR_ALERT }.takeIf { it.size >= 2 }
                 }
                 assertEquals(2, alertsAfterPush.size)
                 assertTrue(alertsAfterPush.any { it.body.contains("llPushObject") && it.body.contains("Pal Friendly") })
 
                 // 4. Different perpetrator (perpB) with type=1 should alert immediately.
                 sim.inject(Outgoing(Msg.MeanCollisionAlert, meanCollisionBody(Quad(perpB, 1700000011L, 3.0f, 1)), true))
-                val alertsAfterPerpB = eventually {
-                    session.notifications.value.filter { it.kind == NotificationKind.SIMULATOR_ALERT }.takeIf { it.size >= 3 }
+                val alertsAfterPerpB = session.notifications.awaitStateValue(what = "3rd simulator alert after perpB") { list ->
+                    list.filter { it.kind == NotificationKind.SIMULATOR_ALERT }.takeIf { it.size >= 3 }
                 }
                 assertEquals(3, alertsAfterPerpB.size)
 
                 // 5. After cooldown expires, same (perpA, type=1) alerts again.
                 fakeClock.addAndGet(6_000L)
                 sim.inject(Outgoing(Msg.MeanCollisionAlert, meanCollisionBody(Quad(perpA, 1700000020L, 5.0f, 1)), true))
-                val alertsAfterCooldown = eventually {
-                    session.notifications.value.filter { it.kind == NotificationKind.SIMULATOR_ALERT }.takeIf { it.size >= 4 }
+                val alertsAfterCooldown = session.notifications.awaitStateValue(what = "4th simulator alert after cooldown") { list ->
+                    list.filter { it.kind == NotificationKind.SIMULATOR_ALERT }.takeIf { it.size >= 4 }
                 }
                 assertEquals(4, alertsAfterCooldown.size)
             } finally {
