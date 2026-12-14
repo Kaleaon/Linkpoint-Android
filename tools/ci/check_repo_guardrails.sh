@@ -939,11 +939,22 @@ required_ci_tasks.each do |task|
   end
 end
 
+required_local_checks = [
+  "python3 -m unittest discover -s tools/ci",
+  "python3 -m unittest discover -s tools/opensim",
+  ":app:compileDebugAndroidTestKotlin"
+]
+
 [".githooks/pre-commit", "AGENTS.md"].each do |rel_path|
   file_text = File.read(File.join(repo_root, rel_path), encoding: "UTF-8")
   required_ci_tasks.each do |task|
     unless file_text.include?(task)
       errors << "#{rel_path}: missing required CI task #{task.inspect}"
+    end
+  end
+  required_local_checks.each do |check|
+    unless file_text.include?(check)
+      errors << "#{rel_path}: missing required local check #{check.inspect}"
     end
   end
   if file_text.include?("platforms;android-37.2")
@@ -952,6 +963,12 @@ end
   if file_text.include?("app/lint-baseline.xml")
     errors << "#{rel_path}: must not reference deleted \"app/lint-baseline.xml\""
   end
+end
+
+pre_commit_text = File.read(File.join(repo_root, ".githooks", "pre-commit"), encoding: "UTF-8")
+pre_commit_uncommented = pre_commit_text.lines.reject { |line| line.lstrip.start_with?("#") }.join
+if pre_commit_uncommented.match?(/\bgrep\b[^\n#]*(?:\s-[A-Za-z]*P[A-Za-z]*\b|\s--perl-regexp\b)/)
+  errors << ".githooks/pre-commit: must not use non-portable GNU grep -P / --perl-regexp flags"
 end
 
 ["AGENTS.md", "docs/AUTO-PUBLISH.md"].each do |rel_path|
