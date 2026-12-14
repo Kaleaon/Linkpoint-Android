@@ -623,8 +623,6 @@
     <string name="world_sound_world_master_volume">Volume principal do mundo</string>
     <string name="world_sound_world_master_note">Silencia som 3D, música e mídia do terreno. Os tons da interface permanecem independentes.</string>
     <string name="world_sound_stereo_test">Teste estéreo E→D</string>
-    <string name="world_sound_im_chime">Som de MI</string>
-    <string name="world_sound_teleport">Teleporte</string>
     <string name="world_world_chat_bar_dictate_start">Ditar chat local</string>
     <string name="world_world_chat_bar_dictate_stop">Parar ditado por voz</string>
     <string name="world_world_chat_bar_dictate_state_listening">Ouvindo</string>

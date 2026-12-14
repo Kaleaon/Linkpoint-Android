@@ -31,7 +31,6 @@
     <string name="inventory_tab_recent">Récent</string>
     <string name="inventory_tab_worn">Orée</string>
     <string name="inventory_tab_inbox">Boîte de réception</string>
-    <string name="inventory_tab_inbox_count">Boîte de réception (%1$d)</string>
     <string name="inventory_search_placeholder">Rechercher tout l\'inventaire…</string>
     <plurals name="inventory_indexed_count">
         <item quantity="one">%1$d élément indexé</item>

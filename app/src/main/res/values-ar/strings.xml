@@ -34,7 +34,6 @@
     <string name="inventory_tab_recent">حديثة</string>
     <string name="inventory_tab_worn">Worn</string>
     <string name="inventory_tab_inbox">Inbox</string>
-    <string name="inventory_tab_inbox_count">Inbox (%1$d)</string>
     <string name="inventory_search_placeholder">فتش كل المخزون…</string>
     <plurals name="inventory_indexed_count">
         <item quantity="zero">لم تتم فهرسة أي عناصر (%1$d)</item>

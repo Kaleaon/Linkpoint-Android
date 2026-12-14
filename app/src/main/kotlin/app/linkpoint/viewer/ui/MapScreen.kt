@@ -114,6 +114,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -1287,14 +1289,32 @@ fun MapScreen(host: ViewerHost) {
                     val sel = selectedTarget
                     val selIsSameRegion = sel != null && sel.gridX == r.gridX && sel.gridY == r.gridY
                     val selBlock = sel?.let { mapBlocks[it.gridX to it.gridY] }
-                    val defaultSelectedZ = if (sel != null) {
-                        MapScreenAccessibility.resolveLandingAltitude(
-                            isSameRegion = selIsSameRegion,
-                            agentZ = host.session.agentPosition.value?.z,
-                            targetWaterHeight = selBlock?.waterHeight,
-                        )
-                    } else {
-                        SlurlParser.DEFAULT_Z.toFloat()
+                    val defaultSelectedZ by produceState(
+                        initialValue = SlurlParser.DEFAULT_Z.toFloat(),
+                        sel,
+                        selIsSameRegion,
+                        selBlock?.waterHeight,
+                    ) {
+                        if (sel == null) {
+                            value = SlurlParser.DEFAULT_Z.toFloat()
+                        } else if (selIsSameRegion) {
+                            host.session.agentPosition
+                                .map { pos ->
+                                    MapScreenAccessibility.resolveLandingAltitude(
+                                        isSameRegion = true,
+                                        agentZ = pos?.z,
+                                        targetWaterHeight = selBlock?.waterHeight,
+                                    )
+                                }
+                                .distinctUntilChanged()
+                                .collect { value = it }
+                        } else {
+                            value = MapScreenAccessibility.resolveLandingAltitude(
+                                isSameRegion = false,
+                                agentZ = null,
+                                targetWaterHeight = selBlock?.waterHeight,
+                            )
+                        }
                     }
                     val resolvedX = if (sel != null) {
                         MapScreenAccessibility.parseCoordinateOverride(coordXInput, sel.localX, isZ = false)

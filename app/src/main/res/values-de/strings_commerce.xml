@@ -155,9 +155,6 @@
     <string name="commerce_grid_search_show_on_map">Auf Karte zeigen</string>
     <string name="commerce_grid_search_filters">Filter</string>
     <string name="commerce_grid_search_filters_count">Filter (%1$d)</string>
-    <string name="commerce_grid_search_previous">Zurück</string>
-    <string name="commerce_grid_search_next">Weiter</string>
-    <string name="commerce_grid_search_page">Seite %1$d</string>
     <string name="commerce_grid_search_max_price">Max. Preis (L$)</string>
     <string name="commerce_grid_search_min_area">Min. Fläche (m²)</string>
 </resources>

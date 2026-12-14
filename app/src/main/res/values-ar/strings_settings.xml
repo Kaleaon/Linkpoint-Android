@@ -511,7 +511,6 @@
     <string name="sound_ui_category_camera_title">الكاميرا والواجهة</string>
     <string name="sound_ui_category_camera_summary">أصوات الغالق للقطات 2D و360°</string>
     <string name="sound_ui_preview_section">معاينة الإشارات</string>
-    <string name="sound_ui_preview_stereo">اختبار ستيريو يسار→يمين</string>
     <string name="sound_ui_preview_chat">الدردشة المحلية</string>
     <string name="sound_ui_preview_im">نغمة رسالة خاصة</string>
     <string name="sound_ui_preview_offer">عرض</string>
@@ -519,7 +518,14 @@
     <string name="sound_ui_preview_teleport">انتقال فوري</string>
     <string name="sound_ui_preview_shutter">الغالق</string>
     <string name="settings_outfits_appearance_layers_header">الطبقات</string>
-    <string name="settings_outfits_appearance_layers_active_count">%1$d نشطة</string>
+    <plurals name="settings_outfits_appearance_layers_active_count">
+        <item quantity="zero">%1$d نشطة</item>
+        <item quantity="one">%1$d نشطة</item>
+        <item quantity="two">%1$d نشطتان</item>
+        <item quantity="few">%1$d نشطة</item>
+        <item quantity="many">%1$d نشطة</item>
+        <item quantity="other">%1$d نشطة</item>
+    </plurals>
     <string name="settings_notifications_panel_subtitle_blocked">محظورة في إعدادات Android</string>
     <string name="settings_notifications_blocked_title">إشعارات Android متوقفة</string>
     <string name="settings_notifications_blocked_body">لا يمكن ظهور الرسائل الفورية في الخلفية وتنبيهات العالم والمكالمات الصوتية الواردة حتى يتم تفعيل الإشعارات لتطبيق Linkpoint.</string>

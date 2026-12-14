@@ -29,7 +29,6 @@
     <string name="inventory_tab_recent">最近の投稿</string>
     <string name="inventory_tab_worn">ワーン</string>
     <string name="inventory_tab_inbox">インボックス</string>
-    <string name="inventory_tab_inbox_count">受信トレイ(%1$d)</string>
     <string name="inventory_search_placeholder">すべての在庫を検索する…</string>
     <plurals name="inventory_indexed_count">
         <item quantity="other">%1$d アイテムのインデックス</item>

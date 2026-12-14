@@ -154,9 +154,6 @@
     <string name="commerce_grid_search_show_on_map">マップで表示</string>
     <string name="commerce_grid_search_filters">フィルター</string>
     <string name="commerce_grid_search_filters_count">フィルター (%1$d)</string>
-    <string name="commerce_grid_search_previous">前へ</string>
-    <string name="commerce_grid_search_next">次へ</string>
-    <string name="commerce_grid_search_page">ページ %1$d</string>
     <string name="commerce_grid_search_max_price">上限価格 (L$)</string>
     <string name="commerce_grid_search_min_area">最小面積 (m²)</string>
 </resources>
