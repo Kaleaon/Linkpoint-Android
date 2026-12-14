@@ -368,15 +368,16 @@ class PlanetRenderer(
         swapChain?.let {
             engine.flushAndWait()
             engine.destroySwapChain(it)
+            val _ = engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS)
         }
         swapChain = null
     }
 
     override fun doFrame(frameTimeNs: Long) {
         if (destroyed) return
-        val activeRenderer = renderer ?: return
-        val activeView = view ?: return
-        val activeCamera = camera ?: return
+        val renderer = this.renderer ?: return
+        val view = this.view ?: return
+        val camera = this.camera ?: return
         Choreographer.getInstance().postFrameCallback(this)
         val dt = if (lastFrameNs == 0L) 0.0 else (frameTimeNs - lastFrameNs) / 1e9
         lastFrameNs = frameTimeNs
@@ -393,12 +394,13 @@ class PlanetRenderer(
 
         val (camPos, _) = session.cameraPose()
         val look = st.position + st.up * 1.6
-        activeCamera.lookAt(camPos.x, camPos.y, camPos.z, look.x, look.y, look.z, st.up.x, st.up.y, st.up.z)
+        camera.lookAt(camPos.x, camPos.y, camPos.z, look.x, look.y, look.z, st.up.x, st.up.y, st.up.z)
 
         val sc = swapChain ?: return
-        if (activeRenderer.beginFrame(sc, frameTimeNs)) {
-            activeRenderer.render(activeView)
-            activeRenderer.endFrame()
+        if (attachedHolder?.surface?.isValid != true || width <= 0 || height <= 0) return
+        if (renderer.beginFrame(sc, frameTimeNs)) {
+            renderer.render(view)
+            renderer.endFrame()
         }
     }
 

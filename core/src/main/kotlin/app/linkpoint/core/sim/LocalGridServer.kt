@@ -40,6 +40,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -162,6 +163,8 @@ class LocalGridServer(
     private val sequence = AtomicInteger()
     private val httpWorkerIds = AtomicInteger()
 
+    @Volatile var lastActivityAtMs: Long = clock()
+
     @Volatile private var lastSimStatsSentAtMs: Long = 0L
     private val localMapTilePng: ByteArray by lazy { generateTerrainMapTilePng() }
     private val workers: ExecutorService = ThreadPoolExecutor(
@@ -179,7 +182,9 @@ class LocalGridServer(
     ).apply {
         allowCoreThreadTimeOut(true)
     }
+    private val physicsLock = Any()
     private var physicsScheduler: ScheduledExecutorService? = null
+    private var physicsTask: ScheduledFuture<*>? = null
 
     @Volatile private var running = false
     private var http: ServerSocket? = null
@@ -188,6 +193,11 @@ class LocalGridServer(
     private var udpThread: Thread? = null
 
     val endpoint: Endpoint get() = Endpoint(advertisedHost, http?.localPort ?: httpPort, udp?.localPort ?: udpPort)
+    val connectedPeerCount: Int get() = peerByAgent.size
+    internal val isPhysicsLoopActive: Boolean
+        get() = synchronized(physicsLock) {
+            physicsTask?.let { !it.isCancelled && !it.isDone } == true
+        }
 
     @Synchronized
     fun start(): LocalGridServer {
@@ -208,6 +218,7 @@ class LocalGridServer(
         }
         http = httpSocket
         udp = udpSocket
+        lastActivityAtMs = clock()
         running = true
         acceptThread = Thread(::acceptHttp, "linkpoint-local-grid-http").apply {
             isDaemon = true
@@ -220,13 +231,10 @@ class LocalGridServer(
         val scheduler = Executors.newSingleThreadScheduledExecutor { r ->
             Thread(r, "linkpoint-local-grid-physics").apply { isDaemon = true }
         }
-        physicsScheduler = scheduler
-        scheduler.scheduleAtFixedRate(
-            ::tickPhysics,
-            LocalSimPhysics.TICK_INTERVAL_MS,
-            LocalSimPhysics.TICK_INTERVAL_MS,
-            TimeUnit.MILLISECONDS,
-        )
+        synchronized(physicsLock) {
+            physicsScheduler = scheduler
+            physicsTask = null
+        }
         return this
     }
 
@@ -353,6 +361,7 @@ class LocalGridServer(
         while (running) {
             try {
                 val client = http?.accept() ?: return
+                lastActivityAtMs = clock()
                 activeHttpSockets.add(client)
                 try {
                     workers.execute {
@@ -557,6 +566,7 @@ class LocalGridServer(
         peerByAgent.remove(user.id)?.let { old ->
             peerByCircuit.remove(old.circuitCode, old)
             capabilityOwners.remove(old.capabilityToken)
+            updatePhysicsSchedule()
         }
         peerByCircuit.entries.removeIf { (_, old) ->
             if (old.account.id == user.id) {
@@ -760,6 +770,7 @@ class LocalGridServer(
             val datagram = DatagramPacket(packetBuffer, packetBuffer.size)
             try {
                 udp?.receive(datagram) ?: return
+                lastActivityAtMs = clock()
                 val packet = try {
                     PacketCodec.decode(datagram.data, datagram.length)
                 } catch (_: IllegalArgumentException) {
@@ -810,6 +821,7 @@ class LocalGridServer(
                         existing.remote = remote
                         peerByCircuit[code] = existing
                         peerByAgent[agent] = existing
+                        updatePhysicsSchedule()
                     }
                     existing
                 }
@@ -1225,10 +1237,11 @@ class LocalGridServer(
             }
 
             Msg.LogoutRequest -> {
-                send(peer, Outgoing(Msg.LogoutReply, WireWriter().uuid(peer.account.id).uuid(peer.session).u8(1).uuid(UUID(0, 0)).toByteArray(), true))
                 peerByAgent.remove(peer.account.id)
                 peerByCircuit.remove(peer.circuitCode)
                 capabilityOwners.remove(peer.capabilityToken)
+                updatePhysicsSchedule()
+                send(peer, Outgoing(Msg.LogoutReply, WireWriter().uuid(peer.account.id).uuid(peer.session).u8(1).uuid(UUID(0, 0)).toByteArray(), true))
             }
         }
     }
@@ -1265,9 +1278,39 @@ class LocalGridServer(
         }
     }
 
+    private fun updatePhysicsSchedule() {
+        synchronized(physicsLock) {
+            val scheduler = physicsScheduler
+            if (!running || scheduler == null || scheduler.isShutdown) {
+                val _ = physicsTask?.cancel(false)
+                physicsTask = null
+                return
+            }
+            if (peerByAgent.isEmpty()) {
+                val _ = physicsTask?.cancel(false)
+                physicsTask = null
+            } else if (physicsTask == null || physicsTask?.isCancelled == true || physicsTask?.isDone == true) {
+                physicsTask = try {
+                    scheduler.scheduleAtFixedRate(
+                        ::tickPhysics,
+                        LocalSimPhysics.TICK_INTERVAL_MS,
+                        LocalSimPhysics.TICK_INTERVAL_MS,
+                        TimeUnit.MILLISECONDS,
+                    )
+                } catch (_: RejectedExecutionException) {
+                    null
+                }
+            }
+        }
+    }
+
     private fun tickPhysics() {
         if (!running) return
         val peers = peerByAgent.values.toList()
+        if (peers.isEmpty()) {
+            updatePhysicsSchedule()
+            return
+        }
         for (peer in peers) {
             var broadcastState: LocalSimPhysics.AvatarPhysicsState? = null
             var groundSitChangedTo: Boolean? = null
@@ -1468,6 +1511,7 @@ class LocalGridServer(
             udp?.send(DatagramPacket(bytes, bytes.size, peer.remote))
         } catch (_: java.io.IOException) {
             peerByAgent.remove(peer.account.id)
+            updatePhysicsSchedule()
         }
     }
 
@@ -1590,8 +1634,13 @@ class LocalGridServer(
         synchronized(this) {
             if (!running) return
             running = false
-            scheduler = physicsScheduler
-            physicsScheduler = null
+            synchronized(physicsLock) {
+                val _ = physicsTask?.cancel(false)
+                physicsTask = null
+                scheduler = physicsScheduler
+                physicsScheduler = null
+                scheduler?.shutdownNow()
+            }
             httpSocket = http
             http = null
             udpSocket = udp
@@ -1602,7 +1651,6 @@ class LocalGridServer(
             udpThread = null
             openSockets = activeHttpSockets.toList()
             activeHttpSockets.clear()
-            scheduler?.shutdownNow()
             try {
                 httpSocket?.close()
             } catch (_: java.io.IOException) { }

@@ -66,6 +66,7 @@ import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.world.FilamentRuntimeState
+import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.PlanetMeshes
 import app.linkpoint.viewer.world.PlanetRenderer
 import app.linkpoint.viewer.world.RenderBackendProbe
@@ -368,6 +369,7 @@ fun PlanetScreen(
     }
 
     LaunchedEffect(session, retryNonce) {
+        NativeGraphicsLoader.ensureInitialized(host.bugReporter)
         val initError = FilamentRuntimeState.initError
         if (initError != null) {
             val detail = initError.message?.trim()?.takeIf { it.isNotEmpty() }?.take(120)
