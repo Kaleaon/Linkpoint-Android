@@ -2078,12 +2078,12 @@ private fun MeshAssetReportRow(
                 HorizontalDivider(color = cs.outlineVariant)
                 Text(
                     text = "Asset ID: ${report.assetId}\n" +
-                        "Scale: (${String.format(java.util.Locale.US, "%.3f", report.objectScale.x)}, " +
-                        "${String.format(java.util.Locale.US, "%.3f", report.objectScale.y)}, " +
-                        "${String.format(java.util.Locale.US, "%.3f", report.objectScale.z)})" +
+                        "Scale: (${String.format(java.util.Locale.ROOT, "%.3f", report.objectScale.x)}, " +
+                        "${String.format(java.util.Locale.ROOT, "%.3f", report.objectScale.y)}, " +
+                        "${String.format(java.util.Locale.ROOT, "%.3f", report.objectScale.z)})" +
                         (
                             report.bindShapeDeterminant?.let {
-                                " · Bind-Shape Det: ${String.format(java.util.Locale.US, "%.3f", it)}"
+                                " · Bind-Shape Det: ${String.format(java.util.Locale.ROOT, "%.3f", it)}"
                             } ?: ""
                             ) +
                         (
@@ -2108,11 +2108,11 @@ private fun MeshAssetReportRow(
                     Text(
                         text = (if (faceFlagged) "[Flagged] " else "[OK] ") +
                             "Face ${f.faceIndex}: ${f.vertexCount}v/${f.triangleCount}t (degen=${f.degenerateTriangleCount}) · " +
-                            "revNormals=${String.format(java.util.Locale.US, "%.1f%%", f.reversedNormalRatio * 100f)} " +
+                            "revNormals=${String.format(java.util.Locale.ROOT, "%.1f%%", f.reversedNormalRatio * 100f)} " +
                             "(mismatch=${f.windingMismatchTriangleCount}, inward=${f.inwardCentroidTriangleCount}) · " +
-                            "invUVs=${String.format(java.util.Locale.US, "%.1f%%", f.invertedUvRatio * 100f)} (${f.invertedUvTriangleCount} tris) · " +
-                            "UV=[${String.format(java.util.Locale.US, "%.2f", f.uvMin[0])},${String.format(java.util.Locale.US, "%.2f", f.uvMin[1])}].." +
-                            "[${String.format(java.util.Locale.US, "%.2f", f.uvMax[0])},${String.format(java.util.Locale.US, "%.2f", f.uvMax[1])}]",
+                            "invUVs=${String.format(java.util.Locale.ROOT, "%.1f%%", f.invertedUvRatio * 100f)} (${f.invertedUvTriangleCount} tris) · " +
+                            "UV=[${String.format(java.util.Locale.ROOT, "%.2f", f.uvMin[0])},${String.format(java.util.Locale.ROOT, "%.2f", f.uvMin[1])}].." +
+                            "[${String.format(java.util.Locale.ROOT, "%.2f", f.uvMax[0])},${String.format(java.util.Locale.ROOT, "%.2f", f.uvMax[1])}]",
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 10.sp,

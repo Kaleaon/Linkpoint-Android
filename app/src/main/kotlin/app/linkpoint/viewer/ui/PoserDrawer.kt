@@ -69,6 +69,8 @@ fun PoserDrawer(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     embeddedInSheet: Boolean = false,
+    collapsedOverride: Boolean? = null,
+    onToggleCollapsedOverride: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
@@ -85,7 +87,15 @@ fun PoserDrawer(
     val activeJoint = selectedGroup.joints.firstOrNull { it.boneName == selectedBone } ?: selectedGroup.joints.first()
     val currentRot = poseState.rotations[activeJoint.boneName] ?: BoneRotationDeg.ZERO
 
-    var collapsed by rememberSaveable { mutableStateOf(false) }
+    var localCollapsed by rememberSaveable { mutableStateOf(false) }
+    val collapsed = collapsedOverride ?: localCollapsed
+    val toggleCollapsed: () -> Unit = {
+        if (onToggleCollapsedOverride != null) {
+            onToggleCollapsedOverride()
+        } else {
+            localCollapsed = !localCollapsed
+        }
+    }
 
     ThemedToolPanel(
         title = "Avatar Poser Studio",
@@ -100,7 +110,7 @@ fun PoserDrawer(
         showBody = !collapsed,
         headerActions = {
             IconButton(
-                onClick = { collapsed = !collapsed },
+                onClick = toggleCollapsed,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("poser_collapse_toggle"),

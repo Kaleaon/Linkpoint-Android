@@ -117,6 +117,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -200,6 +201,7 @@ fun InventoryScreen(host: ViewerHost) {
     var activeSheetTarget by remember { mutableStateOf<InventoryTarget?>(null) }
     var sharingTarget by remember { mutableStateOf<InventoryTarget?>(null) }
     var propertiesItem by remember { mutableStateOf<InventoryItem?>(null) }
+    var propertiesFeedback by remember { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
     var createFolderParentId by remember { mutableStateOf<UUID?>(null) }
     var newFolderName by remember { mutableStateOf("") }
     var renamingTarget by remember { mutableStateOf<InventoryTarget?>(null) }
@@ -1522,6 +1524,7 @@ fun InventoryScreen(host: ViewerHost) {
                 attachPickerItem = item
             },
             onOutfitNotice = { message -> outfitNotice = message },
+            onOutfitError = { message -> error = message },
             onUnpackBox = { item ->
                 activeSheetTarget = null
                 host.unpackBoxItem(item)
@@ -1561,6 +1564,7 @@ fun InventoryScreen(host: ViewerHost) {
             },
             onProperties = { item ->
                 activeSheetTarget = null
+                propertiesFeedback = AsyncActionFeedback.Idle
                 propertiesItem = item
             },
             onCreateLink = { item ->
@@ -1634,17 +1638,24 @@ fun InventoryScreen(host: ViewerHost) {
             inv = inv,
             host = host,
             saving = mutationBusy,
-            onDismiss = { propertiesItem = null },
+            actionFeedback = propertiesFeedback,
+            onDismissFeedback = { propertiesFeedback = AsyncActionFeedback.Idle },
+            onDismiss = {
+                propertiesItem = null
+                propertiesFeedback = AsyncActionFeedback.Idle
+            },
             onSave = { update ->
+                propertiesFeedback = AsyncActionFeedback.Idle
                 runMutation("save item properties") {
                     try {
                         host.session.updateInventoryItemPropertiesAsync(latestItem.id, update)
                         propertiesItem = null
+                        propertiesFeedback = AsyncActionFeedback.Idle
                         outfitNotice = savedMsg
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        error = e.message ?: saveFailedMsg
+                        propertiesFeedback = AsyncActionFeedback.Error(e.message ?: saveFailedMsg)
                     }
                 }
             },
@@ -2142,8 +2153,13 @@ fun InventoryScreen(host: ViewerHost) {
             onSelect = { encodedPt, ptName, add ->
                 val result = host.session.attachInventoryItemResult(pendingAttach, encodedPt)
                 val verb = if (add) "Added" else "Attached"
-                outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) {
+                val message = InventoryActionLogic.formatOutfitActionResult(result) {
                     "$verb ${pendingAttach.name} to $ptName."
+                }
+                if (result.isSuccess) {
+                    outfitNotice = message
+                } else {
+                    error = message
                 }
                 attachPickerItem = null
             },
@@ -2750,6 +2766,7 @@ private fun InventoryActionBottomSheet(
     onWearFolderOutfit: (InventoryFolder, Boolean) -> Unit,
     onOpenAttachmentPicker: (InventoryItem) -> Unit,
     onOutfitNotice: (String) -> Unit,
+    onOutfitError: (String) -> Unit,
     onUnpackBox: (InventoryItem) -> Unit,
     onRezItem: (InventoryItem) -> Unit,
     onAddAnimationToAo: (InventoryItem) -> Unit,
@@ -3003,6 +3020,7 @@ private fun InventoryActionBottomSheet(
                         InventoryActionLogic.ASSET_MESH,
                         -> {
                             if (caps.canUseItemActions) {
+                                val attachFailedMsg = stringResource(R.string.inventory_attach_failed, item.name)
                                 SafeListItem(
                                     headlineContent = {
                                         Text(
@@ -3032,9 +3050,12 @@ private fun InventoryActionBottomSheet(
                                         .clickable(role = Role.Button) {
                                             onDismiss()
                                             val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = true)
-                                            onOutfitNotice(
-                                                InventoryActionLogic.formatOutfitActionResult(res) { "Added ${item.name}." },
-                                            )
+                                            val message = InventoryActionLogic.formatOutfitActionResult(res) { "Added ${item.name}." }
+                                            if (res.isSuccess) {
+                                                onOutfitNotice(message)
+                                            } else {
+                                                onOutfitError(message.ifBlank { attachFailedMsg })
+                                            }
                                         }
                                         .testTag("inventory_sheet_add_attachment"),
                                 )
@@ -3047,9 +3068,12 @@ private fun InventoryActionBottomSheet(
                                         .clickable(role = Role.Button) {
                                             onDismiss()
                                             val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = false)
-                                            onOutfitNotice(
-                                                InventoryActionLogic.formatOutfitActionResult(res) { "Attached ${item.name}." },
-                                            )
+                                            val message = InventoryActionLogic.formatOutfitActionResult(res) { "Attached ${item.name}." }
+                                            if (res.isSuccess) {
+                                                onOutfitNotice(message)
+                                            } else {
+                                                onOutfitError(message.ifBlank { attachFailedMsg })
+                                            }
                                         }
                                         .testTag("inventory_sheet_wear_attachment"),
                                 )
@@ -3174,6 +3198,7 @@ private fun InventoryActionBottomSheet(
                             }
                             if (wornEntry != null) {
                                 val isMandatory = wornEntry.isMandatoryBodyPart
+                                val takeOffFailedMsg = stringResource(R.string.inventory_takeoff_failed, item.name)
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_take_off)) },
                                     supportingContent = if (isMandatory) {
@@ -3197,9 +3222,12 @@ private fun InventoryActionBottomSheet(
                                         .clickable(enabled = !isMandatory, role = Role.Button) {
                                             onDismiss()
                                             val res = host.session.takeOffWearableItemResult(wornEntry.itemId)
-                                            onOutfitNotice(
-                                                InventoryActionLogic.formatOutfitActionResult(res) { "Took off ${item.name}." },
-                                            )
+                                            val message = InventoryActionLogic.formatOutfitActionResult(res) { "Took off ${item.name}." }
+                                            if (res.isSuccess) {
+                                                onOutfitNotice(message)
+                                            } else {
+                                                onOutfitError(message.ifBlank { takeOffFailedMsg })
+                                            }
                                         }
                                         .testTag("inventory_sheet_takeoff_item"),
                                 )

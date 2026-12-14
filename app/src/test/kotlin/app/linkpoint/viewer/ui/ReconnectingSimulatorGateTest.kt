@@ -571,8 +571,9 @@ class ReconnectingSimulatorGateTest {
         )
         assertTrue(
             "PlacesDrawer must only dismiss after runConnectedSessionAction succeeds for teleportToLandmark",
-            places.contains("host.session.teleportToLandmark(assetId, item.name)") &&
-                places.contains(") {\n                                                    onDismiss()"),
+            Regex(
+                """if\s*\(\s*runConnectedSessionAction\([\s\S]*?host\.session\.teleportToLandmark\(assetId,\s*item\.name\)\s*\}\s*\)\s*\{\s*onDismiss\(\)""",
+            ).containsMatchIn(places),
         )
     }
 

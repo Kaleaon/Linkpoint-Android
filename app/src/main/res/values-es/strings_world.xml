@@ -636,4 +636,8 @@
     <string name="world_quick_prefs_gyro_unavailable">Sensor de rotación no disponible en este dispositivo</string>
     <string name="world_quick_prefs_gyro_paused_stereo">En pausa mientras el seguimiento de cabeza VR estéreo está activo</string>
     <string name="world_gyro_recenter_chip">Recentrar giroscopio</string>
+    <string name="world_tool_dock_drag_handle_cd">Cambiar tamaño del panel de herramientas acoplado</string>
+    <string name="world_tool_dock_detent_peek">Vista rápida del encabezado</string>
+    <string name="world_tool_dock_detent_compact">Altura compacta</string>
+    <string name="world_tool_dock_detent_expanded">Altura expandida</string>
 </resources>

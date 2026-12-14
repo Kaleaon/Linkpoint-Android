@@ -54,6 +54,7 @@ import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Landscape
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Radar
@@ -1427,8 +1428,8 @@ internal fun SettingsScreen(
         }
         val targetIndex =
             when (targetKey) {
-                SETTINGS_NOTIFICATIONS_PANEL_KEY -> 3
-                SETTINGS_CONNECTION_PANEL_KEY -> 4
+                SETTINGS_NOTIFICATIONS_PANEL_KEY -> 4
+                SETTINGS_CONNECTION_PANEL_KEY -> 5
                 else -> -1
             }
         if (targetIndex >= 0) {
@@ -1477,6 +1478,44 @@ internal fun SettingsScreen(
                     )
                     if (showAppearanceStudio) {
                         AppearanceBottomSheet(host = host, onDismiss = { showAppearanceStudio = false })
+                    }
+                }
+                item(key = "settings_language_panel") {
+                    val appLanguageTag by host.appLanguageTag.collectAsState()
+                    var showLanguagePicker by rememberSaveable { mutableStateOf(false) }
+                    val activeLanguageSummary = if (appLanguageTag.isBlank()) {
+                        stringResource(
+                            R.string.settings_language_system_default_summary,
+                            app.linkpoint.viewer.locale.AppLanguages.systemDefaultNativeName(),
+                        )
+                    } else {
+                        app.linkpoint.viewer.locale.AppLanguages.resolveActive(appLanguageTag).nativeName
+                    }
+                    ThemedToolPanel(
+                        title = stringResource(R.string.settings_language_title),
+                        subtitle = activeLanguageSummary,
+                        accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp),
+                        modifier = Modifier.testTag("settings_language_panel"),
+                    ) {
+                        ThemedButton(
+                            onClick = { showLanguagePicker = true },
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("settings_language_picker_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Language,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.settings_language_change_action))
+                        }
+                    }
+                    if (showLanguagePicker) {
+                        LanguagePickerSheet(host = host, onDismiss = { showLanguagePicker = false })
                     }
                 }
                 item(key = "settings_display_name_panel") {

@@ -35,8 +35,37 @@ data class ParsedMatFile(
 )
 
 object MatFileParser {
+    private val includeDirectiveRegex = Regex("""^\s*//!include\s+(\S+)\s*$""")
     private val keyValRegex = Regex("""(\w+)\s*:\s*([A-Za-z0-9_.\-]+)""")
     private val paramBlockRegex = Regex("""\{([^{}]*)\}""")
+
+    /**
+     * Expand `//!include <file>` directives in [source] using [resolveInclude], matching
+     * `tools/compile_materials.sh` so runtime `.mat` compilation and shader unit tests
+     * see the exact same expanded source that `matc` compiles.
+     */
+    fun expandIncludes(
+        source: String,
+        resolveInclude: (String) -> String?,
+    ): String {
+        val sb = StringBuilder(source.length)
+        val lines = source.lines()
+        for ((index, line) in lines.withIndex()) {
+            val match = includeDirectiveRegex.matchEntire(line)
+            if (match != null) {
+                val incName = match.groupValues[1].trim('"')
+                val incContent = resolveInclude(incName)
+                    ?: throw IllegalArgumentException("Include file '$incName' referenced by //!include not found")
+                sb.append(incContent)
+                if (!incContent.endsWith('\n')) sb.append('\n')
+                sb.append('\n')
+            } else {
+                sb.append(line)
+                if (index < lines.lastIndex) sb.append('\n')
+            }
+        }
+        return sb.toString()
+    }
 
     fun parse(source: String): ParsedMatFile {
         val cleaned = stripComments(source)

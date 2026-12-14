@@ -27,6 +27,7 @@ import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.recordIn
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -997,13 +998,13 @@ class InventoryMutationsSessionTest {
                 val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
 
                 val observedVersions = CopyOnWriteArrayList<Int>()
-                val observedSignal = app.linkpoint.core.TestSignal()
-                val collectJob = scope.launch {
+                val versionsSignal = TestSignal()
+                val collectJob = scope.launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
                     session.inventory.collect { st ->
                         st.folders[serverFolderId]?.version?.let { ver ->
                             if (observedVersions.lastOrNull() != ver) {
                                 observedVersions += ver
-                                observedSignal.signal()
+                                versionsSignal.signal()
                             }
                         }
                     }
@@ -1017,13 +1018,19 @@ class InventoryMutationsSessionTest {
                         session.inventory.value.folders[serverFolderId]?.version,
                     )
                     assertEquals(2, chunkIndex)
-                    // Wait for the asynchronous StateFlow collector to receive the final merged version 9.
-                    observedSignal.awaitCondition(what = "observed version 9") { observedVersions.lastOrNull() == 9 }
-                    // Confirm no redundant version oscillations occurred while reaching merged version 9.
-                    assertTrue(
-                        "Observed versions should end at merged version 9 without redundant state churn: $observedVersions",
-                        observedVersions.lastOrNull() == 9 &&
-                            observedVersions.zipWithNext().all { (a, b) -> a < b },
+                    // Ensure the collector has observed the final merged version without timing races.
+                    val settledVersions = versionsSignal.awaitValue(what = "observed merged version 9") {
+                        observedVersions.toList().takeIf { it.lastOrNull() == 9 }
+                    }
+                    assertEquals(
+                        "Observed versions should progress monotonically without oscillations: $settledVersions",
+                        settledVersions.sorted(),
+                        settledVersions,
+                    )
+                    assertEquals(
+                        "Observed versions should end at merged version 9 without redundant state churn: $settledVersions",
+                        9,
+                        settledVersions.last(),
                     )
                 } finally {
                     collectJob.cancel()

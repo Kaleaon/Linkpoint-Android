@@ -636,4 +636,8 @@
     <string name="world_quick_prefs_gyro_unavailable">Capteur de rotation indisponible sur cet appareil</string>
     <string name="world_quick_prefs_gyro_paused_stereo">En pause lorsque le suivi de tête VR stéréo est actif</string>
     <string name="world_gyro_recenter_chip">Recentrer le gyro</string>
+    <string name="world_tool_dock_drag_handle_cd">Redimensionner le panneau d\'outils ancré</string>
+    <string name="world_tool_dock_detent_peek">Aperçu de l\'en-tête</string>
+    <string name="world_tool_dock_detent_compact">Hauteur compacte</string>
+    <string name="world_tool_dock_detent_expanded">Hauteur étendue</string>
 </resources>

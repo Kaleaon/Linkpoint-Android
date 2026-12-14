@@ -2419,7 +2419,11 @@ class AccessibleControlsTest {
             .readText()
             .substringAfter("fun PlacesDrawer(")
         assertTrue("PlacesDrawer must use AccessibleModalOverlayHost", placesFn.contains("AccessibleModalOverlayHost("))
-        assertTrue("PlacesDrawer heading must use linkpointFocusableHeader", placesFn.contains(".linkpointFocusableHeader(headerFocusRequester)"))
+        assertTrue(
+            "PlacesDrawer heading must bind headerFocusRequester via linkpointFocusableHeader or LocalPanelHeaderFocusRequester",
+            placesFn.contains(".linkpointFocusableHeader(headerFocusRequester)") ||
+                placesFn.contains("LocalPanelHeaderFocusRequester provides headerFocusRequester"),
+        )
         assertFalse("PlacesDrawer must not attach indication = null to a focusable scrim", placesFn.contains("indication = null"))
 
         val snapshotFn = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt")

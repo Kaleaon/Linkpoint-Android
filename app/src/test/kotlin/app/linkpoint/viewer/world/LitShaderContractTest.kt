@@ -1,13 +1,14 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.scene.MatFileParser
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
 /**
- * Contract guards for all six lit PBR Filament shaders (static and GPU-skinned:
- * opaque, masked, and blended):
+ * Contract guards for all unified lit PBR Filament shaders (serving both static
+ * and GPU-skinned faces: opaque, masked, and blended):
  *
  * - Filament's `prepareMaterial(material)` transforms `material.normal` from
  *   tangent space to world space (`shading_normal`). Any `material.normal`
@@ -31,9 +32,6 @@ class LitShaderContractTest {
         LitShaderSpec("prim_lit.mat", "materialParams.uUseNormalMap > 0.5", "materialParams_uNormalMap"),
         LitShaderSpec("prim_lit_mask.mat", "materialParams.uUseNormalMap > 0.5", "materialParams_uNormalMap"),
         LitShaderSpec("prim_lit_blend.mat", "materialParams.uUseNormalMap > 0.5", "materialParams_uNormalMap"),
-        LitShaderSpec("prim_lit_skinned.mat", "materialParams.useNormalMap > 0.5", "materialParams_normalMap"),
-        LitShaderSpec("prim_lit_skinned_mask.mat", "materialParams.useNormalMap > 0.5", "materialParams_normalMap"),
-        LitShaderSpec("prim_lit_skinned_blend.mat", "materialParams.useNormalMap > 0.5", "materialParams_normalMap"),
     )
 
     private fun materialsDir(): File {
@@ -48,9 +46,13 @@ class LitShaderContractTest {
     }
 
     private fun mat(name: String): String {
-        val f = File(materialsDir(), name)
-        assertTrue("$name missing under ${materialsDir()}", f.isFile)
-        return f.readText()
+        val dir = materialsDir()
+        val f = File(dir, name)
+        assertTrue("$name missing under $dir", f.isFile)
+        return MatFileParser.expandIncludes(f.readText()) { includePath ->
+            File(File(dir, "include"), includePath).takeIf { it.isFile }?.readText()
+                ?: File(dir, includePath).takeIf { it.isFile }?.readText()
+        }
     }
 
     @Test

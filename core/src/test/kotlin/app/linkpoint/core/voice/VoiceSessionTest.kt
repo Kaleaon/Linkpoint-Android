@@ -62,8 +62,8 @@ class VoiceSessionTest {
         override fun close() {
             closed = true
             openState = false
-            signal.signal()
             onClose?.invoke()
+            signal.signal()
         }
         fun open() {
             openState = true
@@ -137,8 +137,8 @@ class VoiceSessionTest {
         }
         override fun close() {
             closed = true
-            signal.signal()
             onClose?.invoke()
+            signal.signal()
         }
         fun iceCandidate(candidate: String) = listener?.onIceCandidate(VoiceCandidate(candidate, "0", 0))
         fun iceComplete() = listener?.onIceGatheringComplete()

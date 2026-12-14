@@ -517,4 +517,13 @@
     <string name="settings_auto_send_dictated_chat_title">Envoyer automatiquement les messages dictés</string>
     <string name="settings_auto_send_dictated_chat_summary_on">Activé — la dictée vocale dans la barre de chat 3D est envoyée immédiatement dès la fin de la reconnaissance</string>
     <string name="settings_auto_send_dictated_chat_summary_off">Désactivé — le texte dicté reste dans la barre de chat pour relecture avant envoi</string>
+    <string name="settings_language_title">Langue</string>
+    <string name="settings_language_close_cd">Fermer le sélecteur de langue</string>
+    <string name="settings_language_search_placeholder">Rechercher des langues</string>
+    <string name="settings_language_clear_search_cd">Effacer la recherche de langue</string>
+    <string name="settings_language_system_default">Langue du système</string>
+    <string name="settings_language_system_default_summary">Langue du système (%1$s)</string>
+    <string name="settings_language_selected_cd">Sélectionnée</string>
+    <string name="settings_language_no_results">Aucune langue ne correspond à « %1$s ».</string>
+    <string name="settings_language_change_action">Changer de langue</string>
 </resources>
