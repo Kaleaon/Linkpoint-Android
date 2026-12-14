@@ -99,6 +99,12 @@
     <string name="settings_graphics_settings_save_custom_graphics_profiles_e">Сохраняйте свои профили графики (например, Клуб, Море, Фото) для переключения одним касанием.</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">Переключайтесь между Filament PBR и движком OpenGL ES 3.0 в стиле Lumiya (с автоматическим откатом на ES 2.0).</string>
     <string name="settings_graphics_settings_reset_graphics_to_recommended">Сбросить графику на рекомендуемую (%1$s)</string>
+    <string name="settings_graphics_settings_reset_graphics_to_recommended_cd">Сбросить качество графики на рекомендуемый пресет %1$s</string>
+    <string name="settings_graphics_settings_detected_tier">Определённый класс устройства: %1$s · Рекомендуется: %2$s</string>
+    <string name="settings_graphics_tier_low_ram">Мало ОЗУ</string>
+    <string name="settings_graphics_tier_budget">Бюджетный</string>
+    <string name="settings_graphics_tier_mid_range">Средний</string>
+    <string name="settings_graphics_tier_high_end">Высокий</string>
     <string name="settings_graphics_settings_save_graphics_preset">Сохранить пресет графики</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">Сохраните текущие дальность прорисовки, LOD, тени, свечение, небо, VRAM и ARC как пресет.</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">Название пресета (напр., Клуб, Фото)</string>

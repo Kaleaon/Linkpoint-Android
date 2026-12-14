@@ -161,6 +161,7 @@ import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.data.bootstrapFirstLaunchGraphicsPreset
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
@@ -186,6 +187,8 @@ import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.CapturedSnapshot
+import app.linkpoint.viewer.world.DeviceCapabilityProbe
+import app.linkpoint.viewer.world.DeviceCapabilityProfile
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -683,6 +686,7 @@ class ViewerHost(
     }
 
     private var streamingCacheRef: StreamingCacheController? = null
+    private var soundControllerRef: SoundController? = null
     private var parcelAudioRef: ParcelAudioPlayer? = null
 
     val caches: AssetCacheManager = AssetCacheManager(
@@ -693,25 +697,19 @@ class ViewerHost(
             autoPurgeEnabled = prefs.cacheAutoPurgeEnabled,
         ),
         externalBytesProvider = { bucket ->
-            val sc = streamingCacheRef
-            if (sc == null) {
-                0L
-            } else {
-                when (bucket) {
-                    CacheBucket.STREAMING -> sc.streamingBytesUsed()
-                    CacheBucket.DOWNLOADS -> sc.downloadsExtraBytesUsed()
-                    else -> 0L
-                }
+            when (bucket) {
+                CacheBucket.STREAMING -> streamingCacheRef?.streamingBytesUsed() ?: 0L
+                CacheBucket.DOWNLOADS -> streamingCacheRef?.downloadsExtraBytesUsed() ?: 0L
+                CacheBucket.SOUNDS -> soundControllerRef?.stagedBytesUsed() ?: 0L
+                else -> 0L
             }
         },
         externalClearer = { bucket ->
-            val sc = streamingCacheRef
-            if (sc != null) {
-                when (bucket) {
-                    CacheBucket.STREAMING -> sc.clearStreamingCache()
-                    CacheBucket.DOWNLOADS -> sc.clearDownloadsExtraCache()
-                    else -> Unit
-                }
+            when (bucket) {
+                CacheBucket.STREAMING -> streamingCacheRef?.clearStreamingCache()
+                CacheBucket.DOWNLOADS -> streamingCacheRef?.clearDownloadsExtraCache()
+                CacheBucket.SOUNDS -> soundControllerRef?.clearStagedSounds()
+                else -> Unit
             }
         },
         externalReclaimer = { bucket, bytesToFree ->
@@ -927,7 +925,7 @@ class ViewerHost(
         settings = audioSettings,
         soundStageDir = File(caches.rootDirectory(), "sound_stage"),
         powerProfile = session.powerProfile,
-    )
+    ).also { soundControllerRef = it }
 
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
     val parcelAudio = ParcelAudioPlayer(
@@ -1190,6 +1188,13 @@ class ViewerHost(
 
     /** Active per-pack [LpLayoutState] managed by [LpLayoutPackSwitcher] and persisted via `mergeSave`. */
     val layoutState: StateFlow<LpLayoutState> = layoutPackController.layoutState
+
+    /** Hardware capability profile probed at startup without opening EGL or Vulkan. */
+    val deviceCapabilityProfile: DeviceCapabilityProfile = DeviceCapabilityProbe.probe(app)
+
+    init {
+        val _ = bootstrapFirstLaunchGraphicsPreset(prefs, recommendedGraphicsPreset)
+    }
 
     /** Dynamic-sky IBL flag (design §6): on by default; Settings → Graphics toggles it. */
     val dynamicSkyIbl = MutableStateFlow(prefs.dynamicSkyIbl)
@@ -1716,6 +1721,10 @@ class ViewerHost(
 
     /** Session-scoped texture, geometry, and pre-packed vertex/index pool preserved across backend swaps. */
     val sharedRenderPool = SharedRenderResourcePool().apply {
+        configureDeviceMemory(
+            totalMemBytes = deviceCapabilityProfile.totalRamBytes,
+            isLowRamDevice = deviceCapabilityProfile.isLowRamDevice,
+        )
         updateVramBudgetMb(prefs.vramBudgetMb)
     }
 
@@ -1911,6 +1920,10 @@ class ViewerHost(
         val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
             uiSounds.release()
             notificationTonePreview.release()
+        }
+        val _ = scope.launch(Dispatchers.IO) {
+            val activeStagedPath = (pendingInboundUpload.value as? PendingInboundUpload.StagedImage)?.filePath
+            val _ = InboundShareStager.cleanupStaleFiles(app.cacheDir, keepFilePath = activeStagedPath)
         }
         McpRuntime.policyController = mcpPolicy
         McpRuntime.sessionBridge = mcpBridge
@@ -3222,6 +3235,7 @@ class ViewerHost(
         sounds.clear()
         session.settingsAssets.clear()
         sharedRenderPool.clear()
+        activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = true)
         streamingCache.clearMemoryCache()
         if (clearStagedSoundFiles) {
             soundController.clearStagedSounds()
@@ -3289,6 +3303,7 @@ class ViewerHost(
                 CacheBucket.TEXTURES -> {
                     textures.clear()
                     sharedRenderPool.clear()
+                    activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false)
                 }
 
                 CacheBucket.MESHES_ASSETS -> {
@@ -3296,6 +3311,7 @@ class ViewerHost(
                     sculpts.clear()
                     animations.clear()
                     sharedRenderPool.clear()
+                    activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = false, flushGeometry = true)
                 }
 
                 CacheBucket.GLTF_ASSETS -> {
@@ -5246,6 +5262,10 @@ class ViewerHost(
         antiAliasingMode = antiAliasingMode.value,
         ssaoQuality = ssaoQuality.value,
         ssrEnabled = ssrEnabled.value,
+        keepWorldSceneInBackground = keepWorldSceneInBackground.value,
+        predictiveTexturePreloading = predictiveTexturePreloading.value,
+        auroraGodRaysEnabled = auroraSettings.value.godRaysEnabled,
+        auroraSkyEnabled = auroraSettings.value.skyAuroraEnabled,
     )
 
     fun applyGraphicsSnapshot(snapshot: GraphicsQualitySnapshot) {
@@ -5266,6 +5286,10 @@ class ViewerHost(
         setAntiAliasingMode(s.antiAliasingMode)
         setSsaoQuality(s.ssaoQuality)
         setSsrEnabled(s.ssrEnabled)
+        setKeepWorldSceneInBackground(s.keepWorldSceneInBackground)
+        setPredictiveTexturePreloading(s.predictiveTexturePreloading)
+        setAuroraGodRaysEnabled(s.auroraGodRaysEnabled)
+        setAuroraSkyEnabled(s.auroraSkyEnabled)
     }
 
     fun applyGraphicsPreset(preset: GraphicsPreset) {

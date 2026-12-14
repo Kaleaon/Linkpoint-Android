@@ -99,6 +99,12 @@
     <string name="settings_graphics_settings_save_custom_graphics_profiles_e">사용자 정의 그래픽 프로파일을 저장 (예 : Clubbing, Sailing, Photography) 한 탭에서 전환합니다.</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">Filament PBR와 Linkpoint의 Lumiya 영감을 얻은 OpenGL ES 3.0 엔진 사이의 전환 (자동 ES 2.0 가을).</string>
     <string name="settings_graphics_settings_reset_graphics_to_recommended">권장되는 초기 그래픽 (%1$s)</string>
+    <string name="settings_graphics_settings_reset_graphics_to_recommended_cd">그래픽 품질을 권장 %1$s 프리셋으로 재설정</string>
+    <string name="settings_graphics_settings_detected_tier">감지된 기기 등급: %1$s · 권장: %2$s</string>
+    <string name="settings_graphics_tier_low_ram">저용량 RAM</string>
+    <string name="settings_graphics_tier_budget">보급형</string>
+    <string name="settings_graphics_tier_mid_range">중급형</string>
+    <string name="settings_graphics_tier_high_end">고급형</string>
     <string name="settings_graphics_settings_save_graphics_preset">도표 Preset를 저장하십시오</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">현재 끌기 거리를 저장하십시오, LOD, 그림자, 놀, 하늘, VRAM 및 재사용 가능한 미리 설치로 ARC.</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">사전 설정 이름 (예 : Clubbing, 사진)</string>
