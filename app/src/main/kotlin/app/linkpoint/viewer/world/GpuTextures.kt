@@ -57,6 +57,7 @@ class GpuTextures(
     private val fetcher: TextureFetcher,
     private val sharedPool: SharedRenderResourcePool? = null,
     blockCompressor: TextureBlockCompressor? = NativeTextureCompressor.takeIf { it.isAvailable },
+    initialBudgetBytes: Long = TextureEviction.DEFAULT_BUDGET_BYTES,
 ) {
     /** Hardware-supported compressed texture target pair probed once from Filament at startup. */
     val compressionProfile: TextureCompressionProfile = probeCompressionProfile(engine)
@@ -184,6 +185,7 @@ class GpuTextures(
         maxUploadsPerFrame = MAX_UPLOADS_PER_FRAME,
         maxPreloadUploadsPerFrame = MAX_PRELOAD_UPLOADS_PER_FRAME,
         maxUploadBytesPerFrame = MAX_UPLOAD_BYTES_PER_FRAME,
+        initialBudgetBytes = initialBudgetBytes,
     )
 
     /** True when at least one already-decoded texture was deferred by the per-frame count/byte budget. */
@@ -195,6 +197,16 @@ class GpuTextures(
         get() = coordinator.budgetBytes
         set(value) {
             coordinator.budgetBytes = value
+        }
+
+    /**
+     * Lazy on-demand collector of texture UUIDs currently bound to active scene surfaces.
+     * Invoked only when an upload exceeds [budgetBytes] or during a foreground [trimMemory] pass.
+     */
+    var collectActiveTextureIds: (() -> Set<UUID>)?
+        get() = coordinator.collectActiveTextureIds
+        set(value) {
+            coordinator.collectActiveTextureIds = value
         }
 
     /** Exact GPU bytes currently held (sum of the uploaded mip chains). */
@@ -311,6 +323,11 @@ class GpuTextures(
     ): GpuTexture? = coordinator.get(id, highPriority, targetMaxDimension, colorSpace, allowCompactRgb565)
 
     fun failed(id: UUID): Boolean = coordinator.failed(id)
+
+    /** Refresh the LRU timestamp of any resident variant of [id] when unbound from a surface. */
+    fun touch(id: UUID) {
+        coordinator.touch(id)
+    }
 
     /**
      * Upload one decoded media frame into its texture (design §6, Phase 5

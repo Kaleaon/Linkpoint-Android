@@ -262,10 +262,13 @@ class TextureFetcher(
     private val generateCpuMipChain: Boolean = true,
     blockCompressor: TextureBlockCompressor? = null,
     initialCompressionProfile: TextureCompressionProfile = TextureCompressionProfile.UNCOMPRESSED,
+    maxStagedRawBytes: Long = DEFAULT_MAX_STAGED_RAW_BYTES,
     maxHttpConcurrent: Int = DEFAULT_HTTP_CONCURRENCY,
     val maxResponseBytes: Int = MAX_TEXTURE_RESPONSE_BYTES,
     val maxSourcePixels: Long = J2kDecoder.DEFAULT_MAX_SOURCE_PIXELS,
 ) {
+    private val maxStagedRawBytesLimit: Long = maxStagedRawBytes.coerceAtLeast(0L)
+
     @Volatile
     private var compressionProfile: TextureCompressionProfile = initialCompressionProfile
 
@@ -963,7 +966,7 @@ class TextureFetcher(
         if (bytes <= 0L) return true
         while (true) {
             val current = stagedRawBytes.get()
-            if (current + bytes > MAX_STAGED_RAW_BYTES) return false
+            if (current + bytes > maxStagedRawBytesLimit) return false
             if (stagedRawBytes.compareAndSet(current, current + bytes)) return true
         }
     }
@@ -1079,7 +1082,7 @@ class TextureFetcher(
         private const val DISK_CONCURRENCY: Int = 4
         const val DEFAULT_HTTP_CONCURRENCY: Int = 8
         private const val PRELOAD_DECODE_CONCURRENCY: Int = 1
-        private const val MAX_STAGED_RAW_BYTES: Long = 8L * 1024 * 1024
+        const val DEFAULT_MAX_STAGED_RAW_BYTES: Long = 8L * 1024 * 1024
         private const val MAX_IN_MEMORY_RAW_PROMOTION: Int = 32
         private const val TIMEOUT_MS: Int = 15_000
         private const val MAX_HTTP_ATTEMPTS: Int = 2
@@ -1093,9 +1096,12 @@ class TextureFetcher(
             scope: CoroutineScope,
             capability: () -> String?,
             diskCache: DiskByteCache? = null,
+            maxDecodedCacheBytes: Long = tier.maxDecodedCacheBytes,
+            maxMipCacheBytes: Long = tier.maxMipCacheBytes,
             generateCpuMipChain: Boolean = true,
             blockCompressor: TextureBlockCompressor? = null,
             initialCompressionProfile: TextureCompressionProfile = TextureCompressionProfile.UNCOMPRESSED,
+            maxStagedRawBytes: Long = DEFAULT_MAX_STAGED_RAW_BYTES,
         ): TextureFetcher = TextureFetcher(
             http = http,
             scope = scope,
@@ -1104,12 +1110,13 @@ class TextureFetcher(
             maxConcurrent = tier.maxConcurrent,
             diskCache = diskCache,
             maxPreloadConcurrent = tier.maxPreloadConcurrent,
-            maxDecodedCacheBytes = tier.maxDecodedCacheBytes,
-            maxMipCacheBytes = tier.maxMipCacheBytes,
+            maxDecodedCacheBytes = maxDecodedCacheBytes,
+            maxMipCacheBytes = maxMipCacheBytes,
             maxAvatarConcurrent = tier.maxAvatarConcurrent,
             generateCpuMipChain = generateCpuMipChain,
             blockCompressor = blockCompressor,
             initialCompressionProfile = initialCompressionProfile,
+            maxStagedRawBytes = maxStagedRawBytes,
             maxHttpConcurrent = tier.maxHttpConcurrent,
             maxResponseBytes = tier.maxResponseBytes,
             maxSourcePixels = tier.maxSourcePixels,
