@@ -587,4 +587,10 @@
     <string name="settings_maturity_sync_failed">无法更新账号分级：%1$s</string>
     <string name="settings_maturity_notice_disconnected">连接到网格以查看或更改与服务器同步的账号分级。</string>
     <string name="settings_maturity_notice_unsupported">此网格未提供分级偏好设置接口，无法在此更改分级。</string>
+    <string name="settings_cache_cached_grids_title">已缓存的网格</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="other">已在 %2$d 个网格中存储 %1$s</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_active_badge">当前</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">这将删除 %1$s（%2$s）在磁盘上的缓存文件。当前活动网格和其他已缓存网格保持不变。</string>
 </resources>

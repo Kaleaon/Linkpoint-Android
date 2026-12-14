@@ -927,6 +927,12 @@ class WorldRenderer(
 
     /** Optional 360-degree cubemap face pose override while capturing a panorama. */
     @Volatile override var cubemapPoseOverride: CameraPose? = null
+        set(value) {
+            if (field != value) {
+                field = value
+                lastAcceptedFrameNanos = 0L
+            }
+        }
 
     /** Callback invoked on the main thread when the user taps an object or avatar in the 3D world. */
     @Volatile override var onWorldPick: ((PickHit) -> Unit)? = null
@@ -1190,6 +1196,7 @@ class WorldRenderer(
                 qualityPostDirty = true
                 vsyncDirty = true
                 lastRenderedFrameNanos = 0L
+                lastAcceptedFrameNanos = 0L
             }
         }
 
@@ -1202,6 +1209,7 @@ class WorldRenderer(
                 dynamicResDirty = true
                 vsyncDirty = true
                 lastRenderedFrameNanos = 0L
+                lastAcceptedFrameNanos = 0L
                 forceSync = true
             }
         }
@@ -1211,9 +1219,15 @@ class WorldRenderer(
         set(value) {
             if (field != value) {
                 field = value
+                val wasSteppedDown = vsyncController.isSteppedDownForLoad
                 vsyncController.resetLoadState()
+                if (wasSteppedDown) {
+                    sunShadowsDirty = true
+                    qualityPostDirty = true
+                }
                 vsyncDirty = true
                 lastRenderedFrameNanos = 0L
+                lastAcceptedFrameNanos = 0L
             }
         }
 
@@ -1224,6 +1238,7 @@ class WorldRenderer(
                 field = value
                 vsyncDirty = true
                 lastRenderedFrameNanos = 0L
+                lastAcceptedFrameNanos = 0L
             }
         }
 
@@ -1245,6 +1260,7 @@ class WorldRenderer(
     private val predictivePreloadCoordinator = SharedPredictivePreloadCoordinator(
         bgPrepWorker, predictivePreloader, session.scene, { session.selfId }, sharedPool,
         textureFetcherRef, materialFetcher::peek, prepareTopDownSlab = true, maxWarmQueueSize = MAX_PREDICTIVE_WARM_QUEUE,
+        useSrgbForColorTextures = true,
     )
 
     // ---- HUD state (multi-HUD anchored compositor; rendered by [hudRenderer]) ---------------
@@ -1407,6 +1423,7 @@ class WorldRenderer(
         frameDurationNanos: Long,
         targetFps: Float,
         thermalPressure: ThermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure,
+        frameSkipped: Boolean = false,
     ) {
         val previousTier = currentBudget.tier
         val nextBudget = frameGovernor.recordFrameTimeNanos(
@@ -1415,6 +1432,7 @@ class WorldRenderer(
             batterySaverEnabled = batterySaverEnabled,
             thermalPressure = thermalPressure,
             gpuOverloaded = vsyncController.isSteppedDownForLoad,
+            frameSkipped = frameSkipped,
         )
         currentBudget = nextBudget
         if (nextBudget.tier != previousTier) {
@@ -1437,6 +1455,8 @@ class WorldRenderer(
     private var lastFrame = 0L
 
     @Volatile private var lastRenderedFrameNanos = 0L
+
+    @Volatile private var lastAcceptedFrameNanos = 0L
     private var frames = 0
     private var fpsClock = 0L
 
@@ -1580,10 +1600,16 @@ class WorldRenderer(
             power = telemetry.powerState,
             userFrameRateCap = frameRateCap,
         )
-        val decisionChanged = decision != currentVSyncDecision || vsyncDirty
+        val previousDecision = currentVSyncDecision
+        val decisionChanged = decision != previousDecision || vsyncDirty
         vsyncDirty = false
         if (decisionChanged) {
             currentVSyncDecision = decision
+            if (decision.targetFps != previousDecision.targetFps ||
+                decision.vsyncInterval != previousDecision.vsyncInterval
+            ) {
+                lastAcceptedFrameNanos = 0L
+            }
             renderer.frameRateOptions = Renderer.FrameRateOptions(
                 decision.headRoomRatio,
                 decision.scaleRate,
@@ -1641,6 +1667,7 @@ class WorldRenderer(
             previous.holder.removeCallback(this)
             surfaceFrameRateApplier.reset()
             swapChainCoordinator.onSurfaceDestroyed()
+            lastAcceptedFrameNanos = 0L
             viewportWidth = 0
             viewportHeight = 0
         }
@@ -1660,6 +1687,7 @@ class WorldRenderer(
         if (!started) {
             started = true
             lastRenderedFrameNanos = 0L
+            lastAcceptedFrameNanos = 0L
             vsyncController.resetLoadState()
             vsyncDirty = true
             displayPowerMonitor.start(attachedSurface?.display)
@@ -1672,6 +1700,7 @@ class WorldRenderer(
         started = false
         lastFrame = 0L
         lastRenderedFrameNanos = 0L
+        lastAcceptedFrameNanos = 0L
         projectedLabels.reset()
         displayPowerMonitor.stop()
         Choreographer.getInstance().removeFrameCallback(this)
@@ -1683,6 +1712,7 @@ class WorldRenderer(
     override fun surfaceCreated(holder: SurfaceHolder) {
         if (!destroyed && holder.surface.isValid) {
             lastBackgroundWarmupNanos = 0L
+            lastAcceptedFrameNanos = 0L
             // Use CONFIG_DEFAULT so Display P3 wide-color-gamut Activity windows are not clamped to
             // sRGB and unlit sRGB materials are never double-encoded when post-processing is off.
             swapChainCoordinator.onSurfaceCreated {
@@ -1731,6 +1761,7 @@ class WorldRenderer(
         stereoRefractionWidth = 0
         stereoRefractionHeight = 0
         displayPowerMonitor.updateDisplay(attachedSurface?.display)
+        lastAcceptedFrameNanos = 0L
         vsyncDirty = true
     }
 
@@ -1739,6 +1770,7 @@ class WorldRenderer(
         surfaceFrameRateApplier.reset()
         swapChainCoordinator.onSurfaceDestroyed()
         lastBackgroundWarmupNanos = 0L
+        lastAcceptedFrameNanos = 0L
     }
 
     override fun doFrame(frameTimeNanos: Long) {
@@ -1749,6 +1781,7 @@ class WorldRenderer(
         }
         val sc = swapChainCoordinator.windowSwapChain
         if (sc == null) {
+            lastAcceptedFrameNanos = 0L
             if (backgroundWarmupEnabled && !batterySaverEnabled) {
                 val hsc = swapChainCoordinator.ensureHeadlessSwapChain {
                     runCatching { engine.createSwapChain(1, 1, 0L) }.getOrNull()
@@ -1780,6 +1813,7 @@ class WorldRenderer(
             it.visibility == android.view.View.VISIBLE && it.holder.surface?.isValid == true
         } == true
         if (!surfaceReady || viewportWidth <= 0 || viewportHeight <= 0) {
+            lastAcceptedFrameNanos = 0L
             return
         }
         syncVSyncAndDisplayInfo()
@@ -1796,6 +1830,18 @@ class WorldRenderer(
         val workStartNs = System.nanoTime()
         if (renderer.beginFrame(sc, frameTimeNanos)) {
             lastRenderedFrameNanos = frameTimeNanos
+            val presentedIntervalNanos = if (cubemapPoseOverride != null) {
+                lastAcceptedFrameNanos = 0L
+                0L
+            } else {
+                val previousAccepted = lastAcceptedFrameNanos
+                lastAcceptedFrameNanos = frameTimeNanos
+                if (previousAccepted > 0L && frameTimeNanos > previousAccepted) {
+                    frameTimeNanos - previousAccepted
+                } else {
+                    0L
+                }
+            }
             val dt = if (lastFrame == 0L) 0.016f else ((frameTimeNanos - lastFrame) / 1e9f).coerceIn(0f, 0.1f)
             lastFrame = frameTimeNanos
             try {
@@ -2071,9 +2117,16 @@ class WorldRenderer(
             if (!batterySaverEnabled && cubemapPoseOverride == null) {
                 if (vsyncController.recordFrameHealth(renderer.hasGpuFallenBehind())) {
                     vsyncDirty = true
+                    sunShadowsDirty = true
+                    qualityPostDirty = true
                 }
             }
-            updateFrameGovernor(frameDurationNanos = workNanos, targetFps = decision.targetFps)
+            val effectiveFrameDurationNanos = AdaptiveFrameGovernor.effectiveFrameDurationNanos(
+                workNanos = workNanos,
+                presentedIntervalNanos = presentedIntervalNanos,
+                targetFps = decision.targetFps,
+            )
+            updateFrameGovernor(frameDurationNanos = effectiveFrameDurationNanos, targetFps = decision.targetFps)
             frames++
         } else {
             // Filament skipped this frame because the GPU/backend thread is still busy.
@@ -2082,9 +2135,15 @@ class WorldRenderer(
             if (!batterySaverEnabled && cubemapPoseOverride == null) {
                 if (vsyncController.recordFrameHealth(true)) {
                     vsyncDirty = true
+                    sunShadowsDirty = true
+                    qualityPostDirty = true
                 }
             }
-            updateFrameGovernor(frameDurationNanos = 0L, targetFps = decision.targetFps)
+            updateFrameGovernor(
+                frameDurationNanos = 0L,
+                targetFps = decision.targetFps,
+                frameSkipped = cubemapPoseOverride == null,
+            )
         }
         val windowNanos = frameTimeNanos - fpsClock
         if (windowNanos > 1_000_000_000L) {
@@ -2985,16 +3044,37 @@ class WorldRenderer(
     )
 
     private fun schedulePredictiveTexturePreloadAsync(nowNanos: Long) = predictivePreloadCoordinator.scheduleAsync(
-        nowNanos, currentBudget.predictivePreloadsAllowed, predictiveTexturePreloadingEnabled,
-        lastCameraPose, aspect.toFloat(), fovDegrees, drawDistanceMeters, batterySaverEnabled, gpuTextures::isResidentFull,
+        nowNanos = nowNanos,
+        allowed = currentBudget.predictivePreloadsAllowed,
+        enabled = predictiveTexturePreloadingEnabled,
+        pose = lastCameraPose,
+        aspect = aspect.toFloat(),
+        fovDegrees = fovDegrees,
+        drawDistanceMeters = drawDistanceMeters,
+        batterySaver = batterySaverEnabled,
+        isResidentFullForColorSpace = { id, cs -> gpuTextures.isResidentFull(id, cs) },
     )
 
     private fun runPredictiveTexturePreload(nowNanos: Long) {
-        predictivePreloadCoordinator.run(
-            nowNanos, currentBudget.predictivePreloadsAllowed, predictiveTexturePreloadingEnabled,
-            lastCameraPose, aspect.toFloat(), fovDegrees, drawDistanceMeters, batterySaverEnabled,
-            gpuTextures::isResidentFull, gpuTextures::warmReadyPrefetches, gpuTextures::warmPreviewMip,
-        ) { gpuTextures.peekAnyResident(it) != null }
+        val _ = predictivePreloadCoordinator.run(
+            nowNanos = nowNanos,
+            allowed = currentBudget.predictivePreloadsAllowed,
+            enabled = predictiveTexturePreloadingEnabled,
+            pose = lastCameraPose,
+            aspect = aspect.toFloat(),
+            fovDegrees = fovDegrees,
+            drawDistanceMeters = drawDistanceMeters,
+            batterySaver = batterySaverEnabled,
+            warmReadyPrefetches = { maxItems -> gpuTextures.warmReadyPrefetches(maxItems) },
+            isResidentFullForColorSpace = { id, cs -> gpuTextures.isResidentFull(id, cs) },
+            recordPrefetchHint = { id, cs, allowCompactRgb565 ->
+                gpuTextures.recordPrefetchHint(id, cs, allowCompactRgb565)
+            },
+            warmPreviewMipWithHint = { id, cs, allowCompactRgb565 ->
+                gpuTextures.warmPreviewMip(id, cs, allowCompactRgb565)
+            },
+            isResidentForColorSpace = { id, cs -> gpuTextures.peekResident(id, cs) != null },
+        )
     }
 
     /**

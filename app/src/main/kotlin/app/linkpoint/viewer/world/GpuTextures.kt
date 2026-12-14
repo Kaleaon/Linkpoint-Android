@@ -286,8 +286,18 @@ class GpuTextures(
         maxPriorityTier: Int = PriorityTextureLoadQueue.TIER_WORLD_DISTANT,
     ): Set<UUID> = coordinator.drainPriorityQueueAndCollectUploaded(maxItems, maxPriorityTier)
 
+    /** Record a predictive preload color-space hint on the render thread without enqueueing foreground work. */
+    fun recordPrefetchHint(
+        id: UUID,
+        colorSpace: TextureColorSpace = TextureColorSpace.SRGB,
+        allowCompactRgb565: Boolean = true,
+    ) = coordinator.recordHint(id, colorSpace, allowCompactRgb565)
+
     /** Warm already-decoded predictive preview mipmaps onto the GPU strictly within spare preload budget. */
-    fun warmReadyPrefetches(maxItems: Int = MAX_PRELOAD_UPLOADS_PER_FRAME): Int = coordinator.warmReadyPrefetches(maxItems)
+    fun warmReadyPrefetches(
+        maxItems: Int = MAX_PRELOAD_UPLOADS_PER_FRAME,
+        defaultColorSpace: TextureColorSpace = TextureColorSpace.SRGB,
+    ): Int = coordinator.warmReadyPrefetches(maxItems, defaultColorSpace)
 
     /** Inspect an already-uploaded GPU texture in [colorSpace] without triggering a fetch or upload. */
     fun peekResident(id: UUID, colorSpace: TextureColorSpace = TextureColorSpace.LINEAR): GpuTexture? = coordinator.peekResident(id, colorSpace)

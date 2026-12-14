@@ -181,21 +181,13 @@ object RenderBackendProbe {
     )
 
     /**
-     * Probe Android [ActivityManager] memory signals at startup and classify the device into
-     * [TextureMemoryTier.CONSTRAINED] or [TextureMemoryTier.STANDARD].
+     * Probe Android [ActivityManager] memory signals via [DeviceCapabilityProbe.probeDeviceTier]
+     * and derive [TextureMemoryTier.CONSTRAINED] or [TextureMemoryTier.STANDARD].
      *
      * Defaults to [TextureMemoryTier.STANDARD] when [ActivityManager] is unavailable.
      */
     fun detectTextureMemoryTier(context: Context): TextureMemoryTier = runCatching {
-        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-            ?: return TextureMemoryTier.STANDARD
-        val memInfo = ActivityManager.MemoryInfo()
-        am.getMemoryInfo(memInfo)
-        TextureMemoryTier.classify(
-            isLowRamDevice = am.isLowRamDevice,
-            totalRamBytes = memInfo.totalMem,
-            memoryClassMb = am.memoryClass,
-        )
+        TextureMemoryTier.fromDeviceTier(DeviceCapabilityProbe.probeDeviceTier(context))
     }.getOrDefault(TextureMemoryTier.STANDARD)
 
     /**
