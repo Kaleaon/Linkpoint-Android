@@ -480,6 +480,12 @@
     <string name="world_cam_section_hover">Hover Height</string>
     <string name="world_quick_prefs_thumbstick_section">Thumbstick Placement</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick Horizontal</string>
+    <string name="world_quick_prefs_camera_motion_section">Camera Motion</string>
+    <string name="world_quick_prefs_gyro_look_title">Gyroscope Look</string>
+    <string name="world_quick_prefs_gyro_look_summary">Tilt phone to look around in handheld mode</string>
+    <string name="world_quick_prefs_gyro_unavailable">Rotation sensor unavailable on this device</string>
+    <string name="world_quick_prefs_gyro_paused_stereo">Paused while Stereo VR head tracking is active</string>
+    <string name="world_gyro_recenter_chip">Recenter Gyro</string>
     <string name="world_quick_prefs_labels_section">Labels &amp; Nameplates</string>
     <string name="world_quick_prefs_hover_text">Hover Text</string>
     <string name="world_quick_prefs_avatar_nameplates">Avatar Nameplates</string>

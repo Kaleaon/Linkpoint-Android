@@ -493,6 +493,19 @@
     <string name="sound_ui_preview_payment">Zahlung</string>
     <string name="sound_ui_preview_teleport">Teleport</string>
     <string name="sound_ui_preview_shutter">Auslöser</string>
+    <string name="settings_outfits_appearance_layers_header">Ebenen</string>
+    <plurals name="settings_outfits_appearance_layers_active_count">
+        <item quantity="one">%1$d aktiv</item>
+        <item quantity="other">%1$d aktiv</item>
+    </plurals>
+    <string name="settings_notifications_panel_subtitle_blocked">In den Android-Einstellungen blockiert</string>
+    <string name="settings_notifications_blocked_title">Android-Benachrichtigungen sind deaktiviert</string>
+    <string name="settings_notifications_blocked_body">IMs im Hintergrund, Weltwarnungen und eingehende Sprachanrufe können erst angezeigt werden, wenn Benachrichtigungen für Linkpoint aktiviert sind.</string>
+    <string name="settings_notifications_allow_button">Benachrichtigungen zulassen</string>
+    <string name="settings_notifications_open_settings_button">Android-Einstellungen öffnen</string>
+    <string name="settings_auto_send_dictated_chat_title">Diktierte Nachrichten automatisch senden</string>
+    <string name="settings_auto_send_dictated_chat_summary_on">Aktiviert — Sprachdiktat in der 3D-Chatleiste wird sofort nach Ende der Erkennung gesendet</string>
+    <string name="settings_auto_send_dictated_chat_summary_off">Aus — diktierter Text bleibt vor dem Senden zur Prüfung in der Chatleiste</string>
     <string name="settings_language_title">Sprache</string>
     <string name="settings_language_close_cd">Sprachauswahl schließen</string>
     <string name="settings_language_search_placeholder">Sprachen suchen</string>
@@ -502,17 +515,4 @@
     <string name="settings_language_selected_cd">Ausgewählt</string>
     <string name="settings_language_no_results">Keine Sprachen stimmen mit \"%1$s\" überein.</string>
     <string name="settings_language_change_action">Sprache ändern</string>
-    <string name="settings_auto_send_dictated_chat_summary_off">Aus — diktierter Text bleibt zum Prüfen in der Chatleiste</string>
-    <string name="settings_auto_send_dictated_chat_summary_on">Aktiv — Spracheingabe in der 3D-Chatleiste wird direkt nach der Erkennung gesendet</string>
-    <string name="settings_auto_send_dictated_chat_title">Diktierte Nachrichten automatisch senden</string>
-    <string name="settings_notifications_allow_button">Benachrichtigungen erlauben</string>
-    <string name="settings_notifications_blocked_body">Hintergrund-IMs, Weltwarnungen und eingehende Sprachanrufe können erst angezeigt werden, wenn Benachrichtigungen für Linkpoint aktiviert sind.</string>
-    <string name="settings_notifications_blocked_title">Android-Benachrichtigungen sind deaktiviert</string>
-    <string name="settings_notifications_open_settings_button">Android-Einstellungen öffnen</string>
-    <string name="settings_notifications_panel_subtitle_blocked">In Android-Einstellungen blockiert</string>
-    <plurals name="settings_outfits_appearance_layers_active_count">
-        <item quantity="one">%1$d aktiv</item>
-        <item quantity="other">%1$d aktiv</item>
-    </plurals>
-    <string name="settings_outfits_appearance_layers_header">Ebenen</string>
 </resources>
