@@ -476,6 +476,7 @@
     <string name="shell_login_crt_off">CRT:ВЫКЛ</string>
     <string name="shell_login_world_seed">Мир · сид %1$d</string>
     <string name="shell_login_delete_grid_cd">Удалить %1$s</string>
+    <string name="shell_login_remove_account_cd">Удалить сохранённый аккаунт %1$s</string>
     <string name="shell_login_world_display_name">Отображаемое имя</string>
     <string name="shell_login_world_offline_planet_desc">Ваша собственная офлайн-планета, созданная из сида %1$d. Пройдите её вокруг — через оба полюса. Аккаунт не нужен.</string>
     <string name="shell_login_world_enter">Войти в мой мир</string>
