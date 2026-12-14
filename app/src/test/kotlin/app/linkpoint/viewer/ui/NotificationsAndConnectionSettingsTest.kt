@@ -27,13 +27,20 @@ class NotificationsAndConnectionSettingsTest {
             "settings_notify_incoming_voice_calls_toggle",
             "settings_notify_incoming_voice_calls_channel_button",
             "settings_notify_chat_bubbles_toggle",
+            "settings_radar_alert_chat_range_toggle",
+            "settings_radar_alert_draw_distance_toggle",
+            "settings_radar_alert_region_toggle",
+            "settings_radar_alert_local_chat_toggle",
+            "settings_radar_alert_toast_toggle",
+            "settings_radar_alert_sound_toggle",
+            "settings_radar_alert_background_toggle",
             "settings_keep_wifi_on_toggle",
             "settings_battery_optimization_row",
         )
         for (tag in requiredTags) {
             assertTrue("Expected testTag '$tag' in NotificationsAndConnectionSettingsSection.kt", src.contains(tag))
         }
-        assertTrue(src.contains("TOTAL_NOTIFICATION_CHANNELS = 5"))
+        assertTrue(src.contains("TOTAL_NOTIFICATION_CHANNELS = 6"))
         assertTrue(src.contains("VoiceCallNotifications.ensureChannels"))
         assertTrue(src.contains("VoiceCallNotifications.buildIncomingChannelSettingsIntent"))
         assertTrue(src.contains("SOUND_NOTIFICATIONS_PANEL_KEY"))
@@ -63,6 +70,7 @@ class NotificationsAndConnectionSettingsTest {
         assertTrue(soundSrc.contains("BackgroundNotificationChannel.INVENTORY_OFFERS"))
         assertTrue(soundSrc.contains("BackgroundNotificationChannel.WORLD_ALERTS"))
         assertTrue(soundSrc.contains("BackgroundNotificationChannel.LOCAL_CHAT"))
+        assertTrue(soundSrc.contains("BackgroundNotificationChannel.RADAR_ALERTS"))
         assertTrue(soundSrc.contains("sound_notif_\${spec.channel.channelId}_switch"))
         assertTrue(soundSrc.contains("sound_notif_\${spec.channel.channelId}_choose_tone"))
         assertTrue(soundSrc.contains("sound_notif_\${spec.channel.channelId}_preview"))

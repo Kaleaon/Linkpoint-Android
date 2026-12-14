@@ -1051,6 +1051,7 @@ private fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     val notifyInventoryOffers by host.notifyInventoryOffers.collectAsState()
     val notifyWorldAlerts by host.notifyWorldAlerts.collectAsState()
     val notifyLocalChat by host.notifyLocalChat.collectAsState()
+    val notifyRadarAlerts by host.notifyRadarAlerts.collectAsState()
     val toneUris by host.notificationToneUris.collectAsState()
     val revisions by host.notificationChannelRevisions.collectAsState()
 
@@ -1192,6 +1193,13 @@ private fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             descRes = R.string.sound_notif_channel_local_chat_desc,
             enabled = notifyLocalChat,
             onEnabledChange = host::setNotifyLocalChat,
+        ),
+        NotificationCategoryRowSpec(
+            channel = BackgroundNotificationChannel.RADAR_ALERTS,
+            titleRes = R.string.sound_notif_channel_radar_alerts_title,
+            descRes = R.string.sound_notif_channel_radar_alerts_desc,
+            enabled = notifyRadarAlerts,
+            onEnabledChange = host::setNotifyRadarAlerts,
         ),
     )
 

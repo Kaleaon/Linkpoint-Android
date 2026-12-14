@@ -691,5 +691,37 @@
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
     <string name="frame_rate_cap_60">60 FPS</string>
+    <string name="notif_channel_radar_alerts_name">Radar Presence</string>
+    <string name="notif_channel_radar_alerts_desc">Avatar arrivals and departures detected by Radar while Linkpoint is in the background</string>
+    <string name="sound_notif_channel_radar_alerts_title">Radar Presence</string>
+    <string name="sound_notif_channel_radar_alerts_desc">Avatar arrivals and departures detected by Radar</string>
+    <string name="radar_alert_notice_title">Radar Presence</string>
+    <string name="radar_alert_anonymous_resident">Someone</string>
+    <string name="radar_alert_unknown_resident">A resident</string>
+    <string name="radar_alert_entered_chat_range_dist">%1$s entered chat range (%2$dm)</string>
+    <string name="radar_alert_entered_chat_range">%1$s entered chat range</string>
+    <string name="radar_alert_left_chat_range_dist">%1$s left chat range (%2$dm)</string>
+    <string name="radar_alert_left_chat_range">%1$s left chat range</string>
+    <string name="radar_alert_entered_draw_distance_dist">%1$s entered draw distance (%2$dm)</string>
+    <string name="radar_alert_entered_draw_distance">%1$s entered draw distance</string>
+    <string name="radar_alert_left_draw_distance_dist">%1$s left draw distance (%2$dm)</string>
+    <string name="radar_alert_left_draw_distance">%1$s left draw distance</string>
+    <string name="radar_alert_entered_region">%1$s entered the region</string>
+    <string name="radar_alert_left_region">%1$s left the region</string>
+    <string name="radar_alerts_chip_label">Alerts</string>
+    <string name="radar_alerts_sheet_title">Radar Presence Alerts</string>
+    <string name="radar_alerts_section_zones">Alert Zones</string>
+    <string name="radar_alerts_section_delivery">Delivery</string>
+    <string name="radar_alert_chat_range_title">Chat range (20m)</string>
+    <string name="radar_alert_chat_range_desc">Notify when avatars enter or leave Say range</string>
+    <string name="radar_alert_draw_distance_title">Draw distance</string>
+    <string name="radar_alert_draw_distance_desc">Notify when avatars cross draw distance</string>
+    <string name="radar_alert_region_title">Region enter &amp; leave</string>
+    <string name="radar_alert_region_desc">Notify when avatars arrive or depart the region</string>
+    <string name="radar_alert_local_chat_title">Local chat notices</string>
+    <string name="radar_alert_toast_title">Floating toasts</string>
+    <string name="radar_alert_sound_title">Foreground chime</string>
+    <string name="radar_alert_background_title">Background notifications</string>
+    <string name="radar_alert_background_desc">Off by default to reduce noise</string>
 </resources>
 

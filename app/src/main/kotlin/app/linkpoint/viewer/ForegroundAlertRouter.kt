@@ -8,10 +8,13 @@ import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.RadarPresenceEvent
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.audio.UiSoundEffect
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -40,6 +43,8 @@ class ForegroundAlertRouter(
         respectDoNotDisturb: Boolean,
         channel: AlertBackgroundChannel?,
     ) -> Unit,
+    private val radarPresenceEvents: SharedFlow<RadarPresenceEvent> = MutableSharedFlow(),
+    private val shouldPlayRadarPresenceSound: (RadarPresenceEvent) -> Boolean = { false },
 ) {
     private val started = AtomicBoolean(false)
 
@@ -54,6 +59,7 @@ class ForegroundAlertRouter(
         observeScriptPermissions()
         observePaymentNotices()
         observeGroupNotices()
+        observeRadarPresence()
     }
 
     /**
@@ -316,6 +322,16 @@ class ForegroundAlertRouter(
                     if (seenNoticeIds.add(notice.id)) {
                         dispatch(AlertEventClassifier.classifyGroupNotice(notice))
                     }
+                }
+            }
+        }
+    }
+
+    private fun observeRadarPresence() {
+        val _ = scope.launch {
+            radarPresenceEvents.collect { event ->
+                if (shouldPlayRadarPresenceSound(event)) {
+                    dispatch(AlertEventClassifier.classifyRadarPresence(event))
                 }
             }
         }

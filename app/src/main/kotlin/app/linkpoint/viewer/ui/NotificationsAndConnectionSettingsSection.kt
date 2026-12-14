@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -64,7 +65,7 @@ import app.linkpoint.viewer.voice.VoiceCallNotifications
 internal const val SETTINGS_NOTIFICATIONS_PANEL_KEY = "settings_notifications_panel"
 internal const val SETTINGS_CONNECTION_PANEL_KEY = "settings_connection_panel"
 
-private const val TOTAL_NOTIFICATION_CHANNELS = 5
+private const val TOTAL_NOTIFICATION_CHANNELS = 6
 
 /**
  * Compact Notification Alerts summary card in Settings showing how many of the five unified
@@ -89,6 +90,13 @@ internal fun NotificationsSettingsPanel(
     val notifyInventoryOffers by host.notifyInventoryOffers.collectAsState()
     val notifyWorldAlerts by host.notifyWorldAlerts.collectAsState()
     val notifyLocalChat by host.notifyLocalChat.collectAsState()
+    val notifyRadarAlerts by host.notifyRadarAlerts.collectAsState()
+    val radarAlertChatRange by host.radarAlertChatRange.collectAsState()
+    val radarAlertDrawDistance by host.radarAlertDrawDistance.collectAsState()
+    val radarAlertRegion by host.radarAlertRegion.collectAsState()
+    val radarAlertLocalChat by host.radarAlertLocalChat.collectAsState()
+    val radarAlertToast by host.radarAlertToast.collectAsState()
+    val radarAlertSound by host.radarAlertSound.collectAsState()
     val notifyChatBubbles by host.notifyChatBubbles.collectAsState()
     val permissionVersion by host.notificationPermissionVersion.collectAsState()
 
@@ -123,6 +131,7 @@ internal fun NotificationsSettingsPanel(
         if (notifyInventoryOffers) add(stringResource(R.string.sound_notif_channel_inventory_offers_title))
         if (notifyWorldAlerts) add(stringResource(R.string.sound_notif_channel_world_alerts_title))
         if (notifyLocalChat) add(stringResource(R.string.sound_notif_channel_local_chat_title))
+        if (notifyRadarAlerts) add(stringResource(R.string.sound_notif_channel_radar_alerts_title))
     }
 
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.NOTIFICATIONS, presetGroup, cs, lp)
@@ -310,6 +319,59 @@ internal fun NotificationsSettingsPanel(
             checked = notifyChatBubbles,
             onCheckedChange = { host.setNotifyChatBubbles(it) },
             modifier = Modifier.testTag("settings_notify_chat_bubbles_toggle"),
+        )
+        HorizontalDivider(color = cs.outlineVariant)
+        Text(
+            text = stringResource(R.string.radar_alerts_sheet_title),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = cs.primary,
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.radar_alert_chat_range_title),
+            summary = stringResource(R.string.radar_alert_chat_range_desc),
+            checked = radarAlertChatRange,
+            onCheckedChange = { host.setRadarAlertChatRange(it) },
+            modifier = Modifier.testTag("settings_radar_alert_chat_range_toggle"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.radar_alert_draw_distance_title),
+            summary = stringResource(R.string.radar_alert_draw_distance_desc),
+            checked = radarAlertDrawDistance,
+            onCheckedChange = { host.setRadarAlertDrawDistance(it) },
+            modifier = Modifier.testTag("settings_radar_alert_draw_distance_toggle"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.radar_alert_region_title),
+            summary = stringResource(R.string.radar_alert_region_desc),
+            checked = radarAlertRegion,
+            onCheckedChange = { host.setRadarAlertRegion(it) },
+            modifier = Modifier.testTag("settings_radar_alert_region_toggle"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.radar_alert_local_chat_title),
+            checked = radarAlertLocalChat,
+            onCheckedChange = { host.setRadarAlertLocalChat(it) },
+            modifier = Modifier.testTag("settings_radar_alert_local_chat_toggle"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.radar_alert_toast_title),
+            checked = radarAlertToast,
+            onCheckedChange = { host.setRadarAlertToast(it) },
+            modifier = Modifier.testTag("settings_radar_alert_toast_toggle"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.radar_alert_sound_title),
+            checked = radarAlertSound,
+            onCheckedChange = { host.setRadarAlertSound(it) },
+            modifier = Modifier.testTag("settings_radar_alert_sound_toggle"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.radar_alert_background_title),
+            summary = stringResource(R.string.radar_alert_background_desc),
+            checked = notifyRadarAlerts,
+            onCheckedChange = { host.setNotifyRadarAlerts(it) },
+            modifier = Modifier.testTag("settings_radar_alert_background_toggle"),
         )
     }
 }

@@ -116,23 +116,25 @@ class BackgroundNotificationManagerTest {
     }
 
     @Test
-    fun `channel definitions expose five distinct channels separate from connection`() {
+    fun `channel definitions expose six distinct channels separate from connection`() {
         val channels = BackgroundNotificationChannel.entries
-        assertEquals(5, channels.size)
+        assertEquals(6, channels.size)
         assertEquals(
-            setOf("private_im", "group_chat", "local_chat", "inventory_offers", "world_alerts"),
+            setOf("private_im", "group_chat", "local_chat", "inventory_offers", "world_alerts", "radar_alerts"),
             channels.map { it.channelId }.toSet(),
         )
         assertFalse(channels.any { it.channelId == "connection" || it.channelId == "messages" })
-        assertEquals(5, channels.map { it.displayName }.toSet().size)
-        assertEquals(5, channels.map { it.description }.toSet().size)
-        assertTrue(channels.all { it.showBadge })
+        assertEquals(6, channels.map { it.displayName }.toSet().size)
+        assertEquals(6, channels.map { it.description }.toSet().size)
+        assertTrue(channels.filterNot { it == BackgroundNotificationChannel.RADAR_ALERTS }.all { it.showBadge })
+        assertFalse(BackgroundNotificationChannel.RADAR_ALERTS.showBadge)
 
         assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.PRIVATE_IM.importance)
         assertEquals(NotificationManager.IMPORTANCE_DEFAULT, BackgroundNotificationChannel.GROUP_CHAT.importance)
         assertEquals(NotificationManager.IMPORTANCE_DEFAULT, BackgroundNotificationChannel.LOCAL_CHAT.importance)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.INVENTORY_OFFERS.importance)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.WORLD_ALERTS.importance)
+        assertEquals(NotificationManager.IMPORTANCE_LOW, BackgroundNotificationChannel.RADAR_ALERTS.importance)
 
         assertEquals("private_im_v1", BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(0))
         assertEquals("private_im_v1", BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(1))
@@ -579,7 +581,7 @@ class BackgroundNotificationManagerTest {
     }
 
     @Test
-    fun `registerBackgroundChannels creates only the five canonical channels and deletes retired legacy channels`() {
+    fun `registerBackgroundChannels creates only the six canonical channels and deletes retired legacy channels`() {
         val createdIds = mutableListOf<String>()
         val deletedIds = mutableListOf<String>()
 
@@ -589,7 +591,7 @@ class BackgroundNotificationManagerTest {
         )
 
         assertEquals(
-            listOf("private_im", "group_chat", "local_chat", "inventory_offers", "world_alerts"),
+            listOf("private_im", "group_chat", "local_chat", "inventory_offers", "world_alerts", "radar_alerts"),
             createdIds,
         )
         assertEquals(
@@ -972,7 +974,7 @@ class BackgroundNotificationManagerTest {
     }
 
     @Test
-    fun `channel registration deletes legacy duplicate channels before creating the five versioned channels`() {
+    fun `channel registration deletes legacy duplicate channels before creating the six versioned channels`() {
         val events = mutableListOf<String>()
         registerChannelsAndDeleteLegacy(
             deleteChannel = { id ->
@@ -1006,6 +1008,7 @@ class BackgroundNotificationManagerTest {
                 "create:local_chat_v1:default",
                 "create:inventory_offers_v1:default",
                 "create:world_alerts_v1:default",
+                "create:radar_alerts_v1:default",
             ),
             events,
         )

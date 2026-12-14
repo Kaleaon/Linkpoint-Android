@@ -974,6 +974,16 @@ class ViewerHost(
                 channel = channel?.toNotificationChannel(),
             )
         },
+        radarPresenceEvents = session.radarPresenceEvents,
+        shouldPlayRadarPresenceSound = { event ->
+            radarAlertSound.value && !RadarAlertFormatter.shouldSuppress(
+                event = event,
+                mutedIds = session.mutedIds.value,
+                chatRangeEnabled = radarAlertChatRange.value,
+                drawDistanceEnabled = radarAlertDrawDistance.value,
+                regionEnabled = radarAlertRegion.value,
+            )
+        },
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
@@ -1256,6 +1266,13 @@ class ViewerHost(
     val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
     val notifyInventoryOffers = MutableStateFlow(prefs.notifyInventoryOffers)
     val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
+    val notifyRadarAlerts = MutableStateFlow(prefs.notifyRadarAlerts)
+    val radarAlertChatRange = MutableStateFlow(prefs.radarAlertChatRange)
+    val radarAlertDrawDistance = MutableStateFlow(prefs.radarAlertDrawDistance)
+    val radarAlertRegion = MutableStateFlow(prefs.radarAlertRegion)
+    val radarAlertLocalChat = MutableStateFlow(prefs.radarAlertLocalChat)
+    val radarAlertToast = MutableStateFlow(prefs.radarAlertToast)
+    val radarAlertSound = MutableStateFlow(prefs.radarAlertSound)
     val notifyIncomingVoiceCalls = MutableStateFlow(prefs.notifyIncomingVoiceCalls)
     val notifyChatBubbles = MutableStateFlow(prefs.notifyChatBubbles)
 
@@ -1334,6 +1351,7 @@ class ViewerHost(
             )
         },
         notifyChatBubbles = notifyChatBubbles,
+        notifyRadarAlerts = notifyRadarAlerts,
     )
 
     /** Called from Activity.onStart() to keep foreground state and AgentPause/AgentResume in sync. */
@@ -1894,6 +1912,7 @@ class ViewerHost(
         }
         foregroundAlertRouter.start()
         startGroupNoticeChatLogging()
+        startRadarPresenceAlertRouting()
         bindForegroundLifecycle(scope, appInForeground, session)
         scope.launch {
             var lastRegionHandle: Long? = null
@@ -3360,6 +3379,63 @@ class ViewerHost(
         }
     }
 
+    /**
+     * Routes live [app.linkpoint.core.model.RadarPresenceEvent] transitions into Local Chat system
+     * notices, non-modal floating toasts, and optional background notifications while enforcing
+     * zone toggles, mute lists, RLVa `canShowNames()`/`canShowLocation()`, and Do Not Disturb.
+     */
+    private fun startRadarPresenceAlertRouting() {
+        val _ = scope.launch {
+            session.radarPresenceEvents.collect { event ->
+                if (RadarAlertFormatter.shouldSuppress(
+                        event = event,
+                        mutedIds = session.mutedIds.value,
+                        chatRangeEnabled = radarAlertChatRange.value,
+                        drawDistanceEnabled = radarAlertDrawDistance.value,
+                        regionEnabled = radarAlertRegion.value,
+                    )
+                ) {
+                    return@collect
+                }
+                val rlvaActive = rlvaEnabled.value
+                val canShowNames = !rlvaActive || session.rlva.canShowNames()
+                val canShowLocation = !rlvaActive || session.rlva.canShowLocation()
+                val strings = RadarAlertStrings.fromContext(app)
+                val message = RadarAlertFormatter.formatMessage(
+                    event = event,
+                    canShowNames = canShowNames,
+                    canShowLocation = canShowLocation,
+                    strings = strings,
+                )
+                if (radarAlertLocalChat.value) {
+                    session.appendSystemMessage(message)
+                }
+                if (radarAlertToast.value && appInForeground.value && !session.doNotDisturb.value) {
+                    notificationPresentation.enqueueRadarAlertToast(
+                        NotificationRecord(
+                            id = "radar_${event.avatarId}_${event.zone}_${event.transition}_${event.timestampMs}",
+                            category = NotificationCategory.ALERTS,
+                            kind = NotificationKind.SIMULATOR_ALERT,
+                            title = strings.title,
+                            body = message,
+                            timestampMs = event.timestampMs,
+                            modal = false,
+                            senderId = event.avatarId.toString(),
+                        ),
+                    )
+                }
+                if (notifyRadarAlerts.value && !appInForeground.value && !session.doNotDisturb.value) {
+                    val alertKey = "radar:${event.avatarId}:${event.zone}:${event.transition}:${event.timestampMs}"
+                    backgroundNotifications.onRadarPresenceAlert(
+                        alertKey = alertKey,
+                        summaryLine = message,
+                        timestampMs = event.timestampMs,
+                    )
+                }
+            }
+        }
+    }
+
     private fun clearSessionTransientState(userInitiated: Boolean) {
         if (userInitiated) {
             userInitiatedLogout = true
@@ -4215,6 +4291,34 @@ class ViewerHost(
     fun setNotifyWorldAlerts(on: Boolean) {
         prefs.notifyWorldAlerts = on
         notifyWorldAlerts.value = on
+    }
+    fun setNotifyRadarAlerts(on: Boolean) {
+        prefs.notifyRadarAlerts = on
+        notifyRadarAlerts.value = on
+    }
+    fun setRadarAlertChatRange(on: Boolean) {
+        prefs.radarAlertChatRange = on
+        radarAlertChatRange.value = on
+    }
+    fun setRadarAlertDrawDistance(on: Boolean) {
+        prefs.radarAlertDrawDistance = on
+        radarAlertDrawDistance.value = on
+    }
+    fun setRadarAlertRegion(on: Boolean) {
+        prefs.radarAlertRegion = on
+        radarAlertRegion.value = on
+    }
+    fun setRadarAlertLocalChat(on: Boolean) {
+        prefs.radarAlertLocalChat = on
+        radarAlertLocalChat.value = on
+    }
+    fun setRadarAlertToast(on: Boolean) {
+        prefs.radarAlertToast = on
+        radarAlertToast.value = on
+    }
+    fun setRadarAlertSound(on: Boolean) {
+        prefs.radarAlertSound = on
+        radarAlertSound.value = on
     }
     fun setNotifyIncomingVoiceCalls(on: Boolean) {
         prefs.notifyIncomingVoiceCalls = on
@@ -5199,6 +5303,13 @@ class ViewerHost(
         notifyLocalChat.value = prefs.notifyLocalChat
         notifyInventoryOffers.value = prefs.notifyInventoryOffers
         notifyWorldAlerts.value = prefs.notifyWorldAlerts
+        notifyRadarAlerts.value = prefs.notifyRadarAlerts
+        radarAlertChatRange.value = prefs.radarAlertChatRange
+        radarAlertDrawDistance.value = prefs.radarAlertDrawDistance
+        radarAlertRegion.value = prefs.radarAlertRegion
+        radarAlertLocalChat.value = prefs.radarAlertLocalChat
+        radarAlertToast.value = prefs.radarAlertToast
+        radarAlertSound.value = prefs.radarAlertSound
         notifyIncomingVoiceCalls.value = prefs.notifyIncomingVoiceCalls
         syncNotificationTonesFromPrefs()
         rlvaEnabled.value = prefs.rlvaEnabled
