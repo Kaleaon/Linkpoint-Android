@@ -433,6 +433,16 @@
     <string name="snapshot_preview_fee_free">Taxa: Grátis</string>
     <string name="snapshot_preview_fee_paid">Pago: L$%1$d</string>
     <string name="snapshot_preview_save_device">Salvar para o dispositivo</string>
+    <string name="snapshot_preview_share">Compartilhar</string>
+    <string name="snapshot_preview_sharing">Compartilhando…</string>
+    <string name="snapshot_preview_share_chooser_title">Compartilhar captura</string>
+    <string name="snapshot_preview_share_failed">Não foi possível preparar a captura para compartilhamento.</string>
+    <string name="snapshot_preview_postcard_label">Selo de cartão-postal</string>
+    <string name="snapshot_preview_postcard_summary">Adiciona um rodapé sutil com região, terreno e SLURL à foto</string>
+    <string name="snapshot_preview_include_location_label">Incluir localização e SLURL</string>
+    <string name="snapshot_preview_include_location_summary">Incorporar região, terreno e SLURL nos metadados e legenda da foto</string>
+    <string name="snapshot_preview_include_photographer_label">Incluir nome do fotógrafo</string>
+    <string name="snapshot_preview_include_photographer_summary">Adicionar o nome do seu avatar aos metadados e ao selo de cartão-postal</string>
     <string name="snapshot_preview_upload_sl">Envie para SL</string>
     <string name="snapshot_preview_quoting">Citando…</string>
     <string name="snapshot_preview_confirm_upload_fee">Confirmar envio (L$%1$d)</string>
@@ -714,4 +724,6 @@
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
     <string name="frame_rate_cap_60">60 FPS</string>
+    <string name="diagnostics_copy_system_info">Copiar informações do sistema</string>
+    <string name="diagnostics_system_info_copied">Informações do sistema copiadas para a área de transferência.</string>
 </resources>
