@@ -291,6 +291,10 @@
     <string name="settings_reduce_motion">خفض الطلب</string>
     <string name="settings_reduce_motion_enabled_summary">علامــة مــن الممكــن - الماركــة الزيتيــة والتحسيــن المتحركــة إلى أطار ثابتة على الفور</string>
     <string name="settings_reduce_motion_disabled_summary">وضع أهداف إزالة الكويكبات؛ التحول إلى حركة غير أساسية لا يمكن الاستغناء عنها في Linkpoint</string>
+    <string name="settings_large_type_title">خط كبير</string>
+    <string name="settings_large_type_summary_on">مفعّل — يكبّر النص الأساسي إلى 18sp ويرفع التسميات الصغيرة إلى 14sp في جميع حزم التخطيط</string>
+    <string name="settings_large_type_summary_off">حجم الخط الافتراضي — فعّله للحصول على نص أساسي أكبر بحجم 18sp وتسميات صغيرة بحجم 14sp في جميع حزم التخطيط</string>
+    <string name="settings_large_type_badge_on">خط كبير: مفعّل</string>
     <string name="settings_lovense_panel_title">أجهزة Lovense اللمسية (API القياسية)</string>
     <string name="settings_lovense_subtitle_disabled">المعاقون (الدخل)</string>
     <string name="settings_lovense_subtitle_paused">توقف عن العمل</string>
@@ -615,7 +619,7 @@
     <string name="settings_keyword_alerts_enable_title">تفعيل تنبيهات الكلمات المفتاحية</string>
     <string name="settings_keyword_alerts_enable_summary">التنبيه عند ظهور كلمات مخصصة في الدردشة</string>
     <string name="settings_keyword_alerts_input_label">الكلمات المفتاحية</string>
-    <string name="settings_keyword_alerts_input_placeholder">Kalea, music, event, teleport</string>
+    <string name="settings_keyword_alerts_input_placeholder">Kalea، موسيقى، فعالية، انتقال</string>
     <string name="settings_keyword_alerts_input_hint">افصل الكلمات المفتاحية بفواصل أو أسطر جديدة</string>
     <string name="settings_keyword_alerts_include_avatar_title">تضمين اسم الأفاتار الخاص بي</string>
     <string name="settings_keyword_alerts_whole_words_title">مطابقة الكلمات الكاملة فقط</string>
@@ -627,7 +631,7 @@
     <string name="settings_keyword_highlight_alert">تنبيه</string>
     <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
     <string name="settings_keyword_alerts_preview_time">7:14 م</string>
-    <string name="settings_keyword_alerts_preview_body">Hey Kalea, the live music event starts at the plaza in five minutes!</string>
+    <string name="settings_keyword_alerts_preview_body">مرحباً Kalea، تبدأ فعالية الموسيقى الحية في الساحة بعد خمس دقائق!</string>
     <string name="settings_maturity_title">تصنيف نضج الحساب</string>
     <string name="settings_maturity_subtitle_current_max">%1$s · مؤهل حتى %2$s</string>
     <string name="settings_maturity_subtitle_current_only">النشط: %1$s</string>
@@ -644,4 +648,15 @@
     <string name="settings_maturity_sync_failed">تعذّر تحديث تصنيف نضج الحساب: %1$s</string>
     <string name="settings_maturity_notice_disconnected">اتصل بشبكة لعرض تصنيف نضج حسابك المتزامن مع الخادم أو تحديثه.</string>
     <string name="settings_maturity_notice_unsupported">لم تعلن هذه الشبكة عن عناصر تحكم لتفضيلات النضج. تغيير التصنيف غير متاح هنا.</string>
+    <string name="settings_cache_cached_grids_title">الشبكات المخزنة مؤقتًا</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="zero">%1$s مخزنة عبر %2$d شبكة</item>
+        <item quantity="one">%1$s مخزنة عبر شبكة واحدة (%2$d)</item>
+        <item quantity="two">%1$s مخزنة عبر شبكتين (%2$d)</item>
+        <item quantity="few">%1$s مخزنة عبر %2$d شبكات</item>
+        <item quantity="many">%1$s مخزنة عبر %2$d شبكة</item>
+        <item quantity="other">%1$s مخزنة عبر %2$d شبكة</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_active_badge">نشطة</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">سيؤدي هذا إلى حذف الملفات المخزنة مؤقتًا على القرص لشبكة %1$s (%2$s). ستبقى شبكتك النشطة والشبكات الأخرى المخزنة مؤقتًا دون تغيير.</string>
 </resources>

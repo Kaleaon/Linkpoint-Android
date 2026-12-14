@@ -288,6 +288,10 @@
     <string name="settings_reduce_motion">Reduce motion</string>
     <string name="settings_reduce_motion_enabled_summary">Enabled — decorative branding and recovery animations snap to static frames immediately</string>
     <string name="settings_reduce_motion_disabled_summary">Follows Android Remove Animations setting; turn on to disable non-essential motion in Linkpoint</string>
+    <string name="settings_large_type_title">Large type</string>
+    <string name="settings_large_type_summary_on">Enabled — scales body text to 18sp and raises small labels to 14sp across all layout packs</string>
+    <string name="settings_large_type_summary_off">Default type scale — turn on for larger 18sp body text and 14sp small labels across all layout packs</string>
+    <string name="settings_large_type_badge_on">LARGE TYPE: ON</string>
     <string name="settings_lovense_panel_title">Lovense Haptics (Standard API)</string>
     <string name="settings_lovense_subtitle_disabled">Disabled (opt-in)</string>
     <string name="settings_lovense_subtitle_paused">Paused · Panic stop active</string>
@@ -617,4 +621,11 @@
     <string name="settings_maturity_sync_failed">Could not update account maturity: %1$s</string>
     <string name="settings_maturity_notice_disconnected">Connect to a grid to view or update your server-synced account maturity rating.</string>
     <string name="settings_maturity_notice_unsupported">This grid did not advertise maturity preference controls. Rating changes are unavailable here.</string>
+    <string name="settings_cache_cached_grids_title">Cached Grids</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="one">%1$s stored across %2$d grid</item>
+        <item quantity="other">%1$s stored across %2$d grids</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_active_badge">Active</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">This deletes cached files stored on disk for %1$s (%2$s). Your active grid and other cached grids remain intact.</string>
 </resources>

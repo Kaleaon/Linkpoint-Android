@@ -285,6 +285,10 @@
     <string name="settings_reduce_motion">Riduci animazioni</string>
     <string name="settings_reduce_motion_enabled_summary">Attivo — le animazioni decorative e di ripristino passano subito a fotogrammi statici</string>
     <string name="settings_reduce_motion_disabled_summary">Segue l\'impostazione Rimuovi animazioni di Android; attiva per disabilitare le animazioni non essenziali in Linkpoint</string>
+    <string name="settings_large_type_title">Testo grande</string>
+    <string name="settings_large_type_summary_on">Attivo — imposta il testo principale a 18sp e porta le etichette piccole a 14sp in tutti i pacchetti di layout</string>
+    <string name="settings_large_type_summary_off">Scala testo predefinita — attiva per testo principale più grande a 18sp ed etichette piccole a 14sp in tutti i pacchetti di layout</string>
+    <string name="settings_large_type_badge_on">TESTO GRANDE: ATTIVO</string>
     <string name="settings_lovense_panel_title">Aptica Lovense (API standard)</string>
     <string name="settings_lovense_subtitle_disabled">Disabilitato (facoltativo)</string>
     <string name="settings_lovense_subtitle_paused">In pausa · Arresto di emergenza attivo</string>
@@ -591,7 +595,7 @@
     <string name="settings_keyword_alerts_enable_title">Attiva avvisi parole chiave</string>
     <string name="settings_keyword_alerts_enable_summary">Avvisa quando compaiono parole personalizzate in chat</string>
     <string name="settings_keyword_alerts_input_label">Parole chiave</string>
-    <string name="settings_keyword_alerts_input_placeholder">Kalea, music, event, teleport</string>
+    <string name="settings_keyword_alerts_input_placeholder">Kalea, musica, evento, teletrasporto</string>
     <string name="settings_keyword_alerts_input_hint">Separa le parole chiave con virgole o a capo</string>
     <string name="settings_keyword_alerts_include_avatar_title">Includi il nome del mio avatar</string>
     <string name="settings_keyword_alerts_whole_words_title">Solo parole intere</string>
@@ -603,7 +607,7 @@
     <string name="settings_keyword_highlight_alert">Avviso</string>
     <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>
-    <string name="settings_keyword_alerts_preview_body">Hey Kalea, the live music event starts at the plaza in five minutes!</string>
+    <string name="settings_keyword_alerts_preview_body">Ehi Kalea, l\'evento di musica dal vivo inizia in piazza tra cinque minuti!</string>
     <string name="settings_maturity_title">Classificazione account</string>
     <string name="settings_maturity_subtitle_current_max">%1$s · Idoneo fino a %2$s</string>
     <string name="settings_maturity_subtitle_current_only">Attiva: %1$s</string>
@@ -620,4 +624,12 @@
     <string name="settings_maturity_sync_failed">Impossibile aggiornare la classificazione account: %1$s</string>
     <string name="settings_maturity_notice_disconnected">Connettiti a una grid per visualizzare o aggiornare la classificazione account sincronizzata con il server.</string>
     <string name="settings_maturity_notice_unsupported">Questa grid non ha annunciato controlli per le preferenze di classificazione. Le modifiche non sono disponibili qui.</string>
+    <string name="settings_cache_cached_grids_title">Grid in cache</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="one">%1$s archiviati su %2$d grid</item>
+        <item quantity="many">%1$s archiviati su %2$d grid</item>
+        <item quantity="other">%1$s archiviati su %2$d grid</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_active_badge">Attivo</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">Questa operazione elimina i file memorizzati nella cache su disco per %1$s (%2$s). Il grid attivo e gli altri grid in cache rimangono intatti.</string>
 </resources>

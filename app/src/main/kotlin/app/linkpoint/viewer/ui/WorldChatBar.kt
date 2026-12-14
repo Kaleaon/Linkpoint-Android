@@ -90,7 +90,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.ViewerSession
@@ -1384,8 +1383,6 @@ fun WorldChatBar(
                                     Text(
                                         text = unreadBadgeLabel,
                                         style = MaterialTheme.typography.labelSmall,
-                                        fontSize = 9.sp,
-                                        lineHeight = 11.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                     )

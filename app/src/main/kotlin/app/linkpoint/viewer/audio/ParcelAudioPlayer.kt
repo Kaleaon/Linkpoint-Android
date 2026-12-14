@@ -124,7 +124,7 @@ class ParcelAudioPlayer(
     context: Context,
     private val session: ViewerSession,
     private val prefs: Prefs,
-    scope: CoroutineScope,
+    private val scope: CoroutineScope,
     private val settings: StateFlow<AudioSettings>,
     cacheController: StreamingCacheController? = null,
     private val audioFocusCoordinator: AppAudioFocusCoordinator? = null,
@@ -512,6 +512,16 @@ class ParcelAudioPlayer(
             fallbackTitle = fallbackTitle,
             isPlaying = isPlaying,
         )
+    }
+
+    /**
+     * Re-syncs [MediaSession] metadata on the main thread after an in-app or system locale change
+     * so fallback strings like [R.string.media_default_title] reflect the active locale.
+     */
+    fun refreshLocale() {
+        scope.launch(Dispatchers.Main) {
+            syncMediaSession()
+        }
     }
 
     fun release() {

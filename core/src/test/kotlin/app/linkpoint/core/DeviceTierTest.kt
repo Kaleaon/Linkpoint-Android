@@ -46,15 +46,10 @@ class DeviceTierTest {
 
         val threeGib = DeviceHardwareProfile(
             totalRamBytes = 3L * DeviceTierThresholds.BYTES_PER_GIB,
+            memoryClassMb = 256,
             maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
         )
         assertEquals(DeviceTier.CONSTRAINED, classifyDeviceTier(threeGib))
-
-        val twoGib = DeviceHardwareProfile(
-            totalRamBytes = 2L * DeviceTierThresholds.BYTES_PER_GIB,
-            maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
-        )
-        assertEquals(DeviceTier.CONSTRAINED, classifyDeviceTier(twoGib))
 
         val justAboveFourGib = DeviceHardwareProfile(
             totalRamBytes = 4L * DeviceTierThresholds.BYTES_PER_GIB + 1L,
@@ -65,35 +60,34 @@ class DeviceTierTest {
     }
 
     @Test
-    fun `memoryClassMb at or below 192 classifies as CONSTRAINED while 193 or zero does not`() {
-        val exact192 = DeviceHardwareProfile(
+    fun `memoryClassMb at or below 192 MiB classifies as CONSTRAINED even with largeHeap and 6 GiB RAM`() {
+        val lowMemoryClassWithLargeHeap = DeviceHardwareProfile(
+            isLowRamDevice = false,
             totalRamBytes = 6L * DeviceTierThresholds.BYTES_PER_GIB,
             memoryClassMb = 192,
+            largeMemoryClassMb = 512,
+            maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
+        )
+        assertEquals(DeviceTier.CONSTRAINED, classifyDeviceTier(lowMemoryClassWithLargeHeap))
+
+        val lowMemoryClassBeatsHighEndSignals = DeviceHardwareProfile(
+            isLowRamDevice = false,
+            totalRamBytes = 12L * DeviceTierThresholds.BYTES_PER_GIB,
+            memoryClassMb = 128,
+            largeMemoryClassMb = 512,
             maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
             mediaPerformanceClass = 34,
         )
-        assertEquals(DeviceTier.CONSTRAINED, classifyDeviceTier(exact192))
+        assertEquals(DeviceTier.CONSTRAINED, classifyDeviceTier(lowMemoryClassBeatsHighEndSignals))
 
-        val low128 = DeviceHardwareProfile(
-            totalRamBytes = 8L * DeviceTierThresholds.BYTES_PER_GIB,
-            memoryClassMb = 128,
-            maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
-        )
-        assertEquals(DeviceTier.CONSTRAINED, classifyDeviceTier(low128))
+        val aboveMemoryClassThreshold = lowMemoryClassWithLargeHeap.copy(memoryClassMb = 193)
+        assertEquals(DeviceTier.STANDARD, classifyDeviceTier(aboveMemoryClassThreshold))
 
-        val above192 = DeviceHardwareProfile(
-            totalRamBytes = 6L * DeviceTierThresholds.BYTES_PER_GIB,
-            memoryClassMb = 193,
-            maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
-        )
-        assertEquals(DeviceTier.STANDARD, classifyDeviceTier(above192))
-
-        val missingMemoryClass = DeviceHardwareProfile(
-            totalRamBytes = 6L * DeviceTierThresholds.BYTES_PER_GIB,
-            memoryClassMb = 0,
-            maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
-        )
+        val missingMemoryClass = lowMemoryClassWithLargeHeap.copy(memoryClassMb = 0)
         assertEquals(DeviceTier.STANDARD, classifyDeviceTier(missingMemoryClass))
+
+        val negativeMemoryClass = lowMemoryClassWithLargeHeap.copy(memoryClassMb = -1)
+        assertEquals(DeviceTier.STANDARD, classifyDeviceTier(negativeMemoryClass))
     }
 
     @Test

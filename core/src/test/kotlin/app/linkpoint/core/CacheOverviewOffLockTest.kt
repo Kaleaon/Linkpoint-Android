@@ -4,6 +4,7 @@ import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.GridCacheSummary
 import app.linkpoint.core.login.Grid
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -96,6 +97,10 @@ class CacheOverviewOffLockTest {
         assertEquals(0L, initial.totalBytesUsed)
         assertEquals(0L, initial.allGridsBytesUsed)
         assertEquals(1, initial.cachedGridCount)
+        assertEquals(
+            listOf(GridCacheSummary(gridKey = agniKey, bytesUsed = 0L, isActive = true)),
+            initial.gridEntries,
+        )
     }
 
     @Test
@@ -132,6 +137,14 @@ class CacheOverviewOffLockTest {
             assertEquals(1024L, ov.totalBytesUsed)
             assertEquals(1024L + 2048L + 4096L, ov.allGridsBytesUsed)
             assertEquals(3, ov.cachedGridCount)
+            assertEquals(
+                listOf(
+                    GridCacheSummary(gridKey = agniKey, bytesUsed = 1024L, isActive = true),
+                    GridCacheSummary(gridKey = osgridKey, bytesUsed = 4096L, isActive = false),
+                    GridCacheSummary(gridKey = aditiKey, bytesUsed = 2048L, isActive = false),
+                ),
+                ov.gridEntries,
+            )
         }
         assertEquals("Two inactive grids should be scanned exactly once", 2, walkCount.get())
 
@@ -143,6 +156,14 @@ class CacheOverviewOffLockTest {
             assertEquals(2048L, ov.totalBytesUsed)
             assertEquals(1024L + 2048L + 4096L, ov.allGridsBytesUsed)
             assertEquals(3, ov.cachedGridCount)
+            assertEquals(
+                listOf(
+                    GridCacheSummary(gridKey = aditiKey, bytesUsed = 2048L, isActive = true),
+                    GridCacheSummary(gridKey = osgridKey, bytesUsed = 4096L, isActive = false),
+                    GridCacheSummary(gridKey = agniKey, bytesUsed = 1024L, isActive = false),
+                ),
+                ov.gridEntries,
+            )
         }
         assertEquals("switchGrid() should trigger a single rescan of the 2 inactive grids", 4, walkCount.get())
 
@@ -153,6 +174,13 @@ class CacheOverviewOffLockTest {
             assertEquals(2048L, ov.totalBytesUsed)
             assertEquals(2048L + 1024L, ov.allGridsBytesUsed)
             assertEquals(2, ov.cachedGridCount)
+            assertEquals(
+                listOf(
+                    GridCacheSummary(gridKey = aditiKey, bytesUsed = 2048L, isActive = true),
+                    GridCacheSummary(gridKey = agniKey, bytesUsed = 1024L, isActive = false),
+                ),
+                ov.gridEntries,
+            )
         }
         assertEquals("clearGrid() should trigger a single rescan of remaining 1 inactive grid", 5, walkCount.get())
 
@@ -163,6 +191,10 @@ class CacheOverviewOffLockTest {
             assertEquals(0L, ov.totalBytesUsed)
             assertEquals(0L, ov.allGridsBytesUsed)
             assertEquals(1, ov.cachedGridCount)
+            assertEquals(
+                listOf(GridCacheSummary(gridKey = aditiKey, bytesUsed = 0L, isActive = true)),
+                ov.gridEntries,
+            )
         }
         assertEquals("No inactive grids remain after clearAllGrids()", 5, walkCount.get())
 
@@ -176,8 +208,52 @@ class CacheOverviewOffLockTest {
             assertEquals(0L, ov.totalBytesUsed)
             assertEquals(3072L, ov.allGridsBytesUsed)
             assertEquals(1, ov.cachedGridCount)
+            assertEquals(
+                listOf(
+                    GridCacheSummary(gridKey = aditiKey, bytesUsed = 0L, isActive = true),
+                    GridCacheSummary(gridKey = agniKey, bytesUsed = 3072L, isActive = false),
+                ),
+                ov.gridEntries,
+            )
         }
         assertEquals("configureLocation() should rescan inactive grids in new root once", 6, walkCount.get())
+    }
+
+    @Test
+    fun clearGridOnActiveGridLeavesInactiveGridDirectoriesUntouched() {
+        val baseDir = File(tempRoot, "clear-active-grid")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val osgridKey = GridCacheKey.fromGrid(Grid.OSGRID)
+        val kitelyKey = GridCacheKey.fromGrid(Grid.KITELY)
+
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 64L * AssetCacheManager.BYTES_PER_MIB,
+            freeSpaceProvider = { 4L * AssetCacheManager.BYTES_PER_GIB },
+            initialGridKey = agniKey,
+        )
+        manager.textures.putImmediate("agni-tex", ByteArray(2048) { 1 })
+        assertTrue(manager.switchGrid(osgridKey))
+        manager.textures.putImmediate("osgrid-tex", ByteArray(4096) { 2 })
+        assertTrue(manager.switchGrid(kitelyKey))
+        manager.textures.putImmediate("kitely-tex", ByteArray(1024) { 3 })
+        assertTrue(manager.switchGrid(agniKey))
+
+        // Clearing active grid empties active cache while preserving both inactive grids.
+        manager.clearGrid(agniKey)
+        val ov = manager.overview()
+        assertEquals(0L, ov.totalBytesUsed)
+        assertEquals(4096L + 1024L, ov.allGridsBytesUsed)
+        assertEquals(
+            listOf(
+                GridCacheSummary(gridKey = agniKey, bytesUsed = 0L, isActive = true),
+                GridCacheSummary(gridKey = osgridKey, bytesUsed = 4096L, isActive = false),
+                GridCacheSummary(gridKey = kitelyKey, bytesUsed = 1024L, isActive = false),
+            ),
+            ov.gridEntries,
+        )
+        assertTrue(manager.gridDirectory(osgridKey).exists())
+        assertTrue(manager.gridDirectory(kitelyKey).exists())
     }
 
     @Test
