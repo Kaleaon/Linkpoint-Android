@@ -62,10 +62,7 @@ PROTECTED_PATH_GLOBS: tuple[str, ...] = (
 )
 
 DEFAULT_REQUIRED_CHECKS: tuple[str, ...] = (
-    "verify / Core & MockGrid JVM Tests",
-    "verify / Android App Unit Tests & Lint",
-    "verify / Android App Debug & Release APKs",
-    "verify / Android App Instrumentation & JNI Tests",
+    "verify / Verify Gate",
     "OpenSim Live Gate",
 )
 

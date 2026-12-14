@@ -22,7 +22,9 @@ class SharedWorldPickingSupport(
         sharedPool: SharedRenderResourcePool,
         lodFactorProvider: () -> Float,
     ) : this(
-        scene, sharedPool, lodFactorProvider,
+        scene,
+        sharedPool,
+        lodFactorProvider,
         peekMesh = { id, lod -> if (lod == null) meshes.peek(id) else meshes.peek(id, lod) },
         requestMesh = meshes::request,
         requestSculpt = sculpts::request,
@@ -86,7 +88,9 @@ class SharedWorldPickingSupport(
             val attachRoot = scene.attachmentRoot(o)
             val ownerAv = if (attachRoot != null && !AttachmentPoint.isHud(attachRoot.attachmentPoint)) {
                 scene.get(attachRoot.parentId)?.takeIf { it.isAvatar }
-            } else null
+            } else {
+                null
+            }
             if (ownerAv != null || o.isAnimesh) {
                 val pose = AvatarRig.computePose(ownerAv?.scale?.z ?: o.scale.z.coerceIn(0.5f, 3f))
                 val pal = MeshSkinner.palette(skin, pose)

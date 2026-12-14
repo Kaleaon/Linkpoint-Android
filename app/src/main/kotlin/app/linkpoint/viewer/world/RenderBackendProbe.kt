@@ -11,6 +11,7 @@ import android.opengl.GLES20
 import android.os.Build
 import android.util.Log
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierThresholds
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureMemoryTier
@@ -130,24 +131,7 @@ object RenderBackendProbe {
      * Substrings identifying GPU drivers or software emulators known to exhibit Vulkan swapchain
      * stalls, missing extensions, or stability regressions in Auto mode.
      */
-    internal val VULKAN_DRIVER_DENYLIST: List<String> = listOf(
-        "swiftshader",
-        "llvmpipe",
-        "lavapipe",
-        "android emulator",
-        "goldfish",
-        "ranchu",
-        "powervr",
-        "rogue",
-        "ge8",
-        "mali-t8",
-        "mali-g71",
-        "mali-g72",
-        "adreno (tm) 4",
-        "adreno (tm) 5",
-        "adreno 4",
-        "adreno 5",
-    )
+    internal val VULKAN_DRIVER_DENYLIST: List<String> = DeviceTierThresholds.WEAK_OR_SOFTWARE_GPU_TOKENS
 
     /** Decode Android's `ConfigurationInfo.reqGlEsVersion` packed hex value (e.g. `0x00030002` -> 3.2). */
     fun decodeGlEsVersion(reqGlEsVersion: Int): Pair<Int, Int> {
@@ -204,7 +188,7 @@ object RenderBackendProbe {
         allowEglProbe: Boolean = true,
     ): VulkanCapabilityInfo = runCatching {
         val pm = context.packageManager
-        val features = pm.systemAvailableFeatures
+        val features = pm.systemAvailableFeatures.orEmpty()
         val versionFeature = features.firstOrNull { it.name == PackageManager.FEATURE_VULKAN_HARDWARE_VERSION }
         val levelFeature = features.firstOrNull { it.name == PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL }
         val hasVersionFeature = versionFeature != null || pm.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_VERSION)
@@ -679,6 +663,109 @@ object RenderBackendProbe {
                 deviceTier = deviceTier,
             )
             gles to fallbackStatus
+        }
+    }
+
+    /**
+     * Construct a Linkpoint Worlds [PlanetRenderSurface] with automatic Vulkan -> OpenGL ES and
+     * Filament -> [app.linkpoint.viewer.world.gles.GlesPlanetRenderer] fallback, returning both
+     * the active surface renderer and the resolved [RenderBackendStatus].
+     */
+    fun createPlanetRendererWithFallback(
+        context: Context,
+        session: app.linkpoint.core.worlds.WorldSession,
+        settings: PlanetRenderSettings = PlanetRenderSettings.DEFAULT,
+        input: () -> app.linkpoint.core.worlds.MoveInput,
+    ): Pair<PlanetRenderSurface, RenderBackendStatus> {
+        val (major, minor) = detectDeviceGlEsVersion(context)
+        val vulkanCapability = detectDeviceVulkanCapability(context)
+        return createPlanetRendererWithFallbackInternal(
+            settings = settings,
+            glesMajor = major,
+            glesMinor = minor,
+            vulkanCapability = vulkanCapability,
+            filamentInitError = FilamentRuntimeState.initError,
+            createFilament = { activeFilamentApi ->
+                val filament = PlanetRenderer(
+                    context = context,
+                    session = session,
+                    settings = settings,
+                    requestedFilamentApi = activeFilamentApi,
+                    input = input,
+                )
+                Triple(filament, filament.activeFilamentApi, filament.vulkanFallbackReason)
+            },
+            createGles = {
+                app.linkpoint.viewer.world.gles.GlesPlanetRenderer(
+                    context = context,
+                    session = session,
+                    settings = settings,
+                    input = input,
+                )
+            },
+            onLog = { message, error ->
+                if (error != null) {
+                    Log.e(TAG, message, error)
+                } else {
+                    Log.w(TAG, message)
+                }
+            },
+        )
+    }
+
+    /**
+     * Pure-JVM testable fallback factory for Linkpoint Worlds planet renderers, mirroring
+     * [createEngineWithFallback] without requiring native Filament or Android EGL handles.
+     */
+    internal fun <T> createPlanetRendererWithFallbackInternal(
+        settings: PlanetRenderSettings,
+        glesMajor: Int,
+        glesMinor: Int,
+        vulkanCapability: VulkanCapabilityInfo,
+        filamentInitError: Throwable? = FilamentRuntimeState.initError,
+        createFilament: (FilamentBackendApi) -> Triple<T, FilamentBackendApi, RenderFallbackReason?>,
+        createGles: () -> T,
+        onLog: (String, Throwable?) -> Unit = { _, _ -> },
+    ): Pair<T, RenderBackendStatus> {
+        val preFlight = evaluatePreFlight(
+            requested = settings.renderEngineBackend,
+            glesMajor = glesMajor,
+            glesMinor = glesMinor,
+            filamentApiPreference = settings.filamentGraphicsApi,
+            vulkanCapability = vulkanCapability,
+            filamentInitError = filamentInitError,
+        )
+        if (preFlight.activeBackend == RenderEngineBackend.OPENGL_ES) {
+            if (preFlight.fallbackOccurred) {
+                onLog("Pre-flight PlanetRenderer Filament fallback: ${preFlight.fallbackReason}", null)
+            }
+            return createGles() to preFlight
+        }
+        return try {
+            val (filament, activeApi, vulkanFallback) = createFilament(preFlight.activeFilamentApi)
+            val resolvedStatus = vulkanFallback?.let { reason ->
+                onLog("PlanetRenderer Filament Vulkan fell back to OpenGL ES: $reason", null)
+                buildVulkanInitFailureFallback(
+                    requested = settings.renderEngineBackend,
+                    glesMajor = glesMajor,
+                    glesMinor = glesMinor,
+                    reason = reason,
+                    filamentApiPreference = settings.filamentGraphicsApi,
+                    vulkanCapability = vulkanCapability,
+                )
+            } ?: preFlight.copy(activeFilamentApi = activeApi)
+            filament to resolvedStatus
+        } catch (t: Throwable) {
+            onLog("PlanetRenderer Filament initialization failed; falling back to OpenGL ES", t)
+            val fallbackStatus = buildInitFailureFallback(
+                requested = settings.renderEngineBackend,
+                glesMajor = glesMajor,
+                glesMinor = glesMinor,
+                error = t,
+                filamentApiPreference = settings.filamentGraphicsApi,
+                vulkanCapability = vulkanCapability,
+            )
+            createGles() to fallbackStatus
         }
     }
 }
