@@ -1,30 +1,98 @@
 name: Publish Android release
 
-# Linkpoint-Android publishes itself: every push to main that touches the
-# app, the core, or the build is tested across all modules, linted, built
-# in a read-only job, attested with SLSA build provenance, and published as
-# a GitHub Release with the APK, R8 mapping archive, native symbol archive
-# (when unstripped .so libraries are present), and their SHA-256 checksums.
+# Linkpoint-Android publishes itself on a periodic schedule whenever main has
+# new non-docs changes since the latest v2.0.0.* release (batching rapid merge
+# bursts into a single consolidated release): the app, core, and build are
+# tested across all modules, linted, built in a read-only job, attested with
+# SLSA build provenance, and published as a GitHub Release with the APK, R8
+# mapping archive, native symbol archive (when unstripped .so libraries are
+# present), and their SHA-256 checksums.
 # Grab the newest APK any time from:
 # https://github.com/Kaleaon/Linkpoint-Android/releases/latest
 #
-# Docs-only pushes (README/docs) do not publish — there is nothing new
+# Docs-only changes (README/docs) do not publish — there is nothing new
 # to install. Use the "Run workflow" button (workflow_dispatch) to force
-# a publish of the current main at any time.
+# an immediate publish of the current main at any time.
 
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
+  schedule:
+    - cron: '0 */6 * * *'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  check-changes:
+    name: Check for Release-Worthy Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      should_publish: ${{ steps.check.outputs.should_publish }}
+    steps:
+      - name: Check non-docs changes since latest v2.0.0.* release
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "Manual workflow_dispatch triggered; proceeding with release."
+            echo "should_publish=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          LATEST_TAG="$(
+            gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+              --jq '[.[] | select(.draft == false and (.tag_name | test("^v2\\.0\\.0\\.[0-9]+$")))] | sort_by(.tag_name | split(".") | last | tonumber) | last | .tag_name // ""'
+          )"
+
+          if [ -z "$LATEST_TAG" ]; then
+            echo "No existing v2.0.0.* release found; proceeding with release."
+            echo "should_publish=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          LATEST_COMMIT="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${LATEST_TAG}" --jq '.sha')"
+          echo "Latest release tag: ${LATEST_TAG} (target commit: ${LATEST_COMMIT}), current main: ${HEAD_SHA}"
+
+          if [ "$LATEST_COMMIT" = "$HEAD_SHA" ]; then
+            echo "No new commits on main since ${LATEST_TAG}; skipping release."
+            echo "should_publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          COMPARE_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${LATEST_COMMIT}...${HEAD_SHA}")"
+          COMPARE_STATUS="$(printf '%s' "$COMPARE_JSON" | jq -r '.status')"
+          if [ "$COMPARE_STATUS" = "identical" ] || [ "$COMPARE_STATUS" = "behind" ]; then
+            echo "main is ${COMPARE_STATUS} relative to ${LATEST_TAG}; skipping release."
+            echo "should_publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          FILE_COUNT="$(printf '%s' "$COMPARE_JSON" | jq '.files | length')"
+          if [ "$FILE_COUNT" -ge 300 ]; then
+            echo "${FILE_COUNT} changed files since ${LATEST_TAG} (API cap); proceeding with release."
+            echo "should_publish=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          NON_DOC="$(printf '%s' "$COMPARE_JSON" | jq -r '.files[].filename' | grep -vE '(\.md$|^docs/)' || true)"
+          if [ -z "$NON_DOC" ]; then
+            echo "Only docs/Markdown changes since ${LATEST_TAG}; skipping release."
+            echo "should_publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Non-docs changes detected since ${LATEST_TAG}; proceeding with release."
+            echo "should_publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
   verify:
+    needs: [check-changes]
+    if: needs.check-changes.outputs.should_publish == 'true'
     concurrency:
       group: publish-build-${{ github.ref }}
       cancel-in-progress: true
