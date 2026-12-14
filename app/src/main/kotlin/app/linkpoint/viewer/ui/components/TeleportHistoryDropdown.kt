@@ -1,11 +1,11 @@
 package app.linkpoint.viewer.ui.components
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -39,10 +39,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -62,6 +61,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryFilter
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 internal fun formatRecentTeleportAge(timestampMs: Long, nowMs: Long = System.currentTimeMillis()): String {
     if (timestampMs <= 0L) return ""
@@ -96,6 +97,8 @@ fun SearchableTeleportHistoryDropdown(
     itemTagPrefix: String = "teleport_history_item",
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val reducedMotion = rememberReducedMotionEnabled()
     var internalExpanded by rememberSaveable { mutableStateOf(false) }
     val isExpanded = expanded ?: internalExpanded
     val setExpanded: (Boolean) -> Unit = { next ->
@@ -115,12 +118,12 @@ fun SearchableTeleportHistoryDropdown(
         if (showTrigger) {
             val chevronRotation by animateFloatAsState(
                 targetValue = if (isExpanded) 180f else 0f,
-                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+                animationSpec = if (reducedMotion) snap() else tween(durationMillis = 180, easing = FastOutSlowInEasing),
                 label = "teleportHistoryChevron",
             )
             Surface(
                 onClick = { setExpanded(!isExpanded) },
-                shape = MaterialTheme.shapes.small,
+                shape = look.cardShape,
                 color = if (isExpanded) cs.primaryContainer.copy(alpha = 0.55f) else cs.surfaceContainerHigh.copy(alpha = 0.78f),
                 contentColor = if (isExpanded) cs.onPrimaryContainer else cs.onSurface,
                 border = BorderStroke(
@@ -186,12 +189,20 @@ fun SearchableTeleportHistoryDropdown(
 
         AnimatedVisibility(
             visible = isExpanded,
-            enter = fadeIn(tween(180)) + expandVertically(tween(200, easing = FastOutSlowInEasing)),
-            exit = fadeOut(tween(150)) + shrinkVertically(tween(180, easing = FastOutSlowInEasing)),
+            enter = if (reducedMotion) {
+                EnterTransition.None
+            } else {
+                fadeIn(tween(180)) + expandVertically(tween(200, easing = FastOutSlowInEasing))
+            },
+            exit = if (reducedMotion) {
+                ExitTransition.None
+            } else {
+                fadeOut(tween(150)) + shrinkVertically(tween(180, easing = FastOutSlowInEasing))
+            },
             label = "teleport_history_dropdown_body",
         ) {
             Surface(
-                shape = MaterialTheme.shapes.small,
+                shape = look.cardShape,
                 color = cs.surfaceContainerLow,
                 contentColor = cs.onSurface,
                 tonalElevation = 2.dp,
@@ -211,7 +222,7 @@ fun SearchableTeleportHistoryDropdown(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        OutlinedTextField(
+                        ThemedTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
                             modifier = Modifier
@@ -312,6 +323,7 @@ fun SearchableTeleportHistoryDropdown(
                                 )
                             }
                         }
+
                         filteredEntries.isEmpty() -> {
                             Column(
                                 modifier = Modifier
@@ -333,14 +345,16 @@ fun SearchableTeleportHistoryDropdown(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                TextButton(
+                                ThemedButton(
                                     onClick = { searchQuery = "" },
+                                    variant = ThemedButtonVariant.TEXT,
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                 ) {
                                     Text(stringResource(R.string.shell_teleport_history_dropd_show_all, entries.size))
                                 }
                             }
                         }
+
                         else -> {
                             Column(
                                 modifier = Modifier

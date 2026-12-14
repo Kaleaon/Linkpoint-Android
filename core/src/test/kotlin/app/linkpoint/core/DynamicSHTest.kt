@@ -3,6 +3,10 @@ package app.linkpoint.core
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.Sky
+import app.linkpoint.core.scene.BOUNCE_LIGHT_OFF
+import app.linkpoint.core.scene.BOUNCE_LIGHT_STRONG
+import app.linkpoint.core.scene.BOUNCE_LIGHT_TINT
+import app.linkpoint.core.scene.BounceLight
 import org.junit.Assert.*
 import org.junit.Test
 import kotlin.math.abs
@@ -30,8 +34,11 @@ class DynamicSHTest {
     )
 
     private fun skyWith(
-        ambient: DoubleArray? = null, blueHorizon: DoubleArray? = null, blueDensity: DoubleArray? = null,
-        sunRotation: DoubleArray? = null, moonRotation: DoubleArray? = null,
+        ambient: DoubleArray? = null,
+        blueHorizon: DoubleArray? = null,
+        blueDensity: DoubleArray? = null,
+        sunRotation: DoubleArray? = null,
+        moonRotation: DoubleArray? = null,
     ): Sky {
         val d = Env.DEFAULT_SKY
         return Sky(
@@ -151,7 +158,9 @@ class DynamicSHTest {
         // the horizon; session 31 measured sh[0] ~ 0.65 for ambient (1, 1, 1).
         val one = doubleArrayOf(1.0, 1.0, 1.0)
         val legacy = skyWith(
-            ambient = one, blueDensity = one, blueHorizon = one,
+            ambient = one,
+            blueDensity = one,
+            blueHorizon = one,
             sunRotation = doubleArrayOf(0.0, 0.7071, 0.0, 0.7071),
             moonRotation = doubleArrayOf(0.0, 0.7071, 0.0, 0.7071),
         )
@@ -307,5 +316,103 @@ class DynamicSHTest {
         assertEquals(DynamicSH.SH_COEFFS, sample.shIrradiance.size)
         assertTrue(sample.shIrradiance.all { it.isFinite() })
         assertTrue("daylight sample should be bright overhead", sample.shIrradiance[0] > 0.02)
+    }
+
+    @Test fun injectBounceTintL0OnlyAndLinearized() {
+        val sky = Env.DEFAULT_SKY
+        val base = DynamicSH.computeSH(sky, Env.skyState(sky))
+        val baseCopy = base.copyOf()
+        val tint = floatArrayOf(0.08f, 0.12f, 0.20f)
+        val adjusted = DynamicSH.injectBounceTint(base, tint)
+
+        // Input array is never mutated.
+        assertTrue(base.contentEquals(baseCopy))
+        // L0 band (sh[0..2]) receives exact sRGB-to-linear delta.
+        for (c in 0..2) {
+            val expectedDelta = DynamicSH.srgbToLinear(tint[c].toDouble()).toFloat()
+            assertEquals(base[c] + expectedDelta, adjusted[c], 1e-6f)
+        }
+        // Higher-order directional bands (L1, L2) are bit-identical.
+        for (i in 3 until DynamicSH.SH_COEFFS) {
+            assertEquals(base[i].toBits(), adjusted[i].toBits())
+        }
+    }
+
+    @Test fun injectBounceTintOffIsBitIdentical() {
+        val sky = Env.DEFAULT_SKY
+        val base = DynamicSH.computeSH(sky, Env.skyState(sky))
+        val bounce = BounceLight()
+        val _ = bounce.update(
+            BOUNCE_LIGHT_OFF,
+            floatArrayOf(0.05f, 0.05f, 0.06f),
+            floatArrayOf(0.9f, 0.85f, 0.75f),
+            floatArrayOf(0.36f, 0.56f, 0.86f),
+            1f,
+        )
+        val adjusted = DynamicSH.injectBounceTint(base, bounce.currentTint())
+        assertEquals(base.size, adjusted.size)
+        for (i in base.indices) {
+            assertEquals(base[i].toBits(), adjusted[i].toBits())
+        }
+    }
+
+    @Test fun injectBounceTintScalesWithBounceLightLevelAndResets() {
+        val sky = Env.DEFAULT_SKY
+        val base = DynamicSH.computeSH(sky, Env.skyState(sky))
+        val darkAmbient = floatArrayOf(0.05f, 0.05f, 0.06f)
+        val sun = floatArrayOf(0.9f, 0.85f, 0.75f)
+        val blueSky = floatArrayOf(0.36f, 0.56f, 0.86f)
+        val intensity = DynamicSH.iblIntensity(darkAmbient)
+        val baseFp = DynamicSH.fingerprint(base, intensity)
+
+        val mildBounce = BounceLight()
+        val _ = mildBounce.update(BOUNCE_LIGHT_TINT, darkAmbient, sun, blueSky, 1f)
+        val mildSh = DynamicSH.injectBounceTint(base, mildBounce.currentTint())
+
+        val strongBounce = BounceLight()
+        val _ = strongBounce.update(BOUNCE_LIGHT_STRONG, darkAmbient, sun, blueSky, 1f)
+        val strongSh = DynamicSH.injectBounceTint(base, strongBounce.currentTint())
+
+        for (c in 0..2) {
+            assertTrue("mild L0[$c] > base", mildSh[c] > base[c])
+            assertTrue("strong L0[$c] > mild", strongSh[c] > mildSh[c])
+        }
+        // Sky-dominant tint lifts blue L0 more than red L0.
+        assertTrue((strongSh[2] - base[2]) > (strongSh[0] - base[0]))
+
+        // Active interior bounce tint moves fingerprint beyond SH_FINGERPRINT_QUANTUM.
+        assertNotEquals(baseFp, DynamicSH.fingerprint(mildSh, intensity))
+        assertNotEquals(baseFp, DynamicSH.fingerprint(strongSh, intensity))
+
+        // Turning bounce light off restores raw SH and exact raw fingerprint.
+        val _ = strongBounce.update(BOUNCE_LIGHT_OFF, darkAmbient, sun, blueSky, 1f)
+        val resetSh = DynamicSH.injectBounceTint(base, strongBounce.currentTint())
+        assertEquals(baseFp, DynamicSH.fingerprint(resetSh, intensity))
+        for (i in base.indices) {
+            assertEquals(base[i].toBits(), resetSh[i].toBits())
+        }
+    }
+
+    @Test fun injectBounceTintEnergyBoundsAndFingerprintThreshold() {
+        val base = FloatArray(DynamicSH.SH_COEFFS) { if (it < 3) 0.1f else 0.02f }
+        val intensity = 1.0f
+        val baseFp = DynamicSH.fingerprint(base, intensity)
+
+        // Non-finite and negative channels contribute 0; channels > 1 clamp to 1.0 linear delta.
+        val malformed = floatArrayOf(Float.NaN, -0.5f, 5.0f)
+        val bounded = DynamicSH.injectBounceTint(base, malformed)
+        assertEquals(base[0], bounded[0], 1e-6f)
+        assertEquals(base[1], bounded[1], 1e-6f)
+        assertEquals(base[2] + 1.0f, bounded[2], 1e-6f)
+        assertTrue(bounded.all { it.isFinite() })
+
+        // Tiny display tint whose linearized delta (~0.00038) is well below SH_FINGERPRINT_QUANTUM (0.002)
+        // does not move DynamicSH.fingerprint (base[0..2] = 0.100 is mid-bucket at 0.002 step).
+        val subQuantumSh = DynamicSH.injectBounceTint(base, floatArrayOf(0.005f, 0.005f, 0.005f))
+        assertEquals(baseFp, DynamicSH.fingerprint(subQuantumSh, intensity))
+
+        // A tint whose linearized delta (~0.010) exceeds SH_FINGERPRINT_QUANTUM moves the fingerprint.
+        val aboveQuantumSh = DynamicSH.injectBounceTint(base, floatArrayOf(0.10f, 0.10f, 0.10f))
+        assertNotEquals(baseFp, DynamicSH.fingerprint(aboveQuantumSh, intensity))
     }
 }
