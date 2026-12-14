@@ -527,4 +527,12 @@
     <string name="settings_language_selected_cd">Seleccionado</string>
     <string name="settings_language_no_results">Ningún idioma coincide con \"%1$s\".</string>
     <string name="settings_language_change_action">Cambiar idioma</string>
+    <string name="settings_cache_cached_grids_title">Grids en caché</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="one">%1$s almacenados en %2$d grid</item>
+        <item quantity="many">%1$s almacenados en %2$d grids</item>
+        <item quantity="other">%1$s almacenados en %2$d grids</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_active_badge">Activo</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">Esto elimina los archivos almacenados en caché en disco para %1$s (%2$s). Tu grid activo y los demás grids en caché permanecen intactos.</string>
 </resources>

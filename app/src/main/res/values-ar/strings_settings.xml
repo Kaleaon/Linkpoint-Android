@@ -548,4 +548,15 @@
     <string name="settings_language_selected_cd">محدد</string>
     <string name="settings_language_no_results">لا توجد لغات تطابق \"%1$s\".</string>
     <string name="settings_language_change_action">تغيير اللغة</string>
+    <string name="settings_cache_cached_grids_title">الشبكات المخزنة مؤقتًا</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="zero">%1$s مخزنة عبر %2$d شبكة</item>
+        <item quantity="one">%1$s مخزنة عبر شبكة واحدة (%2$d)</item>
+        <item quantity="two">%1$s مخزنة عبر شبكتين (%2$d)</item>
+        <item quantity="few">%1$s مخزنة عبر %2$d شبكات</item>
+        <item quantity="many">%1$s مخزنة عبر %2$d شبكة</item>
+        <item quantity="other">%1$s مخزنة عبر %2$d شبكة</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_active_badge">نشطة</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">سيؤدي هذا إلى حذف الملفات المخزنة مؤقتًا على القرص لشبكة %1$s (%2$s). ستبقى شبكتك النشطة والشبكات الأخرى المخزنة مؤقتًا دون تغيير.</string>
 </resources>

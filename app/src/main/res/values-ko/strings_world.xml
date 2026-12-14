@@ -618,4 +618,7 @@
     <string name="world_tool_dock_detent_peek">헤더 미리보기</string>
     <string name="world_tool_dock_detent_compact">간략 높이</string>
     <string name="world_tool_dock_detent_expanded">확장 높이</string>
+    <string name="offline_grid_cached_grids_title">캐시된 그리드</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · 활성</string>
+    <string name="offline_grid_cached_grids_cleared_notice">%1$s의 캐시를 지웠습니다.</string>
 </resources>

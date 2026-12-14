@@ -673,4 +673,7 @@
     <string name="world_tool_dock_detent_peek">رأس المعاينة</string>
     <string name="world_tool_dock_detent_compact">ارتفاع مضغوط</string>
     <string name="world_tool_dock_detent_expanded">ارتفاع موسّع</string>
+    <string name="offline_grid_cached_grids_title">الشبكات المخزنة مؤقتًا</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · نشطة</string>
+    <string name="offline_grid_cached_grids_cleared_notice">تم مسح ذاكرة التخزين المؤقت لشبكة %1$s.</string>
 </resources>

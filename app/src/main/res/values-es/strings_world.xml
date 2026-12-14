@@ -640,4 +640,7 @@
     <string name="world_tool_dock_detent_peek">Vista rápida del encabezado</string>
     <string name="world_tool_dock_detent_compact">Altura compacta</string>
     <string name="world_tool_dock_detent_expanded">Altura expandida</string>
+    <string name="offline_grid_cached_grids_title">Grids en caché</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · Activo</string>
+    <string name="offline_grid_cached_grids_cleared_notice">Se borró la caché de %1$s.</string>
 </resources>

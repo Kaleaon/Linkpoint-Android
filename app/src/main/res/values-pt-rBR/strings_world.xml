@@ -640,4 +640,7 @@
     <string name="world_tool_dock_detent_peek">Cabeçalho recolhido</string>
     <string name="world_tool_dock_detent_compact">Altura compacta</string>
     <string name="world_tool_dock_detent_expanded">Altura expandida</string>
+    <string name="offline_grid_cached_grids_title">Grids em cache</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · Ativo</string>
+    <string name="offline_grid_cached_grids_cleared_notice">Cache limpo para %1$s.</string>
 </resources>

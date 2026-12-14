@@ -618,4 +618,7 @@
     <string name="world_tool_dock_detent_peek">仅显示标题栏</string>
     <string name="world_tool_dock_detent_compact">紧凑高度</string>
     <string name="world_tool_dock_detent_expanded">展开高度</string>
+    <string name="offline_grid_cached_grids_title">已缓存的网格</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · 当前</string>
+    <string name="offline_grid_cached_grids_cleared_notice">已清除 %1$s 的缓存。</string>
 </resources>

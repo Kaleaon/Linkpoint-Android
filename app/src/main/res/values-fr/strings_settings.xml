@@ -527,4 +527,12 @@
     <string name="settings_language_selected_cd">Sélectionnée</string>
     <string name="settings_language_no_results">Aucune langue ne correspond à « %1$s ».</string>
     <string name="settings_language_change_action">Changer de langue</string>
+    <string name="settings_cache_cached_grids_title">Grilles en cache</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="one">%1$s stockés sur %2$d grille</item>
+        <item quantity="many">%1$s stockés sur %2$d grilles</item>
+        <item quantity="other">%1$s stockés sur %2$d grilles</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_active_badge">Active</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">Ceci supprime les fichiers en cache stockés sur le disque pour %1$s (%2$s). Votre grille active et les autres grilles en cache restent intactes.</string>
 </resources>

@@ -629,4 +629,7 @@
     <string name="world_tool_dock_detent_peek">Kopfzeilen-Vorschau</string>
     <string name="world_tool_dock_detent_compact">Kompakte Höhe</string>
     <string name="world_tool_dock_detent_expanded">Erweiterte Höhe</string>
+    <string name="offline_grid_cached_grids_title">Zwischengespeicherte Grids</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · Aktiv</string>
+    <string name="offline_grid_cached_grids_cleared_notice">Cache für %1$s geleert.</string>
 </resources>

@@ -618,4 +618,7 @@
     <string name="world_tool_dock_detent_peek">ヘッダーのみ表示</string>
     <string name="world_tool_dock_detent_compact">コンパクト表示</string>
     <string name="world_tool_dock_detent_expanded">拡大表示</string>
+    <string name="offline_grid_cached_grids_title">キャッシュ済みグリッド</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · 使用中</string>
+    <string name="offline_grid_cached_grids_cleared_notice">%1$s のキャッシュを消去しました。</string>
 </resources>

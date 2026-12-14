@@ -513,4 +513,10 @@
     <string name="settings_language_selected_cd">선택됨</string>
     <string name="settings_language_no_results">\"%1$s\"와 일치하는 언어가 없습니다.</string>
     <string name="settings_language_change_action">언어 변경</string>
+    <string name="settings_cache_cached_grids_title">캐시된 그리드</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="other">%2$d개 그리드에 %1$s 저장됨</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_active_badge">활성</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">%1$s(%2$s)의 디스크 캐시 파일을 삭제합니다. 활성 그리드와 다른 캐시된 그리드는 그대로 유지됩니다.</string>
 </resources>
