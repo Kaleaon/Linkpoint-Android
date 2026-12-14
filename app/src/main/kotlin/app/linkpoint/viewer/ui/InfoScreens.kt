@@ -560,8 +560,9 @@ fun InventoryScreen(host: ViewerHost) {
             InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER -> {
                 val targetFolderId = inv.resolveLinkedFolderId(item)
                 if (targetFolderId != null) {
+                    clearSearchAndFilters()
+                    filterState = filterState.copy(tab = InventoryTab.ALL)
                     path = inv.navigationPathTo(targetFolderId)
-                    filterQuery = ""
                 } else {
                     activeSheetTarget = InventoryTarget.Item(item)
                 }
@@ -1400,7 +1401,10 @@ fun InventoryScreen(host: ViewerHost) {
             },
             onRezItem = { item ->
                 activeSheetTarget = null
-                host.session.rezInventoryItem(item)
+                val result = host.session.rezInventoryItemResult(item)
+                outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                    ok.detail?.takeIf { it.isNotBlank() } ?: "Rezzed ${item.name} in world."
+                }
             },
             onAddAnimationToAo = { item ->
                 activeSheetTarget = null
@@ -3237,6 +3241,33 @@ private fun InventoryActionBottomSheet(
                                             }
                                         }
                                         .testTag("inventory_sheet_takeoff_item"),
+                                )
+                            }
+                        }
+
+                        InventoryActionLogic.ASSET_LINK_FOLDER -> {
+                            val linkedFolder = inv.resolveLinkedFolderId(item)?.let { inv.folders[it] }
+                            if (
+                                linkedFolder != null &&
+                                InventoryActionLogic.capabilitiesFor(inv, InventoryTarget.Folder(linkedFolder)).canCreateSubfolder
+                            ) {
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.social_info_wear_add_outfit_items)) },
+                                    supportingContent = { Text(stringResource(R.string.social_info_attach_wear_clothing_body_parts)) },
+                                    leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) { onWearFolderOutfit(linkedFolder, true) }
+                                        .testTag("inventory_sheet_wear_folder"),
+                                )
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.social_info_add_to_outfit)) },
+                                    supportingContent = { Text(stringResource(R.string.social_info_add_to_outfit_desc)) },
+                                    leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) { onWearFolderOutfit(linkedFolder, false) }
+                                        .testTag("inventory_sheet_add_folder"),
                                 )
                             }
                         }

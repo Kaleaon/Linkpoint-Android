@@ -503,6 +503,28 @@ class AisClientTest {
     }
 
     @Test
+    fun testCopyItemReturnsNullWhenResponseOmitsOrEchoesId() = runBlocking {
+        val methods = mutableListOf<String>()
+        val responses = ArrayDeque(
+            listOf(
+                AisHttpResponse(200, "{}"),
+                AisHttpResponse(200, """{"item_id":"item-42"}"""),
+                AisHttpResponse(200, """{"category_id":"target-folder-9"}"""),
+            ),
+        )
+        val transport = OkHttpAisTransport { method, _, _, _ ->
+            methods += method
+            responses.removeFirst()
+        }
+        val aisClient = AisClient(transport, "http://grid.example/ais")
+
+        assertNull(aisClient.copyItem("item-42", "target-folder-9", newName = "Renamed Copy"))
+        assertNull(aisClient.copyItem("item-42", "target-folder-9", newName = "Renamed Copy"))
+        assertNull(aisClient.copyItem("item-42", "target-folder-9", newName = "Renamed Copy"))
+        assertEquals(listOf("COPY", "COPY", "COPY"), methods)
+    }
+
+    @Test
     fun testCreateLinksBatchesIntoSinglePostAndMatchesOutOfOrderJsonLinks() = runBlocking {
         val calls = mutableListOf<Triple<String, String, Pair<String?, Map<String, String>>>>()
         val transport = OkHttpAisTransport { method, url, body, headers ->

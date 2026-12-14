@@ -100,7 +100,8 @@ class RezAndDeRezTest {
         val sessionId = UUID.fromString("66666666-7777-8888-9999-aaaaaaaaaaaa")
         val itemId = UUID.fromString("aaaaaaaa-1111-4111-8111-111111111111")
         val assetId = UUID.fromString("dddddddd-4444-4444-8444-444444444444")
-        val groupId = UUID.fromString("cccccccc-3333-4333-8333-333333333333")
+        val agentGroupId = UUID.fromString("cccccccc-3333-4333-8333-333333333333")
+        val itemGroupId = UUID.fromString("bbbbbbbb-2222-4222-8222-222222222222")
         val rayTargetId = UUID.fromString("eeeeeeee-5555-4555-8555-555555555555")
         val explicitTxId = UUID.fromString("ffffffff-6666-4666-8666-666666666666")
 
@@ -113,7 +114,8 @@ class RezAndDeRezTest {
             rayStart = Vec3(100f, 100f, 25.5f),
             rayEnd = Vec3(102f, 100f, 25f),
             name = "Group Build",
-            groupId = groupId,
+            agentGroupId = agentGroupId,
+            itemGroupId = itemGroupId,
             bypassRaycast = false,
             rezSelected = true,
             removeItem = true,
@@ -125,7 +127,7 @@ class RezAndDeRezTest {
         val r = WireReader(custom.body)
         assertEquals(agentId, r.uuid())
         assertEquals(sessionId, r.uuid())
-        assertEquals(groupId, r.uuid())
+        assertEquals(agentGroupId, r.uuid()) // AgentData.GroupID
         assertEquals(Messages.NULL_UUID, r.uuid()) // FromTaskID
         assertEquals(0, r.u8()) // BypassRaycast = false
         r.vec3()
@@ -142,7 +144,7 @@ class RezAndDeRezTest {
         assertEquals(objectsId, r.uuid())
         r.uuid()
         r.uuid() // CreatorID, OwnerID
-        assertEquals(groupId, r.uuid()) // InventoryData.GroupID
+        assertEquals(itemGroupId, r.uuid()) // InventoryData.GroupID
         r.u32()
         r.u32()
         r.u32()
@@ -150,6 +152,36 @@ class RezAndDeRezTest {
         r.u32()
         r.bool() // GroupOwned
         assertEquals(explicitTxId, r.uuid()) // TransactionID
+        assertEquals(6, r.u8()) // Type
+        assertEquals(6, r.u8()) // InvType
+        r.u32() // Flags
+        r.u8() // SaleType
+        r.s32() // SalePrice
+        assertEquals("Group Build", r.str1())
+        assertEquals("", r.str1()) // Description
+        r.s32() // CreationDate
+        val expectedFallbackCrc = InventoryItem.computeCrc32(
+            itemId = itemId,
+            parentId = objectsId,
+            creatorId = agentId,
+            ownerId = agentId,
+            lastOwnerId = Messages.NULL_UUID,
+            groupId = itemGroupId,
+            baseMask = 0x7FFFFFFFL,
+            ownerMask = 0x7FFFFFFFL,
+            everyoneMask = 0L,
+            groupMask = 0L,
+            nextOwnerMask = 0x7FFFFFFFL,
+            assetId = assetId,
+            assetType = 6,
+            invType = 6,
+            flags = 0,
+            salePrice = 0,
+            saleType = 0,
+            creationDate = 0,
+        )
+        assertEquals(expectedFallbackCrc, r.u32())
+        assertEquals(0, r.remaining)
 
         // Default invocations generate unique TransactionIDs that differ from assetId
         val first = Messages.rezObject(
@@ -324,7 +356,7 @@ class RezAndDeRezTest {
             assertEquals(objectsId, r.uuid())
             r.uuid()
             r.uuid() // CreatorID, OwnerID
-            assertEquals(activeGroupId, r.uuid()) // InventoryData.GroupID
+            assertEquals(Messages.NULL_UUID, r.uuid()) // InventoryData.GroupID
             r.u32()
             r.u32()
             r.u32()
@@ -340,6 +372,30 @@ class RezAndDeRezTest {
             r.u8()
             r.s32() // Flags, SaleType, SalePrice
             assertEquals("Group Parcel Box", r.str1())
+            assertEquals("Boxed gift", r.str1())
+            assertEquals(1712345678, r.s32())
+            val expectedCrc = InventoryItem.computeCrc32(
+                itemId = targetItemId,
+                parentId = objectsId,
+                creatorId = sim.agent,
+                ownerId = sim.agent,
+                lastOwnerId = Messages.NULL_UUID,
+                groupId = Messages.NULL_UUID,
+                baseMask = 0x0008C000L,
+                ownerMask = 0x0008C000L,
+                everyoneMask = 0L,
+                groupMask = 0L,
+                nextOwnerMask = 0x00008000L,
+                assetId = targetAssetId,
+                assetType = 6,
+                invType = 6,
+                flags = 0,
+                salePrice = 0,
+                saleType = 0,
+                creationDate = 1712345678,
+            )
+            assertEquals(expectedCrc, r.u32())
+            assertEquals(0, r.remaining)
         } finally {
             try {
                 session.logout()

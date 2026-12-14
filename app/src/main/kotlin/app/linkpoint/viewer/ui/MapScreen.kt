@@ -307,9 +307,16 @@ internal data class WorldMapViewport(
         centerGridY = (centerGridY + dy).coerceIn(0f, 65535f),
     )
 
-    fun zoomBy(factor: Float): WorldMapViewport = copy(
-        tileSizePx = (tileSizePx * factor).coerceIn(MIN_TILE_SIZE_PX, MAX_TILE_SIZE_PX),
-    )
+    fun zoomBy(
+        factor: Float,
+        minTileSizePx: Float = MIN_TILE_SIZE_PX,
+    ): WorldMapViewport {
+        val effectiveMin = minTileSizePx.coerceAtLeast(MIN_TILE_SIZE_PX)
+        val effectiveMax = maxOf(MAX_TILE_SIZE_PX, effectiveMin)
+        return copy(
+            tileSizePx = (tileSizePx * factor).coerceIn(effectiveMin, effectiveMax),
+        )
+    }
 
     fun visibleGridBounds(widthPx: Float, heightPx: Float, paddingTiles: Int = 1): GridBounds {
         val safeTile = tileSizePx.coerceAtLeast(1f)
@@ -380,10 +387,13 @@ internal data class WorldMapViewport(
 
     companion object {
         const val MIN_TILE_SIZE_PX = 48f
+        const val MIN_TILE_SIZE_DP = 24f
         const val MAX_TILE_SIZE_PX = 280f
         const val DEFAULT_TILE_SIZE_PX = 112f
         const val MAP_BLOCK_DEBOUNCE_MS = 200L
         const val MAX_RENDER_HALF_SPAN = 12
+
+        fun minTileSizePxForDensity(density: Float): Float = maxOf(MIN_TILE_SIZE_PX, MIN_TILE_SIZE_DP * density.coerceAtLeast(1f))
     }
 }
 
@@ -470,6 +480,8 @@ fun MapScreen(host: ViewerHost) {
     val layout = LocalLinkpointLayout.current
     val okColor = lp.ok
     val density = LocalDensity.current
+    val minTileSizePx = WorldMapViewport.minTileSizePxForDensity(density.density)
+    val defaultTileSizePx = maxOf(WorldMapViewport.DEFAULT_TILE_SIZE_PX, minTileSizePx)
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activeMapSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_MAP] ?: "world"
     val isMiniMap = activeMapSubView == "mini"
@@ -482,9 +494,14 @@ fun MapScreen(host: ViewerHost) {
             WorldMapViewport(
                 centerGridX = r.gridX + 0.5f,
                 centerGridY = r.gridY + 0.5f,
-                tileSizePx = WorldMapViewport.DEFAULT_TILE_SIZE_PX,
+                tileSizePx = defaultTileSizePx,
             ),
         )
+    }
+    LaunchedEffect(minTileSizePx) {
+        if (viewport.tileSizePx < minTileSizePx) {
+            viewport = viewport.copy(tileSizePx = minTileSizePx)
+        }
     }
     var canvasSize by remember { mutableStateOf(IntSize(400, 400)) }
     var selectedTarget by remember(r.handle) { mutableStateOf<MapTapResult.OnlineRegion?>(null) }
@@ -594,10 +611,11 @@ fun MapScreen(host: ViewerHost) {
     }
 
     val worldMapCanvas: @Composable (Modifier) -> Unit = { mod ->
-        val tileDp = with(density) { viewport.tileSizePx.toDp() }
+        val tileDp = with(density) { viewport.tileSizePx.coerceAtLeast(minTileSizePx).toDp() }
         val latestMapBlocks by rememberUpdatedState(mapBlocks)
         val latestViewport by rememberUpdatedState(viewport)
         val latestRegion by rememberUpdatedState(r)
+        val latestMinTileSizePx by rememberUpdatedState(minTileSizePx)
         val currentRegionLabel = r.name?.trim()?.takeIf { it.isNotEmpty() } ?: "${r.gridX}, ${r.gridY}"
         val zoomPercent = MapScreenAccessibility.formatWorldMapZoomPercent(viewport.tileSizePx)
         val worldMapCanvasCd = stringResource(R.string.world_map_canvas_cd)
@@ -635,13 +653,13 @@ fun MapScreen(host: ViewerHost) {
                         onPanSouth = { viewport = viewport.panByRegions(0f, -1f) },
                         onPanEast = { viewport = viewport.panByRegions(1f, 0f) },
                         onPanWest = { viewport = viewport.panByRegions(-1f, 0f) },
-                        onZoomIn = { viewport = viewport.zoomBy(1.25f) },
-                        onZoomOut = { viewport = viewport.zoomBy(0.8f) },
+                        onZoomIn = { viewport = viewport.zoomBy(1.25f, minTileSizePx) },
+                        onZoomOut = { viewport = viewport.zoomBy(0.8f, minTileSizePx) },
                         onRecenter = {
                             viewport = WorldMapViewport(
                                 centerGridX = r.gridX + 0.5f,
                                 centerGridY = r.gridY + 0.5f,
-                                tileSizePx = WorldMapViewport.DEFAULT_TILE_SIZE_PX,
+                                tileSizePx = defaultTileSizePx,
                             )
                             selectedTarget = null
                         },
@@ -651,7 +669,7 @@ fun MapScreen(host: ViewerHost) {
                 .onSizeChanged { canvasSize = it }
                 .pointerInput(r.handle) {
                     detectTransformGestures { _, pan, zoom, _ ->
-                        viewport = viewport.panByPixels(pan.x, pan.y).zoomBy(zoom)
+                        viewport = viewport.panByPixels(pan.x, pan.y).zoomBy(zoom, latestMinTileSizePx)
                     }
                 }
                 .pointerInput(r.handle) {
@@ -1022,7 +1040,7 @@ fun MapScreen(host: ViewerHost) {
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     IconButton(
-                        onClick = { viewport = viewport.zoomBy(1.25f) },
+                        onClick = { viewport = viewport.zoomBy(1.25f, minTileSizePx) },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("map_zoom_in"),
@@ -1031,7 +1049,7 @@ fun MapScreen(host: ViewerHost) {
                     }
                     HorizontalDivider(modifier = Modifier.width(36.dp), color = cs.outlineVariant)
                     IconButton(
-                        onClick = { viewport = viewport.zoomBy(0.8f) },
+                        onClick = { viewport = viewport.zoomBy(0.8f, minTileSizePx) },
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("map_zoom_out"),
@@ -1044,7 +1062,7 @@ fun MapScreen(host: ViewerHost) {
                             viewport = WorldMapViewport(
                                 centerGridX = r.gridX + 0.5f,
                                 centerGridY = r.gridY + 0.5f,
-                                tileSizePx = WorldMapViewport.DEFAULT_TILE_SIZE_PX,
+                                tileSizePx = defaultTileSizePx,
                             )
                             selectedTarget = null
                         },
@@ -1737,7 +1755,7 @@ fun MapScreen(host: ViewerHost) {
                                 viewport = WorldMapViewport(
                                     centerGridX = r.gridX + 0.5f,
                                     centerGridY = r.gridY + 0.5f,
-                                    tileSizePx = WorldMapViewport.DEFAULT_TILE_SIZE_PX,
+                                    tileSizePx = defaultTileSizePx,
                                 )
                                 selectedTarget = null
                             },
