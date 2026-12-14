@@ -4614,6 +4614,7 @@ class ViewerHost(
         thumbstickPlacement.value = prefs.thumbstickPlacement
         quickTouchEnabled.value = prefs.quickTouchEnabled
         hapticFeedbackEnabled.value = prefs.hapticFeedbackEnabled
+        autoSendDictatedChat.value = prefs.autoSendDictatedChat
         hideSelfInMouselook.value = prefs.hideSelfInMouselook
         audioSettings.value = AudioSettings.load(prefs)
         session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
