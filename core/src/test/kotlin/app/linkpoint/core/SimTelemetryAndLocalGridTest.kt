@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.model.SimStatId
+import app.linkpoint.core.model.SimStatsFreshness
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
@@ -114,6 +115,24 @@ class SimTelemetryAndLocalGridTest {
         assertTrue(formattedLive.contains("Time Dilation: 0.99"))
         assertTrue(formattedLive.contains("Ping RTT: 42 ms"))
         assertTrue(formattedLive.contains("Packet Loss: 1.5%"))
+    }
+
+    @Test
+    fun `C17 freshness live window stale no-sample and future timestamp`() {
+        val t = SimTelemetry(simFps = 45f, updatedAtMs = 10_000L)
+        assertEquals(SimStatsFreshness.LIVE, t.freshness(10_000L))
+        assertEquals(SimStatsFreshness.LIVE, t.freshness(12_500L))
+        assertEquals(SimStatsFreshness.STALE, t.freshness(12_501L))
+        assertEquals(SimStatsFreshness.STALE, t.freshness(9_999L)) // clock skew never live
+        assertEquals(SimStatsFreshness.NO_SAMPLE, SimTelemetry().freshness(10_000L))
+        assertEquals("updated 2s ago", t.ageLabel(12_500L))
+        assertEquals("updated 2m ago", t.ageLabel(10_000L + 125_000L))
+        assertEquals("age unknown", t.ageLabel(9_999L))
+        assertTrue(t.formatSnapshotWithFreshness("Sandbox", 11_000L).contains("SIMSTATS·LIVE"))
+        val stale = t.formatSnapshotWithFreshness("Sandbox", 60_000L)
+        assertTrue(stale.contains("SIMSTATS·STALE (last-known)"))
+        assertTrue(stale.contains("source: SimStats from Sandbox"))
+        assertTrue(SimTelemetry().formatSnapshotWithFreshness(null, 1L).contains("NO SAMPLE"))
     }
 
     @Test
