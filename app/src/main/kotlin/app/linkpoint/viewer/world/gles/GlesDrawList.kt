@@ -80,6 +80,25 @@ data class GlesDrawListBuckets<T>(
  * - Up to [GlesShaderCatalog.MAX_POINT_LIGHTS] nearest active lights are selected per frame.
  */
 object GlesDrawListPlanner {
+    /**
+     * Returns true when a fullbright face needs `PRIM_LIT` (with `uFullbright = 1.0`) instead of
+     * `PRIM_UNLIT` so glTF 2.0 PBR KHR UV transforms and emissive maps/factors remain active.
+     */
+    fun <T> requiresLitFullbright(item: GlesDrawItem<T>): Boolean = item.isPbr ||
+        item.hasEmissiveMap ||
+        item.emissiveR > 0f ||
+        item.emissiveG > 0f ||
+        item.emissiveB > 0f ||
+        item.baseKhr != null ||
+        item.emissiveKhr != null
+
+    /** Resolve the shader program for a draw item while preserving PBR/emissive fullbright faces. */
+    fun <T> resolveProgramId(item: GlesDrawItem<T>): GlesShaderProgramId = when {
+        item.isRigged && item.boneMatrices != null -> GlesShaderProgramId.RIGGED_MESH
+        item.fullbright && !requiresLitFullbright(item) -> GlesShaderProgramId.PRIM_UNLIT
+        else -> GlesShaderProgramId.PRIM_LIT
+    }
+
     fun <T> planDrawLists(items: List<GlesDrawItem<T>>): GlesDrawListBuckets<T> {
         if (items.isEmpty()) return GlesDrawListBuckets(emptyList(), emptyList())
         val opaque = ArrayList<GlesDrawItem<T>>(items.size)

@@ -5,12 +5,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -101,6 +99,7 @@ import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -108,6 +107,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -825,8 +825,6 @@ fun NotificationCenterDrawer(
     val liveGroupNotices by host.session.groupNotices.collectAsState()
     var selectedFilter by rememberSaveable { mutableStateOf(NotificationFilterTab.ALL) }
 
-    BackHandler(enabled = true) { onDismiss() }
-
     val filtered = remember(notifications, selectedFilter) {
         when (selectedFilter) {
             NotificationFilterTab.ALL -> notifications
@@ -838,22 +836,12 @@ fun NotificationCenterDrawer(
 
     val drawerTitle = stringResource(R.string.shell_notification_center_notifications)
 
-    Box(modifier = Modifier.fillMaxSize().testTag("notification_center_overlay")) {
-        // Scrim overlay
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(cs.scrim.copy(alpha = 0.55f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    role = Role.Button,
-                    onClickLabel = stringResource(R.string.shell_notification_center_dismiss),
-                    onClick = onDismiss,
-                )
-                .testTag("notification_center_scrim"),
-        )
-
+    AccessibleModalOverlayHost(
+        paneTitle = drawerTitle,
+        onDismiss = onDismiss,
+        overlayTestTag = "notification_center_overlay",
+        scrimTestTag = "notification_center_scrim",
+    ) { headerFocusRequester ->
         // Slide-over drawer panel
         Surface(
             shape = LocalLinkpointLayout.current.startDockedDrawerShape(),
@@ -886,7 +874,9 @@ fun NotificationCenterDrawer(
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
-                        modifier = Modifier.linkpointHeading(),
+                        modifier = Modifier
+                            .linkpointFocusableHeader(headerFocusRequester)
+                            .linkpointHeading(),
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (onOpenNotificationSettings != null) {

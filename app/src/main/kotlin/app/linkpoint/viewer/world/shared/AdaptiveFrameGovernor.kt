@@ -1,13 +1,16 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.viewer.world.ThermalPressure
+
 /**
  * Closed-loop adaptive frame-time governor targeting 60 FPS (or 30 FPS when Battery Saver is active)
  * across both OpenGL ES and Filament rendering backends.
  *
- * Uses rolling frame duration EMA with asymmetric hysteresis so dense clubs/regions gracefully tighten
- * per-frame upload milliseconds, object build bursts, distant particle budgets, LOD factor, and
- * distant J2K wavelet discard bias before dropping frames—and cleanly restore full quality when
- * GPU/CPU headroom returns.
+ * Uses rolling frame duration EMA with asymmetric hysteresis, proactive thermal pressure, and
+ * GPU backpressure so dense clubs/regions gracefully tighten per-frame upload milliseconds,
+ * object build bursts, dynamic resolution scale, draw distance, shadows, water refraction,
+ * distant particle budgets, LOD factor, and distant J2K wavelet discard bias before dropping
+ * frames—and cleanly restore full quality when GPU/CPU and thermal headroom return.
  */
 class AdaptiveFrameGovernor(
     private val stepDownThresholdFrames: Int = DEFAULT_STEP_DOWN_FRAMES,
@@ -34,12 +37,19 @@ class AdaptiveFrameGovernor(
         val distantDiscardBoost: Int,
         val preferCompactOpaqueRgb565: Boolean,
         val predictivePreloadsAllowed: Boolean,
+        val dynamicResMaxScale: Float,
+        val dynamicResMinScale: Float,
+        val drawDistanceScale: Float,
+        val sunCascadeReduction: Int,
+        val allowSpotShadows: Boolean,
+        val allowWaterRefraction: Boolean,
     )
 
     private var currentTier: BudgetTier = BudgetTier.FULL
     private var emaFrameMs: Float = 16.0f
     private var overloadedFrames: Int = 0
     private var healthyFrames: Int = 0
+
     @Volatile var currentSnapshot: BudgetSnapshot = snapshotFor(BudgetTier.FULL, 16.0f, 16.67f)
         private set
 
@@ -59,6 +69,8 @@ class AdaptiveFrameGovernor(
         frameDurationNanos: Long,
         targetFps: Float,
         batterySaverEnabled: Boolean,
+        thermalPressure: ThermalPressure = ThermalPressure.NONE,
+        gpuOverloaded: Boolean = false,
     ): BudgetSnapshot {
         val safeTargetFps = targetFps.coerceIn(24f, 144f)
         val targetMs = 1000f / safeTargetFps
@@ -67,8 +79,8 @@ class AdaptiveFrameGovernor(
             emaFrameMs = emaFrameMs * (1f - EMA_ALPHA) + sampleMs * EMA_ALPHA
         }
 
-        if (batterySaverEnabled) {
-            // In Battery Saver mode, force CONSERVE upload/particle/mip budgets immediately.
+        if (batterySaverEnabled || thermalPressure == ThermalPressure.THROTTLING) {
+            // In Battery Saver or active thermal throttling, force CONSERVE immediately.
             currentTier = BudgetTier.CONSERVE
             overloadedFrames = 0
             healthyFrames = 0
@@ -77,20 +89,33 @@ class AdaptiveFrameGovernor(
             return snap
         }
 
+        val maxAllowedTier = if (thermalPressure == ThermalPressure.ELEVATED) {
+            BudgetTier.BALANCED
+        } else {
+            BudgetTier.FULL
+        }
+
+        if (currentTier.level < maxAllowedTier.level) {
+            currentTier = maxAllowedTier
+            healthyFrames = 0
+        }
+
         val pressureThresholdMs = targetMs * PRESSURE_RATIO
         val relaxThresholdMs = targetMs * RELAX_RATIO
+        val isOverloaded = emaFrameMs > pressureThresholdMs || gpuOverloaded
+        val isHealthy = emaFrameMs < relaxThresholdMs && !gpuOverloaded
 
-        if (emaFrameMs > pressureThresholdMs) {
+        if (isOverloaded) {
             overloadedFrames++
             healthyFrames = 0
             if (overloadedFrames >= stepDownThresholdFrames && currentTier != BudgetTier.CONSERVE) {
                 currentTier = if (currentTier == BudgetTier.FULL) BudgetTier.BALANCED else BudgetTier.CONSERVE
                 overloadedFrames = 0
             }
-        } else if (emaFrameMs < relaxThresholdMs) {
+        } else if (isHealthy) {
             healthyFrames++
             overloadedFrames = 0
-            if (healthyFrames >= stepUpThresholdFrames && currentTier != BudgetTier.FULL) {
+            if (healthyFrames >= stepUpThresholdFrames && currentTier.level > maxAllowedTier.level) {
                 currentTier = if (currentTier == BudgetTier.CONSERVE) BudgetTier.BALANCED else BudgetTier.FULL
                 healthyFrames = 0
             }
@@ -120,7 +145,14 @@ class AdaptiveFrameGovernor(
             distantDiscardBoost = 0,
             preferCompactOpaqueRgb565 = false,
             predictivePreloadsAllowed = true,
+            dynamicResMaxScale = 1.0f,
+            dynamicResMinScale = 0.70f,
+            drawDistanceScale = 1.0f,
+            sunCascadeReduction = 0,
+            allowSpotShadows = true,
+            allowWaterRefraction = true,
         )
+
         BudgetTier.BALANCED -> BudgetSnapshot(
             tier = tier,
             emaFrameTimeMs = emaMs,
@@ -136,7 +168,14 @@ class AdaptiveFrameGovernor(
             distantDiscardBoost = 1,
             preferCompactOpaqueRgb565 = false,
             predictivePreloadsAllowed = true,
+            dynamicResMaxScale = 0.90f,
+            dynamicResMinScale = 0.60f,
+            drawDistanceScale = 0.80f,
+            sunCascadeReduction = 1,
+            allowSpotShadows = false,
+            allowWaterRefraction = false,
         )
+
         BudgetTier.CONSERVE -> BudgetSnapshot(
             tier = tier,
             emaFrameTimeMs = emaMs,
@@ -152,6 +191,12 @@ class AdaptiveFrameGovernor(
             distantDiscardBoost = 2,
             preferCompactOpaqueRgb565 = true,
             predictivePreloadsAllowed = false,
+            dynamicResMaxScale = 0.72f,
+            dynamicResMinScale = 0.50f,
+            drawDistanceScale = 0.60f,
+            sunCascadeReduction = 2,
+            allowSpotShadows = false,
+            allowWaterRefraction = false,
         )
     }
 

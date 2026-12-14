@@ -184,6 +184,49 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
+    fun `resolveRenderResolutionProfile applies governor bounds under GPU overload even when thermal tier is normal`() {
+        val balanced = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = false,
+            drawDistanceMeters = 256f,
+            maxDrawnObjects = 1800,
+            batterySaverEnabled = false,
+            thermalTier = ThermalHeadroomTier.NORMAL,
+            governorMaxScale = 0.90f,
+            governorMinScale = 0.60f,
+        )
+        assertTrue(balanced.enabled)
+        assertEquals(0.60f, balanced.minScale, 0.001f)
+        assertEquals(0.90f, balanced.maxScale, 0.001f)
+        assertTrue(balanced.highQualityUpscaling)
+
+        val conserve = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = false,
+            drawDistanceMeters = 256f,
+            maxDrawnObjects = 1800,
+            batterySaverEnabled = false,
+            thermalTier = ThermalHeadroomTier.NORMAL,
+            governorMaxScale = 0.72f,
+            governorMinScale = 0.50f,
+        )
+        assertTrue(conserve.enabled)
+        assertEquals(0.50f, conserve.minScale, 0.001f)
+        assertEquals(0.72f, conserve.maxScale, 0.001f)
+        assertFalse(conserve.highQualityUpscaling)
+    }
+
+    @Test
+    fun `resolveEffectiveDrawDistanceMeters scales culling distance with 64m safety floor without mutating user range`() {
+        assertEquals(256f, WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(256f, 1.0f), 0.001f)
+        assertEquals(204.8f, WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(256f, 0.80f), 0.01f)
+        assertEquals(153.6f, WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(256f, 0.60f), 0.01f)
+        // Clamps above 64m floor when user draw distance >= 64m
+        assertEquals(64f, WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(96f, 0.60f), 0.001f)
+        assertEquals(64f, WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(64f, 0.60f), 0.001f)
+        // Does not inflate draw distance if user explicitly chose < 64m
+        assertEquals(48f, WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(48f, 0.60f), 0.001f)
+    }
+
+    @Test
     fun `battery saver caps Choreographer frame pacing to 30 FPS on 60Hz 90Hz and 120Hz displays`() {
         for (refreshHz in listOf(60, 90, 120)) {
             val vsyncNs = 1_000_000_000L / refreshHz

@@ -67,6 +67,16 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".BubbleChatActivity"
+            android:allowEmbedded="true"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout|uiMode"
+            android:documentLaunchMode="always"
+            android:exported="false"
+            android:resizeableActivity="true"
+            android:theme="@style/Theme.Linkpoint"
+            android:windowSoftInputMode="adjustResize" />
+
         <service
             android:name=".ViewerService"
             android:exported="false"
