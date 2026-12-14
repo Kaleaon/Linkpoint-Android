@@ -16,6 +16,7 @@ import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.audio.UiSoundCategory
+import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -351,5 +352,74 @@ class AlertEventClassifierTest {
                 keywordMatcher = matcher,
             ),
         )
+    }
+
+    @Test
+    fun `alert classifications assign isolated cooldown buckets and priority tiers`() {
+        val senderId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val taskId = UUID.randomUUID()
+        val matcher = KeywordAlertMatcher.compile(
+            KeywordAlertConfig(
+                enabled = true,
+                rawKeywords = "urgent",
+                includeAvatarName = false,
+                wholeWordsOnly = true,
+                watchLocalChat = true,
+                watchPrivateIm = true,
+                watchGroupChat = true,
+            ),
+        )
+
+        val keyword = AlertEventClassifier.classifyChat(
+            ChatEntry(1L, ChatKind.LOCAL, senderId, "Aria", "urgent notice", timestampMs = 1_000L),
+            keywordMatcher = matcher,
+        )!!
+        assertEquals(AlertPriority.CRITICAL, keyword.priority)
+        assertEquals(UiSoundCooldownBucket.KEYWORD_ALERT, keyword.cooldownBucket)
+
+        val debitPerm = AlertEventClassifier.classifyScriptPermission(
+            ScriptPermissionPrompt(
+                taskId = taskId,
+                itemId = UUID.randomUUID(),
+                objectName = "Tip Jar",
+                objectOwner = "Owner",
+                questions = ScriptPermissionPrompt.PERM_DEBIT,
+                receivedAt = 1_000L,
+            ),
+        )
+        assertEquals(AlertPriority.CRITICAL, debitPerm.priority)
+        assertEquals(UiSoundCooldownBucket.DEBIT_ALERT, debitPerm.cooldownBucket)
+
+        val animPerm = AlertEventClassifier.classifyScriptPermission(
+            ScriptPermissionPrompt(
+                taskId = taskId,
+                itemId = UUID.randomUUID(),
+                objectName = "Dance Ball",
+                objectOwner = "Owner",
+                questions = ScriptPermissionPrompt.PERM_TRIGGER_ANIMATION,
+                receivedAt = 1_000L,
+            ),
+        )
+        assertEquals(AlertPriority.HIGH, animPerm.priority)
+        assertEquals(UiSoundCooldownBucket.ALERT, animPerm.cooldownBucket)
+
+        val privateIm = AlertEventClassifier.classifyChat(
+            ChatEntry(2L, ChatKind.IM, senderId, "Alice", "Hello", timestampMs = 1_000L),
+        )!!
+        assertEquals(AlertPriority.HIGH, privateIm.priority)
+        assertEquals(UiSoundCooldownBucket.PRIVATE_IM, privateIm.cooldownBucket)
+
+        val groupChat = AlertEventClassifier.classifyGroupChat(
+            GroupChatEntry(3L, groupId, senderId, "Bob", "Group hello", timestampMs = 1_000L),
+        )!!
+        assertEquals(AlertPriority.NORMAL, groupChat.priority)
+        assertEquals(UiSoundCooldownBucket.IM_AND_GROUPS, groupChat.cooldownBucket)
+
+        val localChat = AlertEventClassifier.classifyChat(
+            ChatEntry(4L, ChatKind.LOCAL, senderId, "Carol", "Nearby", timestampMs = 1_000L),
+        )!!
+        assertEquals(AlertPriority.LOW, localChat.priority)
+        assertEquals(UiSoundCooldownBucket.LOCAL_CHAT, localChat.cooldownBucket)
     }
 }
