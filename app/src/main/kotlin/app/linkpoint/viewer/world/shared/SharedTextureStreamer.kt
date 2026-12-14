@@ -563,12 +563,45 @@ class SharedTextureStreamer internal constructor(
             val rowBytes = d.width * 4
             if (d.height > 1 && base.size == rowBytes * d.height) {
                 for (y in d.height - 1 downTo 0) {
-                    buf.put(base, y * rowBytes, rowBytes)
+                    val _ = buf.put(base, y * rowBytes, rowBytes)
                 }
             } else {
-                buf.put(base)
+                val _ = buf.put(base)
             }
-            buf.flip()
+            val _ = buf.flip()
+            return buf
+        }
+
+        /**
+         * Borrow a direct native-order staging slab from [stagingPool] and pack bottom-up RGBA8
+         * level-0 pixels into top-row-first native-order 16-bit RGB565 (`Texture.Type.USHORT_565`,
+         * 2 bytes/pixel) for Filament.
+         *
+         * Callers MUST return the returned buffer to [stagingPool] inside Filament's
+         * `PixelBufferDescriptor` completion callback (never synchronously after `setImage`).
+         */
+        fun createFilamentTopDownRgb565Level0Buffer(
+            d: TextureData,
+            stagingPool: NativeBufferPool,
+        ): ByteBuffer {
+            val base = d.levels[0]
+            val w = d.width
+            val h = d.height
+            val outBytes = w * h * 2
+            val buf = stagingPool.acquire(outBytes)
+            val rowBytes = w * 4
+            for (y in h - 1 downTo 0) {
+                var s = y * rowBytes
+                for (x in 0 until w) {
+                    val r = (base[s].toInt() and 0xFF) ushr 3
+                    val g = (base[s + 1].toInt() and 0xFF) ushr 2
+                    val b = (base[s + 2].toInt() and 0xFF) ushr 3
+                    val packed = (r shl 11) or (g shl 5) or b
+                    val _ = buf.putShort(packed.toShort())
+                    s += 4
+                }
+            }
+            val _ = buf.flip()
             return buf
         }
     }

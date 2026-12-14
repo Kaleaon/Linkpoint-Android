@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.StatFs
 import android.os.SystemClock
+import app.linkpoint.core.TransportRecoveryTrigger
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.AssetCacheManager
@@ -131,6 +132,7 @@ import app.linkpoint.viewer.audio.SoundController
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
 import app.linkpoint.viewer.data.AvatarOverrideCodec
+import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogRecord
@@ -183,6 +185,7 @@ import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -836,6 +839,7 @@ class ViewerHost(
         context = app,
         scope = scope,
         settings = audioSettings,
+        cacheDir = File(app.cacheDir, "ui_sounds"),
         isAppInForeground = { appInForeground.value },
         isVoiceActive = {
             val vs = session.voice.state.value
@@ -930,6 +934,13 @@ class ViewerHost(
     private var loginJob: kotlinx.coroutines.Job? = null
 
     @Volatile private var lastKnownRegionName: String? = null
+
+    @Volatile private var activeSessionGridKey: String = prefs.gridKey
+
+    @Volatile private var activeSessionResidentName: String = prefs.rememberedName
+
+    /** Monotonic revision bumped whenever per-account cached favorites are updated or cleared. */
+    val cachedFavoritesRevision = MutableStateFlow(0L)
 
     @Volatile private var userInitiatedLogout: Boolean = false
 
@@ -1100,6 +1111,9 @@ class ViewerHost(
     val notifyInventoryOffers = MutableStateFlow(prefs.notifyInventoryOffers)
     val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
     val notifyChatBubbles = MutableStateFlow(prefs.notifyChatBubbles)
+
+    /** Optional auto-send after voice dictation completes in WorldChatBar (default off). */
+    val autoSendDictatedChat = MutableStateFlow(prefs.autoSendDictatedChat)
 
     val notificationToneUris = MutableStateFlow(
         BackgroundNotificationChannel.entries.associateWith { ch ->
@@ -1460,6 +1474,9 @@ class ViewerHost(
     /** Set when the resident opens a group chat from Groups; the chat screen switches to Groups and starts the session. */
     val groupTarget = MutableStateFlow<Pair<UUID, String>?>(null)
 
+    /** Set when the resident starts or opens an ad-hoc conference; ChatScreen opens it in Messages. */
+    val conferenceTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+
     /** One-shot request to open ChatScreen on a specific sub-tab (`0` = Local, `1` = Messages, `2` = Groups). */
     val chatTabTarget = MutableStateFlow<Pair<Long, Int>?>(null)
 
@@ -1513,7 +1530,7 @@ class ViewerHost(
         ).normalized(),
     )
 
-    /** Live avatar quick hover-height offset in meters (`-0.50..+0.50`). */
+    /** Live avatar quick hover-height offset in meters (`-2.00..+2.00`). */
     val localHoverHeight = MutableStateFlow(0f)
     private var hoverSyncJob: kotlinx.coroutines.Job? = null
 
@@ -1587,6 +1604,9 @@ class ViewerHost(
     val latestWorldStats = MutableStateFlow(WorldStats())
 
     init {
+        val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
+            uiSounds.release()
+        }
         McpRuntime.policyController = mcpPolicy
         McpRuntime.sessionBridge = mcpBridge
         McpRuntime.isSessionConnected = { session.state.value == ConnectionState.CONNECTED }
@@ -1614,7 +1634,14 @@ class ViewerHost(
                 requestAnim = { animations.request(it) },
             ),
         )
-        worldInput.refreshConnectedGamepads()
+        try {
+            worldInput.refreshConnectedGamepads()
+        } catch (t: Throwable) {
+            val _ = bugReporter.captureException(
+                throwable = t,
+                title = "Gamepad input init failed",
+            )
+        }
         connectivityObserver.refreshNow()
         bugReporter.networkOnlineProvider = { networkMonitor.isOnline.value }
         bugReporter.contextProvider = {
@@ -1660,7 +1687,7 @@ class ViewerHost(
                 } else if (st == ConnectionState.RECONNECTING) {
                     bugReporter.recordBreadcrumb(
                         "network",
-                        "Network restored while reconnecting (gen=$gen); rebinding transport",
+                        "Network restored while reconnecting (gen=$gen); probing transport",
                     )
                 }
             },
@@ -1670,9 +1697,7 @@ class ViewerHost(
                 }
             },
             probeOrReconnect = { session.probeOrReconnectAfterHandover() },
-            rebindTransport = {
-                val _ = session.rebindActiveTransport()
-            },
+            rebindTransport = { session.probeOrReconnectAfterHandover() },
             onVoiceHandover = { session.voice.onNetworkHandover() },
             onParcelAudioReconnect = {
                 withContext(Dispatchers.Main) {
@@ -1680,7 +1705,14 @@ class ViewerHost(
                 }
             },
         ).start()
-        backgroundNotifications.start()
+        try {
+            backgroundNotifications.start()
+        } catch (t: Throwable) {
+            val _ = bugReporter.captureException(
+                throwable = t,
+                title = "Background notification init failed",
+            )
+        }
         startGroupNoticeChatLogging()
         bindForegroundLifecycle(scope, appInForeground, session)
         scope.launch {
@@ -1745,11 +1777,19 @@ class ViewerHost(
                     appearanceDraft.bindSelfId(selfId, session.scene.avatarAppearance(selfId))
                     if (selfId != null) {
                         val savedHover = prefs.avatarHoverHeight(selfId)
-                        localHoverHeight.value = savedHover
-                        session.setLocalHoverHeight(
-                            zMeters = savedHover,
-                            syncToGrid = kotlin.math.abs(savedHover) > 0.005f,
-                        )
+                        if (kotlin.math.abs(savedHover) > 0.005f) {
+                            localHoverHeight.value = savedHover
+                            session.setLocalHoverHeight(
+                                zMeters = savedHover,
+                                syncToGrid = true,
+                            )
+                        } else {
+                            val serverHover = session.scene.avatarAppearance(selfId)?.hoverHeight?.z
+                                ?.takeIf { it.isFinite() }
+                                ?.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT)
+                                ?: 0f
+                            localHoverHeight.value = if (kotlin.math.abs(serverHover) < 0.004f) 0f else serverHover
+                        }
                     }
                     aoProfile.value = prefs.loadAoProfile(activeAccountKey())
                     assetBlacklistStore.loadPermanent(
@@ -1826,6 +1866,7 @@ class ViewerHost(
                     paymentTarget.value = null
                     abuseReportTarget.value = null
                     groupTarget.value = null
+                    conferenceTarget.value = null
                     groupNoticeTarget.value = null
                     peopleHubTab.value = null
                     notificationDrawerOpen.value = false
@@ -1851,6 +1892,17 @@ class ViewerHost(
                         scheduleAutoReconnect()
                     }
                     wasConnected = false
+                }
+            }
+        }
+        // Synchronize UI hover sliders to authoritative server AvatarAppearance.hoverHeight.z
+        // whenever no local hover override is pending.
+        scope.launch {
+            session.authoritativeSelfHoverHeight.collect { update ->
+                val (_, serverHoverZ) = update ?: return@collect
+                if (!session.hasPendingHoverHeightOverride) {
+                    val clamped = serverHoverZ.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT)
+                    localHoverHeight.value = if (kotlin.math.abs(clamped) < 0.004f) 0f else clamped
                 }
             }
         }
@@ -2166,6 +2218,27 @@ class ViewerHost(
             }
         }
         scope.launch {
+            session.resolvedFavoriteLandmarks.collect { snapshot ->
+                if (!snapshot.loaded) return@collect
+                val gridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey }
+                val residentName = activeSessionResidentName.trim()
+                    .ifEmpty { session.selfName?.trim().orEmpty() }
+                    .ifEmpty { prefs.rememberedName.trim() }
+                if (gridKey.isEmpty() || residentName.isEmpty()) return@collect
+                val cached = snapshot.items.map { lm ->
+                    CachedFavoriteLandmark(
+                        name = lm.name,
+                        regionName = lm.regionName,
+                        x = lm.x,
+                        y = lm.y,
+                        z = lm.z,
+                    )
+                }
+                prefs.saveCachedFavoriteLandmarks(gridKey, residentName, cached)
+                cachedFavoritesRevision.value += 1L
+            }
+        }
+        scope.launch {
             session.notices.collect { notice ->
                 when (notice) {
                     is ViewerNotice.Error -> {
@@ -2336,7 +2409,7 @@ class ViewerHost(
                     connectionState = state,
                     regionName = region?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName,
                     onlineFriendsCount = friends.count { it.online == true },
-                    unreadImCount = unread.imTotal,
+                    unreadImCount = unread.messagesTotal,
                 )
             }
             val controlsFlow = kotlinx.coroutines.flow.combine(
@@ -2377,7 +2450,16 @@ class ViewerHost(
             ) { accounts, landmarks ->
                 accounts to landmarks
             }.collect { (accounts, landmarks) ->
-                LauncherShortcutPublisher.publish(app, accounts, landmarks)
+                try {
+                    LauncherShortcutPublisher.publish(app, accounts, landmarks)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    val _ = bugReporter.captureException(
+                        throwable = t,
+                        title = "Launcher shortcut sync failed",
+                    )
+                }
             }
         }
     }
@@ -2569,6 +2651,8 @@ class ViewerHost(
                     )
                 }
                 savedPasswordCount.value = prefs.savedPasswordCount()
+                activeSessionGridKey = grid.key
+                activeSessionResidentName = name.trim().ifEmpty { "${result.firstName} ${result.lastName}".trim() }
                 switchActiveGridCache(grid)
                 recentTeleportLocations.value = prefs.loadRecentTeleportLocations(grid.key)
                 session.connect(result, grid)
@@ -2638,19 +2722,13 @@ class ViewerHost(
         lastDisconnectNotice.value = null
     }
 
-    /** Manually retries pending recovery tasks and rebinds active transport if reconnecting. */
+    /** Manually retries pending recovery tasks and requests coordinated transport recovery if active. */
     fun retryActiveRecovery() {
         scope.launch {
             errorRecoveryManager.clearActiveError()
             errorRecoveryManager.processRetryQueue()
             if (session.state.value == ConnectionState.RECONNECTING || session.state.value == ConnectionState.CONNECTED) {
-                errorRecoveryManager.enqueueRetry(
-                    category = "network",
-                    code = "TRANSPORT_REBIND",
-                    description = "Reconnecting to region simulator",
-                ) {
-                    session.rebindActiveTransport()
-                }
+                session.requestTransportRecovery(TransportRecoveryTrigger.MANUAL)
             }
         }
     }
@@ -3006,9 +3084,14 @@ class ViewerHost(
             deepLink = deepLink,
             knownName = session::knownName,
             knownGroupName = { gid -> session.groups.value.firstOrNull { it.id == gid }?.name },
+            knownConferenceName = { sid -> session.conferenceSessions.value[sid]?.title },
             openPrivateIm = { targetId, label ->
                 imTarget.value = targetId to label
                 backgroundNotifications.clearPrivateIm(targetId)
+            },
+            openConferenceChat = { sessionId, label ->
+                conferenceTarget.value = sessionId to label
+                backgroundNotifications.clearConferenceChat(sessionId)
             },
             openGroupChat = { groupId, label, showNotices ->
                 if (showNotices) {
@@ -3107,6 +3190,7 @@ class ViewerHost(
         profileTarget.value = null
         abuseReportTarget.value = null
         groupTarget.value = null
+        conferenceTarget.value = null
         groupNoticeTarget.value = null
         peopleHubTab.value = null
         pendingTeleportPrompt.value = null
@@ -3939,6 +4023,10 @@ class ViewerHost(
         prefs.notifyChatBubbles = on
         notifyChatBubbles.value = on
     }
+    fun setAutoSendDictatedChat(on: Boolean) {
+        prefs.autoSendDictatedChat = on
+        autoSendDictatedChat.value = on
+    }
 
     /**
      * Persists [toneUri] for [channel], increments its Android notification channel revision
@@ -4436,7 +4524,7 @@ class ViewerHost(
     }
 
     fun setLocalHoverHeight(zMeters: Float, syncImmediately: Boolean = false) {
-        val raw = zMeters.coerceIn(-0.5f, 0.5f)
+        val raw = if (zMeters.isFinite()) zMeters.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT) else 0f
         val clamped = if (kotlin.math.abs(raw) < 0.004f) 0f else raw
         localHoverHeight.value = clamped
         session.selfId?.let { prefs.setAvatarHoverHeight(it, clamped) }
@@ -4797,6 +4885,7 @@ class ViewerHost(
         thumbstickPlacement.value = prefs.thumbstickPlacement
         quickTouchEnabled.value = prefs.quickTouchEnabled
         hapticFeedbackEnabled.value = prefs.hapticFeedbackEnabled
+        autoSendDictatedChat.value = prefs.autoSendDictatedChat
         hideSelfInMouselook.value = prefs.hideSelfInMouselook
         _handheldGyroEnabled.value = prefs.handheldGyroEnabled
         audioSettings.value = AudioSettings.load(prefs)
@@ -5531,6 +5620,7 @@ class ViewerHost(
             savedPasswordCount.value = prefs.savedPasswordCount()
         }
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
+        cachedFavoritesRevision.value += 1L
     }
 
     /**
@@ -6010,6 +6100,8 @@ internal fun applyNotificationDeepLink(
     openLocalChat: () -> Unit,
     openChatTab: (tabMode: Int) -> Unit,
     openWorldAlerts: () -> Unit,
+    knownConferenceName: (UUID) -> String? = { null },
+    openConferenceChat: (sessionId: UUID, label: String) -> Unit = { _, _ -> openChatTab(1) },
 ) {
     when (deepLink.destination) {
         NotificationDestination.PRIVATE_IM -> {
@@ -6019,6 +6111,18 @@ internal fun applyNotificationDeepLink(
                     ?: knownName(targetId)
                     ?: "Resident"
                 openPrivateIm(targetId, label)
+            } else {
+                openChatTab(1)
+            }
+        }
+
+        NotificationDestination.CONFERENCE_CHAT -> {
+            val confId = deepLink.targetId
+            if (confId != null) {
+                val label = deepLink.displayName?.takeIf { it.isNotBlank() }
+                    ?: knownConferenceName(confId)
+                    ?: "Conference"
+                openConferenceChat(confId, label)
             } else {
                 openChatTab(1)
             }

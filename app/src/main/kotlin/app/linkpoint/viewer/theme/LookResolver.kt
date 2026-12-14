@@ -165,7 +165,7 @@ object LookResolver {
         CardStyle.CAP -> RoundedCornerShape(999.dp)
         CardStyle.CHAMFER -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
         CardStyle.BOX -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
-        CardStyle.RULE, CardStyle.QUIET -> RoundedCornerShape(layout.cornerSmall.coerceAtLeast(2.dp))
+        CardStyle.RULE, CardStyle.QUIET -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
         CardStyle.SOFT -> if (layout.cornerSmall >= 10.dp) RoundedCornerShape(999.dp) else RoundedCornerShape(layout.cornerSmall.coerceAtLeast(8.dp))
         CardStyle.TONAL -> RoundedCornerShape(999.dp)
     }
@@ -176,19 +176,12 @@ object LookResolver {
         CardStyle.CAP, CardStyle.TONAL -> RoundedCornerShape(999.dp)
         CardStyle.CHAMFER -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
         CardStyle.BOX -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
-        CardStyle.RULE, CardStyle.QUIET -> RoundedCornerShape(layout.cornerSmall.coerceAtLeast(2.dp))
+        CardStyle.RULE, CardStyle.QUIET -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
         CardStyle.SOFT -> if (layout.look.chips) RoundedCornerShape(999.dp) else RoundedCornerShape(layout.cornerSmall.coerceAtLeast(6.dp))
     }
 
-    /** Resolves semantic list spacing from [LayoutLook.gap] with a comfortable touch floor. */
-    fun listSpacingFor(layout: LayoutPack): Dp = when (layout.look.card) {
-        CardStyle.BOX -> (layout.look.gap + 2.dp).coerceIn(10.dp, 12.dp)
-        CardStyle.CHAMFER -> 12.dp
-        CardStyle.CAP -> 12.dp
-        CardStyle.RULE -> 12.dp
-        CardStyle.QUIET, CardStyle.FLAT, CardStyle.TONAL -> 14.dp
-        CardStyle.SOFT -> if (layout.look.gap >= 11.dp) 14.dp else 12.dp
-    }
+    /** Resolves semantic list spacing directly from [LayoutLook.gap]. */
+    fun listSpacingFor(layout: LayoutPack): Dp = layout.look.gap.coerceAtLeast(0.dp)
 
     /** Resolves card shape for the given [LayoutPack] and [LayoutLook]. */
     fun cardShapeFor(layout: LayoutPack): Shape = when (layout.look.card) {
@@ -205,9 +198,8 @@ object LookResolver {
 
         CardStyle.BOX -> if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
 
-        CardStyle.RULE -> RoundedCornerShape(layout.cornerMedium)
-
-        CardStyle.QUIET -> RoundedCornerShape(layout.cornerMedium)
+        CardStyle.RULE, CardStyle.QUIET ->
+            if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
 
         CardStyle.SOFT -> RoundedCornerShape(layout.cornerMedium)
 
@@ -229,9 +221,8 @@ object LookResolver {
 
         CardStyle.BOX -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
 
-        CardStyle.RULE -> RoundedCornerShape(layout.cornerMedium)
-
-        CardStyle.QUIET -> RoundedCornerShape(layout.cornerMedium)
+        CardStyle.RULE, CardStyle.QUIET ->
+            if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
 
         CardStyle.SOFT -> RoundedCornerShape(layout.cornerLarge)
 
@@ -253,7 +244,8 @@ object LookResolver {
 
         CardStyle.BOX -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
 
-        CardStyle.RULE, CardStyle.QUIET -> RoundedCornerShape(layout.cornerSmall.coerceAtLeast(2.dp))
+        CardStyle.RULE, CardStyle.QUIET ->
+            if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
 
         CardStyle.SOFT, CardStyle.TONAL -> RoundedCornerShape(layout.cornerSmall.coerceAtLeast(10.dp))
     }
@@ -603,6 +595,7 @@ object LookResolver {
             CardStyle.CHAMFER -> CutCornerShape(5.dp)
             CardStyle.CAP -> RoundedCornerShape(layout.cornerMedium)
             CardStyle.BOX -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
+            CardStyle.RULE, CardStyle.QUIET -> if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
             else -> RoundedCornerShape(layout.cornerMedium)
         }
         val feedShape = when (look.card) {
@@ -610,6 +603,7 @@ object LookResolver {
             CardStyle.CHAMFER -> CutCornerShape(6.dp)
             CardStyle.CAP -> RoundedCornerShape(topStart = 16.dp, topEnd = 8.dp, bottomStart = 8.dp, bottomEnd = 8.dp)
             CardStyle.BOX -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
+            CardStyle.RULE, CardStyle.QUIET -> if (layout.cornerMedium == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerMedium)
             else -> RoundedCornerShape(layout.cornerMedium)
         }
         val segShape = when (look.seg) {
@@ -622,12 +616,12 @@ object LookResolver {
             CardStyle.BOX -> if (layout.cornerSmall == 0.dp) colorScheme.surfaceContainer else colorScheme.surfaceContainerLow
             CardStyle.FLAT -> colorScheme.surfaceContainerLow
             CardStyle.SOFT -> colorScheme.surfaceContainerHigh
-            CardStyle.RULE -> colorScheme.surfaceContainer
-            CardStyle.QUIET -> colorScheme.surfaceContainer
+            CardStyle.RULE, CardStyle.QUIET -> Color.Transparent
             CardStyle.CAP -> colorScheme.surfaceContainerLow
             CardStyle.TONAL -> colorScheme.surfaceContainerHigh
             CardStyle.CHAMFER -> colorScheme.surfaceContainerLow
         }
+        val cardContrastSurface = if (cardSurface == Color.Transparent) colorScheme.surface else cardSurface
         val tileSurface = when (look.card) {
             CardStyle.BOX -> if (layout.cornerSmall == 0.dp) colorScheme.surfaceContainer else colorScheme.background
             CardStyle.FLAT -> colorScheme.surfaceContainerLow
@@ -653,7 +647,7 @@ object LookResolver {
         }
         val cardContentColor = ColorContrast.ensureMinContrast(
             colorScheme.onSurface,
-            cardSurface,
+            cardContrastSurface,
             ColorContrast.WCAG_AA_TEXT,
         )
 
@@ -665,18 +659,19 @@ object LookResolver {
         }
         val safeBorderColor = ColorContrast.ensureMinContrast(
             rawBorderColor,
-            cardSurface,
+            cardContrastSurface,
             ColorContrast.WCAG_AA_CHROME,
         )
         val cardBorder = when (look.card) {
-            CardStyle.FLAT, CardStyle.CAP, CardStyle.TONAL -> null
+            CardStyle.FLAT, CardStyle.CAP, CardStyle.TONAL, CardStyle.RULE, CardStyle.QUIET -> null
 
-            CardStyle.BOX, CardStyle.CHAMFER, CardStyle.RULE, CardStyle.QUIET, CardStyle.SOFT ->
+            CardStyle.BOX, CardStyle.CHAMFER, CardStyle.SOFT ->
                 if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
         }
         val panelBorder = when (look.card) {
             CardStyle.FLAT, CardStyle.CAP -> null
             CardStyle.TONAL -> BorderStroke(1.dp, safeBorderColor.copy(alpha = 0.65f))
+            CardStyle.RULE, CardStyle.QUIET -> if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
             else -> cardBorder
         }
 
@@ -698,7 +693,7 @@ object LookResolver {
         val (headerFg, headerBg) = headerColorsFor(layout, colorScheme.primary, colorScheme, extra)
         val headerDividerColor = ColorContrast.ensureMinContrast(
             if (look.card == CardStyle.BOX || look.card == CardStyle.CHAMFER) colorScheme.primary else colorScheme.outlineVariant,
-            cardSurface,
+            cardContrastSurface,
             ColorContrast.WCAG_AA_CHROME,
         )
 
@@ -709,17 +704,17 @@ object LookResolver {
         val tonalBtnFg = ColorContrast.bestOnColor(tonalBtnBg, colorScheme.onSecondaryContainer, colorScheme.onSurface, ColorContrast.WCAG_AA_TEXT)
         val outlinedBtnBorder = ColorContrast.ensureMinContrast(
             if (look.card == CardStyle.CAP || look.card == CardStyle.CHAMFER) colorScheme.primary else colorScheme.outline,
-            cardSurface,
+            cardContrastSurface,
             ColorContrast.WCAG_AA_CHROME,
         )
         val outlinedBtnFg = ColorContrast.ensureMinContrast(
             colorScheme.primary,
-            cardSurface,
+            cardContrastSurface,
             ColorContrast.WCAG_AA_TEXT,
         )
         val textBtnFg = ColorContrast.ensureMinContrast(
             colorScheme.primary,
-            cardSurface,
+            cardContrastSurface,
             ColorContrast.WCAG_AA_TEXT,
         )
 
@@ -809,13 +804,13 @@ object LookResolver {
         )
         val controlBorder = ColorContrast.ensureMinContrast(
             colorScheme.outline,
-            cardSurface,
+            cardContrastSurface,
             ColorContrast.WCAG_AA_CHROME,
         )
         // Focus indicator tokens (WCAG 2.2 SC 2.4.7 / SC 1.4.11 / Techniques G195 & C40)
         val (focusRingColor, focusRingHaloColor) = resolveFocusRingPair(
             preferred = colorScheme.primary,
-            cardSurface = cardSurface,
+            cardSurface = cardContrastSurface,
             panelSurface = panelSurface,
             headerBackground = headerBg,
         )

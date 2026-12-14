@@ -55,6 +55,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
         val detachedAttachments = CopyOnWriteArrayList<UUID>()
         val rezzedAttachments = CopyOnWriteArrayList<UUID>()
         val appearanceCount = CopyOnWriteArrayList<Long>()
+        val activitySignal = TestSignal()
 
         @Volatile var running = true
         private var seq = 0
@@ -167,6 +168,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         )
                     }
                 }
+                activitySignal.signal()
             }
         }.apply {
             isDaemon = true
@@ -320,14 +322,6 @@ class CofCoordinatorAndAttachmentTrackerTest {
         return WireWriter().u64(0).u16(0).u8(1).u32(0).bin2(d.toByteArray()).toByteArray()
     }
 
-    private suspend fun waitUntil(timeoutMs: Long = 3_000, predicate: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (!predicate() && System.currentTimeMillis() < deadline) {
-            delay(20)
-        }
-        assertTrue("Timed out waiting for condition", predicate())
-    }
-
     private fun markFolderUnloaded(session: ViewerSession, folderId: UUID) {
         val field = ViewerSession::class.java.getDeclaredField("_inventory")
         field.isAccessible = true
@@ -439,7 +433,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
-                waitUntil { session.capabilities.value["InventoryAPIv3"] != null }
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
                 sim.inject(
                     simAgentWearablesUpdate(
                         agentId = sim.agent,
@@ -448,13 +442,15 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         wearables = listOf(WornWearable(WearableType.SHAPE, UUID.randomUUID(), UUID.randomUUID())),
                     ),
                 )
-                waitUntil { session.wornWearables.value.containsKey(WearableType.SHAPE) }
+                val _ = session.wornWearables.awaitState(what = "SHAPE worn") { it.containsKey(WearableType.SHAPE) }
 
                 // 1) wearItem on unloaded COF -> fetches COF, creates link, THEN syncs appearance.
                 markFolderUnloaded(session, cofId)
                 sim.events.clear()
                 assertTrue(session.wearItem(shirtItem))
-                waitUntil { sim.events.any { it.startsWith("UDP:APPEARANCE:") } }
+                sim.activitySignal.awaitCondition(what = "UDP:APPEARANCE after wearItem") {
+                    sim.events.any { it.startsWith("UDP:APPEARANCE:") }
+                }
                 val wearFetchIdx = sim.events.indexOf("HTTP:FETCH_COF")
                 val wearCreateIdx = sim.events.indexOf("HTTP:AIS_CREATE:$shirtLinkId")
                 val wearAppearIdx = sim.events.indexOfFirst { it.startsWith("UDP:APPEARANCE:") }
@@ -468,7 +464,9 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 markFolderUnloaded(session, cofId)
                 sim.events.clear()
                 assertTrue(session.takeOffWearable(WearableType.SHIRT))
-                waitUntil { sim.events.any { it.startsWith("UDP:APPEARANCE:") } }
+                sim.activitySignal.awaitCondition(what = "UDP:APPEARANCE after takeOffWearable") {
+                    sim.events.any { it.startsWith("UDP:APPEARANCE:") }
+                }
                 val takeOffFetchIdx = sim.events.indexOf("HTTP:FETCH_COF")
                 val takeOffDelIdx = sim.events.indexOf("HTTP:AIS_DELETE:$shirtLinkId")
                 val takeOffAppearIdx = sim.events.indexOfFirst { it.startsWith("UDP:APPEARANCE:") }
@@ -484,11 +482,16 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         wearables = listOf(WornWearable(WearableType.PANTS, pantsItem.id, pantsItem.assetId!!)),
                     ),
                 )
-                waitUntil { session.wornWearables.value[WearableType.PANTS]?.firstOrNull()?.itemId == pantsItem.id }
+                val _ =
+                    session.wornWearables.awaitState(what = "PANTS worn") {
+                        it[WearableType.PANTS]?.firstOrNull()?.itemId == pantsItem.id
+                    }
                 markFolderUnloaded(session, cofId)
                 sim.events.clear()
                 assertTrue(session.takeOffWearableItem(pantsItem.id))
-                waitUntil { sim.events.any { it.startsWith("UDP:APPEARANCE:") } }
+                sim.activitySignal.awaitCondition(what = "UDP:APPEARANCE after takeOffWearableItem") {
+                    sim.events.any { it.startsWith("UDP:APPEARANCE:") }
+                }
                 val itemFetchIdx = sim.events.indexOf("HTTP:FETCH_COF")
                 val itemDelIdx = sim.events.indexOf("HTTP:AIS_DELETE:$pantsLinkId")
                 val itemAppearIdx = sim.events.indexOfFirst { it.startsWith("UDP:APPEARANCE:") }
@@ -499,7 +502,9 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 markFolderUnloaded(session, cofId)
                 sim.events.clear()
                 assertTrue(session.detachInventoryItem(collarItem.id))
-                waitUntil { sim.events.any { it.startsWith("UDP:APPEARANCE:") } }
+                sim.activitySignal.awaitCondition(what = "UDP:APPEARANCE after detachInventoryItem") {
+                    sim.events.any { it.startsWith("UDP:APPEARANCE:") }
+                }
                 val detachFetchIdx = sim.events.indexOf("HTTP:FETCH_COF")
                 val detachDelIdx = sim.events.indexOf("HTTP:AIS_DELETE:$collarLinkId")
                 val detachAppearIdx = sim.events.indexOfFirst { it.startsWith("UDP:APPEARANCE:") }
@@ -511,7 +516,9 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 markFolderUnloaded(session, cofId)
                 sim.events.clear()
                 assertEquals(1, session.wearFolderOutfitItems(outfitId))
-                waitUntil { sim.events.any { it.startsWith("UDP:APPEARANCE:") } }
+                sim.activitySignal.awaitCondition(what = "UDP:APPEARANCE after wearFolderOutfitItems") {
+                    sim.events.any { it.startsWith("UDP:APPEARANCE:") }
+                }
                 val folderFetchIdx = sim.events.indexOf("HTTP:FETCH_COF")
                 val folderCreateIdx = sim.events.indexOf("HTTP:AIS_CREATE:$socksLinkId")
                 val folderAppearIdx = sim.events.indexOfFirst { it.startsWith("UDP:APPEARANCE:") }
@@ -578,11 +585,10 @@ class CofCoordinatorAndAttachmentTrackerTest {
 
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val notices = CopyOnWriteArrayList<ViewerNotice>()
-            val noticeJob = scope.launch { session.notices.collect { notices += it } }
+            val notices = session.notices.recordIn(scope)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
-                waitUntil { session.capabilities.value["InventoryAPIv3"] != null }
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
                 sim.inject(
                     simAgentWearablesUpdate(
                         agentId = sim.agent,
@@ -591,18 +597,18 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         wearables = listOf(WornWearable(WearableType.SHAPE, UUID.randomUUID(), UUID.randomUUID())),
                     ),
                 )
-                waitUntil { session.wornWearables.value.containsKey(WearableType.SHAPE) }
+                val _ = session.wornWearables.awaitState(what = "SHAPE worn") { it.containsKey(WearableType.SHAPE) }
                 seedFolderItems(session, cofId, listOf(existingCofLink), markLoaded = true)
 
                 // 1) Failing createLink must NOT insert a fabricated random UUID into _inventory, must mark COF stale, and emit ViewerNotice.Error.
                 assertTrue(session.wearItem(newJacket))
-                waitUntil { notices.any { it is ViewerNotice.Error } }
+                val _ = notices.awaitState(what = "createLink error notice") { list -> list.any { it is ViewerNotice.Error } }
                 val cofAfterFailedCreate = session.inventory.value.items[cofId].orEmpty()
                 assertEquals("Failing createLink must leave COF entries unchanged", listOf(existingLinkId), cofAfterFailedCreate.map { it.id })
                 assertFalse("COF must be marked stale after createLink failure", cofId in session.inventory.value.loaded)
 
                 // 2) Failing deleteItem (HTTP 500) must NOT remove local COF entry, must mark COF stale, and emit ViewerNotice.Error.
-                notices.clear()
+                val countBeforeDelete = notices.value.size
                 seedFolderItems(session, cofId, listOf(existingCofLink), markLoaded = true)
                 sim.inject(
                     simAgentWearablesUpdate(
@@ -612,14 +618,19 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         wearables = listOf(WornWearable(WearableType.SHIRT, existingShirt.id, existingShirt.assetId!!)),
                     ),
                 )
-                waitUntil { session.wornWearables.value[WearableType.SHIRT]?.firstOrNull()?.itemId == existingShirt.id }
+                val _ =
+                    session.wornWearables.awaitState(what = "SHIRT worn") {
+                        it[WearableType.SHIRT]?.firstOrNull()?.itemId == existingShirt.id
+                    }
                 assertTrue(session.takeOffWearable(WearableType.SHIRT))
-                waitUntil { notices.any { it is ViewerNotice.Error } }
+                val _ =
+                    notices.awaitState(what = "deleteItem error notice") { list ->
+                        list.drop(countBeforeDelete).any { it is ViewerNotice.Error }
+                    }
                 val cofAfterFailedDelete = session.inventory.value.items[cofId].orEmpty()
                 assertEquals("Failing deleteItem must leave COF entries unchanged", listOf(existingLinkId), cofAfterFailedDelete.map { it.id })
                 assertFalse("COF must be marked stale after deleteItem failure", cofId in session.inventory.value.loaded)
             } finally {
-                noticeJob.cancel()
                 session.logout()
                 scope.cancel()
             }
@@ -743,7 +754,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, newOutfitId))
-                waitUntil { session.capabilities.value["InventoryAPIv3"] != null }
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
 
                 // Inject avatar + worn attachments from simulator (simulating pre-login worn items).
                 val avatarLocalId = 100L
@@ -774,7 +785,16 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         true,
                     ),
                 )
-                waitUntil { session.resolveAttachmentPointName(lockedNeckAttachId) == "neck" && session.resolveAttachmentPointName(unlockedHandAttachId) == "right hand" }
+                val _ =
+                    session.scene.awaitSceneValue(what = "attachment points resolved") {
+                        if (session.resolveAttachmentPointName(lockedNeckAttachId) == "neck" &&
+                            session.resolveAttachmentPointName(unlockedHandAttachId) == "right hand"
+                        ) {
+                            true
+                        } else {
+                            null
+                        }
+                    }
 
                 // Seed initial worn wearables.
                 sim.inject(
@@ -790,7 +810,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         ),
                     ),
                 )
-                waitUntil { session.wornWearables.value.size == 4 }
+                val _ = session.wornWearables.awaitState(what = "4 worn wearables") { it.size == 4 }
 
                 // Enable RLVa locks: @remoutfit:jacket=n and @detach:neck=n
                 session.setRlvaEnabled(true)
@@ -799,7 +819,9 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 // Wear new outfit with replace = true (with COF unloaded initially!).
                 assertTrue(session.wearOutfitFolder(newOutfitId, replace = true))
                 // Wait for the simulator UDP receive thread to process the detach packet.
-                waitUntil { unlockedHandAttachId in sim.detachedAttachments }
+                sim.activitySignal.awaitCondition(what = "unlockedHandAttachId detached") {
+                    unlockedHandAttachId in sim.detachedAttachments
+                }
 
                 // 1) Locked jacket is preserved (not stripped and not overwritten by incomingJacket).
                 assertEquals(lockedJacketId, session.wornWearables.value[WearableType.JACKET]?.firstOrNull()?.itemId)
@@ -904,10 +926,16 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         true,
                     ),
                 )
-                waitUntil {
-                    session.resolveAttachmentPointName(neckItemId) == "neck" &&
-                        session.resolveAttachmentPointName(hudItemId) == "hud center"
-                }
+                val _ =
+                    session.scene.awaitSceneValue(what = "neck and hud center attachment points") {
+                        if (session.resolveAttachmentPointName(neckItemId) == "neck" &&
+                            session.resolveAttachmentPointName(hudItemId) == "hud center"
+                        ) {
+                            true
+                        } else {
+                            null
+                        }
+                    }
 
                 session.setRlvaEnabled(true)
                 val controller = UUID.randomUUID()
@@ -936,12 +964,94 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 // Lifting @detach:neck=y allows detaching neckItemId.
                 session.rlva.processCommand(controller, "RLV Collar", "@detach:neck=y")
                 assertTrue(session.detachInventoryItem(neckItemId))
-                waitUntil { neckItemId in sim.detachedAttachments }
+                sim.activitySignal.awaitCondition(what = "neckItemId detached") {
+                    neckItemId in sim.detachedAttachments
+                }
             } finally {
                 session.logout()
                 scope.cancel()
             }
         }
+    }
+
+    @Test
+    fun removeFolderLinksMatchingRemovesOnlyMatchingBaseOutfitFolderLinks() = runBlocking {
+        val cofId = UUID.randomUUID()
+        val deletedOutfitId = UUID.randomUUID()
+        val otherOutfitId = UUID.randomUUID()
+        val deletedFolderLinkId = UUID.randomUUID()
+        val otherFolderLinkId = UUID.randomUUID()
+        val wornItemLinkId = UUID.randomUUID()
+        val wornItemTargetId = UUID.randomUUID()
+        val deletedServerIds = CopyOnWriteArrayList<String>()
+
+        val fakeAis = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = ""
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = ""
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = ""
+            override suspend fun deleteFolder(folderId: String): Boolean = true
+            override suspend fun deleteItem(itemId: String): Boolean {
+                deletedServerIds += itemId
+                return true
+            }
+
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = ""
+            override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String = ""
+            override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String = ""
+            override suspend fun renameItem(itemId: String, newName: String): String = ""
+            override suspend fun renameFolder(folderId: String, newName: String): String = ""
+            override suspend fun purgeFolder(folderId: String): Boolean = true
+        }
+        val repo = InventoryRepository(fakeAis, UdpInventoryDataSource())
+        val invFlow = MutableStateFlow(
+            InventoryState(
+                items = mapOf(
+                    cofId to listOf(
+                        InventoryItem(
+                            id = deletedFolderLinkId,
+                            parentId = cofId,
+                            name = "Deleted Outfit",
+                            assetType = ViewerSession.AT_LINK_FOLDER,
+                            invType = 8,
+                            description = "",
+                            assetId = deletedOutfitId,
+                        ),
+                        InventoryItem(
+                            id = otherFolderLinkId,
+                            parentId = cofId,
+                            name = "Other Outfit",
+                            assetType = ViewerSession.AT_LINK_FOLDER,
+                            invType = 8,
+                            description = "",
+                            assetId = otherOutfitId,
+                        ),
+                        InventoryItem(
+                            id = wornItemLinkId,
+                            parentId = cofId,
+                            name = "Shirt",
+                            assetType = ViewerSession.AT_LINK,
+                            invType = 18,
+                            description = "",
+                            assetId = wornItemTargetId,
+                        ),
+                    ),
+                ),
+                loaded = setOf(cofId),
+            ),
+        )
+        val coordinator = CofSyncCoordinator(
+            mutex = Mutex(),
+            currentCofId = { cofId },
+            inventoryFlow = invFlow,
+            fetchFolder = {},
+            repositoryProvider = { repo },
+            onSyncFailure = { _, _ -> },
+        )
+
+        assertTrue(coordinator.removeFolderLinksMatching(setOf(deletedOutfitId)))
+        assertEquals(listOf(deletedFolderLinkId.toString()), deletedServerIds)
+        val remainingIds = invFlow.value.items[cofId].orEmpty().map { it.id }.toSet()
+        assertEquals(setOf(otherFolderLinkId, wornItemLinkId), remainingIds)
     }
 
     @Test
