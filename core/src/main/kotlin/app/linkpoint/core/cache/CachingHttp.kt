@@ -3,6 +3,9 @@ package app.linkpoint.core.cache
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.HttpResponseTooLargeException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Caching [Http] wrapper backed by a [DiskByteCache] for idempotent `GET` downloads.
@@ -16,6 +19,7 @@ class CachingHttp(
     private val diskCache: DiskByteCache,
     private val keyPrefix: String = "http_get:",
     private val maxCacheableEntryBytes: Int = 32 * 1024 * 1024,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : Http {
 
     override suspend fun get(
@@ -28,7 +32,7 @@ class CachingHttp(
         val cacheable = isCacheableGet(url, headers)
         val cacheKey = "$keyPrefix$url"
         if (cacheable) {
-            diskCache.get(cacheKey)?.let { cached ->
+            withContext(ioDispatcher) { diskCache.get(cacheKey) }?.let { cached ->
                 if (cached.size > maxResponseBytes) {
                     throw HttpResponseTooLargeException(
                         maxBytes = maxResponseBytes,
@@ -41,7 +45,7 @@ class CachingHttp(
         }
         val response = delegate.get(url, headers, timeoutMs, maxResponseBytes)
         if (cacheable && response.ok && response.body.isNotEmpty() && response.body.size <= maxCacheableEntryBytes) {
-            diskCache.put(cacheKey, response.body)
+            withContext(ioDispatcher) { diskCache.put(cacheKey, response.body) }
         }
         return response
     }
