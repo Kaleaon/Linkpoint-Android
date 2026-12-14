@@ -285,6 +285,10 @@
     <string name="settings_reduce_motion">Réduire le mouvement</string>
     <string name="settings_reduce_motion_enabled_summary">Enabled — les animations de marque décorative et de récupération s\'activent immédiatement sur les cadres statiques</string>
     <string name="settings_reduce_motion_disabled_summary">Suivre Android Supprimer les Animations; allumer pour désactiver le mouvement non essentiel dans Linkpoint</string>
+    <string name="settings_large_type_title">Grande police</string>
+    <string name="settings_large_type_summary_on">Activé — agrandit le texte principal à 18sp et les petites étiquettes à 14sp dans tous les thèmes</string>
+    <string name="settings_large_type_summary_off">Échelle de police par défaut — activez pour un texte principal de 18sp et des étiquettes de 14sp</string>
+    <string name="settings_large_type_badge_on">GRANDE POLICE : OUI</string>
     <string name="settings_lovense_panel_title">Lovense Haptiques (API standard)</string>
     <string name="settings_lovense_subtitle_disabled">Handicapés (opt-in)</string>
     <string name="settings_lovense_subtitle_paused">Pause · Arrêt panique actif</string>
@@ -568,7 +572,7 @@
     <string name="settings_keyword_alerts_enable_title">Activer les alertes de mots-clés</string>
     <string name="settings_keyword_alerts_enable_summary">Alerter lorsque des mots personnalisés apparaissent dans le chat</string>
     <string name="settings_keyword_alerts_input_label">Mots-clés</string>
-    <string name="settings_keyword_alerts_input_placeholder">Kalea, music, event, teleport</string>
+    <string name="settings_keyword_alerts_input_placeholder">Kalea, musique, événement, téléportation</string>
     <string name="settings_keyword_alerts_input_hint">Séparez les mots-clés par des virgules ou des sauts de ligne</string>
     <string name="settings_keyword_alerts_include_avatar_title">Inclure le nom de mon avatar</string>
     <string name="settings_keyword_alerts_whole_words_title">Mots entiers uniquement</string>
@@ -580,5 +584,21 @@
     <string name="settings_keyword_highlight_alert">Alerte</string>
     <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>
-    <string name="settings_keyword_alerts_preview_body">Hey Kalea, the live music event starts at the plaza in five minutes!</string>
+    <string name="settings_keyword_alerts_preview_body">Salut Kalea, l\'événement de musique en direct commence sur la place dans cinq minutes !</string>
+    <string name="settings_maturity_title">Maturité du compte</string>
+    <string name="settings_maturity_subtitle_current_max">%1$s · Éligible jusqu’à %2$s</string>
+    <string name="settings_maturity_subtitle_current_only">Active : %1$s</string>
+    <string name="settings_maturity_subtitle_unavailable">Indisponible sur cette grille</string>
+    <string name="settings_maturity_option_general">Général</string>
+    <string name="settings_maturity_option_moderate">Modéré</string>
+    <string name="settings_maturity_option_adult">Adulte</string>
+    <string name="settings_maturity_desc_general">Régions, parcelles et résultats de recherche classés Général uniquement.</string>
+    <string name="settings_maturity_desc_moderate">Régions, événements et résultats de recherche Général et Modéré.</string>
+    <string name="settings_maturity_desc_adult">Régions et résultats de recherche Général, Modéré et Adulte.</string>
+    <string name="settings_maturity_ineligible">Indisponible pour ce compte (éligible jusqu’à %1$s).</string>
+    <string name="settings_maturity_syncing">Synchronisation de la maturité du compte avec la grille…</string>
+    <string name="settings_maturity_synced">Maturité du compte synchronisée sur %1$s.</string>
+    <string name="settings_maturity_sync_failed">Impossible de mettre à jour la maturité du compte : %1$s</string>
+    <string name="settings_maturity_notice_disconnected">Connectez-vous à une grille pour afficher ou modifier la maturité du compte synchronisée avec le serveur.</string>
+    <string name="settings_maturity_notice_unsupported">Cette grille n’a pas annoncé de contrôles de préférence de maturité. Les modifications sont indisponibles ici.</string>
 </resources>

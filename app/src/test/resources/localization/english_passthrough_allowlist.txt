@@ -32,6 +32,7 @@ string:qs_tile_content_description
 string:service_title_connected_grid
 string:settings_connection_panel_subtitle
 string:settings_controller_mapping_dia_d_pad
+string:settings_keyword_alerts_preview_sender
 string:settings_security_threshold_preset_amount
 string:settings_settings_theme_style_v
 string:shell_classic_app_linkpoint
@@ -70,6 +71,7 @@ string:frame_rate_cap_auto
 string:group_tab_roles
 string:inventory_properties_sale_original
 string:parcel_prim_usage_label
+string:settings_maturity_option_general
 string:settings_outfits_appearance_editable_title
 string:settings_outfits_appearance_shape_cat_torso
 string:settings_parcel_admin_owner_prim_summary
@@ -113,6 +115,7 @@ string:group_post_notice_body
 string:group_role_description_label
 string:hud_layout_padding_preset_compact
 string:inventory_filter_animations
+string:media_action_pause
 string:more_destinations_label
 string:parcel_prim_usage_label
 string:qr_summary_destination
@@ -156,6 +159,7 @@ string:dest_teleport_title
 string:frame_rate_cap_auto
 string:group_member_status_unknown
 string:inventory_properties_sale_original
+string:media_action_pause
 string:more_outfits_short
 string:more_section_viewer_system
 string:more_teleport_label

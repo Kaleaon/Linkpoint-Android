@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.res.stringResource
-import app.linkpoint.viewer.R
-
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -15,9 +12,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -177,8 +176,11 @@ fun GesturesScreen(host: ViewerHost) {
                                 }
                                 IconButton(
                                     onClick = {
-                                        if (isActive) host.session.deactivateGesture(item.id)
-                                        else host.session.activateGesture(item)
+                                        if (isActive) {
+                                            host.session.deactivateGesture(item.id)
+                                        } else {
+                                            host.session.activateGesture(item)
+                                        }
                                     },
                                     modifier = Modifier.minimumInteractiveComponentSize(),
                                 ) {

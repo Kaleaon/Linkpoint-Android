@@ -273,10 +273,18 @@ class WaterRefractionMaterialTest {
             r.contains("view.isPostProcessingEnabled = false"),
         )
         assertTrue(
-            "RefractionPass allocates R11F_G11F_B10F when supported with RGBA8 fallback",
-            r.contains("Texture.isTextureFormatSupported(engine, Texture.InternalFormat.R11F_G11F_B10F)") &&
+            "RefractionPass checks color renderability via isTextureFormatMipmappable before choosing R11F_G11F_B10F with RGBA8 fallback",
+            r.contains("Texture.isTextureFormatMipmappable(engine, Texture.InternalFormat.R11F_G11F_B10F)") &&
                 r.contains("Texture.InternalFormat.R11F_G11F_B10F") &&
-                r.contains("Texture.InternalFormat.RGBA8"),
+                r.contains("Texture.InternalFormat.RGBA8") &&
+                r.contains("resolvedColorFormat = Texture.InternalFormat.RGBA8"),
+        )
+        assertTrue(
+            "RefractionPass cleans up partial target resources and resets dimensions on allocation failure",
+            r.contains("color?.let { engine.destroyTexture(it) }") &&
+                r.contains("depth?.let { engine.destroyTexture(it) }") &&
+                r.contains("targetWidth = 0") &&
+                r.contains("targetHeight = 0"),
         )
     }
 

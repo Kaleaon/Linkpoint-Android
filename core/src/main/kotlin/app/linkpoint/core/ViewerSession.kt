@@ -504,6 +504,11 @@ class ViewerSession(
 
     /** Active resident name formatting preference reflected in [knownNames]. */
     val displayNameFormat: StateFlow<DisplayNameFormat> = _displayNameFormat
+    private val _accountMaturity = MutableStateFlow(AccountMaturityState())
+
+    /** Server-synced account maturity state initialized from login and updated via capabilities. */
+    val accountMaturity: StateFlow<AccountMaturityState> = _accountMaturity
+    private val maturityUpdateMutex = kotlinx.coroutines.sync.Mutex()
     private val _avatarNames = MutableStateFlow<Map<UUID, AvatarName>>(emptyMap())
 
     /** Full structured [AvatarName] entries from `GetDisplayNames`, `DisplayNameUpdate`, or legacy UDP fallback. */
@@ -665,6 +670,18 @@ class ViewerSession(
     private val wearablesRequestSent = AtomicBoolean(false)
     private val lastAppliedSelfCofVersion = java.util.concurrent.atomic.AtomicInteger(Int.MIN_VALUE)
     private val wornAttachmentTracker = WornAttachmentTracker()
+    private val attachmentRlvaGate by lazy {
+        AttachmentRlvaGate(
+            rlva = rlva,
+            wornAttachmentTracker = wornAttachmentTracker,
+            scene = scene,
+            selfIdProvider = { selfId },
+            inventoryProvider = { _inventory.value },
+            attachedItemIdsProvider = { attachedItemIds },
+            objectNameProvider = { fullId -> _objectProperties.value[fullId]?.name },
+            expandAttachmentItemIds = ::expandAttachmentItemIds,
+        )
+    }
 
     private data class PendingWorldAttach(
         val localId: Long,
@@ -805,9 +822,11 @@ class ViewerSession(
 
     /** Pending LSL llRequestPermissions prompts (ScriptQuestion Low 188). */
     val scriptPermissions: StateFlow<List<ScriptPermissionPrompt>> = _scriptPermissions
+    private val scriptControlsLock = Any()
+    private val scriptControlTracker = ScriptControlTracker()
     private val _scriptControls = MutableStateFlow(ScriptControlState.NONE)
 
-    /** Active script-captured avatar controls from simulator `ScriptControlChange` (Low 193). */
+    /** Active script-captured avatar controls from simulator `ScriptControlChange` (Low 189). */
     val scriptControls: StateFlow<ScriptControlState> = _scriptControls
 
     /** Coordinates Avatar Health recovery actions (stop animations, revoke permissions, refresh attachments, rebake). */
@@ -2162,8 +2181,6 @@ class ViewerSession(
         lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
         appearanceBakeCoordinator.onDisconnected()
         cancelActiveCapsJob()
-        currentSeedCapability = ""
-        seedCapabilityConsumed = false
         resetEnvironmentState()
         _viewerTime.value = null
         cancelProfileWaits()
@@ -2179,138 +2196,30 @@ class ViewerSession(
         _gridCapabilityProfile.value = baselineProfile
         _chat.value = emptyList()
         _region.value = null
-        _agentPosition.value = null
         _balance.value = null
         scene.clear()
         heightmap.clear()
         _terrainVersion.value = heightmap.version
-        resetUnreadCounts()
         _waterPrims.value = emptyMap()
         waterPrimTracker.clear()
-        _payPrices.value = emptyMap()
-        _paymentNotices.value = emptyList()
-        names.clear()
-        requestedNames.clear()
         displayNameCache.clear()
         _avatarNames.value = emptyMap()
         _avatarGroups.value = emptyMap()
         setDisplayNameWait?.cancel()
         setDisplayNameWait = null
-        resetObjectMetadataState()
-        payPriceWaits.values.forEach { it.cancel() }
-        payPriceWaits.clear()
         _groups.value = emptyList()
-        _groupChat.value = emptyMap()
-        _activeGroupSessions.value = emptySet()
-        _conferenceSessions.value = emptyMap()
-        _conferenceChat.value = emptyMap()
-        _groupNotices.value = emptyList()
-        groupNames.clear()
-        requestedGroupNames.clear()
-        startedGroupSessions.clear()
-        synchronized(groupSessionOrder) { groupSessionOrder.clear() }
         _parcel.value = null
         _offers.value = emptyList()
         _dialogs.value = emptyList()
-        _scriptPermissions.value = emptyList()
-        clearScriptControlState()
-        avatarHealthCoordinator.clearSessionState()
         _meanCollisions.value = emptyList()
         meanCollisionCooldowns.clear()
         _parcelMedia.value = null
         _mediaPlayback.value = MediaPlayback()
-        _activeGestures.value = emptyList()
-        _gridSearch.value = GridSearchState()
-        _parcelAllowedList.value = emptyList()
-        _parcelBannedList.value = emptyList()
-        _parcelObjectOwners.value = emptyList()
-        requestedObjectProps.clear()
-        resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
-        _activeGroupId.value = null
-        _groupProfiles.value = emptyMap()
-        _groupNoticeSummaries.value = emptyMap()
-        _receivedGroupNotices.value = emptyList()
-        _groupTitles.value = emptyMap()
-        _groupRoles.value = emptyMap()
-        _groupMembers.value = emptyMap()
-        activeTitleRequests.clear()
-        activeMemberRequests.clear()
-        memberBuffers.clear()
-        activeRoleRequests.clear()
-        roleBuffers.clear()
-        _taskInventories.value = emptyMap()
-        _taskInventoryStates.value = emptyMap()
-        _scriptRunningStates.value = emptyMap()
-        _estateCovenant.value = null
-        _appearanceEditingDirty.value = false
-        _appearanceDraftResetRevision.update { it + 1L }
         _mapServerUrl.value = result.mapServerUrl
-        _mapBlocks.value = emptyMap()
-        favoriteResolutionJob?.cancel()
-        favoriteResolutionJob = null
-        cancelMapLandmarkResolutionJobs()
-        cancelInFlightLandmarkFetches()
-        landmarkAssetCache.clear()
-        _resolvedFavoriteLandmarks.value = ResolvedFavoritesSnapshot()
-        _mapBlocksLoading.value = false
-        _mapItems.value = emptyMap()
-        _resolvedLandmarks.value = emptyMap()
-        mapBlockScheduler.clear()
-        mapItemLastRequestedMs.clear()
-        landmarkResolutionInFlight.clear()
-        _trackedFriendLocation.value = null
-        pendingMapNameTarget = null
-        mapBlockRequestActiveUntilMs = 0L
-        synchronized(mapSearchLock) {
-            activeRegionSearch?.done?.cancel()
-            activeRegionSearch = null
-        }
-        picksWaits.values.forEach { it.cancel() }
-        picksWaits.clear()
-        pickDetailWaits.values.forEach { it.cancel() }
-        pickDetailWaits.clear()
-        classifiedsWaits.values.forEach { it.cancel() }
-        classifiedsWaits.clear()
-        classifiedDetailWaits.values.forEach { it.cancel() }
-        classifiedDetailWaits.clear()
-        notesWaits.values.forEach { it.cancel() }
-        notesWaits.clear()
-        parcelInfoWaits.values.forEach { it.cancel() }
-        parcelInfoWaits.clear()
-        eventInfoWaits.values.forEach { it.cancel() }
-        eventInfoWaits.clear()
-        joinGroupWaits.values.forEach { it.cancel() }
-        joinGroupWaits.clear()
-        groupProfileWaits.values.forEach { it.cancel() }
-        groupProfileWaits.clear()
-        ejectGroupWaits.values.forEach { it.cancel() }
-        ejectGroupWaits.clear()
-        groupAdmin.clear()
-        pendingLinkRequests.values.forEach { it.deferred.complete(null) }
-        pendingLinkRequests.clear()
-        activeSearchQueryId = null
         mediaImpls.clear()
         mediaFrameQueue.clear()
-        clearMuteXfers()
-        clearTaskInventoryXfers()
-        udpAssetUploader.cancelAll("Session reset during connect.")
-        cancelAllUdpDownloads()
-        muteListSyncedFromServer = false
         offlineMsgsFetched.set(false)
         seenOfflineImKeys.clear()
-        clearOfferProvenance()
-        synchronized(wearablesSyncLock) {
-            wearablesSyncedFromServer = false
-            initialWearablesSyncPending = false
-        }
-        wearablesRequestSent.set(false)
-        _wornWearables.value = emptyMap()
-        wearableSerial.set(1L)
-        attachedItemIds.clear()
-        wornAttachmentTracker.clear()
-        pendingWorldAttaches.clear()
-        pendingOptimisticCofAdds.clear()
-        recentOptimisticCofRemovals.clear()
         inventoryCallbackSeq.set(1L)
         pendingCreations.forEach { it.deferred?.cancel() }
         pendingCreations.clear()
@@ -2318,30 +2227,21 @@ class ViewerSession(
         pendingInventoryUpdates.clear()
         pendingDeRezFolders.clear()
         inFlightFolderFetches.clear()
-        _appearanceSyncState.value = AppearanceSyncState.Idle
-        appearanceBakeJob.getAndSet(null)?.cancel()
-        cachedTextureWaits.values.forEach { it.cancel() }
-        cachedTextureWaits.clear()
-        lastBakedTextures.clear()
-        lastBakeCacheHashes.clear()
-        cachedTextureSerial.set(1)
-        lastEventQueueOkAt = 0L
-        eventQueueStartedAt = 0L
-        eventQueueRecoveryAttempts = 0
-        eventQueueRecoveryPending.set(false)
-        lastEventQueueAck = null
-        lastEventQueueUrl = ""
-        lastEventQueueStatus = 0
-        lastEventQueueError = ""
-        eventQueuePollCount.set(0L)
-        teleportAskedAt = 0L
-        teleportRetriesLeft = 0
-        awaitingRetryStart = false
-        arrivedAt = 0L
-        teleportProtocolStage = TeleportProtocolStage.IDLE
-        lastTeleportProgressMessage = ""
+        resetSharedSessionState(uploadCancelReason = "Session reset during connect.")
+        resetEventQueueAndTeleportState()
         try {
             login = result
+            val initialMax = result.agentAccessMax
+            val initialCurrent = when {
+                result.agentAccess != null && initialMax != null && result.agentAccess.level > initialMax.level -> initialMax
+                else -> result.agentAccess
+            }
+            _accountMaturity.value = AccountMaturityState(
+                current = initialCurrent,
+                maxAllowed = initialMax,
+                serverBacked = initialCurrent != null || initialMax != null,
+                canUpdate = false,
+            )
             agentId = UUID.fromString(result.agentId)
             sessionId = UUID.fromString(result.sessionId)
             secureSessionId = runCatching { UUID.fromString(result.secureSessionId) }.getOrDefault(Messages.NULL_UUID)
@@ -3022,6 +2922,8 @@ class ViewerSession(
         movementDone = done
         circuitJobs = mutableListOf()
         val previousLastSentAlwaysRun = lastSentAlwaysRun
+        val previousCircuitCode = currentCircuitCode
+        val previousSeedCapabilityConsumed = seedCapabilityConsumed
         circuit = fresh
         currentCircuitCode = code
         lastRebindStartedAt = 0L
@@ -3054,7 +2956,7 @@ class ViewerSession(
         }
         circuitJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
             fresh.pingTimeout.collect { missed ->
-                if (_state.value == ConnectionState.CONNECTED && circuit === fresh) {
+                if (done.isCompleted && _state.value == ConnectionState.CONNECTED && circuit === fresh) {
                     errorRecoveryManager?.logTelemetry(
                         "session",
                         "PING_TIMEOUT",
@@ -3089,7 +2991,12 @@ class ViewerSession(
             circuitJobs.forEach { it.cancel() }
             if (movementDone === done) movementDone = null
             // Go back to listening to the old simulator, if there was one.
-            restorePreviousCircuit(previous, previousLastSentAlwaysRun)
+            restorePreviousCircuit(
+                previous = previous,
+                previousLastSentAlwaysRun = previousLastSentAlwaysRun,
+                previousCircuitCode = previousCircuitCode,
+                previousSeedCapabilityConsumed = previousSeedCapabilityConsumed,
+            )
             throw java.io.IOException("The simulator did not complete the handshake in ${timeoutMs / 1000.0} seconds".replace(".0 ", " "))
         } catch (ce: CancellationException) {
             withContext(NonCancellable) {
@@ -3102,7 +3009,12 @@ class ViewerSession(
                     _state.value != ConnectionState.DISCONNECTED &&
                     _state.value != ConnectionState.LOGGING_OUT
                 if (shouldRestorePrevious) {
-                    restorePreviousCircuit(previous, previousLastSentAlwaysRun)
+                    restorePreviousCircuit(
+                        previous = previous,
+                        previousLastSentAlwaysRun = previousLastSentAlwaysRun,
+                        previousCircuitCode = previousCircuitCode,
+                        previousSeedCapabilityConsumed = previousSeedCapabilityConsumed,
+                    )
                 } else {
                     previous?.close()
                     if (circuit === fresh) circuit = null
@@ -3138,10 +3050,13 @@ class ViewerSession(
      * [heightmap], or [chat]. Re-sends `UseCircuitCode`, `AgentUpdate`, and `StartPingCheck`
      * across active circuits and restarts supervised region capabilities.
      */
-    suspend fun rebindActiveTransport(): Boolean = switchLock.withLock {
-        if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) return@withLock false
-        val root = circuit ?: return@withLock false
-        if (!root.rebind()) return@withLock false
+    suspend fun rebindActiveTransport(): Boolean = rebindActiveTransportCircuit() != null
+
+    private suspend fun rebindActiveTransportCircuit(expectedCircuit: Circuit? = null): Circuit? = switchLock.withLock {
+        if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) return@withLock null
+        val root = circuit ?: return@withLock null
+        if (expectedCircuit != null && root !== expectedCircuit) return@withLock null
+        if (!root.rebind()) return@withLock null
         lastRebindStartedAt = monotonicClock()
         val shouldSendResume = synchronized(pauseLock) {
             if (_inForeground.value) {
@@ -3203,12 +3118,19 @@ class ViewerSession(
                 startCaps(seed, preserveEnvironment = true)
             }
         }
-        true
+        root
     }
 
-    private fun restorePreviousCircuit(previous: Circuit?, previousLastSentAlwaysRun: Boolean) {
+    private fun restorePreviousCircuit(
+        previous: Circuit?,
+        previousLastSentAlwaysRun: Boolean,
+        previousCircuitCode: Int,
+        previousSeedCapabilityConsumed: Boolean,
+    ) {
         circuit = previous
         lastSentAlwaysRun = previousLastSentAlwaysRun
+        currentCircuitCode = previousCircuitCode
+        seedCapabilityConsumed = previousSeedCapabilityConsumed
         circuitJobs = if (previous != null) {
             mutableListOf(
                 scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -3274,8 +3196,8 @@ class ViewerSession(
         if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) {
             return TransportRecoveryCycleResult.DISCONNECTED
         }
-        val c = circuit ?: return TransportRecoveryCycleResult.DISCONNECTED
-        if (targetCircuit != null && c !== targetCircuit) {
+        val initialCircuit = circuit ?: return TransportRecoveryCycleResult.DISCONNECTED
+        if (targetCircuit != null && initialCircuit !== targetCircuit) {
             return TransportRecoveryCycleResult.RECOVERED
         }
 
@@ -3321,14 +3243,29 @@ class ViewerSession(
                         "Reconnecting to region simulator (attempt $attempt/2)",
                         mapOf("attempt" to attempt),
                     )
-                    val rebound = rebindActiveTransport()
-                    if (rebound) {
+                    val probed = rebindActiveTransportCircuit(expectedCircuit = targetCircuit)
+                    if (probed == null) {
+                        val live = circuit
+                        if (live == null || _state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
+                            return TransportRecoveryCycleResult.DISCONNECTED
+                        }
+                        if (targetCircuit != null && live !== targetCircuit && !live.isClosed) {
+                            if (_state.value == ConnectionState.RECONNECTING) {
+                                _state.value = ConnectionState.CONNECTED
+                                recovery.clearActiveError()
+                                syncAgentPauseOnConnected()
+                                syncSimulatorAlwaysRun()
+                            }
+                            return TransportRecoveryCycleResult.RECOVERED
+                        }
+                    } else {
                         val deadline = monotonicClock() + reconnectProbeMs
                         while (
                             !transportRecoveryCoordinator.shouldInterruptActiveProbe() &&
                             monotonicClock() < deadline &&
                             _state.value == ConnectionState.RECONNECTING &&
-                            c.lastReceivedOnCurrentSocketAt == 0L
+                            circuit === probed &&
+                            probed.lastReceivedOnCurrentSocketAt == 0L
                         ) {
                             delay(50)
                         }
@@ -3336,17 +3273,35 @@ class ViewerSession(
                     if (transportRecoveryCoordinator.shouldInterruptActiveProbe()) {
                         return TransportRecoveryCycleResult.INTERRUPTED
                     }
-                    if (rebound && c.lastReceivedOnCurrentSocketAt != 0L) {
-                        _state.value = ConnectionState.CONNECTED
-                        recovery.clearActiveError()
-                        syncAgentPauseOnConnected()
-                        syncSimulatorAlwaysRun()
-                        val _ = recovery.logTelemetry(
-                            "session",
-                            "CIRCUIT_TIMEOUT_SUCCESS",
-                            "Reconnected to region simulator",
-                        )
-                        return TransportRecoveryCycleResult.RECOVERED
+                    if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
+                        return TransportRecoveryCycleResult.DISCONNECTED
+                    }
+                    if (probed != null) {
+                        val live = circuit
+                        if (live !== probed) {
+                            if (live == null || live.isClosed) {
+                                return TransportRecoveryCycleResult.DISCONNECTED
+                            }
+                            if (_state.value == ConnectionState.RECONNECTING) {
+                                _state.value = ConnectionState.CONNECTED
+                                recovery.clearActiveError()
+                                syncAgentPauseOnConnected()
+                                syncSimulatorAlwaysRun()
+                            }
+                            return TransportRecoveryCycleResult.RECOVERED
+                        }
+                        if (probed.lastReceivedOnCurrentSocketAt != 0L) {
+                            _state.value = ConnectionState.CONNECTED
+                            recovery.clearActiveError()
+                            syncAgentPauseOnConnected()
+                            syncSimulatorAlwaysRun()
+                            val _ = recovery.logTelemetry(
+                                "session",
+                                "CIRCUIT_TIMEOUT_SUCCESS",
+                                "Reconnected to region simulator",
+                            )
+                            return TransportRecoveryCycleResult.RECOVERED
+                        }
                     }
                     if (_state.value == ConnectionState.CONNECTED) {
                         return TransportRecoveryCycleResult.RECOVERED
@@ -3355,6 +3310,19 @@ class ViewerSession(
                 }
             }
             if (_state.value == ConnectionState.CONNECTED) {
+                return TransportRecoveryCycleResult.RECOVERED
+            }
+            val liveAfterAttempts = circuit
+            if (targetCircuit != null && liveAfterAttempts !== targetCircuit) {
+                if (liveAfterAttempts == null || liveAfterAttempts.isClosed) {
+                    return TransportRecoveryCycleResult.DISCONNECTED
+                }
+                if (_state.value == ConnectionState.RECONNECTING) {
+                    _state.value = ConnectionState.CONNECTED
+                    recovery.clearActiveError()
+                    syncAgentPauseOnConnected()
+                    syncSimulatorAlwaysRun()
+                }
                 return TransportRecoveryCycleResult.RECOVERED
             }
             if (_state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
@@ -3371,22 +3339,28 @@ class ViewerSession(
 
         // HANDOVER or MANUAL trigger: rebind once, probe on the current socket, and if silent
         // enter RECONNECTING for one follow-up probe before escalating to a clean disconnect.
-        if (!rebindActiveTransport()) {
-            return TransportRecoveryCycleResult.DISCONNECTED
-        }
+        val probed = rebindActiveTransportCircuit() ?: return TransportRecoveryCycleResult.DISCONNECTED
         val deadline = monotonicClock() + reconnectProbeMs
         while (
             !transportRecoveryCoordinator.shouldInterruptActiveProbe() &&
             monotonicClock() < deadline &&
             (_state.value == ConnectionState.CONNECTED || _state.value == ConnectionState.RECONNECTING) &&
-            c.lastReceivedOnCurrentSocketAt == 0L
+            circuit === probed &&
+            probed.lastReceivedOnCurrentSocketAt == 0L
         ) {
             delay(50)
         }
         if (transportRecoveryCoordinator.shouldInterruptActiveProbe()) {
             return TransportRecoveryCycleResult.INTERRUPTED
         }
-        if (c.lastReceivedOnCurrentSocketAt != 0L) {
+        if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) {
+            return TransportRecoveryCycleResult.DISCONNECTED
+        }
+        val liveAfterFirstProbe = circuit
+        if (liveAfterFirstProbe !== probed) {
+            if (liveAfterFirstProbe == null || liveAfterFirstProbe.isClosed) {
+                return TransportRecoveryCycleResult.DISCONNECTED
+            }
             if (_state.value == ConnectionState.RECONNECTING) {
                 _state.value = ConnectionState.CONNECTED
                 errorRecoveryManager?.clearActiveError()
@@ -3395,22 +3369,28 @@ class ViewerSession(
             }
             return TransportRecoveryCycleResult.RECOVERED
         }
-        if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) {
-            return TransportRecoveryCycleResult.DISCONNECTED
+        if (probed.lastReceivedOnCurrentSocketAt != 0L) {
+            if (_state.value == ConnectionState.RECONNECTING) {
+                _state.value = ConnectionState.CONNECTED
+                errorRecoveryManager?.clearActiveError()
+                syncAgentPauseOnConnected()
+                syncSimulatorAlwaysRun()
+            }
+            return TransportRecoveryCycleResult.RECOVERED
         }
 
         // Simulator did not respond on the rebound socket: enter RECONNECTING, try one quick
         // follow-up probe, and otherwise tear down cleanly for a full login reconnect.
         _state.value = ConnectionState.RECONNECTING
-        val rebound = rebindActiveTransport()
-        if (rebound) {
+        val retryProbed = rebindActiveTransportCircuit()
+        if (retryProbed != null) {
             val retryDeadline = monotonicClock() + reconnectProbeMs
             while (
                 !transportRecoveryCoordinator.shouldInterruptActiveProbe() &&
                 monotonicClock() < retryDeadline &&
-                c.lastReceivedOnCurrentSocketAt == 0L &&
-                _state.value != ConnectionState.DISCONNECTED &&
-                _state.value != ConnectionState.LOGGING_OUT
+                _state.value == ConnectionState.RECONNECTING &&
+                circuit === retryProbed &&
+                retryProbed.lastReceivedOnCurrentSocketAt == 0L
             ) {
                 delay(50)
             }
@@ -3418,11 +3398,32 @@ class ViewerSession(
         if (transportRecoveryCoordinator.shouldInterruptActiveProbe()) {
             return TransportRecoveryCycleResult.INTERRUPTED
         }
-        if (rebound && c.lastReceivedOnCurrentSocketAt != 0L) {
-            _state.value = ConnectionState.CONNECTED
-            errorRecoveryManager?.clearActiveError()
-            syncAgentPauseOnConnected()
-            syncSimulatorAlwaysRun()
+        if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
+            return TransportRecoveryCycleResult.DISCONNECTED
+        }
+        if (retryProbed == null) {
+            return TransportRecoveryCycleResult.DISCONNECTED
+        }
+        val liveAfterRetry = circuit
+        if (liveAfterRetry !== retryProbed) {
+            if (liveAfterRetry == null || liveAfterRetry.isClosed) {
+                return TransportRecoveryCycleResult.DISCONNECTED
+            }
+            if (_state.value == ConnectionState.RECONNECTING) {
+                _state.value = ConnectionState.CONNECTED
+                errorRecoveryManager?.clearActiveError()
+                syncAgentPauseOnConnected()
+                syncSimulatorAlwaysRun()
+            }
+            return TransportRecoveryCycleResult.RECOVERED
+        }
+        if (retryProbed.lastReceivedOnCurrentSocketAt != 0L || _state.value == ConnectionState.CONNECTED) {
+            if (_state.value == ConnectionState.RECONNECTING) {
+                _state.value = ConnectionState.CONNECTED
+                errorRecoveryManager?.clearActiveError()
+                syncAgentPauseOnConnected()
+                syncSimulatorAlwaysRun()
+            }
             return TransportRecoveryCycleResult.RECOVERED
         }
         if (_state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
@@ -4580,26 +4581,15 @@ class ViewerSession(
             }
 
             is Incoming.ScriptControlChange -> {
-                _scriptControls.update { current ->
-                    var captured = current.capturedMask
-                    var passOn = current.passOnMask
+                synchronized(scriptControlsLock) {
                     for (entry in m.entries) {
-                        if (entry.takeControls) {
-                            captured = captured or entry.controls
-                            passOn = if (entry.passToAgent) {
-                                passOn or entry.controls
-                            } else {
-                                passOn and entry.controls.inv()
-                            }
-                        } else {
-                            captured = captured and entry.controls.inv()
-                            passOn = passOn and entry.controls.inv()
-                        }
+                        scriptControlTracker.apply(
+                            takeControls = entry.takeControls,
+                            controls = entry.controls,
+                            passToAgent = entry.passToAgent,
+                        )
                     }
-                    ScriptControlState(
-                        capturedMask = captured,
-                        passOnMask = passOn and captured,
-                    )
+                    _scriptControls.value = scriptControlTracker.toState()
                 }
             }
 
@@ -5079,9 +5069,10 @@ class ViewerSession(
                             }
                         }
                     }
-                    _wornWearables.value = updated.mapValues { (_, list) -> list.toList() }
+                    val nextWearables = updated.mapValues { (_, list) -> list.toList() }
                     val triggerLegacySync = synchronized(wearablesSyncLock) {
                         wearablesSyncedFromServer = true
+                        _wornWearables.value = nextWearables
                         if (circuit != null && _state.value == ConnectionState.CONNECTED) {
                             initialWearablesSyncPending = false
                             true
@@ -9552,7 +9543,7 @@ class ViewerSession(
                 }
 
                 inv.effectiveAssetType(item) == 6 || inv.effectiveAssetType(item) == 49 -> {
-                    if (!rlva.canAddOutfit()) continue
+                    if (!attachmentRlvaGate.canAttachSharedItem(folderPath, replaceExisting = eff.replaceExisting).isAllowed) continue
                     val targetId = inv.linkTargetId(item)
                     c.send(
                         Messages.rezSingleAttachmentFromInv(
@@ -9608,6 +9599,7 @@ class ViewerSession(
             if (layers.isNotEmpty()) updatedWearables[slot] = layers.toMutableList()
         }
         var wearablesChanged = false
+        var rlvaReleased = false
         val detachedTargetIds = LinkedHashSet<UUID>()
 
         for ((folderPath, rawItem) in entries) {
@@ -9636,14 +9628,20 @@ class ViewerSession(
             }
             val effType = inv.effectiveAssetType(item)
             if (effType == 6 || effType == 49) {
+                if (!attachmentRlvaGate.canDetachSharedItem(folderPath, rawItem.id, targetId).isAllowed) {
+                    continue
+                }
                 c.send(Messages.detachAttachmentIntoInv(agentId, targetId))
-                attachedItemIds.remove(targetId)
-                attachedItemIds.remove(rawItem.id)
-                attachedItemIds.remove(item.id)
+                val idsToClear = expandAttachmentItemIds(setOf(rawItem.id, item.id, targetId))
+                attachedItemIds.removeAll(idsToClear)
+                for (id in idsToClear) {
+                    wornAttachmentTracker.removeFallback(id)
+                    pendingOptimisticCofAdds.remove(id)
+                }
                 syncWornAttachmentIds()
-                detachedTargetIds += targetId
-                detachedTargetIds += rawItem.id
-                detachedTargetIds += item.id
+                attachmentRlvaGate.releaseDetachedItem(rawItem.id, targetId)
+                rlvaReleased = true
+                detachedTargetIds += idsToClear
             } else {
                 val slot = resolveWearableType(item)
                 if (slot != null && !slot.isBodyPart && rlva.canRemoveOutfit(slot.name.lowercase())) {
@@ -9652,6 +9650,10 @@ class ViewerSession(
                     detachedTargetIds += item.id
                 }
             }
+        }
+        if (rlvaReleased && rlva.enabled) {
+            _rlvaRestrictions.value = rlva.activeRestrictions()
+            _rlvaVisionSphere.value = rlva.visionSphereState()
         }
         if (wearablesChanged) {
             val snapshot = updatedWearables.filterValues { it.isNotEmpty() }.mapValues { (_, list) -> list.toList() }
@@ -9722,10 +9724,12 @@ class ViewerSession(
 
     private fun onAvatarSitResponse(m: Incoming.AvatarSitResponse) {
         if (m.targetId == Messages.NULL_UUID) {
-            pendingSitRequest = null
-            pendingSitState = null
-            pendingSitUntilMs = 0L
-            _sitCamera.value = null
+            synchronized(sitStateLock) {
+                pendingSitRequest = null
+                pendingSitTarget = null
+                pendingSitUntilMs = 0L
+                _sitCamera.value = null
+            }
             _notices.tryEmit(ViewerNotice.Error("Unable to sit on target object"))
             return
         }
@@ -9773,30 +9777,32 @@ class ViewerSession(
 
     private fun confirmSit(response: Incoming.AvatarSitResponse) {
         val c = circuit ?: return
-        pendingSitRequest = null
-        pendingGroundSitAfterStand = false
-        stopAutoPilot()
-        standUpLatchUntilMs = 0L
-        sitOnGroundLatchUntilMs = 0L
-        pendingSitState = true
-        pendingSitUntilMs = monotonicClock() + sitTransitionGraceMs
-        _isGroundSitting.value = false
-        clearFlightState(clearPending = true)
-        clearReconciledPosture()
-        if (_locomotion.value.isGroundSitting) {
-            _locomotion.update { it.copy(isGroundSitting = false) }
-        }
-        _sitCamera.value = if (response.cameraEyeOffset != Vec3.ZERO || response.cameraAtOffset != Vec3.ZERO || response.forceMouselook) {
-            SitCameraConfig(
-                targetId = response.targetId,
-                sitPosition = response.sitPosition,
-                sitRotation = response.sitRotation,
-                cameraEyeOffset = response.cameraEyeOffset,
-                cameraAtOffset = response.cameraAtOffset,
-                forceMouselook = response.forceMouselook,
-            )
-        } else {
-            null
+        synchronized(sitStateLock) {
+            pendingSitRequest = null
+            pendingGroundSitAfterStand = false
+            stopAutoPilot()
+            standUpLatchUntilMs = 0L
+            sitOnGroundLatchUntilMs = 0L
+            pendingSitTarget = PendingSitTarget.OBJECT
+            pendingSitUntilMs = monotonicClock() + sitTransitionGraceMs
+            _isGroundSitting.value = false
+            clearFlightState(clearPending = true)
+            clearReconciledPosture()
+            if (_locomotion.value.isGroundSitting) {
+                _locomotion.update { it.copy(isGroundSitting = false) }
+            }
+            _sitCamera.value = if (response.cameraEyeOffset != Vec3.ZERO || response.cameraAtOffset != Vec3.ZERO || response.forceMouselook) {
+                SitCameraConfig(
+                    targetId = response.targetId,
+                    sitPosition = response.sitPosition,
+                    sitRotation = response.sitRotation,
+                    cameraEyeOffset = response.cameraEyeOffset,
+                    cameraAtOffset = response.cameraAtOffset,
+                    forceMouselook = response.forceMouselook,
+                )
+            } else {
+                null
+            }
         }
         c.send(Messages.agentSit(agentId, sessionId))
     }
@@ -9813,7 +9819,7 @@ class ViewerSession(
             pendingGroundSitAfterStand = false
             _sitCamera.value = null
             val now = monotonicClock()
-            pendingSitState = false
+            pendingSitTarget = PendingSitTarget.STAND
             pendingSitUntilMs = now + sitTransitionGraceMs
             sitOnGroundLatchUntilMs = 0L
             standUpLatchUntilMs = monotonicLatchDeadline(STAND_UP_LATCH_MS)
@@ -9844,27 +9850,29 @@ class ViewerSession(
     }
 
     private fun beginGroundSitLatch() {
-        pendingGroundSitAfterStand = false
-        cancelPendingSit(stopWalkToSitAutoPilot = true)
-        _sitCamera.value = null
-        val now = monotonicClock()
-        pendingSitState = true
-        pendingSitUntilMs = now + sitTransitionGraceMs
-        standUpLatchUntilMs = 0L
-        sitOnGroundLatchUntilMs = monotonicLatchDeadline(SIT_ON_GROUND_LATCH_MS)
-        _isSeated.value = true
-        _isGroundSitting.value = true
-        clearFlightState(clearPending = true)
-        _locomotion.update {
-            it.copy(
-                isSeated = true,
-                isGroundSitting = true,
-                isFlying = false,
-                isFalling = false,
-                isJumping = false,
-                isCrouching = false,
-                isCrouchWalking = false,
-            )
+        synchronized(sitStateLock) {
+            pendingGroundSitAfterStand = false
+            cancelPendingSit(stopWalkToSitAutoPilot = true)
+            _sitCamera.value = null
+            val now = monotonicClock()
+            pendingSitTarget = PendingSitTarget.GROUND
+            pendingSitUntilMs = now + sitTransitionGraceMs
+            standUpLatchUntilMs = 0L
+            sitOnGroundLatchUntilMs = monotonicLatchDeadline(SIT_ON_GROUND_LATCH_MS)
+            _isSeated.value = true
+            _isGroundSitting.value = true
+            clearFlightState(clearPending = true)
+            _locomotion.update {
+                it.copy(
+                    isSeated = true,
+                    isGroundSitting = true,
+                    isFlying = false,
+                    isFalling = false,
+                    isJumping = false,
+                    isCrouching = false,
+                    isCrouchWalking = false,
+                )
+            }
         }
         sendAgentUpdate()
         agentUpdateWake.trySend(Unit)
@@ -10655,8 +10663,17 @@ class ViewerSession(
         inlineFeatures: Map<String, Any?>?,
     ) {
         _gridCapabilityProfile.value = profile
+        refreshAccountMaturityCapability(profile.capabilities)
         _capabilities.value = profile.capabilities
         configureRegionAppearanceSsa(profile.capabilities, inlineFeatures)
+    }
+
+    private fun refreshAccountMaturityCapability(caps: Map<String, String>) {
+        val hasCap = !caps["UpdateAgentInformation"].isNullOrBlank() || !caps["AgentPreferences"].isNullOrBlank()
+        val prev = _accountMaturity.value
+        _accountMaturity.value = prev.copy(
+            canUpdate = hasCap && prev.maxAllowed != null,
+        )
     }
 
     private fun configureRegionAppearanceSsa(
@@ -12185,7 +12202,6 @@ class ViewerSession(
         val removedTargetIds = LinkedHashSet<UUID>()
         var removedCount = 0
         var skippedRlvaCount = 0
-        val canModifyOutfit = rlva.canModifyOutfit()
 
         for ((slot, layers) in current.entries.sortedBy { it.key.code }) {
             if (layers.isEmpty()) continue
@@ -12193,7 +12209,7 @@ class ViewerSession(
                 updated[slot] = layers
                 continue
             }
-            if (!canModifyOutfit || !rlva.canRemoveOutfit(slot.rlvaName)) {
+            if (!rlva.canRemoveOutfit(slot.rlvaName)) {
                 updated[slot] = layers
                 skippedRlvaCount += layers.size
                 continue
@@ -12215,7 +12231,7 @@ class ViewerSession(
                 if (targetId in removedTargetIds || item.id in removedTargetIds) continue
                 val slot = resolveWearableSlot(item, inv) ?: continue
                 if (slot.isBodyPart) continue
-                if (!canModifyOutfit || !rlva.canRemoveOutfit(slot.rlvaName)) {
+                if (!rlva.canRemoveOutfit(slot.rlvaName)) {
                     skippedRlvaCount++
                     continue
                 }
@@ -12285,12 +12301,6 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error(msg))
             return OutfitActionResult.Failed(msg)
         }
-        val rlvAllowed = if (replace) rlva.canModifyOutfit() else rlva.canAddOutfit()
-        if (!rlvAllowed) {
-            val msg = "Outfit changes are restricted by RLVa"
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            return OutfitActionResult.BlockedByRlva(msg)
-        }
         val loadedBefore = invBefore.loaded
         val needOutfit = folderId !in loadedBefore
         val needCof = cofId != null && cofId != folderId && cofId !in loadedBefore
@@ -12301,8 +12311,9 @@ class ViewerSession(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    // Preserve best-effort COF sync: if the outfit folder already loaded, continue;
-                    // otherwise retry only the outfit folder so a COF error does not block wearing.
+                    // Preserve best-effort COF sync: retry the outfit folder and COF separately
+                    // when the batched fetch fails so a transient combined failure does not leave
+                    // COF unloaded before stale-link reconciliation.
                     if (folderId !in _inventory.value.loaded) {
                         try {
                             fetchInventoryFolder(folderId)
@@ -12312,6 +12323,11 @@ class ViewerSession(
                             val msg = e.message ?: "Could not load outfit folder"
                             _notices.tryEmit(ViewerNotice.Error(msg))
                             return OutfitActionResult.Failed(msg)
+                        }
+                    }
+                    if (cofId !in _inventory.value.loaded) {
+                        appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = false) {
+                            val _ = cofCoordinator.ensureCofLoaded(cofId)
                         }
                     }
                 }
@@ -12349,12 +12365,18 @@ class ViewerSession(
         val attachmentItems = resolvedContents.attachmentItems
         val gestureItems = resolvedContents.gestureItems
         if (resolvedContents.rawItemCount == 0) {
+            val clothingAllowed = if (replace) rlva.canModifyOutfit() else rlva.canAddOutfit()
+            if (!clothingAllowed) {
+                val msg = "Outfit changes are restricted by RLVa"
+                _notices.tryEmit(ViewerNotice.Error(msg))
+                return OutfitActionResult.BlockedByRlva(msg)
+            }
             return OutfitActionResult.Failed("Outfit folder is empty")
         }
         if (wearableItems.isEmpty() && attachmentItems.isEmpty() && gestureItems.isEmpty()) {
             return OutfitActionResult.Failed("Outfit folder contains no wearable items")
         }
-        if (wearableItems.isNotEmpty() && !wearablesSyncedFromServer) {
+        if ((replace || wearableItems.isNotEmpty()) && !wearablesSyncedFromServer) {
             if (wearablesRequestSent.compareAndSet(false, true)) {
                 circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
             }
@@ -12468,7 +12490,12 @@ class ViewerSession(
             }
         }
 
-        val attachmentsBlockedByRlva = attachmentItems.isNotEmpty() && !rlva.canAddOutfit()
+        val attachDecision = if (attachmentItems.isNotEmpty()) {
+            attachmentRlvaGate.canAttach(attachmentPt = 0, add = true)
+        } else {
+            AttachmentRlvaGate.Decision.Allowed
+        }
+        val attachmentsBlockedByRlva = attachDecision is AttachmentRlvaGate.Decision.Blocked
         val validatedAttachmentItems = if (attachmentsBlockedByRlva) {
             rlvaBlockedCount += attachmentItems.size
             emptyList()
@@ -12544,47 +12571,23 @@ class ViewerSession(
                 validatedAttachmentItems.map { inv.linkTargetId(it) } +
                 validatedGestureItems.map { inv.linkTargetId(it) }
             ).toSet()
-        val staleLinkIds = mutableListOf<UUID>()
+        val detachedAttachmentTargetIds = HashSet<UUID>()
         if (replace) {
             val attachmentsToDetach = LinkedHashSet<UUID>()
-            val cofAttachmentLinkIdsByTarget = LinkedHashMap<UUID, MutableList<UUID>>()
             val gesturesToDeactivate = LinkedHashSet<UUID>()
             if (cofId != null) {
                 val existingCof = inv.items[cofId].orEmpty()
                 for (cofEntry in existingCof) {
                     val cofTargetId = inv.linkTargetId(cofEntry)
                     val cofEffType = inv.effectiveAssetType(cofEntry)
-                    val cofIsBodyPart = isBodyPartItem(cofEntry, inv)
-                    val cofSlot = resolveWearableSlot(cofEntry, inv)
-                    when {
-                        cofEntry.assetType == AT_LINK_FOLDER -> staleLinkIds += cofEntry.id
-
-                        cofIsBodyPart -> Unit
-
-                        // Never remove mandatory base body parts without explicit replacement.
-                        cofTargetId in incomingTargetIds -> Unit
-
-                        // Keep active link IDs intact when carried over.
-                        cofSlot != null || cofEffType == 5 -> {
-                            val slotLocked = (cofSlot != null && !rlva.canRemoveOutfit(cofSlot.rlvaName)) ||
-                                cofTargetId in lockedWearableTargetIds
-                            if (!slotLocked) {
-                                staleLinkIds += cofEntry.id
-                            }
-                        }
-
-                        cofEffType == 6 || cofEffType == 49 -> {
-                            if (cofTargetId != Messages.NULL_UUID) {
-                                attachmentsToDetach += cofTargetId
-                                cofAttachmentLinkIdsByTarget.getOrPut(cofTargetId) { mutableListOf() }.add(cofEntry.id)
-                            }
-                        }
-
-                        cofEffType == AT_GESTURE -> {
-                            if (cofTargetId != Messages.NULL_UUID) {
-                                gesturesToDeactivate += cofTargetId
-                            }
-                            staleLinkIds += cofEntry.id
+                    if (cofEntry.assetType != AT_LINK_FOLDER &&
+                        !isBodyPartItem(cofEntry, inv) &&
+                        cofTargetId !in incomingTargetIds &&
+                        cofTargetId != Messages.NULL_UUID
+                    ) {
+                        when (cofEffType) {
+                            6, 49 -> attachmentsToDetach += cofTargetId
+                            AT_GESTURE -> gesturesToDeactivate += cofTargetId
                         }
                     }
                 }
@@ -12615,7 +12618,7 @@ class ViewerSession(
                     syncCof = false,
                 )
                 if (detachResult.isSuccess) {
-                    cofAttachmentLinkIdsByTarget[detachTargetId]?.let { staleLinkIds.addAll(it) }
+                    detachedAttachmentTargetIds += detachTargetId
                 }
             }
             if (gesturesToDeactivate.isNotEmpty()) {
@@ -12669,8 +12672,51 @@ class ViewerSession(
 
         val folder = _inventory.value.folders[folderId]
         appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
-            if (cofId != null && staleLinkIds.isNotEmpty()) {
-                val _ = cofCoordinator.removeLinksByIds(cofId, staleLinkIds)
+            if (replace && cofId != null) {
+                if (cofCoordinator.ensureCofLoaded(cofId)) {
+                    val freshInv = _inventory.value
+                    val staleLinkIds = buildList {
+                        for (cofEntry in freshInv.items[cofId].orEmpty()) {
+                            val cofTargetId = freshInv.linkTargetId(cofEntry)
+                            val cofEffType = freshInv.effectiveAssetType(cofEntry)
+                            val cofIsBodyPart = isBodyPartItem(cofEntry, freshInv)
+                            val cofSlot = resolveWearableSlot(cofEntry, freshInv)
+                            val isUnresolvedAmbiguousWearable = freshInv.isUnresolvedAmbiguousWearableLink(cofEntry)
+                            when {
+                                cofEntry.assetType == AT_LINK_FOLDER -> add(cofEntry.id)
+
+                                // Never remove mandatory base body parts without explicit replacement.
+                                cofIsBodyPart -> Unit
+
+                                // Keep active link IDs intact when carried over.
+                                cofTargetId in incomingTargetIds -> Unit
+
+                                // Protect unresolved zero-flag wearable links unless server wearables
+                                // are synced and live worn state confirms the entry is not a body part.
+                                isUnresolvedAmbiguousWearable && (!wearablesSyncedFromServer || cofIsBodyPart) -> Unit
+
+                                cofSlot != null || cofEffType == 5 -> {
+                                    val slotLocked = (cofSlot != null && !rlva.canRemoveOutfit(cofSlot.rlvaName)) ||
+                                        cofTargetId in lockedWearableTargetIds
+                                    if (!slotLocked) {
+                                        add(cofEntry.id)
+                                    }
+                                }
+
+                                cofEffType == 6 || cofEffType == 49 -> {
+                                    if (cofTargetId != Messages.NULL_UUID && cofTargetId in detachedAttachmentTargetIds) {
+                                        add(cofEntry.id)
+                                    }
+                                }
+
+                                cofEffType == AT_GESTURE -> add(cofEntry.id)
+                            }
+                        }
+                    }
+                    if (staleLinkIds.isNotEmpty()) {
+                        val _ = cofCoordinator.removeLinksByIds(cofId, staleLinkIds)
+                    }
+                }
             }
             val _ = cofCoordinator.syncAddItems(
                 itemsToLink = appliedWearableItems + appliedAttachmentItems + appliedGestureItems,
@@ -13965,6 +14011,93 @@ class ViewerSession(
         }
     }
 
+    /**
+     * Update the resident's server-synced account maturity preference (`access_prefs.max`)
+     * via `UpdateAgentInformation`, falling back to `AgentPreferences` when absent or rejected.
+     *
+     * Never submits a rating above `agent_access_max`, always applies the server-confirmed
+     * `access_prefs.max` value on HTTP 2xx, and rolls back with a user-facing error on failure.
+     */
+    suspend fun updateAccountMaturity(target: MaturityRating): Result<MaturityRating> = maturityUpdateMutex.withLock {
+        val previous = _accountMaturity.value
+        if (_state.value != ConnectionState.CONNECTED) {
+            val msg = "Connect to a grid before changing account maturity."
+            _accountMaturity.value = previous.copy(updating = false, lastError = msg)
+            return@withLock Result.failure(IllegalStateException(msg))
+        }
+        val maxAllowed = previous.maxAllowed
+        if (maxAllowed == null) {
+            val msg = "This grid does not report an account maturity limit."
+            _accountMaturity.value = previous.copy(updating = false, lastError = msg)
+            return@withLock Result.failure(IllegalStateException(msg))
+        }
+        if (target.level > maxAllowed.level) {
+            val msg = "Requested rating (${target.label}) exceeds account eligibility (${maxAllowed.label})."
+            _accountMaturity.value = previous.copy(updating = false, lastError = msg)
+            return@withLock Result.failure(IllegalArgumentException(msg))
+        }
+        val primaryUrl = _capabilities.value["UpdateAgentInformation"]?.takeIf { it.isNotBlank() }
+        val fallbackUrl = _capabilities.value["AgentPreferences"]?.takeIf { it.isNotBlank() }
+        val endpoints = listOfNotNull(primaryUrl, fallbackUrl).distinct()
+        if (endpoints.isEmpty()) {
+            val msg = "This grid does not advertise maturity preference updates."
+            _accountMaturity.value = previous.copy(updating = false, lastError = msg)
+            return@withLock Result.failure(IllegalStateException(msg))
+        }
+
+        _accountMaturity.value = previous.copy(updating = true, lastError = null)
+        val payload = Llsd.toXml(
+            mapOf("access_prefs" to mapOf("max" to target.code)),
+        ).toByteArray(Charsets.UTF_8)
+
+        var lastFailureMessage = "Failed to update account maturity."
+        for (endpoint in endpoints) {
+            try {
+                val resp = withContext(Dispatchers.IO) {
+                    http.post(
+                        url = endpoint,
+                        body = payload,
+                        contentType = "application/llsd+xml",
+                        headers = mapOf("Accept" to "application/llsd+xml"),
+                        timeoutMs = 15_000,
+                    )
+                }
+                if (resp.ok) {
+                    val responseMap = runCatching {
+                        Llsd.parseXml(resp.body.toString(Charsets.UTF_8)).asLlsdMap()
+                    }.getOrNull()
+                    val accessPrefs = responseMap?.get("access_prefs")?.asLlsdMap()
+                    val confirmedRaw = accessPrefs?.get("max")?.toString()
+                        ?: responseMap?.get("max")?.toString()
+                    val parsedConfirmed = MaturityRating.fromWire(confirmedRaw) ?: target
+                    val confirmed = if (parsedConfirmed.level > maxAllowed.level) maxAllowed else parsedConfirmed
+                    _accountMaturity.value = previous.copy(
+                        current = confirmed,
+                        maxAllowed = maxAllowed,
+                        serverBacked = true,
+                        canUpdate = true,
+                        updating = false,
+                        lastError = null,
+                        lastConfirmedAtMs = clock(),
+                    )
+                    return@withLock Result.success(confirmed)
+                }
+                lastFailureMessage = "Maturity update rejected (HTTP ${resp.status})."
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                _accountMaturity.value = previous.copy(updating = false)
+                throw e
+            } catch (e: Exception) {
+                lastFailureMessage = e.message?.takeIf { it.isNotBlank() } ?: "Failed to update account maturity."
+            }
+        }
+
+        _accountMaturity.value = previous.copy(
+            updating = false,
+            lastError = lastFailureMessage,
+        )
+        Result.failure(java.io.IOException(lastFailureMessage))
+    }
+
     /** Fetch & decode a Second Life notecard asset (`AssetType = 7`) via `ViewerAsset`. */
     suspend fun readNotecard(assetId: UUID): Pair<String, List<SlurlDestination>> {
         val cacheKey = "notecard_$assetId"
@@ -14341,19 +14474,17 @@ class ViewerSession(
             )
         }
         val basePt = attachmentPt and 0x7F
-        val ptName = if (basePt > 0) AttachmentPoints.nameOf(basePt).lowercase() else ""
-        val allowed = if (add) {
-            rlva.canAddOutfit()
-        } else {
-            rlva.canModifyOutfit() && isDetachAllowedByRlva(ptName, basePt.takeIf { it > 0 })
-        }
-        if (!allowed) {
-            val msg = "Outfit changes are restricted by RLVa"
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            return OutfitActionResult.BlockedByRlva(msg)
+        val targetId = inv.linkTargetId(resolved)
+        val attachDecision = attachmentRlvaGate.canAttach(
+            attachmentPt = basePt,
+            add = add,
+            excludeItemIds = setOf(targetId, item.id),
+        )
+        if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
+            _notices.tryEmit(ViewerNotice.Error(attachDecision.reason))
+            return OutfitActionResult.BlockedByRlva(attachDecision.reason)
         }
         val wirePt = if (add) (basePt or Messages.ATTACHMENT_ADD_FLAG) else basePt
-        val targetId = inv.linkTargetId(resolved)
         val replacedIds = if (!add && basePt > 0) {
             findDisplacedAttachmentItemIds(basePt, excludeIds = setOf(targetId, item.id))
         } else {
@@ -14447,19 +14578,14 @@ class ViewerSession(
             ?.assetId
             ?: inv.findItem(itemId)?.let { inv.linkTargetId(it) }
             ?: itemId
-        val resolvedPointId = resolveAttachmentPointId(targetId) ?: resolveAttachmentPointId(itemId)
-        val effectivePointName = attachmentPointName.trim().ifEmpty {
-            resolvedPointId?.let(WornAttachmentTracker::canonicalNameForPointId).orEmpty()
-        }
-        val normalizedPoint = WornAttachmentTracker.normalizePointName(effectivePointName)
-        if (!isDetachAllowedByRlva(effectivePointName, resolvedPointId)) {
-            val detail = if (normalizedPoint.isNotEmpty()) {
-                "Detaching from $normalizedPoint is restricted by RLVa"
-            } else {
-                "Detaching is restricted by RLVa"
-            }
-            _notices.tryEmit(ViewerNotice.Error(detail))
-            return OutfitActionResult.BlockedByRlva(detail)
+        val detachDecision = attachmentRlvaGate.canDetachInventoryItem(
+            itemId = itemId,
+            targetId = targetId,
+            rawPointName = attachmentPointName,
+        )
+        if (detachDecision is AttachmentRlvaGate.Decision.Blocked) {
+            _notices.tryEmit(ViewerNotice.Error(detachDecision.reason))
+            return OutfitActionResult.BlockedByRlva(detachDecision.reason)
         }
         circuit!!.send(Messages.detachAttachmentIntoInv(agentId, targetId))
         val idsToClear = expandAttachmentItemIds(setOf(itemId, targetId))
@@ -14470,22 +14596,7 @@ class ViewerSession(
             pendingOptimisticCofAdds.remove(id)
             if (syncCof) recordOptimisticCofRemoval(id)
         }
-        rlva.releaseObject(targetId)
-        if (itemId != targetId) rlva.releaseObject(itemId)
-        val selfObj = scene.findByFullId(agentId)
-        if (selfObj != null) {
-            val inv = _inventory.value
-            val itemName = inv.findItem(targetId)?.name?.takeIf { it.isNotBlank() }
-                ?: inv.findItem(itemId)?.name?.takeIf { it.isNotBlank() }
-            val attachedObjs = scene.bodyAttachmentsOf(selfObj.localId) + scene.wornHudCandidates(selfObj.localId)
-            for (obj in attachedObjs) {
-                val fullId = obj.fullId ?: continue
-                val nameMatches = itemName != null && _objectProperties.value[fullId]?.name?.equals(itemName, ignoreCase = true) == true
-                if (fullId == targetId || fullId == itemId || nameMatches) {
-                    rlva.releaseObject(fullId)
-                }
-            }
-        }
+        attachmentRlvaGate.releaseDetachedItem(itemId, targetId)
         if (rlva.enabled) {
             _rlvaRestrictions.value = rlva.activeRestrictions()
             _rlvaVisionSphere.value = rlva.visionSphereState()
@@ -14518,10 +14629,10 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
-        if (!rlva.canDetach()) {
-            val msg = "Detaching is restricted by RLVa"
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            return OutfitActionResult.BlockedByRlva(msg)
+        val globalDetachDecision = attachmentRlvaGate.canDetachAllGlobal()
+        if (globalDetachDecision is AttachmentRlvaGate.Decision.Blocked) {
+            _notices.tryEmit(ViewerNotice.Error(globalDetachDecision.reason))
+            return OutfitActionResult.BlockedByRlva(globalDetachDecision.reason)
         }
 
         val inv = _inventory.value
@@ -14546,8 +14657,7 @@ class ViewerSession(
                     hud.fullId?.let { skippedHudItemIds.add(it) }
                     continue
                 }
-                val candidates = WornAttachmentTracker.rlvaCandidateNames("", hud.attachmentPoint)
-                if (candidates.any { !rlva.canDetach(it) }) {
+                if (!attachmentRlvaGate.canDetachSceneObject(hud.localId).isAllowed) {
                     skippedRlvaCount++
                     hud.attachItemId?.let { lockedItemIds.add(it) }
                     hud.fullId?.let { lockedItemIds.add(it) }
@@ -14558,21 +14668,19 @@ class ViewerSession(
                     hud.attachItemId?.let {
                         sceneResolvedItemIds.add(it)
                         detachedTargetIds.add(it)
-                        rlvaReleaseIds.add(it)
                     }
                     hud.fullId?.let {
                         sceneResolvedItemIds.add(it)
                         detachedTargetIds.add(it)
-                        rlvaReleaseIds.add(it)
                     }
+                    rlvaReleaseIds.addAll(attachmentRlvaGate.collectObjectIdsForSceneObject(hud, hud))
                 }
             }
 
             val bodyAttachments = scene.bodyAttachmentsOf(selfObj.localId)
             for (obj in bodyAttachments) {
                 if (obj.parentId != selfObj.localId || obj.attachmentPoint <= 0) continue
-                val candidates = WornAttachmentTracker.rlvaCandidateNames("", obj.attachmentPoint)
-                if (candidates.any { !rlva.canDetach(it) }) {
+                if (!attachmentRlvaGate.canDetachSceneObject(obj.localId).isAllowed) {
                     skippedRlvaCount++
                     obj.attachItemId?.let { lockedItemIds.add(it) }
                     obj.fullId?.let { lockedItemIds.add(it) }
@@ -14583,13 +14691,12 @@ class ViewerSession(
                     obj.attachItemId?.let {
                         sceneResolvedItemIds.add(it)
                         detachedTargetIds.add(it)
-                        rlvaReleaseIds.add(it)
                     }
                     obj.fullId?.let {
                         sceneResolvedItemIds.add(it)
                         detachedTargetIds.add(it)
-                        rlvaReleaseIds.add(it)
                     }
+                    rlvaReleaseIds.addAll(attachmentRlvaGate.collectObjectIdsForSceneObject(obj, obj))
                 }
             }
         }
@@ -14621,8 +14728,7 @@ class ViewerSession(
                 if (!includeHuds && resolvedPointId != null && AttachmentPoint.isHud(resolvedPointId)) {
                     continue
                 }
-                val candidates = WornAttachmentTracker.rlvaCandidateNames("", resolvedPointId)
-                if (candidates.any { !rlva.canDetach(it) }) {
+                if (!attachmentRlvaGate.canDetachInventoryItem(item.id, targetId).isAllowed) {
                     skippedRlvaCount++
                     continue
                 }
@@ -14630,8 +14736,7 @@ class ViewerSession(
                     fallbackItemIdsToDetach.add(targetId)
                     detachedTargetIds.add(item.id)
                     detachedTargetIds.add(targetId)
-                    rlvaReleaseIds.add(targetId)
-                    rlvaReleaseIds.add(item.id)
+                    rlvaReleaseIds.addAll(attachmentRlvaGate.collectObjectIdsForItem(item.id, targetId, includeNameFallback = true))
                 }
             }
         }
@@ -14699,17 +14804,16 @@ class ViewerSession(
     ): Boolean {
         requireConnected()
         val basePt = attachmentPt and 0x7F
-        val ptName = if (basePt > 0) AttachmentPoints.nameOf(basePt).lowercase() else ""
-        val allowed = if (add) {
-            rlva.canAddOutfit()
-        } else {
-            rlva.canModifyOutfit() && isDetachAllowedByRlva(ptName, basePt.takeIf { it > 0 })
-        }
-        if (!allowed) {
-            _notices.tryEmit(ViewerNotice.Error("Attaching objects is restricted by RLVa"))
+        val worldObj = scene.get(localId)
+        val attachDecision = attachmentRlvaGate.canAttach(
+            attachmentPt = basePt,
+            add = add,
+            excludeItemIds = setOfNotNull(worldObj?.attachItemId, worldObj?.fullId),
+        )
+        if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
+            _notices.tryEmit(ViewerNotice.Error(attachDecision.reason))
             return false
         }
-        val worldObj = scene.get(localId)
         val replacedIds = if (!add && basePt > 0) {
             findDisplacedAttachmentItemIds(basePt, excludeIds = setOfNotNull(worldObj?.attachItemId))
         } else {
@@ -14789,24 +14893,14 @@ class ViewerSession(
         val obj = scene.get(localId)
         val root = obj?.let { scene.attachmentRoot(it) } ?: obj
         val targetLocalId = root?.localId ?: localId
-        val resolvedPointId = root?.attachmentPoint?.takeIf { it > 0 } ?: obj?.attachmentPoint?.takeIf { it > 0 }
-        val effectivePointName = attachmentPointName.trim().ifEmpty {
-            resolvedPointId?.let(WornAttachmentTracker::canonicalNameForPointId).orEmpty()
-        }
-        if (!isDetachAllowedByRlva(effectivePointName, resolvedPointId)) {
-            val normalizedPoint = WornAttachmentTracker.normalizePointName(effectivePointName)
-            val detail = if (normalizedPoint.isNotEmpty()) {
-                "Detaching from $normalizedPoint is restricted by RLVa"
-            } else {
-                "Detaching is restricted by RLVa"
-            }
-            _notices.tryEmit(ViewerNotice.Error(detail))
-            return OutfitActionResult.BlockedByRlva(detail)
+        val detachDecision = attachmentRlvaGate.canDetachSceneObject(localId, attachmentPointName)
+        if (detachDecision is AttachmentRlvaGate.Decision.Blocked) {
+            _notices.tryEmit(ViewerNotice.Error(detachDecision.reason))
+            return OutfitActionResult.BlockedByRlva(detachDecision.reason)
         }
         circuit!!.send(Messages.objectDetach(agentId, sessionId, listOf(targetLocalId)))
         val attachItemId = root?.attachItemId ?: obj?.attachItemId
-        root?.fullId?.let { rlva.releaseObject(it) }
-        obj?.fullId?.takeIf { it != root?.fullId }?.let { rlva.releaseObject(it) }
+        attachmentRlvaGate.releaseDetachedSceneObject(obj, root)
         if (attachItemId != null) {
             val idsToClear = expandAttachmentItemIds(setOf(attachItemId))
             attachedItemIds.removeAll(idsToClear)
@@ -14830,15 +14924,6 @@ class ViewerSession(
         }
         system("Detaching scene object #$targetLocalId…")
         return OutfitActionResult.Success(itemCount = 1, detail = "Detached worn object #$targetLocalId")
-    }
-
-    private fun isDetachAllowedByRlva(
-        rawOrCanonicalPointName: String = "",
-        pointId: Int? = null,
-    ): Boolean {
-        if (!rlva.canDetach()) return false
-        val candidates = WornAttachmentTracker.rlvaCandidateNames(rawOrCanonicalPointName, pointId)
-        return candidates.all { rlva.canDetach(it) }
     }
 
     private fun expandAttachmentItemIds(itemIds: Set<UUID>): Set<UUID> {
@@ -15022,8 +15107,62 @@ class ViewerSession(
                 crc32 = resolved.effectiveCrc32,
             ),
         )
+        if (!resolved.canOwnerCopy) {
+            updateInventoryState { st, index ->
+                index.remove(resolved.id)
+                val updatedItems = st.items.mapValues { (_, list) ->
+                    if (list.any { it.id == resolved.id }) {
+                        list.filterNot { it.id == resolved.id }
+                    } else {
+                        list
+                    }
+                }
+                st.copy(items = updatedItems)
+            }
+        }
         system("Rezzing ${resolved.name}…")
         return rayEnd
+    }
+
+    private sealed interface RezItemValidation {
+        data class Valid(val resolved: InventoryItem) : RezItemValidation
+        data class Invalid(
+            val result: OutfitActionResult,
+            val errorMessage: String,
+            val emitNoticeInResult: Boolean = false,
+        ) : RezItemValidation
+    }
+
+    private fun resolveAndValidateRezItem(item: InventoryItem): RezItemValidation {
+        val inv = _inventory.value
+        val resolved = inv.resolveItem(item)
+        if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) {
+            val msg = "Restore \"${item.name}\" from Trash before rezzing it."
+            return RezItemValidation.Invalid(
+                result = OutfitActionResult.Failed(msg),
+                errorMessage = msg,
+                emitNoticeInResult = true,
+            )
+        }
+        val effType = inv.effectiveAssetTypeForResolved(resolved)
+        if (effType != 6 && effType != 49) {
+            val msg = "\"${resolved.name}\" cannot be rezzed in world."
+            return RezItemValidation.Invalid(
+                result = OutfitActionResult.UnsupportedItem(
+                    assetType = effType,
+                    detail = msg,
+                ),
+                errorMessage = msg,
+            )
+        }
+        if (resolved.assetType == AT_LINK) {
+            val msg = "Open the original item's folder first before rezzing \"${item.name}\"."
+            return RezItemValidation.Invalid(
+                result = OutfitActionResult.Failed(msg),
+                errorMessage = msg,
+            )
+        }
+        return RezItemValidation.Valid(resolved)
     }
 
     /** Rez an inventory object/mesh 2 meters in front of our avatar, returning a typed [OutfitActionResult]. */
@@ -15032,36 +15171,30 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
-        val inv = _inventory.value
-        val resolved = inv.resolveItem(item)
-        if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) {
-            val msg = "Restore \"${item.name}\" from Trash before rezzing it."
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            return OutfitActionResult.Failed(msg)
+        val resolved = when (val validation = resolveAndValidateRezItem(item)) {
+            is RezItemValidation.Valid -> validation.resolved
+
+            is RezItemValidation.Invalid -> {
+                if (validation.emitNoticeInResult) {
+                    _notices.tryEmit(ViewerNotice.Error(validation.errorMessage))
+                }
+                return validation.result
+            }
         }
-        val effType = inv.effectiveAssetType(item)
-        if (effType != 6 && effType != 49) {
-            return OutfitActionResult.UnsupportedItem(
-                assetType = effType,
-                detail = "\"${resolved.name}\" cannot be rezzed in world.",
-            )
-        }
-        if (resolved.assetType == AT_LINK) {
-            return OutfitActionResult.Failed("Open the original item's folder first before rezzing \"${item.name}\".")
-        }
-        sendRezObjectPacket(resolved)
+        val _ = sendRezObjectPacket(resolved)
         return OutfitActionResult.Success(itemCount = 1, detail = "Rezzed ${resolved.name} in front of avatar")
     }
 
     /** Rez an inventory object 2 meters in front of our avatar with authentic metadata and CRC32, returning the target rez position. */
     fun rezInventoryItem(item: InventoryItem): Vec3 {
         requireConnected()
-        val inv = _inventory.value
-        val resolved = resolveLinkedItem(item, inv)
-        if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) {
-            val msg = "Restore \"${item.name}\" from Trash before rezzing it."
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            throw IllegalArgumentException(msg)
+        val resolved = when (val validation = resolveAndValidateRezItem(item)) {
+            is RezItemValidation.Valid -> validation.resolved
+
+            is RezItemValidation.Invalid -> {
+                _notices.tryEmit(ViewerNotice.Error(validation.errorMessage))
+                throw IllegalArgumentException(validation.errorMessage)
+            }
         }
         return sendRezObjectPacket(resolved)
     }
@@ -15074,10 +15207,6 @@ class ViewerSession(
      */
     fun wearFolderOutfitItems(folderId: UUID): Int {
         requireConnected()
-        if (!rlva.canAddOutfit()) {
-            _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
-            return 0
-        }
         val inv = _inventory.value
         val rawItems = inv.items[folderId].orEmpty()
         val unresolvedLinks = rawItems.filter { needsLinkTargetFetch(it, inv) }
@@ -15117,6 +15246,8 @@ class ViewerSession(
         var unresolvedWearables = 0
         var unsyncedWearablesSkipped = false
         var limitNotified = false
+        var rlvaBlocked = false
+        val attachmentsAllowed = attachmentRlvaGate.canAttach(attachmentPt = 0, add = true).isAllowed
         val wearablesSynced = wearablesSyncedFromServer
         for (rawItem in rawItems) {
             val item = resolveLinkedItem(rawItem, inv)
@@ -15146,6 +15277,7 @@ class ViewerSession(
                     if (!slot.allowsMultipleLayers) {
                         val replacedInSlot = existingList.map { it.itemId }.filter { it != item.id }
                         if (!rlva.canAddOutfit(layerName) || (replacedInSlot.isNotEmpty() && !rlva.canRemoveOutfit(layerName))) {
+                            rlvaBlocked = true
                             continue
                         }
                         val alreadyInSlot = existingList.any { it.itemId == item.id }
@@ -15163,6 +15295,7 @@ class ViewerSession(
                         appliedWearables += item
                     } else {
                         if (!rlva.canAddOutfit(layerName)) {
+                            rlvaBlocked = true
                             continue
                         }
                         val alreadyInSlot = existingList.any { it.itemId == item.id }
@@ -15185,7 +15318,13 @@ class ViewerSession(
                     }
                 }
 
-                item.assetType == 6 || item.assetType == 49 -> attachments += item
+                item.assetType == 6 || item.assetType == 49 -> {
+                    if (attachmentsAllowed) {
+                        attachments += item
+                    } else {
+                        rlvaBlocked = true
+                    }
+                }
 
                 rawItem.assetType == AT_LINK && rawItem.invType == 18 -> unresolvedWearables++
             }
@@ -15237,6 +15376,9 @@ class ViewerSession(
             syncWornAttachmentIds()
         }
         val count = appliedWearables.size + attachments.size
+        if (count == 0 && rlvaBlocked) {
+            _notices.tryEmit(ViewerNotice.Error("Outfit changes are restricted by RLVa"))
+        }
         if (count > 0) {
             appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = appliedWearables.isNotEmpty()) {
                 val _ = cofCoordinator.syncAddItems(
@@ -15348,7 +15490,10 @@ class ViewerSession(
     }
 
     private fun clearScriptControlState() {
-        _scriptControls.value = ScriptControlState.NONE
+        synchronized(scriptControlsLock) {
+            scriptControlTracker.reset()
+            _scriptControls.value = ScriptControlState.NONE
+        }
         primaryFireHeld = false
         primaryFireMouselook = false
         pendingFireUpFlags = 0L
@@ -22290,29 +22435,14 @@ class ViewerSession(
         regionCrossingJob = null
         teleportCancelled = false
         pauseSerial.set(0)
-        teleportAskedAt = 0L
-        teleportRetriesLeft = 0
-        awaitingRetryStart = false
-        arrivedAt = 0L
-        teleportProtocolStage = TeleportProtocolStage.IDLE
-        lastTeleportProgressMessage = ""
-        currentSeedCapability = ""
-        seedCapabilityConsumed = false
-        lastEventQueueOkAt = 0L
-        eventQueueStartedAt = 0L
-        eventQueueRecoveryAttempts = 0
-        eventQueueRecoveryPending.set(false)
-        lastEventQueueAck = null
-        lastEventQueueUrl = ""
-        lastEventQueueStatus = 0
-        lastEventQueueError = ""
-        eventQueuePollCount.set(0L)
+        resetEventQueueAndTeleportState()
         currentCircuitCode = 0
         lastRebindStartedAt = 0L
         transportRecoveryCoordinator.reset()
         // Capability URLs belong to the dead sim session; never let a later
         // login (or a still-running fetch) reuse them before fresh caps arrive.
         _capabilities.value = emptyMap()
+        _accountMaturity.value = AccountMaturityState()
         resetInventoryRepository()
         pendingUdpFolderFetches.values.forEach { it.deferred.cancel() }
         pendingUdpFolderFetches.clear()
@@ -22332,9 +22462,65 @@ class ViewerSession(
         _nearby.value = emptyList()
         coarse = null
         radarPresenceTracker.reset()
+        _typingPeers.value = emptySet()
+        resetOutgoingTypingState()
+        expireSessionBoundNotifications()
+        _mapServerUrl.value = null
+        resetSharedSessionState(uploadCancelReason = null)
+        hoverPreferencesJob?.cancel()
+        hoverPreferencesJob = null
+        clearLocalHoverHeightOverride()
+        _authoritativeSelfHoverHeight.value = null
+        _isSeated.value = false
+        _isGroundSitting.value = false
+        _isFlying.value = false
+        _alwaysRun.value = false
+        _parcelAllowsFly.value = true
+        _locomotion.value = AoLocomotionState()
+        rlva.clearAll()
+        _rlvaRestrictions.value = emptyList()
+        _rlvaVisionSphere.value = RlvaVisionSphereState.INACTIVE
+        syncWornAttachmentIds()
+        _teleportSession.value = null
+        _teleportHistory.value = TeleportHistoryState()
+        synchronized(autoPilotLock) {
+            _autoPilot.value = AutoPilotState.Idle
+            controlFlags = 0L
+            transientRunActive = false
+        }
+        lastSentAlwaysRun = false
+        lastTeleportRequest = null
+        agentUpdateCoordinator.clearCameraPose()
+        _state.value = ConnectionState.DISCONNECTED
+    }
+
+    private fun resetEventQueueAndTeleportState() {
+        currentSeedCapability = ""
+        seedCapabilityConsumed = false
+        lastEventQueueOkAt = 0L
+        eventQueueStartedAt = 0L
+        eventQueueRecoveryAttempts = 0
+        eventQueueRecoveryPending.set(false)
+        lastEventQueueAck = null
+        lastEventQueueUrl = ""
+        lastEventQueueStatus = 0
+        lastEventQueueError = ""
+        eventQueuePollCount.set(0L)
+        teleportAskedAt = 0L
+        teleportRetriesLeft = 0
+        awaitingRetryStart = false
+        arrivedAt = 0L
+        teleportProtocolStage = TeleportProtocolStage.IDLE
+        lastTeleportProgressMessage = ""
+    }
+
+    private fun resetSharedSessionState(uploadCancelReason: String? = null) {
         _agentPosition.value = null
+        resetUnreadCounts()
         _payPrices.value = emptyMap()
         _paymentNotices.value = emptyList()
+        names.clear()
+        requestedNames.clear()
         resetObjectMetadataState()
         payPriceWaits.values.forEach { it.cancel() }
         payPriceWaits.clear()
@@ -22343,7 +22529,6 @@ class ViewerSession(
         _conferenceSessions.value = emptyMap()
         _conferenceChat.value = emptyMap()
         _groupNotices.value = emptyList()
-        resetUnreadCounts()
         groupNames.clear()
         requestedGroupNames.clear()
         startedGroupSessions.clear()
@@ -22351,9 +22536,6 @@ class ViewerSession(
         _scriptPermissions.value = emptyList()
         clearScriptControlState()
         avatarHealthCoordinator.clearSessionState()
-        _typingPeers.value = emptySet()
-        resetOutgoingTypingState()
-        expireSessionBoundNotifications()
         _activeGestures.value = emptyList()
         _gridSearch.value = GridSearchState()
         _parcelAllowedList.value = emptyList()
@@ -22377,7 +22559,8 @@ class ViewerSession(
         _taskInventoryStates.value = emptyMap()
         _scriptRunningStates.value = emptyMap()
         _estateCovenant.value = null
-        _mapServerUrl.value = null
+        _appearanceEditingDirty.value = false
+        _appearanceDraftResetRevision.update { it + 1L }
         _mapBlocks.value = emptyMap()
         favoriteResolutionJob?.cancel()
         favoriteResolutionJob = null
@@ -22392,7 +22575,6 @@ class ViewerSession(
         mapItemLastRequestedMs.clear()
         landmarkResolutionInFlight.clear()
         _trackedFriendLocation.value = null
-        _terrainVersion.value = 0
         pendingMapNameTarget = null
         mapBlockRequestActiveUntilMs = 0L
         synchronized(mapSearchLock) {
@@ -22425,7 +22607,11 @@ class ViewerSession(
         activeSearchQueryId = null
         clearMuteXfers()
         clearTaskInventoryXfers()
-        udpAssetUploader.cancelAll()
+        if (uploadCancelReason != null) {
+            udpAssetUploader.cancelAll(uploadCancelReason)
+        } else {
+            udpAssetUploader.cancelAll()
+        }
         cancelAllUdpDownloads()
         clearOfferProvenance()
         muteListSyncedFromServer = false
@@ -22435,46 +22621,19 @@ class ViewerSession(
         }
         wearablesRequestSent.set(false)
         _wornWearables.value = emptyMap()
-        _appearanceSyncState.value = AppearanceSyncState.Idle
-        _appearanceEditingDirty.value = false
-        _appearanceDraftResetRevision.update { it + 1L }
         wearableSerial.set(1L)
-        hoverPreferencesJob?.cancel()
-        hoverPreferencesJob = null
-        clearLocalHoverHeightOverride()
-        _authoritativeSelfHoverHeight.value = null
+        attachedItemIds.clear()
+        wornAttachmentTracker.clear()
+        pendingWorldAttaches.clear()
+        pendingOptimisticCofAdds.clear()
+        recentOptimisticCofRemovals.clear()
+        _appearanceSyncState.value = AppearanceSyncState.Idle
         appearanceBakeJob.getAndSet(null)?.cancel()
         cachedTextureWaits.values.forEach { it.cancel() }
         cachedTextureWaits.clear()
         lastBakedTextures.clear()
         lastBakeCacheHashes.clear()
         cachedTextureSerial.set(1)
-        _isSeated.value = false
-        _isGroundSitting.value = false
-        _isFlying.value = false
-        _alwaysRun.value = false
-        _parcelAllowsFly.value = true
-        _locomotion.value = AoLocomotionState()
-        rlva.clearAll()
-        _rlvaRestrictions.value = emptyList()
-        _rlvaVisionSphere.value = RlvaVisionSphereState.INACTIVE
-        attachedItemIds.clear()
-        syncWornAttachmentIds()
-        wornAttachmentTracker.clear()
-        pendingWorldAttaches.clear()
-        pendingOptimisticCofAdds.clear()
-        recentOptimisticCofRemovals.clear()
-        _teleportSession.value = null
-        _teleportHistory.value = TeleportHistoryState()
-        synchronized(autoPilotLock) {
-            _autoPilot.value = AutoPilotState.Idle
-            controlFlags = 0L
-            transientRunActive = false
-        }
-        lastSentAlwaysRun = false
-        lastTeleportRequest = null
-        agentUpdateCoordinator.clearCameraPose()
-        _state.value = ConnectionState.DISCONNECTED
     }
 
     private val agentUpdateCoordinator = AgentUpdateCoordinator(clock = clock)
@@ -22483,9 +22642,15 @@ class ViewerSession(
 
     @Volatile private var bodyYaw = 0f
 
+    private enum class PendingSitTarget {
+        STAND,
+        GROUND,
+        OBJECT,
+    }
+
     private val sitStateLock = Any()
 
-    @Volatile private var pendingSitState: Boolean? = null
+    @Volatile private var pendingSitTarget: PendingSitTarget? = null
 
     @Volatile private var pendingSitUntilMs = 0L
 
@@ -22681,9 +22846,13 @@ class ViewerSession(
             sitOnGroundLatchUntilMs = 0L
             if (!clearSeatedState && (_isSeated.value || _sitCamera.value != null)) {
                 pendingSitUntilMs = monotonicClock() + sitTransitionGraceMs
-                pendingSitState = true
+                pendingSitTarget = if (_isGroundSitting.value && _sitCamera.value == null) {
+                    PendingSitTarget.GROUND
+                } else {
+                    PendingSitTarget.OBJECT
+                }
             } else {
-                pendingSitState = null
+                pendingSitTarget = null
                 pendingSitUntilMs = 0L
                 if (clearSeatedState) {
                     _sitCamera.value = null
@@ -22992,13 +23161,19 @@ class ViewerSession(
             val groundSitAnim = AvatarAnimations.isGroundSitting(scene.avatarAppearance(agentId)?.animations.orEmpty())
             val simSeated = parented || groundSitAnim
             val simGroundSitting = !parented && groundSitAnim
-            val pending = pendingSitState
-            if (self == null && pending == true && now < pendingSitUntilMs) {
+            val pending = pendingSitTarget
+            val pendingExpectsSeated = pending == PendingSitTarget.OBJECT || pending == PendingSitTarget.GROUND
+            if (self == null && pendingExpectsSeated && now < pendingSitUntilMs) {
                 // Keep seated state and sit camera intact while waiting for the destination
                 // simulator to stream our avatar object during a region crossing grace window.
             } else if (pending != null) {
-                if (simSeated == pending) {
-                    pendingSitState = null
+                val satisfied = when (pending) {
+                    PendingSitTarget.OBJECT -> parented
+                    PendingSitTarget.GROUND -> simGroundSitting
+                    PendingSitTarget.STAND -> !simSeated
+                }
+                if (satisfied) {
+                    pendingSitTarget = null
                     pendingSitUntilMs = 0L
                     if (!simSeated) {
                         standUpLatchUntilMs = 0L
@@ -23012,7 +23187,7 @@ class ViewerSession(
                     _isSeated.value = simSeated
                     _isGroundSitting.value = simGroundSitting
                 } else if (now >= pendingSitUntilMs) {
-                    pendingSitState = null
+                    pendingSitTarget = null
                     pendingSitUntilMs = 0L
                     pendingGroundSitAfterStand = false
                     standUpLatchUntilMs = 0L
@@ -23413,9 +23588,10 @@ class ViewerSession(
                 circuitTimeoutSignal.receive()
             }
             val c = circuit ?: continue
+            val handshakeInProgress = movementDone?.isCompleted == false
             val pingTimedOut = (timedOutCircuit === c) || c.isTimedOut
             val silenceExceeded = monotonicClock() - c.lastReceivedAt > silenceTimeoutMs
-            if (_state.value == ConnectionState.CONNECTED && (pingTimedOut || silenceExceeded)) {
+            if (!handshakeInProgress && _state.value == ConnectionState.CONNECTED && (pingTimedOut || silenceExceeded)) {
                 recoverFromUnresponsiveCircuit(c)
                 if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
                     return

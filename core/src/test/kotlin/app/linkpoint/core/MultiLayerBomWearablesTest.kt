@@ -104,12 +104,49 @@ class MultiLayerBomWearablesTest {
                         val r = WireReader(p.body)
                         val _ = r.uuid()
                         val _ = r.uuid()
-                        val _ = r.u32() // CallbackID
+                        val callbackId = r.u32() // CallbackID
                         val folderId = r.uuid()
-                        val _ = r.uuid() // TransactionID
+                        val transactionId = r.uuid() // TransactionID
                         val oldItemId = r.uuid()
                         val assetType = r.u8()
+                        val invType = r.u8()
+                        val name = r.str1()
+                        val description = r.str1()
                         val _ = linkedItems.add(Triple(folderId, oldItemId, assetType))
+                        send(
+                            Outgoing(
+                                Msg.UpdateCreateInventoryItem,
+                                WireWriter()
+                                    .uuid(agent)
+                                    .bool(true)
+                                    .uuid(transactionId)
+                                    .u8(1)
+                                    .uuid(UUID.randomUUID())
+                                    .uuid(folderId)
+                                    .u32(callbackId)
+                                    .uuid(agent)
+                                    .uuid(agent)
+                                    .uuid(Messages.NULL_UUID)
+                                    .u32(0x7FFFFFFFL)
+                                    .u32(0x7FFFFFFFL)
+                                    .u32(0L)
+                                    .u32(0L)
+                                    .u32(0x7FFFFFFFL)
+                                    .bool(false)
+                                    .uuid(oldItemId)
+                                    .u8(assetType and 0xFF)
+                                    .u8(invType and 0xFF)
+                                    .u32(0L)
+                                    .u8(0)
+                                    .s32(0)
+                                    .str1(name)
+                                    .str1(description)
+                                    .s32(0)
+                                    .u32(0L)
+                                    .toByteArray(),
+                                true,
+                            ),
+                        )
                         signal.signal()
                     }
 
@@ -131,6 +168,7 @@ class MultiLayerBomWearablesTest {
 
         fun inject(m: Outgoing) = send(m)
 
+        @Synchronized
         private fun send(m: Outgoing, zero: Boolean = false) {
             val dest = client ?: return
             val s = ++seq
@@ -333,7 +371,7 @@ class MultiLayerBomWearablesTest {
                 assertTrue(session.moveWearableLayer(tat3.id, -1))
                 val reordered = session.wornWearables.value[WearableType.TATTOO].orEmpty()
                 assertEquals(listOf(tat1.id, tat3.id, tat2.id), reordered.map { it.itemId })
-                sim.signal.awaitCondition(timeoutMs = 2_000L, what = "reordered tattoo AgentIsNowWearing") {
+                sim.signal.awaitCondition(timeoutMs = 2_000L, what = "reordered AgentIsNowWearing packet") {
                     sim.nowWearing.lastOrNull()?.filter { it.second == WearableType.TATTOO.code }?.map { it.first } ==
                         listOf(tat1.id, tat3.id, tat2.id)
                 }
@@ -351,7 +389,7 @@ class MultiLayerBomWearablesTest {
                 sim.linkedItems.clear()
                 val savedFolderId = session.saveCurrentOutfitAs("Layered Glow")
                 assertTrue(savedFolderId != null)
-                sim.signal.awaitCondition(timeoutMs = 2_000L, what = "saved outfit linked items") {
+                sim.signal.awaitCondition(timeoutMs = 2_000L, what = "saved outfit LinkInventoryItem packets") {
                     sim.linkedItems.any { it.first == savedFolderId && it.second == tat2.id }
                 }
                 val savedLinks = sim.linkedItems.filter { it.first == savedFolderId }.map { it.second }
@@ -400,7 +438,7 @@ class MultiLayerBomWearablesTest {
                     ),
                 )
 
-                val _ = session.wornWearables.awaitState(timeoutMs = 2_000L, what = "two stacked alpha wearables") {
+                val _ = session.wornWearables.awaitState(timeoutMs = 2_000L, what = "two ALPHA wearable layers") {
                     it[WearableType.ALPHA]?.size == 2
                 }
                 val alphas = session.wornWearables.value[WearableType.ALPHA].orEmpty()
