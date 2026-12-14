@@ -1,11 +1,11 @@
 package app.linkpoint.core.model
 
-import java.net.URI
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.net.URI
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /** Filter category for the persistent Notification Center drawer. */
 @Serializable
@@ -23,6 +23,7 @@ enum class NotificationKind {
     OFFER,
     SCRIPT_DIALOG,
     SIMULATOR_ALERT,
+    GROUP_NOTICE,
 }
 
 /** Specific offer subtype for [NotificationKind.OFFER] records so resolved/dismissed history cards retain their icon. */
@@ -79,6 +80,14 @@ data class NotificationRecord(
     val sessionBound: Boolean = false,
     /** Optional offer subtype for [NotificationKind.OFFER] entries so resolved/dismissed cards retain their original icon. */
     val offerSubtype: NotificationOfferSubtype? = null,
+    /** Optional group UUID string for [NotificationKind.GROUP_NOTICE] entries. */
+    val groupId: String? = null,
+    /** Whether a [NotificationKind.GROUP_NOTICE] entry carries an inventory attachment. */
+    val hasAttachment: Boolean = false,
+    /** Optional attachment display name for [NotificationKind.GROUP_NOTICE] entries. */
+    val attachmentName: String? = null,
+    /** Optional attachment asset type label (e.g. "Object", "Landmark") for [NotificationKind.GROUP_NOTICE] entries. */
+    val attachmentTypeLabel: String? = null,
 ) {
     val isActive: Boolean get() = status == NotificationStatus.UNREAD || status == NotificationStatus.READ
     val isHistory: Boolean get() = !isActive
@@ -118,14 +127,16 @@ object NotificationCodec {
         encodeDefaults = true
     }
 
-    fun encode(state: PersistedNotifications): String =
-        json.encodeToString(state.copy(items = state.items.take(MAX_HISTORY)))
+    fun encode(state: PersistedNotifications): String = json.encodeToString(state.copy(items = state.items.take(MAX_HISTORY)))
 
-    fun decode(raw: String): PersistedNotifications? =
-        if (raw.isBlank()) null else runCatching {
+    fun decode(raw: String): PersistedNotifications? = if (raw.isBlank()) {
+        null
+    } else {
+        runCatching {
             val decoded = json.decodeFromString<PersistedNotifications>(raw)
             decoded.copy(items = decoded.items.take(MAX_HISTORY))
         }.getOrNull()
+    }
 }
 
 /** Result of validating an external `LoadURL` or `IM_GOTO_URL` link. */
@@ -177,7 +188,8 @@ enum class MeanCollisionType(val code: Int, val description: String) {
     SELECTED_OBJECT(3, "hit you with a selected object"),
     SCRIPTED_OBJECT(4, "hit you with a scripted object"),
     PHYSICAL_OBJECT(5, "hit you with a physical object"),
-    UNKNOWN(-1, "collided with you");
+    UNKNOWN(-1, "collided with you"),
+    ;
 
     companion object {
         fun fromCode(code: Int): MeanCollisionType = when (code) {
@@ -212,4 +224,3 @@ data class MeanCollisionEvent(
     val rawType: Int,
     val receivedAtMs: Long,
 )
-
