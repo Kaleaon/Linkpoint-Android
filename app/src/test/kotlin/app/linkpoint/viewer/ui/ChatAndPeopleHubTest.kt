@@ -204,10 +204,11 @@ class ChatAndPeopleHubTest {
         // Friends disclosure sheet (bottom sheet on compact, side pane on >= 600.dp)
         assertTrue("FriendsScreen must expose friend_row_ rows", peopleSrc.contains("friend_row_"))
         assertTrue("FriendsScreen must render friend_detail_sheet", peopleSrc.contains("friend_detail_sheet"))
-        assertTrue("FriendsScreen must use ModalBottomSheet for compact viewports", peopleSrc.contains("ModalBottomSheet("))
+        assertTrue("FriendsScreen must use ThemedBottomSheet for compact viewports", peopleSrc.contains("ThemedBottomSheet("))
         assertTrue("FriendsScreen must use 600.dp split breakpoint", peopleSrc.contains("600.dp"))
         assertTrue("FriendsScreen detail sheet must wrap in ThemedToolPanel", peopleSrc.contains("ThemedToolPanel("))
-        assertTrue("FriendsScreen detail sheet must include all 3 FriendRights toggles",
+        assertTrue(
+            "FriendsScreen detail sheet must include all 3 FriendRights toggles",
             peopleSrc.contains("friend_right_online_") &&
                 peopleSrc.contains("friend_right_map_") &&
                 peopleSrc.contains("friend_right_modify_"),
@@ -246,7 +247,8 @@ class ChatAndPeopleHubTest {
         // Message action sheet & tap/long-press interaction
         assertTrue("ChatScreen must wire combinedClickable on chat messages", chatSrc.contains("combinedClickable("))
         assertTrue("ChatScreen must render ChatMessageActionSheet", chatSrc.contains("ChatMessageActionSheet("))
-        assertTrue("ChatMessageActionSheet must expose Open Profile, Copy, and Block actions",
+        assertTrue(
+            "ChatMessageActionSheet must expose Open Profile, Copy, and Block actions",
             richSrc.contains("chat_message_action_profile") &&
                 richSrc.contains("chat_message_action_copy") &&
                 richSrc.contains("chat_message_action_block"),
@@ -259,20 +261,23 @@ class ChatAndPeopleHubTest {
         // SLurl LandmarkCard and PendingOffer.Lure LureCard
         assertTrue("ChatScreen must extract SLurls with extractSlurlDestinations", chatSrc.contains("extractSlurlDestinations("))
         assertTrue("ChatScreen must render LandmarkCard", chatSrc.contains("LandmarkCard("))
-        assertTrue("LandmarkCard must expose Teleport, View on Map, and Save actions",
+        assertTrue(
+            "LandmarkCard must expose Teleport, View on Map, and Save actions",
             richSrc.contains("landmark_card_teleport") &&
                 richSrc.contains("landmark_card_view_map") &&
                 richSrc.contains("landmark_card_save"),
         )
         assertTrue("ChatScreen must match and render LureCard", chatSrc.contains("matchLuresForPeer(") && chatSrc.contains("LureCard("))
-        assertTrue("ChatScreen must wire LureCard to acceptOffer and declineOffer",
+        assertTrue(
+            "ChatScreen must wire LureCard to acceptOffer and declineOffer",
             chatSrc.contains("host.session.acceptOffer(") && chatSrc.contains("host.session.declineOffer("),
         )
 
         // Group participant roster
         assertTrue("GroupsChat must expose group_roster_toggle", chatSrc.contains("group_roster_toggle"))
         assertTrue("GroupsChat must derive roster via buildGroupRosterParticipants", chatSrc.contains("buildGroupRosterParticipants("))
-        assertTrue("GroupRosterPanel must expose profile and block actions",
+        assertTrue(
+            "GroupRosterPanel must expose profile and block actions",
             richSrc.contains("group_roster_sheet") &&
                 richSrc.contains("group_roster_profile_") &&
                 richSrc.contains("group_roster_block_"),

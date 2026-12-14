@@ -71,6 +71,7 @@ import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -1364,58 +1365,49 @@ private fun ConferenceConversationView(
                 }
                 .sortedBy { it.second.lowercase(Locale.ROOT) }
         }
-        ModalBottomSheet(
+        ThemedBottomSheet(
             onDismissRequest = { showRoster = false },
             sheetState = sheetState,
-            shape = MaterialTheme.shapes.large,
-            containerColor = Color.Transparent,
-            dragHandle = null,
+            title = stringResource(R.string.chat_conference_roster_title),
+            subtitle = pluralStringResource(
+                R.plurals.chat_conference_participant_count,
+                participants.size,
+                participants.size,
+            ),
+            onClose = { showRoster = false },
+            modifier = Modifier.testTag("conference_roster_sheet"),
         ) {
-            ThemedToolPanel(
-                title = stringResource(R.string.chat_conference_roster_title),
-                subtitle = pluralStringResource(
-                    R.plurals.chat_conference_participant_count,
-                    participants.size,
-                    participants.size,
-                ),
-                onClose = { showRoster = false },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                    .testTag("conference_roster_sheet"),
-            ) {
-                if (participants.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.chat_conference_roster_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        items(participants, key = { it.first }) { (pid, pname) ->
-                            SafeListItem(
-                                containerColor = Color.Transparent,
-                                leadingContent = {
-                                    Icon(Icons.Filled.Person, contentDescription = null)
-                                },
-                                headlineContent = {
-                                    Text(
-                                        text = pname,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                modifier = Modifier
-                                    .clickable(role = Role.Button) {
-                                        showRoster = false
-                                        host.openProfile(pid, pname)
-                                    }
-                                    .testTag("conference_roster_member_$pid"),
-                            )
-                        }
+            if (participants.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.chat_conference_roster_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    items(participants, key = { it.first }) { (pid, pname) ->
+                        SafeListItem(
+                            containerColor = Color.Transparent,
+                            leadingContent = {
+                                Icon(Icons.Filled.Person, contentDescription = null)
+                            },
+                            headlineContent = {
+                                Text(
+                                    text = pname,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            modifier = Modifier
+                                .clickable(role = Role.Button) {
+                                    showRoster = false
+                                    host.openProfile(pid, pname)
+                                }
+                                .testTag("conference_roster_member_$pid"),
+                        )
                     }
                 }
             }
@@ -1956,11 +1948,9 @@ private fun GroupsChat(
                     transcriptPane(Modifier.fillMaxSize())
                     if (showRoster) {
                         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-                        ModalBottomSheet(
+                        ThemedBottomSheet(
                             onDismissRequest = { showRoster = false },
                             sheetState = sheetState,
-                            containerColor = Color.Transparent,
-                            dragHandle = null,
                         ) {
                             GroupRosterPanel(
                                 groupName = resolvedGroupName,
