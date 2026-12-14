@@ -432,6 +432,9 @@ class WorldRenderer(
      * bound in [syncEnvironment].
      */
     private val refractionPass = RefractionPass(engine, scene, camera)
+    private val projectorShadowPass = ProjectorShadowPass(engine, scene)
+    private var activeBoundProjector: SpotProjector? = null
+    private var projectorShadowEnabledThisFrame: Boolean = false
 
     /**
      * The per-eye refraction passes for the stereoscopic preview (same
@@ -492,7 +495,7 @@ class WorldRenderer(
     private var waterHiddenLocalIds: Set<Long> = emptySet()
     private val avatarRenderer = AvatarRenderer(engine, animFetcher, sharedPool)
     private val ibl = IndirectLightManager()
-    private val reflections = ReflectionsManager(skybox)
+    private val reflections = ReflectionsManager(skybox, stagingPool = sharedPool.textureStagingPool)
 
     /**
      * The directional sun light for the lit material (design §6, Lumiya P3 s31 splice,
@@ -520,6 +523,18 @@ class WorldRenderer(
     private var appliedSunMaxMapSize: Int = 0
     private var appliedSunContactShadows: Boolean? = null
     private var refractionPassActiveNow: Boolean = false
+    private var monoRefractionTargetValid: Boolean = false
+    private var monoRefractionLastPose: CameraPose? = null
+    private var monoRefractionFramesSinceRedraw: Int = 0
+    private var monoRefractionLastWaterBoundsCount: Int = -1
+    private var leftRefractionTargetValid: Boolean = false
+    private var leftRefractionWasActive: Boolean = false
+    private var leftRefractionLastPose: CameraPose? = null
+    private var leftRefractionFramesSinceRedraw: Int = 0
+    private var rightRefractionTargetValid: Boolean = false
+    private var rightRefractionWasActive: Boolean = false
+    private var rightRefractionLastPose: CameraPose? = null
+    private var rightRefractionFramesSinceRedraw: Int = 0
     private var stereoRefractionWidth: Int = 0
     private var stereoRefractionHeight: Int = 0
     private var appliedPostProcessPlan: FilamentPostProcessPlan? = null
@@ -1280,6 +1295,18 @@ class WorldRenderer(
         // to ~1 s for the next throttled syncEnvironment().
         bindWaterRefractionMap(null)
         refractionPassActiveNow = false
+        monoRefractionTargetValid = false
+        monoRefractionLastPose = null
+        monoRefractionFramesSinceRedraw = 0
+        monoRefractionLastWaterBoundsCount = -1
+        leftRefractionTargetValid = false
+        leftRefractionWasActive = false
+        leftRefractionLastPose = null
+        leftRefractionFramesSinceRedraw = 0
+        rightRefractionTargetValid = false
+        rightRefractionWasActive = false
+        rightRefractionLastPose = null
+        rightRefractionFramesSinceRedraw = 0
         refractionPass.resize(width, height)
         // Defer stereo left/right refraction targets until stereo VR preview is actually active.
         stereoRefractionWidth = 0
@@ -1348,6 +1375,15 @@ class WorldRenderer(
             lastFrame = frameTimeNanos
             try {
                 update(dt, frameTimeNanos)
+                val boundProjector = activeBoundProjector
+                if (projectorShadowEnabledThisFrame && boundProjector != null) {
+                    // Unbind the depth target before writing to it to prevent a read/write feedback loop.
+                    materials.bindProjectorShadowMap(null, null)
+                    val lightSpaceMatrix = projectorShadowPass.render(renderer, boundProjector)
+                    materials.bindProjectorShadowMap(projectorShadowPass.depthTexture, lightSpaceMatrix)
+                } else {
+                    materials.bindProjectorShadowMap(null, null)
+                }
                 val cubemap = cubemapPoseOverride
                 if (cubemap != null) {
                     // 360-degree panorama cubemap capture pass: 90° square projection.
@@ -1379,6 +1415,14 @@ class WorldRenderer(
                         bindWaterRefractionMap(null)
                         leftPass.resize(halfW, viewportHeight)
                         rightPass.resize(viewportWidth - halfW, viewportHeight)
+                        leftRefractionTargetValid = false
+                        leftRefractionWasActive = false
+                        leftRefractionLastPose = null
+                        leftRefractionFramesSinceRedraw = 0
+                        rightRefractionTargetValid = false
+                        rightRefractionWasActive = false
+                        rightRefractionLastPose = null
+                        rightRefractionFramesSinceRedraw = 0
                         stereoRefractionWidth = viewportWidth
                         stereoRefractionHeight = viewportHeight
                     }
@@ -1386,6 +1430,8 @@ class WorldRenderer(
                     val lowBudgetOrOverloaded = vsyncController.isSteppedDownForLoad ||
                         currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ||
                         appliedThermalTier != ThermalHeadroomTier.NORMAL
+                    val moderateLoad = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED ||
+                        shadowDetail <= 1
                     val runStereoRefractionBase = FilamentRenderPolicy.shouldRunRefractionPass(
                         showWater = renderDebugFilter.showWater,
                         isolatedObject = renderDebugFilter.isolatedLocalId != null,
@@ -1420,10 +1466,28 @@ class WorldRenderer(
                         leftEye.up.x.toDouble(), leftEye.up.y.toDouble(), leftEye.up.z.toDouble(),
                     )
                     if (runLeftRefraction) {
-                        leftPass.render(renderer)
+                        val redrawLeft = FilamentRenderPolicy.shouldRedrawRefractionPass(
+                            hasValidTarget = leftRefractionTargetValid,
+                            wasActivePreviousFrame = leftRefractionWasActive,
+                            framesSinceLastRedraw = leftRefractionFramesSinceRedraw,
+                            previousPose = leftRefractionLastPose,
+                            currentPose = leftEye,
+                            moderateLoad = moderateLoad,
+                        )
+                        if (redrawLeft) {
+                            leftPass.render(renderer)
+                            leftRefractionTargetValid = true
+                            leftRefractionLastPose = leftEye
+                            leftRefractionFramesSinceRedraw = 0
+                        } else {
+                            leftRefractionFramesSinceRedraw++
+                        }
                         bindWaterRefractionMap(leftPass.texture)
+                        leftRefractionWasActive = true
                     } else {
                         bindWaterRefractionMap(null)
+                        leftRefractionWasActive = false
+                        leftRefractionFramesSinceRedraw = 0
                     }
                     renderer.render(view)
                     val runRightRefraction = runStereoRefractionBase &&
@@ -1445,10 +1509,28 @@ class WorldRenderer(
                         rightEye.up.x.toDouble(), rightEye.up.y.toDouble(), rightEye.up.z.toDouble(),
                     )
                     if (runRightRefraction) {
-                        rightPass.render(renderer)
+                        val redrawRight = FilamentRenderPolicy.shouldRedrawRefractionPass(
+                            hasValidTarget = rightRefractionTargetValid,
+                            wasActivePreviousFrame = rightRefractionWasActive,
+                            framesSinceLastRedraw = rightRefractionFramesSinceRedraw,
+                            previousPose = rightRefractionLastPose,
+                            currentPose = rightEye,
+                            moderateLoad = moderateLoad,
+                        )
+                        if (redrawRight) {
+                            rightPass.render(renderer)
+                            rightRefractionTargetValid = true
+                            rightRefractionLastPose = rightEye
+                            rightRefractionFramesSinceRedraw = 0
+                        } else {
+                            rightRefractionFramesSinceRedraw++
+                        }
                         bindWaterRefractionMap(rightPass.texture)
+                        rightRefractionWasActive = true
                     } else {
                         bindWaterRefractionMap(null)
+                        rightRefractionWasActive = false
+                        rightRefractionFramesSinceRedraw = 0
                     }
                     renderer.render(view)
                     refractionPassActiveNow = runLeftRefraction || runRightRefraction
@@ -1461,6 +1543,7 @@ class WorldRenderer(
                         if (lastStereoApplied) {
                             lastStereoApplied = false
                             lastStereoEyes = null
+                            monoRefractionTargetValid = false
                             attachedSurface?.invalidateVirtualNodes()
                         }
                     }
@@ -1468,6 +1551,10 @@ class WorldRenderer(
                     val lowBudgetOrOverloaded = vsyncController.isSteppedDownForLoad ||
                         currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE ||
                         appliedThermalTier != ThermalHeadroomTier.NORMAL
+                    val moderateLoad = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED ||
+                        shadowDetail <= 1
+                    val activeWaterBounds = waterPrimRenderer.activeWaterPrimBounds
+                    val waterBoundsCount = activeWaterBounds.size
                     val runRefraction = FilamentRenderPolicy.shouldRunRefractionPass(
                         showWater = renderDebugFilter.showWater,
                         isolatedObject = renderDebugFilter.isolatedLocalId != null,
@@ -1487,17 +1574,36 @@ class WorldRenderer(
                             fovDegrees = fovDegrees,
                             drawDistanceMeters = drawDistanceMeters,
                             waterHeight = environmentRenderer.currentRegionWaterHeight,
-                            waterPrimBounds = waterPrimRenderer.activeWaterPrimBounds,
+                            waterPrimBounds = activeWaterBounds,
                             eyeInsideWaterPrim = waterPrimRenderer.isEyeInsideAnyWaterPrim,
                             near = CAMERA_NEAR,
                         )
                     if (runRefraction) {
-                        refractionPass.render(renderer)
+                        val redrawMono = FilamentRenderPolicy.shouldRedrawRefractionPass(
+                            hasValidTarget = monoRefractionTargetValid,
+                            wasActivePreviousFrame = refractionPassActiveNow,
+                            framesSinceLastRedraw = monoRefractionFramesSinceRedraw,
+                            previousPose = monoRefractionLastPose,
+                            currentPose = lastCameraPose,
+                            moderateLoad = moderateLoad,
+                            waterVisibilityChanged = waterBoundsCount != monoRefractionLastWaterBoundsCount,
+                        )
+                        if (redrawMono) {
+                            refractionPass.render(renderer)
+                            monoRefractionTargetValid = true
+                            monoRefractionLastPose = lastCameraPose
+                            monoRefractionFramesSinceRedraw = 0
+                            monoRefractionLastWaterBoundsCount = waterBoundsCount
+                        } else {
+                            monoRefractionFramesSinceRedraw++
+                        }
                         bindWaterRefractionMap(refractionPass.texture)
                         refractionPassActiveNow = true
                     } else {
                         bindWaterRefractionMap(null)
                         refractionPassActiveNow = false
+                        monoRefractionFramesSinceRedraw = 0
+                        monoRefractionLastWaterBoundsCount = waterBoundsCount
                     }
                     renderer.render(view)
                     if (!pictureInPictureMode) {
@@ -1704,6 +1810,7 @@ class WorldRenderer(
 
         gpuTextures.beginFrame(currentBudget)
         drainPendingTrim()
+        applyReadyReflections()
         gpuTextures.drainPriorityQueue(currentBudget.maxUploadsPerFrame)
         gpuTextures.pruneMediaTextures(System.currentTimeMillis())
         for (event in session.drainMediaFrames()) {
@@ -3092,6 +3199,14 @@ class WorldRenderer(
         for (localId in stale) destroyLightEntity(localId)
         // Bind (or unbind) the projector into every lit material instance —
         // null when no textured spot is resident, which clears the term.
+        val activeProjector = if (projector != null && projectorTexture != null) projector else null
+        activeBoundProjector = activeProjector
+        projectorShadowEnabledThisFrame = ProjectorShadowPass.shouldRenderShadowMap(
+            hasBoundProjector = activeProjector != null,
+            effectiveSpotShadowDetail = effectiveSpotShadowDetail,
+            batterySaverEnabled = batterySaverEnabled,
+            gpuOverloaded = vsyncController.isSteppedDownForLoad,
+        )
         materials.reproject(projector, projectorTexture)
         stats = stats.copy(lights = lightEntities.size)
     }
@@ -4222,6 +4337,25 @@ class WorldRenderer(
         waterPrimRenderer.bindRefractionMap(texture)
     }
 
+    private fun applyReadyReflections() {
+        if (!dynamicSkyIbl) return
+        val installed = reflections.pollAndInstall(engine, scene) ?: return
+        bindWaterEnvironmentMap(reflections.reflections)
+        val iblRebuilt = ibl.update(
+            engine,
+            scene,
+            installed.sample.shIrradiance,
+            installed.ambient,
+            reflections.reflections,
+            installed.sample.sky.reflectionProbeAmbiance,
+        )
+        reflections.destroyRetired(engine)
+        stats = stats.copy(
+            reflectionsRebuilds = reflections.rebuilds,
+            iblRebuilds = if (iblRebuilt) ibl.rebuilds else stats.iblRebuilds,
+        )
+    }
+
     private fun syncEnvironment(now: Long) {
         if (now - lastEnv < 1_000_000_000L && lastEnv != 0L) return
         lastEnv = now
@@ -5290,6 +5424,7 @@ class WorldRenderer(
         engine.destroyEntity(sunEntity)
         EntityManager.get().destroy(sunEntity)
         materials.destroy()
+        projectorShadowPass.destroy()
         gpuTextures.destroy()
         swapChainCoordinator.destroyAll()
         Geometry.releaseScratchBuffers()
