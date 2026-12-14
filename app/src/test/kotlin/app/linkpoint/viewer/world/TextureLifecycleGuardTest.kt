@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -102,14 +103,23 @@ class TextureLifecycleGuardTest {
     }
 
     @Test
-    fun terrainBindsNewCompositionBeforeDestroyingOldAndDestroysInstanceFirst() {
+    fun terrainReusesCompositionTextureAndDestroysInstanceFirst() {
         val src = worldFile("Terrain.kt")
-        val bindNewAt = src.indexOf("instance.setParameter(\"uComposition\", tex, clampSampler)")
-        val destroyOldAt = src.indexOf("oldComposition?.let { engine.destroyTexture(it) }")
-        assertTrue("Terrain binds new uComposition before destroying oldComposition", bindNewAt in 0 until destroyOldAt)
-
+        val updateStart = src.indexOf("fun update(")
         val destroyStart = src.indexOf("fun destroy()")
-        assertTrue("Terrain.destroy() located", destroyStart >= 0)
+        assertTrue("Terrain.update() located", updateStart >= 0)
+        assertTrue("Terrain.destroy() located", destroyStart > updateStart)
+
+        val updateBody = src.substring(updateStart, destroyStart)
+        assertTrue(
+            "Terrain binds uComposition on persistent composition texture creation",
+            updateBody.contains("instance.setParameter(\"uComposition\", created, clampSampler)"),
+        )
+        assertFalse(
+            "Terrain.update() must reuse composition texture in place instead of destroying it",
+            updateBody.contains("engine.destroyTexture("),
+        )
+
         val destroyBody = src.substring(destroyStart)
         val destroyInstAt = destroyBody.indexOf("engine.destroyMaterialInstance(instance)")
         val destroyCompAt = destroyBody.indexOf("composition?.let { engine.destroyTexture(it) }")

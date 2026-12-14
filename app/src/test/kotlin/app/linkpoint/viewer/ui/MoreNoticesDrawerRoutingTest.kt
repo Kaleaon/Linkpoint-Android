@@ -151,13 +151,15 @@ class MoreNoticesDrawerRoutingTest {
             "values-de",
             "values-es",
             "values-fr",
+            "values-it",
             "values-ja",
             "values-ko",
             "values-pt-rBR",
+            "values-ru",
             "values-zh-rCN",
         )
         val subtitleRegex = Regex("""<string name="more_notices_subtitle">([^<]+)</string>""")
-        val forbiddenImTokens = listOf("IM", "MIs", "MP,", "私信", "الرسائل الفورية")
+        val forbiddenImTokens = listOf("IM", "MIs", "MP,", "ЛС,", "私信", "الرسائل الفورية")
 
         for (dir in localeDirs) {
             val xml = readAppFile("src/main/res/$dir/strings.xml")
