@@ -85,8 +85,12 @@ internal object GlesGeometryBuilder {
         val weights = face.skinWeights
         val clampMax = maxBoneIndex.coerceAtLeast(0)
 
-        var minX = Float.MAX_VALUE; var minY = Float.MAX_VALUE; var minZ = Float.MAX_VALUE
-        var maxX = -Float.MAX_VALUE; var maxY = -Float.MAX_VALUE; var maxZ = -Float.MAX_VALUE
+        var minX = Float.MAX_VALUE
+        var minY = Float.MAX_VALUE
+        var minZ = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE
+        var maxY = -Float.MAX_VALUE
+        var maxZ = -Float.MAX_VALUE
 
         for (i in 0 until n) {
             val px = face.positions[i * 3]
@@ -111,9 +115,15 @@ internal object GlesGeometryBuilder {
             val sum = w0 + w1 + w2 + w3
             if (sum > 1e-5f) {
                 val inv = 1f / sum
-                w0 *= inv; w1 *= inv; w2 *= inv; w3 *= inv
+                w0 *= inv
+                w1 *= inv
+                w2 *= inv
+                w3 *= inv
             } else {
-                w0 = 1f; w1 = 0f; w2 = 0f; w3 = 0f
+                w0 = 1f
+                w1 = 0f
+                w2 = 0f
+                w3 = 0f
             }
 
             data.putFloat(px).putFloat(py).putFloat(pz)
@@ -122,8 +132,12 @@ internal object GlesGeometryBuilder {
             data.putFloat(j0).putFloat(j1).putFloat(j2).putFloat(j3)
             data.putFloat(w0).putFloat(w1).putFloat(w2).putFloat(w3)
 
-            if (px < minX) minX = px; if (py < minY) minY = py; if (pz < minZ) minZ = pz
-            if (px > maxX) maxX = px; if (py > maxY) maxY = py; if (pz > maxZ) maxZ = pz
+            if (px < minX) minX = px
+            if (py < minY) minY = py
+            if (pz < minZ) minZ = pz
+            if (px > maxX) maxX = px
+            if (py > maxY) maxY = py
+            if (pz > maxZ) maxZ = pz
         }
         data.flip()
 
@@ -378,8 +392,12 @@ internal object GlesGeometryBuilder {
     internal fun packStaticVerticesInto(face: MeshFace, out: ByteBuffer): Pair<Vec3, Vec3> {
         val n = face.vertexCount
         out.clear()
-        var minX = Float.MAX_VALUE; var minY = Float.MAX_VALUE; var minZ = Float.MAX_VALUE
-        var maxX = -Float.MAX_VALUE; var maxY = -Float.MAX_VALUE; var maxZ = -Float.MAX_VALUE
+        var minX = Float.MAX_VALUE
+        var minY = Float.MAX_VALUE
+        var minZ = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE
+        var maxY = -Float.MAX_VALUE
+        var maxZ = -Float.MAX_VALUE
         for (i in 0 until n) {
             val px = face.positions[i * 3]
             val py = face.positions[i * 3 + 1]
@@ -392,8 +410,12 @@ internal object GlesGeometryBuilder {
             out.putFloat(px).putFloat(py).putFloat(pz)
             out.putFloat(nx).putFloat(ny).putFloat(nz)
             out.putFloat(u).putFloat(v)
-            if (px < minX) minX = px; if (py < minY) minY = py; if (pz < minZ) minZ = pz
-            if (px > maxX) maxX = px; if (py > maxY) maxY = py; if (pz > maxZ) maxZ = pz
+            if (px < minX) minX = px
+            if (py < minY) minY = py
+            if (pz < minZ) minZ = pz
+            if (px > maxX) maxX = px
+            if (py > maxY) maxY = py
+            if (pz > maxZ) maxZ = pz
         }
         out.flip()
         val center = Vec3((minX + maxX) * 0.5f, (minY + maxY) * 0.5f, (minZ + maxZ) * 0.5f)
@@ -417,8 +439,12 @@ internal object GlesGeometryBuilder {
         val joints = face.skinJoints
         val weights = face.skinWeights
         val clampMax = maxBoneIndex.coerceAtLeast(0)
-        var minX = Float.MAX_VALUE; var minY = Float.MAX_VALUE; var minZ = Float.MAX_VALUE
-        var maxX = -Float.MAX_VALUE; var maxY = -Float.MAX_VALUE; var maxZ = -Float.MAX_VALUE
+        var minX = Float.MAX_VALUE
+        var minY = Float.MAX_VALUE
+        var minZ = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE
+        var maxY = -Float.MAX_VALUE
+        var maxZ = -Float.MAX_VALUE
         for (i in 0 until n) {
             val px = face.positions[i * 3]
             val py = face.positions[i * 3 + 1]
@@ -442,9 +468,15 @@ internal object GlesGeometryBuilder {
             val sum = w0 + w1 + w2 + w3
             if (sum > 1e-5f) {
                 val inv = 1f / sum
-                w0 *= inv; w1 *= inv; w2 *= inv; w3 *= inv
+                w0 *= inv
+                w1 *= inv
+                w2 *= inv
+                w3 *= inv
             } else {
-                w0 = 1f; w1 = 0f; w2 = 0f; w3 = 0f
+                w0 = 1f
+                w1 = 0f
+                w2 = 0f
+                w3 = 0f
             }
 
             data.putFloat(px).putFloat(py).putFloat(pz)
@@ -453,8 +485,12 @@ internal object GlesGeometryBuilder {
             data.putFloat(j0).putFloat(j1).putFloat(j2).putFloat(j3)
             data.putFloat(w0).putFloat(w1).putFloat(w2).putFloat(w3)
 
-            if (px < minX) minX = px; if (py < minY) minY = py; if (pz < minZ) minZ = pz
-            if (px > maxX) maxX = px; if (py > maxY) maxY = py; if (pz > maxZ) maxZ = pz
+            if (px < minX) minX = px
+            if (py < minY) minY = py
+            if (pz < minZ) minZ = pz
+            if (px > maxX) maxX = px
+            if (py > maxY) maxY = py
+            if (pz > maxZ) maxZ = pz
         }
         data.flip()
         val center = Vec3((minX + maxX) * 0.5f, (minY + maxY) * 0.5f, (minZ + maxZ) * 0.5f)

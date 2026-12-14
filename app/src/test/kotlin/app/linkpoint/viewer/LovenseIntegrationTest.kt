@@ -2,12 +2,12 @@ package app.linkpoint.viewer
 
 import android.content.SharedPreferences
 import app.linkpoint.viewer.data.Prefs
-import java.io.File
-import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.util.UUID
 
 class LovenseIntegrationTest {
 

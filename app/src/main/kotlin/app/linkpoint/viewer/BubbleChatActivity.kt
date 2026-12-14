@@ -94,7 +94,7 @@ class BubbleChatActivity : ComponentActivity() {
             val appLanguageTag = if (host != null) {
                 host.appLanguageTag.collectAsState().value
             } else {
-                remember { Prefs.readAppLanguageTag(this@BubbleChatActivity) }
+                remember { AppLocaleController.readActiveTag(this@BubbleChatActivity) }
             }
             val systemLayoutDirection = LocalLayoutDirection.current
             val resolvedLayoutDirection = remember(appLanguageTag, systemLayoutDirection) {
