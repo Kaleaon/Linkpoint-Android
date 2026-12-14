@@ -3047,6 +3047,7 @@ class ViewerHost(
         prefs.uiSoundsOn = n.uiSoundsOn
         prefs.uiSoundsVolume = n.uiSoundsVolume
         prefs.earsAtCamera = n.earsAtCamera
+        prefs.headTrackedSpatialAudio = n.headTrackedSpatialAudio
         audioSettings.value = n
     }
 

@@ -86,6 +86,7 @@ fun SoundScreen(host: ViewerHost) {
     val cfg by host.audioSettings.collectAsState()
     val playing by host.soundController.playing.collectAsState()
     val activeSources by host.soundController.activeSources.collectAsState()
+    val spatialStatus by host.soundController.spatializerStatus.collectAsState()
     val audio by host.parcelAudio.state.collectAsState()
     val parcel by host.session.parcel.collectAsState()
     val playback by host.session.mediaPlayback.collectAsState()
@@ -355,6 +356,39 @@ fun SoundScreen(host: ViewerHost) {
                         checked = cfg.earsAtCamera,
                         onCheckedChange = { on -> host.setAudio { it.copy(earsAtCamera = on) } },
                         modifier = Modifier.testTag("sound_ears_camera_switch"),
+                    )
+                    val spatialStatusSummary =
+                        when {
+                            !spatialStatus.supportedByOs -> {
+                                stringResource(R.string.world_sound_spatial_status_unsupported)
+                            }
+
+                            !cfg.headTrackedSpatialAudio && spatialStatus.isHeadTrackerAvailable -> {
+                                stringResource(R.string.world_sound_spatial_status_disabled_earbuds_ready)
+                            }
+
+                            !cfg.headTrackedSpatialAudio -> {
+                                stringResource(R.string.world_sound_spatial_status_disabled)
+                            }
+
+                            spatialStatus.isActive -> {
+                                stringResource(R.string.world_sound_spatial_status_active)
+                            }
+
+                            spatialStatus.isAvailable && !spatialStatus.isEnabled -> {
+                                stringResource(R.string.world_sound_spatial_status_system_disabled)
+                            }
+
+                            else -> {
+                                stringResource(R.string.world_sound_spatial_status_no_head_tracker)
+                            }
+                        }
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.world_sound_head_tracked_spatial_audio),
+                        summary = spatialStatusSummary,
+                        checked = cfg.headTrackedSpatialAudio,
+                        onCheckedChange = { on -> host.setAudio { it.copy(headTrackedSpatialAudio = on) } },
+                        modifier = Modifier.testTag("sound_head_tracked_spatial_switch"),
                     )
                     if (activeSources.isNotEmpty()) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

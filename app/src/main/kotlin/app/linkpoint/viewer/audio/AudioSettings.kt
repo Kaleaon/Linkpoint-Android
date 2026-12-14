@@ -18,6 +18,7 @@ data class AudioSettings(
     val uiSoundsOn: Boolean = true,
     val uiSoundsVolume: Float = 0.7f,
     val earsAtCamera: Boolean = true,
+    val headTrackedSpatialAudio: Boolean = true,
 ) {
     val effectiveSoundOn: Boolean get() = !masterMuted && soundOn
     val effectiveSoundVolume: Float get() = if (effectiveSoundOn) (masterVolume * soundVolume).coerceIn(0f, 1f) else 0f
@@ -44,6 +45,7 @@ data class AudioSettings(
             uiSoundsOn = p.uiSoundsOn,
             uiSoundsVolume = p.uiSoundsVolume,
             earsAtCamera = p.earsAtCamera,
+            headTrackedSpatialAudio = p.headTrackedSpatialAudio,
         )
     }
 }

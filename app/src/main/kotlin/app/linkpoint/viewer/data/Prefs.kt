@@ -113,6 +113,9 @@ class Prefs(private val sp: SharedPreferences) {
     var earsAtCamera: Boolean
         get() = sp.getBoolean("ears_at_camera", true)
         set(v) = sp.edit { putBoolean("ears_at_camera", v) }
+    var headTrackedSpatialAudio: Boolean
+        get() = sp.getBoolean("head_tracked_spatial_audio", true)
+        set(v) = sp.edit { putBoolean("head_tracked_spatial_audio", v) }
     var voicePttEnabled: Boolean
         get() = sp.getBoolean("voice_ptt_enabled", false)
         set(v) = sp.edit { putBoolean("voice_ptt_enabled", v) }

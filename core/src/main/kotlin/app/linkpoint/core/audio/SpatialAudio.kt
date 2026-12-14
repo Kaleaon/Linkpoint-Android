@@ -26,6 +26,26 @@ data class SpatialParams(val left: Float, val right: Float, val distance: Float,
 }
 
 /**
+ * 3D spatial state for an active sound channel in both world space and listener-local space.
+ *
+ * Listener-local coordinates use a right-handed basis derived from [Listener.forward] and [Listener.up]:
+ * - [relativeRight]: positive to the listener's right, negative to the left.
+ * - [relativeForward]: positive in front of the listener, negative behind.
+ * - [relativeUp]: positive above the listener, negative below.
+ *
+ * [attenuation] is the distance/radius-attenuated scalar gain (0..1, including master volume)
+ * before stereo panning, suitable for multichannel spatial rendering.
+ */
+data class ChannelSpatialState(
+    val worldPosition: Vec3,
+    val relativeRight: Float,
+    val relativeForward: Float,
+    val relativeUp: Float,
+    val distanceMeters: Float,
+    val attenuation: Float,
+)
+
+/**
  * Turns "a sound is at P with gain G and radius R" and "the listener is here, facing there" into left/right volumes.
  *
  * - **Distance:** inverse-distance rolloff with a 1 m reference (full volume inside a metre, half at 2 m, a quarter at 4 m),
@@ -77,5 +97,32 @@ object SpatialAudio {
         return SpatialParams(l, r, dist, true)
     }
 
-    private fun Vec3.normalizedOrZero(): Vec3 { val l = length(); return if (l > 1e-9f) this * (1f / l) else Vec3.ZERO }
+    /**
+     * Computes 3D world and listener-local coordinates for [source] relative to [listener],
+     * paired with the distance and attenuated gain [attenuation] (0..1).
+     */
+    fun channelSpatialState(
+        listener: Listener,
+        source: Vec3,
+        distance: Float,
+        attenuation: Float,
+    ): ChannelSpatialState {
+        val to = source - listener.position
+        val fwd = listener.forward.normalizedOrZero()
+        val right = fwd.cross(listener.up).normalizedOrZero()
+        val up = right.cross(fwd).normalizedOrZero()
+        return ChannelSpatialState(
+            worldPosition = source,
+            relativeRight = to.dot(right),
+            relativeForward = to.dot(fwd),
+            relativeUp = to.dot(up),
+            distanceMeters = distance,
+            attenuation = attenuation.coerceIn(0f, 1f),
+        )
+    }
+
+    private fun Vec3.normalizedOrZero(): Vec3 {
+        val l = length()
+        return if (l > 1e-9f) this * (1f / l) else Vec3.ZERO
+    }
 }
