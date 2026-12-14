@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -58,9 +59,11 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartToy
@@ -81,6 +84,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -110,6 +114,7 @@ import androidx.core.net.toUri
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.model.AvatarPickSummary
 import app.linkpoint.core.model.AvatarProfile
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.DisplayNameFormat
 import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteFlags
@@ -211,17 +216,17 @@ private enum class MoreSection(
 object MoreRouteStack {
     data class Step<T : Enum<T>>(
         val stack: List<T>,
-        val restoredTab: Tab?,
+        val restoredDestination: NavDestination?,
     )
 
     fun <T : Enum<T>> push(stack: List<T>, route: T): List<T> = if (stack.lastOrNull() == route) stack else stack + route
 
     fun <T : Enum<T>> stepBack(
         stack: List<T>,
-        returnTab: Tab?,
+        returnDestination: NavDestination?,
     ): Step<T> = when {
         stack.isEmpty() -> Step(emptyList(), null)
-        stack.size == 1 -> Step(emptyList(), returnTab)
+        stack.size == 1 -> Step(emptyList(), returnDestination)
         else -> Step(stack.dropLast(1), null)
     }
 
@@ -313,6 +318,12 @@ private enum class MoreScreen(
         icon = Icons.Filled.Explore,
         section = MoreSection.WORLD_SOCIAL,
     ),
+    DESTINATIONS(
+        labelRes = R.string.more_destinations_label,
+        subtitleRes = R.string.more_destinations_subtitle,
+        icon = Icons.Filled.Public,
+        section = MoreSection.WORLD_SOCIAL,
+    ),
     SOUND(
         labelRes = R.string.more_sound_label,
         subtitleRes = R.string.more_sound_subtitle,
@@ -361,6 +372,12 @@ private enum class MoreScreen(
         icon = Icons.Filled.BugReport,
         section = MoreSection.VIEWER_SYSTEM,
     ),
+    HELP_GRID_STATUS(
+        labelRes = R.string.more_help_grid_status_label,
+        subtitleRes = R.string.more_help_grid_status_subtitle,
+        icon = Icons.AutoMirrored.Filled.HelpOutline,
+        section = MoreSection.VIEWER_SYSTEM,
+    ),
     REPORT_ABUSE(
         labelRes = R.string.more_report_abuse_label,
         subtitleRes = R.string.more_report_abuse_subtitle,
@@ -389,8 +406,8 @@ private enum class MoreScreen(
 @Composable
 fun MoreScreen(
     host: ViewerHost,
-    returnTab: Tab? = null,
-    onReturnToTab: (Tab) -> Unit = {},
+    returnDestination: NavDestination? = null,
+    onReturnToDestination: (NavDestination) -> Unit = {},
 ) {
     var backStack by rememberSaveable(
         stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
@@ -438,9 +455,9 @@ fun MoreScreen(
     }
     val s = screen
     val navigateBack: () -> Unit = {
-        val step = MoreRouteStack.stepBack(routeStack, returnTab)
+        val step = MoreRouteStack.stepBack(routeStack, returnDestination)
         backStack = MoreRouteStack.encode(step.stack)
-        step.restoredTab?.let(onReturnToTab)
+        step.restoredDestination?.let(onReturnToDestination)
     }
     if (s == null) {
         val cs = MaterialTheme.colorScheme
@@ -912,13 +929,13 @@ fun MoreScreen(
                         .testTag("more_back_button"),
                 ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 Text(stringResource(s.labelRes), style = MaterialTheme.typography.titleMedium)
-                if (returnTab != null && routeStack.size == 1) {
+                if (returnDestination != null && routeStack.size == 1) {
                     Spacer(Modifier.weight(1f))
                     ThemedChip(
                         onClick = navigateBack,
                         label = {
                             Text(
-                                stringResource(R.string.shell_more_return_to_tab, stringResource(returnTab.labelRes)),
+                                stringResource(R.string.shell_more_return_to_tab, stringResource(returnDestination.labelRes)),
                             )
                         },
                         modifier =
@@ -959,6 +976,12 @@ fun MoreScreen(
 
                 MoreScreen.TELEPORT -> TeleportScreen(host)
 
+                MoreScreen.DESTINATIONS -> DestinationsGuideScreen(
+                    host = host,
+                    onOpenGridSearch = { openRoute(MoreScreen.GRID_SEARCH, pushCurrent = true) },
+                    onOpenTeleport = { openRoute(MoreScreen.TELEPORT, pushCurrent = true) },
+                )
+
                 MoreScreen.SOUND -> SoundScreen(host)
 
                 MoreScreen.BLOCKED -> BlockedListScreen(host)
@@ -989,6 +1012,11 @@ fun MoreScreen(
 
                 MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
 
+                MoreScreen.HELP_GRID_STATUS -> HelpAndGridStatusScreen(
+                    host = host,
+                    onOpenDiagnostics = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
+                )
+
                 MoreScreen.REPORT_ABUSE -> {
                     Column(
                         modifier = Modifier.fillMaxSize().padding(16.dp),
@@ -1014,6 +1042,157 @@ fun MoreScreen(
                 MoreScreen.GRID_CONSOLE -> GridConsoleScreen(host)
             }
         }
+    }
+}
+
+@Composable
+internal fun DestinationsGuideScreen(
+    host: ViewerHost,
+    onOpenGridSearch: () -> Unit,
+    onOpenTeleport: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val activeGrid by host.activeGrid.collectAsState()
+    val sessionState by host.session.state.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
+    val destinationsUrl = remember(activeGrid) {
+        PlacesUiLogic.destinationsUrlForGrid(activeGrid)
+    }
+    var reloadNonce by remember { mutableIntStateOf(0) }
+
+    if (destinationsUrl.isBlank()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp)
+                .testTag("more_destinations_empty_state"),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ThemedToolPanel(
+                title = stringResource(R.string.dest_guide_empty_title),
+                subtitle = activeGrid.label,
+                accentColor = cs.primary,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(R.string.dest_guide_empty_body, activeGrid.label),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedButton(
+                        onClick = onOpenGridSearch,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("destinations_empty_open_search"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.dest_guide_open_grid_search),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    ThemedButton(
+                        onClick = onOpenTeleport,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("destinations_empty_open_teleport"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Explore,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.dest_guide_open_teleport),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("more_destinations_screen"),
+    ) {
+        if (!isConnected) {
+            SimulatorReconnectingBanner(
+                testTag = "destinations_reconnecting_banner",
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Public,
+                contentDescription = null,
+                tint = cs.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = activeGrid.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(R.string.world_places_destinations_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(
+                onClick = { reloadNonce++ },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("more_destinations_reload"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Refresh,
+                    contentDescription = stringResource(R.string.world_places_destinations_reload_cd),
+                    tint = cs.onSurfaceVariant,
+                )
+            }
+        }
+        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+        SlurlWebView(
+            url = destinationsUrl,
+            reloadKey = "more-destinations-${activeGrid.key}-$reloadNonce",
+            onSlurlSelected = { dest ->
+                host.pendingTeleportPrompt.value = dest
+            },
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .testTag("more_destinations_webview"),
+        )
     }
 }
 
@@ -1367,6 +1546,7 @@ internal fun shareCalendarIcs(
     ics: String,
 ) {
     val dir = File(ctx.cacheDir, "shared").apply { mkdirs() }
+    val _ = app.linkpoint.viewer.diagnostics.AutoBugReporter.sweepExpiredSharedExports(dir)
     val file = File(dir, name).apply { writeText(ics) }
     val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
     ctx.startActivity(
@@ -1381,6 +1561,152 @@ internal fun shareCalendarIcs(
                 "Save event",
             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
     )
+}
+
+@Composable
+private fun AccountMaturitySettingsPanel(
+    host: ViewerHost,
+    presetGroup: PaletteFamily,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val sessionState by host.session.state.collectAsState()
+    val isConnected = sessionState == app.linkpoint.core.model.ConnectionState.CONNECTED
+    val maturityState by host.session.accountMaturity.collectAsState()
+    val scope = rememberCoroutineScope()
+    var confirmationMessage by remember { mutableStateOf<String?>(null) }
+
+    val fallbackCached = remember(host.prefs.lastSyncedMaturityRating) {
+        app.linkpoint.core.model.MaturityRating.fromWire(host.prefs.lastSyncedMaturityRating)
+    }
+    val displayCurrent = maturityState.current ?: fallbackCached
+    val maxAllowed = maturityState.maxAllowed
+
+    val currentLabel = displayCurrent?.let { stringResource(maturityRatingLabelResId(it)) }
+    val maxLabel = maxAllowed?.let { stringResource(maturityRatingLabelResId(it)) }
+    val subtitle = when {
+        currentLabel != null && maxLabel != null ->
+            stringResource(R.string.settings_maturity_subtitle_current_max, currentLabel, maxLabel)
+
+        currentLabel != null ->
+            stringResource(R.string.settings_maturity_subtitle_current_only, currentLabel)
+
+        else ->
+            stringResource(R.string.settings_maturity_subtitle_unavailable)
+    }
+
+    val syncedTemplate = stringResource(R.string.settings_maturity_synced, "%1\$s")
+    val generalLabel = stringResource(R.string.settings_maturity_option_general)
+    val moderateLabel = stringResource(R.string.settings_maturity_option_moderate)
+    val adultLabel = stringResource(R.string.settings_maturity_option_adult)
+
+    ThemedToolPanel(
+        title = stringResource(R.string.settings_maturity_title),
+        subtitle = subtitle,
+        accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, presetGroup, cs, lp),
+        modifier = Modifier.testTag(SETTINGS_MATURITY_PANEL_KEY),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            for (rating in app.linkpoint.core.model.MaturityRating.entries) {
+                val permitted = maxAllowed != null && rating.level <= maxAllowed.level
+                val rowEnabled = isConnected && maturityState.canUpdate && !maturityState.updating && permitted
+                val optionLabel = when (rating) {
+                    app.linkpoint.core.model.MaturityRating.GENERAL -> generalLabel
+                    app.linkpoint.core.model.MaturityRating.MODERATE -> moderateLabel
+                    app.linkpoint.core.model.MaturityRating.ADULT -> adultLabel
+                }
+                val summary = if (maxAllowed != null && !permitted && maxLabel != null) {
+                    stringResource(R.string.settings_maturity_ineligible, maxLabel)
+                } else {
+                    when (rating) {
+                        app.linkpoint.core.model.MaturityRating.GENERAL ->
+                            stringResource(R.string.settings_maturity_desc_general)
+
+                        app.linkpoint.core.model.MaturityRating.MODERATE ->
+                            stringResource(R.string.settings_maturity_desc_moderate)
+
+                        app.linkpoint.core.model.MaturityRating.ADULT ->
+                            stringResource(R.string.settings_maturity_desc_adult)
+                    }
+                }
+                ThemedRadioRow(
+                    title = optionLabel,
+                    summary = summary,
+                    selected = displayCurrent == rating,
+                    enabled = rowEnabled,
+                    onClick = {
+                        if (displayCurrent == rating || !rowEnabled) return@ThemedRadioRow
+                        confirmationMessage = null
+                        scope.launch {
+                            val result = host.updateAccountMaturity(rating)
+                            result.onSuccess { confirmed ->
+                                val confirmedLabel = when (confirmed) {
+                                    app.linkpoint.core.model.MaturityRating.GENERAL -> generalLabel
+                                    app.linkpoint.core.model.MaturityRating.MODERATE -> moderateLabel
+                                    app.linkpoint.core.model.MaturityRating.ADULT -> adultLabel
+                                }
+                                confirmationMessage = syncedTemplate.replace("%1\$s", confirmedLabel)
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag("settings_maturity_option_${rating.name.lowercase()}"),
+                )
+            }
+        }
+
+        if (maturityState.updating) {
+            Text(
+                text = stringResource(R.string.settings_maturity_syncing),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("settings_maturity_syncing"),
+            )
+        } else if (!maturityState.lastError.isNullOrBlank()) {
+            Text(
+                text = stringResource(R.string.settings_maturity_sync_failed, maturityState.lastError.orEmpty()),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.error,
+                modifier = Modifier.testTag("settings_maturity_error"),
+            )
+        } else if (!confirmationMessage.isNullOrBlank()) {
+            Text(
+                text = confirmationMessage.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.primary,
+                modifier = Modifier.testTag("settings_maturity_confirmed"),
+            )
+        }
+
+        if (!isConnected) {
+            Text(
+                text = stringResource(R.string.settings_maturity_notice_disconnected),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("settings_maturity_notice"),
+            )
+        } else if (!maturityState.canUpdate || maxAllowed == null) {
+            Text(
+                text = stringResource(R.string.settings_maturity_notice_unsupported),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("settings_maturity_notice"),
+            )
+        }
+    }
+}
+
+internal const val SETTINGS_MATURITY_PANEL_KEY = "settings_account_maturity_panel"
+
+@StringRes
+internal fun maturityRatingLabelResId(rating: app.linkpoint.core.model.MaturityRating): Int = when (rating) {
+    app.linkpoint.core.model.MaturityRating.GENERAL -> R.string.settings_maturity_option_general
+    app.linkpoint.core.model.MaturityRating.MODERATE -> R.string.settings_maturity_option_moderate
+    app.linkpoint.core.model.MaturityRating.ADULT -> R.string.settings_maturity_option_adult
 }
 
 @Composable
@@ -1506,6 +1832,7 @@ internal fun SettingsScreen(
             when (targetKey) {
                 SETTINGS_NOTIFICATIONS_PANEL_KEY -> 4
                 SETTINGS_CONNECTION_PANEL_KEY -> 5
+                SETTINGS_MATURITY_PANEL_KEY -> 6
                 else -> -1
             }
         if (targetIndex >= 0) {
@@ -1650,6 +1977,12 @@ internal fun SettingsScreen(
                 }
                 item(key = SETTINGS_CONNECTION_PANEL_KEY) {
                     ConnectionSettingsPanel(
+                        host = host,
+                        presetGroup = activeGroup,
+                    )
+                }
+                item(key = SETTINGS_MATURITY_PANEL_KEY) {
+                    AccountMaturitySettingsPanel(
                         host = host,
                         presetGroup = activeGroup,
                     )

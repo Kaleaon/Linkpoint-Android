@@ -731,4 +731,95 @@ class AsyncMaterialPreloadAndStagedInitTest {
             worldScreenSrc.contains("cancelPendingWarmups = { (engine, _) ->"),
         )
     }
+
+    @Test
+    fun `pruneStaleCache removes old Filament versions, inactive graphics APIs, and tmp files`() {
+        val cacheDir = Files.createTempDirectory("filamat_prune_test").toFile()
+        try {
+            val ver = MobileMaterialCompiler.FILAMENT_VERSION
+            val activeOpengl = File(cacheDir, "beacon_opengl_v${ver}_aaaa1111bbbb2222.filamat").apply {
+                writeBytes(ByteArray(128) { 1 })
+            }
+            val inactiveVulkan = File(cacheDir, "beacon_vulkan_v${ver}_cccc3333dddd4444.filamat").apply {
+                writeBytes(ByteArray(128) { 2 })
+            }
+            val oldVersion = File(cacheDir, "beacon_opengl_v1.50.0_eeee5555ffff6666.filamat").apply {
+                writeBytes(ByteArray(128) { 3 })
+            }
+            val legacyUntagged = File(cacheDir, "beacon_v${ver}_1111222233334444.filamat").apply {
+                writeBytes(ByteArray(128) { 4 })
+            }
+            val strayTmp = File(cacheDir, "beacon_opengl_v${ver}_aaaa1111bbbb2222.filamat.tmp").apply {
+                writeBytes(ByteArray(64) { 5 })
+            }
+
+            val deleted = MobileMaterialCompiler.pruneStaleCache(
+                cacheDir = cacheDir,
+                activeTargetApiName = "OPENGL",
+            )
+
+            assertEquals(4, deleted)
+            assertTrue("Active API + current Filament version binary must remain", activeOpengl.exists())
+            assertFalse("Inactive Vulkan binary must be pruned", inactiveVulkan.exists())
+            assertFalse("Older Filament version binary must be pruned", oldVersion.exists())
+            assertFalse("Legacy untagged binary must be pruned", legacyUntagged.exists())
+            assertFalse("Leftover .tmp file must be pruned", strayTmp.exists())
+        } finally {
+            cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `writeCacheAtomically enforces LRU byte cap by file modification time`() {
+        val cacheDir = Files.createTempDirectory("filamat_lru_cap_test").toFile()
+        try {
+            val compiledA = ByteArray(100) { 1 }
+            val compiledB = ByteArray(100) { 2 }
+            val compiledC = ByteArray(100) { 3 }
+
+            val matA = MobileMaterialCompiler.prepareMaterialPayloadWithProvider(
+                name = "mat_a",
+                cacheDir = cacheDir,
+                readAssetBytes = { null },
+                readAssetText = { sampleMatSource("mat_a") },
+                compileSource = { compiledA },
+                maxCacheBytes = 220L,
+            )
+            val fileA = File(matA.cacheFilePath!!)
+            val _ = fileA.setLastModified(1_000_000L)
+
+            val matB = MobileMaterialCompiler.prepareMaterialPayloadWithProvider(
+                name = "mat_b",
+                cacheDir = cacheDir,
+                readAssetBytes = { null },
+                readAssetText = { sampleMatSource("mat_b") },
+                compileSource = { compiledB },
+                maxCacheBytes = 220L,
+            )
+            val fileB = File(matB.cacheFilePath!!)
+            val _ = fileB.setLastModified(2_000_000L)
+
+            assertTrue(fileA.exists())
+            assertTrue(fileB.exists())
+
+            // Writing mat_c pushes total to 300B > 220B; oldest mtime (mat_a) must be evicted.
+            val matC = MobileMaterialCompiler.prepareMaterialPayloadWithProvider(
+                name = "mat_c",
+                cacheDir = cacheDir,
+                readAssetBytes = { null },
+                readAssetText = { sampleMatSource("mat_c") },
+                compileSource = { compiledC },
+                maxCacheBytes = 220L,
+            )
+            val fileC = File(matC.cacheFilePath!!)
+
+            assertFalse("Oldest cached .filamat (mat_a) must be evicted by LRU byte cap", fileA.exists())
+            assertTrue("More recent cached .filamat (mat_b) must remain", fileB.exists())
+            assertTrue("Newly written .filamat (mat_c) must remain", fileC.exists())
+            val totalBytes = cacheDir.listFiles()?.sumOf { it.length() } ?: 0L
+            assertTrue("filamat_cache total ($totalBytes B) must stay within 220 B cap", totalBytes <= 220L)
+        } finally {
+            cacheDir.deleteRecursively()
+        }
+    }
 }

@@ -58,6 +58,10 @@
     <string name="commerce_grid_search_show_on_map">地図で表示</string>
     <string name="commerce_grid_search_filters">フィルター</string>
     <string name="commerce_grid_search_filters_count">フィルター (%1$d)</string>
+    <string name="commerce_grid_search_apply_filters">フィルターを適用</string>
+    <string name="commerce_grid_search_reset_filters">リセット</string>
+    <string name="commerce_grid_search_loading">読み込み中</string>
+    <string name="commerce_grid_search_joining_group">参加中…</string>
     <string name="commerce_grid_search_max_price">上限価格 (L$)</string>
     <string name="commerce_grid_search_min_area">最小面積 (m²)</string>
     <string name="commerce_inventory_shopping_too_retry">再試行</string>
