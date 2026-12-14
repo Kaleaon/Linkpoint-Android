@@ -628,4 +628,7 @@
     <string name="teleport_error_payment_info_required">此目的地需要绑定付款信息。</string>
     <string name="teleport_error_in_progress">另一项传送已在进行中。</string>
     <string name="teleport_error_cancelled">传送已取消。</string>
+    <string name="world_planet_leave">离开</string>
+    <string name="world_planet_leave_confirm_title">离开世界？</string>
+    <string name="world_planet_leave_confirm_message">要离开 %1$s 并返回登录界面吗？</string>
 </resources>
