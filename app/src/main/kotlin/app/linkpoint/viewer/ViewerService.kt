@@ -415,7 +415,7 @@ open class ViewerService : Service() {
     }
 
     internal fun publishCurrentPresenceSnapshot(forceImmediate: Boolean = false) {
-        val snapshot = if (isRunning && isSessionActive()) {
+        val snapshot = if (isRunning && lastConnectionState == ConnectionState.CONNECTED) {
             SessionPresenceSnapshot(
                 connected = true,
                 regionName = lastRegionName,
@@ -1066,9 +1066,7 @@ open class ViewerService : Service() {
             presenceStatus: PresenceStatus,
             forceImmediate: Boolean = false,
         ): Boolean {
-            val connected = isRunning &&
-                connectionState != ConnectionState.DISCONNECTED &&
-                connectionState != ConnectionState.LOGGING_OUT
+            val connected = isRunning && connectionState == ConnectionState.CONNECTED
             val instance = activeInstance
             if (instance != null) {
                 instance.lastConnectionState = connectionState
