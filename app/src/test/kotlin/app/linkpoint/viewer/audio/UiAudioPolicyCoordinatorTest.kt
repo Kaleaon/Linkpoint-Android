@@ -682,7 +682,9 @@ class UiAudioPolicyCoordinatorTest {
         assertTrue(viewerHostSrc.contains("audioFocusCoordinator = audioFocusCoordinator"))
         assertTrue(viewerHostSrc.contains("incomingCallRingtone.isRinging.value"))
         assertTrue(viewerHostSrc.contains("audioFocusCoordinator.isRingtoneFocusActive"))
-        assertTrue(viewerHostSrc.contains("onPlayAlertSound = { playUiSound(UiSoundEffect.ALERT) }"))
+        assertTrue(
+            viewerHostSrc.contains("onPlayAlertSound = { record -> foregroundAlertRouter.onNotificationPresented(record) }"),
+        )
         assertTrue(viewerHostSrc.contains("uiSounds.play(effect)"))
 
         val soundScreenSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt").readText()

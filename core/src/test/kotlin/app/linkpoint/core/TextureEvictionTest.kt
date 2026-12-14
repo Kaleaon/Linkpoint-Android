@@ -677,4 +677,46 @@ class TextureEvictionTest {
         assertTrue(keyLinear in tracker)
         assertEquals(400L, tracker.bytesUsed)
     }
+
+    @Test fun keyedTrackerEvictToBudgetRespectsActiveFrameAndForceEvict() {
+        val tracker = KeyedTextureLruTracker<Pair<UUID, String>>()
+        val k1 = id(1) to "SRGB"
+        val k2 = id(2) to "SRGB"
+        val k3 = id(3) to "SRGB"
+        val k4 = id(4) to "SRGB"
+        tracker.beginFrame()
+        tracker.recordInsert(k1, 250)
+        tracker.beginFrame()
+        tracker.recordInsert(k2, 250)
+        tracker.beginFrame()
+        tracker.recordInsert(k3, 250)
+        tracker.beginFrame()
+        tracker.recordInsert(k4, 250) // total = 1000; k4 usedThisFrame
+
+        // 75% target (750): evicts oldest k1 only
+        val moderateVictims = ArrayList<Pair<UUID, String>>()
+        tracker.evictToBudget(targetBytes = 750L, allowEvictUsedThisFrame = false) { moderateVictims += it }
+        assertEquals(listOf(k1), moderateVictims)
+        assertEquals(750L, tracker.bytesUsed)
+
+        // 50% target (500): evicts next oldest k2
+        val normalVictims = ArrayList<Pair<UUID, String>>()
+        tracker.evictToBudget(targetBytes = 500L, allowEvictUsedThisFrame = false) { normalVictims += it }
+        assertEquals(listOf(k2), normalVictims)
+        assertEquals(500L, tracker.bytesUsed)
+
+        // 0% target while foregrounded (allowEvictUsedThisFrame = false): evicts k3, keeps active k4
+        val fgAggressiveVictims = ArrayList<Pair<UUID, String>>()
+        tracker.evictToBudget(targetBytes = 0L, allowEvictUsedThisFrame = false) { fgAggressiveVictims += it }
+        assertEquals(listOf(k3), fgAggressiveVictims)
+        assertEquals(250L, tracker.bytesUsed)
+        assertTrue(k4 in tracker)
+
+        // 0% target while backgrounded/stopped (allowEvictUsedThisFrame = true): evicts remaining k4
+        val bgAggressiveVictims = ArrayList<Pair<UUID, String>>()
+        tracker.evictToBudget(targetBytes = 0L, allowEvictUsedThisFrame = true) { bgAggressiveVictims += it }
+        assertEquals(listOf(k4), bgAggressiveVictims)
+        assertEquals(0L, tracker.bytesUsed)
+        assertEquals(0, tracker.size)
+    }
 }
