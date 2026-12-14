@@ -110,6 +110,8 @@ object PrefsKeyRegistry {
         "mcp_relay_token",
         // Device & compliance / crash / update bookkeeping
         "device",
+        Prefs.KEY_CACHED_GPU_RENDERER,
+        Prefs.KEY_CACHED_GPU_RENDERER_FINGERPRINT,
         "bug_unacknowledged_crash_id",
         "bug_last_exit_ts",
         "update_last_check_ms",
@@ -146,6 +148,10 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("display_name_format", SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_APP_LANGUAGE_TAG, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec(Prefs.KEY_APP_LOCALE_TAGS, SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
+        add(ExactPrefKeySpec("hud_global_scale", SettingsCategory.APPEARANCE_UI, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec("hud_padding_horizontal", SettingsCategory.APPEARANCE_UI, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec("hud_padding_top", SettingsCategory.APPEARANCE_UI, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec("hud_padding_bottom", SettingsCategory.APPEARANCE_UI, PrefValueType.FLOAT))
 
         // ---- Graphics & Phototools ----
         add(ExactPrefKeySpec("render_engine_backend", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
@@ -172,6 +178,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("dynamic_resolution_enabled", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("battery_saver_enabled", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("vsync_mode", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
+        add(ExactPrefKeySpec("frame_rate_cap", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.STRING))
         add(ExactPrefKeySpec("predictive_texture_preloading", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("keep_world_scene_in_background", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("picture_in_picture_enabled", SettingsCategory.GRAPHICS_PHOTOTOOLS, PrefValueType.BOOLEAN))

@@ -146,30 +146,37 @@ internal fun modalChromeTokens(
     )
 
     val isBeveled = pack.navChrome == NavChrome.WINAMP_CLASSIC || pack.navChrome == NavChrome.WIN95_CLASSIC
-    val rawBorderColor = when {
-        pack.look.card == CardStyle.CHAMFER -> accentColor
-        pack.look.card == CardStyle.BOX && pack.uppercaseHeaders -> accentColor
-        pack.look.card == CardStyle.CAP -> accentColor
-        else -> colorScheme.outlineVariant
+    val rawBorderColor = when (pack.look.card) {
+        CardStyle.CHAMFER, CardStyle.CAP -> accentColor
+
+        CardStyle.BOX -> if (pack.uppercaseHeaders) accentColor else colorScheme.outlineVariant
+
+        CardStyle.FLAT, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED,
+        CardStyle.RULE, CardStyle.QUIET, CardStyle.TONAL,
+        -> colorScheme.outlineVariant
     }
     val borderColor = ColorContrast.ensureMinContrast(
         fg = rawBorderColor,
         bg = opaqueSurfaceRef,
         minRatio = ColorContrast.WCAG_AA_CHROME,
     )
-    val borderWidth = when {
-        pack.look.card == CardStyle.CHAMFER -> 1.25.dp
-        pack.look.card == CardStyle.BOX && pack.uppercaseHeaders -> pack.borderWidth.coerceAtLeast(1.dp)
-        else -> pack.borderWidth.coerceAtLeast(1.dp)
+    val borderWidth = when (pack.look.card) {
+        CardStyle.CHAMFER -> 1.25.dp
+
+        CardStyle.BOX, CardStyle.FLAT, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS,
+        CardStyle.FROSTED, CardStyle.RULE, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL,
+        -> pack.borderWidth.coerceAtLeast(1.dp)
     }
     val border: BorderStroke? = if (isBeveled) null else BorderStroke(borderWidth, borderColor)
 
-    val rawDragHandleColor = when {
-        pack.look.card == CardStyle.CAP ||
-            pack.look.card == CardStyle.CHAMFER ||
-            (pack.look.card == CardStyle.BOX && pack.uppercaseHeaders) -> accentColor
+    val rawDragHandleColor = when (pack.look.card) {
+        CardStyle.CAP, CardStyle.CHAMFER -> accentColor
 
-        else -> colorScheme.outline
+        CardStyle.BOX -> if (pack.uppercaseHeaders) accentColor else colorScheme.outline
+
+        CardStyle.FLAT, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED,
+        CardStyle.RULE, CardStyle.QUIET, CardStyle.TONAL,
+        -> colorScheme.outline
     }
     val dragHandleColor = ColorContrast.ensureMinContrast(
         fg = rawDragHandleColor,

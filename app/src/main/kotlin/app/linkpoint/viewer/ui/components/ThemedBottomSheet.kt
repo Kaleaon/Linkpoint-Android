@@ -93,7 +93,7 @@ internal fun sheetTopShapeFor(pack: LayoutPack): Shape = when (pack.look.card) {
         bottomEnd = 0.dp,
     )
 
-    CardStyle.SOFT, CardStyle.TONAL -> RoundedCornerShape(
+    CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> RoundedCornerShape(
         topStart = pack.cornerLarge,
         topEnd = pack.cornerLarge,
         bottomStart = 0.dp,
@@ -104,19 +104,24 @@ internal fun sheetTopShapeFor(pack: LayoutPack): Shape = when (pack.look.card) {
 /**
  * Pure, JVM-testable resolver for the pack-native drag handle indicator across all 21 packs.
  */
-internal fun sheetDragHandleStyleFor(pack: LayoutPack): SheetDragHandleStyle = when {
-    pack.look.card == CardStyle.CAP -> SheetDragHandleStyle.LCARS_DUAL_CAPSULE
+internal fun sheetDragHandleStyleFor(pack: LayoutPack): SheetDragHandleStyle = when (pack.look.card) {
+    CardStyle.CAP -> SheetDragHandleStyle.LCARS_DUAL_CAPSULE
 
-    pack.look.card == CardStyle.CHAMFER -> SheetDragHandleStyle.CHAMFERED_BAR
+    CardStyle.CHAMFER -> SheetDragHandleStyle.CHAMFERED_BAR
 
-    pack.navChrome == NavChrome.PIP_BOY || pack.navChrome == NavChrome.BOTTOM_TERMINAL ->
-        SheetDragHandleStyle.TERMINAL_RULE
+    CardStyle.FLAT -> SheetDragHandleStyle.SHARP_BAR
 
-    pack.look.card == CardStyle.FLAT ||
-        (pack.look.card == CardStyle.BOX && pack.cornerSmall == 0.dp) ->
-        SheetDragHandleStyle.SHARP_BAR
+    CardStyle.BOX -> when {
+        pack.navChrome == NavChrome.PIP_BOY || pack.navChrome == NavChrome.BOTTOM_TERMINAL ->
+            SheetDragHandleStyle.TERMINAL_RULE
 
-    else -> SheetDragHandleStyle.ROUNDED_PILL
+        pack.cornerSmall == 0.dp -> SheetDragHandleStyle.SHARP_BAR
+
+        else -> SheetDragHandleStyle.ROUNDED_PILL
+    }
+
+    CardStyle.RULE, CardStyle.QUIET, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL ->
+        SheetDragHandleStyle.ROUNDED_PILL
 }
 
 /**

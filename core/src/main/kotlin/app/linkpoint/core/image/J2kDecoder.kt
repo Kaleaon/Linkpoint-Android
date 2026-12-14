@@ -14,16 +14,29 @@ import kotlin.math.pow
  * sub-sampled components are not supported and raise [J2kException].
  */
 object J2kDecoder {
+    /** Default maximum source image pixel count (16 megapixels = 4096×4096) for standard devices. */
+    const val DEFAULT_MAX_SOURCE_PIXELS: Long = 16L * 1024 * 1024
+
+    /** Reduced maximum source image pixel count (4 megapixels = 2048×2048) for constrained devices. */
+    const val CONSTRAINED_MAX_SOURCE_PIXELS: Long = 4L * 1024 * 1024
+
     /**
      * Probe the full-resolution `(width, height)` from the JPEG 2000 SIZ marker without decoding
      * tile packets or wavelet coefficients. Returns `null` if [bytes] does not contain a valid header.
      */
-    fun probeDimensions(bytes: ByteArray): Pair<Int, Int>? = runCatching {
-        Codestream(bytes).probeDimensions()
+    fun probeDimensions(
+        bytes: ByteArray,
+        maxSourcePixels: Long = DEFAULT_MAX_SOURCE_PIXELS,
+    ): Pair<Int, Int>? = runCatching {
+        Codestream(bytes, maxSourcePixels).probeDimensions()
     }.getOrNull()
 
     /** Decode [bytes]. [discardLevels] drops that many of the highest resolution levels (each halves the size). */
-    fun decode(bytes: ByteArray, discardLevels: Int = 0): J2kImage = Codestream(bytes).decode(discardLevels.coerceAtLeast(0))
+    fun decode(
+        bytes: ByteArray,
+        discardLevels: Int = 0,
+        maxSourcePixels: Long = DEFAULT_MAX_SOURCE_PIXELS,
+    ): J2kImage = Codestream(bytes, maxSourcePixels).decode(discardLevels.coerceAtLeast(0))
 }
 
 private fun ceilDiv(a: Int, b: Int): Int = Math.floorDiv(a + b - 1, b)
@@ -200,7 +213,10 @@ private class Tile(val index: Int, val x0: Int, val y0: Int, val x1: Int, val y1
     lateinit var comps: Array<TileComponent>
 }
 
-private class Codestream(private val data: ByteArray) {
+private class Codestream(
+    private val data: ByteArray,
+    private val maxSourcePixels: Long = J2kDecoder.DEFAULT_MAX_SOURCE_PIXELS,
+) {
     private lateinit var siz: Siz
     private var mainCod: Cod? = null
     private val mainCoc = HashMap<Int, Cod>()
@@ -502,7 +518,7 @@ private class Codestream(private val data: ByteArray) {
         )
     }
 
-    private fun parseSiz(p: Int, len: Int) {
+    private fun parseSiz(p: Int, len: Int, maxPixels: Long = maxSourcePixels) {
         if (len < 36) throw J2kException("Truncated SIZ marker")
         val csiz = u16(p + 34)
         if (csiz !in 1..4) throw J2kException("Unsupported component count $csiz")
@@ -538,7 +554,10 @@ private class Codestream(private val data: ByteArray) {
             throw J2kException("Invalid tile origin")
         }
         siz = Siz(xsiz, ysiz, xosiz, yosiz, xtsiz, ytsiz, xtosiz, ytosiz, prec, sgn, xr, yr)
-        if ((siz.xsiz - siz.xosiz).toLong() * (siz.ysiz - siz.yosiz).toLong() > 16L * 1024 * 1024) throw J2kException("Image is too large")
+        val pixelLimit = maxPixels.coerceAtLeast(1L)
+        if ((siz.xsiz - siz.xosiz).toLong() * (siz.ysiz - siz.yosiz).toLong() > pixelLimit) {
+            throw J2kException("Image is too large")
+        }
         val nx = ((siz.xsiz.toLong() - siz.xtosiz.toLong()) + siz.xtsiz.toLong() - 1L) / siz.xtsiz.toLong()
         val ny = ((siz.ysiz.toLong() - siz.ytosiz.toLong()) + siz.ytsiz.toLong() - 1L) / siz.ytsiz.toLong()
         if (nx !in 1L..MAX_TILES.toLong() || ny !in 1L..MAX_TILES.toLong() || nx * ny > MAX_TILES.toLong()) {

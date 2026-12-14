@@ -490,6 +490,8 @@ class ViewerSession(
      */
     val resolvedFavoriteLandmarks: StateFlow<ResolvedFavoritesSnapshot> = _resolvedFavoriteLandmarks
     private val landmarkAssetCache = ConcurrentHashMap<UUID, ParsedLandmarkAsset>()
+    private val landmarkHttpSemaphore = Semaphore(LANDMARK_FETCH_CONCURRENCY)
+    private val inFlightLandmarkFetches = ConcurrentHashMap<UUID, CompletableDeferred<ByteArray>>()
     private var favoriteResolutionJob: Job? = null
     private val _allLandmarks = MutableStateFlow<List<InventoryItem>>(emptyList())
 
@@ -652,7 +654,10 @@ class ViewerSession(
         debounceMs = appearanceBakeDebounceMs,
         retryBaseDelayMs = appearanceBakeRetryBaseDelayMs,
         onBakeEvent = { msg -> errorRecoveryManager?.logTelemetry("appearance", "SSA_BAKE", msg) },
-        fallbackSsaCapUrl = { _capabilities.value["UpdateAvatarAppearance"] },
+        fallbackSsaCapUrl = {
+            val centralBakeVersion = (_gridCapabilityProfile.value.simulatorFeatures["CentralBakeVersion"] as? Number)?.toInt()
+            if (centralBakeVersion == 0) null else _capabilities.value["UpdateAvatarAppearance"]
+        },
         onLegacyAppearanceWithIndices = { isRebake, forcedRebakeIndices ->
             scheduleLegacyBake(isRebake, forcedRebakeIndices)
         },
@@ -1041,6 +1046,7 @@ class ViewerSession(
     private val mapBlockScheduler = MapBlockChunkScheduler(clockMs = { monotonicClock() })
     private val mapItemLastRequestedMs = ConcurrentHashMap<Long, Long>()
     private val landmarkResolutionInFlight = ConcurrentHashMap.newKeySet<UUID>()
+    private val mapLandmarkResolutionJobs = ConcurrentHashMap.newKeySet<Job>()
     private val _trackedFriendLocation = MutableStateFlow<TrackedFriendLocation?>(null)
 
     /** Live friend map tracking state from `FindAgent` (Low 256), or null when no friend is tracked. */
@@ -2054,6 +2060,8 @@ class ViewerSession(
         _mapBlocks.value = emptyMap()
         favoriteResolutionJob?.cancel()
         favoriteResolutionJob = null
+        cancelMapLandmarkResolutionJobs()
+        cancelInFlightLandmarkFetches()
         landmarkAssetCache.clear()
         _resolvedFavoriteLandmarks.value = ResolvedFavoritesSnapshot()
         _mapBlocksLoading.value = false
@@ -3233,9 +3241,7 @@ class ViewerSession(
                             simulatorFeatures = seedResult.simulatorFeatures,
                             loginRaw = login?.raw,
                         ) ?: return@launch
-                        configureRegionAppearanceSsa(updatedProfile.capabilities, seedResult.simulatorFeatures)
-                        _capabilities.value = updatedProfile.capabilities
-                        _gridCapabilityProfile.value = updatedProfile
+                        publishActiveCapabilities(updatedProfile, seedResult.simulatorFeatures)
                         if (caps.containsKey("ObjectMedia")) {
                             scene.markAllMediaDirty()
                             checkObjectMedia()
@@ -3390,9 +3396,7 @@ class ViewerSession(
                                                     loginRaw = login?.raw,
                                                 )
                                                 if (updated != null) {
-                                                    configureRegionAppearanceSsa(updated.capabilities, fetchedResult.simulatorFeatures)
-                                                    _capabilities.value = updated.capabilities
-                                                    _gridCapabilityProfile.value = updated
+                                                    publishActiveCapabilities(updated, fetchedResult.simulatorFeatures)
                                                     startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
                                                 }
                                             } catch (_: CapabilityGoneException) {
@@ -3925,7 +3929,7 @@ class ViewerSession(
                 if (prevLocalId != null && prevLocalId != nextLocalId) {
                     _parcelObjectOwners.value = emptyList()
                 }
-                _parcel.value = ParcelInfo(
+                val info = ParcelInfo(
                     localId = nextLocalId,
                     name = d["Name"]?.toString() ?: "",
                     description = d["Desc"]?.toString() ?: "",
@@ -3948,25 +3952,25 @@ class ViewerSession(
                     userLocation = userLocation,
                     userLookAt = userLookAt,
                     otherCleanTime = otherCleanTime,
-                ).also { info ->
-                    _parcelPropertiesRevision.update { it + 1L }
-                    _parcelAllowsFly.value = (info.parcelFlags and ParcelFlags.ALLOW_FLY) != 0L
-                    val old = _parcelMedia.value
-                    _parcelMedia.value = info.media
-                    if (info.media == null || old?.url != info.media.url) _mediaPlayback.value = MediaPlayback()
-                    // A new parcel (or a new environment version on this one)
-                    // means a new environment — the viewer's parcel-change
-                    // re-request (design §6, W-4).
-                    if (info.localId >= 0) {
-                        requestEnvironment(info.localId, envVersion)
-                        scope.launch {
-                            try {
-                                voice.refreshParcelVoice()
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                // Best-effort: parcel voice refresh must not crash the event queue.
-                            }
+                )
+                _parcel.value = info
+                _parcelPropertiesRevision.update { it + 1L }
+                _parcelAllowsFly.value = (info.parcelFlags and ParcelFlags.ALLOW_FLY) != 0L
+                val old = _parcelMedia.value
+                _parcelMedia.value = info.media
+                if (info.media == null || old?.url != info.media.url) _mediaPlayback.value = MediaPlayback()
+                // A new parcel (or a new environment version on this one)
+                // means a new environment — the viewer's parcel-change
+                // re-request (design §6, W-4).
+                if (info.localId >= 0) {
+                    requestEnvironment(info.localId, envVersion)
+                    scope.launch {
+                        try {
+                            voice.refreshParcelVoice()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            // Best-effort: parcel voice refresh must not crash the event queue.
                         }
                     }
                 }
@@ -4351,27 +4355,7 @@ class ViewerSession(
             }
 
             is Incoming.UuidNames -> {
-                for ((id, first, last) in m.names) {
-                    val seeded = displayNameCache.seedFromLegacyName(id, first, last)
-                    names[id] = seeded.format(_displayNameFormat.value)
-                }
-                _avatarNames.value = displayNameCache.snapshot()
-                knownNamesDirty.set(false)
-                _knownNames.value = names.toMap()
-                _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
-                backfillOutgoingImPeerNames()
-                _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
-                _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
-                _parcelObjectOwners.update { list ->
-                    list.map { o -> if (!o.isGroupOwned) names[o.ownerId]?.let { o.copy(name = it) } ?: o else o }
-                }
-                _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
-                _meanCollisions.update { list ->
-                    list.map { ev ->
-                        if (ev.perpetratorName == null) names[ev.perpetratorId]?.let { ev.copy(perpetratorName = it) } ?: ev else ev
-                    }
-                }
-                coarse?.let { applyCoarse(it) }
+                handleUuidNames(m)
             }
 
             is Incoming.ObjectProperties -> if (m.items.isNotEmpty()) {
@@ -5863,6 +5847,10 @@ class ViewerSession(
         }
     }
 
+    internal fun handleUuidNames(m: Incoming.UuidNames) {
+        val _ = displayNameCache.seedFromLegacyNames(m.names)
+    }
+
     private fun applyAvatarNameUpdates(updated: Map<UUID, AvatarName>) {
         if (updated.isEmpty()) return
         val format = _displayNameFormat.value
@@ -5870,6 +5858,7 @@ class ViewerSession(
             names[id] = avatarName.format(format)
         }
         _avatarNames.value = displayNameCache.snapshot()
+        knownNamesDirty.set(false)
         _knownNames.value = names.toMap()
         _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
         backfillOutgoingImPeerNames()
@@ -5879,6 +5868,11 @@ class ViewerSession(
             list.map { o -> if (!o.isGroupOwned) names[o.ownerId]?.let { o.copy(name = it) } ?: o else o }
         }
         _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
+        _meanCollisions.update { list ->
+            list.map { ev ->
+                if (ev.perpetratorName == null) names[ev.perpetratorId]?.let { ev.copy(perpetratorName = it) } ?: ev else ev
+            }
+        }
         coarse?.let { applyCoarse(it) }
     }
 
@@ -10116,6 +10110,15 @@ class ViewerSession(
         if (!_appearanceSyncState.value.isActive) {
             _appearanceSyncState.value = AppearanceSyncState.Idle
         }
+    }
+
+    private fun publishActiveCapabilities(
+        profile: GridCapabilityProfile,
+        inlineFeatures: Map<String, Any?>?,
+    ) {
+        _gridCapabilityProfile.value = profile
+        _capabilities.value = profile.capabilities
+        configureRegionAppearanceSsa(profile.capabilities, inlineFeatures)
     }
 
     private fun configureRegionAppearanceSsa(
@@ -16666,8 +16669,10 @@ class ViewerSession(
      */
     suspend fun fetchAssetText(assetId: UUID, assetType: Int): String {
         if (assetType == 7) return readNotecard(assetId).first
+        if (assetType == FT_LANDMARK) {
+            return String(fetchLandmarkAssetBytes(assetId, timeoutMs = 20_000), Charsets.UTF_8)
+        }
         val paramName = when (assetType) {
-            3 -> "landmark_id"
             10 -> "lsltext_id"
             else -> "asset_id"
         }
@@ -16687,6 +16692,69 @@ class ViewerSession(
             r.body
         }
         return String(bytes, Charsets.UTF_8)
+    }
+
+    /**
+     * Fetch raw Landmark asset bytes using the canonical disk cache key (`landmark_id_<uuid>`)
+     * with read-only fallback to legacy `landmark_<uuid>` entries, bounded HTTP concurrency,
+     * and in-flight request deduplication across Favorites and World Map resolution.
+     */
+    private suspend fun fetchLandmarkAssetBytes(assetId: UUID, timeoutMs: Int): ByteArray {
+        val canonicalKey = "landmark_id_$assetId"
+        val legacyKey = "landmark_$assetId"
+        val cached = withContext(Dispatchers.IO) {
+            assetDiskCache?.get(canonicalKey) ?: assetDiskCache?.get(legacyKey)
+        }
+        if (cached != null) return cached
+
+        requireConnected()
+        val cap = _capabilities.value["ViewerAsset"]
+            ?: throw java.io.IOException("This region does not advertise ViewerAsset")
+        val sep = if ('?' in cap) '&' else '?'
+        val url = "${cap}${sep}landmark_id=$assetId"
+
+        val newDeferred = CompletableDeferred<ByteArray>()
+        val existing = inFlightLandmarkFetches.putIfAbsent(assetId, newDeferred)
+        if (existing != null) {
+            return existing.await()
+        }
+
+        val fetchJob = scope.launch(Dispatchers.IO) {
+            try {
+                val bytes = landmarkHttpSemaphore.withPermit {
+                    val r = http.get(url, mapOf("Accept" to "application/octet-stream"), timeoutMs)
+                    if (!r.ok) throw java.io.IOException("Asset download failed (HTTP ${r.status})")
+                    assetDiskCache?.put(canonicalKey, r.body)
+                    r.body
+                }
+                val _ = newDeferred.complete(bytes)
+            } catch (e: CancellationException) {
+                newDeferred.cancel(e)
+                throw e
+            } catch (t: Throwable) {
+                val _ = newDeferred.completeExceptionally(t)
+            } finally {
+                val _ = inFlightLandmarkFetches.remove(assetId, newDeferred)
+            }
+        }
+        val _ = newDeferred.invokeOnCompletion { cause ->
+            if (cause is CancellationException) {
+                fetchJob.cancel(cause)
+            }
+        }
+        return newDeferred.await()
+    }
+
+    private fun cancelMapLandmarkResolutionJobs() {
+        val jobs = ArrayList(mapLandmarkResolutionJobs)
+        mapLandmarkResolutionJobs.clear()
+        jobs.forEach { it.cancel() }
+    }
+
+    private fun cancelInFlightLandmarkFetches() {
+        val pending = ArrayList(inFlightLandmarkFetches.values)
+        inFlightLandmarkFetches.clear()
+        pending.forEach { it.cancel() }
     }
 
     /**
@@ -17361,45 +17429,56 @@ class ViewerSession(
         landmarks: List<InventoryItem>,
     ): List<ResolvedFavoriteLandmark> {
         if (landmarks.isEmpty()) return emptyList()
-        val out = ArrayList<ResolvedFavoriteLandmark>(landmarks.size)
-        for (item in landmarks) {
-            currentCoroutineContext().ensureActive()
-            val cleanName = item.name.trim()
-            if (cleanName.isEmpty()) continue
-            val assetId = resolveLandmarkAssetId(item) ?: continue
-            if (assetId == Messages.NULL_UUID) continue
-            val parsed = landmarkAssetCache[assetId] ?: try {
-                val raw = fetchAssetText(assetId, FT_LANDMARK)
-                LandmarkParser.parse(raw)?.also { landmarkAssetCache[assetId] = it }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                null
-            } ?: continue
-            val regionName = try {
-                resolveRegionNameByGridCoords(parsed.gridX, parsed.gridY)?.trim()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                null
-            } ?: continue
-            if (regionName.isEmpty()) continue
-            val candidate = ResolvedFavoriteLandmark(
-                itemId = item.id,
-                assetId = assetId,
-                name = cleanName,
-                regionName = regionName,
-                x = parsed.localX,
-                y = parsed.localY,
-                z = parsed.localZ,
-            )
-            // Guard against region names that fail LoginClient.normalizeStart validation.
-            if (runCatching { LoginClient.normalizeStart(candidate.toStartLocationUri()) }.isFailure) {
-                continue
-            }
-            out += candidate
+        val semaphore = Semaphore(LANDMARK_FETCH_CONCURRENCY)
+        return coroutineScope {
+            landmarks.map { item ->
+                async {
+                    semaphore.withPermit {
+                        resolveSingleFavoriteLandmark(item)
+                    }
+                }
+            }.awaitAll().filterNotNull()
         }
-        return out
+    }
+
+    private suspend fun resolveSingleFavoriteLandmark(
+        item: InventoryItem,
+    ): ResolvedFavoriteLandmark? {
+        currentCoroutineContext().ensureActive()
+        val cleanName = item.name.trim()
+        if (cleanName.isEmpty()) return null
+        val assetId = resolveLandmarkAssetId(item) ?: return null
+        if (assetId == Messages.NULL_UUID) return null
+        val parsed = landmarkAssetCache[assetId] ?: try {
+            val raw = fetchAssetText(assetId, FT_LANDMARK)
+            LandmarkParser.parse(raw)?.also { landmarkAssetCache[assetId] = it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+        val regionName = try {
+            resolveRegionNameByGridCoords(parsed.gridX, parsed.gridY)?.trim()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        } ?: return null
+        if (regionName.isEmpty()) return null
+        val candidate = ResolvedFavoriteLandmark(
+            itemId = item.id,
+            assetId = assetId,
+            name = cleanName,
+            regionName = regionName,
+            x = parsed.localX,
+            y = parsed.localY,
+            z = parsed.localZ,
+        )
+        // Guard against region names that fail LoginClient.normalizeStart validation.
+        if (runCatching { LoginClient.normalizeStart(candidate.toStartLocationUri()) }.isFailure) {
+            return null
+        }
+        return candidate
     }
 
     /**
@@ -17485,21 +17564,12 @@ class ViewerSession(
      * with disk cache support. Returns null if the asset cannot be downloaded or parsed.
      */
     suspend fun fetchLandmarkAsset(assetId: UUID): app.linkpoint.core.tools.LandmarkAssetData? {
-        val cacheKey = "landmark_$assetId"
-        val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
-        val bytes = if (cached != null) {
-            cached
-        } else {
-            if (_state.value != ConnectionState.CONNECTED) return null
-            val cap = _capabilities.value["ViewerAsset"] ?: return null
-            val sep = if ('?' in cap) '&' else '?'
-            val url = "${cap}${sep}landmark_id=$assetId"
-            val r = runCatching {
-                http.get(url, mapOf("Accept" to "application/octet-stream"), 15_000)
-            }.getOrNull() ?: return null
-            if (!r.ok) return null
-            withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, r.body) }
-            r.body
+        val bytes = try {
+            fetchLandmarkAssetBytes(assetId, timeoutMs = 15_000)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            return null
         }
         return LandmarkAssetParser.parse(String(bytes, Charsets.UTF_8))
     }
@@ -17520,17 +17590,26 @@ class ViewerSession(
 
         val currentResolved = _resolvedLandmarks.value
         val toResolve = ArrayList<Pair<InventoryItem, Boolean>>()
+        val favoriteFlagUpdates = HashMap<UUID, ResolvedLandmark>()
         for ((id, item) in combined) {
             val existing = currentResolved[id]
             val isFav = id in favIds
             if (!forceRefresh && existing != null && existing.status == ResolvedLandmark.Status.RESOLVED) {
                 if (existing.isFavorite != isFav) {
-                    _resolvedLandmarks.update { map -> map + (id to existing.copy(isFavorite = isFav)) }
+                    favoriteFlagUpdates[id] = existing.copy(isFavorite = isFav)
                 }
                 continue
             }
             if (landmarkResolutionInFlight.add(id)) {
                 toResolve += item to isFav
+            }
+        }
+        if (favoriteFlagUpdates.isNotEmpty()) {
+            _resolvedLandmarks.update { current ->
+                val next = HashMap<UUID, ResolvedLandmark>(current.size + favoriteFlagUpdates.size)
+                next.putAll(current)
+                next.putAll(favoriteFlagUpdates)
+                next
             }
         }
         if (toResolve.isEmpty()) return
@@ -17555,29 +17634,62 @@ class ViewerSession(
             next
         }
 
-        scope.launch(Dispatchers.IO) {
-            for ((item, isFav) in toResolve) {
-                try {
-                    val resolved = resolveSingleLandmark(item, isFav)
-                    _resolvedLandmarks.update { current -> current + (item.id to resolved) }
-                    if (resolved.gridX != null && resolved.gridY != null) {
-                        val key = resolved.gridX to resolved.gridY
-                        if (key !in _mapBlocks.value) {
+        val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+            try {
+                val resolved = coroutineScope {
+                    val semaphore = Semaphore(LANDMARK_FETCH_CONCURRENCY)
+                    toResolve.map { (item, isFav) ->
+                        async {
+                            semaphore.withPermit {
+                                try {
+                                    item.id to resolveSingleLandmark(item, isFav)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Throwable) {
+                                    null
+                                }
+                            }
+                        }
+                    }.awaitAll().filterNotNull()
+                }
+                if (resolved.isNotEmpty()) {
+                    _resolvedLandmarks.update { current ->
+                        val next = HashMap<UUID, ResolvedLandmark>(current.size + resolved.size)
+                        next.putAll(current)
+                        for ((id, entry) in resolved) {
+                            next[id] = entry
+                        }
+                        next
+                    }
+                    val existingBlocks = _mapBlocks.value
+                    val requestedCoords = HashSet<Pair<Int, Int>>()
+                    for ((_, entry) in resolved) {
+                        val gx = entry.gridX ?: continue
+                        val gy = entry.gridY ?: continue
+                        val key = gx to gy
+                        if (key !in existingBlocks && requestedCoords.add(key)) {
                             val _ = requestMapBlocksForViewport(
-                                minX = resolved.gridX,
-                                maxX = resolved.gridX,
-                                minY = resolved.gridY,
-                                maxY = resolved.gridY,
-                                centerX = resolved.gridX + 0.5f,
-                                centerY = resolved.gridY + 0.5f,
+                                minX = gx,
+                                maxX = gx,
+                                minY = gy,
+                                maxY = gy,
+                                centerX = gx + 0.5f,
+                                centerY = gy + 0.5f,
                             )
                         }
                     }
-                } finally {
-                    landmarkResolutionInFlight.remove(item.id)
+                }
+            } finally {
+                for ((item, _) in toResolve) {
+                    val _ = landmarkResolutionInFlight.remove(item.id)
                 }
             }
         }
+        val _ = mapLandmarkResolutionJobs.add(job)
+        val _ = job.invokeOnCompletion {
+            val _ = mapLandmarkResolutionJobs.remove(job)
+        }
+        val _ = job.start()
     }
 
     private suspend fun resolveSingleLandmark(item: InventoryItem, isFavorite: Boolean): ResolvedLandmark {
@@ -21640,6 +21752,8 @@ class ViewerSession(
         _mapBlocks.value = emptyMap()
         favoriteResolutionJob?.cancel()
         favoriteResolutionJob = null
+        cancelMapLandmarkResolutionJobs()
+        cancelInFlightLandmarkFetches()
         landmarkAssetCache.clear()
         _resolvedFavoriteLandmarks.value = ResolvedFavoritesSnapshot()
         _mapBlocksLoading.value = false
@@ -22352,6 +22466,9 @@ class ViewerSession(
         const val FT_CURRENT_OUTFIT = 46
         const val AT_LINK = 24
         const val AT_LINK_FOLDER = 25
+
+        /** Maximum concurrent landmark resolution / `ViewerAsset` landmark HTTP fetches. */
+        internal const val LANDMARK_FETCH_CONCURRENCY = 6
 
         /** Maximum number of folder IDs batched into a single `FetchInventoryDescendents2` POST. */
         const val INVENTORY_FETCH_BATCH_SIZE = 12

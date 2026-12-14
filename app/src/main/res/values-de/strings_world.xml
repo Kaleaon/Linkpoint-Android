@@ -639,4 +639,7 @@
     <string name="teleport_error_payment_info_required">Für dieses Ziel müssen Zahlungsinformationen hinterlegt sein.</string>
     <string name="teleport_error_in_progress">Ein anderer Teleport ist bereits im Gange.</string>
     <string name="teleport_error_cancelled">Teleport wurde abgebrochen.</string>
+    <string name="world_planet_leave">Verlassen</string>
+    <string name="world_planet_leave_confirm_title">Welt verlassen?</string>
+    <string name="world_planet_leave_confirm_message">%1$s verlassen und zum Anmeldebildschirm zurückkehren?</string>
 </resources>
