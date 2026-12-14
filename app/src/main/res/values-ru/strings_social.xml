@@ -385,6 +385,7 @@
     <string name="notif_direct_reply_you">Вы</string>
     <string name="notif_direct_reply_disconnected_text">Ответ не отправлен — нет подключения. Нажмите, чтобы переподключиться.</string>
     <string name="notif_direct_reply_disconnected_action">Переподключиться</string>
+    <string name="notif_direct_reply_session_changed_text">Ответ не отправлен — активная сеть или аккаунт изменились.</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d аватар · %2$d в радиусе чата</item>
         <item quantity="few">%1$d аватара · %2$d в радиусе чата</item>

@@ -25,6 +25,7 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.net.toUri
+import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -769,6 +770,7 @@ internal interface BackgroundNotificationPoster {
     fun postDirectReplySent(request: DirectReplyRequest, senderName: String, timestampMs: Long) = Unit
     fun postDirectReplyQueued(request: DirectReplyRequest, senderName: String, timestampMs: Long) = Unit
     fun postDirectReplyDisconnected(request: DirectReplyRequest) = Unit
+    fun postDirectReplyStaleSession(request: DirectReplyRequest) = Unit
 }
 
 /** Android implementation using [NotificationManager], `MessagingStyle` for replyable chats, and `InboxStyle`. */
@@ -782,6 +784,7 @@ internal class AndroidBackgroundNotificationPoster(
     private val localeTagProvider: () -> String = { LocalizedContextProvider.activeLocaleTag(context) },
     private val deleteChannelOverride: ((String) -> Unit)? = null,
     private val createChannelOverride: ((BackgroundNotificationChannel) -> Unit)? = null,
+    private val sessionScopeProvider: () -> ChatSessionScope? = { null },
 ) : BackgroundNotificationPoster {
 
     @Volatile
@@ -1010,12 +1013,15 @@ internal class AndroidBackgroundNotificationPoster(
                 )
         }
         if (replyTarget != null) {
+            val sessionScope = sessionScopeProvider()
             ChatDirectReply.buildReplyAction(
                 context = localized,
                 target = replyTarget,
                 notificationId = snapshot.notificationId,
                 channelId = activeChannelId,
                 groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+                gridKey = sessionScope?.gridKey,
+                accountId = sessionScope?.accountId,
             )?.let { builder.addAction(it) }
         }
 
@@ -1081,12 +1087,15 @@ internal class AndroidBackgroundNotificationPoster(
                 )
         }
 
+        val sentScope = request.sessionScope ?: sessionScopeProvider()
         ChatDirectReply.buildReplyAction(
             context = localized,
             target = request.target,
             notificationId = request.notificationId,
             channelId = targetChannelId,
             groupKey = request.groupKey,
+            gridKey = sentScope?.gridKey,
+            accountId = sentScope?.accountId,
         )?.let { builder.addAction(it) }
 
         safeNotify(nm, request.notificationId, builder.build())
@@ -1127,12 +1136,15 @@ internal class AndroidBackgroundNotificationPoster(
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
 
+        val queuedScope = request.sessionScope ?: sessionScopeProvider()
         ChatDirectReply.buildReplyAction(
             context = localized,
             target = request.target,
             notificationId = request.notificationId,
             channelId = targetChannelId,
             groupKey = request.groupKey,
+            gridKey = queuedScope?.gridKey,
+            accountId = queuedScope?.accountId,
         )?.let { builder.addAction(it) }
 
         safeNotify(nm, request.notificationId, builder.build())
@@ -1170,6 +1182,32 @@ internal class AndroidBackgroundNotificationPoster(
                 reconnectLabel,
                 reconnectIntent,
             )
+            .build()
+
+        safeNotify(nm, request.notificationId, notification)
+    }
+
+    override fun postDirectReplyStaleSession(request: DirectReplyRequest) {
+        if (!canPostNotifications()) return
+        ensureChannelsRegistered()
+        val localized = LocalizedContextProvider.wrap(context)
+        val nm = localized.getSystemService(NotificationManager::class.java) ?: return
+
+        val staleText = localized.getString(R.string.notif_direct_reply_session_changed_text)
+        val targetChannelId = activeChannelId(request.target.toNotificationChannel())
+
+        val notification = NotificationCompat.Builder(localized, targetChannelId)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle(request.target.resolveConversationTitle(localized))
+            .setContentText(staleText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(staleText))
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_ERROR)
+            .setGroup(request.groupKey)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setAutoCancel(true)
             .build()
 
         safeNotify(nm, request.notificationId, notification)
@@ -1492,6 +1530,7 @@ class BackgroundNotificationManager internal constructor(
         notifyChatBubbles: StateFlow<Boolean> = MutableStateFlow(true),
         notifyRadarAlerts: StateFlow<Boolean> = MutableStateFlow(false),
         keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
+        sessionScopeProvider: () -> ChatSessionScope? = { null },
         autoReconnectState: StateFlow<AutoReconnectState> = MutableStateFlow(AutoReconnectState.Idle),
         willAutoReconnect: () -> Boolean = { false },
     ) : this(
@@ -1506,6 +1545,7 @@ class BackgroundNotificationManager internal constructor(
             context = context.applicationContext,
             channelConfigProvider = channelConfigProvider,
             isChatBubblesEnabled = { notifyChatBubbles.value },
+            sessionScopeProvider = sessionScopeProvider,
         ),
         stringsProvider = { BackgroundNotificationStrings.fromContext(context.applicationContext) },
         notifyInventoryOffers = notifyInventoryOffers,
@@ -1915,6 +1955,11 @@ class BackgroundNotificationManager internal constructor(
     /** Posts a concise failure notification with a tap-to-reconnect deep link when a reply cannot be sent. */
     fun onDirectReplyDisconnected(request: DirectReplyRequest) {
         poster.postDirectReplyDisconnected(request)
+    }
+
+    /** Posts a concise error notification when a reply targets a previous grid or account session. */
+    fun onDirectReplyStaleSession(request: DirectReplyRequest) {
+        poster.postDirectReplyStaleSession(request)
     }
 
     internal fun onIncomingChatEntry(entry: ChatEntry) {
