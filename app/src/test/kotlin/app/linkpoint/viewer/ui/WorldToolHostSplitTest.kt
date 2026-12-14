@@ -41,6 +41,7 @@ class WorldToolHostSplitTest {
             ActiveWorldTool.VOICE_MIXER,
             ActiveWorldTool.RLVA_AUDIT,
             ActiveWorldTool.LOVENSE_CONTROL,
+            ActiveWorldTool.AVATAR_HEALTH,
         )
 
         assertEquals(WorldToolPresentationMode.NONE, ActiveWorldTool.NONE.presentationMode)

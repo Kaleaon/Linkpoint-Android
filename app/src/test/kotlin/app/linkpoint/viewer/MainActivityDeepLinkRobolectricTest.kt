@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.Lifecycle
@@ -12,11 +13,13 @@ import app.linkpoint.viewer.widgets.PresenceWidgetDeepLink
 import app.linkpoint.viewer.widgets.PresenceWidgetDestination
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -85,6 +88,21 @@ class MainActivityDeepLinkRobolectricTest {
             assertEquals("WORLD", app.host.activeAppTab.value)
         } finally {
             val _ = controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun mainActivitySkipsNotificationPermissionPromptWhenAlreadyGranted() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            assertEquals(Lifecycle.State.RESUMED, scenario.state)
+            scenario.onActivity { activity ->
+                assertNull(
+                    "MainActivity must not launch a permission dialog when POST_NOTIFICATIONS is granted",
+                    Shadows.shadowOf(activity).nextStartedActivity,
+                )
+            }
         }
     }
 }

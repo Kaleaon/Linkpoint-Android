@@ -1,11 +1,13 @@
 package app.linkpoint.viewer
 
+import android.Manifest
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.service.quicksettings.TileService
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -16,6 +18,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.rule.GrantPermissionRule
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.notifications.ChatDirectReply
 import app.linkpoint.viewer.notifications.ChatDirectReplyReceiver
@@ -37,6 +40,14 @@ import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class ManifestComponentsInstrumentationTest {
+
+    @get:Rule
+    val grantNotificationPermissionRule: GrantPermissionRule =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            GrantPermissionRule.grant()
+        }
 
     @get:Rule
     val composeRule = createEmptyComposeRule()

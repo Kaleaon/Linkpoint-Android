@@ -52,7 +52,11 @@ class MainActivity :
         // Leave the splash starting theme before any content is inflated.
         setTheme(R.style.Theme_Linkpoint)
         enableEdgeToEdge()
-        if (Build.VERSION.SDK_INT >= 33) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
         host = (application as app.linkpoint.viewer.LinkpointApp).host
         ensureVoiceCallAcceptCoordinator(host)
         installKeyInterceptingWindowCallback()
