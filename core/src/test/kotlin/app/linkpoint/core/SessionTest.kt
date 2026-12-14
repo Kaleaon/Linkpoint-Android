@@ -270,6 +270,36 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
                     send(Outgoing(Msg.UUIDNameReply, w.toByteArray(), true))
                 }
 
+                Msg.TransferRequest -> {
+                    val r = WireReader(p.body)
+                    val transferId = r.uuid()
+                    val channelType = r.s32()
+                    send(
+                        Messages.transferInfo(
+                            transferId = transferId,
+                            channelType = channelType,
+                            status = Messages.TRANSFER_STATUS_UNKNOWN_SOURCE,
+                            size = 0,
+                        ),
+                        zero = true,
+                    )
+                }
+
+                Msg.RequestImage -> {
+                    val r = WireReader(p.body)
+                    r.uuid()
+                    r.uuid()
+                    val n = r.u8()
+                    repeat(n) {
+                        val imageId = r.uuid()
+                        val discard = r.s8()
+                        r.f32()
+                        r.u32()
+                        r.u8()
+                        if (discard >= 0) send(Messages.imageNotInDatabase(imageId))
+                    }
+                }
+
                 Msg.LinkInventoryItem -> if (!suppressLinkInventoryReply) {
                     val r = WireReader(p.body)
                     r.uuid()

@@ -13,6 +13,7 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
@@ -776,6 +777,15 @@ class RegionSwitchTest {
 
     private fun controlFlagsOf(agentUpdateBody: ByteArray): Long = ByteBuffer.wrap(agentUpdateBody).order(ByteOrder.LITTLE_ENDIAN).getInt(109).toLong() and 0xFFFFFFFFL
 
+    private fun alwaysRunFlags(sim: FakeSim): List<Boolean> = sim.packets
+        .filter { it.first == Msg.SetAlwaysRun }
+        .map { (_, body) ->
+            val r = WireReader(body)
+            r.uuid() // agentId
+            r.uuid() // sessionId
+            r.bool()
+        }
+
     @Test fun eventQueueAndUdpCrossedRegionPreserveFlightWhileClearingAutoPilotAndPendingSit() = runBlocking {
         FakeSim("West", 1000, 1001).use { west ->
             FakeSim("East", 1001, 1001).use { east ->
@@ -921,6 +931,155 @@ class RegionSwitchTest {
                         }
                     }
                     assertEquals(0L, originFlags)
+                } finally {
+                    s.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test fun teleportFinishClearsManualMovementTransientSprintAndPrimaryFireWhilePreservingAlwaysRun() = runBlocking {
+        FakeSim("Origin", 1000, 1001).use { origin ->
+            FakeSim("Destination", 2000, 2001).use { dest ->
+                val caps = Caps()
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val s = ViewerSession(
+                    caps.http(),
+                    scope,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                try {
+                    s.connect(login(origin, caps.seed("origin")))
+                    eventually { s.region.value?.takeIf { it.name == "Origin" } }
+
+                    // Phase 1: Manual flying movement with transient sprint and primary fire (AutoPilot stays Idle).
+                    s.setFlying(true)
+                    s.setMovement(
+                        forward = 1,
+                        strafe = -1,
+                        up = 1,
+                        turn = 1,
+                        fly = true,
+                        fast = true,
+                        mouselook = false,
+                        primaryFire = true,
+                    )
+                    assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                    assertFalse(s.alwaysRun.value)
+                    assertTrue(s.locomotion.value.isRunning)
+                    eventually { alwaysRunFlags(origin).takeIf { it == listOf(true) } }
+                    eventually {
+                        origin.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { f ->
+                            (f and AgentControl.AT_POS) != 0L &&
+                                (f and AgentControl.FLY) != 0L &&
+                                (f and AgentControl.LBUTTON_DOWN) != 0L
+                        }
+                    }
+
+                    dest.agentUpdates.clear()
+                    dest.packets.clear()
+                    caps.queue("origin").add(simEvent("TeleportFinish", "Info", dest, caps.seed("dest")))
+                    eventually { s.region.value?.takeIf { it.name == "Destination" } }
+
+                    assertFalse(s.isFlying.value)
+                    assertFalse(s.locomotion.value.isFlying)
+                    assertEquals(0, s.locomotion.value.forward)
+                    assertEquals(0, s.locomotion.value.strafe)
+                    assertEquals(0, s.locomotion.value.up)
+                    assertEquals(0, s.locomotion.value.turn)
+                    assertFalse(s.locomotion.value.isRunning)
+                    assertFalse(s.alwaysRun.value)
+
+                    val destFlags = eventually {
+                        dest.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { it == 0L }
+                    }
+                    assertEquals(0L, destFlags)
+                    eventually { alwaysRunFlags(dest).takeIf { it == listOf(false) } }
+
+                    // A new transient sprint in the destination region must still emit SetAlwaysRun(true).
+                    s.setMovement(forward = 1, strafe = 0, fast = true)
+                    eventually { alwaysRunFlags(dest).takeIf { it == listOf(false, true) } }
+
+                    // Phase 2: Persistent alwaysRun stays enabled across TeleportFinish without emitting SetAlwaysRun(false).
+                    s.setAlwaysRun(true)
+                    s.setMovement(forward = 1, strafe = 0, fast = true)
+                    origin.agentUpdates.clear()
+                    origin.packets.clear()
+                    caps.queue("dest").add(simEvent("TeleportFinish", "Info", origin, caps.seed("origin")))
+                    eventually { s.region.value?.takeIf { it.name == "Origin" } }
+
+                    assertEquals(0, s.locomotion.value.forward)
+                    assertFalse(s.locomotion.value.isRunning)
+                    assertTrue("TeleportFinish must preserve persistent alwaysRun", s.alwaysRun.value)
+                    val returnFlags = eventually {
+                        origin.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { it == 0L }
+                    }
+                    assertEquals(0L, returnFlags)
+                    delay(80)
+                    assertEquals(emptyList<Boolean>(), alwaysRunFlags(origin))
+                } finally {
+                    s.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test fun crossedRegionWhileFlyingClearsManualMovementAndTransientSprintWhilePreservingFlight() = runBlocking {
+        FakeSim("West", 1000, 1001).use { west ->
+            FakeSim("East", 1001, 1001).use { east ->
+                val caps = Caps()
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val s = ViewerSession(
+                    caps.http(),
+                    scope,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                try {
+                    s.connect(login(west, caps.seed("west")))
+                    eventually { s.region.value?.takeIf { it.name == "West" } }
+
+                    s.setFlying(true)
+                    s.setMovement(
+                        forward = 1,
+                        strafe = 1,
+                        up = 1,
+                        turn = -1,
+                        fly = true,
+                        fast = true,
+                        primaryFire = true,
+                    )
+                    assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                    eventually { alwaysRunFlags(west).takeIf { it == listOf(true) } }
+                    eventually {
+                        west.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { f ->
+                            (f and AgentControl.FLY) != 0L &&
+                                (f and AgentControl.AT_POS) != 0L &&
+                                (f and AgentControl.LBUTTON_DOWN) != 0L
+                        }
+                    }
+
+                    east.agentUpdates.clear()
+                    east.packets.clear()
+                    caps.queue("west").add(simEvent("CrossedRegion", "RegionData", east, caps.seed("east")))
+                    eventually { s.region.value?.takeIf { it.name == "East" } }
+
+                    assertTrue("CrossedRegion must preserve isFlying", s.isFlying.value)
+                    assertTrue("CrossedRegion must preserve locomotion.isFlying", s.locomotion.value.isFlying)
+                    assertEquals(0, s.locomotion.value.forward)
+                    assertEquals(0, s.locomotion.value.strafe)
+                    assertEquals(0, s.locomotion.value.up)
+                    assertEquals(0, s.locomotion.value.turn)
+                    assertFalse(s.locomotion.value.isRunning)
+                    assertFalse(s.alwaysRun.value)
+
+                    val eastFlags = eventually {
+                        east.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { it == AgentControl.FLY }
+                    }
+                    assertEquals(AgentControl.FLY, eastFlags)
+                    val eastAlwaysRun = eventually { alwaysRunFlags(east).takeIf { it == listOf(false) } }
+                    assertEquals(listOf(false), eastAlwaysRun)
                 } finally {
                     s.logout()
                     scope.cancel()

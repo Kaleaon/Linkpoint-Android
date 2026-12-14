@@ -77,6 +77,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.core.scene.MeshUploadEncoder
+import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AndroidVorbisAudioTranscoder
@@ -204,6 +205,7 @@ fun AssetUploadScreen(
     val caps by host.session.capabilities.collectAsState()
     val inventory by host.session.inventory.collectAsState()
     val balanceLinden by host.session.balance.collectAsState()
+    val pendingInboundUpload by host.pendingInboundUpload.collectAsState()
 
     val hasUploadCap = connState == ConnectionState.CONNECTED && !caps["NewFileAgentInventory"].isNullOrBlank()
 
@@ -233,6 +235,8 @@ fun AssetUploadScreen(
     var transcodingBusy by remember { mutableStateOf(false) }
     var parseError by remember { mutableStateOf<String?>(null) }
     var statusNotice by remember { mutableStateOf<String?>(null) }
+    var sharedBannerKind by remember { mutableStateOf<UploadAssetKind?>(null) }
+    var sharedSourceLabel by remember { mutableStateOf<String?>(null) }
 
     // Next-owner permission toggles & target folder option
     var permModify by remember { mutableStateOf(true) }
@@ -307,18 +311,24 @@ fun AssetUploadScreen(
         }
     }
 
-    fun ingestPickedUri(uri: Uri, preferredKind: UploadAssetKind?) {
+    fun ingestPickedUri(
+        uri: Uri,
+        preferredKind: UploadAssetKind?,
+        overrideDisplayName: String? = null,
+    ) {
         parseError = null
         uploadError = null
         statusNotice = null
         invalidateQuote()
         scope.launch {
             val loaded = withContext(Dispatchers.IO) {
-                var resolvedName = "asset"
-                ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                    if (c.moveToFirst()) {
-                        val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                        if (idx >= 0) resolvedName = c.getString(idx) ?: resolvedName
+                var resolvedName = overrideDisplayName?.takeIf { it.isNotBlank() } ?: "asset"
+                if (overrideDisplayName.isNullOrBlank()) {
+                    ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                        if (c.moveToFirst()) {
+                            val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (idx >= 0) resolvedName = c.getString(idx) ?: resolvedName
+                        }
                     }
                 }
                 val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
@@ -440,12 +450,62 @@ fun AssetUploadScreen(
 
     // Zero-permission Android Document Picker (SAF)
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) ingestPickedUri(uri, preferredKind = null)
+        if (uri != null) {
+            sharedBannerKind = null
+            sharedSourceLabel = null
+            ingestPickedUri(uri, preferredKind = null)
+        }
     }
 
     // Zero-permission Android Photo Picker (strictly Google Play policy compliant for images)
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) ingestPickedUri(uri, preferredKind = UploadAssetKind.IMAGE)
+        if (uri != null) {
+            sharedBannerKind = null
+            sharedSourceLabel = null
+            ingestPickedUri(uri, preferredKind = UploadAssetKind.IMAGE)
+        }
+    }
+
+    LaunchedEffect(pendingInboundUpload) {
+        if (pendingInboundUpload == null) return@LaunchedEffect
+        val pending = host.consumePendingInboundUpload() ?: return@LaunchedEffect
+        when (pending) {
+            is PendingInboundUpload.StagedImage -> {
+                sharedBannerKind = UploadAssetKind.IMAGE
+                sharedSourceLabel = pending.sourceAppLabel
+                ingestPickedUri(
+                    uri = Uri.fromFile(java.io.File(pending.filePath)),
+                    preferredKind = UploadAssetKind.IMAGE,
+                    overrideDisplayName = pending.displayName,
+                )
+            }
+
+            PendingInboundUpload.OpenTextureMode -> {
+                kind = UploadAssetKind.IMAGE
+                sharedBannerKind = null
+                sharedSourceLabel = null
+            }
+
+            is PendingInboundUpload.SharedText -> {
+                kind = UploadAssetKind.TEXT
+                sharedBannerKind = UploadAssetKind.TEXT
+                sharedSourceLabel = null
+                val bytes = pending.text.toByteArray(Charsets.UTF_8)
+                val cleanTitle = (pending.subject ?: "Shared Note").take(63)
+                fileName = "$cleanTitle.txt"
+                assetName = cleanTitle
+                rawBytes = bytes
+                imagePreviewBitmap = null
+                parseError = null
+                uploadError = null
+                statusNotice = null
+                meshStage = MeshConversionStage.NO_FILE
+                invalidateQuote()
+                inspection = withContext(Dispatchers.Default) {
+                    AssetUploadLogic.inspectText(bytes, "$cleanTitle.txt")
+                }
+            }
+        }
     }
 
     // Zero-permission SAF export for saving converted glTF 2.0 (.glb) locally
@@ -704,6 +764,8 @@ fun AssetUploadScreen(
                                 parseError = null
                                 uploadError = null
                                 statusNotice = null
+                                sharedBannerKind = null
+                                sharedSourceLabel = null
                                 meshStage = MeshConversionStage.NO_FILE
                                 invalidateQuote()
                             }
@@ -1082,6 +1144,49 @@ fun AssetUploadScreen(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                sharedBannerKind?.let { bannerKind ->
+                    val bannerLabel = when (bannerKind) {
+                        UploadAssetKind.TEXT -> stringResource(R.string.inbound_share_text_banner)
+
+                        else -> sharedSourceLabel?.takeIf { it.isNotBlank() }?.let { appLabel ->
+                            stringResource(R.string.inbound_share_banner_from_app, appLabel)
+                        } ?: stringResource(R.string.inbound_share_banner_generic)
+                    }
+                    Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = cs.primaryContainer.copy(alpha = 0.18f),
+                        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.3f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("upload_shared_source_banner"),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (bannerKind == UploadAssetKind.TEXT) {
+                                    Icons.Filled.Description
+                                } else {
+                                    Icons.Filled.Image
+                                },
+                                contentDescription = null,
+                                tint = cs.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = bannerLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = cs.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     if (isWide) {
                         Row(
