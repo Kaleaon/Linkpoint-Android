@@ -256,6 +256,7 @@ data class AvatarAppearanceState(
     val revision: Long = 0,
     val serverVisualParamsReceived: Boolean = false,
     val authoritativeTexturesReceived: Boolean = false,
+    val animationSequences: List<Pair<UUID, Int>> = animations.mapIndexed { index, id -> id to index },
 ) {
     override fun equals(other: Any?): Boolean = other is AvatarAppearanceState &&
         avatarId == other.avatarId &&
@@ -266,6 +267,7 @@ data class AvatarAppearanceState(
         animations == other.animations &&
         animationSources == other.animationSources &&
         attachments == other.attachments &&
+        animationSequences == other.animationSequences &&
         serverVisualParamsReceived == other.serverVisualParamsReceived &&
         authoritativeTexturesReceived == other.authoritativeTexturesReceived &&
         textureEntryBytes.contentEquals(other.textureEntryBytes) &&
@@ -280,6 +282,7 @@ data class AvatarAppearanceState(
         h = 31 * h + animations.hashCode()
         h = 31 * h + animationSources.hashCode()
         h = 31 * h + attachments.hashCode()
+        h = 31 * h + animationSequences.hashCode()
         h = 31 * h + serverVisualParamsReceived.hashCode()
         h = 31 * h + authoritativeTexturesReceived.hashCode()
         h = 31 * h + textureEntryBytes.contentHashCode()

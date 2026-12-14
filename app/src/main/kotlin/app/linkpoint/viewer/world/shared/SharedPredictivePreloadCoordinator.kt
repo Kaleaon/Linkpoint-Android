@@ -4,6 +4,7 @@ import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.PredictiveTexturePreloader
+import app.linkpoint.core.scene.PredictiveTextureUsage
 import app.linkpoint.core.scene.SceneStore
 import java.util.UUID
 
@@ -18,10 +19,31 @@ class SharedPredictivePreloadCoordinator(
     private val peekMaterial: (UUID) -> GltfMaterial?,
     private val prepareTopDownSlab: Boolean,
     private val maxWarmQueueSize: Int,
+    private val useSrgbForColorTextures: Boolean = false,
 ) {
-    private val predictiveWarmQueue = ArrayDeque<UUID>()
+    /** Resolved backend color space and RGB565 compaction eligibility for one predictive preload item. */
+    data class ResolvedColorHint(
+        val colorSpace: TextureColorSpace,
+        val allowCompactRgb565: Boolean,
+    )
+
+    private val predictiveWarmQueue = ArrayDeque<BackgroundFramePrepWorker.QueuedPreload>()
     var lastScheduleNanos: Long = 0L
         private set
+
+    fun resolveHint(usage: PredictiveTextureUsage): ResolvedColorHint = when (usage) {
+        PredictiveTextureUsage.SRGB_COLOR ->
+            ResolvedColorHint(
+                colorSpace = if (useSrgbForColorTextures) TextureColorSpace.SRGB else TextureColorSpace.LINEAR,
+                allowCompactRgb565 = true,
+            )
+
+        PredictiveTextureUsage.LINEAR_DATA ->
+            ResolvedColorHint(
+                colorSpace = TextureColorSpace.LINEAR,
+                allowCompactRgb565 = false,
+            )
+    }
 
     fun clearWarmQueue() = predictiveWarmQueue.clear()
 
@@ -39,7 +61,8 @@ class SharedPredictivePreloadCoordinator(
         fovDegrees: Float,
         drawDistanceMeters: Float,
         batterySaver: Boolean,
-        isResidentFull: (UUID) -> Boolean,
+        isResidentFull: (UUID) -> Boolean = { false },
+        isResidentFullForColorSpace: ((UUID, TextureColorSpace) -> Boolean)? = null,
     ) {
         if (!allowed || !enabled) return
         lastScheduleNanos = nowNanos
@@ -56,8 +79,10 @@ class SharedPredictivePreloadCoordinator(
             textureFetcher = textureFetcher,
             prepareTopDownSlab = prepareTopDownSlab,
             peekMaterial = peekMaterial,
-            isTextureAlreadyReadyOrQueued = { id ->
-                isResidentFull(id) || sharedPool.peekTexture(id) != null || sharedPool.streamState(id) != null || textureFetcher.hasAny(id)
+            isTextureAlreadyReadyOrQueuedForUsage = { id, usage ->
+                val targetColorSpace = resolveHint(usage).colorSpace
+                val residentFull = isResidentFullForColorSpace?.invoke(id, targetColorSpace) ?: isResidentFull(id)
+                residentFull || sharedPool.peekTexture(id) != null || sharedPool.streamState(id) != null || textureFetcher.hasAny(id)
             },
             requestMip = { id, targetDim ->
                 sharedPool.prefetchTextureMipAsync(textureFetcher, id, targetMaxDimension = targetDim, prepareTopDownSlab = prepareTopDownSlab)
@@ -66,7 +91,7 @@ class SharedPredictivePreloadCoordinator(
         )
     }
 
-    /** Schedule preload planning, drain queued IDs, warm up to 2 preview mips, and return warmed count. */
+    /** Schedule preload planning, drain queued entries, record color hints, warm up to 2 preview mips, and return warmed count. */
     fun run(
         nowNanos: Long,
         allowed: Boolean,
@@ -76,19 +101,40 @@ class SharedPredictivePreloadCoordinator(
         fovDegrees: Float,
         drawDistanceMeters: Float,
         batterySaver: Boolean,
-        isResidentFull: (UUID) -> Boolean,
+        isResidentFull: (UUID) -> Boolean = { false },
         warmReadyPrefetches: (Int) -> Int,
-        warmPreviewMip: (UUID) -> Boolean,
-        isResident: (UUID) -> Boolean,
+        warmPreviewMip: (UUID) -> Boolean = { false },
+        isResident: (UUID) -> Boolean = { false },
+        isResidentFullForColorSpace: ((UUID, TextureColorSpace) -> Boolean)? = null,
+        recordPrefetchHint: ((UUID, TextureColorSpace, Boolean) -> Unit)? = null,
+        warmPreviewMipWithHint: ((UUID, TextureColorSpace, Boolean) -> Boolean)? = null,
+        isResidentForColorSpace: ((UUID, TextureColorSpace) -> Boolean)? = null,
     ): Int {
         if (!enabled) {
             bgPrepWorker.clearQueuedPreloadIds()
             return 0
         }
-        scheduleAsync(nowNanos, allowed, enabled, pose, aspect, fovDegrees, drawDistanceMeters, batterySaver, isResidentFull)
-        for (id in bgPrepWorker.drainQueuedPreloadIds()) {
-            if (predictiveWarmQueue.size >= maxWarmQueueSize) predictiveWarmQueue.removeFirst()
-            predictiveWarmQueue.addLast(id)
+        scheduleAsync(
+            nowNanos = nowNanos,
+            allowed = allowed,
+            enabled = enabled,
+            pose = pose,
+            aspect = aspect,
+            fovDegrees = fovDegrees,
+            drawDistanceMeters = drawDistanceMeters,
+            batterySaver = batterySaver,
+            isResidentFull = isResidentFull,
+            isResidentFullForColorSpace = isResidentFullForColorSpace,
+        )
+        val drained = ArrayList<BackgroundFramePrepWorker.QueuedPreload>()
+        val _ = bgPrepWorker.drainQueuedPreloadIds(drained)
+        for (entry in drained) {
+            val hint = resolveHint(entry.usage)
+            recordPrefetchHint?.invoke(entry.textureId, hint.colorSpace, hint.allowCompactRgb565)
+            if (predictiveWarmQueue.size >= maxWarmQueueSize) {
+                val _ = predictiveWarmQueue.removeFirst()
+            }
+            predictiveWarmQueue.addLast(entry)
         }
         val streamerWarmed = warmReadyPrefetches(2)
         val maxWarm = (2 - streamerWarmed).coerceAtLeast(0)
@@ -98,12 +144,20 @@ class SharedPredictivePreloadCoordinator(
             val maxInspect = predictiveWarmQueue.size
             while (warmQueueWarmed < maxWarm && inspected < maxInspect && predictiveWarmQueue.isNotEmpty()) {
                 inspected++
-                val id = predictiveWarmQueue.removeFirst()
-                if (isResidentFull(id)) continue
-                if (warmPreviewMip(id)) {
+                val entry = predictiveWarmQueue.removeFirst()
+                val id = entry.textureId
+                val hint = resolveHint(entry.usage)
+                val full = isResidentFullForColorSpace?.invoke(id, hint.colorSpace) ?: isResidentFull(id)
+                if (full) continue
+                val warmed = warmPreviewMipWithHint?.invoke(id, hint.colorSpace, hint.allowCompactRgb565)
+                    ?: warmPreviewMip(id)
+                if (warmed) {
                     warmQueueWarmed++
-                } else if ((sharedPool.streamState(id) != null || textureFetcher.hasAny(id)) && !isResident(id)) {
-                    predictiveWarmQueue.addLast(id)
+                } else {
+                    val resident = isResidentForColorSpace?.invoke(id, hint.colorSpace) ?: isResident(id)
+                    if ((sharedPool.streamState(id) != null || textureFetcher.hasAny(id)) && !resident) {
+                        predictiveWarmQueue.addLast(entry)
+                    }
                 }
             }
         }
