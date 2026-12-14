@@ -568,4 +568,23 @@
     <plurals name="presence_widget_friends_online">
         <item quantity="other">온라인 친구 %1$d명</item>
     </plurals>
+    <string name="async_state_empty_default">아직 표시할 항목이 없습니다.</string>
+    <string name="async_state_timeout_default">요청 시간이 초과되었습니다. 다시 시도해 주세요.</string>
+    <string name="async_state_error_default">문제가 발생했습니다. 다시 시도해 주세요.</string>
+    <string name="grid_search_timed_out">그리드 응답을 기다리다 검색 시간이 초과되었습니다. 다시 시도해 주세요.</string>
+    <string name="grid_search_failed">검색을 시작할 수 없습니다. 다시 시도해 주세요.</string>
+    <string name="profile_picks_load_failed">그리드에서 추천 항목을 불러올 수 없습니다.</string>
+    <string name="profile_classifieds_load_failed">그리드에서 광고를 불러올 수 없습니다.</string>
+    <string name="profile_notes_load_failed">그리드에서 메모를 불러올 수 없습니다.</string>
+    <string name="voice_moderation_mute_all_failed">이 채널의 모든 발언자를 음소거할 수 없습니다.</string>
+    <string name="voice_moderation_unmute_all_failed">이 채널의 모든 발언자 음소거를 해제할 수 없습니다.</string>
+    <string name="voice_call_start_failed">음성 통화를 시작할 수 없습니다. 다시 시도해 주세요.</string>
+    <string name="inventory_attach_failed">%1$s을(를) 부착할 수 없습니다. 다시 시도해 주세요.</string>
+    <string name="inventory_takeoff_failed">%1$s을(를) 벗을 수 없습니다. 다시 시도해 주세요.</string>
+    <string name="world_build_studio_copying_contents">인벤토리로 콘텐츠 복사 중…</string>
+    <string name="world_build_studio_copy_folder_create_failed">\"%1$s\"용 인벤토리 폴더를 만들 수 없습니다.</string>
+    <string name="world_build_studio_copy_folder_refresh_failed">\"%1$s\"에 콘텐츠를 복사했지만 아이템을 착용하기 위해 폴더를 새로고침하지 못했습니다.</string>
+    <string name="world_build_studio_copy_wear_failed">\"%1$s\"에 콘텐츠를 복사했지만 의상 아이템을 착용할 수 없습니다.</string>
+    <string name="world_ao_load_animations_failed">인벤토리에서 애니메이션 폴더를 불러올 수 없습니다.</string>
+    <string name="world_ao_load_notecards_failed">인벤토리에서 노트카드 폴더를 불러올 수 없습니다.</string>
 </resources>

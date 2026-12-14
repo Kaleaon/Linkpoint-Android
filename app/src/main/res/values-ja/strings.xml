@@ -568,4 +568,23 @@
     <plurals name="presence_widget_friends_online">
         <item quantity="other">オンラインのフレンド %1$d人</item>
     </plurals>
+    <string name="async_state_empty_default">表示する項目はまだありません。</string>
+    <string name="async_state_timeout_default">リクエストがタイムアウトしました。もう一度お試しください。</string>
+    <string name="async_state_error_default">問題が発生しました。もう一度お試しください。</string>
+    <string name="grid_search_timed_out">グリッドからの応答待ちで検索がタイムアウトしました。もう一度お試しください。</string>
+    <string name="grid_search_failed">検索を開始できませんでした。もう一度お試しください。</string>
+    <string name="profile_picks_load_failed">グリッドからピックを読み込めませんでした。</string>
+    <string name="profile_classifieds_load_failed">グリッドからクラシファイドを読み込めませんでした。</string>
+    <string name="profile_notes_load_failed">グリッドからメモを読み込めませんでした。</string>
+    <string name="voice_moderation_mute_all_failed">このチャンネルの全員をミュートできませんでした。</string>
+    <string name="voice_moderation_unmute_all_failed">このチャンネルの全員のミュートを解除できませんでした。</string>
+    <string name="voice_call_start_failed">音声通話を開始できませんでした。もう一度お試しください。</string>
+    <string name="inventory_attach_failed">%1$s を装着できませんでした。もう一度お試しください。</string>
+    <string name="inventory_takeoff_failed">%1$s を外せませんでした。もう一度お試しください。</string>
+    <string name="world_build_studio_copying_contents">インベントリに内容をコピーしています…</string>
+    <string name="world_build_studio_copy_folder_create_failed">\"%1$s\" 用のフォルダをインベントリに作成できませんでした。</string>
+    <string name="world_build_studio_copy_folder_refresh_failed">内容を \"%1$s\" にコピーしましたが、着用するためのフォルダ更新に失敗しました。</string>
+    <string name="world_build_studio_copy_wear_failed">内容を \"%1$s\" にコピーしましたが、アウトフィットを着用できませんでした。</string>
+    <string name="world_ao_load_animations_failed">インベントリからアニメーションフォルダを読み込めませんでした。</string>
+    <string name="world_ao_load_notecards_failed">インベントリからノートカードフォルダを読み込めませんでした。</string>
 </resources>

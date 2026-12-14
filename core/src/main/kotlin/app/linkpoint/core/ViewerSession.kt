@@ -6371,6 +6371,8 @@ class ViewerSession(
 
     // ---- Grid Directory Search -----------------------------------------------------------------
 
+    internal var gridSearchTimeoutMs: Long = 8_000L
+
     fun searchDirectory(
         tab: GridSearchTab,
         query: String,
@@ -6420,6 +6422,8 @@ class ViewerSession(
             queryStart = effectiveStart,
             hasMorePages = false,
             searching = true,
+            hasSearched = false,
+            timedOut = false,
             includeGeneral = effectiveFilter.includeGeneral,
             includeModerate = effectiveFilter.includeModerate,
             includeAdult = effectiveFilter.includeAdult,
@@ -6427,7 +6431,6 @@ class ViewerSession(
             classifiedCategory = effectiveFilter.classifiedCategory.toLong(),
             regionFilter = sim,
             hasMore = false,
-            hasSearched = false,
         )
         val c = circuit!!
         when (tab) {
@@ -6503,9 +6506,9 @@ class ViewerSession(
             )
         }
         scope.launch {
-            delay(8_000)
+            delay(gridSearchTimeoutMs)
             if (activeSearchQueryId == qid && _gridSearch.value.searching) {
-                _gridSearch.update { it.copy(searching = false, hasSearched = true) }
+                _gridSearch.update { it.copy(searching = false, hasSearched = true, timedOut = true) }
             }
         }
     }
@@ -6531,6 +6534,7 @@ class ViewerSession(
                     st.copy(
                         searching = false,
                         hasSearched = true,
+                        timedOut = false,
                         hasMore = more,
                         hasMorePages = more,
                         places = combined,
@@ -6552,6 +6556,7 @@ class ViewerSession(
                     st.copy(
                         searching = false,
                         hasSearched = true,
+                        timedOut = false,
                         hasMore = more,
                         hasMorePages = more,
                         landSales = combined,
@@ -6568,6 +6573,7 @@ class ViewerSession(
                     st.copy(
                         searching = false,
                         hasSearched = true,
+                        timedOut = false,
                         hasMore = more,
                         hasMorePages = more,
                         people = combined,
@@ -6584,6 +6590,7 @@ class ViewerSession(
                     st.copy(
                         searching = false,
                         hasSearched = true,
+                        timedOut = false,
                         hasMore = more,
                         hasMorePages = more,
                         events = combined,
@@ -6602,6 +6609,7 @@ class ViewerSession(
                     st.copy(
                         searching = false,
                         hasSearched = true,
+                        timedOut = false,
                         hasMore = more,
                         hasMorePages = more,
                         groups = combined,
@@ -6618,6 +6626,7 @@ class ViewerSession(
                     st.copy(
                         searching = false,
                         hasSearched = true,
+                        timedOut = false,
                         hasMore = more,
                         hasMorePages = more,
                         classifieds = combined,

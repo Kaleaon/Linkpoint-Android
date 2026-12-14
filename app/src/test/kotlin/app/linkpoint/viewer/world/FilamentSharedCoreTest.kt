@@ -127,6 +127,7 @@ class FilamentSharedCoreTest {
             maxUploadsPerFrame = 4,
             maxPreloadUploadsPerFrame = 2,
             maxBytesPerFrame = 2L * 1024L * 1024L,
+            maxTimeBudgetNs = 0L,
         )
         budget.beginFrame()
 

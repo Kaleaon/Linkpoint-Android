@@ -67,9 +67,11 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointBadge
+import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -955,11 +957,14 @@ private fun Messages(
         }
         val imCtx = LocalContext.current
         val imScope = rememberCoroutineScope()
+        var imVoiceCallFeedback by remember(id) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
+        val voiceCallFailedMsg = stringResource(R.string.voice_call_start_failed)
         val imMicPermLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.RequestPermission(),
         ) { granted ->
             if (!granted) host.session.voice.setMicrophoneMuted(true)
             if (sid != null) {
+                imVoiceCallFeedback = AsyncActionFeedback.Idle
                 imScope.launch {
                     try {
                         host.session.startVoiceCall(
@@ -971,6 +976,7 @@ private fun Messages(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: Exception) {
+                        imVoiceCallFeedback = AsyncActionFeedback.Error(voiceCallFailedMsg)
                     }
                 }
             }
@@ -998,6 +1004,7 @@ private fun Messages(
                             Manifest.permission.RECORD_AUDIO,
                         ) == PackageManager.PERMISSION_GRANTED
                         if (hasMic) {
+                            imVoiceCallFeedback = AsyncActionFeedback.Idle
                             imScope.launch {
                                 try {
                                     host.session.startVoiceCall(
@@ -1009,6 +1016,7 @@ private fun Messages(
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (_: Exception) {
+                                    imVoiceCallFeedback = AsyncActionFeedback.Error(voiceCallFailedMsg)
                                 }
                             }
                         } else {
@@ -1058,6 +1066,12 @@ private fun Messages(
                 }
             }
         }
+        LinkpointInlineStatusBanner(
+            feedback = imVoiceCallFeedback,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            onDismiss = { imVoiceCallFeedback = AsyncActionFeedback.Idle },
+            testTag = "im_voice_call_feedback_banner",
+        )
         val transcriptMessages = remember(lines) { lines.map(ChatEntry::toTranscriptMessage) }
         TranscriptList(
             messages = transcriptMessages,

@@ -6115,32 +6115,67 @@ class ViewerHost(
                     "Copying ${contents.size} item${if (contents.size == 1) "" else "s"} to Inventory…",
                 )
                 val parentId = session.receivedItemsOrObjectsFolderId()
-                val destFolderId = runCatching {
+                val destFolderId = try {
                     session.createInventoryFolderAsync(parentId, boxName)
-                }.getOrElse { err ->
-                    if (err is kotlinx.coroutines.CancellationException) throw err
-                    parentId
+                } catch (err: kotlinx.coroutines.CancellationException) {
+                    throw err
+                } catch (_: Exception) {
+                    unpackProgress.value = UnpackProgressState.Error(
+                        boxName,
+                        app.getString(R.string.world_build_studio_copy_folder_create_failed, boxName),
+                    )
+                    return@launch
                 }
                 for (entry in contents) {
                     session.copyTaskInventoryToFolder(obj.localId, destFolderId, entry.itemId)
                     delay(60L)
                 }
+                var folderFetchFailed = false
                 for (attempt in 0 until 4) {
                     delay(400L)
-                    runCatching { session.fetchInventoryFolder(destFolderId) }.onFailure { err ->
-                        if (err is kotlinx.coroutines.CancellationException) throw err
+                    try {
+                        session.fetchInventoryFolder(destFolderId)
+                        folderFetchFailed = false
+                    } catch (err: kotlinx.coroutines.CancellationException) {
+                        throw err
+                    } catch (_: Exception) {
+                        folderFetchFailed = true
                     }
                     if (session.inventory.value.items[destFolderId].orEmpty().isNotEmpty()) break
                 }
-                if (alsoWear) {
-                    runCatching { session.wearFolderOutfitItems(destFolderId) }.onFailure { err ->
-                        if (err is kotlinx.coroutines.CancellationException) throw err
-                    }
+                if (folderFetchFailed && session.inventory.value.items[destFolderId].orEmpty().isEmpty()) {
+                    unpackProgress.value = UnpackProgressState.Error(
+                        boxName,
+                        app.getString(R.string.world_build_studio_copy_folder_refresh_failed, boxName),
+                    )
+                    return@launch
                 }
-                unpackProgress.value = UnpackProgressState.Done(
-                    boxName,
-                    "Copied ${contents.size} item${if (contents.size == 1) "" else "s"} into \"$boxName\".",
-                )
+                if (alsoWear) {
+                    val worn = try {
+                        session.wearFolderOutfitItems(destFolderId)
+                    } catch (err: kotlinx.coroutines.CancellationException) {
+                        throw err
+                    } catch (_: Exception) {
+                        unpackProgress.value = UnpackProgressState.Error(
+                            boxName,
+                            app.getString(R.string.world_build_studio_copy_wear_failed, boxName),
+                        )
+                        return@launch
+                    }
+                    unpackProgress.value = UnpackProgressState.Done(
+                        boxName,
+                        if (worn > 0) {
+                            "Copied to \"$boxName\" and wearing $worn item${if (worn == 1) "" else "s"}."
+                        } else {
+                            "Copied ${contents.size} item${if (contents.size == 1) "" else "s"} into \"$boxName\"."
+                        },
+                    )
+                } else {
+                    unpackProgress.value = UnpackProgressState.Done(
+                        boxName,
+                        "Copied ${contents.size} item${if (contents.size == 1) "" else "s"} into \"$boxName\".",
+                    )
+                }
                 playUiSound(UiSoundEffect.INVENTORY_UNPACKED, respectDoNotDisturb = false)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
