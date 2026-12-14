@@ -430,7 +430,6 @@
     <string name="world_map_action_zoom_in">ズームイン</string>
     <string name="world_map_action_zoom_out">ズームアウト</string>
     <string name="world_map_action_recenter">最近のマップ</string>
-    <string name="world_snapshot_dismiss_cd">スナップショットのプレビューを解除</string>
     <string name="world_map_mini_title">ミニマップ・%1$s</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <plurals name="world_map_mini_status">
@@ -461,4 +460,89 @@
     <string name="world_phototools_quality_ssr_summary">スナップショットの反射をブースト (ダイナミックスカイ IBL が必要です)</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO、TAA、SSRは、バッテリーセーバーがアクティブにしている間、乱用しています。</string>
     <string name="world_phototools_quality_gles_note">SSAO、TAA/MSAA、SSRオーバーライドにはFilament PBRが必要です。</string>
+    <string name="world_build_studio_no_copy_badge">コピー不可（インベントリから移動）</string>
+    <string name="world_build_studio_move_no_copy_title">コピー不可アイテムを移動しますか？</string>
+    <string name="world_build_studio_move_no_copy_body">\"%1$s\" はコピー不可です。このオブジェクトに移動するとインベントリから削除されます。</string>
+    <string name="world_build_studio_move_no_copy_confirm">オブジェクトへ移動</string>
+    <string name="world_map_coord_x">X</string>
+    <string name="world_map_coord_y">Y</string>
+    <string name="world_map_coord_z">Z</string>
+    <string name="world_map_ground_default_hint">地表既定 (%1$d m)</string>
+    <string name="world_map_same_region_altitude_hint">現在の高度 (%1$d m)</string>
+    <string name="world_phototools_white_balance">ホワイトバランス</string>
+    <string name="world_phototools_temperature">色温度</string>
+    <string name="world_phototools_tint">色合い</string>
+    <string name="world_phototools_three_way_color_grading">3ウェイカラーグレーディング</string>
+    <string name="world_phototools_shadows">シャドウ</string>
+    <string name="world_phototools_midtones">ミッドトーン</string>
+    <string name="world_phototools_highlights">ハイライト</string>
+    <string name="world_phototools_saved_looks">保存済みルック</string>
+    <string name="world_phototools_look_name">ルック名</string>
+    <string name="world_phototools_save_look">ルックを保存</string>
+    <string name="world_phototools_delete_look">ルックを削除</string>
+    <string name="world_chat_history_show_cd">最近のローカルチャットを表示</string>
+    <string name="world_chat_history_hide_cd">最近のローカルチャットを非表示</string>
+    <string name="world_chat_toast_open_history_action">最近のローカルチャットを開く</string>
+    <string name="world_quick_prefs_labels_section">ラベルとネームプレート</string>
+    <string name="world_quick_prefs_hover_text">ホバーテキスト</string>
+    <string name="world_quick_prefs_avatar_nameplates">アバターネームプレート</string>
+    <string name="world_tools_avatar_health">アバター状態</string>
+    <string name="world_avatar_health_title">アバター状態</string>
+    <string name="world_avatar_health_close_cd">アバター状態を閉じる</string>
+    <string name="world_avatar_health_stop_anims_title">アバターアニメーションを停止</string>
+    <string name="world_avatar_health_stop_anims_subtitle">アバターで再生中のすべてのアニメーションを停止します</string>
+    <string name="world_avatar_health_stop_revoke_title">アニメーション停止と権限取り消し</string>
+    <string name="world_avatar_health_stop_revoke_subtitle">アニメーションを停止し、スクリプト権限を取り消して操作を解放します</string>
+    <string name="world_avatar_health_reset_skeleton_title">スケルトン初期化と変形解除</string>
+    <string name="world_avatar_health_reset_skeleton_subtitle">ポーズのオフセットを消去し、関節を基準位置に戻します</string>
+    <string name="world_avatar_health_refresh_attachments_title">アタッチメントを更新</string>
+    <string name="world_avatar_health_refresh_attachments_subtitle">装着中のメッシュとスクリプト付きアタッチメントをリージョンと再同期します</string>
+    <string name="world_avatar_health_force_appearance_title">外観を強制更新</string>
+    <string name="world_avatar_health_force_appearance_subtitle">Bakes on Mesh レイヤーとクラシックウェアラブルを再ベイクします</string>
+    <string name="world_avatar_health_full_reset_button">アバターを完全リセット</string>
+    <string name="world_avatar_health_skeleton_reset_status">ポーズオフセットを消去し、アバタースケルトンを復元しました</string>
+    <string name="world_avatar_health_offline_hint">オフライン — スケルトン初期化はローカル実行です。スクリプト解除や再ベイクには接続してください</string>
+    <string name="outfits_avatar_health_card_subtitle">止まらないアニメーションの停止、スクリプト権限の取り消し、変形したスケルトンの初期化を行います</string>
+    <string name="outfits_avatar_health_open_button">開く</string>
+    <string name="world_quick_prefs_subtitle">ルーチン · プレゼンス · ライティング · グラフィック</string>
+    <string name="world_tools_quick_routines">クイックルーチン</string>
+    <string name="quick_routines_section_title">クイックルーチン</string>
+    <string name="quick_routines_mcp_card_summary">MCP サーバーを起動せずローカルで実行するワンタップ多段階オートメーション。</string>
+    <string name="quick_routines_running_banner">%1$s を実行中 · ステップ %2$d / %3$d: %4$s</string>
+    <string name="quick_routines_stop_button">停止</string>
+    <string name="quick_routines_dismiss_button">閉じる</string>
+    <string name="quick_routines_failed_banner">%1$s がステップ %2$d (%3$s) で失敗しました: %4$s</string>
+    <string name="quick_routines_cancelled_banner">%1$s を停止しました (%2$s)</string>
+    <string name="quick_routines_kill_switch_notice">緊急キルスイッチが作動中のため、クイックルーチンは一時停止しています。</string>
+    <string name="sound_ui_interaction_cues_title">UI 操作・レイアウト切替サウンド</string>
+    <string name="sound_ui_interaction_cues_summary">ボタン、トグル、スライダー、タブ、ツールドロワー用の控えめな操作音。</string>
+    <string name="sound_ui_pack_theme_title">レイアウトパック音響テーマ</string>
+    <string name="sound_ui_pack_theme_summary">使用中のレイアウトパックに音色を合わせます (%1$s · %2$s)。</string>
+    <string name="sound_ui_pack_theme_summary_neutral">すべてのレイアウトパックでニュートラル音響プロファイルを使用しています。</string>
+    <string name="sound_preview_cues_label">サウンドをプレビュー</string>
+    <string name="sound_preview_tab_drawer_cue">タブ・ドロワー音</string>
+    <string name="sound_preview_pack_switch_cue">パック切替音</string>
+    <string name="sound_audio_profile_retro_console">レトロコンソール</string>
+    <string name="sound_audio_profile_tactical_scifi">タクティカル SF</string>
+    <string name="sound_audio_profile_glass_aqua">グラス＆アクア</string>
+    <string name="sound_audio_profile_minimal_editorial">ミニマルエディトリアル</string>
+    <string name="sound_audio_profile_neutral">ニュートラル</string>
+    <plurals name="world_chat_history_show_unread_cd">
+        <item quantity="other">最近のローカルチャットを表示、未読メッセージ %1$d 件</item>
+    </plurals>
+    <plurals name="world_avatar_health_active_animations">
+        <item quantity="other">実行中のアニメーション</item>
+    </plurals>
+    <plurals name="world_avatar_health_animating_objects">
+        <item quantity="other">アニメーション実行オブジェクト</item>
+    </plurals>
+    <plurals name="world_avatar_health_captured_controls">
+        <item quantity="other">取得済みコントロール</item>
+    </plurals>
+    <plurals name="quick_routines_step_count">
+        <item quantity="other">%1$d ステップ</item>
+    </plurals>
+    <plurals name="quick_routines_step_count_running">
+        <item quantity="other">%1$d ステップ · 実行中</item>
+    </plurals>
 </resources>

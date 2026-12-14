@@ -406,4 +406,16 @@
     <string name="radar_object_focus">Objectif</string>
     <string name="radar_object_beacon">Voie</string>
     <string name="radar_object_unnamed">Objet sans nom</string>
+    <string name="chat_previous_session_divider">Session précédente</string>
+    <string name="chat_previous_session_full_log">Journal complet</string>
+    <string name="social_presence_and_logs_open_conversation">Ouvrir la conversation</string>
+    <string name="social_info_take_box">Prendre la boîte</string>
+    <string name="social_info_delete_box_confirm_title">Supprimer la boîte dans le monde ?</string>
+    <string name="social_info_delete_box_confirm_message">Supprimer \"%1$s\" de la région ? La livraison de ses objets copiés n\'a pas été confirmée. Vous pouvez choisir Prendre la boîte pour la renvoyer en sécurité dans votre inventaire.</string>
+    <string name="social_info_delete_box_confirm_no_copy_message">Attention : \"%1$s\" contient des objets sans copie dont la livraison n\'a pas été confirmée. Supprimer cette boîte risque de les perdre définitivement. Choisissez Prendre la boîte pour la renvoyer dans votre inventaire.</string>
+    <string name="social_info_attached_badge">Attaché</string>
+    <string name="social_alt_switch_biometric_title">Déverrouiller le compte enregistré</string>
+    <string name="social_alt_switch_biometric_subtitle">Vérifiez votre identité pour vous connecter en tant que %1$s</string>
+    <string name="social_alt_switch_biometric_cancelled">Déverrouillage biométrique annulé. Changement de compte annulé.</string>
+    <string name="social_alt_switch_biometric_failed">Échec du déverrouillage biométrique : %1$s</string>
 </resources>

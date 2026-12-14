@@ -430,7 +430,6 @@
     <string name="world_map_action_zoom_in">줌에서</string>
     <string name="world_map_action_zoom_out">줌 아웃</string>
     <string name="world_map_action_recenter">최근 맵</string>
-    <string name="world_snapshot_dismiss_cd">붓기 스냅 샷 미리보기</string>
     <string name="world_map_mini_title">소형 지도 · %1$s</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <plurals name="world_map_mini_status">
@@ -461,4 +460,89 @@
     <string name="world_phototools_quality_ssr_summary">스냅 샷에 대한 부스트 반사 (동적 스카이 IBL 필요)</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA 및 SSR은 배터리저장기가 활성화된 동안 일시적으로 일시적으로 일시적으로 일시적으로 일시적으로 일시적으로 일시적으로 일시적으로 일시적으로 중지됩니다.</string>
     <string name="world_phototools_quality_gles_note">Filament PBR는 SSAO, TAA/MSAA 및 SSR overrides에 필요합니다.</string>
+    <string name="world_build_studio_no_copy_badge">복사 불가 (인벤토리에서 이동됨)</string>
+    <string name="world_build_studio_move_no_copy_title">복사 불가 항목을 이동하시겠습니까?</string>
+    <string name="world_build_studio_move_no_copy_body">\"%1$s\"은(는) 복사 불가 항목입니다. 이 오브젝트로 이동하면 인벤토리에서 제거됩니다.</string>
+    <string name="world_build_studio_move_no_copy_confirm">오브젝트로 이동</string>
+    <string name="world_map_coord_x">X</string>
+    <string name="world_map_coord_y">Y</string>
+    <string name="world_map_coord_z">Z</string>
+    <string name="world_map_ground_default_hint">기본 지면 (%1$d m)</string>
+    <string name="world_map_same_region_altitude_hint">현재 고도 (%1$d m)</string>
+    <string name="world_phototools_white_balance">화이트 밸런스</string>
+    <string name="world_phototools_temperature">색온도</string>
+    <string name="world_phototools_tint">색조</string>
+    <string name="world_phototools_three_way_color_grading">3-Way 컬러 그레이딩</string>
+    <string name="world_phototools_shadows">어두운 영역</string>
+    <string name="world_phototools_midtones">중간 톤</string>
+    <string name="world_phototools_highlights">밝은 영역</string>
+    <string name="world_phototools_saved_looks">저장된 룩</string>
+    <string name="world_phototools_look_name">룩 이름</string>
+    <string name="world_phototools_save_look">룩 저장</string>
+    <string name="world_phototools_delete_look">룩 삭제</string>
+    <string name="world_chat_history_show_cd">최근 로컬 채팅 보기</string>
+    <string name="world_chat_history_hide_cd">최근 로컬 채팅 숨기기</string>
+    <string name="world_chat_toast_open_history_action">최근 로컬 채팅 열기</string>
+    <string name="world_quick_prefs_labels_section">라벨 및 이름표</string>
+    <string name="world_quick_prefs_hover_text">호버 텍스트</string>
+    <string name="world_quick_prefs_avatar_nameplates">아바타 이름표</string>
+    <string name="world_tools_avatar_health">아바타 상태</string>
+    <string name="world_avatar_health_title">아바타 상태</string>
+    <string name="world_avatar_health_close_cd">아바타 상태 닫기</string>
+    <string name="world_avatar_health_stop_anims_title">아바타 애니메이션 중지</string>
+    <string name="world_avatar_health_stop_anims_subtitle">아바타에서 재생 중인 모든 애니메이션 중지</string>
+    <string name="world_avatar_health_stop_revoke_title">애니메이션 중지 및 권한 철회</string>
+    <string name="world_avatar_health_stop_revoke_subtitle">애니메이션 중지, 스크립트 권한 철회 및 제어 해제</string>
+    <string name="world_avatar_health_reset_skeleton_title">스켈레톤 초기화 및 변형 복구</string>
+    <string name="world_avatar_health_reset_skeleton_subtitle">포저 오프셋을 지우고 아바타 관절을 기본 자세로 복원</string>
+    <string name="world_avatar_health_refresh_attachments_title">부착물 새로고침</string>
+    <string name="world_avatar_health_refresh_attachments_subtitle">착용 중인 메시 및 스크립트 부착물을 지역과 다시 동기화</string>
+    <string name="world_avatar_health_force_appearance_title">외형 강제 업데이트</string>
+    <string name="world_avatar_health_force_appearance_subtitle">Bakes on Mesh 레이어와 클래식 웨어러블 다시 베이크</string>
+    <string name="world_avatar_health_full_reset_button">아바타 전체 초기화</string>
+    <string name="world_avatar_health_skeleton_reset_status">포저 오프셋을 지우고 아바타 스켈레톤을 복원했습니다</string>
+    <string name="world_avatar_health_offline_hint">오프라인 — 스켈레톤 초기화는 로컬에서 실행됩니다. 스크립트 철회 또는 재베이크하려면 연결하세요</string>
+    <string name="outfits_avatar_health_card_subtitle">멈춘 애니메이션 중지, 스크립트 권한 철회 또는 변형된 스켈레톤 초기화</string>
+    <string name="outfits_avatar_health_open_button">열기</string>
+    <string name="world_quick_prefs_subtitle">루틴 · 상태 · 조명 · 그래픽</string>
+    <string name="world_tools_quick_routines">빠른 루틴</string>
+    <string name="quick_routines_section_title">빠른 루틴</string>
+    <string name="quick_routines_mcp_card_summary">MCP 서버를 시작하지 않고 로컬에서 실행되는 원탭 다단계 자동화.</string>
+    <string name="quick_routines_running_banner">%1$s 실행 중 · %3$d단계 중 %2$d단계: %4$s</string>
+    <string name="quick_routines_stop_button">중지</string>
+    <string name="quick_routines_dismiss_button">닫기</string>
+    <string name="quick_routines_failed_banner">%1$s이(가) %2$d단계(%3$s)에서 실패함: %4$s</string>
+    <string name="quick_routines_cancelled_banner">%1$s 중지됨 (%2$s)</string>
+    <string name="quick_routines_kill_switch_notice">긴급 차단 스위치가 켜져 있는 동안 빠른 루틴이 일시 중지됩니다.</string>
+    <string name="sound_ui_interaction_cues_title">UI 상호작용 및 레이아웃 전환 효과음</string>
+    <string name="sound_ui_interaction_cues_summary">버튼, 토글, 슬라이더, 탭 및 도구 서랍을 위한 은은한 오디오 피드백.</string>
+    <string name="sound_ui_pack_theme_title">레이아웃 팩 음향 테마</string>
+    <string name="sound_ui_pack_theme_summary">활성 레이아웃 팩에 음색을 맞춥니다 (%1$s · %2$s).</string>
+    <string name="sound_ui_pack_theme_summary_neutral">모든 레이아웃 팩에서 중립 음향 프로필을 사용 중입니다.</string>
+    <string name="sound_preview_cues_label">효과음 미리 듣기</string>
+    <string name="sound_preview_tab_drawer_cue">탭 및 서랍 효과음</string>
+    <string name="sound_preview_pack_switch_cue">팩 전환 효과음</string>
+    <string name="sound_audio_profile_retro_console">레트로 콘솔</string>
+    <string name="sound_audio_profile_tactical_scifi">전술 SF</string>
+    <string name="sound_audio_profile_glass_aqua">글래스 &amp; 아쿠아</string>
+    <string name="sound_audio_profile_minimal_editorial">미니멀 에디토리얼</string>
+    <string name="sound_audio_profile_neutral">중립</string>
+    <plurals name="world_chat_history_show_unread_cd">
+        <item quantity="other">최근 로컬 채팅 보기, 읽지 않은 메시지 %1$d개</item>
+    </plurals>
+    <plurals name="world_avatar_health_active_animations">
+        <item quantity="other">활성 애니메이션</item>
+    </plurals>
+    <plurals name="world_avatar_health_animating_objects">
+        <item quantity="other">애니메이션 오브젝트</item>
+    </plurals>
+    <plurals name="world_avatar_health_captured_controls">
+        <item quantity="other">제어 중인 입력</item>
+    </plurals>
+    <plurals name="quick_routines_step_count">
+        <item quantity="other">%1$d단계</item>
+    </plurals>
+    <plurals name="quick_routines_step_count_running">
+        <item quantity="other">%1$d단계 · 실행 중</item>
+    </plurals>
 </resources>

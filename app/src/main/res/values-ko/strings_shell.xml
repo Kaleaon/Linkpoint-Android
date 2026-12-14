@@ -417,4 +417,9 @@
     <string name="shell_update_up_to_date">최신 버전에 있습니다 — v%1$s</string>
     <string name="shell_reconnecting_simulator_notice">시뮬레이터에 연결. 연결될 때까지 시뮬레이터 활동 일시 중지.</string>
     <string name="shell_reconnecting_action_unavailable">시뮬레이터에 연결. 연결 될 때까지 기다립니다.</string>
+    <string name="shell_login_unlock_saved_password">저장된 비밀번호 잠금 해제</string>
+    <string name="shell_login_biometric_title">저장된 계정 잠금 해제</string>
+    <string name="shell_login_biometric_subtitle">%1$s의 저장된 비밀번호를 입력하려면 본인 확인을 완료하세요</string>
+    <string name="shell_login_biometric_cancelled">생체 인식 잠금 해제가 취소되었습니다. 비밀번호를 직접 입력하거나 다시 시도하세요.</string>
+    <string name="shell_login_biometric_failed">생체 인식 잠금 해제 실패: %1$s</string>
 </resources>

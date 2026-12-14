@@ -433,4 +433,9 @@
     <string name="shell_update_up_to_date">Estás en la última versión - v%1$s</string>
     <string name="shell_reconnecting_simulator_notice">Reconectarse al simulador. Las acciones del simulador pausan hasta que se conectan.</string>
     <string name="shell_reconnecting_action_unavailable">Reconectarse al simulador. Por favor, espere hasta que esté conectado.</string>
+    <string name="shell_login_unlock_saved_password">Desbloquear contraseña guardada</string>
+    <string name="shell_login_biometric_title">Desbloquear cuenta guardada</string>
+    <string name="shell_login_biometric_subtitle">Verifica tu identidad para rellenar la contraseña guardada de %1$s</string>
+    <string name="shell_login_biometric_cancelled">Desbloqueo biométrico cancelado. Introduce tu contraseña manualmente o inténtalo de nuevo.</string>
+    <string name="shell_login_biometric_failed">Error en el desbloqueo biométrico: %1$s</string>
 </resources>

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="render_fallback_gles_too_low">Este dispositivo relata OpenGL ES %1$d.%2$d, enquanto Filament requer OpenGL ES 3.0+. Linkpoint automaticamente mudou para o motor OpenGL ES.</string>
     <string name="render_fallback_filament_init_failed">Filament não pôde inicializar nesta GPU (%1$s). Linkpoint automaticamente mudou para o motor OpenGL ES.</string>
     <string name="render_fallback_vulkan_unsupported">Este dispositivo relata Vulkan %1$d.%2$d, enquanto Linkpoint requer Vulkan 1.1+. Filament automaticamente mudou para OpenGL ES.</string>
@@ -438,7 +438,6 @@
     <string name="world_map_action_zoom_in">Ampliar.</string>
     <string name="world_map_action_zoom_out">Reduzir.</string>
     <string name="world_map_action_recenter">Mapa mais recente</string>
-    <string name="world_snapshot_dismiss_cd">Descarte a pré-visualização do instantâneo.</string>
     <string name="world_map_mini_title">Mini Map · %1$s</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <plurals name="world_map_mini_status">
@@ -471,4 +470,101 @@
     <string name="world_phototools_quality_ssr_summary">Impulsiona reflexões para fotos (exige Dynamic Sky IBL)</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA e RCE estão em pausa enquanto Battery Saver está ativa.</string>
     <string name="world_phototools_quality_gles_note">Filament PBR é necessário para SSAO, TAA/MSAA, e SSR substitui.</string>
+    <string name="world_build_studio_no_copy_badge">Sem cópia (move para fora do inventário)</string>
+    <string name="world_build_studio_move_no_copy_title">Mover item sem cópia?</string>
+    <string name="world_build_studio_move_no_copy_body">\"%1$s\" não permite cópia. Movê-lo para este objeto o removerá do seu inventário.</string>
+    <string name="world_build_studio_move_no_copy_confirm">Mover para o objeto</string>
+    <string name="world_map_coord_x">X</string>
+    <string name="world_map_coord_y">Y</string>
+    <string name="world_map_coord_z">Z</string>
+    <string name="world_map_ground_default_hint">Solo padrão (%1$d m)</string>
+    <string name="world_map_same_region_altitude_hint">Altitude atual (%1$d m)</string>
+    <string name="world_phototools_white_balance">Balanço de branco</string>
+    <string name="world_phototools_temperature">Temperatura</string>
+    <string name="world_phototools_tint">Matiz</string>
+    <string name="world_phototools_three_way_color_grading">Gradação de cor em 3 vias</string>
+    <string name="world_phototools_shadows">Sombras</string>
+    <string name="world_phototools_midtones">Meios-tons</string>
+    <string name="world_phototools_highlights">Realces</string>
+    <string name="world_phototools_saved_looks">Estilos salvos</string>
+    <string name="world_phototools_look_name">Nome do estilo</string>
+    <string name="world_phototools_save_look">Salvar estilo</string>
+    <string name="world_phototools_delete_look">Excluir estilo</string>
+    <string name="world_chat_history_show_cd">Mostrar chat local recente</string>
+    <string name="world_chat_history_hide_cd">Ocultar chat local recente</string>
+    <string name="world_chat_toast_open_history_action">Abrir chat local recente</string>
+    <string name="world_quick_prefs_labels_section">Rótulos e placas de nome</string>
+    <string name="world_quick_prefs_hover_text">Texto flutuante</string>
+    <string name="world_quick_prefs_avatar_nameplates">Placas de nome de avatares</string>
+    <string name="world_tools_avatar_health">Saúde do avatar</string>
+    <string name="world_avatar_health_title">Saúde do avatar</string>
+    <string name="world_avatar_health_close_cd">Fechar Saúde do avatar</string>
+    <string name="world_avatar_health_stop_anims_title">Parar animações do avatar</string>
+    <string name="world_avatar_health_stop_anims_subtitle">Para todas as animações em reprodução no seu avatar</string>
+    <string name="world_avatar_health_stop_revoke_title">Parar animações e revogar permissões</string>
+    <string name="world_avatar_health_stop_revoke_subtitle">Para animações, revoga permissões de scripts e libera controles</string>
+    <string name="world_avatar_health_reset_skeleton_title">Redefinir esqueleto e desfazer deformação</string>
+    <string name="world_avatar_health_reset_skeleton_subtitle">Limpa deslocamentos de pose e restaura as articulações do avatar</string>
+    <string name="world_avatar_health_refresh_attachments_title">Atualizar anexos</string>
+    <string name="world_avatar_health_refresh_attachments_subtitle">Ressincroniza malha vestida e anexos com scripts com a região</string>
+    <string name="world_avatar_health_force_appearance_title">Forçar atualização de aparência</string>
+    <string name="world_avatar_health_force_appearance_subtitle">Reprocessa camadas Bakes on Mesh e vestíveis clássicos</string>
+    <string name="world_avatar_health_full_reset_button">Redefinição completa do avatar</string>
+    <string name="world_avatar_health_skeleton_reset_status">Deslocamentos de pose limpos e esqueleto do avatar restaurado</string>
+    <string name="world_avatar_health_offline_hint">Offline — a redefinição do esqueleto é local; conecte-se para revogar scripts ou reprocessar</string>
+    <string name="outfits_avatar_health_card_subtitle">Pare animações presas, revogue permissões de scripts ou redefina um esqueleto deformado</string>
+    <string name="outfits_avatar_health_open_button">Abrir</string>
+    <string name="world_quick_prefs_subtitle">Rotinas · Presença · Iluminação · Gráficos</string>
+    <string name="world_tools_quick_routines">Rotinas rápidas</string>
+    <string name="quick_routines_section_title">Rotinas rápidas</string>
+    <string name="quick_routines_mcp_card_summary">Automação em várias etapas com um toque executada localmente sem iniciar o servidor MCP.</string>
+    <string name="quick_routines_running_banner">Executando %1$s · Etapa %2$d de %3$d: %4$s</string>
+    <string name="quick_routines_stop_button">Parar</string>
+    <string name="quick_routines_dismiss_button">Dispensar</string>
+    <string name="quick_routines_failed_banner">%1$s falhou na etapa %2$d (%3$s): %4$s</string>
+    <string name="quick_routines_cancelled_banner">%1$s interrompida (%2$s)</string>
+    <string name="quick_routines_kill_switch_notice">As rotinas rápidas ficam pausadas enquanto o interruptor de emergência estiver ativado.</string>
+    <string name="sound_ui_interaction_cues_title">Sinais de interação e transição da interface</string>
+    <string name="sound_ui_interaction_cues_summary">Feedback sonoro sutil para botões, seletores, controles deslizantes, abas e gavetas de ferramentas.</string>
+    <string name="sound_ui_pack_theme_title">Temas acústicos do pacote de layout</string>
+    <string name="sound_ui_pack_theme_summary">Adapta o timbre dos sinais ao pacote de layout ativo (%1$s · %2$s).</string>
+    <string name="sound_ui_pack_theme_summary_neutral">Usando o perfil acústico neutro em todos os pacotes de layout.</string>
+    <string name="sound_preview_cues_label">Prévia dos sinais</string>
+    <string name="sound_preview_tab_drawer_cue">Sinal de aba e gaveta</string>
+    <string name="sound_preview_pack_switch_cue">Sinal de troca de pacote</string>
+    <string name="sound_audio_profile_retro_console">Console retrô</string>
+    <string name="sound_audio_profile_tactical_scifi">Ficção científica tática</string>
+    <string name="sound_audio_profile_glass_aqua">Vidro e água</string>
+    <string name="sound_audio_profile_minimal_editorial">Editorial minimalista</string>
+    <string name="sound_audio_profile_neutral">Neutro</string>
+    <plurals name="world_chat_history_show_unread_cd">
+        <item quantity="one">Mostrar chat local recente, %1$d mensagem não lida</item>
+        <item quantity="many">Mostrar chat local recente, %1$d mensagens não lidas</item>
+        <item quantity="other">Mostrar chat local recente, %1$d mensagens não lidas</item>
+    </plurals>
+    <plurals name="world_avatar_health_active_animations" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Animação ativa</item>
+        <item quantity="many">Animações ativas</item>
+        <item quantity="other">Animações ativas</item>
+    </plurals>
+    <plurals name="world_avatar_health_animating_objects" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Objeto animador</item>
+        <item quantity="many">Objetos animadores</item>
+        <item quantity="other">Objetos animadores</item>
+    </plurals>
+    <plurals name="world_avatar_health_captured_controls" tools:ignore="ImpliedQuantity">
+        <item quantity="one">Controle capturado</item>
+        <item quantity="many">Controles capturados</item>
+        <item quantity="other">Controles capturados</item>
+    </plurals>
+    <plurals name="quick_routines_step_count">
+        <item quantity="one">%1$d etapa</item>
+        <item quantity="many">%1$d etapas</item>
+        <item quantity="other">%1$d etapas</item>
+    </plurals>
+    <plurals name="quick_routines_step_count_running">
+        <item quantity="one">%1$d etapa · Em execução</item>
+        <item quantity="many">%1$d etapas · Em execução</item>
+        <item quantity="other">%1$d etapas · Em execução</item>
+    </plurals>
 </resources>

@@ -417,4 +417,9 @@
     <string name="shell_update_up_to_date">最新版本是V%1$s,请检查url=值 (帮助).</string>
     <string name="shell_reconnecting_simulator_notice">重新连接到模拟器。 模拟器动作暂停直到连接 。</string>
     <string name="shell_reconnecting_action_unavailable">正在重新连接到模拟器。 请等待到连接 。</string>
+    <string name="shell_login_unlock_saved_password">解锁已保存的密码</string>
+    <string name="shell_login_biometric_title">解锁已保存的账号</string>
+    <string name="shell_login_biometric_subtitle">验证您的身份以填充 %1$s 的已保存密码</string>
+    <string name="shell_login_biometric_cancelled">已取消生物识别解锁。请手动输入密码或重试。</string>
+    <string name="shell_login_biometric_failed">生物识别解锁失败：%1$s</string>
 </resources>

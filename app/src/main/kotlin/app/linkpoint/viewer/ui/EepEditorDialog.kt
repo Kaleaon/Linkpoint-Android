@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Water
 import androidx.compose.material.icons.filled.WbSunny
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,6 +51,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -62,7 +63,6 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
-import java.util.Locale
 import kotlin.math.roundToInt
 
 private enum class EepTab(val label: String) { SKY("Sky"), WATER("Water"), DAY_CYCLE("Day Cycle") }
@@ -663,7 +663,7 @@ fun EepEditorDialog(
             GridApplyScope.PARCEL -> parcel?.name?.takeIf { it.isNotBlank() } ?: "Current Parcel"
             GridApplyScope.REGION -> region?.name?.takeIf { it.isNotBlank() } ?: "Current Region"
         }
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { pendingGridApply = null },
             title = {
                 Text(
@@ -733,11 +733,11 @@ private fun EepSliderRow(
     )
 }
 
-private fun fmt2(v: Float): String = String.format(Locale.US, "%.2f", v)
+private fun fmt2(v: Float): String = LocaleFormatters.formatDecimal(v, decimals = 2)
 
 private fun formatCycleHour(frac: Float): String {
     val totalMinutes = (frac.coerceIn(0f, 1f) * 24f * 60f).roundToInt() % (24 * 60)
     val h = totalMinutes / 60
     val m = totalMinutes % 60
-    return String.format(Locale.US, "%02d:%02d SLT-cycle", h, m)
+    return LocaleFormatters.format("%02d:%02d SLT-cycle", h, m)
 }

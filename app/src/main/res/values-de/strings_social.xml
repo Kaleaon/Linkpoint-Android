@@ -396,4 +396,16 @@
     <string name="radar_object_focus">Schwerpunkt</string>
     <string name="radar_object_beacon">Spurweite</string>
     <string name="radar_object_unnamed">Unbenanntes Objekt</string>
+    <string name="chat_previous_session_divider">Vorherige Sitzung</string>
+    <string name="chat_previous_session_full_log">Vollständiges Protokoll</string>
+    <string name="social_presence_and_logs_open_conversation">Unterhaltung öffnen</string>
+    <string name="social_info_take_box">Box nehmen</string>
+    <string name="social_info_delete_box_confirm_title">In-World-Box löschen?</string>
+    <string name="social_info_delete_box_confirm_message">\"%1$s\" aus der Region löschen? Die Zustellung kopierter Objekte wurde nicht bestätigt. Wähle stattdessen Box nehmen, um sie sicher ins Inventar zurückzuholen.</string>
+    <string name="social_info_delete_box_confirm_no_copy_message">Warnung: \"%1$s\" enthält nicht kopierbare Objekte ohne bestätigte Zustellung. Das Löschen kann diese Objekte dauerhaft verlieren. Wähle Box nehmen, um sie sicher ins Inventar zurückzuholen.</string>
+    <string name="social_info_attached_badge">Angehängt</string>
+    <string name="social_alt_switch_biometric_title">Gespeichertes Konto entsperren</string>
+    <string name="social_alt_switch_biometric_subtitle">Bestätige deine Identität, um dich als %1$s anzumelden</string>
+    <string name="social_alt_switch_biometric_cancelled">Biometrische Entsperrung abgebrochen. Kontowechsel abgebrochen.</string>
+    <string name="social_alt_switch_biometric_failed">Biometrische Entsperrung fehlgeschlagen: %1$s</string>
 </resources>

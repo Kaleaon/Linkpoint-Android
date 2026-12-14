@@ -66,6 +66,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -73,7 +74,6 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import java.text.NumberFormat
 import java.util.Locale
 import java.util.UUID
 
@@ -89,21 +89,30 @@ object BuyLandModalDefaults {
     /** Return a validated `https://` URL string, or null when empty or non-HTTPS. */
     fun validatedHttpsUrl(rawUrl: String): String? = LoginClient.sanitizeOptionalHttpsUrl(rawUrl).takeIf { it.isNotEmpty() }
 
-    /** Format an integer L$ amount or parcel area with US grouping separators (e.g., `12,500`). */
-    fun formatWholeNumber(value: Int): String = NumberFormat.getIntegerInstance(Locale.US).format(value)
+    /** Format an integer L$ amount or parcel area with locale grouping separators (e.g., `12,500`). */
+    fun formatWholeNumber(
+        value: Int,
+        locale: Locale = Locale.getDefault(),
+    ): String = LocaleFormatters.formatInteger(value, locale)
 
     /** Format parcel pass hours cleanly (e.g., `1h`, `1.5h`, `24h`). */
-    fun formatPassDuration(passHours: Float): String {
+    fun formatPassDuration(
+        passHours: Float,
+        locale: Locale = Locale.getDefault(),
+    ): String {
         if (passHours <= 0f) return "—"
         return if (passHours % 1f == 0f) {
             "${passHours.toInt()}h"
         } else {
-            String.format(Locale.US, "%.1fh", passHours)
+            LocaleFormatters.formatDecimal(passHours, decimals = 1, template = "%sh", locale = locale)
         }
     }
 
     /** Human-readable reason when a purchase validation fails. */
-    fun validationSummary(reason: ParcelPurchaseValidationResult): String = when (reason) {
+    fun validationSummary(
+        reason: ParcelPurchaseValidationResult,
+        locale: Locale = Locale.getDefault(),
+    ): String = when (reason) {
         is ParcelPurchaseValidationResult.Valid -> ""
 
         ParcelPurchaseValidationResult.NoParcelSelected -> "No parcel is currently selected."
@@ -117,7 +126,7 @@ object BuyLandModalDefaults {
         ParcelPurchaseValidationResult.BalanceUnavailable -> "Live L$ balance is currently unavailable."
 
         is ParcelPurchaseValidationResult.InsufficientBalance ->
-            "Insufficient L$ balance (short by L$ ${formatWholeNumber(reason.shortfall)})."
+            "Insufficient L$ balance (short by L$ ${formatWholeNumber(reason.shortfall, locale)})."
 
         ParcelPurchaseValidationResult.CovenantNotLoaded -> "Estate covenant has not finished loading."
 

@@ -18,8 +18,10 @@ import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import com.google.android.filament.Engine
 import com.google.android.filament.filamat.MaterialBuilder
+import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
 
 /**
@@ -135,6 +137,12 @@ interface WorldRenderEngine {
     var antiAliasingMode: AntiAliasingMode
     var ssaoQuality: SsaoQuality
     var ssrEnabled: Boolean
+
+    /** Interior bounce-light level 0..2 (core/scene/InteriorLight.kt). */
+    var bounceLightLevel: Int
+
+    /** Adaptive exposure + filmic tonemap (core/scene/InteriorLight.kt). */
+    var adaptiveExposureEnabled: Boolean
     var gpuSkinningEnabled: Boolean
     var stereoPreviewEnabled: Boolean
     var stereoHeadTrackingPaused: Boolean
@@ -162,6 +170,10 @@ interface WorldRenderEngine {
     var diagnosticPickMode: Boolean
     var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)?
     var renderDebugFilter: RenderDebugFilter
+    var showHoverTextLabels: Boolean
+    var showAvatarNameplateLabels: Boolean
+    var allowAvatarNameplateLabels: Boolean
+    val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>>
 
     val stats: WorldStats
     val wornHuds: List<HudOption>
@@ -176,6 +188,7 @@ interface WorldRenderEngine {
     fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>)
     fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot)
     fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport?
+    fun resetAvatarSkeleton(ownAvatarId: UUID? = null)
 
     fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter)
     fun resetRenderDebugFilter(preserveMouselookPref: Boolean = true)

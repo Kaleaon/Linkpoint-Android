@@ -457,4 +457,9 @@
     <string name="shell_update_up_to_date">You\'re on the latest version — v%1$s</string>
     <string name="shell_reconnecting_simulator_notice">إعادة التواصل مع المحاكاة، إجراءات التبسيط تتوقف إلى أن يتم ربطها</string>
     <string name="shell_reconnecting_action_unavailable">عودوا إلى المُحاكاة، رجاءً انتظروا حتى تصلوا.</string>
+    <string name="shell_login_unlock_saved_password">فتح كلمة المرور المحفوظة</string>
+    <string name="shell_login_biometric_title">فتح الحساب المحفوظ</string>
+    <string name="shell_login_biometric_subtitle">تحقق من هويتك لملء كلمة المرور المحفوظة لـ %1$s</string>
+    <string name="shell_login_biometric_cancelled">تم إلغاء الفتح بالقياسات الحيوية. أدخل كلمة المرور يدوياً أو حاول مجدداً.</string>
+    <string name="shell_login_biometric_failed">فشل الفتح بالقياسات الحيوية: %1$s</string>
 </resources>

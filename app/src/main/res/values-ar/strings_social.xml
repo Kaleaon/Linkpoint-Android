@@ -436,4 +436,16 @@
     <string name="radar_object_focus">التركيز</string>
     <string name="radar_object_beacon">المسار</string>
     <string name="radar_object_unnamed">الأجسام غير المسماة</string>
+    <string name="chat_previous_session_divider">الجلسة السابقة</string>
+    <string name="chat_previous_session_full_log">السجل الكامل</string>
+    <string name="social_presence_and_logs_open_conversation">فتح المحادثة</string>
+    <string name="social_info_take_box">أخذ الصندوق</string>
+    <string name="social_info_delete_box_confirm_title">حذف الصندوق داخل العالم؟</string>
+    <string name="social_info_delete_box_confirm_message">حذف \"%1$s\" من المنطقة؟ لم يتم تأكيد تسليم عناصره المنسوخة. يمكنك اختيار أخذ الصندوق لإعادته بأمان إلى المخزون.</string>
+    <string name="social_info_delete_box_confirm_no_copy_message">تحذير: يحتوي \"%1$s\" على عناصر غير قابلة للنسخ لم يتم تأكيد تسليمها. قد يؤدي حذف هذا الصندوق إلى فقدانها نهائياً. اختر أخذ الصندوق لإعادته بأمان إلى المخزون.</string>
+    <string name="social_info_attached_badge">مرفق</string>
+    <string name="social_alt_switch_biometric_title">فتح الحساب المحفوظ</string>
+    <string name="social_alt_switch_biometric_subtitle">تحقق من هويتك لتسجيل الدخول باسم %1$s</string>
+    <string name="social_alt_switch_biometric_cancelled">تم إلغاء الفتح بالقياسات الحيوية. تم إلغاء تبديل الحساب.</string>
+    <string name="social_alt_switch_biometric_failed">فشل الفتح بالقياسات الحيوية: %1$s</string>
 </resources>

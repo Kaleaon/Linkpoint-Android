@@ -95,6 +95,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.BulkInventoryResult
+import app.linkpoint.core.model.GroupBanListState
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupMember
 import app.linkpoint.core.model.GroupMembersState
@@ -119,6 +120,7 @@ import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.tools.Ics
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -127,6 +129,7 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -195,11 +198,8 @@ fun InventoryScreen(host: ViewerHost) {
     var renamingTarget by remember { mutableStateOf<InventoryTarget?>(null) }
     var renameText by remember { mutableStateOf("") }
     var movingTarget by remember { mutableStateOf<InventoryTarget?>(null) }
-    var moveSearchQuery by remember { mutableStateOf("") }
     var copyingTarget by remember { mutableStateOf<InventoryItem?>(null) }
-    var copySearchQuery by remember { mutableStateOf("") }
     var linkingTarget by remember { mutableStateOf<InventoryItem?>(null) }
-    var linkSearchQuery by remember { mutableStateOf("") }
     var confirmPermanentDelete by remember { mutableStateOf<InventoryTarget?>(null) }
     var confirmEmptyTrash by remember { mutableStateOf(false) }
     // Primary tap modals: Landmark teleport confirmation & Notecard UTF-8 reader
@@ -228,7 +228,6 @@ fun InventoryScreen(host: ViewerHost) {
     var bulkActionVerb by remember { mutableStateOf<String?>(null) }
     var confirmBulkDelete by remember { mutableStateOf(false) }
     var showBulkMovePicker by remember { mutableStateOf(false) }
-    var bulkMoveSearchQuery by remember { mutableStateOf("") }
     var showBulkSharePicker by remember { mutableStateOf(false) }
     val root = inv.rootId
     val hasActiveSearch = filterQuery.isNotBlank() || selectedAssetTypes.isNotEmpty() || filterState.hasActiveItemFilter || filterState.includeTrash
@@ -399,8 +398,8 @@ fun InventoryScreen(host: ViewerHost) {
         }
     }
 
-    // Fetch a folder's contents the first time it is opened, or whenever the user taps Refresh.
-    LaunchedEffect(current, inventoryLoadAttempt, forceRefreshNonce) {
+    // Fetch a folder's contents the first time it is opened, when invalidated, or whenever the user taps Refresh.
+    LaunchedEffect(current, current in inv.loaded, inventoryLoadAttempt, forceRefreshNonce) {
         val isForcedRefresh = forceRefreshNonce != lastHandledRefreshNonce
         if (isForcedRefresh) {
             lastHandledRefreshNonce = forceRefreshNonce
@@ -470,13 +469,24 @@ fun InventoryScreen(host: ViewerHost) {
             0
         }
     }
-    val visible = remember(inv, current, filterQuery, filterState, wornWearables, selectedAssetTypes, minCreationDateSec, sortOrder) {
+    val visible = remember(
+        inv,
+        current,
+        filterQuery,
+        filterState,
+        wornWearables,
+        wornAttachmentIds,
+        selectedAssetTypes,
+        minCreationDateSec,
+        sortOrder,
+    ) {
         InventoryActionLogic.resolveVisibleEntries(
             state = inv,
             currentFolderId = current,
             query = filterQuery,
             filter = filterState,
             wornWearables = wornWearables,
+            wornAttachmentIds = wornAttachmentIds,
             selectedAssetTypes = selectedAssetTypes,
             minCreationDateSec = minCreationDateSec,
             sortOrder = sortOrder,
@@ -522,13 +532,10 @@ fun InventoryScreen(host: ViewerHost) {
         }
     }
 
-    // Eagerly load Inbox (typeDefault == 50) or Current Outfit (typeDefault == 46) when those tabs are opened.
-    LaunchedEffect(filterState.tab, inv.folders) {
-        val targetFolderId = when (filterState.tab) {
-            InventoryTab.INBOX -> inv.receivedItemsFolderId()
-            InventoryTab.WORN -> inv.currentOutfitFolderId()
-            else -> null
-        } ?: return@LaunchedEffect
+    // Eagerly load Inbox (typeDefault == 50) or Current Outfit (typeDefault == 46) when those tabs are opened or invalidated.
+    val eagerTabTargetFolderId = InventoryActionLogic.eagerLoadTargetFolderId(inv, filterState.tab)
+    LaunchedEffect(filterState.tab, eagerTabTargetFolderId, eagerTabTargetFolderId != null && eagerTabTargetFolderId in inv.loaded) {
+        val targetFolderId = eagerTabTargetFolderId ?: return@LaunchedEffect
         if (targetFolderId in inv.loaded) return@LaunchedEffect
         loading = true
         error = null
@@ -558,8 +565,9 @@ fun InventoryScreen(host: ViewerHost) {
             InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER -> {
                 val targetFolderId = inv.resolveLinkedFolderId(item)
                 if (targetFolderId != null) {
+                    clearSearchAndFilters()
+                    filterState = filterState.copy(tab = InventoryTab.ALL)
                     path = inv.navigationPathTo(targetFolderId)
-                    filterQuery = ""
                 } else {
                     activeSheetTarget = InventoryTarget.Item(item)
                 }
@@ -1290,6 +1298,7 @@ fun InventoryScreen(host: ViewerHost) {
                                 null
                             },
                             wornWearable = InventoryActionLogic.findWornWearable(inv, i, wornWearables),
+                            isAttached = InventoryActionLogic.isItemAttached(i, inv, wornAttachmentIds),
                             isMultiSelectMode = selectionState.isMultiSelectMode,
                             isSelected = i.id in selectionState.selectedIds,
                             onPrimaryTap = { handlePrimaryItemTap(i) },
@@ -1307,7 +1316,6 @@ fun InventoryScreen(host: ViewerHost) {
                     progress = bulkProgress,
                     progressVerb = bulkActionVerb,
                     onMove = {
-                        bulkMoveSearchQuery = ""
                         showBulkMovePicker = true
                     },
                     onDeleteToTrash = { confirmBulkDelete = true },
@@ -1398,7 +1406,10 @@ fun InventoryScreen(host: ViewerHost) {
             },
             onRezItem = { item ->
                 activeSheetTarget = null
-                host.session.rezInventoryItem(item)
+                val result = host.session.rezInventoryItemResult(item)
+                outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                    ok.detail?.takeIf { it.isNotBlank() } ?: "Rezzed ${item.name} in world."
+                }
             },
             onAddAnimationToAo = { item ->
                 activeSheetTarget = null
@@ -1416,12 +1427,10 @@ fun InventoryScreen(host: ViewerHost) {
             },
             onMove = { t ->
                 activeSheetTarget = null
-                moveSearchQuery = ""
                 movingTarget = t
             },
             onCopy = { item ->
                 activeSheetTarget = null
-                copySearchQuery = ""
                 copyingTarget = item
             },
             onShare = { t ->
@@ -1434,7 +1443,6 @@ fun InventoryScreen(host: ViewerHost) {
             },
             onCreateLink = { item ->
                 activeSheetTarget = null
-                linkSearchQuery = ""
                 linkingTarget = item
             },
             onRestoreFromTrash = { t ->
@@ -1543,7 +1551,7 @@ fun InventoryScreen(host: ViewerHost) {
     // Create Folder Dialog
     createFolderParentId?.let { parentId ->
         val parentName = inv.folders[parentId]?.name ?: "Inventory"
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { createFolderParentId = null },
             title = { Text(stringResource(R.string.social_info_new_folder)) },
             text = {
@@ -1586,7 +1594,7 @@ fun InventoryScreen(host: ViewerHost) {
     // Rename Folder or Item Dialog
     renamingTarget?.let { target ->
         val isFolder = target is InventoryTarget.Folder
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { renamingTarget = null },
             title = { Text(if (isFolder) "Rename Folder" else "Rename Item") },
             text = {
@@ -1629,254 +1637,81 @@ fun InventoryScreen(host: ViewerHost) {
             is InventoryTarget.Folder -> target.folder.parentId
             is InventoryTarget.Item -> target.item.parentId
         }
-        val destinations = remember(inv, movingFolderId, moveSearchQuery) {
-            val q = moveSearchQuery.trim()
-            inv.eligibleMoveTargets(movingFolderId).filter { dest ->
-                q.isEmpty() ||
-                    dest.name.contains(q, ignoreCase = true) ||
-                    inv.folderBreadcrumb(dest.id).contains(q, ignoreCase = true)
-            }
+        val candidateFolders = remember(inv, movingFolderId) {
+            inv.eligibleMoveTargets(movingFolderId)
         }
-        AlertDialog(
-            onDismissRequest = { movingTarget = null },
-            title = { Text(stringResource(R.string.social_info_move_named, target.name)) },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ThemedTextField(
-                        value = moveSearchQuery,
-                        onValueChange = { moveSearchQuery = it },
-                        label = { Text(stringResource(R.string.social_info_filter_destination_folders)) },
-                        placeholder = { Text(stringResource(R.string.social_info_filter_destination_folders_2)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput),
-                    )
-                    if (destinations.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.social_info_no_matching_destination_folders),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.linkpointPoliteStatus(),
-                        )
-                    } else {
-                        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                            items(destinations, key = { it.id }) { dest ->
-                                val isCurrentParent = dest.id == currentParentId
-                                SafeListItem(
-                                    headlineContent = {
-                                        Text(
-                                            text = dest.name.ifBlank { "My Inventory" },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    supportingContent = {
-                                        Text(
-                                            text = if (isCurrentParent) {
-                                                "${inv.folderBreadcrumb(dest.id)} · Current folder"
-                                            } else {
-                                                inv.folderBreadcrumb(dest.id)
-                                            },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder") },
-                                    modifier = if (isCurrentParent) {
-                                        Modifier.fillMaxWidth()
-                                    } else {
-                                        Modifier.fillMaxWidth().clickable(role = Role.Button) {
-                                            movingTarget = null
-                                            runMutation("move") {
-                                                when (target) {
-                                                    is InventoryTarget.Folder -> host.session.moveInventoryFolderAsync(target.folder.id, dest.id)
-                                                    is InventoryTarget.Item -> host.session.moveInventoryItemAsync(target.item.id, dest.id)
-                                                }
-                                            }
-                                        }
-                                    },
-                                )
-                            }
-                        }
+        InventoryDestinationFolderPickerDialog(
+            title = stringResource(R.string.social_info_move_named, target.name),
+            inv = inv,
+            worldInput = host.worldInput,
+            candidateFolders = candidateFolders,
+            currentParentId = currentParentId,
+            disableCurrentParent = true,
+            filterTestTag = "inventory_move_folder_filter",
+            onSelectFolder = { dest ->
+                movingTarget = null
+                runMutation("move") {
+                    when (target) {
+                        is InventoryTarget.Folder -> host.session.moveInventoryFolderAsync(target.folder.id, dest.id)
+                        is InventoryTarget.Item -> host.session.moveInventoryItemAsync(target.item.id, dest.id)
                     }
                 }
             },
-            confirmButton = {},
-            dismissButton = {
-                ThemedButton(onClick = { movingTarget = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
-            },
+            onDismiss = { movingTarget = null },
         )
     }
 
     // Copy Item Destination Picker Dialog (reuses folder picker pattern)
     copyingTarget?.let { item ->
-        val destinations = remember(inv, copySearchQuery) {
-            val q = copySearchQuery.trim()
-            inv.eligibleMoveTargets(movingFolderId = null).filter { dest ->
-                q.isEmpty() ||
-                    dest.name.contains(q, ignoreCase = true) ||
-                    inv.folderBreadcrumb(dest.id).contains(q, ignoreCase = true)
-            }
+        val candidateFolders = remember(inv) {
+            inv.eligibleMoveTargets(movingFolderId = null)
         }
-        AlertDialog(
-            onDismissRequest = { copyingTarget = null },
-            title = { Text(stringResource(R.string.social_info_copy_named, item.name)) },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ThemedTextField(
-                        value = copySearchQuery,
-                        onValueChange = { copySearchQuery = it },
-                        label = { Text(stringResource(R.string.social_info_filter_destination_folders)) },
-                        placeholder = { Text(stringResource(R.string.social_info_filter_destination_folders_2)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("inventory_copy_folder_filter"),
-                    )
-                    if (destinations.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.social_info_no_matching_destination_folders),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.linkpointPoliteStatus(),
-                        )
-                    } else {
-                        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                            items(destinations, key = { it.id }) { dest ->
-                                val isCurrentParent = dest.id == item.parentId
-                                SafeListItem(
-                                    headlineContent = {
-                                        Text(
-                                            text = dest.name.ifBlank { "My Inventory" },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    supportingContent = {
-                                        Text(
-                                            text = if (isCurrentParent) {
-                                                "${inv.folderBreadcrumb(dest.id)} · Current folder"
-                                            } else {
-                                                inv.folderBreadcrumb(dest.id)
-                                            },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder") },
-                                    modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) {
-                                        copyingTarget = null
-                                        val destLabel = dest.name.ifBlank { "My Inventory" }
-                                        runMutation("copy") {
-                                            host.session.copyInventoryItemAsync(item.id, dest.id)
-                                            outfitNotice = "Copied \"${item.name}\" to $destLabel."
-                                        }
-                                    },
-                                )
-                            }
-                        }
-                    }
+        InventoryDestinationFolderPickerDialog(
+            title = stringResource(R.string.social_info_copy_named, item.name),
+            inv = inv,
+            worldInput = host.worldInput,
+            candidateFolders = candidateFolders,
+            currentParentId = item.parentId,
+            filterTestTag = "inventory_copy_folder_filter",
+            onSelectFolder = { dest ->
+                copyingTarget = null
+                val destLabel = dest.name.ifBlank { "My Inventory" }
+                runMutation("copy") {
+                    host.session.copyInventoryItemAsync(item.id, dest.id)
+                    outfitNotice = "Copied \"${item.name}\" to $destLabel."
                 }
             },
-            confirmButton = {},
-            dismissButton = {
-                ThemedButton(onClick = { copyingTarget = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
-            },
+            onDismiss = { copyingTarget = null },
         )
     }
 
     // Create Link Destination Picker Dialog
     linkingTarget?.let { item ->
-        val destinations = remember(inv, linkSearchQuery) {
-            val q = linkSearchQuery.trim()
-            inv.eligibleMoveTargets(movingFolderId = null).filter { dest ->
-                q.isEmpty() ||
-                    dest.name.contains(q, ignoreCase = true) ||
-                    inv.folderBreadcrumb(dest.id).contains(q, ignoreCase = true)
-            }
+        val candidateFolders = remember(inv) {
+            inv.eligibleMoveTargets(movingFolderId = null)
         }
-        AlertDialog(
-            onDismissRequest = { linkingTarget = null },
-            title = { Text(stringResource(R.string.social_info_create_link_for, item.name)) },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ThemedTextField(
-                        value = linkSearchQuery,
-                        onValueChange = { linkSearchQuery = it },
-                        label = { Text(stringResource(R.string.social_info_filter_destination_folders)) },
-                        placeholder = { Text(stringResource(R.string.social_info_filter_destination_folders_2)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("inventory_link_folder_filter"),
-                    )
-                    if (destinations.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.social_info_no_matching_destination_folders),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.linkpointPoliteStatus(),
-                        )
-                    } else {
-                        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                            items(destinations, key = { it.id }) { dest ->
-                                val isCurrentParent = dest.id == item.parentId
-                                SafeListItem(
-                                    headlineContent = {
-                                        Text(
-                                            text = dest.name.ifBlank { "My Inventory" },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    supportingContent = {
-                                        Text(
-                                            text = if (isCurrentParent) {
-                                                "${inv.folderBreadcrumb(dest.id)} · Current folder"
-                                            } else {
-                                                inv.folderBreadcrumb(dest.id)
-                                            },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder") },
-                                    modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) {
-                                        linkingTarget = null
-                                        val destLabel = dest.name.ifBlank { "My Inventory" }
-                                        runMutation("create link") {
-                                            host.session.createInventoryLinkAsync(item.id, dest.id)
-                                            outfitNotice = "Created link to \"${item.name}\" in $destLabel."
-                                        }
-                                    },
-                                )
-                            }
-                        }
-                    }
+        InventoryDestinationFolderPickerDialog(
+            title = stringResource(R.string.social_info_create_link_for, item.name),
+            inv = inv,
+            worldInput = host.worldInput,
+            candidateFolders = candidateFolders,
+            currentParentId = item.parentId,
+            filterTestTag = "inventory_link_folder_filter",
+            onSelectFolder = { dest ->
+                linkingTarget = null
+                val destLabel = dest.name.ifBlank { "My Inventory" }
+                runMutation("create link") {
+                    host.session.createInventoryLinkAsync(item.id, dest.id)
+                    outfitNotice = "Created link to \"${item.name}\" in $destLabel."
                 }
             },
-            confirmButton = {},
-            dismissButton = {
-                ThemedButton(onClick = { linkingTarget = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
-            },
+            onDismiss = { linkingTarget = null },
         )
     }
 
     // Permanent Deletion Confirmation Dialog
     confirmPermanentDelete?.let { target ->
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { confirmPermanentDelete = null },
             title = { Text(stringResource(R.string.social_info_delete_permanently)) },
             text = {
@@ -1907,7 +1742,7 @@ fun InventoryScreen(host: ViewerHost) {
 
     // Empty Trash Confirmation Dialog
     if (confirmEmptyTrash && trashId != null) {
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { confirmEmptyTrash = false },
             title = { Text(stringResource(R.string.social_info_empty_trash)) },
             text = { Text(stringResource(R.string.social_info_permanently_delete_all_folders_and)) },
@@ -1934,7 +1769,7 @@ fun InventoryScreen(host: ViewerHost) {
     // Landmark Teleport Confirmation Dialog
     confirmLandmarkTeleport?.let { landmark ->
         val assetId = landmark.assetId
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { confirmLandmarkTeleport = null },
             modifier = Modifier.testTag("inventory_landmark_confirm_dialog"),
             icon = { Icon(Icons.Filled.Place, contentDescription = null) },
@@ -1985,7 +1820,7 @@ fun InventoryScreen(host: ViewerHost) {
 
     // Notecard UTF-8 Reader Modal (with embedded SLurl extraction)
     readingNotecard?.let { notecard ->
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { readingNotecard = null },
             modifier = Modifier.testTag("inventory_notecard_reader_modal"),
             icon = { Icon(Icons.Filled.Description, contentDescription = null) },
@@ -2112,7 +1947,7 @@ fun InventoryScreen(host: ViewerHost) {
 
     // Loading / Error gate before opening NotecardEditorDialog for existing notecards
     editingNotecardItem?.let { card ->
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = {
                 editingNotecardItem = null
                 editingNotecardError = null
@@ -2243,7 +2078,7 @@ fun InventoryScreen(host: ViewerHost) {
     // Bulk Delete to Trash Confirmation Dialog (single confirmation for the whole selection)
     if (confirmBulkDelete && selectedTargets.isNotEmpty() && bulkCaps.canMoveToTrash) {
         val count = selectedTargets.size
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { confirmBulkDelete = false },
             modifier = Modifier.testTag("inventory_bulk_delete_dialog"),
             title = { Text(stringResource(R.string.inventory_bulk_delete_title)) },
@@ -2283,86 +2118,31 @@ fun InventoryScreen(host: ViewerHost) {
     // Bulk Move Destination Picker Dialog
     if (showBulkMovePicker && selectedTargets.isNotEmpty() && bulkCaps.canMove) {
         val count = selectedTargets.size
-        val destinations = remember(inv, selectedTargets, bulkMoveSearchQuery) {
-            val q = bulkMoveSearchQuery.trim()
-            InventoryActionLogic.eligibleBulkMoveTargets(inv, selectedTargets).filter { dest ->
-                q.isEmpty() ||
-                    dest.name.contains(q, ignoreCase = true) ||
-                    inv.folderBreadcrumb(dest.id).contains(q, ignoreCase = true)
-            }
+        val candidateFolders = remember(inv, selectedTargets) {
+            InventoryActionLogic.eligibleBulkMoveTargets(inv, selectedTargets)
         }
-        AlertDialog(
-            onDismissRequest = { showBulkMovePicker = false },
-            modifier = Modifier.testTag("inventory_bulk_move_dialog"),
-            title = { Text(pluralStringResource(R.plurals.inventory_bulk_move_title, count, count)) },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ThemedTextField(
-                        value = bulkMoveSearchQuery,
-                        onValueChange = { bulkMoveSearchQuery = it },
-                        label = { Text(stringResource(R.string.social_info_filter_destination_folders)) },
-                        placeholder = { Text(stringResource(R.string.social_info_filter_destination_folders_2)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("inventory_bulk_move_filter"),
+        InventoryDestinationFolderPickerDialog(
+            title = pluralStringResource(R.plurals.inventory_bulk_move_title, count, count),
+            inv = inv,
+            worldInput = host.worldInput,
+            candidateFolders = candidateFolders,
+            currentParentId = null,
+            filterTestTag = "inventory_bulk_move_filter",
+            dialogTestTag = "inventory_bulk_move_dialog",
+            onSelectFolder = { dest ->
+                showBulkMovePicker = false
+                val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
+                val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
+                runBulkOperation(bulkVerbMoving, bulkPastMoved) { onProgress ->
+                    host.session.moveInventoryTargetsBulkAsync(
+                        folderIds = folderIds,
+                        itemIds = itemIds,
+                        destinationFolderId = dest.id,
+                        onProgress = onProgress,
                     )
-                    if (destinations.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.social_info_no_matching_destination_folders),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.linkpointPoliteStatus(),
-                        )
-                    } else {
-                        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                            items(destinations, key = { it.id }) { dest ->
-                                SafeListItem(
-                                    headlineContent = {
-                                        Text(
-                                            text = dest.name.ifBlank { "My Inventory" },
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    supportingContent = {
-                                        Text(
-                                            text = inv.folderBreadcrumb(dest.id),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder") },
-                                    modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) {
-                                        showBulkMovePicker = false
-                                        val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
-                                        val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
-                                        runBulkOperation(bulkVerbMoving, bulkPastMoved) { onProgress ->
-                                            host.session.moveInventoryTargetsBulkAsync(
-                                                folderIds = folderIds,
-                                                itemIds = itemIds,
-                                                destinationFolderId = dest.id,
-                                                onProgress = onProgress,
-                                            )
-                                        }
-                                    },
-                                )
-                            }
-                        }
-                    }
                 }
             },
-            confirmButton = {},
-            dismissButton = {
-                ThemedButton(
-                    onClick = { showBulkMovePicker = false },
-                    variant = ThemedButtonVariant.TEXT,
-                ) { Text(stringResource(R.string.action_cancel)) }
-            },
+            onDismiss = { showBulkMovePicker = false },
         )
     }
 
@@ -2614,6 +2394,7 @@ private fun ItemRow(
     showLocation: Boolean,
     relativeAge: String? = null,
     wornWearable: WornWearable? = null,
+    isAttached: Boolean = false,
     isMultiSelectMode: Boolean = false,
     isSelected: Boolean = false,
     onPrimaryTap: () -> Unit,
@@ -2621,10 +2402,28 @@ private fun ItemRow(
     onToggleSelect: () -> Unit = {},
     onEnterMultiSelect: () -> Unit = {},
 ) {
-    val subtitle = remember(item, inv, showLocation, relativeAge, wornWearable) {
+    val isWorn = wornWearable != null || isAttached
+    val subtitle = remember(item, inv, showLocation, relativeAge, wornWearable, isAttached) {
         if (wornWearable != null) {
             buildString {
                 append("Worn · ${wornWearable.wearableType.label} layer")
+                if (showLocation) {
+                    append(" · ")
+                    append(inv.folderBreadcrumb(item.parentId))
+                }
+                if (relativeAge != null) {
+                    append(" · ")
+                    append(relativeAge)
+                }
+            }
+        } else if (isAttached) {
+            buildString {
+                append("Attached · ")
+                append(InventoryActionLogic.assetTypeLabel(inv, item))
+                if (!item.isLink) {
+                    append(" · ")
+                    append(item.permissionSummary())
+                }
                 if (showLocation) {
                     append(" · ")
                     append(inv.folderBreadcrumb(item.parentId))
@@ -2689,7 +2488,7 @@ private fun ItemRow(
                 text = subtitle,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                color = if (wornWearable != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (isWorn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
         leadingContent = if (isMultiSelectMode) {
@@ -2703,7 +2502,7 @@ private fun ItemRow(
                         Icon(
                             leadingIcon,
                             contentDescription = null,
-                            tint = if (wornWearable != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = if (isWorn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -2713,7 +2512,7 @@ private fun ItemRow(
                 Icon(
                     leadingIcon,
                     contentDescription = null,
-                    tint = if (wornWearable != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (isWorn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         } else {
@@ -2723,12 +2522,32 @@ private fun ItemRow(
             null
         } else {
             {
-                ThemedEntityIconButton(
-                    icon = Icons.Filled.MoreVert,
-                    actionLabel = "Item actions",
-                    entityName = item.name,
-                    onClick = onOpenActions,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (isAttached && wornWearable == null) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)),
+                            modifier = Modifier.testTag("inventory_item_attached_badge"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.social_info_attached_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    ThemedEntityIconButton(
+                        icon = Icons.Filled.MoreVert,
+                        actionLabel = "Item actions",
+                        entityName = item.name,
+                        onClick = onOpenActions,
+                    )
+                }
             }
         },
         containerColor = if (isMultiSelectMode && isSelected) {
@@ -2989,13 +2808,15 @@ private fun InventoryActionBottomSheet(
                         }
 
                         InventoryActionLogic.ASSET_LANDMARK -> {
-                            SafeListItem(
-                                headlineContent = { Text(stringResource(R.string.social_info_teleport_to_landmark_2)) },
-                                leadingContent = { Icon(Icons.Filled.Place, contentDescription = null) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) { onPrimaryLandmarkTeleport(resolved) },
-                            )
+                            if (caps.canUseItemActions) {
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.social_info_teleport_to_landmark_2)) },
+                                    leadingContent = { Icon(Icons.Filled.Place, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) { onPrimaryLandmarkTeleport(resolved) },
+                                )
+                            }
                         }
 
                         InventoryActionLogic.ASSET_NOTECARD -> {
@@ -3006,171 +2827,177 @@ private fun InventoryActionBottomSheet(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .clickable(role = Role.Button) { onPrimaryReadNotecard(resolved) },
                             )
-                            SafeListItem(
-                                headlineContent = { Text(stringResource(R.string.social_info_edit_notecard)) },
-                                leadingContent = { Icon(Icons.Filled.EditNote, contentDescription = null) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) { onEditNotecard(resolved) }
-                                    .testTag("inventory_sheet_edit_notecard"),
-                            )
+                            if (caps.canUseItemActions) {
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.social_info_edit_notecard)) },
+                                    leadingContent = { Icon(Icons.Filled.EditNote, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) { onEditNotecard(resolved) }
+                                        .testTag("inventory_sheet_edit_notecard"),
+                                )
+                            }
                         }
 
                         InventoryActionLogic.ASSET_OBJECT,
                         InventoryActionLogic.ASSET_MESH,
                         -> {
-                            SafeListItem(
-                                headlineContent = {
-                                    Text(
-                                        text = stringResource(R.string.world_inventory_rez_in_world),
-                                        modifier = Modifier.testTag("inventory_sheet_rez_in_world"),
-                                    )
-                                },
-                                supportingContent = { Text(stringResource(R.string.world_inventory_rez_in_world_desc)) },
-                                leadingContent = { Icon(Icons.Filled.AddBox, contentDescription = null) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) { onRezItem(item) }
-                                    .testTag("inventory_sheet_rez_item"),
-                            )
-                            SafeListItem(
-                                headlineContent = { Text(stringResource(R.string.social_info_wear_attach)) },
-                                supportingContent = { Text(stringResource(R.string.social_info_choose_attachment_point_mode)) },
-                                leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) { onOpenAttachmentPicker(item) }
-                                    .testTag("inventory_sheet_attach_slot"),
-                            )
-                            SafeListItem(
-                                headlineContent = { Text(stringResource(R.string.social_info_add_stack)) },
-                                supportingContent = { Text(stringResource(R.string.social_info_add_stack_desc)) },
-                                leadingContent = {
-                                    Icon(
-                                        Icons.Filled.Layers,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) {
-                                        onDismiss()
-                                        if (host.session.attachInventoryItem(item, attachmentPt = 0, add = true)) {
-                                            onOutfitNotice("Added ${item.name}.")
-                                        }
-                                    }
-                                    .testTag("inventory_sheet_add_attachment"),
-                            )
-                            SafeListItem(
-                                headlineContent = { Text(stringResource(R.string.social_info_wear_replace)) },
-                                supportingContent = { Text(stringResource(R.string.social_info_wear_replace_desc)) },
-                                leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) {
-                                        onDismiss()
-                                        if (host.session.attachInventoryItem(item, attachmentPt = 0, add = false)) {
-                                            onOutfitNotice("Attached ${item.name}.")
-                                        }
-                                    }
-                                    .testTag("inventory_sheet_wear_attachment"),
-                            )
-                            var stackSlotAttachment by remember(item.id) { mutableStateOf(true) }
-                            Text(
-                                text = stringResource(R.string.social_info_attach_to_slot),
-                                style = MaterialTheme.typography.labelMedium,
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .selectableGroup()
-                                    .padding(horizontal = 16.dp, vertical = 2.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                ThemedChip(
-                                    selected = stackSlotAttachment,
-                                    onClick = { stackSlotAttachment = true },
-                                    label = { Text(stringResource(R.string.social_info_add_stack)) },
+                            if (caps.canUseItemActions) {
+                                SafeListItem(
+                                    headlineContent = {
+                                        Text(
+                                            text = stringResource(R.string.world_inventory_rez_in_world),
+                                            modifier = Modifier.testTag("inventory_sheet_rez_in_world"),
+                                        )
+                                    },
+                                    supportingContent = { Text(stringResource(R.string.world_inventory_rez_in_world_desc)) },
+                                    leadingContent = { Icon(Icons.Filled.AddBox, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("attach_picker_mode_add"),
+                                        .clickable(role = Role.Button) { onRezItem(item) }
+                                        .testTag("inventory_sheet_rez_item"),
                                 )
-                                ThemedChip(
-                                    selected = !stackSlotAttachment,
-                                    onClick = { stackSlotAttachment = false },
-                                    label = { Text(stringResource(R.string.social_info_wear_replace)) },
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.social_info_wear_attach)) },
+                                    supportingContent = { Text(stringResource(R.string.social_info_choose_attachment_point_mode)) },
+                                    leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("attach_picker_mode_wear"),
+                                        .clickable(role = Role.Button) { onOpenAttachmentPicker(item) }
+                                        .testTag("inventory_sheet_attach_slot"),
                                 )
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                for ((slotId, slotName) in AttachmentPoints.ALL) {
-                                    ThemedChip(
-                                        selected = false,
-                                        onClick = {
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.social_info_add_stack)) },
+                                    supportingContent = { Text(stringResource(R.string.social_info_add_stack_desc)) },
+                                    leadingContent = {
+                                        Icon(
+                                            Icons.Filled.Layers,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) {
                                             onDismiss()
-                                            if (host.session.attachInventoryItem(item, slotId, add = stackSlotAttachment)) {
-                                                val verb = if (stackSlotAttachment) "Added" else "Attached"
-                                                onOutfitNotice("$verb ${item.name} to $slotName.")
+                                            if (host.session.attachInventoryItem(item, attachmentPt = 0, add = true)) {
+                                                onOutfitNotice("Added ${item.name}.")
                                             }
-                                        },
-                                        label = { Text(slotName) },
+                                        }
+                                        .testTag("inventory_sheet_add_attachment"),
+                                )
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.social_info_wear_replace)) },
+                                    supportingContent = { Text(stringResource(R.string.social_info_wear_replace_desc)) },
+                                    leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) {
+                                            onDismiss()
+                                            if (host.session.attachInventoryItem(item, attachmentPt = 0, add = false)) {
+                                                onOutfitNotice("Attached ${item.name}.")
+                                            }
+                                        }
+                                        .testTag("inventory_sheet_wear_attachment"),
+                                )
+                                var stackSlotAttachment by remember(item.id) { mutableStateOf(true) }
+                                Text(
+                                    text = stringResource(R.string.social_info_attach_to_slot),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .selectableGroup()
+                                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    ThemedChip(
+                                        selected = stackSlotAttachment,
+                                        onClick = { stackSlotAttachment = true },
+                                        label = { Text(stringResource(R.string.social_info_add_stack)) },
                                         modifier = Modifier
                                             .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("inventory_sheet_attach_slot_$slotId"),
+                                            .testTag("attach_picker_mode_add"),
+                                    )
+                                    ThemedChip(
+                                        selected = !stackSlotAttachment,
+                                        onClick = { stackSlotAttachment = false },
+                                        label = { Text(stringResource(R.string.social_info_wear_replace)) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("attach_picker_mode_wear"),
                                     )
                                 }
-                            }
-                            SafeListItem(
-                                headlineContent = {
-                                    Text(
-                                        text = stringResource(R.string.social_info_detach),
-                                        color = if (isAttachedItem) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                        fontWeight = if (isAttachedItem) FontWeight.Medium else FontWeight.Normal,
-                                    )
-                                },
-                                supportingContent = { Text(stringResource(R.string.social_info_detach_desc)) },
-                                leadingContent = {
-                                    Icon(
-                                        Icons.Filled.RemoveCircleOutline,
-                                        contentDescription = null,
-                                        tint = if (isAttachedItem) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                    )
-                                },
-                                containerColor = if (isAttachedItem) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
-                                } else {
-                                    Color.Transparent
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) {
-                                        onDismiss()
-                                        val pointName = host.session.resolveAttachmentPointName(targetId).orEmpty()
-                                        val res = host.session.detachInventoryItemResult(targetId, pointName)
-                                        onOutfitNotice(
-                                            InventoryActionLogic.formatOutfitActionResult(res) { "Detached ${item.name}." },
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState())
+                                        .padding(horizontal = 16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    for ((slotId, slotName) in AttachmentPoints.ALL) {
+                                        ThemedChip(
+                                            selected = false,
+                                            onClick = {
+                                                onDismiss()
+                                                if (host.session.attachInventoryItem(item, slotId, add = stackSlotAttachment)) {
+                                                    val verb = if (stackSlotAttachment) "Added" else "Attached"
+                                                    onOutfitNotice("$verb ${item.name} to $slotName.")
+                                                }
+                                            },
+                                            label = { Text(slotName) },
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("inventory_sheet_attach_slot_$slotId"),
                                         )
                                     }
-                                    .testTag("inventory_sheet_detach_item"),
-                            )
-                            if (inv.effectiveAssetType(item) == InventoryActionLogic.ASSET_OBJECT) {
+                                }
+                            }
+                            if (caps.canUseItemActions || isAttachedItem) {
+                                SafeListItem(
+                                    headlineContent = {
+                                        Text(
+                                            text = stringResource(R.string.social_info_detach),
+                                            color = if (isAttachedItem) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
+                                            fontWeight = if (isAttachedItem) FontWeight.Medium else FontWeight.Normal,
+                                        )
+                                    },
+                                    supportingContent = { Text(stringResource(R.string.social_info_detach_desc)) },
+                                    leadingContent = {
+                                        Icon(
+                                            Icons.Filled.RemoveCircleOutline,
+                                            contentDescription = null,
+                                            tint = if (isAttachedItem) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        )
+                                    },
+                                    containerColor = if (isAttachedItem) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) {
+                                            onDismiss()
+                                            val pointName = host.session.resolveAttachmentPointName(targetId).orEmpty()
+                                            val res = host.session.detachInventoryItemResult(targetId, pointName)
+                                            onOutfitNotice(
+                                                InventoryActionLogic.formatOutfitActionResult(res) { "Detached ${item.name}." },
+                                            )
+                                        }
+                                        .testTag("inventory_sheet_detach_item"),
+                                )
+                            }
+                            if (caps.canUseItemActions && inv.effectiveAssetType(item) == InventoryActionLogic.ASSET_OBJECT) {
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_unpack_box_rez_copy_contents)) },
                                     supportingContent = { Text(stringResource(R.string.social_info_rezzes_box_copies_contents_into)) },
@@ -3188,49 +3015,51 @@ private fun InventoryActionBottomSheet(
                         -> {
                             val wt = inv.resolveWearableType(item)
                             val wornEntry = InventoryActionLogic.findWornWearable(inv, item, wornWearables)
-                            SafeListItem(
-                                headlineContent = {
-                                    Text(if (wt != null) "Wear (Replace ${wt.label})" else "Wear")
-                                },
-                                supportingContent = wt?.let { slot ->
-                                    { Text(stringResource(R.string.social_info_updates_wearable_layer_outfit, slot.label)) }
-                                },
-                                leadingContent = {
-                                    Icon(
-                                        Icons.Filled.Checkroom,
-                                        contentDescription = null,
-                                        tint = if (wt != null && wt.allowsMultipleLayers) {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        } else {
-                                            MaterialTheme.colorScheme.primary
-                                        },
-                                    )
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) {
-                                        onDismiss()
-                                        if (host.session.wearItem(item, replace = true)) {
-                                            onOutfitNotice("Wearing ${item.name}.")
-                                        }
-                                    }
-                                    .testTag("inventory_sheet_wear_item"),
-                            )
-                            if (wt != null && wt.isStackable) {
+                            if (caps.canUseItemActions) {
                                 SafeListItem(
-                                    headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
-                                    supportingContent = { Text(stringResource(R.string.social_info_wear_on_top_of_layers, wt.label)) },
-                                    leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
+                                    headlineContent = {
+                                        Text(if (wt != null) "Wear (Replace ${wt.label})" else "Wear")
+                                    },
+                                    supportingContent = wt?.let { slot ->
+                                        { Text(stringResource(R.string.social_info_updates_wearable_layer_outfit, slot.label)) }
+                                    },
+                                    leadingContent = {
+                                        Icon(
+                                            Icons.Filled.Checkroom,
+                                            contentDescription = null,
+                                            tint = if (wt != null && wt.allowsMultipleLayers) {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            } else {
+                                                MaterialTheme.colorScheme.primary
+                                            },
+                                        )
+                                    },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clickable(role = Role.Button) {
                                             onDismiss()
-                                            if (host.session.wearItem(item, replace = false)) {
-                                                onOutfitNotice("Added ${item.name}.")
+                                            if (host.session.wearItem(item, replace = true)) {
+                                                onOutfitNotice("Wearing ${item.name}.")
                                             }
                                         }
-                                        .testTag("inventory_sheet_add_layer"),
+                                        .testTag("inventory_sheet_wear_item"),
                                 )
+                                if (wt != null && wt.isStackable) {
+                                    SafeListItem(
+                                        headlineContent = { Text(stringResource(R.string.social_info_add_layer)) },
+                                        supportingContent = { Text(stringResource(R.string.social_info_wear_on_top_of_layers, wt.label)) },
+                                        leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .clickable(role = Role.Button) {
+                                                onDismiss()
+                                                if (host.session.wearItem(item, replace = false)) {
+                                                    onOutfitNotice("Added ${item.name}.")
+                                                }
+                                            }
+                                            .testTag("inventory_sheet_add_layer"),
+                                    )
+                                }
                             }
                             if (wornEntry != null) {
                                 val isMandatory = wornEntry.isMandatoryBodyPart
@@ -3265,78 +3094,112 @@ private fun InventoryActionBottomSheet(
                             }
                         }
 
+                        InventoryActionLogic.ASSET_LINK_FOLDER -> {
+                            val linkedFolder = inv.resolveLinkedFolderId(item)?.let { inv.folders[it] }
+                            if (
+                                caps.canUseItemActions &&
+                                linkedFolder != null &&
+                                InventoryActionLogic.capabilitiesFor(inv, InventoryTarget.Folder(linkedFolder)).canCreateSubfolder
+                            ) {
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.social_info_wear_add_outfit_items)) },
+                                    supportingContent = { Text(stringResource(R.string.social_info_attach_wear_clothing_body_parts)) },
+                                    leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) { onWearFolderOutfit(linkedFolder, true) }
+                                        .testTag("inventory_sheet_wear_folder"),
+                                )
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.social_info_add_to_outfit)) },
+                                    supportingContent = { Text(stringResource(R.string.social_info_add_to_outfit_desc)) },
+                                    leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) { onWearFolderOutfit(linkedFolder, false) }
+                                        .testTag("inventory_sheet_add_folder"),
+                                )
+                            }
+                        }
+
                         InventoryActionLogic.ASSET_ANIMATION -> {
-                            SafeListItem(
-                                headlineContent = { Text(stringResource(R.string.social_info_add_to_client_side_ao)) },
-                                supportingContent = { Text(stringResource(R.string.social_info_assign_to_stand_walk_run)) },
-                                leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) { onAddAnimationToAo(resolved) }
-                                    .testTag("inventory_sheet_add_to_ao"),
-                            )
+                            if (caps.canUseItemActions) {
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.social_info_add_to_client_side_ao)) },
+                                    supportingContent = { Text(stringResource(R.string.social_info_assign_to_stand_walk_run)) },
+                                    leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) { onAddAnimationToAo(resolved) }
+                                        .testTag("inventory_sheet_add_to_ao"),
+                                )
+                            }
                         }
 
                         InventoryActionLogic.ASSET_GESTURE -> {
-                            SafeListItem(
-                                headlineContent = { Text(stringResource(R.string.social_info_play_gesture)) },
-                                leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) {
-                                        onDismiss()
-                                        runCatching { host.session.playGestureItem(resolved) }
-                                            .onFailure { onOutfitNotice(it.message ?: "Not connected to Second Life.") }
-                                    },
-                            )
-                            SafeListItem(
-                                headlineContent = { Text(stringResource(R.string.social_info_activate_gesture)) },
-                                leadingContent = { Icon(Icons.Filled.AddCircleOutline, contentDescription = null) },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) {
-                                        onDismiss()
-                                        runCatching { host.session.activateGesture(resolved) }
-                                            .onFailure { onOutfitNotice(it.message ?: "Not connected to Second Life.") }
-                                    },
-                            )
-                            SafeListItem(
-                                headlineContent = {
-                                    Text(
-                                        text = stringResource(R.string.social_info_deactivate_gesture),
-                                        color = if (isActiveGesture) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
+                            if (caps.canUseItemActions) {
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.social_info_play_gesture)) },
+                                    leadingContent = { Icon(Icons.Filled.Animation, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) {
+                                            onDismiss()
+                                            runCatching { host.session.playGestureItem(resolved) }
+                                                .onFailure { onOutfitNotice(it.message ?: "Not connected to Second Life.") }
                                         },
-                                        fontWeight = if (isActiveGesture) FontWeight.Medium else FontWeight.Normal,
-                                    )
-                                },
-                                leadingContent = {
-                                    Icon(
-                                        Icons.Filled.RemoveCircleOutline,
-                                        contentDescription = null,
-                                        tint = if (isActiveGesture) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.social_info_activate_gesture)) },
+                                    leadingContent = { Icon(Icons.Filled.AddCircleOutline, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) {
+                                            onDismiss()
+                                            runCatching { host.session.activateGesture(resolved) }
+                                                .onFailure { onOutfitNotice(it.message ?: "Not connected to Second Life.") }
                                         },
-                                    )
-                                },
-                                containerColor = if (isActiveGesture) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
-                                } else {
-                                    Color.Transparent
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clickable(role = Role.Button) {
-                                        onDismiss()
-                                        runCatching { host.session.deactivateGesture(targetId) }
-                                            .onFailure { onOutfitNotice(it.message ?: "Not connected to Second Life.") }
-                                    }
-                                    .testTag("inventory_sheet_deactivate_gesture"),
-                            )
+                                )
+                            }
+                            if (caps.canUseItemActions || isActiveGesture) {
+                                SafeListItem(
+                                    headlineContent = {
+                                        Text(
+                                            text = stringResource(R.string.social_info_deactivate_gesture),
+                                            color = if (isActiveGesture) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
+                                            fontWeight = if (isActiveGesture) FontWeight.Medium else FontWeight.Normal,
+                                        )
+                                    },
+                                    leadingContent = {
+                                        Icon(
+                                            Icons.Filled.RemoveCircleOutline,
+                                            contentDescription = null,
+                                            tint = if (isActiveGesture) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        )
+                                    },
+                                    containerColor = if (isActiveGesture) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.15f)
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) {
+                                            onDismiss()
+                                            runCatching { host.session.deactivateGesture(targetId) }
+                                                .onFailure { onOutfitNotice(it.message ?: "Not connected to Second Life.") }
+                                        }
+                                        .testTag("inventory_sheet_deactivate_gesture"),
+                                )
+                            }
                         }
                     }
 
@@ -3580,6 +3443,102 @@ private fun InventoryActionBottomSheet(
 }
 
 @Composable
+private fun InventoryDestinationFolderPickerDialog(
+    title: String,
+    inv: InventoryState,
+    worldInput: WorldInputController,
+    candidateFolders: List<InventoryFolder>,
+    currentParentId: UUID? = null,
+    disableCurrentParent: Boolean = false,
+    filterTestTag: String,
+    dialogTestTag: String? = null,
+    onSelectFolder: (InventoryFolder) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    val destinations = remember(inv, candidateFolders, searchQuery) {
+        val q = searchQuery.trim()
+        candidateFolders.filter { dest ->
+            q.isEmpty() ||
+                dest.name.contains(q, ignoreCase = true) ||
+                inv.folderBreadcrumb(dest.id).contains(q, ignoreCase = true)
+        }
+    }
+    ThemedAlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = if (dialogTestTag != null) Modifier.testTag(dialogTestTag) else Modifier,
+        title = { Text(title) },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    label = { Text(stringResource(R.string.social_info_filter_destination_folders)) },
+                    placeholder = { Text(stringResource(R.string.social_info_filter_destination_folders_2)) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(worldInput)
+                        .testTag(filterTestTag),
+                )
+                if (destinations.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.social_info_no_matching_destination_folders),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.linkpointPoliteStatus(),
+                    )
+                } else {
+                    LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                        items(destinations, key = { it.id }) { dest ->
+                            val isCurrentParent = currentParentId != null && dest.id == currentParentId
+                            SafeListItem(
+                                headlineContent = {
+                                    Text(
+                                        text = dest.name.ifBlank { "My Inventory" },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                supportingContent = {
+                                    Text(
+                                        text = if (isCurrentParent) {
+                                            "${inv.folderBreadcrumb(dest.id)} · Current folder"
+                                        } else {
+                                            inv.folderBreadcrumb(dest.id)
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder") },
+                                modifier = if (isCurrentParent && disableCurrentParent) {
+                                    Modifier.fillMaxWidth()
+                                } else {
+                                    Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                                        onSelectFolder(dest)
+                                    }
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+            ) { Text(stringResource(R.string.action_cancel)) }
+        },
+    )
+}
+
+@Composable
 private fun ItemPropertiesDialog(
     item: InventoryItem,
     inv: InventoryState,
@@ -3598,7 +3557,7 @@ private fun ItemPropertiesDialog(
         onCopiedUuid(label)
     }
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("inventory_properties_dialog"),
         icon = { Icon(Icons.Filled.Info, contentDescription = null) },
@@ -3729,7 +3688,7 @@ private fun GiveInventoryItemDialog(
         ?: ""
     val isNoCopy = !item.canCopy
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.social_info_give_dialog_title, item.name)) },
         text = {
@@ -3888,6 +3847,8 @@ private enum class GroupDetailTab {
     OVERVIEW,
     NOTICES,
     MEMBERS,
+    ROLES,
+    BANS,
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -3900,7 +3861,9 @@ fun GroupsScreen(host: ViewerHost) {
     val profiles by host.session.groupProfiles.collectAsState()
     val titlesMap by host.session.groupTitles.collectAsState()
     val rolesMap by host.session.groupRoles.collectAsState()
+    val roleMembersMap by host.session.groupRoleMembers.collectAsState()
     val membersMap by host.session.groupMembers.collectAsState()
+    val banListsMap by host.session.groupBanLists.collectAsState()
     val knownNames by host.session.knownNames.collectAsState()
     val noticesMap by host.session.groupNoticeSummaries.collectAsState()
     val receivedNotices by host.session.receivedGroupNotices.collectAsState()
@@ -3911,11 +3874,38 @@ fun GroupsScreen(host: ViewerHost) {
     var showInviteFor by remember { mutableStateOf<GroupInfo?>(null) }
     var confirmEject by remember { mutableStateOf<Pair<GroupInfo, GroupMember>?>(null) }
     var ejectError by remember { mutableStateOf<String?>(null) }
+    var banActionError by remember { mutableStateOf<String?>(null) }
+    var showCreateGroup by remember { mutableStateOf(false) }
+    var showEditInfoFor by remember { mutableStateOf<GroupInfo?>(null) }
+    var roleEditorState by remember { mutableStateOf<Pair<GroupInfo, GroupRoleData?>?>(null) }
+    var confirmDeleteRole by remember { mutableStateOf<Pair<GroupInfo, GroupRoleData>?>(null) }
+    var assignRolesTarget by remember { mutableStateOf<Pair<GroupInfo, GroupMember>?>(null) }
+    var showAddBanFor by remember { mutableStateOf<GroupInfo?>(null) }
+    var confirmBanTarget by remember { mutableStateOf<Triple<GroupInfo, UUID, String>?>(null) }
     val uiScope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
 
     if (groups.isEmpty() && liveNotices.isEmpty()) {
-        Empty("The grid has not sent your groups (yet).")
+        Column(
+            modifier = Modifier.fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Empty("The grid has not sent your groups (yet).")
+            ThemedButton(
+                onClick = { showCreateGroup = true },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_create_button"),
+            ) {
+                Icon(Icons.Filled.AddCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.group_action_create_group))
+            }
+        }
+        if (showCreateGroup) {
+            CreateGroupDialog(host = host, onDismiss = { showCreateGroup = false })
+        }
         return
     }
 
@@ -3939,6 +3929,16 @@ fun GroupsScreen(host: ViewerHost) {
         val canSendNotices = GroupPowers.hasPower(effectivePowers, GroupPowers.NOTICES_SEND)
         val canInvite = GroupPowers.hasPower(effectivePowers, GroupPowers.MEMBER_INVITE)
         val canEject = GroupPowers.hasPower(effectivePowers, GroupPowers.MEMBER_EJECT)
+        val canBanAccess = GroupPowers.hasPower(effectivePowers, GroupPowers.GROUP_BAN_ACCESS)
+        val canChangeIdentity = GroupPowers.hasPower(effectivePowers, GroupPowers.GROUP_CHANGE_IDENTITY)
+        val canManageMemberRoles = GroupPowers.hasPower(effectivePowers, GroupPowers.ROLE_ASSIGN_MEMBER) ||
+            GroupPowers.hasPower(effectivePowers, GroupPowers.ROLE_REMOVE_MEMBER)
+        val ownerRoleId = profile?.ownerRole ?: Messages.NULL_UUID
+        val banListState = banListsMap[current.id] ?: GroupBanListState(
+            groupId = current.id,
+            capAvailable = host.session.hasGroupBanListCap(),
+        )
+        val unbanFailedMsg = stringResource(R.string.group_unban_failed)
         val activeRoleTitle = groupTitles.firstOrNull { it.selected }?.title?.ifBlank { null }
             ?: profile?.memberTitle?.ifBlank { null }
             ?: stringResource(R.string.group_membership_default_title)
@@ -3961,15 +3961,36 @@ fun GroupsScreen(host: ViewerHost) {
         }
 
         LaunchedEffect(current.id, activeTab) {
-            if (activeTab == GroupDetailTab.MEMBERS) {
-                val _ = runCatching {
-                    if (membersState.members.isEmpty() && !membersState.loading) {
-                        host.session.requestGroupMembers(current.id)
-                    }
-                    if (groupRoles.isEmpty()) {
-                        host.session.requestGroupRoles(current.id)
+            when (activeTab) {
+                GroupDetailTab.MEMBERS -> {
+                    val _ = runCatching {
+                        if (membersState.members.isEmpty() && !membersState.loading) {
+                            host.session.requestGroupMembers(current.id)
+                        }
+                        if (groupRoles.isEmpty()) {
+                            host.session.requestGroupRoles(current.id)
+                        }
+                        if (canManageMemberRoles) {
+                            host.session.requestGroupRoleMembers(current.id)
+                        }
                     }
                 }
+
+                GroupDetailTab.ROLES -> {
+                    val _ = runCatching {
+                        host.session.requestGroupRoles(current.id)
+                        host.session.requestGroupRoleMembers(current.id)
+                    }
+                }
+
+                GroupDetailTab.BANS -> {
+                    if (canBanAccess) {
+                        banActionError = null
+                        val _ = host.session.fetchGroupBanList(current.id)
+                    }
+                }
+
+                else -> Unit
             }
         }
 
@@ -4024,9 +4045,10 @@ fun GroupsScreen(host: ViewerHost) {
                 }
             }
 
-            SecondaryTabRow(
+            SecondaryScrollableTabRow(
                 selectedTabIndex = activeTab.ordinal,
                 containerColor = cs.surfaceContainer,
+                edgePadding = 8.dp,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Tab(
@@ -4046,6 +4068,18 @@ fun GroupsScreen(host: ViewerHost) {
                     onClick = { activeTab = GroupDetailTab.MEMBERS },
                     text = { Text(stringResource(R.string.group_tab_members)) },
                     modifier = Modifier.testTag("group_tab_members"),
+                )
+                Tab(
+                    selected = activeTab == GroupDetailTab.ROLES,
+                    onClick = { activeTab = GroupDetailTab.ROLES },
+                    text = { Text(stringResource(R.string.group_tab_roles)) },
+                    modifier = Modifier.testTag("group_tab_roles"),
+                )
+                Tab(
+                    selected = activeTab == GroupDetailTab.BANS,
+                    onClick = { activeTab = GroupDetailTab.BANS },
+                    text = { Text(stringResource(R.string.group_tab_bans)) },
+                    modifier = Modifier.testTag("group_tab_bans"),
                 )
             }
 
@@ -4151,6 +4185,23 @@ fun GroupsScreen(host: ViewerHost) {
                             item(key = "grp_charter") {
                                 ThemedToolPanel(title = stringResource(R.string.group_charter_section)) {
                                     Text(profile.charter, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+
+                        if (canChangeIdentity) {
+                            item(key = "grp_edit_info_cta") {
+                                ThemedButton(
+                                    onClick = { showEditInfoFor = current },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("group_edit_info_button"),
+                                ) {
+                                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(stringResource(R.string.group_action_edit_info))
                                 }
                             }
                         }
@@ -4399,11 +4450,26 @@ fun GroupsScreen(host: ViewerHost) {
                                     stringResource(R.string.group_member_status_unknown)
                                 }
                                 val canEjectThisMember = canEject && !member.isOwner && member.agentId != host.session.selfId
+                                val canBanThisMember = canBanAccess &&
+                                    banListState.capAvailable &&
+                                    !member.isOwner &&
+                                    member.agentId != host.session.selfId
+                                val canAssignRolesToMember = canManageMemberRoles
                                 GroupMemberCard(
                                     displayName = resolvedName,
                                     subtitle = "$roleDisplay · $statusDisplay",
+                                    canAssignRoles = canAssignRolesToMember,
                                     canEject = canEjectThisMember,
+                                    canBan = canBanThisMember,
+                                    onAssignRoles = {
+                                        val _ = runCatching {
+                                            if (groupRoles.isEmpty()) host.session.requestGroupRoles(current.id)
+                                            host.session.requestGroupRoleMembers(current.id)
+                                        }
+                                        assignRolesTarget = current to member
+                                    },
                                     onEject = { confirmEject = current to member },
+                                    onBan = { confirmBanTarget = Triple(current, member.agentId, resolvedName) },
                                 )
                             }
 
@@ -4429,6 +4495,40 @@ fun GroupsScreen(host: ViewerHost) {
                                 }
                             }
                         }
+                    }
+
+                    GroupDetailTab.ROLES -> {
+                        groupRolesTabContent(
+                            roles = groupRoles,
+                            ownerRoleId = ownerRoleId,
+                            effectivePowers = effectivePowers,
+                            onCreateRole = { roleEditorState = current to null },
+                            onEditRole = { role -> roleEditorState = current to role },
+                            onDeleteRole = { role -> confirmDeleteRole = current to role },
+                        )
+                    }
+
+                    GroupDetailTab.BANS -> {
+                        groupBansTabContent(
+                            banListState = banListState,
+                            canBanAccess = canBanAccess,
+                            knownNames = knownNames,
+                            actionError = banActionError,
+                            onRefresh = {
+                                banActionError = null
+                                val _ = uiScope.launch {
+                                    val _ = host.session.fetchGroupBanList(current.id)
+                                }
+                            },
+                            onAddBan = { showAddBanFor = current },
+                            onUnban = { entry ->
+                                banActionError = null
+                                val _ = uiScope.launch {
+                                    val ok = host.session.unbanGroupMembers(current.id, listOf(entry.agentId))
+                                    if (!ok) banActionError = unbanFailedMsg
+                                }
+                            },
+                        )
                     }
                 }
             }
@@ -4487,12 +4587,23 @@ fun GroupsScreen(host: ViewerHost) {
                         title = "Groups (${groups.size})",
                         subtitle = "Tap a group for charter & notices, open group chat, or activate your title tag",
                     ) {
-                        if (activeGroupId != null) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
                             ThemedHudChip(
-                                label = "Clear Active Group Tag",
-                                icon = Icons.Filled.Badge,
-                                onClick = { host.session.activateGroup(null) },
+                                label = stringResource(R.string.group_action_create_group),
+                                icon = Icons.Filled.AddCircleOutline,
+                                onClick = { showCreateGroup = true },
+                                modifier = Modifier.testTag("group_create_button"),
                             )
+                            if (activeGroupId != null) {
+                                ThemedHudChip(
+                                    label = "Clear Active Group Tag",
+                                    icon = Icons.Filled.Badge,
+                                    onClick = { host.session.activateGroup(null) },
+                                )
+                            }
                         }
                     }
                 }
@@ -4608,7 +4719,7 @@ fun GroupsScreen(host: ViewerHost) {
     }
 
     confirmLeave?.let { grp ->
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { confirmLeave = null },
             title = { Text(stringResource(R.string.social_info_leave_group, grp.name)) },
             text = { Text(stringResource(R.string.social_info_you_will_forfeit_your_group)) },
@@ -4647,7 +4758,7 @@ fun GroupsScreen(host: ViewerHost) {
     confirmEject?.let { (grp, member) ->
         val memberName = knownNames[member.agentId]?.ifBlank { null } ?: member.agentId.toString().take(8)
         val failedCopy = stringResource(R.string.group_eject_failed)
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { confirmEject = null },
             title = { Text(stringResource(R.string.group_eject_confirm_title, memberName)) },
             text = { Text(stringResource(R.string.group_eject_confirm_body, memberName, grp.name)) },
@@ -4674,6 +4785,119 @@ fun GroupsScreen(host: ViewerHost) {
             dismissButton = {
                 ThemedButton(onClick = { confirmEject = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
             },
+        )
+    }
+
+    if (showCreateGroup) {
+        CreateGroupDialog(
+            host = host,
+            onDismiss = { showCreateGroup = false },
+        )
+    }
+
+    showEditInfoFor?.let { grp ->
+        EditGroupInfoDialog(
+            host = host,
+            group = grp,
+            profile = profiles[grp.id],
+            onDismiss = { showEditInfoFor = null },
+        )
+    }
+
+    roleEditorState?.let { (grp, existingRole) ->
+        val grpProfile = profiles[grp.id]
+        val grpPowers = grp.groupPowers or (grpProfile?.powersMask ?: 0L)
+        val grpOwnerRole = grpProfile?.ownerRole ?: Messages.NULL_UUID
+        RoleEditorDialog(
+            host = host,
+            groupId = grp.id,
+            existingRole = existingRole,
+            isOwnersRole = existingRole != null && grpOwnerRole != Messages.NULL_UUID && existingRole.roleId == grpOwnerRole,
+            effectivePowers = grpPowers,
+            onDismiss = { roleEditorState = null },
+        )
+    }
+
+    confirmDeleteRole?.let { (grp, role) ->
+        val grpOwnerRole = profiles[grp.id]?.ownerRole ?: Messages.NULL_UUID
+        DeleteRoleConfirmDialog(
+            role = role,
+            groupName = grp.name.ifBlank { "—" },
+            onConfirm = {
+                confirmDeleteRole = null
+                val _ = runCatching {
+                    val _ = host.session.deleteGroupRole(grp.id, role.roleId, grpOwnerRole)
+                }
+            },
+            onDismiss = { confirmDeleteRole = null },
+        )
+    }
+
+    assignRolesTarget?.let { (grp, member) ->
+        val grpProfile = profiles[grp.id]
+        val grpPowers = grp.groupPowers or (grpProfile?.powersMask ?: 0L)
+        val grpOwnerRole = grpProfile?.ownerRole ?: Messages.NULL_UUID
+        val memberName = knownNames[member.agentId]?.ifBlank { null } ?: member.agentId.toString().take(8)
+        val assigned = roleMembersMap[grp.id]?.get(member.agentId).orEmpty()
+        AssignMemberRolesDialog(
+            member = member,
+            memberName = memberName,
+            roles = rolesMap[grp.id].orEmpty(),
+            initialAssignedRoleIds = assigned,
+            ownerRoleId = grpOwnerRole,
+            selfId = host.session.selfId ?: Messages.NULL_UUID,
+            effectivePowers = grpPowers,
+            onSave = { addIds, removeIds ->
+                val _ = runCatching {
+                    val _ = host.session.updateMemberRoles(
+                        groupId = grp.id,
+                        memberId = member.agentId,
+                        addRoleIds = addIds,
+                        removeRoleIds = removeIds,
+                        ownerRoleId = grpOwnerRole,
+                        targetIsOwner = member.isOwner,
+                    )
+                }
+            },
+            onDismiss = { assignRolesTarget = null },
+        )
+    }
+
+    showAddBanFor?.let { grp ->
+        val ownerIds = membersMap[grp.id]?.members?.filter { it.isOwner }?.map { it.agentId }.orEmpty().toSet()
+        BanResidentDialog(
+            host = host,
+            knownNames = knownNames,
+            protectedIds = ownerIds + setOfNotNull(host.session.selfId),
+            onSelectResident = { targetId, targetName ->
+                showAddBanFor = null
+                confirmBanTarget = Triple(grp, targetId, targetName)
+            },
+            onDismiss = { showAddBanFor = null },
+        )
+    }
+
+    confirmBanTarget?.let { (grp, targetId, targetName) ->
+        val banFailedCopy = stringResource(R.string.group_ban_failed)
+        val ownerIds = membersMap[grp.id]?.members?.filter { it.isOwner }?.map { it.agentId }.orEmpty().toSet()
+        BanConfirmDialog(
+            targetName = targetName,
+            groupName = grp.name.ifBlank { "—" },
+            onConfirm = {
+                confirmBanTarget = null
+                banActionError = null
+                val _ = uiScope.launch {
+                    val ok = host.session.banGroupMembers(
+                        groupId = grp.id,
+                        agentIds = listOf(targetId),
+                        protectedOwnerIds = ownerIds,
+                    )
+                    if (!ok) {
+                        banActionError = banFailedCopy
+                    }
+                }
+            },
+            onDismiss = { confirmBanTarget = null },
         )
     }
 }
@@ -4804,10 +5028,16 @@ private fun GroupPreferenceToggleRow(
 private fun GroupMemberCard(
     displayName: String,
     subtitle: String,
+    canAssignRoles: Boolean,
     canEject: Boolean,
+    canBan: Boolean,
+    onAssignRoles: () -> Unit,
     onEject: () -> Unit,
+    onBan: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    var menuExpanded by remember { mutableStateOf(false) }
+    val hasActions = canAssignRoles || canEject || canBan
     val initials = remember(displayName) {
         val parts = displayName.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         when {
@@ -4852,14 +5082,49 @@ private fun GroupMemberCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (canEject) {
-                ThemedButton(
-                    onClick = onEject,
-                    variant = ThemedButtonVariant.TEXT,
-                    colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                ) {
-                    Text(stringResource(R.string.group_action_eject))
+            if (hasActions) {
+                Box {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
+                        Icon(
+                            Icons.Filled.MoreVert,
+                            contentDescription = stringResource(R.string.group_member_actions_cd),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        if (canAssignRoles) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.group_action_assign_roles)) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onAssignRoles()
+                                },
+                            )
+                        }
+                        if (canEject) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.group_action_eject), color = cs.error) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onEject()
+                                },
+                            )
+                        }
+                        if (canBan) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.group_action_ban), color = cs.error) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onBan()
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -4884,7 +5149,7 @@ private fun PostGroupNoticeDialog(
     val emptySubjectMsg = stringResource(R.string.group_post_notice_empty_subject)
     val cs = MaterialTheme.colorScheme
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.group_post_notice_title)) },
         text = {
@@ -5039,7 +5304,7 @@ private fun InviteGroupMemberDialog(
     val selectedRoleLabel = roles.firstOrNull { it.roleId == selectedRoleId }?.name?.ifBlank { null }
         ?: stringResource(R.string.group_invite_role_everyone)
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.group_invite_title)) },
         text = {

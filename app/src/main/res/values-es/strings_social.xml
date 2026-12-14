@@ -406,4 +406,16 @@
     <string name="radar_object_focus">Focus</string>
     <string name="radar_object_beacon">Pista</string>
     <string name="radar_object_unnamed">Objeto no llamado</string>
+    <string name="chat_previous_session_divider">Sesión anterior</string>
+    <string name="chat_previous_session_full_log">Registro completo</string>
+    <string name="social_presence_and_logs_open_conversation">Abrir conversación</string>
+    <string name="social_info_take_box">Tomar caja</string>
+    <string name="social_info_delete_box_confirm_title">¿Eliminar caja en el mundo?</string>
+    <string name="social_info_delete_box_confirm_message">¿Eliminar \"%1$s\" de la región? No se confirmó la entrega de sus objetos copiados. Puedes elegir Tomar caja para devolverla de forma segura al inventario.</string>
+    <string name="social_info_delete_box_confirm_no_copy_message">Advertencia: \"%1$s\" contiene objetos sin copia cuya entrega no se confirmó. Eliminar esta caja puede hacerte perder esos objetos permanentemente. Elige Tomar caja para devolverla al inventario.</string>
+    <string name="social_info_attached_badge">Acoplado</string>
+    <string name="social_alt_switch_biometric_title">Desbloquear cuenta guardada</string>
+    <string name="social_alt_switch_biometric_subtitle">Verifica tu identidad para iniciar sesión como %1$s</string>
+    <string name="social_alt_switch_biometric_cancelled">Desbloqueo biométrico cancelado. Cambio de cuenta cancelado.</string>
+    <string name="social_alt_switch_biometric_failed">Error en el desbloqueo biométrico: %1$s</string>
 </resources>

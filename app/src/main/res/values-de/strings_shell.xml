@@ -425,4 +425,9 @@
     <string name="shell_update_up_to_date">Sie sind auf der neuesten Version - v%1$s</string>
     <string name="shell_reconnecting_simulator_notice">Wiederanschließen an den Simulator: Die Simulator-Aktionen halten an, bis sie angeschlossen sind.</string>
     <string name="shell_reconnecting_action_unavailable">Bitte warten Sie, bis der Simulator angeschlossen ist.</string>
+    <string name="shell_login_unlock_saved_password">Gespeichertes Passwort entsperren</string>
+    <string name="shell_login_biometric_title">Gespeichertes Konto entsperren</string>
+    <string name="shell_login_biometric_subtitle">Bestätige deine Identität, um das gespeicherte Passwort für %1$s einzufügen</string>
+    <string name="shell_login_biometric_cancelled">Biometrische Entsperrung abgebrochen. Gib dein Passwort manuell ein oder versuche es erneut.</string>
+    <string name="shell_login_biometric_failed">Biometrische Entsperrung fehlgeschlagen: %1$s</string>
 </resources>

@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -59,7 +58,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -128,7 +129,7 @@ internal fun ResidentPickerDialog(
                     query.isEmpty() || it.displayName.contains(query, ignoreCase = true)
                 }.sortedWith(
                     compareByDescending<ShareRecipientOption> { it.subtitle == "Online" }
-                        .thenBy { it.displayName.lowercase(Locale.US) },
+                        .thenBy { it.displayName.lowercase(Locale.ROOT) },
                 )
         }
 
@@ -137,17 +138,17 @@ internal fun ResidentPickerDialog(
             nearby
                 .map { n ->
                     val name = n.name?.takeIf { it.isNotBlank() } ?: knownNames[n.id] ?: "—"
-                    val dist = n.distance?.let { String.format(Locale.US, "%.0f m", it) } ?: "—"
+                    val dist = n.distance?.let { LocaleFormatters.formatDecimal(it, decimals = 0, template = "%s m") } ?: "—"
                     ShareRecipientOption(id = n.id, displayName = name, subtitle = dist)
                 }.filter {
                     query.isEmpty() || it.displayName.contains(query, ignoreCase = true)
-                }.sortedBy { it.displayName.lowercase(Locale.US) }
+                }.sortedBy { it.displayName.lowercase(Locale.ROOT) }
         }
 
     val activeList = if (selectedTab == 0) friendOptions else nearbyOptions
 
     pendingNoCopyRecipient?.let { recipient ->
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { pendingNoCopyRecipient = null },
             title = { Text(stringResource(R.string.inventory_share_nocopy_title)) },
             text = {
@@ -182,7 +183,7 @@ internal fun ResidentPickerDialog(
         return
     }
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(

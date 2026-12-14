@@ -5,12 +5,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,7 +68,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -98,12 +95,15 @@ import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
@@ -262,6 +262,7 @@ fun ScriptCautionModal(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = cs.onErrorContainer,
+                            modifier = Modifier.linkpointHeading(),
                         )
                         Text(
                             text = stringResource(R.string.shell_notification_center_owner, objectLabel, ownerLabel),
@@ -805,8 +806,6 @@ fun NotificationCenterDrawer(
     val liveDialogs by host.session.dialogs.collectAsState()
     var selectedFilter by rememberSaveable { mutableStateOf(NotificationFilterTab.ALL) }
 
-    BackHandler(enabled = true) { onDismiss() }
-
     val filtered = remember(notifications, selectedFilter) {
         when (selectedFilter) {
             NotificationFilterTab.ALL -> notifications
@@ -818,22 +817,12 @@ fun NotificationCenterDrawer(
 
     val drawerTitle = stringResource(R.string.shell_notification_center_notifications)
 
-    Box(modifier = Modifier.fillMaxSize().testTag("notification_center_overlay")) {
-        // Scrim overlay
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(cs.scrim.copy(alpha = 0.55f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    role = Role.Button,
-                    onClickLabel = stringResource(R.string.shell_notification_center_dismiss),
-                    onClick = onDismiss,
-                )
-                .testTag("notification_center_scrim"),
-        )
-
+    AccessibleModalOverlayHost(
+        paneTitle = drawerTitle,
+        onDismiss = onDismiss,
+        overlayTestTag = "notification_center_overlay",
+        scrimTestTag = "notification_center_scrim",
+    ) { headerFocusRequester ->
         // Slide-over drawer panel
         Surface(
             shape = LocalLinkpointLayout.current.startDockedDrawerShape(),
@@ -866,6 +855,9 @@ fun NotificationCenterDrawer(
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
+                        modifier = Modifier
+                            .linkpointFocusableHeader(headerFocusRequester)
+                            .linkpointHeading(),
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (onOpenNotificationSettings != null) {
@@ -1071,8 +1063,10 @@ private fun NotificationCard(
     val isCautionCard = item.kind == NotificationKind.SCRIPT_PERMISSION && item.requiresCaution
     val cardBg = when {
         isCautionCard && item.isActive -> cs.errorContainer.copy(alpha = 0.45f)
+        !item.isActive -> cs.surfaceContainerLow
         else -> cs.surfaceContainerHigh
     }
+    val cardBorderWidth = if (item.isActive) 1.dp else 0.5.dp
     val cardBorder = when {
         isCautionCard && item.isActive -> cs.error
         item.status == NotificationStatus.UNREAD -> cs.primary.copy(alpha = 0.4f)
@@ -1105,10 +1099,9 @@ private fun NotificationCard(
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = cardBg,
-        border = BorderStroke(1.dp, cardBorder),
+        border = BorderStroke(cardBorderWidth, cardBorder),
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(if (item.isActive) 1f else 0.65f)
             .clip(MaterialTheme.shapes.medium)
             .then(
                 if (isUnread) {
@@ -1186,7 +1179,11 @@ private fun NotificationCard(
                     Text(
                         text = item.body,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (isCautionCard && item.isActive) cs.onErrorContainer else cs.onSurface,
+                        color = when {
+                            isCautionCard && item.isActive -> cs.onErrorContainer
+                            !item.isActive -> cs.onSurfaceVariant
+                            else -> cs.onSurface
+                        },
                     )
                 }
 

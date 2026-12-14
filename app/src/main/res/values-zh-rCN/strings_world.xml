@@ -430,7 +430,6 @@
     <string name="world_map_action_zoom_in">缩放</string>
     <string name="world_map_action_zoom_out">缩小</string>
     <string name="world_map_action_recenter">最近的地图</string>
-    <string name="world_snapshot_dismiss_cd">解除快照预览</string>
     <string name="world_map_mini_title">%1$s 微型地图</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <plurals name="world_map_mini_status">
@@ -461,4 +460,89 @@
     <string name="world_phototools_quality_ssr_summary">快速反射快照( 需要动态天空 IBL)</string>
     <string name="world_phototools_quality_battery_saver_note">SASAO,TAA,SSR在电池自救器活动时被暂停.</string>
     <string name="world_phototools_quality_gles_note">Filament PBR是SASAO,TAA/MSAA,和SSSR超接需要的.</string>
+    <string name="world_build_studio_no_copy_badge">不可复制（将移出库存）</string>
+    <string name="world_build_studio_move_no_copy_title">移动不可复制物品？</string>
+    <string name="world_build_studio_move_no_copy_body">\"%1$s\" 不可复制。将其移入此物体会将其从您的库存中移除。</string>
+    <string name="world_build_studio_move_no_copy_confirm">移入物体</string>
+    <string name="world_map_coord_x">X</string>
+    <string name="world_map_coord_y">Y</string>
+    <string name="world_map_coord_z">Z</string>
+    <string name="world_map_ground_default_hint">默认地面 (%1$d m)</string>
+    <string name="world_map_same_region_altitude_hint">当前高度 (%1$d m)</string>
+    <string name="world_phototools_white_balance">白平衡</string>
+    <string name="world_phototools_temperature">色温</string>
+    <string name="world_phototools_tint">色调</string>
+    <string name="world_phototools_three_way_color_grading">三向调色</string>
+    <string name="world_phototools_shadows">阴影</string>
+    <string name="world_phototools_midtones">中间调</string>
+    <string name="world_phototools_highlights">高光</string>
+    <string name="world_phototools_saved_looks">已保存风格</string>
+    <string name="world_phototools_look_name">风格名称</string>
+    <string name="world_phototools_save_look">保存风格</string>
+    <string name="world_phototools_delete_look">删除风格</string>
+    <string name="world_chat_history_show_cd">显示最近本地聊天</string>
+    <string name="world_chat_history_hide_cd">隐藏最近本地聊天</string>
+    <string name="world_chat_toast_open_history_action">打开最近本地聊天</string>
+    <string name="world_quick_prefs_labels_section">标签与名牌</string>
+    <string name="world_quick_prefs_hover_text">悬浮文本</string>
+    <string name="world_quick_prefs_avatar_nameplates">化身名牌</string>
+    <string name="world_tools_avatar_health">化身状态</string>
+    <string name="world_avatar_health_title">化身状态</string>
+    <string name="world_avatar_health_close_cd">关闭化身状态</string>
+    <string name="world_avatar_health_stop_anims_title">停止化身动画</string>
+    <string name="world_avatar_health_stop_anims_subtitle">停止化身当前播放的所有动画</string>
+    <string name="world_avatar_health_stop_revoke_title">停止动画并撤销权限</string>
+    <string name="world_avatar_health_stop_revoke_subtitle">停止动画、撤销脚本权限并释放控制</string>
+    <string name="world_avatar_health_reset_skeleton_title">重置骨骼并恢复变形</string>
+    <string name="world_avatar_health_reset_skeleton_subtitle">清除姿态偏移并将化身关节恢复至默认姿态</string>
+    <string name="world_avatar_health_refresh_attachments_title">刷新附件</string>
+    <string name="world_avatar_health_refresh_attachments_subtitle">与区域重新同步已穿戴的网格和脚本附件</string>
+    <string name="world_avatar_health_force_appearance_title">强制更新外观</string>
+    <string name="world_avatar_health_force_appearance_subtitle">重新烘焙 Bakes on Mesh 图层和经典穿戴物</string>
+    <string name="world_avatar_health_full_reset_button">完全重置化身</string>
+    <string name="world_avatar_health_skeleton_reset_status">已清除姿态偏移并恢复化身骨骼</string>
+    <string name="world_avatar_health_offline_hint">离线 — 骨骼重置在本地执行；请连接后再撤销脚本或重新烘焙</string>
+    <string name="outfits_avatar_health_card_subtitle">停止卡住的动画、撤销脚本权限或重置变形骨骼</string>
+    <string name="outfits_avatar_health_open_button">打开</string>
+    <string name="world_quick_prefs_subtitle">例程 · 状态 · 光照 · 图形</string>
+    <string name="world_tools_quick_routines">快捷例程</string>
+    <string name="quick_routines_section_title">快捷例程</string>
+    <string name="quick_routines_mcp_card_summary">无需启动 MCP 服务器即可在本地运行的一键多步自动化。</string>
+    <string name="quick_routines_running_banner">正在运行 %1$s · 第 %2$d / %3$d 步：%4$s</string>
+    <string name="quick_routines_stop_button">停止</string>
+    <string name="quick_routines_dismiss_button">关闭</string>
+    <string name="quick_routines_failed_banner">%1$s 在第 %2$d 步 (%3$s) 失败：%4$s</string>
+    <string name="quick_routines_cancelled_banner">%1$s 已停止 (%2$s)</string>
+    <string name="quick_routines_kill_switch_notice">紧急急停开关启用时，快捷例程已暂停。</string>
+    <string name="sound_ui_interaction_cues_title">界面交互与布局切换提示音</string>
+    <string name="sound_ui_interaction_cues_summary">为按钮、开关、滑块、标签页和工具抽屉提供柔和的音频反馈。</string>
+    <string name="sound_ui_pack_theme_title">布局包音效主题</string>
+    <string name="sound_ui_pack_theme_summary">使提示音色与当前布局包匹配 (%1$s · %2$s)。</string>
+    <string name="sound_ui_pack_theme_summary_neutral">在所有布局包中使用中性音效配置。</string>
+    <string name="sound_preview_cues_label">试听提示音</string>
+    <string name="sound_preview_tab_drawer_cue">标签页与抽屉提示音</string>
+    <string name="sound_preview_pack_switch_cue">布局包切换提示音</string>
+    <string name="sound_audio_profile_retro_console">复古主机</string>
+    <string name="sound_audio_profile_tactical_scifi">战术科幻</string>
+    <string name="sound_audio_profile_glass_aqua">玻璃与水色</string>
+    <string name="sound_audio_profile_minimal_editorial">极简编辑风</string>
+    <string name="sound_audio_profile_neutral">中性</string>
+    <plurals name="world_chat_history_show_unread_cd">
+        <item quantity="other">显示最近本地聊天，%1$d 条未读消息</item>
+    </plurals>
+    <plurals name="world_avatar_health_active_animations">
+        <item quantity="other">活跃动画</item>
+    </plurals>
+    <plurals name="world_avatar_health_animating_objects">
+        <item quantity="other">动画物体</item>
+    </plurals>
+    <plurals name="world_avatar_health_captured_controls">
+        <item quantity="other">已接管控制</item>
+    </plurals>
+    <plurals name="quick_routines_step_count">
+        <item quantity="other">%1$d 步</item>
+    </plurals>
+    <plurals name="quick_routines_step_count_running">
+        <item quantity="other">%1$d 步 · 运行中</item>
+    </plurals>
 </resources>

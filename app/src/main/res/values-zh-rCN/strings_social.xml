@@ -386,4 +386,16 @@
     <string name="radar_object_focus">焦点</string>
     <string name="radar_object_beacon">音轨</string>
     <string name="radar_object_unnamed">未命名对象</string>
+    <string name="chat_previous_session_divider">上次会话</string>
+    <string name="chat_previous_session_full_log">完整日志</string>
+    <string name="social_presence_and_logs_open_conversation">打开对话</string>
+    <string name="social_info_take_box">收回盒子</string>
+    <string name="social_info_delete_box_confirm_title">删除世界中的盒子？</string>
+    <string name="social_info_delete_box_confirm_message">要从区域中删除\"%1$s\"吗？其复制物品的送达尚未确认。您可以改为选择收回盒子，将其安全放回库存。</string>
+    <string name="social_info_delete_box_confirm_no_copy_message">警告：\"%1$s\"包含送达未确认的不可复制物品。删除此盒子可能会永久丢失这些物品。请选择收回盒子将其安全放回库存。</string>
+    <string name="social_info_attached_badge">已附着</string>
+    <string name="social_alt_switch_biometric_title">解锁已保存的账号</string>
+    <string name="social_alt_switch_biometric_subtitle">验证您的身份以登录 %1$s</string>
+    <string name="social_alt_switch_biometric_cancelled">已取消生物识别解锁。账号切换已中止。</string>
+    <string name="social_alt_switch_biometric_failed">生物识别解锁失败：%1$s</string>
 </resources>

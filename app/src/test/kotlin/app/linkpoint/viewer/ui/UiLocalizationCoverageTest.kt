@@ -651,4 +651,35 @@ class UiLocalizationCoverageTest {
             }
         }
     }
+
+    @Test
+    fun viewerUiDoesNotIntroduceHardcodedLocaleUsOutsideDiagnosticBlock() {
+        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+        assertTrue("Viewer UI directory must exist: ${uiDir.path}", uiDir.isDirectory)
+
+        val localeUsRegex = Regex("""\bLocale\.US\b""")
+        val bugReportDiagnosticRange = 2035..2075
+        val violations = mutableListOf<String>()
+
+        for (file in uiDir.walkTopDown().filter { it.isFile && it.extension == "kt" }.sortedBy { it.path }) {
+            val relative = file.relativeTo(uiDir).path.replace('\\', '/')
+            file.readLines().forEachIndexed { idx, line ->
+                val lineNumber = idx + 1
+                if (localeUsRegex.containsMatchIn(line)) {
+                    val isAllowlistedDiagnostic =
+                        relative == "BugReportUi.kt" && lineNumber in bugReportDiagnosticRange
+                    if (!isAllowlistedDiagnostic) {
+                        violations += "$relative:$lineNumber: ${line.trim()}"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Found hardcoded Locale.US in viewer/ui outside allowlisted BugReportUi.kt:2035-2069 diagnostic block. " +
+                "Use LocaleFormatters for user-facing text or Locale.ROOT for ASCII protocol/extension normalization. " +
+                "Violations: $violations",
+            violations.isEmpty(),
+        )
+    }
 }

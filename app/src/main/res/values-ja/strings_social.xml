@@ -386,4 +386,16 @@
     <string name="radar_object_focus">フォーカス</string>
     <string name="radar_object_beacon">スタッフ</string>
     <string name="radar_object_unnamed">未名称のオブジェクト</string>
+    <string name="chat_previous_session_divider">前回のセッション</string>
+    <string name="chat_previous_session_full_log">完全なログ</string>
+    <string name="social_presence_and_logs_open_conversation">会話を開く</string>
+    <string name="social_info_take_box">ボックスを取る</string>
+    <string name="social_info_delete_box_confirm_title">インワールドのボックスを削除しますか？</string>
+    <string name="social_info_delete_box_confirm_message">リージョンから \"%1$s\" を削除しますか？コピーされたアイテムの受け取りが確認されていません。安全にインベントリへ戻すには「ボックスを取る」を選択してください。</string>
+    <string name="social_info_delete_box_confirm_no_copy_message">警告: \"%1$s\" には受け取り未確認のコピー不可アイテムが含まれています。このボックスを削除するとアイテムが永久に失われる可能性があります。「ボックスを取る」で安全にインベントリへ戻してください。</string>
+    <string name="social_info_attached_badge">装着中</string>
+    <string name="social_alt_switch_biometric_title">保存済みアカウントのロックを解除</string>
+    <string name="social_alt_switch_biometric_subtitle">%1$s としてサインインするため本人確認を行ってください</string>
+    <string name="social_alt_switch_biometric_cancelled">生体認証によるロック解除がキャンセルされました。アカウント切替を中止しました。</string>
+    <string name="social_alt_switch_biometric_failed">生体認証によるロック解除に失敗しました: %1$s</string>
 </resources>

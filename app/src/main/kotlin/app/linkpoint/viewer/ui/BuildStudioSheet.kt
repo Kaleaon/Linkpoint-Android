@@ -40,7 +40,6 @@ import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -75,6 +74,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.PrimPreset
@@ -97,7 +97,9 @@ import app.linkpoint.core.scene.resolveEditorState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -112,7 +114,6 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -125,6 +126,27 @@ enum class BuildStudioTab(
     SHAPE("Shape"),
     TEXTURE("Texture"),
     CONTENTS("Contents"),
+}
+
+internal fun filterAddToTaskInventoryCandidates(
+    inventoryState: InventoryState,
+    query: String,
+): List<InventoryItem> {
+    val all =
+        inventoryState.items.values
+            .flatten()
+            .filterNot { it.isLink || inventoryState.isItemInTrash(it) }
+    val q = query.trim()
+    val filtered =
+        if (q.isEmpty()) {
+            all
+        } else {
+            all.filter {
+                it.name.contains(q, ignoreCase = true) ||
+                    InventoryActionLogic.assetTypeLabel(it.assetType).contains(q, ignoreCase = true)
+            }
+        }
+    return filtered.sortedBy { it.name.lowercase() }.take(80)
 }
 
 /**
@@ -200,11 +222,11 @@ fun BuildStudioSheet(
         status = BuildStudioStatus(message = message, isError = isError)
     }
     var activeAssetPicker by remember { mutableStateOf<AssetPickerRequest?>(null) }
-    var copyingContents by remember { mutableStateOf(false) }
     var pendingDeleteItem by remember { mutableStateOf<TaskInventoryItem?>(null) }
     var editingScript by remember { mutableStateOf<TaskInventoryItem?>(null) }
     var viewingNotecard by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showAddItemDialog by remember { mutableStateOf(false) }
+    var pendingNoCopyAddItem by remember { mutableStateOf<InventoryItem?>(null) }
 
     LaunchedEffect(selectedObject?.localId, activeTab, isConnected) {
         if (isConnected && selectedObject != null && activeTab == BuildStudioTab.CONTENTS) {
@@ -1669,7 +1691,7 @@ fun BuildStudioSheet(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 ThemedButton(
-                                    enabled = isConnected && !copyingContents,
+                                    enabled = isConnected,
                                     onClick = {
                                         if (runConnectedSessionAction(
                                                 session = session,
@@ -1693,73 +1715,19 @@ fun BuildStudioSheet(
                                     Text(stringResource(R.string.world_build_studio_copy_all_to_inventory))
                                 }
                                 ThemedButton(
-                                    enabled = isConnected && !copyingContents,
+                                    enabled = isConnected,
                                     onClick = {
-                                        if (!session.isConnected()) {
-                                            setStatus(disconnectedMsg, isError = true)
-                                            return@ThemedButton
-                                        }
-                                        scope.launch {
-                                            copyingContents = true
-                                            try {
-                                                val parentId = session.receivedItemsOrObjectsFolderId()
-                                                val destFolderId =
-                                                    runCatching {
-                                                        session.createInventoryFolderAsync(parentId, boxName)
-                                                    }.getOrElse { err ->
-                                                        if (err is CancellationException) throw err
-                                                        parentId
-                                                    }
-                                                for (entry in items) {
-                                                    session.copyTaskInventoryToFolder(
-                                                        selectedObject.localId,
-                                                        destFolderId,
-                                                        entry.itemId,
-                                                    )
-                                                    delay(60L)
-                                                }
-                                                repeat(4) {
-                                                    delay(400L)
-                                                    runCatching {
-                                                        session.fetchInventoryFolder(
-                                                            destFolderId,
-                                                        )
-                                                    }.onFailure { err ->
-                                                        if (err is CancellationException) throw err
-                                                    }
-                                                    if (session.inventory.value.items[destFolderId]
-                                                            .orEmpty()
-                                                            .isNotEmpty()
-                                                    ) {
-                                                        return@repeat
-                                                    }
-                                                }
-                                                val worn =
-                                                    runCatching {
-                                                        session.wearFolderOutfitItems(
-                                                            destFolderId,
-                                                        )
-                                                    }.getOrElse { err ->
-                                                        if (err is CancellationException) throw err
-                                                        0
-                                                    }
-                                                setStatus(
-                                                    if (worn > 0) {
-                                                        "Copied to \"$boxName\" and wearing $worn item${if (worn == 1) "" else "s"}"
-                                                    } else {
-                                                        "Copied ${items.size} item${if (items.size == 1) "" else "s"} to \"$boxName\""
-                                                    },
-                                                )
-                                            } catch (err: CancellationException) {
-                                                throw err
-                                            } catch (err: Exception) {
-                                                setStatus(
-                                                    err.message ?: "Failed to copy & wear contents",
-                                                    isError = true,
-                                                )
-                                            } finally {
-                                                copyingContents = false
+                                        if (runConnectedSessionAction(
+                                                session = session,
+                                                disconnectedMessage = disconnectedMsg,
+                                                onDisconnected = { setStatus(it, isError = true) },
+                                            ) {
+                                                host.unpackRezzedObject(selectedObject, boxName, alsoWear = true)
                                             }
+                                        ) {
+                                            setStatus(
+                                                "Copying & wearing ${items.size} item${if (items.size == 1) "" else "s"}…",
+                                            )
                                         }
                                     },
                                     modifier =
@@ -1924,15 +1892,28 @@ fun BuildStudioSheet(
                                             IconButton(
                                                 enabled = isConnected,
                                                 onClick = {
-                                                    if (runConnectedSessionAction(
-                                                            session = session,
-                                                            disconnectedMessage = disconnectedMsg,
-                                                            onDisconnected = { setStatus(it, isError = true) },
-                                                        ) {
+                                                    if (!session.isConnected()) {
+                                                        setStatus(disconnectedMsg, isError = true)
+                                                        return@IconButton
+                                                    }
+                                                    scope.launch {
+                                                        val copyResult = runCatching {
                                                             host.copyTaskItemToInventory(selectedObject, item)
                                                         }
-                                                    ) {
-                                                        setStatus("Copied ${item.name} to Inventory")
+                                                        val err = copyResult.exceptionOrNull()
+                                                        if (err is CancellationException) throw err
+                                                        if (err != null) {
+                                                            setStatus(
+                                                                if (err is IllegalStateException && !session.isConnected()) {
+                                                                    disconnectedMsg
+                                                                } else {
+                                                                    err.message ?: "Could not copy ${item.name} to Inventory"
+                                                                },
+                                                                isError = true,
+                                                            )
+                                                        } else {
+                                                            setStatus("Copied ${item.name} to Inventory")
+                                                        }
                                                     }
                                                 },
                                                 modifier =
@@ -2016,7 +1997,7 @@ fun BuildStudioSheet(
 
     val deleteTarget = pendingDeleteItem
     if (deleteTarget != null && selectedObject != null && objId != null) {
-        androidx.compose.material3.AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { pendingDeleteItem = null },
             title = { Text(stringResource(R.string.world_build_studio_remove_from_object_title)) },
             text = { Text(stringResource(R.string.world_build_studio_remove_from_object_body, deleteTarget.name)) },
@@ -2065,7 +2046,7 @@ fun BuildStudioSheet(
 
     val openNotecard = viewingNotecard
     if (openNotecard != null) {
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { viewingNotecard = null },
             title = { Text(openNotecard.first) },
             text = {
@@ -2084,26 +2065,14 @@ fun BuildStudioSheet(
 
     if (showAddItemDialog && selectedObject != null) {
         var filter by remember { mutableStateOf("") }
+        val noCopyBadge = stringResource(R.string.world_build_studio_no_copy_badge)
         val candidates =
             remember(inventoryState, filter) {
-                val all =
-                    inventoryState.items.values
-                        .flatten()
-                        .filterNot { it.isLink }
-                val q = filter.trim()
-                val filtered =
-                    if (q.isEmpty()) {
-                        all
-                    } else {
-                        all.filter {
-                            it.name.contains(q, ignoreCase = true) ||
-                                InventoryActionLogic.assetTypeLabel(it.assetType).contains(q, ignoreCase = true)
-                        }
-                    }
-                filtered.sortedBy { it.name.lowercase() }.take(80)
+                filterAddToTaskInventoryCandidates(inventoryState, filter)
             }
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { showAddItemDialog = false },
+            shape = MaterialTheme.shapes.large,
             title = { Text(stringResource(R.string.world_build_studio_add_item_title)) },
             text = {
                 Column(
@@ -2133,6 +2102,8 @@ fun BuildStudioSheet(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             for (invItem in candidates) {
+                                val typeLabel = InventoryActionLogic.assetTypeLabel(invItem.assetType)
+                                val subtitle = if (invItem.canOwnerCopy) typeLabel else "$typeLabel · $noCopyBadge"
                                 Surface(
                                     color = cs.surfaceContainerLow,
                                     shape = MaterialTheme.shapes.small,
@@ -2141,17 +2112,22 @@ fun BuildStudioSheet(
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clickable(enabled = isConnected, role = Role.Button) {
-                                            if (runConnectedSessionAction(
-                                                    session = session,
-                                                    disconnectedMessage = disconnectedMsg,
-                                                    onDisconnected = { setStatus(it, isError = true) },
+                                            if (!invItem.canOwnerCopy) {
+                                                pendingNoCopyAddItem = invItem
+                                                showAddItemDialog = false
+                                            } else {
+                                                if (runConnectedSessionAction(
+                                                        session = session,
+                                                        disconnectedMessage = disconnectedMsg,
+                                                        onDisconnected = { setStatus(it, isError = true) },
+                                                    ) {
+                                                        session.copyInventoryToTask(selectedObject.localId, invItem)
+                                                    }
                                                 ) {
-                                                    session.copyInventoryToTask(selectedObject.localId, invItem)
+                                                    setStatus("Added ${invItem.name}")
                                                 }
-                                            ) {
-                                                setStatus("Added ${invItem.name}")
+                                                showAddItemDialog = false
                                             }
-                                            showAddItemDialog = false
                                         },
                                 ) {
                                     Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
@@ -2162,9 +2138,9 @@ fun BuildStudioSheet(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
-                                            text = InventoryActionLogic.assetTypeLabel(invItem.assetType),
+                                            text = subtitle,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = cs.onSurfaceVariant,
+                                            color = if (invItem.canOwnerCopy) cs.onSurfaceVariant else cs.error,
                                         )
                                     }
                                 }
@@ -2179,6 +2155,46 @@ fun BuildStudioSheet(
                     variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(stringResource(R.string.world_build_studio_close))
+                }
+            },
+        )
+    }
+
+    val noCopyTarget = pendingNoCopyAddItem
+    if (noCopyTarget != null && selectedObject != null) {
+        ThemedAlertDialog(
+            onDismissRequest = { pendingNoCopyAddItem = null },
+            shape = MaterialTheme.shapes.large,
+            title = { Text(stringResource(R.string.world_build_studio_move_no_copy_title)) },
+            text = { Text(stringResource(R.string.world_build_studio_move_no_copy_body, noCopyTarget.name)) },
+            dismissButton = {
+                ThemedButton(
+                    onClick = { pendingNoCopyAddItem = null },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(stringResource(R.string.world_build_studio_close))
+                }
+            },
+            confirmButton = {
+                ThemedButton(
+                    enabled = isConnected,
+                    onClick = {
+                        if (runConnectedSessionAction(
+                                session = session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { setStatus(it, isError = true) },
+                            ) {
+                                session.copyInventoryToTask(selectedObject.localId, noCopyTarget)
+                            }
+                        ) {
+                            setStatus("Moved ${noCopyTarget.name}")
+                        }
+                        pendingNoCopyAddItem = null
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("contents_move_no_copy_confirm"),
+                ) {
+                    Text(stringResource(R.string.world_build_studio_move_no_copy_confirm))
                 }
             },
         )
@@ -2339,7 +2355,7 @@ private fun ShapeSlider(
         value = value.coerceIn(range.start, range.endInclusive),
         onValueChange = onValueChange,
         valueRange = range,
-        valueFormatter = { String.format(Locale.US, "%.2f", it) },
+        valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
     )
 }
 
