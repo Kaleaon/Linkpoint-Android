@@ -8662,7 +8662,7 @@ class ViewerSession(
             created = withTimeoutOrNull(1_500L) { replyDeferred.await() }
             // Fallback for simulators that do not push UpdateCreateInventoryItem promptly: refresh the folder.
             if (created == null) {
-                repeat(4) { attempt ->
+                for (attempt in 0 until 4) {
                     if (replyDeferred.isCompleted) {
                         created = try {
                             replyDeferred.await()
@@ -8671,7 +8671,7 @@ class ViewerSession(
                         } catch (_: Exception) {
                             null
                         }
-                        if (created != null) return@repeat
+                        if (created != null) break
                     }
                     delay(if (attempt == 0) 450L else 600L)
                     if (replyDeferred.isCompleted) {
@@ -8682,7 +8682,7 @@ class ViewerSession(
                         } catch (_: Exception) {
                             null
                         }
-                        if (created != null) return@repeat
+                        if (created != null) break
                     }
                     try {
                         fetchInventoryFolder(folderId, force = true)
@@ -8695,7 +8695,7 @@ class ViewerSession(
                         .filter { it.assetType == 7 && it.id !in beforeIds }
                     created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
                         ?: candidates.firstOrNull()
-                    if (created != null) return@repeat
+                    if (created != null) break
                 }
             }
         } finally {
@@ -12324,7 +12324,7 @@ class ViewerSession(
         try {
             created = withTimeoutOrNull(udpInventoryCreateTimeoutMs) { replyDeferred.await() }
             if (created == null) {
-                repeat(udpInventoryFallbackPollAttempts) { attempt ->
+                for (attempt in 0 until udpInventoryFallbackPollAttempts) {
                     if (replyDeferred.isCompleted) {
                         created = try {
                             replyDeferred.await()
@@ -12333,7 +12333,7 @@ class ViewerSession(
                         } catch (_: Exception) {
                             null
                         }
-                        if (created != null) return@repeat
+                        if (created != null) break
                     }
                     delay(if (attempt == 0) udpInventoryFallbackPollDelayMs else (udpInventoryFallbackPollDelayMs * 4L / 3L).coerceAtLeast(1L))
                     if (replyDeferred.isCompleted) {
@@ -12344,7 +12344,7 @@ class ViewerSession(
                         } catch (_: Exception) {
                             null
                         }
-                        if (created != null) return@repeat
+                        if (created != null) break
                     }
                     try {
                         fetchInventoryFolder(targetFolder, force = true)
@@ -12357,7 +12357,7 @@ class ViewerSession(
                         .filter { it.assetType == assetType && it.id !in beforeIds && it.id != Messages.NULL_UUID }
                     created = candidates.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
                         ?: candidates.firstOrNull()
-                    if (created != null) return@repeat
+                    if (created != null) break
                 }
             }
         } finally {
@@ -12882,7 +12882,7 @@ class ViewerSession(
                 confirmed = refetched?.takeIf { it.assetId == uploaded.assetId }
             }
             if (confirmed == null && updatedItem.parentId != Messages.NULL_UUID) {
-                repeat(udpInventoryFallbackPollAttempts) { attempt ->
+                for (attempt in 0 until udpInventoryFallbackPollAttempts) {
                     if (replyDeferred.isCompleted) {
                         confirmed = try {
                             replyDeferred.await()
@@ -12891,7 +12891,7 @@ class ViewerSession(
                         } catch (_: Exception) {
                             null
                         }
-                        if (confirmed != null) return@repeat
+                        if (confirmed != null) break
                     }
                     delay(if (attempt == 0) udpInventoryFallbackPollDelayMs else (udpInventoryFallbackPollDelayMs * 4L / 3L).coerceAtLeast(1L))
                     if (replyDeferred.isCompleted) {
@@ -12902,7 +12902,7 @@ class ViewerSession(
                         } catch (_: Exception) {
                             null
                         }
-                        if (confirmed != null) return@repeat
+                        if (confirmed != null) break
                     }
                     try {
                         fetchInventoryFolder(updatedItem.parentId, force = true)
@@ -12914,7 +12914,7 @@ class ViewerSession(
                     val fetched = _inventory.value.findItem(updatedItem.id)
                     if (fetched != null && fetched.assetId == uploaded.assetId) {
                         confirmed = fetched
-                        return@repeat
+                        break
                     }
                 }
             }
