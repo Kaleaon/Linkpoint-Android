@@ -712,7 +712,39 @@ workflow_paths.each do |wf_path|
   end
 end
 
-# 7. Enforce one uniform 40-character commit SHA across all actions/cache* references.
+# 7. Ensure refresh-verification-metadata.yml resolves and strictly re-verifies :app:assembleDebugAndroidTest.
+refresh_wf_path = File.join(repo_root, ".github", "workflows", "refresh-verification-metadata.yml")
+refresh_wf = YAML.safe_load(File.read(refresh_wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+refresh_job = refresh_wf.is_a?(Hash) ? (refresh_wf["jobs"] || {})["refresh-verification"] : nil
+if !refresh_job.is_a?(Hash) || !refresh_job["steps"].is_a?(Array)
+  errors << "refresh-verification-metadata.yml: missing refresh-verification job steps"
+else
+  gradlew_invocations = lambda do |script|
+    uncommented = script.lines.reject { |line| line.lstrip.start_with?("#") }.join
+    unfolded = uncommented.gsub(/\\\r?\n/, " ")
+    unfolded.lines.map(&:strip).select { |line| line.match?(/(?:^|&&|\|\||;)\s*\.\/gradlew\b/) }
+  end
+
+  write_cmds = []
+  strict_cmds = []
+  refresh_job["steps"].each do |step|
+    next unless step.is_a?(Hash)
+
+    cmds = gradlew_invocations.call(step["run"].to_s)
+    write_cmds.concat(cmds.select { |cmd| cmd.include?("--write-verification-metadata") })
+    strict_cmds.concat(cmds.select { |cmd| cmd.include?("--dependency-verification=strict") })
+  end
+
+  if write_cmds.none? { |cmd| cmd.match?(/(?:^|\s):app:assembleDebugAndroidTest(?:\s|$)/) }
+    errors << "refresh-verification-metadata.yml (job refresh-verification): write-verification-metadata step must include :app:assembleDebugAndroidTest"
+  end
+
+  if strict_cmds.none? { |cmd| cmd.match?(/(?:^|\s):app:assembleDebugAndroidTest(?:\s|$)/) }
+    errors << "refresh-verification-metadata.yml (job refresh-verification): strict re-verification step must include :app:assembleDebugAndroidTest"
+  end
+end
+
+# 8. Enforce one uniform 40-character commit SHA across all actions/cache* references.
 cache_shas = Hash.new { |h, k| h[k] = [] }
 action_paths = Dir.glob(File.join(repo_root, ".github", "actions", "*", "action.yml")).sort
 (workflow_paths + action_paths).each do |file_path|
@@ -763,5 +795,5 @@ unless errors.empty?
   exit 1
 end
 
-puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, workflow trigger/cache/artifact guardrails, pre-push hook, pre-commit/docs CI parity, publish.yml build gate, shared Android SDK action, and uniform actions/cache SHA pin verified."
+puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, workflow trigger/cache/artifact guardrails, pre-push hook, pre-commit/docs CI parity, publish.yml build gate, shared Android SDK action, verification refresh instrumentation task, and uniform actions/cache SHA pin verified."
 ' "$REPO_ROOT"

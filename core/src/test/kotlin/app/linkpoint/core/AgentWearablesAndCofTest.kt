@@ -18,6 +18,8 @@ import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
@@ -906,6 +908,16 @@ class AgentWearablesAndCofTest {
                 val tallParams = VisualParams.defaultParams().apply {
                     this[VisualParams.IDX_HEIGHT] = 255.toByte()
                 }
+                val expectedSize = VisualParams.computeAvatarSize(tallParams)
+                val staleSceneScale = Vec3(0.45f, 0.60f, 1.50f)
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 42L,
+                        fullId = sim.agent,
+                        pcode = PCode.AVATAR,
+                        scale = staleSceneScale,
+                    ),
+                )
                 session.scene.applyAvatarAppearance(
                     avatarId = sim.agent,
                     textureEntryBytes = te.serialize(),
@@ -927,8 +939,20 @@ class AgentWearablesAndCofTest {
                 for (pkt in sim.appearancePackets.takeLast(3)) {
                     assertTrue("Every AgentSetAppearance must be zero-coded", pkt.flags and PacketFlags.ZEROCODE != 0)
                     assertEquals(
-                        "Height should reflect VisualParams.computeAvatarSize for IDX_HEIGHT=255",
-                        VisualParams.computeAvatarSize(tallParams).z,
+                        "Width (x) should reflect VisualParams.computeAvatarSize instead of stale scene scale",
+                        expectedSize.x,
+                        pkt.size.x,
+                        1e-3f,
+                    )
+                    assertEquals(
+                        "Depth (y) should reflect VisualParams.computeAvatarSize instead of stale scene scale",
+                        expectedSize.y,
+                        pkt.size.y,
+                        1e-3f,
+                    )
+                    assertEquals(
+                        "Height (z) should reflect VisualParams.computeAvatarSize for IDX_HEIGHT=255 instead of stale scene scale",
+                        expectedSize.z,
                         pkt.size.z,
                         1e-3f,
                     )
@@ -956,6 +980,63 @@ class AgentWearablesAndCofTest {
                     bakedUpper,
                     afterNullTe!!.face(AvatarTextureSlots.UPPER_BAKED).textureId,
                 )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun selfAvatarBoundingSizeFallsBackToSceneScaleOrDefaultWhenVisualParamsAbsent() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val outfitId = UUID.randomUUID()
+
+        WearableFakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId, myOutfitsId, outfitId))
+                val method = ViewerSession::class.java.getDeclaredMethod("selfAvatarBoundingSize", ByteArray::class.java).apply {
+                    isAccessible = true
+                }
+
+                // Without local avatar SimObject and without visualParams -> DEFAULT_AVATAR_SIZE.
+                assertEquals(VisualParams.DEFAULT_AVATAR_SIZE, method.invoke(session, null))
+                assertEquals(VisualParams.DEFAULT_AVATAR_SIZE, method.invoke(session, ByteArray(0)))
+
+                // With valid scene scale and null/empty visualParams -> scene scale fallback.
+                val sceneScale = Vec3(0.48f, 0.62f, 1.63f)
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 43L,
+                        fullId = sim.agent,
+                        pcode = PCode.AVATAR,
+                        scale = sceneScale,
+                    ),
+                )
+                assertEquals(sceneScale, method.invoke(session, null))
+                assertEquals(sceneScale, method.invoke(session, ByteArray(0)))
+
+                // With non-empty visualParams -> computed avatar size takes precedence over scene scale.
+                val tallParams = VisualParams.defaultParams().apply {
+                    this[VisualParams.IDX_HEIGHT] = 255.toByte()
+                }
+                assertEquals(VisualParams.computeAvatarSize(tallParams), method.invoke(session, tallParams))
+
+                // With invalid scene scale and null/empty visualParams -> DEFAULT_AVATAR_SIZE.
+                session.scene.putForTest(
+                    SimObject(
+                        localId = 43L,
+                        fullId = sim.agent,
+                        pcode = PCode.AVATAR,
+                        scale = Vec3(0f, Float.NaN, 1.63f),
+                    ),
+                )
+                assertEquals(VisualParams.DEFAULT_AVATAR_SIZE, method.invoke(session, null))
+                assertEquals(VisualParams.DEFAULT_AVATAR_SIZE, method.invoke(session, ByteArray(0)))
             } finally {
                 session.logout()
                 scope.cancel()
