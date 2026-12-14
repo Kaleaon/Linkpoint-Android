@@ -497,10 +497,10 @@
     </plurals>
     <string name="settings_notifications_panel_subtitle_blocked">Android 설정에서 차단됨</string>
     <string name="settings_notifications_blocked_title">Android 알림이 꺼져 있습니다</string>
-    <string name="settings_notifications_blocked_body">Linkpoint의 알림을 활성화하기 전까지 백그라운드 IM, 월드 알림 및 수신 음성 통화가 표시되지 않습니다.</string>
+    <string name="settings_notifications_blocked_body">Linkpoint의 알림을 활성화할 때까지 백그라운드 IM, 월드 알림 및 수신 음성 통화가 표시되지 않습니다.</string>
     <string name="settings_notifications_allow_button">알림 허용</string>
     <string name="settings_notifications_open_settings_button">Android 설정 열기</string>
-    <string name="settings_auto_send_dictated_chat_title">받아쓴 메시지 자동 전송</string>
-    <string name="settings_auto_send_dictated_chat_summary_on">켜짐 — 3D 채팅 바의 음성 받아쓰기가 인식이 끝나면 즉시 전송됩니다</string>
-    <string name="settings_auto_send_dictated_chat_summary_off">꺼짐 — 받아쓴 텍스트가 전송 전에 검토할 수 있도록 채팅 바에 남아 있습니다</string>
+    <string name="settings_auto_send_dictated_chat_title">음성 입력 메시지 자동 전송</string>
+    <string name="settings_auto_send_dictated_chat_summary_on">사용 — 3D 채팅 바의 음성 입력이 인식 완료 즉시 전송됩니다</string>
+    <string name="settings_auto_send_dictated_chat_summary_off">꺼짐 — 전송 전에 검토할 수 있도록 음성 입력 텍스트가 채팅 바에 유지됩니다</string>
 </resources>
