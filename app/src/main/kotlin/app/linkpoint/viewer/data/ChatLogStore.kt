@@ -2,6 +2,11 @@ package app.linkpoint.viewer.data
 
 import app.linkpoint.core.cache.GridCacheKey
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -211,9 +216,118 @@ class ChatLogStore(
 
     private fun trimIfOversized(file: File) {
         if (file.length() <= MAX_LOG_BYTES) return
-        val lines = runCatching { file.readLines(Charsets.UTF_8) }.getOrNull() ?: return
-        val kept = lines.takeLast(MAX_RETAINED_LINES)
-        file.writeText(kept.joinToString("\n", postfix = "\n"), Charsets.UTF_8)
+        val parent = file.parentFile ?: return
+        val tmpFile = File(parent, "${file.name}.tmp")
+        try {
+            var retainedSlice: ByteArray? = null
+            var retainedOffset = 0
+            var retainedLength = 0
+            var oversizedLineStart = -1L
+            var fileLength = 0L
+
+            RandomAccessFile(file, "r").use { raf ->
+                fileLength = raf.length()
+                if (fileLength <= MAX_LOG_BYTES) return
+
+                val readSize = minOf(fileLength, TRIM_TARGET_BYTES + 1L).toInt()
+                val readStart = fileLength - readSize
+                val buf = ByteArray(readSize)
+                raf.seek(readStart)
+                raf.readFully(buf)
+
+                if (buf.isEmpty()) return
+                val hasTrailingNewline = buf[buf.lastIndex] == NEWLINE_BYTE
+                val scanStart = if (hasTrailingNewline) buf.lastIndex - 1 else buf.lastIndex
+                var linesFound = 0
+                var keepStart = -1
+                for (i in scanStart downTo 0) {
+                    if (buf[i] == NEWLINE_BYTE) {
+                        linesFound++
+                        keepStart = i + 1
+                        if (linesFound >= MAX_RETAINED_LINES) break
+                    }
+                }
+                if (readStart == 0L && linesFound < MAX_RETAINED_LINES && buf.size <= TRIM_TARGET_BYTES) {
+                    keepStart = 0
+                }
+
+                if (keepStart >= 0) {
+                    retainedSlice = buf
+                    retainedOffset = keepStart
+                    retainedLength = buf.size - keepStart
+                } else {
+                    oversizedLineStart = findPreviousNewlineEnd(raf, readStart)
+                }
+            }
+
+            if (retainedSlice != null) {
+                FileOutputStream(tmpFile, false).use { out ->
+                    out.write(retainedSlice, retainedOffset, retainedLength)
+                }
+            } else if (oversizedLineStart >= 0L) {
+                RandomAccessFile(file, "r").use { raf ->
+                    raf.seek(oversizedLineStart)
+                    FileOutputStream(tmpFile, false).use { out ->
+                        val chunk = ByteArray(STREAM_BUFFER_BYTES)
+                        var remaining = fileLength - oversizedLineStart
+                        while (remaining > 0L) {
+                            val toRead = minOf(remaining, chunk.size.toLong()).toInt()
+                            val n = raf.read(chunk, 0, toRead)
+                            if (n <= 0) break
+                            out.write(chunk, 0, n)
+                            remaining -= n
+                        }
+                    }
+                }
+            } else {
+                return
+            }
+
+            replaceFileAtomically(tmpFile, file)
+        } catch (_: IOException) {
+            // Best-effort trim; keep existing log intact if an I/O error occurs.
+        } finally {
+            if (tmpFile.exists()) {
+                val _ = tmpFile.delete()
+            }
+        }
+    }
+
+    private fun findPreviousNewlineEnd(raf: RandomAccessFile, beforeOffset: Long): Long {
+        val chunk = ByteArray(STREAM_BUFFER_BYTES)
+        var pos = beforeOffset
+        while (pos > 0L) {
+            val toRead = minOf(pos, chunk.size.toLong()).toInt()
+            pos -= toRead
+            raf.seek(pos)
+            raf.readFully(chunk, 0, toRead)
+            for (i in toRead - 1 downTo 0) {
+                if (chunk[i] == NEWLINE_BYTE) {
+                    return pos + i + 1L
+                }
+            }
+        }
+        return 0L
+    }
+
+    private fun replaceFileAtomically(source: File, target: File) {
+        try {
+            val _ = Files.move(
+                source.toPath(),
+                target.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE,
+            )
+        } catch (_: IOException) {
+            if (!source.renameTo(target)) {
+                source.inputStream().use { input ->
+                    FileOutputStream(target, false).use { output ->
+                        val _ = input.copyTo(output)
+                    }
+                }
+                val _ = source.delete()
+            }
+        }
     }
 
     companion object {
@@ -221,8 +335,11 @@ class ChatLogStore(
         const val CHANNEL_LOCAL = "local"
         const val DEFAULT_HYDRATION_MAX_PER_CHANNEL = 50
         const val DEFAULT_HYDRATION_MAX_THREADS = 20
-        private const val MAX_LOG_BYTES = 4L * 1024L * 1024L
-        private const val MAX_RETAINED_LINES = 8_000
+        internal const val MAX_LOG_BYTES = 4L * 1024L * 1024L
+        internal const val TRIM_TARGET_BYTES = (MAX_LOG_BYTES * 3L) / 4L
+        internal const val MAX_RETAINED_LINES = 8_000
+        private const val NEWLINE_BYTE: Byte = '\n'.code.toByte()
+        private const val STREAM_BUFFER_BYTES = 64 * 1024
         private val exportTimeFmt: DateTimeFormatter =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.US)
 
