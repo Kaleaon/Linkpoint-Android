@@ -285,6 +285,10 @@ class ViewerSession(
 
     /** Alias of [agentPaused] for callers observing background pause state. */
     val isAgentPaused: StateFlow<Boolean> get() = _agentPaused
+    private val _powerProfile = MutableStateFlow(BackgroundPowerProfile.FOREGROUND)
+
+    /** Reactive power profile derived from [agentPaused] for coordinating background throttling and loops. */
+    val powerProfile: StateFlow<BackgroundPowerProfile> = _powerProfile
     private val circuitTimeoutSignal = kotlinx.coroutines.channels.Channel<Circuit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
     @Volatile private var currentSeedCapability: String = ""
@@ -2566,7 +2570,7 @@ class ViewerSession(
                 if (rx.id == Msg.RegionHandshake) {
                     child.handshake = rx
                     c.send(Messages.regionHandshakeReply(agentId, sessionId))
-                    c.send(Messages.agentThrottle(agentId, sessionId, circuitCode))
+                    c.send(Messages.agentThrottle(agentId, sessionId, circuitCode, activeThrottleBps()))
                     c.send(buildAgentUpdate(currentAgentCameraSnapshot(), flags = 0L))
                 }
             }
@@ -2824,16 +2828,19 @@ class ViewerSession(
             root.send(Messages.agentResume(agentId, sessionId, serial))
             synchronized(pauseLock) {
                 if (_inForeground.value) {
-                    _agentPaused.value = false
+                    updateAgentPaused(false)
                 }
             }
         }
+        val throttleBps = activeThrottleBps()
+        root.send(Messages.agentThrottle(agentId, sessionId, code, throttleBps))
         root.send(buildAgentUpdate(snapshot, effectiveFlags))
         root.send(Messages.startPingCheck(pingSeq.incrementAndGet()))
         val childUpdate = buildAgentUpdate(snapshot, flags = 0L)
         for (child in children.values) {
             if (child.circuit.rebind()) {
                 child.circuit.send(Messages.useCircuitCode(child.circuitCode, sessionId, agentId))
+                child.circuit.send(Messages.agentThrottle(agentId, sessionId, child.circuitCode, throttleBps))
                 child.circuit.send(childUpdate)
                 child.circuit.send(Messages.startPingCheck(pingSeq.incrementAndGet()))
             }
@@ -4189,7 +4196,8 @@ class ViewerSession(
 
             is Incoming.RegionHandshake -> {
                 circuit?.send(Messages.regionHandshakeReply(agentId, sessionId))
-                circuit?.send(Messages.agentThrottle(agentId, sessionId, login!!.circuitCode))
+                val code = currentCircuitCode.takeIf { it != 0 } ?: login!!.circuitCode
+                circuit?.send(Messages.agentThrottle(agentId, sessionId, code, activeThrottleBps()))
                 _region.update {
                     val t = if (m.terrainStartHeights != null && m.terrainHeightRanges != null && m.terrainDetail.size == 4) TerrainInfo(m.terrainDetail, m.terrainStartHeights, m.terrainHeightRanges) else null
                     RegionInfo(m.regionName, m.simAccess, it?.handle ?: 0, m.waterHeight, t, m.simOwner, m.isEstateManager, m.regionId ?: it?.regionId)
@@ -7104,7 +7112,26 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error(msg))
             throw IllegalArgumentException(msg)
         }
+        if (state.isCurrentOutfitFolder(folderId)) {
+            val msg = "Folders inside Current Outfit cannot be renamed, moved, or deleted."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            throw IllegalArgumentException(msg)
+        }
         return existing
+    }
+
+    private fun requireNotCurrentOutfitFolder(folderId: UUID, message: String) {
+        if (_inventory.value.isCurrentOutfitFolder(folderId)) {
+            _notices.tryEmit(ViewerNotice.Error(message))
+            throw IllegalArgumentException(message)
+        }
+    }
+
+    private fun requireItemNotInCurrentOutfit(item: InventoryItem, message: String) {
+        if (_inventory.value.isItemInCurrentOutfit(item)) {
+            _notices.tryEmit(ViewerNotice.Error(message))
+            throw IllegalArgumentException(message)
+        }
     }
 
     fun trashFolderId(): UUID? = _inventory.value.trashFolderId()
@@ -7260,6 +7287,7 @@ class ViewerSession(
 
     suspend fun createInventoryFolderAsync(parentId: UUID, name: String, folderType: Int = -1): UUID {
         requireConnected()
+        requireNotCurrentOutfitFolder(parentId, "Cannot create folders inside Current Outfit.")
         val clean = name.trim().ifBlank { "New Folder" }.take(63)
         val fallbackId = UUID.randomUUID()
         val returnedIdStr = inventoryRepository()
@@ -7279,6 +7307,7 @@ class ViewerSession(
 
     fun createInventoryFolder(parentId: UUID, name: String): UUID {
         requireConnected()
+        requireNotCurrentOutfitFolder(parentId, "Cannot create folders inside Current Outfit.")
         val pendingId = UUID.randomUUID()
         recordLocalInventoryIds(pendingId)
         scope.launch {
@@ -7432,6 +7461,7 @@ class ViewerSession(
         require(clean.isNotEmpty()) { "Item name cannot be blank" }
         val currentItem = _inventory.value.items.values.asSequence().flatten().firstOrNull { it.id == itemId }
             ?: throw IllegalArgumentException("Item not found: $itemId")
+        requireItemNotInCurrentOutfit(currentItem, "Items in Current Outfit cannot be renamed directly.")
         inventoryRepository().renameItem(
             itemId = itemId.toString(),
             currentFolderId = currentItem.parentId.toString(),
@@ -7552,6 +7582,7 @@ class ViewerSession(
         require(!item.isLink) { "Inventory links cannot be shared directly." }
         require(item.canOwnerTransfer) { "This item is not transferable." }
         require(!state.isItemInTrash(item)) { "Move this item out of Trash before sharing it." }
+        require(!state.isItemInCurrentOutfit(item)) { "Items in Current Outfit cannot be shared directly." }
         val activeCircuit = circuit ?: throw IllegalStateException("Not connected to a simulator.")
         val offerSessionId = UUID.randomUUID()
         val bucket = Messages.encodeInventoryOfferBucket(item.assetType, item.id)
@@ -7648,6 +7679,16 @@ class ViewerSession(
         allowTrash: Boolean,
     ) {
         requireConnected()
+        _inventory.value.findItem(itemId)?.let { source ->
+            requireItemNotInCurrentOutfit(
+                source,
+                if (allowTrash) {
+                    "Items in Current Outfit cannot be moved to Trash directly. Take off or detach the worn item instead."
+                } else {
+                    "Items in Current Outfit cannot be moved directly."
+                },
+            )
+        }
         requireValidInventoryDestination(
             destinationFolderId = newFolderId,
             allowTrash = allowTrash,
@@ -7694,6 +7735,7 @@ class ViewerSession(
         val state = _inventory.value
         val source = state.findItem(itemId)
             ?: throw IllegalArgumentException("Item not found: $itemId")
+        requireItemNotInCurrentOutfit(source, "Items in Current Outfit cannot be copied directly.")
         if (state.isItemInTrash(source)) {
             val msg = "Restore \"${source.name}\" from Trash before copying it."
             _notices.tryEmit(ViewerNotice.Error(msg))
@@ -7790,6 +7832,7 @@ class ViewerSession(
         val state = _inventory.value
         val source = state.findItem(itemId)
             ?: throw IllegalArgumentException("Item not found: $itemId")
+        requireItemNotInCurrentOutfit(source, "Cannot create a link from an item inside Current Outfit.")
         if (state.isItemInTrash(source)) {
             val msg = "Restore \"${source.name}\" from Trash before creating a link."
             _notices.tryEmit(ViewerNotice.Error(msg))
@@ -7906,6 +7949,12 @@ class ViewerSession(
 
     suspend fun removeInventoryItemAsync(itemId: UUID) {
         requireConnected()
+        _inventory.value.findItem(itemId)?.let { source ->
+            requireItemNotInCurrentOutfit(
+                source,
+                "Items in Current Outfit cannot be deleted directly. Take off or detach the worn item instead.",
+            )
+        }
         inventoryRepository().deleteItem(itemId.toString())
         updateInventoryState { st, index ->
             index.remove(itemId)
@@ -9911,12 +9960,12 @@ class ViewerSession(
 
     /** True when [item] (or its link target) occupies a mandatory base body-part slot (`SHAPE`, `SKIN`, `HAIR`, `EYES`). */
     fun isBodyPartItem(item: InventoryItem, state: InventoryState = _inventory.value): Boolean {
-        val eff = state.effectiveAssetType(item)
-        if (eff == 13 || state.resolveWearableType(item)?.isBodyPart == true) return true
         val targetId = state.linkTargetId(item)
-        return allWornWearables().any {
-            (it.itemId == item.id || it.itemId == targetId) && it.wearableType.isBodyPart
+        allWornWearables().firstOrNull { it.itemId == item.id || it.itemId == targetId }?.let { worn ->
+            return worn.wearableType.isBodyPart
         }
+        val eff = state.effectiveAssetType(item)
+        return eff == 13 || state.resolveWearableType(item)?.isBodyPart == true
     }
 
     /** Request the simulator's authoritative worn wearables list (`AgentWearablesRequest`, Low 381). */
@@ -11553,14 +11602,26 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
+        val invBefore = _inventory.value
+        val cofId = invBefore.currentOutfitFolderId()
+        if (folderId == cofId || invBefore.isCurrentOutfitFolder(folderId)) {
+            val msg = "Current Outfit cannot be worn as an outfit folder."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            return OutfitActionResult.Failed(msg)
+        }
+        val trashId = invBefore.trashFolderId()
+        if (invBefore.folders[folderId]?.typeDefault == 14 || (trashId != null && invBefore.isInSubtree(folderId, trashId))) {
+            val msg = "Restore this folder from Trash before wearing it as an outfit."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            return OutfitActionResult.Failed(msg)
+        }
         val rlvAllowed = if (replace) rlva.canModifyOutfit() else rlva.canAddOutfit()
         if (!rlvAllowed) {
             val msg = "Outfit changes are restricted by RLVa"
             _notices.tryEmit(ViewerNotice.Error(msg))
             return OutfitActionResult.BlockedByRlva(msg)
         }
-        val cofId = currentOutfitFolderId()
-        val loadedBefore = _inventory.value.loaded
+        val loadedBefore = invBefore.loaded
         val needOutfit = folderId !in loadedBefore
         val needCof = cofId != null && cofId != folderId && cofId !in loadedBefore
         when {
@@ -14442,6 +14503,8 @@ class ViewerSession(
                 }
 
                 item.assetType == 6 || item.assetType == 49 -> attachments += item
+
+                rawItem.assetType == AT_LINK && rawItem.invType == 18 -> unresolvedWearables++
             }
         }
         if (unsyncedWearablesSkipped && notifyUnsyncedWearables) {
@@ -21597,6 +21660,9 @@ class ViewerSession(
         }
     }
 
+    /** Current configured foreground draw distance in meters (unclamped by background pause). */
+    val configuredDrawDistanceMeters: Float get() = agentUpdateCoordinator.drawDistanceMeters
+
     /** Update the active draw distance / far clip plane reported in outgoing `AgentUpdate` packets. */
     fun updateDrawDistance(meters: Float) {
         if (agentUpdateCoordinator.updateDrawDistance(meters) && _state.value == ConnectionState.CONNECTED) {
@@ -22018,7 +22084,7 @@ class ViewerSession(
         cameraX = snapshot.center.x,
         cameraY = snapshot.center.y,
         cameraZ = snapshot.center.z,
-        farMeters = snapshot.farMeters,
+        farMeters = _powerProfile.value.clampFarMeters(snapshot.farMeters),
         controlFlags = flags,
         bodyYaw = bodyYaw,
         headRotation = snapshot.headRotation,
@@ -22323,12 +22389,29 @@ class ViewerSession(
         private const val MAP_ITEM_REFRESH_COOLDOWN_MS = 15_000L
     }
 
+    private fun updateAgentPaused(paused: Boolean) {
+        _agentPaused.value = paused
+        _powerProfile.value = BackgroundPowerProfile.forPausedState(paused)
+    }
+
+    private fun activeThrottleBps(): List<Float> = _powerProfile.value.throttleBps
+
+    private fun sendActiveThrottleToAllCircuits() {
+        val bps = activeThrottleBps()
+        val rootCode = currentCircuitCode.takeIf { it != 0 } ?: login?.circuitCode ?: 0
+        circuit?.send(Messages.agentThrottle(agentId, sessionId, rootCode, bps))
+        for (child in children.values) {
+            child.circuit.send(Messages.agentThrottle(agentId, sessionId, child.circuitCode, bps))
+        }
+    }
+
     /**
      * Notifies the session whether the app UI is currently in the foreground.
      * After [backgroundPauseDelayMs] in the background while connected, sends reliable `AgentPause`
-     * once and slows idle `AgentUpdate` cadence to [agentUpdatePausedIntervalMs]. Returning to
-     * foreground cancels any pending pause timer, sends reliable `AgentResume` + `AgentUpdate` if
-     * paused, and restores [agentUpdateIdleIntervalMs].
+     * once, lowers `AgentThrottle`, clamps `AgentUpdate.Far`, and slows idle `AgentUpdate` cadence
+     * to [agentUpdatePausedIntervalMs]. Returning to foreground cancels any pending pause timer,
+     * sends reliable `AgentResume`, restores foreground `AgentThrottle` + `AgentUpdate`, and
+     * restores [agentUpdateIdleIntervalMs].
      */
     fun setForeground(inForeground: Boolean) {
         val shouldResume: Boolean
@@ -22339,7 +22422,7 @@ class ViewerSession(
                 pauseTimerJob = null
                 if (_state.value == ConnectionState.CONNECTED) {
                     shouldResume = _agentPaused.value
-                    _agentPaused.value = false
+                    updateAgentPaused(false)
                 } else {
                     shouldResume = false
                 }
@@ -22353,6 +22436,7 @@ class ViewerSession(
         if (shouldResume && _state.value == ConnectionState.CONNECTED) {
             val serial = pauseSerial.incrementAndGet()
             circuit?.send(Messages.agentResume(agentId, sessionId, serial))
+            sendActiveThrottleToAllCircuits()
             sendAgentUpdate()
         }
     }
@@ -22371,7 +22455,7 @@ class ViewerSession(
                 if (_inForeground.value || _agentPaused.value || _state.value != ConnectionState.CONNECTED) {
                     false
                 } else {
-                    _agentPaused.value = true
+                    updateAgentPaused(true)
                     pauseTimerJob = null
                     true
                 }
@@ -22379,6 +22463,8 @@ class ViewerSession(
             if (shouldSendPause) {
                 val serial = pauseSerial.incrementAndGet()
                 circuit?.send(Messages.agentPause(agentId, sessionId, serial))
+                sendActiveThrottleToAllCircuits()
+                sendAgentUpdate()
             }
         }
     }
@@ -22387,7 +22473,7 @@ class ViewerSession(
         synchronized(pauseLock) {
             pauseTimerJob?.cancel()
             pauseTimerJob = null
-            _agentPaused.value = false
+            updateAgentPaused(false)
             if (rescheduleIfBackgrounded && !_inForeground.value && _state.value == ConnectionState.CONNECTED) {
                 pauseTimerJob = launchBackgroundPauseTimer()
             }
@@ -22402,7 +22488,7 @@ class ViewerSession(
                 pauseTimerJob?.cancel()
                 pauseTimerJob = null
                 val wasPaused = _agentPaused.value
-                _agentPaused.value = false
+                updateAgentPaused(false)
                 wasPaused
             } else {
                 if (!_agentPaused.value && pauseTimerJob?.isActive != true) {
@@ -22414,6 +22500,7 @@ class ViewerSession(
         if (shouldResume && _state.value == ConnectionState.CONNECTED) {
             val serial = pauseSerial.incrementAndGet()
             circuit?.send(Messages.agentResume(agentId, sessionId, serial))
+            sendActiveThrottleToAllCircuits()
             sendAgentUpdate()
         }
     }
