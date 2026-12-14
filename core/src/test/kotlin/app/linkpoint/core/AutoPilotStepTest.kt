@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.HttpResponse
@@ -24,6 +25,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.UUID
 
 class AutoPilotStepTest {
@@ -381,6 +384,94 @@ class AutoPilotStepTest {
                 s.logout()
             }
             sc.cancel()
+        }
+    }
+
+    @Test
+    fun stepAutoPilotDoesNotFlyOrStallOnHigherAltitudeUnderRlvaFlyRestriction() = runBlocking {
+        FakeSim().use { sim ->
+            val (s, sc) = connectSession(sim)
+            try {
+                s.setRlvaEnabled(true)
+                sim.inject(
+                    Outgoing(
+                        Msg.ChatFromSimulator,
+                        WireWriter()
+                            .str1("RLVa Collar")
+                            .uuid(UUID.randomUUID())
+                            .uuid(sim.agent)
+                            .u8(2).u8(8).u8(1)
+                            .vec3(128f, 128f, 30f)
+                            .str2("@fly=n")
+                            .toByteArray(),
+                        reliable = true,
+                    ),
+                )
+                eventually { if (!s.rlva.canFly()) true else null }
+
+                // 1. WalkingTo a target 15m higher must walk horizontally without flying or vertical thrust.
+                s.setAgentPositionForTest(Vec3(128f, 128f, 30f))
+                val beforeWalkUpdates = sim.agentUpdates.size
+                assertTrue(s.startAutoPilotTo(140f, 128f, 45f, label = "High Platform"))
+                assertTrue(s.autoPilot.value is AutoPilotState.WalkingTo)
+                assertFalse("Auto-Pilot must not enable flight under @fly=n", s.isFlying.value)
+                assertFalse("Auto-Pilot locomotion must not be flying under @fly=n", s.locomotion.value.isFlying)
+                assertEquals("Auto-Pilot must keep up == 0 when flight is restricted", 0, s.locomotion.value.up)
+                assertEquals("Auto-Pilot must still walk forward horizontally", 1, s.locomotion.value.forward)
+
+                val walkFlags = eventually {
+                    if (sim.agentUpdates.size > beforeWalkUpdates) {
+                        ByteBuffer.wrap(sim.agentUpdates.last()).order(ByteOrder.LITTLE_ENDIAN).getInt(109).toLong() and 0xFFFFFFFFL
+                    } else {
+                        null
+                    }
+                }
+                assertEquals("AgentControl.FLY must remain unset during Auto-Pilot under @fly=n", 0L, walkFlags and AgentControl.FLY)
+
+                // Reaching horizontal stop distance completes WalkingTo cleanly instead of stalling on unreachable Z.
+                s.setAgentPositionForTest(Vec3(139.5f, 128f, 30f))
+                s.stepAutoPilot()
+                assertEquals(
+                    "WalkingTo must complete upon horizontal arrival when @fly=n blocks vertical climb",
+                    AutoPilotState.Idle,
+                    s.autoPilot.value,
+                )
+                assertFalse(s.isFlying.value)
+                assertEquals(0, s.locomotion.value.up)
+
+                // 2. Following an avatar 15m higher walks horizontally and pauses at horizontal stop distance without flying.
+                val targetId = UUID.randomUUID()
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 801L,
+                        fullId = targetId,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(140f, 128f, 45f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                s.setAgentPositionForTest(Vec3(128f, 128f, 30f))
+                assertTrue(s.startFollowAvatar(targetId, "Sky Friend"))
+                assertTrue(s.autoPilot.value is AutoPilotState.Following)
+                assertFalse(s.isFlying.value)
+                assertFalse(s.locomotion.value.isFlying)
+                assertEquals(1, s.locomotion.value.forward)
+                assertEquals(0, s.locomotion.value.up)
+
+                s.setAgentPositionForTest(Vec3(138.5f, 128f, 30f))
+                s.stepAutoPilot()
+                assertTrue(s.autoPilot.value is AutoPilotState.Following)
+                assertFalse(s.isFlying.value)
+                assertFalse(s.locomotion.value.isFlying)
+                assertEquals("Following must pause forward motion at horizontal stop distance under @fly=n", 0, s.locomotion.value.forward)
+                assertEquals(0, s.locomotion.value.up)
+            } finally {
+                if (s.state.value != ConnectionState.DISCONNECTED) {
+                    s.logout()
+                }
+                sc.cancel()
+            }
         }
     }
 }
