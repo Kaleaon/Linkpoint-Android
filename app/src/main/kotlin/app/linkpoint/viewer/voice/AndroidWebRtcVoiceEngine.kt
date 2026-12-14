@@ -59,6 +59,7 @@ class AndroidWebRtcVoiceEngine(
     private var audioDeviceModule: JavaAudioDeviceModule? = null
     private var apmFactory: LinkpointAudioProcessingFactory? = null
     private val activePeers = CopyOnWriteArrayList<AndroidPeerConnection>()
+    private val audioLeaseManager = VoiceAudioLeaseManager(appContext, audioFocusCoordinator)
 
     private fun ensureFactory(): PeerConnectionFactory {
         factory?.let { return it }
@@ -116,7 +117,7 @@ class AndroidWebRtcVoiceEngine(
                 factory = f,
                 rtcConfig = rtcConfig,
                 processingProvider = { processing },
-                audioFocusCoordinator = audioFocusCoordinator,
+                audioLeaseManager = audioLeaseManager,
                 onClosed = { activePeers.remove(peer) },
             )
             activePeers.add(peer)
@@ -145,6 +146,144 @@ class AndroidWebRtcVoiceEngine(
                 audioDeviceModule?.release()
             } catch (_: Exception) {}
             audioDeviceModule = null
+        }
+        val _ = runCatching { audioLeaseManager.releaseAll() }
+    }
+}
+
+/** Per-peer audio focus lease backed by [AndroidWebRtcVoiceEngine]'s shared [VoiceAudioFocusController]. */
+internal interface VoiceAudioLease {
+    val isAcquired: Boolean
+    val isFocusMuted: Boolean
+    fun reacquire(): Boolean
+    fun release()
+}
+
+/**
+ * Owns a single shared [VoiceAudioFocusController] for [AndroidWebRtcVoiceEngine] and issues
+ * per-connection [VoiceAudioLease] tokens so overlapping peer lifecycles capture `previousAudioMode`
+ * and `previousSpeakerphoneOn` once on the 0 -> 1 transition and restore them once on the 1 -> 0
+ * transition.
+ */
+internal class VoiceAudioLeaseManager internal constructor(
+    controllerFactory: (
+        onFocusSuspended: () -> Unit,
+        onFocusRestored: () -> Unit,
+        onFocusLostPermanently: () -> Unit,
+    ) -> VoiceAudioFocusController,
+) {
+    constructor(
+        appContext: Context,
+        coordinator: AppAudioFocusCoordinator? = null,
+    ) : this(
+        controllerFactory = { onSuspended, onRestored, onLostPermanently ->
+            VoiceAudioFocusController(
+                context = appContext,
+                onFocusSuspended = onSuspended,
+                onFocusRestored = onRestored,
+                onFocusLostPermanently = onLostPermanently,
+                coordinator = coordinator,
+            )
+        },
+    )
+
+    private val controllerLock = Any()
+    private val listenersLock = Any()
+    private val activeLeases = LinkedHashSet<LeaseToken>()
+
+    internal val controller: VoiceAudioFocusController = controllerFactory(
+        { notifyActiveLeases { it.onFocusSuspended() } },
+        { notifyActiveLeases { it.onFocusRestored() } },
+        { notifyActiveLeases { it.onFocusLostPermanently() } },
+    )
+
+    val activeLeaseCount: Int
+        get() = synchronized(listenersLock) { activeLeases.size }
+
+    fun acquireLease(
+        onFocusSuspended: () -> Unit,
+        onFocusRestored: () -> Unit,
+        onFocusLostPermanently: () -> Unit = onFocusSuspended,
+    ): VoiceAudioLease {
+        val token = LeaseToken(
+            onFocusSuspended = onFocusSuspended,
+            onFocusRestored = onFocusRestored,
+            onFocusLostPermanently = onFocusLostPermanently,
+        )
+        synchronized(controllerLock) {
+            val shouldAcquire = synchronized(listenersLock) {
+                val wasEmpty = activeLeases.isEmpty()
+                val _ = activeLeases.add(token)
+                wasEmpty || !controller.isAcquired
+            }
+            if (shouldAcquire) {
+                val _ = controller.acquire()
+            }
+        }
+        return token
+    }
+
+    fun releaseAll() {
+        synchronized(controllerLock) {
+            synchronized(listenersLock) {
+                activeLeases.clear()
+            }
+            controller.release()
+        }
+    }
+
+    private fun releaseLease(token: LeaseToken) {
+        synchronized(controllerLock) {
+            val shouldRelease = synchronized(listenersLock) {
+                if (!activeLeases.remove(token)) return
+                activeLeases.isEmpty()
+            }
+            if (shouldRelease) {
+                controller.release()
+            }
+        }
+    }
+
+    private fun reacquireLease(token: LeaseToken): Boolean {
+        val granted = synchronized(controllerLock) {
+            val isActive = synchronized(listenersLock) { token in activeLeases }
+            if (!isActive) return false
+            controller.reacquire()
+        }
+        if (granted) {
+            notifyActiveLeases { it.onFocusRestored() }
+        }
+        return granted
+    }
+
+    private fun notifyActiveLeases(action: (LeaseToken) -> Unit) {
+        val snapshot = synchronized(listenersLock) { activeLeases.toList() }
+        for (lease in snapshot) {
+            action(lease)
+        }
+    }
+
+    private inner class LeaseToken(
+        val onFocusSuspended: () -> Unit,
+        val onFocusRestored: () -> Unit,
+        val onFocusLostPermanently: () -> Unit,
+    ) : VoiceAudioLease {
+        private val released = AtomicBoolean(false)
+
+        override val isAcquired: Boolean
+            get() = !released.get() && controller.isAcquired
+
+        override val isFocusMuted: Boolean
+            get() = controller.isFocusMuted
+
+        override fun reacquire(): Boolean {
+            if (released.get()) return false
+            return reacquireLease(this)
+        }
+
+        override fun release() {
+            if (!released.compareAndSet(false, true)) return
+            releaseLease(this)
         }
     }
 }
@@ -181,7 +320,7 @@ private class AndroidPeerConnection(
     private val factory: PeerConnectionFactory,
     rtcConfig: PeerConnection.RTCConfiguration,
     private val processingProvider: () -> VoiceProcessingSettings,
-    private val audioFocusCoordinator: AppAudioFocusCoordinator?,
+    private val audioLeaseManager: VoiceAudioLeaseManager,
     private val onClosed: () -> Unit,
 ) : VoicePeerConnection {
 
@@ -203,13 +342,7 @@ private class AndroidPeerConnection(
     private var audioTrack: AudioTrack? = null
     private var audioSender: RtpSender? = null
     private var dataChannel: AndroidDataChannel? = null
-    private val audioFocusController = VoiceAudioFocusController(
-        context = appContext,
-        onFocusSuspended = { setFocusSuspended(true) },
-        onFocusRestored = { setFocusSuspended(false) },
-        onFocusLostPermanently = { setFocusSuspended(true) },
-        coordinator = audioFocusCoordinator,
-    )
+    private val audioLease: VoiceAudioLease
 
     private fun effectiveMicrophoneEnabled(): Boolean = userMicrophoneEnabled && !focusSuspended
 
@@ -269,7 +402,12 @@ private class AndroidPeerConnection(
         ?: throw VoiceException("WebRTC failed to create PeerConnection")
 
     init {
-        if (!audioFocusController.acquire()) {
+        audioLease = audioLeaseManager.acquireLease(
+            onFocusSuspended = { setFocusSuspended(true) },
+            onFocusRestored = { setFocusSuspended(false) },
+            onFocusLostPermanently = { setFocusSuspended(true) },
+        )
+        if (!audioLease.isAcquired || audioLease.isFocusMuted) {
             setFocusSuspended(true)
         }
     }
@@ -473,8 +611,8 @@ private class AndroidPeerConnection(
     override fun setMicrophoneEnabled(enabled: Boolean) {
         if (closed.get()) return
         userMicrophoneEnabled = enabled
-        if (enabled && (focusSuspended || !audioFocusController.isAcquired)) {
-            val granted = audioFocusController.reacquire()
+        if (enabled && (focusSuspended || !audioLease.isAcquired)) {
+            val granted = audioLease.reacquire()
             if (granted) {
                 setFocusSuspended(false)
                 return
@@ -532,7 +670,7 @@ private class AndroidPeerConnection(
             } catch (_: Exception) {}
         }
         try {
-            audioFocusController.release()
+            audioLease.release()
         } catch (_: Exception) {}
     }
 }

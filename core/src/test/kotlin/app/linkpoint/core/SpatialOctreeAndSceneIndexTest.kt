@@ -23,13 +23,13 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.SoundFlags
 import app.linkpoint.core.scene.SpatialOctree
 import app.linkpoint.core.scene.Vec3
-import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class SpatialOctreeAndSceneIndexTest {
 
@@ -38,11 +38,11 @@ class SpatialOctreeAndSceneIndexTest {
         val tree = SpatialOctree()
         tree.upsert(1L, 128f, 128f, 25f, 1.5f)
         tree.upsert(2L, 128f, 150f, 25f, 1.5f) // directly in front
-        tree.upsert(3L, 128f, 80f, 25f, 1.5f)  // behind camera
+        tree.upsert(3L, 128f, 80f, 25f, 1.5f) // behind camera
         tree.upsert(4L, 128f, 240f, 25f, 1.5f) // beyond 40m draw distance
         tree.upsert(5L, 5000f, 5000f, 5000f, 2f) // overflow extreme coords
 
-        tree.upsert(6L, 128f, 95f, 25f, 1.5f)  // second object behind camera within 45m
+        tree.upsert(6L, 128f, 95f, 25f, 1.5f) // second object behind camera within 45m
 
         assertEquals(6, tree.size)
 
@@ -85,6 +85,69 @@ class SpatialOctreeAndSceneIndexTest {
         out.clear()
         tree.query(128f, 120f, 25f, maxDistanceMeters = 45f, culler = culler, outIds = out)
         assertFalse(5L in out)
+    }
+
+    @Test
+    fun `spatial octree contains 512m sculpts inside root and prunes overflow by aggregate AABB`() {
+        val tree = SpatialOctree()
+        // 512m sculpt centered in-region (radius 256m -> [-128..384] XY, [-231..281] Z) fits inside expanded root.
+        tree.upsert(101L, 128f, 128f, 25f, 256f)
+        // Diagonal bounding sphere for a 512x512x512 sculpt (~443.4m radius) at region center also fits inside [-512..768].
+        tree.upsert(102L, 128f, 128f, 25f, 443.5f)
+        assertEquals("512m sculpts should stay in octree root instead of overflow", 0, tree.overflowCount)
+
+        val culler = FrustumCuller.fromCamera(
+            pose = CameraPose(
+                eye = Vec3(128f, 120f, 25f),
+                center = Vec3(128f, 160f, 25f),
+                fovYDegrees = 60f,
+            ),
+            aspect = 1.5f,
+            near = 0.1f,
+            far = 128f,
+        )
+        val out = ArrayList<Long>()
+        tree.query(128f, 120f, 25f, maxDistanceMeters = 128f, culler = culler, outIds = out)
+        assertTrue(101L in out)
+        assertTrue(102L in out)
+
+        // Extreme out-of-root objects route to overflow and are pruned by aggregate AABB.
+        tree.upsert(201L, 128f, -900f, 25f, 10f) // behind camera, outside root
+        tree.upsert(202L, 128f, -950f, 25f, 10f) // behind camera, outside root
+        assertEquals(2, tree.overflowCount)
+
+        // 1) Distance pruning skips overflow when draw distance is smaller than distance to overflow AABB.
+        out.clear()
+        var culledByDistance = 0
+        tree.query(128f, 120f, 25f, maxDistanceMeters = 128f, culler = culler, outIds = out) { culledByDistance += it }
+        assertFalse(201L in out)
+        assertFalse(202L in out)
+
+        // 2) Frustum pruning skips overflow when within draw distance but outside frustum, reporting culled count.
+        out.clear()
+        var culledByFrustum = 0
+        tree.query(128f, 120f, 25f, maxDistanceMeters = 1500f, culler = culler, outIds = out) { culledByFrustum += it }
+        assertFalse(201L in out)
+        assertFalse(202L in out)
+        assertTrue("Expected overflow entries to be frustum-culled", culledByFrustum >= 2)
+
+        // 3) Removing one overflow entry lazily recomputes overflow AABB and still finds remaining entry when looking at it.
+        tree.remove(201L)
+        assertEquals(1, tree.overflowCount)
+        val backCuller = FrustumCuller.fromCamera(
+            pose = CameraPose(
+                eye = Vec3(128f, 120f, 25f),
+                center = Vec3(128f, -1000f, 25f),
+                fovYDegrees = 60f,
+            ),
+            aspect = 1.5f,
+            near = 0.1f,
+            far = 1500f,
+        )
+        out.clear()
+        tree.query(128f, 120f, 25f, maxDistanceMeters = 1500f, culler = backCuller, outIds = out)
+        assertFalse(201L in out)
+        assertTrue(202L in out)
     }
 
     @Test
@@ -333,10 +396,10 @@ class SpatialOctreeAndSceneIndexTest {
     @Test
     fun `rgb565 packing and gpu mip pyramid byte accounting match hardware mipmaps`() {
         val rgba = byteArrayOf(
-            -1, 0, 0, -1,     // pure red -> 0xF800
-            0, -1, 0, -1,     // pure green -> 0x07E0
-            0, 0, -1, -1,     // pure blue -> 0x001F
-            -1, -1, -1, -1,   // white -> 0xFFFF
+            -1, 0, 0, -1, // pure red -> 0xF800
+            0, -1, 0, -1, // pure green -> 0x07E0
+            0, 0, -1, -1, // pure blue -> 0x001F
+            -1, -1, -1, -1, // white -> 0xFFFF
         )
         val packed = TextureOps.packRgb565(rgba, pixelCount = 4)
         assertEquals(8, packed.size)

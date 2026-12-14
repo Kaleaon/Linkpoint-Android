@@ -646,7 +646,7 @@ class VoiceChannelSession(
             if (_state.value != VoiceSessionState.CONNECTED || peer !== pc) return
             pc.setRemoteDescription(answerSdp)
             startTrickleFlush()
-            startIceDisconnectGraceTimer()
+            startIceDisconnectGraceTimer(reset = true)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -654,9 +654,14 @@ class VoiceChannelSession(
         }
     }
 
-    private fun startIceDisconnectGraceTimer() {
+    private fun startIceDisconnectGraceTimer(reset: Boolean = false) {
         synchronized(iceGraceLock) {
-            if (iceDisconnectGraceJob?.isActive == true) return
+            if (reset) {
+                iceDisconnectGraceJob?.cancel()
+                iceDisconnectGraceJob = null
+            } else if (iceDisconnectGraceJob?.isActive == true) {
+                return
+            }
             iceDisconnectGraceJob = scope.launch {
                 delay(iceDisconnectGraceMs)
                 if (_state.value == VoiceSessionState.CONNECTED) {
