@@ -8,8 +8,8 @@
 // Draw the same unit icosphere as the sky dome (createSkyDome) with an identity
 // transform at renderable priority 1, so this transparent layer blends over the sky.
 // The dome follows the camera and is pinned to the far plane, so any radius works.
-// The fragment output is tone-mapped with toneMapSky like sky.mat, so the layer blends
-// over the display-referred dome. World space is Z up: the viewer's rel_pos.y is our
+// The fragment output uses linear toneMapSky like sky.mat, so the layer blends
+// in linear scene-referred space over the sky dome before Filament post-processing. World space is Z up: the viewer's rel_pos.y is our
 // .z, the same translation atmosphere.glsl already makes for the sky.
 //
 // The noise texture is bound by EnvironmentRenderer.bindCloudNoise (fetch + bind,
