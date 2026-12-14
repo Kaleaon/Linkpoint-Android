@@ -398,6 +398,10 @@ fun WorldScreen(
     LaunchedEffect(renderer, shadowDetail) { renderer.shadowDetail = shadowDetail }
     val glowOn by host.glowOn.collectAsState()
     LaunchedEffect(renderer, glowOn) { renderer.glowOn = glowOn }
+    val showHoverText by host.showHoverText.collectAsState()
+    LaunchedEffect(renderer, showHoverText) { renderer.showHoverTextLabels = showHoverText }
+    val showAvatarNameplates by host.showAvatarNameplates.collectAsState()
+    LaunchedEffect(renderer, showAvatarNameplates) { renderer.showAvatarNameplateLabels = showAvatarNameplates }
     val antiAliasingMode by host.antiAliasingMode.collectAsState()
     LaunchedEffect(renderer, antiAliasingMode) { renderer.antiAliasingMode = antiAliasingMode }
     val ssaoQuality by host.ssaoQuality.collectAsState()
@@ -522,6 +526,12 @@ fun WorldScreen(
     val quickTouch by host.quickTouchEnabled.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val allowAvatarNames = remember(rlvaEnabled, rlvaRestrictions) {
+        !(rlvaEnabled && !host.session.rlva.canShowNames())
+    }
+    LaunchedEffect(renderer, allowAvatarNames) {
+        renderer.allowAvatarNameplateLabels = allowAvatarNames
+    }
     val rlvaVisionSphere by host.session.rlvaVisionSphere.collectAsState()
     val lovenseConfig by host.lovenseConfig.collectAsState()
     val lovenseStatus by host.lovenseStatus.collectAsState()
@@ -1762,6 +1772,14 @@ fun WorldScreen(
         }
 
         if (isActive && !isInPip) {
+            // Projected 2D hover text & avatar nameplate overlay: strictly above WorldSurfaceView
+            // and beneath the RLVa vision-sphere scrim, center reticle, and HUD controls.
+            ProjectedWorldLabelOverlay(
+                labelsFlow = renderer.projectedWorldLabels,
+                visible = !zenMode && !capturing360 && (showHoverText || (showAvatarNameplates && allowAvatarNames)),
+                allowAvatarNames = allowAvatarNames,
+            )
+
             // RLVa @setsphere vision-sphere vignette drawn over the 3D viewport and strictly beneath HUD / emergency controls.
             if (rlvaEnabled && rlvaVisionSphere.active) {
                 val sphereAlpha = rlvaVisionSphere.computeOverlayAlpha(renderer.cameraRig.distance)
