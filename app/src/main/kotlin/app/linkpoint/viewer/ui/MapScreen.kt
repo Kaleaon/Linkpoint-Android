@@ -2102,14 +2102,22 @@ fun MapScreen(host: ViewerHost) {
                             isBeaconActive = isBeaconHere,
                             onTeleport = {
                                 val label = "${simInfoSnapshot.regionName} (${simInfoSnapshot.localX.toInt()}, ${simInfoSnapshot.localY.toInt()}, ${simInfoSnapshot.localZ.toInt()})"
-                                host.session.teleportByRegionHandle(
-                                    regionHandle = simInfoSnapshot.regionHandle,
-                                    x = simInfoSnapshot.localX,
-                                    y = simInfoSnapshot.localY,
-                                    z = simInfoSnapshot.localZ,
-                                    destinationLabel = label,
-                                )
-                                scope.launch { snack.showSnackbar("Teleporting to $label") }
+                                if (runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                                    ) {
+                                        host.session.teleportByRegionHandle(
+                                            regionHandle = simInfoSnapshot.regionHandle,
+                                            x = simInfoSnapshot.localX,
+                                            y = simInfoSnapshot.localY,
+                                            z = simInfoSnapshot.localZ,
+                                            destinationLabel = label,
+                                        )
+                                    }
+                                ) {
+                                    scope.launch { snack.showSnackbar("Teleporting to $label") }
+                                }
                             },
                             onToggleBeacon = {
                                 if (isBeaconHere) {
@@ -2220,19 +2228,35 @@ fun MapScreen(host: ViewerHost) {
                             onTeleportLandmark = { lm: ResolvedLandmark ->
                                 when {
                                     lm.assetId != null -> {
-                                        host.session.teleportToLandmark(lm.assetId!!, lm.name)
-                                        scope.launch { snack.showSnackbar("Teleporting to ${lm.name}") }
+                                        if (runConnectedSessionAction(
+                                                session = host.session,
+                                                disconnectedMessage = disconnectedMsg,
+                                                onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                                            ) {
+                                                host.session.teleportToLandmark(lm.assetId!!, lm.name)
+                                            }
+                                        ) {
+                                            scope.launch { snack.showSnackbar("Teleporting to ${lm.name}") }
+                                        }
                                     }
 
                                     lm.regionHandle != null -> {
-                                        host.session.teleportByRegionHandle(
-                                            regionHandle = lm.regionHandle!!,
-                                            x = lm.localX,
-                                            y = lm.localY,
-                                            z = lm.localZ,
-                                            destinationLabel = lm.name,
-                                        )
-                                        scope.launch { snack.showSnackbar("Teleporting to ${lm.name}") }
+                                        if (runConnectedSessionAction(
+                                                session = host.session,
+                                                disconnectedMessage = disconnectedMsg,
+                                                onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                                            ) {
+                                                host.session.teleportByRegionHandle(
+                                                    regionHandle = lm.regionHandle!!,
+                                                    x = lm.localX,
+                                                    y = lm.localY,
+                                                    z = lm.localZ,
+                                                    destinationLabel = lm.name,
+                                                )
+                                            }
+                                        ) {
+                                            scope.launch { snack.showSnackbar("Teleporting to ${lm.name}") }
+                                        }
                                     }
                                 }
                             },
