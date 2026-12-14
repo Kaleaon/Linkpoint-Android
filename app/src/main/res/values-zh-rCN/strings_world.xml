@@ -502,6 +502,11 @@
     <string name="world_always_run_off_cd">总是禁用运行 。</string>
     <string name="world_always_run_state_on">打开</string>
     <string name="world_always_run_state_off">关闭</string>
+    <string name="world_always_run_locked_cd">始终奔跑已被 RLVa 锁定</string>
+    <string name="world_always_run_state_locked">已被 RLVa 锁定</string>
+    <string name="world_rlva_locked_state">已被 RLVa 锁定</string>
+    <string name="world_action_sit_blocked_rlva">坐下已被 RLVa 阻止</string>
+    <string name="world_action_sit_blocked_rlva_max">坐下已被 RLVa 阻止（最远 %1$.1f m）</string>
     <string name="world_joystick_mode_turn_cd">Joystick 水平模式: 翻转。 踢入切换到 Strafe</string>
     <string name="world_joystick_mode_strafe_cd">Joystick 水平模式: Strafe. 要切换到回合的磁盘</string>
     <string name="world_movement_reveal_cd">显示移动垫</string>
@@ -694,4 +699,7 @@
     <string name="teleport_maturity_raise_and_retry">提高分级并重试</string>
     <string name="teleport_maturity_raising">正在更新分级…</string>
     <string name="teleport_maturity_settings">分级设置</string>
+    <string name="offline_grid_cached_grids_title">已缓存的网格</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · 当前</string>
+    <string name="offline_grid_cached_grids_cleared_notice">已清除 %1$s 的缓存。</string>
 </resources>

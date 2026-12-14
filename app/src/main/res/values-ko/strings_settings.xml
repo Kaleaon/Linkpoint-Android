@@ -587,4 +587,10 @@
     <string name="settings_maturity_sync_failed">계정 등급을 업데이트할 수 없습니다: %1$s</string>
     <string name="settings_maturity_notice_disconnected">서버와 동기화된 계정 등급을 보거나 변경하려면 그리드에 연결하세요.</string>
     <string name="settings_maturity_notice_unsupported">이 그리드는 등급 설정 변경을 지원하지 않습니다.</string>
+    <string name="settings_cache_cached_grids_title">캐시된 그리드</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="other">%2$d개 그리드에 %1$s 저장됨</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_active_badge">활성</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">%1$s(%2$s)의 디스크 캐시 파일을 삭제합니다. 활성 그리드와 다른 캐시된 그리드는 그대로 유지됩니다.</string>
 </resources>
