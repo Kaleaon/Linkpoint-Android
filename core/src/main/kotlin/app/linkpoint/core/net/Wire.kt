@@ -236,6 +236,9 @@ object Msg {
     val ParcelDeedToGroup = low(207)
     val ParcelReclaim = low(208)
     val ParcelDivide = low(211)
+
+    /** ParcelRelease: Low 212, NotTrusted, Zerocoded (message_template.msg). Permanently abandons an owned parcel. */
+    val ParcelRelease = low(212)
     val ParcelBuy = low(213)
     val ParcelAccessListRequest = low(215)
     val ParcelAccessListReply = low(216)

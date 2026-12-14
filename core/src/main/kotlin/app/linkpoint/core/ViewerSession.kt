@@ -7271,6 +7271,26 @@ class ViewerSession(
         estateOwnerId = _estateCovenant.value?.estateOwnerId,
     )
 
+    /**
+     * Returns true when the current agent is authorized to list, edit, or cancel a sale on [parcel]
+     * (direct owner or owning-group member with `GP_LAND_SET_SALE_INFO`).
+     */
+    fun canSetParcelSale(parcel: ParcelInfo? = _parcel.value): Boolean = app.linkpoint.core.model.canSetParcelSale(
+        parcel = parcel,
+        selfId = selfId,
+        groups = _groups.value,
+    )
+
+    /**
+     * Returns true when the current agent is authorized to permanently abandon/release [parcel]
+     * (direct owner or owning-group member with `GP_LAND_RELEASE`).
+     */
+    fun canReleaseParcel(parcel: ParcelInfo? = _parcel.value): Boolean = app.linkpoint.core.model.canReleaseParcel(
+        parcel = parcel,
+        selfId = selfId,
+        groups = _groups.value,
+    )
+
     fun updateParcelProperties(
         name: String,
         description: String,
@@ -7284,6 +7304,7 @@ class ViewerSession(
         userLocation: Vec3 = _parcel.value?.userLocation ?: Vec3.ZERO,
         userLookAt: Vec3 = _parcel.value?.userLookAt ?: Vec3(1f, 0f, 0f),
         landingType: Int = _parcel.value?.landingType ?: 0,
+        authBuyerId: UUID = _parcel.value?.authBuyerId ?: Messages.NULL_UUID,
     ): Boolean {
         val cur = _parcel.value ?: return false
         if (cur.localId < 0 || !canManageParcel(cur)) return false
@@ -7308,9 +7329,62 @@ class ViewerSession(
                 landingType = landingType,
                 userLocation = userLocation,
                 userLookAt = userLookAt,
-                authBuyerId = cur.authBuyerId ?: UUID(0L, 0L),
+                authBuyerId = authBuyerId,
             ),
         )
+        return true
+    }
+
+    /**
+     * List, update, or cancel a sale on the current parcel via `ParcelPropertiesUpdate` scoped strictly
+     * to [ParcelUpdateFlags.SALE] so unrelated parcel metadata, media URLs, and landing points stay intact.
+     */
+    fun setParcelForSale(
+        forSale: Boolean,
+        salePrice: Int,
+        authBuyerId: UUID? = null,
+    ): Boolean {
+        if (_state.value != ConnectionState.CONNECTED || circuit == null) return false
+        val cur = _parcel.value ?: return false
+        if (cur.localId < 0 || !canSetParcelSale(cur)) return false
+        if (forSale && salePrice < 0) return false
+        val updatedFlags =
+            if (forSale) {
+                cur.parcelFlags or ParcelFlags.FOR_SALE
+            } else {
+                cur.parcelFlags and ParcelFlags.FOR_SALE.inv()
+            }
+        val effectivePrice = if (forSale) salePrice else 0
+        val effectiveBuyer = if (forSale) (authBuyerId ?: Messages.NULL_UUID) else Messages.NULL_UUID
+        circuit!!.send(
+            Messages.parcelPropertiesUpdate(
+                agentId = agentId,
+                sessionId = sessionId,
+                localId = cur.localId,
+                updateFlags = ParcelUpdateFlags.SALE,
+                parcelFlags = updatedFlags,
+                salePrice = effectivePrice,
+                name = cur.name,
+                description = cur.description,
+                musicUrl = cur.musicUrl,
+                mediaUrl = cur.mediaUrl,
+                mediaId = cur.media?.mediaId ?: UUID(0L, 0L),
+                mediaAutoScale = cur.media?.autoScale ?: true,
+                groupId = cur.groupId ?: UUID(0L, 0L),
+                passPrice = cur.passPrice,
+                passHours = cur.passHours,
+                landingType = cur.landingType,
+                userLocation = cur.userLocation,
+                userLookAt = cur.userLookAt,
+                authBuyerId = effectiveBuyer,
+            ),
+        )
+        val parcelLabel = cur.name.ifBlank { "Parcel" }
+        if (forSale) {
+            system("Updated parcel sale for \"$parcelLabel\" (L$ $effectivePrice)")
+        } else {
+            system("Canceled parcel sale for \"$parcelLabel\"")
+        }
         return true
     }
 
@@ -18547,6 +18621,16 @@ class ViewerSession(
         if (cur.localId < 0) return
         circuit!!.send(Messages.parcelReclaim(agentId, sessionId, cur.localId))
         system("Sent parcel reclaim request")
+    }
+
+    /** Permanently abandon/release the current owned parcel via `ParcelRelease` (Low 212). */
+    fun abandonCurrentParcel(): Boolean {
+        if (_state.value != ConnectionState.CONNECTED || circuit == null) return false
+        val cur = _parcel.value ?: return false
+        if (cur.localId < 0 || !canReleaseParcel(cur)) return false
+        circuit!!.send(Messages.parcelRelease(agentId, sessionId, cur.localId))
+        system("Sent parcel release request for \"${cur.name.ifBlank { "Parcel" }}\"")
+        return true
     }
 
     fun deedCurrentParcelToGroup(groupId: UUID) {

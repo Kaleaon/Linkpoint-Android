@@ -39,19 +39,7 @@
             "integration_id": 15368
           },
           {
-            "context": "verify / Core & MockGrid JVM Tests",
-            "integration_id": 15368
-          },
-          {
-            "context": "verify / Android App Unit Tests & Lint",
-            "integration_id": 15368
-          },
-          {
-            "context": "verify / Android App Debug & Release APKs",
-            "integration_id": 15368
-          },
-          {
-            "context": "verify / Android App Instrumentation & JNI Tests",
+            "context": "verify / Verify Gate",
             "integration_id": 15368
           },
           {

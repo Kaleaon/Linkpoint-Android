@@ -472,10 +472,7 @@ if rsc
 
   expected_contexts = [
     "verify / Sensitive Path Gate",
-    "verify / Core & MockGrid JVM Tests",
-    "verify / Android App Unit Tests & Lint",
-    "verify / Android App Debug & Release APKs",
-    "verify / Android App Instrumentation & JNI Tests",
+    "verify / Verify Gate",
     "OpenSim Live Gate"
   ]
   actual_contexts = (params["required_status_checks"] || []).map { |c| c["context"] }
