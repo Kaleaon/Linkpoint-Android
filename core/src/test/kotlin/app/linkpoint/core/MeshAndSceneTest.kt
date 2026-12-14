@@ -3,22 +3,31 @@ package app.linkpoint.core
 import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.*
+import org.junit.Assert.*
+import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.zip.Deflater
-import org.junit.Assert.*
-import org.junit.Test
 
 /** Minimal binary-LLSD writer for building fixtures. */
 private class B {
     val out = ByteArrayOutputStream()
     fun raw(vararg b: Int) = apply { b.forEach { out.write(it) } }
     fun i32(v: Int) = apply { out.write(ByteBuffer.allocate(4).putInt(v).array()) }
-    fun key(k: String) = apply { raw('k'.code).i32(k.length); out.write(k.toByteArray()) }
+    fun key(k: String) = apply {
+        raw('k'.code).i32(k.length)
+        out.write(k.toByteArray())
+    }
     fun int(v: Int) = apply { raw('i'.code).i32(v) }
-    fun real(v: Double) = apply { raw('r'.code); out.write(ByteBuffer.allocate(8).putDouble(v).array()) }
-    fun bin(b: ByteArray) = apply { raw('b'.code).i32(b.size); out.write(b) }
+    fun real(v: Double) = apply {
+        raw('r'.code)
+        out.write(ByteBuffer.allocate(8).putDouble(v).array())
+    }
+    fun bin(b: ByteArray) = apply {
+        raw('b'.code).i32(b.size)
+        out.write(b)
+    }
     fun bool(v: Boolean) = raw(if (v) '1'.code else '0'.code)
     fun map(n: Int) = raw('{'.code).i32(n)
     fun endMap() = raw('}'.code)
@@ -27,13 +36,24 @@ private class B {
     fun bytes() = out.toByteArray()
 }
 
-private fun u16s(vararg v: Int): ByteArray { val o = ByteArrayOutputStream(); for (x in v) { o.write(x and 0xFF); o.write(x ushr 8) }; return o.toByteArray() }
+private fun u16s(vararg v: Int): ByteArray {
+    val o = ByteArrayOutputStream()
+    for (x in v) {
+        o.write(x and 0xFF)
+        o.write(x ushr 8)
+    }
+    return o.toByteArray()
+}
 
 private fun deflate(b: ByteArray): ByteArray {
-    val d = Deflater(); d.setInput(b); d.finish()
-    val out = ByteArrayOutputStream(); val buf = ByteArray(1024)
+    val d = Deflater()
+    d.setInput(b)
+    d.finish()
+    val out = ByteArrayOutputStream()
+    val buf = ByteArray(1024)
     while (!d.finished()) out.write(buf, 0, d.deflate(buf))
-    d.end(); return out.toByteArray()
+    d.end()
+    return out.toByteArray()
 }
 
 class MeshAndSceneTest {
@@ -58,8 +78,11 @@ class MeshAndSceneTest {
         val d = LlMesh.decode(meshAsset())
         assertEquals("high_lod", d.lod)
         val f = d.faces.single()
-        assertEquals(3, f.vertexCount); assertArrayEquals(intArrayOf(0, 1, 2), f.indices)
-        assertEquals(-0.5f, f.positions[0], 1e-4f); assertEquals(0.5f, f.positions[3], 1e-4f); assertEquals(0.5f, f.positions[7], 1e-4f)
+        assertEquals(3, f.vertexCount)
+        assertArrayEquals(intArrayOf(0, 1, 2), f.indices)
+        assertEquals(-0.5f, f.positions[0], 1e-4f)
+        assertEquals(0.5f, f.positions[3], 1e-4f)
+        assertEquals(0.5f, f.positions[7], 1e-4f)
         assertEquals(1f, f.normals[2], 1e-3f)
         assertEquals(1f, f.uvs[2], 1e-4f)
     }
@@ -74,7 +97,8 @@ class MeshAndSceneTest {
         val header = B().map(2).key("high_lod").map(2).key("offset").int(block.size).key("size").int(5000).endMap()
             .key("low_lod").map(2).key("offset").int(0).key("size").int(block.size).endMap().endMap().bytes()
         val d = LlMesh.decode(header + block)
-        assertEquals("low_lod", d.lod); assertEquals(1, d.faces.size)
+        assertEquals("low_lod", d.lod)
+        assertEquals(1, d.faces.size)
         // With nothing usable at all it still fails with a normal exception.
         val none = B().map(1).key("high_lod").map(2).key("offset").int(0).key("size").int(5000).endMap().endMap().bytes()
         assertThrows(IllegalArgumentException::class.java) { LlMesh.decode(none) }
@@ -89,7 +113,8 @@ class MeshAndSceneTest {
     @Test fun malformedMeshesAreRejectedNotCrashed() {
         assertThrows(IllegalArgumentException::class.java) { LlMesh.decode(ByteArray(0)) }
         assertThrows(IllegalArgumentException::class.java) { LlMesh.decode(meshAsset().copyOf(40)) }
-        val bad = meshAsset(); bad[bad.size - 5] = (bad[bad.size - 5] + 1).toByte()
+        val bad = meshAsset()
+        bad[bad.size - 5] = (bad[bad.size - 5] + 1).toByte()
         val _ = runCatching { LlMesh.decode(bad) } // corrupt zlib must throw a normal exception, never hang
 
         // Truncated notation UUID, out-of-bounds start/binary lengths, and deeply nested containers must fail with IllegalArgumentException.
@@ -120,7 +145,9 @@ class MeshAndSceneTest {
         val text = "{'version':i1,'high_lod':{'offset':i0,'size':i12},'name':'x y','ok':true}"
         val p = LlsdBinary.parse(text.toByteArray())
         val m = p.value as Map<*, *>
-        assertEquals(1, m["version"]); assertEquals("x y", m["name"]); assertEquals(true, m["ok"])
+        assertEquals(1, m["version"])
+        assertEquals("x y", m["name"])
+        assertEquals(true, m["ok"])
         assertEquals(12, ((m["high_lod"] as Map<*, *>)["size"]))
         assertEquals(text.length, p.end)
     }
@@ -129,17 +156,17 @@ class MeshAndSceneTest {
 
     private fun te(color: Int): ByteArray {
         val w = WireWriter()
-        w.uuid(UUID(1, 2))            // default texture
-        w.u8(0)                       // end of texture exceptions
+        w.uuid(UUID(1, 2)) // default texture
+        w.u8(0) // end of texture exceptions
         // default colour (stored inverted), then an exception for face 1 only
         w.bytes(byteArrayOf((255 - 255).toByte(), (255 - 0).toByte(), (255 - 0).toByte(), (255 - 255).toByte()))
         w.u8(0x02).bytes(byteArrayOf((255 - 0).toByte(), (255 - 0).toByte(), (255 - color).toByte(), (255 - 255).toByte())).u8(0)
-        w.f32(1f).u8(0)               // repeat U
-        w.f32(1f).u8(0)               // repeat V
+        w.f32(1f).u8(0) // repeat U
+        w.f32(1f).u8(0) // repeat V
         w.u16(0).u8(0).u16(0).u8(0).u16(0).u8(0) // offsets, rotation
-        w.u8(0).u8(0)                 // material
-        w.u8(0).u8(0)                 // media
-        w.u8(0).u8(0)                 // glow
+        w.u8(0).u8(0) // material
+        w.u8(0).u8(0) // media
+        w.u8(0).u8(0) // glow
         return w.toByteArray()
     }
 
@@ -166,10 +193,14 @@ class MeshAndSceneTest {
     @Test fun fullObjectUpdateDecodes() {
         val changes = ObjectDecoder.decode(Msg.ObjectUpdate, fullUpdate(42, 10f, 20f, 30f))
         val o = (changes.single() as ObjectChange.Full).obj
-        assertEquals(42, o.localId); assertEquals(Vec3(10f, 20f, 30f), o.position); assertEquals(Vec3(2f, 3f, 4f), o.scale)
+        assertEquals(42, o.localId)
+        assertEquals(Vec3(10f, 20f, 30f), o.position)
+        assertEquals(Vec3(2f, 3f, 4f), o.scale)
         assertEquals("hello", o.text)
-        assertEquals(0x10, o.params.pathCurve); assertEquals(1, o.params.profileCurve)
-        assertEquals(1f, o.params.pathScaleX, 1e-4f); assertEquals(1f, o.params.pathEnd, 1e-4f)
+        assertEquals(0x10, o.params.pathCurve)
+        assertEquals(1, o.params.profileCurve)
+        assertEquals(1f, o.params.pathScaleX, 1e-4f)
+        assertEquals(1f, o.params.pathEnd, 1e-4f)
         assertNotNull(o.textures)
     }
 
@@ -328,30 +359,36 @@ class MeshAndSceneTest {
         val w = WireWriter()
         w.u32(0).u32(1).u8(ParticleParams.PATTERN_EXPLODE)
         w.u16(0).u16(0).u8(0).u8(0)
-        w.u16(128)           // burst rate 0.5
-        w.u16(0)             // radius
-        w.u16(256).u16(512)  // speed 1..2
+        w.u16(128) // burst rate 0.5
+        w.u16(0) // radius
+        w.u16(256).u16(512) // speed 1..2
         w.u8(3)
         repeat(3) { w.u16(256 * 128) } // angular velocity 0
         w.u16(256 * 128).u16(256 * 128).u16(256 * 128 - 128) // acceleration (0, 0, -1)
         w.uuid(UUID(3, 4)).uuid(UUID(0, 0))
-        w.u32(0x103)         // data flags: interp colour + scale + emissive
-        w.u16(256 * 2)       // part max age 2 s
+        w.u32(0x103) // data flags: interp colour + scale + emissive
+        w.u16(256 * 2) // part max age 2 s
         w.bytes(byteArrayOf(-1, 0, 0, -1)).bytes(byteArrayOf(0, 0, -1, 0))
         w.u8(32).u8(32).u8(64).u8(64) // scales 1,1,2,2
         val p = ParticleParams.parse(w.toByteArray())!!
         assertEquals(86, w.toByteArray().size)
-        assertEquals(0.5f, p.burstRate, 1e-4f); assertEquals(1f, p.burstSpeedMin, 1e-4f); assertEquals(2f, p.burstSpeedMax, 1e-4f)
-        assertEquals(3, p.burstPartCount); assertEquals(-1f, p.partAcceleration.z, 1e-4f)
-        assertEquals(UUID(3, 4), p.textureId); assertTrue(p.interpColor && p.interpScale && p.emissive)
-        assertEquals(2f, p.partMaxAge, 1e-4f); assertEquals(2f, p.endScaleX, 1e-4f)
+        assertEquals(0.5f, p.burstRate, 1e-4f)
+        assertEquals(1f, p.burstSpeedMin, 1e-4f)
+        assertEquals(2f, p.burstSpeedMax, 1e-4f)
+        assertEquals(3, p.burstPartCount)
+        assertEquals(-1f, p.partAcceleration.z, 1e-4f)
+        assertEquals(UUID(3, 4), p.textureId)
+        assertTrue(p.interpColor && p.interpScale && p.emissive)
+        assertEquals(2f, p.partMaxAge, 1e-4f)
+        assertEquals(2f, p.endScaleX, 1e-4f)
         assertNull(ParticleParams.parse(ByteArray(10)))
     }
 
     @Test fun emitterBurstsAgesAndDies() {
         val w = WireWriter()
         w.u32(0).u32(0).u8(ParticleParams.PATTERN_EXPLODE).u16(0).u16(0).u8(0).u8(0).u16(128).u16(0).u16(256).u16(512).u8(3)
-        repeat(3) { w.u16(256 * 128) }; repeat(3) { w.u16(256 * 128) }
+        repeat(3) { w.u16(256 * 128) }
+        repeat(3) { w.u16(256 * 128) }
         w.uuid(UUID(0, 0)).uuid(UUID(0, 0)).u32(0x3).u16(256).bytes(byteArrayOf(-1, -1, -1, -1)).bytes(byteArrayOf(-1, -1, -1, 0)).u8(32).u8(32).u8(32).u8(32)
         val e = ParticleEmitter(ParticleParams.parse(w.toByteArray())!!, seed = 1)
         e.step(0.5f, Vec3(10f, 10f, 10f), Quat.IDENTITY)
@@ -362,5 +399,48 @@ class MeshAndSceneTest {
         assertTrue(e.count <= 400)
         // Particles live 1 s and bursts come every 0.5 s: at steady state about 6 are alive.
         assertTrue("alive=${e.count}", e.count in 3..9)
+    }
+
+    @Test fun particleParamsEqualsAndHashCodeUseColorArrayContents() {
+        val base = ParticleParams(
+            partFlags = 0x01L,
+            pattern = ParticleParams.PATTERN_EXPLODE,
+            maxAge = 0f,
+            startAge = 0f,
+            innerAngle = 0.1f,
+            outerAngle = 0.5f,
+            burstRate = 0.25f,
+            burstRadius = 0.5f,
+            burstSpeedMin = 1f,
+            burstSpeedMax = 2f,
+            burstPartCount = 4,
+            angularVelocity = Vec3(0f, 0f, 1f),
+            partAcceleration = Vec3(0f, 0f, -1f),
+            textureId = UUID(1L, 2L),
+            targetId = UUID(0L, 0L),
+            dataFlags = 0x103L,
+            partMaxAge = 2f,
+            startColor = floatArrayOf(1f, 0.5f, 0.25f, 1f),
+            endColor = floatArrayOf(0f, 0.25f, 1f, 0f),
+            startScaleX = 0.5f,
+            startScaleY = 0.5f,
+            endScaleX = 1f,
+            endScaleY = 1f,
+            startGlow = 0.2f,
+            endGlow = 0.8f,
+        )
+        val sameContents = base.copy(
+            startColor = floatArrayOf(1f, 0.5f, 0.25f, 1f),
+            endColor = floatArrayOf(0f, 0.25f, 1f, 0f),
+        )
+        val diffStartColor = base.copy(startColor = floatArrayOf(0f, 0.5f, 0.25f, 1f))
+        val diffEndColor = base.copy(endColor = floatArrayOf(0f, 0.25f, 0.5f, 0f))
+
+        assertEquals(base, sameContents)
+        assertEquals(base.hashCode(), sameContents.hashCode())
+        assertFalse(base == diffStartColor)
+        assertFalse(base.hashCode() == diffStartColor.hashCode())
+        assertFalse(base == diffEndColor)
+        assertFalse(base.hashCode() == diffEndColor.hashCode())
     }
 }

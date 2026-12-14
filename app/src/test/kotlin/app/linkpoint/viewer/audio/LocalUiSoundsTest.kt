@@ -54,6 +54,7 @@ class LocalUiSoundsTest {
 
         val loadedPaths = CopyOnWriteArrayList<String>()
         val loadedSampleIds = CopyOnWriteArrayList<Int>()
+        val unloadedSampleIds = CopyOnWriteArrayList<Int>()
         val playCalls = CopyOnWriteArrayList<PlayCall>()
         val stoppedStreams = CopyOnWriteArrayList<Int>()
         val releaseCount = AtomicInteger(0)
@@ -72,6 +73,11 @@ class LocalUiSoundsTest {
                 listener?.invoke(id, loadStatus)
             }
             return id
+        }
+
+        override fun unload(sampleId: Int): Boolean {
+            unloadedSampleIds += sampleId
+            return true
         }
 
         fun completeLoad(sampleId: Int, status: Int = 0) {
@@ -202,10 +208,10 @@ class LocalUiSoundsTest {
         )
 
         for (effect in UiSoundEffect.entries) {
-            sounds.play(effect)
+            assertTrue(sounds.play(effect))
             testScope.advanceUntilIdle()
             clock.advance(1_000L)
-            sounds.play(effect)
+            assertTrue(sounds.play(effect))
             testScope.advanceUntilIdle()
             clock.advance(1_000L)
         }
@@ -219,9 +225,9 @@ class LocalUiSoundsTest {
     }
 
     @Test
-    fun `encodeStereoWav writes valid 44-byte RIFF WAVE stereo PCM header and samples`() {
+    fun `encodeMonoWav writes valid 44-byte RIFF WAVE mono PCM header and samples`() {
         val pcm = shortArrayOf(0, 1234, -5678, 32767, -32767, 42)
-        val wav = LocalUiSounds.encodeStereoWav(pcm)
+        val wav = LocalUiSounds.encodeMonoWav(pcm)
 
         assertEquals(LocalUiSounds.WAV_HEADER_BYTES + pcm.size * 2, wav.size)
         val buf = ByteBuffer.wrap(wav).order(ByteOrder.LITTLE_ENDIAN)
@@ -232,10 +238,10 @@ class LocalUiSoundsTest {
         assertEquals("fmt ", String(wav, 12, 4, Charsets.US_ASCII))
         assertEquals(16, buf.getInt(16))
         assertEquals(1.toShort(), buf.getShort(20)) // PCM
-        assertEquals(2.toShort(), buf.getShort(22)) // stereo
+        assertEquals(1.toShort(), buf.getShort(22)) // mono
         assertEquals(44_100, buf.getInt(24))
-        assertEquals(44_100 * 2 * 2, buf.getInt(28))
-        assertEquals(4.toShort(), buf.getShort(32))
+        assertEquals(44_100 * 1 * 2, buf.getInt(28))
+        assertEquals(2.toShort(), buf.getShort(32))
         assertEquals(16.toShort(), buf.getShort(34))
         assertEquals("data", String(wav, 36, 4, Charsets.US_ASCII))
         assertEquals(pcm.size * 2, buf.getInt(40))
@@ -269,23 +275,23 @@ class LocalUiSoundsTest {
         )
 
         val cooldown = LocalUiSounds.cooldownMsFor(UiSoundEffect.IM_RECEIVED)
-        sounds.play(UiSoundEffect.IM_RECEIVED)
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
         testScope.advanceUntilIdle()
         assertEquals(1, pool.playCalls.size)
 
         // Inside cooldown window -> dropped
         clock.advance(cooldown - 1L)
-        sounds.play(UiSoundEffect.IM_RECEIVED)
+        assertFalse(sounds.play(UiSoundEffect.IM_RECEIVED))
         assertEquals(1, pool.playCalls.size)
 
         // Different effect has independent cooldown -> allowed
-        sounds.play(UiSoundEffect.CHAT_MESSAGE)
+        assertTrue(sounds.play(UiSoundEffect.CHAT_MESSAGE))
         testScope.advanceUntilIdle()
         assertEquals(2, pool.playCalls.size)
 
         // Exact cooldown boundary -> allowed
         clock.advance(1L)
-        sounds.play(UiSoundEffect.IM_RECEIVED)
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
         assertEquals(3, pool.playCalls.size)
         sounds.release()
     }
@@ -316,26 +322,25 @@ class LocalUiSoundsTest {
             UiSoundEffect.IM_RECEIVED, // 290 ms
         )
         for (effect in effects) {
-            sounds.play(effect)
+            assertTrue(sounds.play(effect))
             testScope.advanceUntilIdle()
             clock.advance(1_000L)
         }
         pool.playCalls.clear()
 
         // Trigger all 4 at the same timestamp -> only first 3 play.
-        for (effect in effects) {
-            sounds.play(effect)
-        }
+        val results = effects.map { sounds.play(it) }
+        assertEquals(listOf(true, true, true, false), results)
         assertEquals(LocalUiSounds.MAX_UI_STREAMS, pool.playCalls.size)
 
         // Before shortest stream (CHAT_MESSAGE = 45 ms) finishes -> still capped.
         clock.advance(44L)
-        sounds.play(UiSoundEffect.IM_RECEIVED)
+        assertFalse(sounds.play(UiSoundEffect.IM_RECEIVED))
         assertEquals(LocalUiSounds.MAX_UI_STREAMS, pool.playCalls.size)
 
         // At 45 ms CHAT_MESSAGE ends -> slot opens and IM_RECEIVED plays.
         clock.advance(1L)
-        sounds.play(UiSoundEffect.IM_RECEIVED)
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
         assertEquals(LocalUiSounds.MAX_UI_STREAMS + 1, pool.playCalls.size)
         sounds.release()
     }
@@ -363,7 +368,7 @@ class LocalUiSoundsTest {
         )
 
         // Burst of 5 calls while IM_RECEIVED is still loading -> coalesced into 1 synthesis & 1 play.
-        repeat(5) { sounds.play(UiSoundEffect.IM_RECEIVED) }
+        repeat(5) { assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED)) }
         testScope.advanceUntilIdle()
         assertEquals(1, synthCount.get())
         assertEquals(1, pool.loadedSampleIds.size)
@@ -373,7 +378,7 @@ class LocalUiSoundsTest {
         assertEquals(1, pool.playCalls.size)
 
         // Mute UI sounds while TELEPORT is loading -> pending playback is cancelled on load complete.
-        sounds.play(UiSoundEffect.TELEPORT)
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT))
         testScope.advanceUntilIdle()
         assertEquals(2, pool.loadedSampleIds.size)
         settings.value = settings.value.copy(uiSoundsOn = false)
@@ -382,7 +387,7 @@ class LocalUiSoundsTest {
 
         // Re-enable UI sounds and release while ALERT is loading -> pending playback is cancelled.
         settings.value = settings.value.copy(uiSoundsOn = true)
-        sounds.play(UiSoundEffect.ALERT)
+        assertTrue(sounds.play(UiSoundEffect.ALERT))
         testScope.advanceUntilIdle()
         assertEquals(3, pool.loadedSampleIds.size)
         sounds.release()
@@ -412,7 +417,7 @@ class LocalUiSoundsTest {
             },
         )
 
-        sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER)
+        assertTrue(sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER))
         testScope.advanceUntilIdle()
         assertEquals(1, pool.playCalls.size)
         assertEquals(0.4f, pool.playCalls[0].leftVolume, 0.001f)
@@ -421,7 +426,7 @@ class LocalUiSoundsTest {
         // Change UI volume without re-synthesizing (independent of masterVolume).
         clock.advance(500L)
         settings.value = AudioSettings(masterVolume = 0.2f, uiSoundsVolume = 0.9f)
-        sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER)
+        assertTrue(sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER))
         assertEquals(1, synthCount.get())
         assertEquals(2, pool.playCalls.size)
         assertEquals(0.9f, pool.playCalls[1].leftVolume, 0.001f)
@@ -430,14 +435,14 @@ class LocalUiSoundsTest {
         // Mute via uiSoundsOn = false and zero UI volume drops calls; world masterMuted does not.
         clock.advance(500L)
         settings.value = settings.value.copy(masterMuted = false, uiSoundsOn = false)
-        sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER)
+        assertFalse(sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER))
         settings.value = settings.value.copy(uiSoundsOn = true, uiSoundsVolume = 0f)
-        sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER)
+        assertFalse(sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER))
         assertEquals(2, pool.playCalls.size)
 
         clock.advance(500L)
         settings.value = settings.value.copy(masterMuted = true, uiSoundsOn = true, uiSoundsVolume = 0.6f)
-        sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER)
+        assertTrue(sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER))
         assertEquals(3, pool.playCalls.size)
         assertEquals(0.6f, pool.playCalls[2].leftVolume, 0.001f)
         assertEquals(0.6f, pool.playCalls[2].rightVolume, 0.001f)
@@ -462,7 +467,7 @@ class LocalUiSoundsTest {
             ioDispatcher = dispatcher,
             synthesizer = LocalUiSounds::synthesize,
         )
-        diskErrSounds.play(UiSoundEffect.ALERT)
+        assertTrue(diskErrSounds.play(UiSoundEffect.ALERT))
         testScope.advanceUntilIdle()
         assertEquals(0, poolForDiskErr.playCalls.size)
         diskErrSounds.release()
@@ -478,13 +483,13 @@ class LocalUiSoundsTest {
             ioDispatcher = dispatcher,
             synthesizer = LocalUiSounds::synthesize,
         )
-        loadErrSounds.play(UiSoundEffect.FRIEND_ONLINE)
+        assertTrue(loadErrSounds.play(UiSoundEffect.FRIEND_ONLINE))
         testScope.advanceUntilIdle()
         assertEquals(0, poolForLoadErr.playCalls.size)
 
         // Retry after load failure succeeds cleanly because pending/loading state was cleared.
         poolForLoadErr.loadStatus = 0
-        loadErrSounds.play(UiSoundEffect.FRIEND_ONLINE)
+        assertTrue(loadErrSounds.play(UiSoundEffect.FRIEND_ONLINE))
         testScope.advanceUntilIdle()
         assertEquals(1, poolForLoadErr.playCalls.size)
         loadErrSounds.release()
@@ -508,8 +513,8 @@ class LocalUiSoundsTest {
             synthesizer = LocalUiSounds::synthesize,
         )
 
-        sounds.play(UiSoundEffect.IM_RECEIVED)
-        sounds.play(UiSoundEffect.TELEPORT)
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT))
         testScope.advanceUntilIdle()
         assertEquals(2, pool.playCalls.size)
         val activeStreamIds = pool.playCalls.map { it.streamId }
@@ -521,8 +526,8 @@ class LocalUiSoundsTest {
         assertEquals(activeStreamIds, pool.stoppedStreams)
 
         clock.advance(5_000L)
-        sounds.play(UiSoundEffect.IM_RECEIVED)
-        sounds.play(UiSoundEffect.ALERT)
+        assertFalse(sounds.play(UiSoundEffect.IM_RECEIVED))
+        assertFalse(sounds.play(UiSoundEffect.ALERT))
         testScope.advanceUntilIdle()
         assertEquals(2, pool.playCalls.size)
     }
@@ -546,7 +551,7 @@ class LocalUiSoundsTest {
             sounds.release()
         }
 
-        sounds.play(UiSoundEffect.IM_RECEIVED)
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
         dispatcher.scheduler.advanceUntilIdle()
         assertEquals(1, pool.playCalls.size)
 
@@ -584,6 +589,7 @@ class LocalUiSoundsTest {
         scope.advanceUntilIdle()
         assertEquals(1, pool.loadedPaths.size)
         assertTrue(pool.loadedPaths.single().endsWith("interaction_retro_console_button_tap.wav"))
+        assertEquals(0, sounds.interactionCueCacheSize())
         assertEquals(1, pool.playCalls.size)
         assertEquals(0.8f, pool.playCalls.last().leftVolume, 0.001f)
 
@@ -602,6 +608,242 @@ class LocalUiSoundsTest {
         scope.advanceUntilIdle()
         assertEquals(1, pool.loadedPaths.size)
         assertEquals(2, pool.playCalls.size)
+    }
+
+    @Test
+    fun `playInteraction rate-limits rapid slider ticks before querying policy bridge`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val scope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiInteractionSoundsOn = true))
+        var now = 1_000L
+        val bridgeQueries = AtomicInteger(0)
+        val coordinator = UiAudioPolicyCoordinator(
+            bridge = object : UiAudioPolicyCoordinator.SystemAudioBridge {
+                override fun getAudioMode(): Int {
+                    val _ = bridgeQueries.incrementAndGet()
+                    return AudioManager.MODE_NORMAL
+                }
+
+                override fun getRingerMode(): Int = AudioManager.RINGER_MODE_NORMAL
+                override fun getCurrentInterruptionFilter(): Int = NotificationManager.INTERRUPTION_FILTER_ALL
+                override fun isSoundEffectsEnabled(): Boolean = true
+                override fun requestTransientFocus(): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+                override fun abandonTransientFocus() = Unit
+            },
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val sounds = LocalUiSounds(
+            scope = scope,
+            settings = settings,
+            cacheDir = dir,
+            policyCoordinator = coordinator,
+            poolFactory = { pool },
+            clockMs = { now },
+            ioDispatcher = dispatcher,
+        )
+
+        // First tick passes rate limiter and stages/loads sample.
+        sounds.playInteraction(UiInteractionSound.SLIDER_DETENT, NavChrome.PIP_BOY)
+        scope.advanceUntilIdle()
+        val queriesAfterFirst = bridgeQueries.get()
+        assertTrue(queriesAfterFirst > 0)
+
+        // Rapid slider ticks within 35 ms window exit before touching policyCoordinator / bridge.
+        repeat(10) { step ->
+            now = 1_000L + step + 1L
+            sounds.playInteraction(UiInteractionSound.SLIDER_DETENT, NavChrome.PIP_BOY)
+        }
+        assertEquals(queriesAfterFirst, bridgeQueries.get())
+        assertEquals(1, pool.playCalls.size)
+
+        // After 35 ms window elapses, tick queries policy once and plays.
+        now = 1_035L
+        sounds.playInteraction(UiInteractionSound.SLIDER_DETENT, NavChrome.PIP_BOY)
+        assertEquals(queriesAfterFirst + 1, bridgeQueries.get())
+        assertEquals(2, pool.playCalls.size)
+        sounds.release()
+    }
+
+    @Test
+    fun `pending interaction policy check runs outside lock and releases inFlightPlays when rejected`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val scope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiInteractionSoundsOn = true))
+        var now = 1_000L
+        var soundEffectsEnabled = true
+        var reentrantCallSucceeded = false
+        var soundsRef: LocalUiSounds? = null
+        val coordinator = UiAudioPolicyCoordinator(
+            bridge = object : UiAudioPolicyCoordinator.SystemAudioBridge {
+                override fun getAudioMode(): Int = AudioManager.MODE_NORMAL
+                override fun getRingerMode(): Int = AudioManager.RINGER_MODE_NORMAL
+                override fun getCurrentInterruptionFilter(): Int = NotificationManager.INTERRUPTION_FILTER_ALL
+                override fun isSoundEffectsEnabled(): Boolean {
+                    // Verify LocalUiSounds.lock is NOT held during policy check by re-entering on a background thread.
+                    if (!soundEffectsEnabled) {
+                        val t = Thread {
+                            val _ = soundsRef?.play(UiSoundEffect.CHAT_MESSAGE)
+                            reentrantCallSucceeded = true
+                        }
+                        t.start()
+                        t.join(2_000L)
+                    }
+                    return soundEffectsEnabled
+                }
+
+                override fun requestTransientFocus(): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+                override fun abandonTransientFocus() = Unit
+            },
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = false)
+        val sounds = LocalUiSounds(
+            scope = scope,
+            settings = settings,
+            cacheDir = dir,
+            policyCoordinator = coordinator,
+            poolFactory = { pool },
+            clockMs = { now },
+            ioDispatcher = dispatcher,
+        )
+        soundsRef = sounds
+
+        // Queue interaction load while sound effects are enabled.
+        sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.PIP_BOY)
+        scope.advanceUntilIdle()
+        assertEquals(1, pool.loadedSampleIds.size)
+
+        // Disable sound effects before load completes -> unlocked policy check rejects and releases inFlightPlays.
+        soundEffectsEnabled = false
+        pool.completeLoad(pool.loadedSampleIds.single(), status = 0)
+        assertTrue("Policy check during pending load must run outside LocalUiSounds.lock", reentrantCallSucceeded)
+        assertEquals(0, pool.playCalls.size)
+
+        // Re-enable sound effects and verify MAX_UI_STREAMS capacity was not leaked by the rejected play.
+        soundEffectsEnabled = true
+        now += 100L
+        repeat(LocalUiSounds.MAX_UI_STREAMS) { idx ->
+            now += 20L
+            sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.PIP_BOY)
+            assertEquals(idx + 1, pool.playCalls.size)
+        }
+        sounds.release()
+    }
+
+    @Test
+    fun `switching active UiAudioProfile unloads ready samples immediately and defers still-loading samples`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val scope = TestScope(dispatcher)
+        val settings = MutableStateFlow(
+            AudioSettings(uiSoundsOn = true, uiInteractionSoundsOn = true, uiPackAudioThemeEnabled = true),
+        )
+        var now = 1_000L
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = false)
+        val sounds = LocalUiSounds(
+            scope = scope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool },
+            clockMs = { now },
+            ioDispatcher = dispatcher,
+        )
+
+        // Load two cues in RETRO_CONSOLE: BUTTON_TAP finishes loading, DRAWER_OPEN stays in-flight.
+        sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.PIP_BOY)
+        sounds.playInteraction(UiInteractionSound.DRAWER_OPEN, NavChrome.PIP_BOY)
+        scope.advanceUntilIdle()
+        assertEquals(2, pool.loadedSampleIds.size)
+        val readyRetroId = pool.loadedSampleIds[0]
+        val loadingRetroId = pool.loadedSampleIds[1]
+        pool.completeLoad(readyRetroId, status = 0)
+        assertEquals(1, pool.playCalls.size)
+
+        // Switch active profile to TACTICAL_SCIFI: ready RETRO sample unloads immediately, loading one waits.
+        now += 100L
+        sounds.playInteraction(UiInteractionSound.TAB_SWITCH, NavChrome.LCARS_SPLIT_FRAME)
+        assertEquals(listOf(readyRetroId), pool.unloadedSampleIds.toList())
+
+        // Once the deferred RETRO sample finishes loading, it unloads cleanly without playing.
+        pool.completeLoad(loadingRetroId, status = 0)
+        assertEquals(listOf(readyRetroId, loadingRetroId), pool.unloadedSampleIds.toList())
+        assertEquals(1, pool.playCalls.size)
+
+        // New TACTICAL_SCIFI sample loads and plays normally.
+        scope.advanceUntilIdle()
+        assertEquals(3, pool.loadedSampleIds.size)
+        pool.completeLoad(pool.loadedSampleIds[2], status = 0)
+        assertEquals(2, pool.playCalls.size)
+        sounds.release()
+    }
+
+    @Test
+    fun `reuses valid mono WAV files on disk and prunes stale tmp and legacy stereo WAVs once`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val scope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings())
+
+        // Seed cacheDir with a stale .tmp file and a legacy 2-channel stereo WAV.
+        val staleTmp = File(dir, "im_received.wav.12345.tmp").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val legacyStereoWav = File(dir, "alert.wav").apply {
+            val monoWav = LocalUiSounds.encodeMonoWav(shortArrayOf(100, -100, 200, -200))
+            // Patch channel count at offset 22 to 2 (stereo) and blockAlign/byteRate accordingly.
+            val buf = ByteBuffer.wrap(monoWav).order(ByteOrder.LITTLE_ENDIAN)
+            buf.putShort(22, 2.toShort())
+            buf.putInt(28, LocalUiSounds.SAMPLE_RATE * 2 * 2)
+            buf.putShort(32, 4.toShort())
+            writeBytes(monoWav)
+        }
+        assertFalse(LocalUiSounds.isValidMonoWavFile(legacyStereoWav))
+
+        // First instance prunes stale files and writes valid mono WAV for IM_RECEIVED.
+        val pool1 = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val synthCount1 = AtomicInteger(0)
+        val sounds1 = LocalUiSounds(
+            scope = scope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool1 },
+            clockMs = { 1_000L },
+            ioDispatcher = dispatcher,
+            synthesizer = { effect ->
+                val _ = synthCount1.incrementAndGet()
+                LocalUiSounds.synthesize(effect)
+            },
+        )
+        assertTrue(sounds1.play(UiSoundEffect.IM_RECEIVED))
+        scope.advanceUntilIdle()
+        assertEquals(1, synthCount1.get())
+        assertFalse("Stale .tmp file must be pruned", staleTmp.exists())
+        assertFalse("Legacy stereo WAV must be pruned", legacyStereoWav.exists())
+        val cachedMonoWav = File(dir, "im_received.wav")
+        assertTrue(LocalUiSounds.isValidMonoWavFile(cachedMonoWav))
+        val originalBytes = cachedMonoWav.readBytes()
+        sounds1.release()
+
+        // Second instance on the same cacheDir reuses cached mono WAV without re-synthesizing.
+        val pool2 = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val synthCount2 = AtomicInteger(0)
+        val sounds2 = LocalUiSounds(
+            scope = scope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool2 },
+            clockMs = { 2_000L },
+            ioDispatcher = dispatcher,
+            synthesizer = { effect ->
+                val _ = synthCount2.incrementAndGet()
+                LocalUiSounds.synthesize(effect)
+            },
+        )
+        assertTrue(sounds2.play(UiSoundEffect.IM_RECEIVED))
+        scope.advanceUntilIdle()
+        assertEquals("Valid mono WAV on disk must be reused without synthesis", 0, synthCount2.get())
+        assertEquals(1, pool2.playCalls.size)
+        assertTrue(originalBytes.contentEquals(cachedMonoWav.readBytes()))
+        sounds2.release()
     }
 
     @Test
@@ -710,7 +952,7 @@ class LocalUiSoundsTest {
         )
 
         // Private IM uses PRIVATE_IM custom URI and acquires focus.
-        sounds.play(UiSoundEffect.IM_RECEIVED)
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
         testScope.runCurrent()
         assertEquals(1, createdPlayers.size)
         assertEquals("content://media/internal/audio/media/10", createdPlayers[0].preparedUri)
@@ -726,7 +968,7 @@ class LocalUiSoundsTest {
 
         // Group chat message overrides IM_RECEIVED onto GROUP_CHAT custom URI.
         clock.advance(500L)
-        sounds.play(UiSoundEffect.IM_RECEIVED, channel = BackgroundNotificationChannel.GROUP_CHAT)
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED, channel = BackgroundNotificationChannel.GROUP_CHAT))
         testScope.runCurrent()
         assertEquals(2, createdPlayers.size)
         assertEquals("content://media/internal/audio/media/20", createdPlayers[1].preparedUri)
@@ -734,19 +976,19 @@ class LocalUiSoundsTest {
 
         // Remaining categories play their configured custom URIs.
         clock.advance(500L)
-        sounds.play(UiSoundEffect.CHAT_MESSAGE)
+        assertTrue(sounds.play(UiSoundEffect.CHAT_MESSAGE))
         testScope.runCurrent()
         assertEquals("content://media/internal/audio/media/30", createdPlayers.last().preparedUri)
         createdPlayers.last().simulateCompletion()
 
         clock.advance(500L)
-        sounds.play(UiSoundEffect.OFFER_RECEIVED)
+        assertTrue(sounds.play(UiSoundEffect.OFFER_RECEIVED))
         testScope.runCurrent()
         assertEquals("content://media/internal/audio/media/40", createdPlayers.last().preparedUri)
         createdPlayers.last().simulateCompletion()
 
         clock.advance(500L)
-        sounds.play(UiSoundEffect.ALERT)
+        assertTrue(sounds.play(UiSoundEffect.ALERT))
         testScope.runCurrent()
         assertEquals("content://media/internal/audio/media/50", createdPlayers.last().preparedUri)
         createdPlayers.last().simulateCompletion()
@@ -756,7 +998,7 @@ class LocalUiSoundsTest {
         val playersBeforeDnd = createdPlayers.size
         val focusBeforeDnd = bridge.focusRequestCount
         bridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_NONE
-        sounds.play(UiSoundEffect.IM_RECEIVED)
+        assertFalse(sounds.play(UiSoundEffect.IM_RECEIVED))
         testScope.runCurrent()
         assertEquals(playersBeforeDnd, createdPlayers.size)
         assertEquals(focusBeforeDnd, bridge.focusRequestCount)
@@ -764,9 +1006,9 @@ class LocalUiSoundsTest {
         // Non-notification effects stay on procedural SoundPool even when all 5 channels have custom URIs.
         bridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALL
         clock.advance(500L)
-        sounds.play(UiSoundEffect.PAYMENT)
-        sounds.play(UiSoundEffect.TELEPORT)
-        sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER)
+        assertTrue(sounds.play(UiSoundEffect.PAYMENT))
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT))
+        assertTrue(sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER))
         testScope.advanceUntilIdle()
         assertEquals(playersBeforeDnd, createdPlayers.size)
         assertEquals(3, pool.playCalls.size)
@@ -802,7 +1044,7 @@ class LocalUiSoundsTest {
             customTonePlayerFactory = { FakeUiCustomTonePlayer().also { createdPlayers += it } },
         )
 
-        sounds.play(UiSoundEffect.CHAT_MESSAGE)
+        assertFalse(sounds.play(UiSoundEffect.CHAT_MESSAGE))
         testScope.advanceUntilIdle()
 
         assertEquals(0, bridge.focusRequestCount)
@@ -811,7 +1053,7 @@ class LocalUiSoundsTest {
         assertEquals(0, pool.playCalls.size)
 
         // Default channel (PRIVATE_IM -> null) still plays procedural SoundPool chime.
-        sounds.play(UiSoundEffect.IM_RECEIVED)
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
         testScope.advanceUntilIdle()
         assertEquals(1, pool.playCalls.size)
         assertEquals(0, createdPlayers.size)
@@ -847,13 +1089,13 @@ class LocalUiSoundsTest {
         )
 
         // 1) Concurrency cap: second alert stops and releases first player before starting.
-        sounds.play(UiSoundEffect.IM_RECEIVED)
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
         testScope.runCurrent()
         assertEquals(1, createdPlayers.size)
         assertEquals(0, createdPlayers[0].releaseCount)
 
         clock.advance(500L)
-        sounds.play(UiSoundEffect.ALERT)
+        assertTrue(sounds.play(UiSoundEffect.ALERT))
         testScope.runCurrent()
         assertEquals(2, createdPlayers.size)
         assertEquals(1, createdPlayers[0].stopCount)
@@ -875,7 +1117,7 @@ class LocalUiSoundsTest {
 
         // 3) onAppBackgrounded stops and releases active custom player immediately.
         clock.advance(500L)
-        sounds.play(UiSoundEffect.IM_RECEIVED)
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
         testScope.runCurrent()
         assertEquals(3, createdPlayers.size)
         assertTrue(coordinator.isFocusHeld)
@@ -887,7 +1129,7 @@ class LocalUiSoundsTest {
 
         // 4) release() stops and releases active custom player immediately.
         clock.advance(500L)
-        sounds.play(UiSoundEffect.IM_RECEIVED)
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
         testScope.runCurrent()
         assertEquals(4, createdPlayers.size)
         sounds.release()
@@ -932,7 +1174,7 @@ class LocalUiSoundsTest {
         )
 
         // 1) Prepare failure releases player + focus lease and falls back to SoundPool chime.
-        sounds.play(UiSoundEffect.IM_RECEIVED)
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
         testScope.advanceUntilIdle()
         assertEquals(1, createdPlayers.size)
         assertEquals(1, createdPlayers[0].releaseCount)
@@ -943,7 +1185,7 @@ class LocalUiSoundsTest {
         // 2) Asynchronous MediaPlayer error releases player + focus lease and falls back to SoundPool chime.
         failPrepare = false
         clock.advance(500L)
-        sounds.play(UiSoundEffect.ALERT)
+        assertTrue(sounds.play(UiSoundEffect.ALERT))
         testScope.runCurrent()
         assertEquals(2, createdPlayers.size)
         assertTrue(coordinator.isFocusHeld)

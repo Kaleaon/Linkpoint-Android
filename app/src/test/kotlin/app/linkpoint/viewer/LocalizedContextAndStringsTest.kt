@@ -485,7 +485,7 @@ class LocalizedContextAndStringsTest {
             )
         }
 
-        // Verify all 9 supported locale resource files define dynamic shortcut long labels.
+        // Verify all 11 supported locale resource files define dynamic shortcut long labels.
         val resDir = File(repoRoot, "app/src/main/res")
         listOf(
             "values",
@@ -493,9 +493,11 @@ class LocalizedContextAndStringsTest {
             "values-de",
             "values-es",
             "values-fr",
+            "values-it",
             "values-ja",
             "values-ko",
             "values-pt-rBR",
+            "values-ru",
             "values-zh-rCN",
         ).forEach { folder ->
             val xml = File(resDir, "$folder/strings.xml").readText()

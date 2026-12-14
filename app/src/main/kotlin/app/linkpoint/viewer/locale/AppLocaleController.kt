@@ -111,12 +111,7 @@ object AppLocaleController {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val manager = runCatching { context.getSystemService(LocaleManager::class.java) }.getOrNull()
             if (manager != null) {
-                val appLocales = manager.applicationLocales
-                val platformTag = if (appLocales.isEmpty) {
-                    ""
-                } else {
-                    normalizeStoredTag(appLocales[0]?.toLanguageTag())
-                }
+                val platformTag = readAndMigratePlatformTag(manager)
                 val decision = reconcileStartupTagInternal(
                     sdkInt = Build.VERSION.SDK_INT,
                     alreadyMigrated = prefs.appLocaleMigratedToPlatform,
@@ -215,12 +210,7 @@ object AppLocaleController {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val manager = runCatching { context.getSystemService(LocaleManager::class.java) }.getOrNull()
             if (manager != null) {
-                val appLocales = manager.applicationLocales
-                val platformTag = if (appLocales.isEmpty) {
-                    ""
-                } else {
-                    normalizeStoredTag(appLocales[0]?.toLanguageTag())
-                }
+                val platformTag = readAndMigratePlatformTag(manager)
                 if (!prefs.appLocaleMigratedToPlatform) {
                     prefs.appLocaleMigratedToPlatform = true
                 }
@@ -229,6 +219,21 @@ object AppLocaleController {
             }
         }
         return readStoredTag(prefs)
+    }
+
+    private fun readAndMigratePlatformTag(manager: LocaleManager): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return ""
+        val appLocales = manager.applicationLocales
+        if (appLocales.isEmpty) return ""
+        val rawTag = appLocales[0]?.toLanguageTag().orEmpty()
+        val normalized = normalizeStoredTag(rawTag)
+        if (normalized.isNotEmpty() && !rawTag.equals(normalized, ignoreCase = true)) {
+            // Migrate legacy tags (e.g. pt, zh-Hans) to canonical region-qualified tags.
+            val _ = runCatching {
+                manager.applicationLocales = LocaleList.forLanguageTags(normalized)
+            }
+        }
+        return normalized
     }
 
     /**
