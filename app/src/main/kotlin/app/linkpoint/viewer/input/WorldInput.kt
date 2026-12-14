@@ -1269,7 +1269,11 @@ class WorldInputController(
         // Always allow Shift+Tab to leave the 3D viewport even if bare Tab was explicitly bound.
         if (!isGamepad && keyCode == KeyEvent.KEYCODE_TAB && shift && !ctrl && !alt) return false
 
-        val matchedKeyboard = if (isGamepad) null else resolveKeyboardBinding(cfg, keyCode, shift, ctrl, alt)
+        val matchedKeyboard = if (isGamepad) {
+            null
+        } else {
+            resolveKeyboardBinding(cfg, keyCode, shift, ctrl, alt, allowShiftFallback = true)
+        }
         val matchedAction = if (isGamepad) {
             resolveGamepadAction(cfg, keyCode)
         } else {
@@ -1388,11 +1392,22 @@ class WorldInputController(
         shift: Boolean,
         ctrl: Boolean,
         alt: Boolean,
+        allowShiftFallback: Boolean = false,
     ): Pair<WorldAction, KeyChord>? {
         // Prefer exact chord match with modifiers first (so Shift+A matches STRAFE_LEFT before A matches TURN_LEFT).
         for ((action, chords) in cfg.keyBindings) {
             val matched = chords.firstOrNull { it.matches(keyCode, shift, ctrl, alt) }
             if (matched != null) return action to matched
+        }
+        // While Shift is held (e.g. for Shift+A/D strafing), allow unmodified holdable movement keys
+        // (W/S/Up/Down/E/C/PgUp/PgDn) to fall back to their base movement action so users can strafe diagonally
+        // or ascend/descend while strafing. Never fall back when Ctrl or Alt is also pressed.
+        if (allowShiftFallback && shift && !ctrl && !alt) {
+            for ((action, chords) in cfg.keyBindings) {
+                if (action.category != ActionCategory.MOVEMENT || !action.isHold) continue
+                val matched = chords.firstOrNull { it.matches(keyCode, isShift = false, isCtrl = false, isAlt = false) }
+                if (matched != null) return action to matched
+            }
         }
         return null
     }
