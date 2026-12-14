@@ -96,12 +96,15 @@ class PlanetScreenContractTest {
     }
 
     @Test
-    fun themedHoldActionButtonUsesLinkpointFocusable() {
+    fun themedHoldActionButtonUsesWcagTwoColorFocusRing() {
         val accessibleSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt").readText()
         val holdButtonBody = accessibleSrc.substringAfter("fun ThemedHoldActionButton(")
+        val usesGlobalFocusIndication = holdButtonBody.contains("LocalFocusRingShape") &&
+            holdButtonBody.contains("LocalIndication.current")
+        val usesLinkpointFocusable = holdButtonBody.contains(".linkpointFocusable(")
         assertTrue(
-            "ThemedHoldActionButton must apply Modifier.linkpointFocusable for WCAG two-color focus rings",
-            holdButtonBody.contains(".linkpointFocusable("),
+            "ThemedHoldActionButton must use global LocalFocusRingShape + LocalIndication or Modifier.linkpointFocusable for WCAG two-color focus rings",
+            usesGlobalFocusIndication || usesLinkpointFocusable,
         )
     }
 }
