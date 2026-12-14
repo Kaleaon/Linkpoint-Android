@@ -65,6 +65,7 @@ internal class StreamPlayer(
     private val scope: CoroutineScope,
     private val cacheController: StreamingCacheController? = null,
     private val onPlayerChanged: (ExoPlayer?) -> Unit = {},
+    private val onAudioBecomingNoisy: () -> Unit = {},
     private val onChange: (StreamStatus, String?, StreamMeta) -> Unit,
 ) {
     private var player: ExoPlayer? = null
@@ -126,8 +127,9 @@ internal class StreamPlayer(
     /** Force-reconnect the currently active stream (useful after network handoff or DJ switch). */
     fun reconnect() {
         val url = requestedUrl ?: return
+        if (!wantPlaying) return
         stopInternal(clearUrl = false)
-        if (wantPlaying) startResolution(url)
+        startResolution(url)
     }
 
     fun seekTo(ms: Int) {
@@ -431,6 +433,16 @@ internal class StreamPlayer(
                     }
 
                     Player.STATE_IDLE -> Unit
+                }
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY) {
+                    wantPlaying = false
+                    reconnectJob?.cancel()
+                    reconnectJob = null
+                    emit(StreamStatus.PAUSED, null, meta)
+                    onAudioBecomingNoisy()
                 }
             }
 

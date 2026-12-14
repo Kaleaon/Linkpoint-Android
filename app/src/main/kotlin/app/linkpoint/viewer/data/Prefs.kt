@@ -49,14 +49,19 @@ class Prefs(
     /** Persisted BCP-47 language tag, or empty string for System default. */
     var appLanguageTag: String
         get() = sp.getString(KEY_APP_LANGUAGE_TAG, "") ?: ""
-        set(v) = sp.edit { putString(KEY_APP_LANGUAGE_TAG, v) }
+        set(v) = sp.edit {
+            putString(KEY_APP_LANGUAGE_TAG, v)
+            remove(KEY_APP_LOCALE_TAGS)
+        }
 
-    /** Persisted BCP-47 language tags for per-app locale wrapping on API 26–32 (empty = system default). */
-    var appLocaleTags: String
+    /** Read-only legacy BCP-47 language tags key kept only for one-time migration and backup fallback. */
+    val appLocaleTags: String
         get() = sp.getString(KEY_APP_LOCALE_TAGS, "") ?: ""
-        set(v) = sp.edit { putString(KEY_APP_LOCALE_TAGS, v) }
 
-    /** Whether legacy Prefs locale selection has been migrated to Android 13+ platform LocaleManager. */
+    /**
+     * One-time sentinel recording whether any legacy stored language tag has already been
+     * reconciled with platform [android.app.LocaleManager] on Android 13+ (API 33+).
+     */
     var appLocaleMigratedToPlatform: Boolean
         get() = sp.getBoolean(KEY_APP_LOCALE_MIGRATED_TO_PLATFORM, false)
         set(v) = sp.edit { putBoolean(KEY_APP_LOCALE_MIGRATED_TO_PLATFORM, v) }
@@ -456,9 +461,15 @@ class Prefs(
             }
         }
 
-        fun readAppLanguageTag(context: Context): String = context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE)
-            .getString(KEY_APP_LANGUAGE_TAG, "")
-            .orEmpty()
+        fun readAppLanguageTag(context: Context): String {
+            val sp = context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE)
+            val canonical = sp.getString(KEY_APP_LANGUAGE_TAG, "").orEmpty()
+            if (canonical.isNotBlank()) {
+                return app.linkpoint.viewer.locale.AppLocaleController.normalizeStoredTag(canonical)
+            }
+            val legacy = sp.getString(KEY_APP_LOCALE_TAGS, "").orEmpty()
+            return app.linkpoint.viewer.locale.AppLocaleController.normalizeStoredTag(legacy)
+        }
     }
 
     fun loadCustomGrids(): List<Grid> = Grid.decodeCustomList(sp.getString("custom_grids", null))
@@ -610,7 +621,7 @@ class Prefs(
 
     /** Max avatar render complexity (ARC) before JellyDoll fallback (20k..350k, default 120k). */
     var maxAvatarComplexity: Int
-        get() = sp.getInt("max_avatar_complexity", app.linkpoint.core.scene.AvatarComplexity.DEFAULT_MAX_COMPLEXITY)
+        get() = sp.getInt("max_avatar_complexity", deviceTierDefaults.maxAvatarComplexity)
             .coerceIn(20_000, 350_000)
         set(v) = sp.edit { putInt("max_avatar_complexity", v.coerceIn(20_000, 350_000)) }
 
@@ -626,7 +637,8 @@ class Prefs(
 
     /** Directional Sun/Moon shadow map resolution multiplier (0.5x..1.5x, default 1.0x). */
     var shadowResolutionScale: Float
-        get() = sp.getFloat("shadow_resolution_scale", 1.0f).coerceIn(0.5f, 1.5f)
+        get() = sp.getFloat("shadow_resolution_scale", deviceTierDefaults.shadowResolutionScale)
+            .coerceIn(0.5f, 1.5f)
         set(v) = sp.edit { putFloat("shadow_resolution_scale", v.coerceIn(0.5f, 1.5f)) }
 
     /** 3D viewport draw distance in meters (64..256 m, default 160 m). */
@@ -665,7 +677,7 @@ class Prefs(
     var lodFactor: Float
         get() = sp.getFloat(
             "mesh_lod_factor",
-            app.linkpoint.viewer.world.WorldRenderOptimization.DEFAULT_LOD_FACTOR,
+            deviceTierDefaults.lodFactor,
         ).coerceIn(
             app.linkpoint.viewer.world.WorldRenderOptimization.MIN_LOD_FACTOR,
             app.linkpoint.viewer.world.WorldRenderOptimization.MAX_LOD_FACTOR,
@@ -695,8 +707,8 @@ class Prefs(
 
     /** Decoupled user frame-rate cap (`auto`, `24`, `30`, `45`, `60`; default `auto`). */
     var frameRateCapKey: String
-        get() = sp.getString("frame_rate_cap", app.linkpoint.viewer.world.FrameRateCap.DEFAULT.key)
-            ?: app.linkpoint.viewer.world.FrameRateCap.DEFAULT.key
+        get() = sp.getString("frame_rate_cap", deviceTierDefaults.frameRateCapKey)
+            ?: deviceTierDefaults.frameRateCapKey
         set(v) = sp.edit { putString("frame_rate_cap", app.linkpoint.viewer.world.FrameRateCap.byKey(v).key) }
 
     /** Predictive frustum mipmap preloading: preloads low-res mipmaps before objects enter the viewport. */
@@ -1631,10 +1643,32 @@ class Prefs(
             categories = appliedCategories,
             previousValues = captureSettingsSnapshot(appliedCategories),
         )
-        if (validatedEntries.isNotEmpty()) {
+        // Map legacy app_locale_tags backup entries into the canonical app_language_tag key
+        // so old backups import cleanly without keeping dual locale keys in SharedPreferences.
+        val legacyLocaleEntry = validatedEntries.remove(KEY_APP_LOCALE_TAGS) as? TypedPrefValue.StringVal
+        var clearLegacyLocaleKey = legacyLocaleEntry != null
+        if (legacyLocaleEntry != null) {
+            val existingCanonical = (validatedEntries[KEY_APP_LANGUAGE_TAG] as? TypedPrefValue.StringVal)?.value
+            if (existingCanonical.isNullOrBlank()) {
+                val mappedTag = app.linkpoint.viewer.locale.AppLocaleController.normalizeStoredTag(legacyLocaleEntry.value)
+                validatedEntries[KEY_APP_LANGUAGE_TAG] = TypedPrefValue.StringVal(mappedTag)
+            }
+        } else if (KEY_APP_LANGUAGE_TAG in validatedEntries) {
+            val canonicalRaw = (validatedEntries[KEY_APP_LANGUAGE_TAG] as? TypedPrefValue.StringVal)?.value
+            if (canonicalRaw != null) {
+                validatedEntries[KEY_APP_LANGUAGE_TAG] = TypedPrefValue.StringVal(
+                    app.linkpoint.viewer.locale.AppLocaleController.normalizeStoredTag(canonicalRaw),
+                )
+            }
+            clearLegacyLocaleKey = true
+        }
+        if (validatedEntries.isNotEmpty() || clearLegacyLocaleKey) {
             sp.edit {
                 for ((key, typed) in validatedEntries) {
                     writeTypedPref(key, typed)
+                }
+                if (clearLegacyLocaleKey) {
+                    remove(KEY_APP_LOCALE_TAGS)
                 }
             }
         }

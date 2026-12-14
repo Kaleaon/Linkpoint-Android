@@ -87,9 +87,18 @@ object AreaSearchEngine {
             if (needle.isNotEmpty()) {
                 val hay = buildString {
                     append(resolvedName.lowercase())
-                    if (!obj.text.isNullOrBlank()) { append(' '); append(obj.text.lowercase()) }
-                    if (!ownerName.isNullOrBlank()) { append(' '); append(ownerName.lowercase()) }
-                    obj.fullId?.let { append(' '); append(it.toString().lowercase()) }
+                    if (!obj.text.isNullOrBlank()) {
+                        append(' ')
+                        append(obj.text.lowercase())
+                    }
+                    if (!ownerName.isNullOrBlank()) {
+                        append(' ')
+                        append(ownerName.lowercase())
+                    }
+                    obj.fullId?.let {
+                        append(' ')
+                        append(it.toString().lowercase())
+                    }
                 }
                 if (needle !in hay) continue
             }
