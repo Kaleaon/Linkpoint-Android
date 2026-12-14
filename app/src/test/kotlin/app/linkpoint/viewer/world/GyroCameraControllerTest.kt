@@ -210,6 +210,36 @@ class GyroCameraControllerTest {
         )
     }
 
+    @Test
+    fun worldScreenSuspendsHandheldGyroDuringViewfinderLockPipAnd360Capture() {
+        val worldSrc = appSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val gateStart = worldSrc.indexOf("val phototoolsGyroViewfinderActive")
+        assertTrue("WorldScreen must compute phototoolsGyroViewfinderActive", gateStart >= 0)
+        val effectEnd = worldSrc.indexOf("val syncWorldRenderState", startIndex = gateStart)
+        assertTrue("WorldScreen must keep handheld gyro DisposableEffect near viewfinder setup", effectEnd > gateStart)
+        val gateSection = worldSrc.substring(gateStart, effectEnd)
+
+        assertTrue(
+            "phototoolsGyroViewfinderActive must check ActiveWorldTool.PHOTOTOOLS and gyroViewfinderState.enabled",
+            gateSection.contains("activeTool == ActiveWorldTool.PHOTOTOOLS") &&
+                gateSection.contains("gyroViewfinderState.enabled"),
+        )
+        assertFalse(
+            "phototoolsGyroViewfinderActive must stay active when framing is locked",
+            gateSection.contains("gyroViewfinderState.locked"),
+        )
+        assertTrue(
+            "WorldScreen must suspend handheld gyro during Phototools viewfinder, PiP, and 360 capture",
+            gateSection.contains("!phototoolsGyroViewfinderActive") &&
+                gateSection.contains("!isInPip") &&
+                gateSection.contains("!capturing360"),
+        )
+        assertTrue(
+            "WorldScreen DisposableEffect must key on shouldTrackHandheldGyro to stop and resume tracking cleanly",
+            gateSection.contains("DisposableEffect(gyroController, renderer, owner, shouldTrackHandheldGyro)"),
+        )
+    }
+
     private fun createTestController(displayRotation: () -> Int): GyroCameraController = GyroCameraController(
         hasSensor = true,
         registerSensor = { true },

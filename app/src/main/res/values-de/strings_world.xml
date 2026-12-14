@@ -598,7 +598,8 @@
     <string name="world_confirm_derender_perm_message">Blendet \"%1$s\" dauerhaft aus deiner 3D-Ansicht aus und fügt es deiner lokalen Asset-Sperrliste hinzu, bis du es entfernst.</string>
     <string name="world_confirm_derender_perm_action">Ausblenden (Dauerh.)</string>
     <string name="world_quick_prefs_audio_section">Audio &amp; Signaltöne</string>
-    <string name="world_quick_prefs_audio_master_mute">Alle stumm</string>
+    <string name="world_quick_prefs_audio_master_mute">Welt-Audio stummschalten</string>
+    <string name="world_quick_prefs_audio_ui_chimes">UI-Klänge</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>
     <string name="world_quick_prefs_audio_im_groups">IM &amp; Gruppen</string>
     <string name="world_quick_prefs_audio_offers">Angebote</string>
