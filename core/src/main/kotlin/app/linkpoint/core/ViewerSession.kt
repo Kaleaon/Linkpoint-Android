@@ -560,7 +560,10 @@ class ViewerSession(
     val appearanceSyncState: StateFlow<AppearanceSyncState> = _appearanceSyncState
     private val wearableSerial = AtomicLong(1L)
 
+    private val wearablesSyncLock = Any()
+
     @Volatile private var wearablesSyncedFromServer = false
+    private var initialWearablesSyncPending = false
     private val wearablesRequestSent = AtomicBoolean(false)
     private val lastAppliedSelfCofVersion = java.util.concurrent.atomic.AtomicInteger(Int.MIN_VALUE)
     private val wornAttachmentTracker = WornAttachmentTracker()
@@ -647,6 +650,7 @@ class ViewerSession(
         },
         onBakeState = { _appearanceSyncState.value = it },
         awaitCofBeforeLegacySync = { !_capabilities.value["InventoryAPIv3"].isNullOrBlank() },
+        onCancelLegacyBake = { appearanceBakeJob.getAndSet(null)?.cancel() },
     )
 
     @Volatile private var rlvaSharedEffectsChannel: Channel<RlvaEffect>? = null
@@ -2090,7 +2094,10 @@ class ViewerSession(
         offlineMsgsFetched.set(false)
         seenOfflineImKeys.clear()
         clearOfferProvenance()
-        wearablesSyncedFromServer = false
+        synchronized(wearablesSyncLock) {
+            wearablesSyncedFromServer = false
+            initialWearablesSyncPending = false
+        }
         wearablesRequestSent.set(false)
         _wornWearables.value = emptyMap()
         wearableSerial.set(1L)
@@ -2175,9 +2182,21 @@ class ViewerSession(
             rlvaSharedEffectsChannel = rlvCh
             jobs += scope.launch { processRlvaSharedEffectsLoop(rlvCh) }
             requestMuteListFromServer()
-            if (!wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
+            val (sendWearablesRequest, triggerDeferredWearablesSync) = synchronized(wearablesSyncLock) {
+                when {
+                    !wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true) -> true to false
+
+                    initialWearablesSyncPending -> {
+                        initialWearablesSyncPending = false
+                        false to true
+                    }
+
+                    else -> false to false
+                }
+            }
+            if (sendWearablesRequest) {
                 circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
-            } else if (wearablesSyncedFromServer) {
+            } else if (triggerDeferredWearablesSync) {
                 appearanceBakeCoordinator.requestLegacySyncIfNotSsa()
             }
             jobs += scope.launch { agentUpdateLoop() }
@@ -4226,7 +4245,7 @@ class ViewerSession(
                 agentUpdateCoordinator.clearCameraPose()
                 seedCurrentRegionMapBlock()
                 sendAgentUpdate()
-                if (_state.value == ConnectionState.CONNECTED && !wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
+                if (!wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
                     circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
                 }
                 completeTeleportSession(_region.value?.name)
@@ -4635,7 +4654,6 @@ class ViewerSession(
 
             is Incoming.AgentWearablesUpdate -> {
                 if (m.agentId == agentId || m.agentId == Messages.NULL_UUID) {
-                    wearablesSyncedFromServer = true
                     val nextSerial = m.serialNum + 1L
                     wearableSerial.updateAndGet { cur -> if (nextSerial > cur) nextSerial else cur }
                     val existing = _wornWearables.value
@@ -4664,7 +4682,17 @@ class ViewerSession(
                         }
                     }
                     _wornWearables.value = updated.mapValues { (_, list) -> list.toList() }
-                    if (circuit != null && _state.value == ConnectionState.CONNECTED) {
+                    val triggerLegacySync = synchronized(wearablesSyncLock) {
+                        wearablesSyncedFromServer = true
+                        if (circuit != null && _state.value == ConnectionState.CONNECTED) {
+                            initialWearablesSyncPending = false
+                            true
+                        } else {
+                            initialWearablesSyncPending = true
+                            false
+                        }
+                    }
+                    if (triggerLegacySync) {
                         appearanceBakeCoordinator.requestLegacySyncIfNotSsa()
                     }
                 }
@@ -21523,7 +21551,10 @@ class ViewerSession(
         cancelAllUdpDownloads()
         clearOfferProvenance()
         muteListSyncedFromServer = false
-        wearablesSyncedFromServer = false
+        synchronized(wearablesSyncLock) {
+            wearablesSyncedFromServer = false
+            initialWearablesSyncPending = false
+        }
         wearablesRequestSent.set(false)
         _wornWearables.value = emptyMap()
         _appearanceSyncState.value = AppearanceSyncState.Idle
