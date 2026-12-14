@@ -792,6 +792,9 @@ class GlesWorldRenderer(
             uniformBuffers.init()
         }
         val env = GlesEnvironmentPasses(texCache, isEs3 = glContext.isEs3).also { it.initGpuResources() }
+        texCache.onBeforeDestroyTexture = { _, oldGlId, replacementGlId ->
+            env.onBeforeDestroyTexture(oldGlId, replacementGlId)
+        }
         val hud =
             GlesHudPass(
                 session = session,
@@ -3337,6 +3340,8 @@ class GlesWorldRenderer(
                 height = height,
                 viewportOffsetX = 0,
                 viewportWidth = vpWidth,
+                nearPlane = CAMERA_NEAR,
+                farPlane = CAMERA_FAR,
             )
         if (hudNodes.isEmpty()) return sceneNodes
         val combined = ArrayList<VirtualWorldNode>(hudNodes.size + sceneNodes.size)
@@ -3491,6 +3496,7 @@ class GlesWorldRenderer(
             hudPass = null
             postBloomPass?.destroy()
             postBloomPass = null
+            textures?.onBeforeDestroyTexture = null
             envPasses?.destroy()
             envPasses = null
             textures?.destroy()
