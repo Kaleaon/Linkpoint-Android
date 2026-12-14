@@ -159,4 +159,125 @@ class ViewportTapDetectorTest {
         assertFalse(detector.onPointerUp(pointerId = 5, x = 462f, y = 308f, eventTimeMs = 2_080L))
         assertEquals(0, detector.ownedPointerCount)
     }
+
+    @Test
+    fun twoFingerParallelDragEmitsMidpointDeltasWithoutPinchChange() {
+        val detector = ViewportTapDetector(touchSlopPx = 20f, tapMaxDurationMs = 300L)
+
+        assertEquals(1, detector.onPointerDown(pointerId = 0, x = 200f, y = 300f, eventTimeMs = 1_000L))
+        assertEquals(2, detector.onPointerDown(pointerId = 1, x = 400f, y = 300f, eventTimeMs = 1_010L))
+
+        val pan1 = detector.onPointersMove { pid ->
+            when (pid) {
+                0 -> 230f to 315f
+                1 -> 430f to 315f
+                else -> null
+            }
+        }
+        assertTrue(pan1.isDragging)
+        assertTrue(pan1.isPinching)
+        assertEquals(30f, pan1.panDx, 1e-5f)
+        assertEquals(15f, pan1.panDy, 1e-5f)
+        assertEquals(1.0f, pan1.pinchRatio, 1e-5f)
+
+        val pan2 = detector.onPointersMove { pid ->
+            when (pid) {
+                0 -> 210f to 290f
+                1 -> 410f to 290f
+                else -> null
+            }
+        }
+        assertTrue(pan2.isDragging)
+        assertTrue(pan2.isPinching)
+        assertEquals(-20f, pan2.panDx, 1e-5f)
+        assertEquals(-25f, pan2.panDy, 1e-5f)
+        assertEquals(1.0f, pan2.pinchRatio, 1e-5f)
+    }
+
+    @Test
+    fun combinedTwoFingerPinchAndPanEmitsBothRatioAndMidpointDeltas() {
+        val detector = ViewportTapDetector(touchSlopPx = 20f, tapMaxDurationMs = 300L)
+
+        // Initial midpoint (300, 300), spread 200.
+        assertEquals(1, detector.onPointerDown(pointerId = 0, x = 200f, y = 300f, eventTimeMs = 1_000L))
+        assertEquals(2, detector.onPointerDown(pointerId = 1, x = 400f, y = 300f, eventTimeMs = 1_010L))
+
+        // Spread expands 200 -> 300 (ratio 1.5), midpoint shifts (300, 300) -> (340, 325) (+40, +25).
+        val move = detector.onPointersMove { pid ->
+            when (pid) {
+                0 -> 190f to 325f
+                1 -> 490f to 325f
+                else -> null
+            }
+        }
+        assertTrue(move.isDragging)
+        assertTrue(move.isPinching)
+        assertEquals(1.5f, move.pinchRatio, 1e-5f)
+        assertEquals(40f, move.panDx, 1e-5f)
+        assertEquals(25f, move.panDy, 1e-5f)
+    }
+
+    @Test
+    fun thirdPointerHandoffAndMissingPointerCleanupReanchorMidpointWithoutJump() {
+        val detector = ViewportTapDetector(touchSlopPx = 20f, tapMaxDurationMs = 300L)
+
+        assertEquals(1, detector.onPointerDown(pointerId = 0, x = 100f, y = 200f, eventTimeMs = 1_000L))
+        assertEquals(2, detector.onPointerDown(pointerId = 1, x = 300f, y = 200f, eventTimeMs = 1_010L))
+        assertEquals(3, detector.onPointerDown(pointerId = 2, x = 700f, y = 600f, eventTimeMs = 1_020L))
+
+        // Lifting primary pointer 0 switches active pair to (1, 2) and re-anchors midpoint to (500, 400).
+        assertFalse(detector.onPointerUp(pointerId = 0, x = 100f, y = 200f, eventTimeMs = 1_030L))
+        assertEquals(2, detector.ownedPointerCount)
+
+        val moveAfterLift = detector.onPointersMove { pid ->
+            when (pid) {
+                1 -> 310f to 205f
+                2 -> 710f to 605f
+                else -> null
+            }
+        }
+        assertTrue(moveAfterLift.isPinching)
+        assertEquals(10f, moveAfterLift.panDx, 1e-5f)
+        assertEquals(5f, moveAfterLift.panDy, 1e-5f)
+        assertEquals(1.0f, moveAfterLift.pinchRatio, 1e-5f)
+
+        // Add pointer 3, then drop pointer 1 via missing lookup -> re-anchors to (2, 3) with zero jump.
+        assertEquals(3, detector.onPointerDown(pointerId = 3, x = 900f, y = 800f, eventTimeMs = 1_040L))
+        val missingCleanup = detector.onPointersMove { pid ->
+            when (pid) {
+                2 -> 720f to 610f
+                3 -> 920f to 810f
+                else -> null
+            }
+        }
+        assertTrue(missingCleanup.isPinching)
+        assertEquals(0f, missingCleanup.panDx, 1e-5f)
+        assertEquals(0f, missingCleanup.panDy, 1e-5f)
+        assertEquals(1.0f, missingCleanup.pinchRatio, 1e-5f)
+
+        // Subsequent move emits exact delta from the re-anchored (2, 3) midpoint.
+        val nextMove = detector.onPointersMove { pid ->
+            when (pid) {
+                2 -> 735f to 620f
+                3 -> 935f to 820f
+                else -> null
+            }
+        }
+        assertEquals(15f, nextMove.panDx, 1e-5f)
+        assertEquals(10f, nextMove.panDy, 1e-5f)
+
+        // Cancel resets state so a fresh two-finger gesture never carries stale coordinates.
+        detector.onCancel()
+        assertEquals(1, detector.onPointerDown(pointerId = 10, x = 50f, y = 50f, eventTimeMs = 2_000L))
+        assertEquals(2, detector.onPointerDown(pointerId = 11, x = 150f, y = 50f, eventTimeMs = 2_010L))
+        val freshMove = detector.onPointersMove { pid ->
+            when (pid) {
+                10 -> 58f to 54f
+                11 -> 158f to 54f
+                else -> null
+            }
+        }
+        assertEquals(8f, freshMove.panDx, 1e-5f)
+        assertEquals(4f, freshMove.panDy, 1e-5f)
+    }
 }
