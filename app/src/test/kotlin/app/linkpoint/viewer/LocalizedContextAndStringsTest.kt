@@ -464,7 +464,7 @@ class LocalizedContextAndStringsTest {
         val appBuildGradle = File(repoRoot, "app/build.gradle.kts").readText()
         assertFalse(appBuildGradle.contains("appcompat"))
 
-        // Verify every target Android surface uses LocalizedContextProvider.
+        // Verify every target Android surface uses LocalizedContextProvider or AppLocaleController.wrapContext.
         listOf(
             "BubbleChatActivity.kt",
             "LauncherShortcutPublisher.kt",
@@ -480,8 +480,8 @@ class LocalizedContextAndStringsTest {
         ).forEach { relPath ->
             val src = File(mainSrc, relPath).readText()
             assertTrue(
-                "Expected $relPath to resolve localized resources via LocalizedContextProvider",
-                src.contains("LocalizedContextProvider"),
+                "Expected $relPath to resolve localized resources via LocalizedContextProvider or AppLocaleController.wrapContext",
+                src.contains("LocalizedContextProvider") || src.contains("AppLocaleController.wrapContext"),
             )
         }
 
