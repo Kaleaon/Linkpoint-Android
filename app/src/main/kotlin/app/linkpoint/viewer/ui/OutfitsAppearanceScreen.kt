@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RemoveCircleOutline
@@ -92,6 +93,7 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -307,16 +309,31 @@ fun OutfitsAppearanceScreen(
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_OUTFITS] ?: "outfits"
     var focusShapeSlotNonce by remember { mutableIntStateOf(0) }
+    var showLayerManager by rememberSaveable { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxSize()) {
         when (activeSubView) {
-            "outfits" -> OutfitsAndWornTab(
-                host = host,
-                onOpenBodyShape = {
-                    focusShapeSlotNonce++
-                    host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "appearance")
-                },
-            )
+            "outfits" -> if (showLayerManager) {
+                PredictiveBackContentHost(
+                    enabled = true,
+                    onBack = { showLayerManager = false },
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    BomLayerManagerTab(
+                        host = host,
+                        onBackToOutfits = { showLayerManager = false },
+                    )
+                }
+            } else {
+                OutfitsAndWornTab(
+                    host = host,
+                    onOpenBodyShape = {
+                        focusShapeSlotNonce++
+                        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "appearance")
+                    },
+                    onOpenLayerManager = { showLayerManager = true },
+                )
+            }
 
             else -> AppearanceEditorTab(
                 host = host,
@@ -336,6 +353,7 @@ private enum class QuickStripAction {
 private fun OutfitsAndWornTab(
     host: ViewerHost,
     onOpenBodyShape: () -> Unit,
+    onOpenLayerManager: () -> Unit,
 ) {
     val inv by host.session.inventory.collectAsState()
     val wornWearables by host.session.wornWearables.collectAsState()
@@ -519,6 +537,13 @@ private fun OutfitsAndWornTab(
                         onClick = { showSaveOutfit = true },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_save_as_button"),
                     )
+                    ThemedHudChip(
+                        label = "BoM Layers",
+                        icon = Icons.Filled.Layers,
+                        accessibilityLabel = "Open BoM & Clothing Layer Manager",
+                        onClick = onOpenLayerManager,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_tab_layers"),
+                    )
                 }
                 ThemedTextField(
                     value = searchQuery,
@@ -596,6 +621,7 @@ private fun OutfitsAndWornTab(
                     status = InventoryActionLogic.formatOutfitActionResult(res) { "Took off $itemName" }
                 },
                 onOpenBodyShape = onOpenBodyShape,
+                onManageLayers = onOpenLayerManager,
                 onStatusMessage = { status = it },
             )
         }

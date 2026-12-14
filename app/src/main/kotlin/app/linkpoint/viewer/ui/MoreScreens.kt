@@ -1719,6 +1719,38 @@ internal fun SettingsScreen(
                         }
                     }
                 }
+                item(key = "settings_hud_overlay_layout_panel") {
+                    val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsState()
+                    ThemedToolPanel(
+                        title = stringResource(R.string.hud_layout_section_title),
+                        subtitle = stringResource(
+                            R.string.hud_layout_panel_subtitle,
+                            hudOverlayLayout.globalScalePercent,
+                            hudOverlayLayout.horizontalPaddingPercent,
+                            hudOverlayLayout.topPaddingPercent,
+                            hudOverlayLayout.bottomPaddingPercent,
+                        ),
+                        accentColor = SettingsThemeStyle.sectionAccent(
+                            SettingsSectionRole.CONTROLS,
+                            activeGroup,
+                            cs,
+                            lp,
+                        ),
+                        modifier = Modifier.testTag("settings_hud_overlay_layout_panel"),
+                    ) {
+                        HudOverlayLayoutControls(
+                            settings = hudOverlayLayout,
+                            onGlobalScaleChange = host::setGlobalHudScale,
+                            onHorizontalPaddingChange = host::setHudHorizontalPadding,
+                            onTopPaddingChange = host::setHudTopPadding,
+                            onBottomPaddingChange = host::setHudBottomPadding,
+                            onSelectPreset = host::applyHudPaddingPreset,
+                            onReset = host::resetHudOverlayLayoutSettings,
+                            tagPrefix = "settings_hud_layout",
+                            showSummary = true,
+                        )
+                    }
+                }
                 item(key = "settings_lovense_panel") {
                     ThemedToolPanel(
                         title = stringResource(R.string.settings_lovense_panel_title),

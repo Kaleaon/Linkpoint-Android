@@ -26,6 +26,30 @@ internal object GlesEglErrorPolicy {
         eglError == EGL_CONTEXT_LOST -> GlesEglStatus.CONTEXT_LOST
         else -> GlesEglStatus.SURFACE_ERROR
     }
+
+    /**
+     * Pure-JVM coordinator for attaching a window surface and propagating [GlesEglStatus],
+     * detaching the newly created surface if `makeCurrentWindow` fails.
+     */
+    inline fun attachWindowSurface(
+        ensureReady: () -> Boolean,
+        detachCurrent: () -> Unit,
+        createWindowSurface: () -> GlesEglStatus,
+        makeCurrentWindow: () -> GlesEglStatus,
+        onAttached: () -> Unit,
+    ): GlesEglStatus {
+        if (!ensureReady()) return GlesEglStatus.NOT_READY
+        detachCurrent()
+        val createStatus = createWindowSurface()
+        if (createStatus != GlesEglStatus.OK) return createStatus
+        val makeCurrentStatus = makeCurrentWindow()
+        if (makeCurrentStatus != GlesEglStatus.OK) {
+            detachCurrent()
+            return makeCurrentStatus
+        }
+        onAttached()
+        return GlesEglStatus.OK
+    }
 }
 
 /**
@@ -148,25 +172,33 @@ internal class GlesContextManager {
         return true
     }
 
+    /** Attach a [Surface] from [android.view.SurfaceHolder] as the active swap target and return its EGL status. */
+    fun attachWindowSurfaceStatus(surface: Surface): GlesEglStatus = GlesEglErrorPolicy.attachWindowSurface(
+        ensureReady = { (isInitialized || initialize()) && config != null },
+        detachCurrent = ::detachWindowSurface,
+        createWindowSurface = {
+            val cfg = config
+            if (cfg == null) {
+                GlesEglStatus.NOT_READY
+            } else {
+                val surfAttribs = intArrayOf(EGL14.EGL_NONE)
+                val win = EGL14.eglCreateWindowSurface(display, cfg, surface, surfAttribs, 0)
+                if (win == EGL14.EGL_NO_SURFACE) {
+                    val err = EGL14.eglGetError()
+                    lastError = "eglCreateWindowSurface failed (0x${err.toString(16)})"
+                    GlesEglErrorPolicy.classify(succeeded = false, eglError = err)
+                } else {
+                    windowSurface = win
+                    GlesEglStatus.OK
+                }
+            }
+        },
+        makeCurrentWindow = ::makeCurrentWindowStatus,
+        onAttached = { EGL14.eglSwapInterval(display, 1) },
+    )
+
     /** Attach a [Surface] from [android.view.SurfaceHolder] as the active swap target. */
-    fun attachWindowSurface(surface: Surface): Boolean {
-        if (!isInitialized && !initialize()) return false
-        detachWindowSurface()
-        val cfg = config ?: return false
-        val surfAttribs = intArrayOf(EGL14.EGL_NONE)
-        val win = EGL14.eglCreateWindowSurface(display, cfg, surface, surfAttribs, 0)
-        if (win == EGL14.EGL_NO_SURFACE) {
-            lastError = "eglCreateWindowSurface failed (0x${EGL14.eglGetError().toString(16)})"
-            return false
-        }
-        windowSurface = win
-        if (!makeCurrentWindow()) {
-            detachWindowSurface()
-            return false
-        }
-        EGL14.eglSwapInterval(display, 1)
-        return true
-    }
+    fun attachWindowSurface(surface: Surface): Boolean = attachWindowSurfaceStatus(surface) == GlesEglStatus.OK
 
     /**
      * Release the window [EGLSurface] while keeping the [EGLContext] alive on the 1x1 pbuffer so
