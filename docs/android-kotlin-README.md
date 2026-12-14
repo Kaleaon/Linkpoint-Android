@@ -20,7 +20,7 @@ Requirements: JDK 21+, Android SDK platform 37.0 (`platforms;android-37.0`, sele
 
 ```bash
 cd android-kotlin
-./gradlew :core:test            # 210 tests run, 20 more (live OpenSim / Second Life) skip unless their environment is set; includes full sessions against the mock grid
+./gradlew :core:test            # offline unit tests and full sessions against the mock grid (live OpenSim / Second Life tests are isolated in :core:liveTest)
 ./gradlew :app:assembleDebug    # app/build/outputs/apk/debug/app-debug.apk
 ```
 
@@ -151,8 +151,7 @@ The script downloads OpenSim 0.9.3.0 (with `curl`, so proxies work), configures 
 **profile service**, answers the first-run prompts, creates **two accounts** ("Linky Tester" / "testpass1", "Linky Friend" /
 "testpass2"), builds a test OAR (`./gradlew :mockgrid:runOar`: prims, mesh, sculpt, a rigged limb mesh, particles, a looping
 **speaker**, a short-range **chime**, a media **parcel**), loads it, runs the live tests through Gradle and stops OpenSim. It needs python3, a
-JDK, curl, the .NET 8 runtime and libgdiplus (`apt-get update && apt-get install -y dotnet-sdk-8.0 libgdiplus`). The live tests are
-skipped by an ordinary `./gradlew :core:test` unless `OPENSIM_LOGIN_URL` is set. CI: `.github/workflows/live.yml` runs all of
+JDK, curl, the .NET 8 runtime and libgdiplus (`apt-get update && apt-get install -y dotnet-sdk-8.0 libgdiplus`). The live tests live in the separate `liveTest` source set (`./gradlew :core:liveTest`) so they are excluded from `./gradlew :core:test` and `./gradlew :core:check`, and skip themselves unless `OPENSIM_LOGIN_URL` is set. CI: `.github/workflows/opensim-live.yml` runs all of
 this nightly, on demand, and on pull requests that touch `core`, `mockgrid` or `tools/opensim`.
 
 What the live tests cover on a real OpenSim (19 exist; the last run passed 18 and skipped the big-content one, which needs `--big`):
@@ -179,9 +178,7 @@ The MFA hash is stored encrypted with an Android Keystore AES-GCM key (`SecretSt
 
 `SecondLifeLiveTest` logs in to the main grid, streams the region, fetches the inventory root and logs out. It prints **only counts**
 (this repository and its Actions logs are public) and sends no chat, teleports or messages. It is skipped unless `SL_USERNAME` and
-`SL_PASSWORD` are set. `.github/workflows/live.yml` (manual, `target: secondlife`) runs it with the repository secrets `USERNAME` and `PASSWORD`; it is
-`workflow_dispatch` only (never on pull requests, so forks cannot reach the secrets) and GitHub can only dispatch it once the workflow
-file is on the default branch. **It has not been run.**
+`SL_PASSWORD` are set, and is run manually via `./gradlew :core:liveTest --tests '*SecondLifeLiveTest*'` (intentionally excluded from GitHub Actions workflows so pull requests never access Second Life credentials). **It has not been run.**
 
 ### Content test against OpenSim (generated OAR)
 

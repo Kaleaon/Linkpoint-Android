@@ -35,41 +35,77 @@ object ObjectDecoder {
 
     private fun cached(body: ByteArray): List<ObjectChange> {
         val r = WireReader(body)
-        r.u64(); r.u16()
+        r.u64()
+        r.u16()
         val n = r.u8()
-        val ids = List(n) { val id = r.u32(); r.u32(); r.u32(); id }
+        val ids = List(n) {
+            val id = r.u32()
+            r.u32()
+            r.u32()
+            id
+        }
         return if (ids.isEmpty()) emptyList() else listOf(ObjectChange.NeedsFull(ids))
     }
 
     private fun full(body: ByteArray): List<ObjectChange> {
         val r = WireReader(body)
-        r.u64(); r.u16()
+        r.u64()
+        r.u16()
         val n = r.u8()
         val out = ArrayList<ObjectChange>(n)
         repeat(n) {
-            val localId = r.u32(); val state = r.u8()
-            val fullId = r.uuid(); r.u32()
-            val pcode = r.u8(); r.u8(); r.u8()
+            val localId = r.u32()
+            val state = r.u8()
+            val fullId = r.uuid()
+            r.u32()
+            val pcode = r.u8()
+            r.u8()
+            r.u8()
             val scale = vec(r.vec3())
             val motion = r.bin1()
             val parent = r.u32()
             val flags = r.u32()
-            val pathCurve = r.u8(); val profileCurve = r.u8()
-            val pathBegin = r.u16(); val pathEnd = r.u16()
-            val pathScaleX = r.u8(); val pathScaleY = r.u8()
-            val shearX = r.u8().toByte().toInt(); val shearY = r.u8().toByte().toInt()
-            val twist = r.u8().toByte().toInt(); val twistBegin = r.u8().toByte().toInt(); val radius = r.u8().toByte().toInt()
-            val taperX = r.u8().toByte().toInt(); val taperY = r.u8().toByte().toInt()
-            val revolutions = r.u8(); val skew = r.u8().toByte().toInt()
-            val profileBegin = r.u16(); val profileEnd = r.u16(); val hollow = r.u16()
-            val te = r.bin2(); val taBytes = r.bin1() // texture entry, texture animation
-            val nameValueBytes = r.bin2(); r.bin2() // name values, data
+            val pathCurve = r.u8()
+            val profileCurve = r.u8()
+            val pathBegin = r.u16()
+            val pathEnd = r.u16()
+            val pathScaleX = r.u8()
+            val pathScaleY = r.u8()
+            val shearX = r.u8().toByte().toInt()
+            val shearY = r.u8().toByte().toInt()
+            val twist = r.u8().toByte().toInt()
+            val twistBegin = r.u8().toByte().toInt()
+            val radius = r.u8().toByte().toInt()
+            val taperX = r.u8().toByte().toInt()
+            val taperY = r.u8().toByte().toInt()
+            val revolutions = r.u8()
+            val skew = r.u8().toByte().toInt()
+            val profileBegin = r.u16()
+            val profileEnd = r.u16()
+            val hollow = r.u16()
+            val te = r.bin2()
+            val taBytes = r.bin1() // texture entry, texture animation
+            val nameValueBytes = r.bin2()
+            r.bin2() // name values, data
             val attachItemId = parseAttachItemId(nameValueBytes)
-            val text = r.str1(); r.bytes(4); val mediaUrl = r.str1() // text, text colour, media url (the x-mv: version string, design §6 Phase 5)
+            val text = r.str1()
+            val textColorBytes = r.bytes(4)
+            val textColor = if (text.isNotEmpty()) {
+                packRgbaToArgb(textColorBytes)
+            } else {
+                SimObject.DEFAULT_TEXT_COLOR
+            }
+            val mediaUrl = r.str1() // text, text colour, media url (the x-mv: version string, design §6 Phase 5)
             val ps = r.bin1()
             val extra = r.bin1()
-            val soundId = r.uuid(); val soundOwner = r.uuid(); val soundGain = r.f32(); val soundFlags = r.u8(); val soundRadius = r.f32()
-            r.u8(); r.vec3(); r.vec3()                    // joint
+            val soundId = r.uuid()
+            val soundOwner = r.uuid()
+            val soundGain = r.f32()
+            val soundFlags = r.u8()
+            val soundRadius = r.f32()
+            r.u8()
+            r.vec3()
+            r.vec3() // joint
 
             val m = motionBlock(motion)
             val ex = parseExtra(extra)
@@ -92,7 +128,9 @@ object ObjectDecoder {
                     textureAnim = if (taBytes.isNotEmpty()) TextureAnimParams.parse(taBytes) else null,
                     isAnimesh = ex.isAnimesh,
                     mediaVersion = mediaUrl.ifEmpty { null },
-                    text = text.ifEmpty { null }, particles = if (ps.isNotEmpty()) ParticleParams.parse(ps) else null,
+                    text = text.ifEmpty { null },
+                    textColor = textColor,
+                    particles = if (ps.isNotEmpty()) ParticleParams.parse(ps) else null,
                     updateFlags = flags,
                     sound = sound(soundId, soundGain, soundFlags, soundRadius, soundOwner),
                 ),
@@ -103,14 +141,16 @@ object ObjectDecoder {
 
     private fun terse(body: ByteArray): List<ObjectChange> {
         val r = WireReader(body)
-        r.u64(); r.u16()
+        r.u64()
+        r.u16()
         val n = r.u8()
         val out = ArrayList<ObjectChange>(n)
         repeat(n) {
             val d = r.bin1()
             val te = r.bin2()
             val c = Bytes(d)
-            val localId = c.u32(); c.u8()
+            val localId = c.u32()
+            c.u8()
             val avatar = c.u8() != 0
             val collisionPlane = if (avatar) Vec4(c.f32(), c.f32(), c.f32(), c.f32()) else null
             val pos = Vec3(c.f32(), c.f32(), c.f32())
@@ -140,7 +180,8 @@ object ObjectDecoder {
 
     private fun compressed(body: ByteArray): List<ObjectChange> {
         val r = WireReader(body)
-        r.u64(); r.u16()
+        r.u64()
+        r.u16()
         val n = r.u8()
         val out = ArrayList<ObjectChange>(n)
         repeat(n) {
@@ -157,7 +198,10 @@ object ObjectDecoder {
             val fullId = c.uuid()
             val localId = c.u32()
             val pcode = c.u8()
-            val state = c.u8(); c.skip(4); c.u8(); c.u8() // state, crc, material, click action
+            val state = c.u8()
+            c.skip(4)
+            c.u8()
+            c.u8() // state, crc, material, click action
             val scale = Vec3(c.f32(), c.f32(), c.f32())
             val pos = Vec3(c.f32(), c.f32(), c.f32())
             val rot = Quat.fromPacked(c.f32(), c.f32(), c.f32())
@@ -165,9 +209,17 @@ object ObjectDecoder {
             val ownerId = c.uuid()
             val angVel = if (flags and 0x80 != 0L) Vec3(c.f32(), c.f32(), c.f32()) else Vec3.ZERO
             val parent = if (flags and 0x20 != 0L) c.u32() else 0L
-            if (flags and 0x02 != 0L) c.skip(1) else if (flags and 0x01 != 0L) c.skip(c.u8())
+            if (flags and 0x02 != 0L) {
+                c.skip(1)
+            } else if (flags and 0x01 != 0L) {
+                c.skip(c.u8())
+            }
             var text: String? = null
-            if (flags and 0x04 != 0L) { text = c.cstring(); c.skip(4) }
+            var textColor = SimObject.DEFAULT_TEXT_COLOR
+            if (flags and 0x04 != 0L) {
+                text = c.cstring()
+                textColor = packRgbaToArgb(c.u8(), c.u8(), c.u8(), c.u8())
+            }
             var mediaVersion: String? = null
             if (flags and 0x200 != 0L) mediaVersion = c.cstring().ifEmpty { null } // media url (the x-mv: version string, design §6 Phase 5)
             var particles: ParticleParams? = null
@@ -178,18 +230,33 @@ object ObjectDecoder {
             }
             val ex = parseExtraAt(c)
             var sound: ObjectSound? = null
-            if (flags and 0x10 != 0L) { val sid = c.uuid(); val g = c.f32(); val f = c.u8(); val rad = c.f32(); sound = sound(sid, g, f, rad, null) }
+            if (flags and 0x10 != 0L) {
+                val sid = c.uuid()
+                val g = c.f32()
+                val f = c.u8()
+                val rad = c.f32()
+                sound = sound(sid, g, f, rad, null)
+            }
             val nameValues = if (flags and 0x100 != 0L) c.cstring() else null
             val attachItemId = nameValues?.let(::parseAttachItemId)
             val pathCurve = c.u8()
-            val pathBegin = c.u16(); val pathEnd = c.u16()
-            val sx = c.u8(); val sy = c.u8()
-            val shx = c.s8(); val shy = c.s8()
-            val tw = c.s8(); val twb = c.s8(); val ro = c.s8()
-            val tx = c.s8(); val ty = c.s8()
-            val rev = c.u8(); val sk = c.s8()
+            val pathBegin = c.u16()
+            val pathEnd = c.u16()
+            val sx = c.u8()
+            val sy = c.u8()
+            val shx = c.s8()
+            val shy = c.s8()
+            val tw = c.s8()
+            val twb = c.s8()
+            val ro = c.s8()
+            val tx = c.s8()
+            val ty = c.s8()
+            val rev = c.u8()
+            val sk = c.s8()
             val profileCurve = c.u8()
-            val pb = c.u16(); val pe = c.u16(); val ph = c.u16()
+            val pb = c.u16()
+            val pe = c.u16()
+            val ph = c.u16()
             val teLen = c.u32().toInt()
             val te = TextureEntry.parse(d, c.pos, minOf(teLen, d.size - c.pos))
             if (teLen > 0 && c.pos + teLen <= d.size) c.skip(teLen)
@@ -213,6 +280,7 @@ object ObjectDecoder {
                 textureAnim = textureAnim, isAnimesh = ex.isAnimesh,
                 ownerId = ownerId.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L },
                 mediaVersion = mediaVersion, text = text?.ifEmpty { null },
+                textColor = textColor,
                 particles = particles, updateFlags = updateFlags, sound = sound,
             )
         } catch (_: IndexOutOfBoundsException) {
@@ -220,10 +288,26 @@ object ObjectDecoder {
         }
     }
 
+    /** Pack 4 wire RGBA bytes (`[r, g, b, a]`) into an ARGB `Int` (`0xAARRGGBB`). */
+    private fun packRgbaToArgb(rgba: ByteArray): Int = if (rgba.size >= 4) {
+        packRgbaToArgb(
+            rgba[0].toInt() and 0xFF,
+            rgba[1].toInt() and 0xFF,
+            rgba[2].toInt() and 0xFF,
+            rgba[3].toInt() and 0xFF,
+        )
+    } else {
+        SimObject.DEFAULT_TEXT_COLOR
+    }
+
+    private fun packRgbaToArgb(r: Int, g: Int, b: Int, a: Int): Int = ((a and 0xFF) shl 24) or ((r and 0xFF) shl 16) or ((g and 0xFF) shl 8) or (b and 0xFF)
+
     /** A sound is only present when the simulator names one (a nil id means "no sound"). */
-    private fun sound(id: UUID, gain: Float, flags: Int, radius: Float, owner: UUID?): ObjectSound? =
-        if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) null
-        else ObjectSound(id, gain.coerceIn(0f, 1f), flags, radius.coerceAtLeast(0f), owner)
+    private fun sound(id: UUID, gain: Float, flags: Int, radius: Float, owner: UUID?): ObjectSound? = if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) {
+        null
+    } else {
+        ObjectSound(id, gain.coerceIn(0f, 1f), flags, radius.coerceAtLeast(0f), owner)
+    }
 
     /**
      * Extract `AttachItemID` UUID from a Second Life `NameValue` payload (lines of the form
@@ -287,16 +371,24 @@ object ObjectDecoder {
                         flexibleParams = FlexibleParams.parse(c.d.copyOfRange(c.pos, c.pos + 16))
                     }
                 }
-                0x30, 0x60 -> if (len >= 17) { val at = c.pos; sculpt = SculptInfo(c.uuidAt(at), c.byteAt(at + 16)) }
+
+                0x30, 0x60 -> if (len >= 17) {
+                    val at = c.pos
+                    sculpt = SculptInfo(c.uuidAt(at), c.byteAt(at + 16))
+                }
+
                 ExtendedMeshFlags.EXTRA_PARAM_EXTENDED_MESH -> if (len >= 4 && c.pos + len <= c.d.size) {
                     isAnimesh = ExtendedMeshFlags.isAnimesh(c.d.copyOfRange(c.pos, c.pos + len))
                 }
+
                 PARAMS_LIGHT -> if (len >= 16 && c.pos + len <= c.d.size) {
                     light = LightParams.parse(c.d.copyOfRange(c.pos, c.pos + 16))
                 }
+
                 PARAMS_LIGHT_IMAGE -> if (len >= 28 && c.pos + len <= c.d.size) {
                     lightImage = LightImageParams.parse(c.d.copyOfRange(c.pos, c.pos + 28))
                 }
+
                 PARAMS_RENDER_MATERIAL -> if (len >= 1 && c.pos + len <= c.d.size) {
                     materialIds = runCatching {
                         parseRenderMaterialParams(c.d.copyOfRange(c.pos, c.pos + len))
@@ -329,6 +421,7 @@ object ObjectDecoder {
                 val av = Vec3(c.f32(), c.f32(), c.f32())
                 MotionData(position = p, rotation = r, velocity = v, acceleration = a, angularVelocity = av, collisionPlane = plane)
             }
+
             48, 32 -> {
                 val plane = if (m.size == 48) Vec4(c.f32(), c.f32(), c.f32(), c.f32()) else null
                 val p = Vec3(c.u16f(-128f, 384f), c.u16f(-128f, 384f), c.u16f(-256f, 768f))
@@ -338,6 +431,7 @@ object ObjectDecoder {
                 val av = Vec3(c.u16f(-64f, 64f), c.u16f(-64f, 64f), c.u16f(-64f, 64f))
                 MotionData(position = p, rotation = r, velocity = v, acceleration = a, angularVelocity = av, collisionPlane = plane)
             }
+
             else -> MotionData()
         }
     }
@@ -353,7 +447,11 @@ object ObjectDecoder {
         fun u16(): Int = u8() or (u8() shl 8)
         fun u32(): Long = u16().toLong() or (u16().toLong() shl 16)
         fun f32(): Float = java.lang.Float.intBitsToFloat(u32().toInt())
-        fun skip(n: Int) { if (n < 0 || pos + n > d.size) throw IndexOutOfBoundsException(); pos += n }
+        fun skip(n: Int) {
+            if (n < 0 || pos + n > d.size) throw IndexOutOfBoundsException()
+            pos += n
+        }
+
         /** Matches Second Life's `U16_to_F32` including zero-snap within one quantization step. */
         fun u16f(lo: Float, hi: Float): Float {
             val delta = hi - lo
@@ -361,9 +459,14 @@ object ObjectDecoder {
             val maxError = delta / 65535f
             return if (kotlin.math.abs(v) < maxError) 0f else v
         }
-        fun uuid(): UUID { val u = uuidAt(pos); pos += 16; return u }
+        fun uuid(): UUID {
+            val u = uuidAt(pos)
+            pos += 16
+            return u
+        }
         fun uuidAt(p: Int): UUID {
-            var msb = 0L; var lsb = 0L
+            var msb = 0L
+            var lsb = 0L
             for (i in 0 until 8) msb = (msb shl 8) or (d[p + i].toLong() and 0xFF)
             for (i in 8 until 16) lsb = (lsb shl 8) or (d[p + i].toLong() and 0xFF)
             return UUID(msb, lsb)

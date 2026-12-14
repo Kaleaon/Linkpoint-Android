@@ -126,4 +126,34 @@ class PhototoolsAndEepStudioTest {
             assertTrue("PhototoolsDrawer must expose testTag '$tag'", drawer.contains(tag))
         }
     }
+
+    @Test
+    fun phototoolsDrawerExposesColorGradingSlidersAndSavedLookPresets() {
+        val drawer = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt")
+
+        assertTrue("PhototoolsDrawer must use ThemedLabeledSlider", drawer.contains("ThemedLabeledSlider("))
+        assertTrue("PhototoolsDrawer must use ThemedTextField for saved look names", drawer.contains("ThemedTextField("))
+        assertTrue(
+            "PhototoolsDrawer saved look input must wire worldTextInputFocus(host.worldInput)",
+            drawer.contains(".worldTextInputFocus(host.worldInput)"),
+        )
+        assertTrue("PhototoolsDrawer must collect host.savedLookPresets", drawer.contains("host.savedLookPresets.collectAsState()"))
+        assertTrue("PhototoolsDrawer must call host.saveCurrentLookPreset", drawer.contains("host.saveCurrentLookPreset("))
+        assertTrue("PhototoolsDrawer must call host.applySavedLookPreset", drawer.contains("host.applySavedLookPreset("))
+        assertTrue("PhototoolsDrawer must call host.deleteSavedLookPreset", drawer.contains("host.deleteSavedLookPreset("))
+
+        for (tag in listOf(
+            "phototools_temperature",
+            "phototools_tint",
+            "phototools_shadows",
+            "phototools_midtones",
+            "phototools_highlights",
+            "phototools_look_name_input",
+            "phototools_save_look_button",
+            "phototools_saved_look_\${preset.id}",
+            "phototools_delete_look_\${preset.id}",
+        )) {
+            assertTrue("PhototoolsDrawer must declare testTag '$tag'", drawer.contains(tag))
+        }
+    }
 }

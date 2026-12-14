@@ -723,6 +723,34 @@ class Materials(
         }
     }
 
+    private var terrainInstance: MaterialInstance? = null
+
+    /**
+     * Register the shared lit terrain [MaterialInstance] so [reproject], [reamblit], [refog],
+     * and [onBeforeDestroyTexture] keep terrain projector, amblit, and underwater-fog uniforms
+     * synchronized with the rest of the lit world.
+     */
+    fun registerTerrainInstance(mi: MaterialInstance) {
+        terrainInstance = mi
+        mi.setParameter("uUseProjector", 0f)
+        mi.setParameter("uProjMap", white, sampler)
+        mi.setParameter("uAmblitGrey", 0f)
+        mi.setParameter("uAmblitLightDir", 0f, 0f, 1f)
+        mi.setParameter("uAmblitWeight", 0f)
+        mi.setParameter("uWaterFogColor", 0f, 0f, 0f)
+        mi.setParameter("uWaterFogDensity", 0f)
+        mi.setParameter("uWaterFogKS", 1f)
+        mi.setParameter("uWaterHeight", -1e6f)
+        applyCachedLitGlobals(mi, includeFog = true)
+    }
+
+    /** Unregister the terrain [MaterialInstance] prior to destroying it. */
+    fun unregisterTerrainInstance(mi: MaterialInstance) {
+        if (terrainInstance === mi) {
+            terrainInstance = null
+        }
+    }
+
     private inline fun forEachLitAndMaskedInstance(action: (MaterialInstance) -> Unit) {
         for (mi in litInstances.values) action(mi)
         for (mi in litMaskedInstances.values) action(mi)
@@ -730,6 +758,9 @@ class Materials(
         for (mi in retiredLitInstances) action(mi)
         for (mi in retiredLitMaskedInstances) action(mi)
         for (mi in retiredLitBlendInstances) action(mi)
+        terrainInstance?.let { mi ->
+            if (safeMaterialNativeObject(mi) != 0L) action(mi)
+        }
     }
 
     /** A shared material instance for one face appearance (colour, glow, texture and its transform). */
@@ -1060,6 +1091,9 @@ class Materials(
         for (mi in retiredLitMaskedInstances) applyFogParams(mi, l)
         for (mi in litBlendInstances.values) applyFogParams(mi, l)
         for (mi in retiredLitBlendInstances) applyFogParams(mi, l)
+        terrainInstance?.let { mi ->
+            if (safeMaterialNativeObject(mi) != 0L) applyFogParams(mi, l)
+        }
     }
 
     private fun applyFogParams(mi: MaterialInstance, l: Lighting) {
@@ -1295,9 +1329,13 @@ class Materials(
         app: FaceAppearance,
         texture: Texture?,
         pbr: ResolvedPbr? = null,
+        khr: TextureTransform? = null,
         normalTexture: Texture? = null,
+        normalKhr: TextureTransform? = null,
         mrTexture: Texture? = null,
+        mrKhr: TextureTransform? = null,
         emissiveTexture: Texture? = null,
+        emissiveKhr: TextureTransform? = null,
     ): MaterialInstance? {
         val mat = primLitSkinned ?: return null
         val resolved = pbr ?: ResolvedPbr.resolve(null, null)
@@ -1305,6 +1343,10 @@ class Materials(
         val validNormal = normalTexture?.takeIf { safeTextureNativeObject(it) != 0L }
         val validMr = mrTexture?.takeIf { safeTextureNativeObject(it) != 0L }
         val validEmissive = emissiveTexture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val k = khr ?: TextureTransform()
+        val kn = normalKhr ?: TextureTransform()
+        val km = mrKhr ?: TextureTransform()
+        val ke = emissiveKhr ?: TextureTransform()
         val key = LitSkinnedMaterialKey.of(
             app = app,
             textureNative = safeTextureNativeObject(validTex),
@@ -1312,6 +1354,10 @@ class Materials(
             normalNative = safeTextureNativeObject(validNormal),
             mrNative = safeTextureNativeObject(validMr),
             emissiveNative = safeTextureNativeObject(validEmissive),
+            khrBase = k,
+            khrNormal = kn,
+            khrMr = km,
+            khrEmissive = ke,
         )
         return litSkinnedInstances.getOrPut(key) {
             createLitSkinnedInstance(
@@ -1321,6 +1367,10 @@ class Materials(
                 app = app,
                 texture = validTex,
                 resolved = resolved,
+                khr = k,
+                kn = kn,
+                km = km,
+                ke = ke,
                 normalTexture = validNormal,
                 mrTexture = validMr,
                 emissiveTexture = validEmissive,
@@ -1337,9 +1387,13 @@ class Materials(
         app: FaceAppearance,
         texture: Texture?,
         pbr: ResolvedPbr? = null,
+        khr: TextureTransform? = null,
         normalTexture: Texture? = null,
+        normalKhr: TextureTransform? = null,
         mrTexture: Texture? = null,
+        mrKhr: TextureTransform? = null,
         emissiveTexture: Texture? = null,
+        emissiveKhr: TextureTransform? = null,
         cutoff: Float = 0.5f,
     ): MaterialInstance? {
         val mat = primLitSkinnedMask ?: return null
@@ -1348,6 +1402,10 @@ class Materials(
         val validNormal = normalTexture?.takeIf { safeTextureNativeObject(it) != 0L }
         val validMr = mrTexture?.takeIf { safeTextureNativeObject(it) != 0L }
         val validEmissive = emissiveTexture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val k = khr ?: TextureTransform()
+        val kn = normalKhr ?: TextureTransform()
+        val km = mrKhr ?: TextureTransform()
+        val ke = emissiveKhr ?: TextureTransform()
         val key = LitSkinnedMaterialKey.ofMasked(
             app = app,
             textureNative = safeTextureNativeObject(validTex),
@@ -1356,6 +1414,10 @@ class Materials(
             mrNative = safeTextureNativeObject(validMr),
             emissiveNative = safeTextureNativeObject(validEmissive),
             cutoff = cutoff,
+            khrBase = k,
+            khrNormal = kn,
+            khrMr = km,
+            khrEmissive = ke,
         )
         return litSkinnedMaskedInstances.getOrPut(key) {
             createLitSkinnedInstance(
@@ -1365,6 +1427,10 @@ class Materials(
                 app = app,
                 texture = validTex,
                 resolved = resolved,
+                khr = k,
+                kn = kn,
+                km = km,
+                ke = ke,
                 normalTexture = validNormal,
                 mrTexture = validMr,
                 emissiveTexture = validEmissive,
@@ -1382,9 +1448,13 @@ class Materials(
         app: FaceAppearance,
         texture: Texture?,
         pbr: ResolvedPbr? = null,
+        khr: TextureTransform? = null,
         normalTexture: Texture? = null,
+        normalKhr: TextureTransform? = null,
         mrTexture: Texture? = null,
+        mrKhr: TextureTransform? = null,
         emissiveTexture: Texture? = null,
+        emissiveKhr: TextureTransform? = null,
     ): MaterialInstance? {
         val mat = primLitSkinnedBlend ?: return null
         val resolved = pbr ?: ResolvedPbr.resolve(null, null)
@@ -1392,6 +1462,10 @@ class Materials(
         val validNormal = normalTexture?.takeIf { safeTextureNativeObject(it) != 0L }
         val validMr = mrTexture?.takeIf { safeTextureNativeObject(it) != 0L }
         val validEmissive = emissiveTexture?.takeIf { safeTextureNativeObject(it) != 0L }
+        val k = khr ?: TextureTransform()
+        val kn = normalKhr ?: TextureTransform()
+        val km = mrKhr ?: TextureTransform()
+        val ke = emissiveKhr ?: TextureTransform()
         val key = LitSkinnedMaterialKey.ofBlend(
             app = app,
             textureNative = safeTextureNativeObject(validTex),
@@ -1399,6 +1473,10 @@ class Materials(
             normalNative = safeTextureNativeObject(validNormal),
             mrNative = safeTextureNativeObject(validMr),
             emissiveNative = safeTextureNativeObject(validEmissive),
+            khrBase = k,
+            khrNormal = kn,
+            khrMr = km,
+            khrEmissive = ke,
         )
         return litSkinnedBlendInstances.getOrPut(key) {
             createLitSkinnedInstance(
@@ -1408,6 +1486,10 @@ class Materials(
                 app = app,
                 texture = validTex,
                 resolved = resolved,
+                khr = k,
+                kn = kn,
+                km = km,
+                ke = ke,
                 normalTexture = validNormal,
                 mrTexture = validMr,
                 emissiveTexture = validEmissive,
@@ -1422,6 +1504,10 @@ class Materials(
         app: FaceAppearance,
         texture: Texture?,
         resolved: ResolvedPbr,
+        khr: TextureTransform,
+        kn: TextureTransform,
+        km: TextureTransform,
+        ke: TextureTransform,
         normalTexture: Texture?,
         mrTexture: Texture?,
         emissiveTexture: Texture?,
@@ -1442,13 +1528,21 @@ class Materials(
         mi.setParameter("glowStrength", app.glow)
         mi.setParameter("uvTransform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
         mi.setParameter("uvRotation", app.rotation)
+        mi.setParameter("uKhrXform", khr.offsetU, khr.offsetV, khr.scaleU, khr.scaleV)
+        mi.setParameter("uKhrRotation", khr.rotation)
         mi.setParameter("useNormalMap", if (normalTexture != null) 1f else 0f)
+        mi.setParameter("uKhrNormalXform", kn.offsetU, kn.offsetV, kn.scaleU, kn.scaleV)
+        mi.setParameter("uKhrNormalRotation", kn.rotation)
         mi.setParameter("normalMap", normalTexture ?: white, sampler)
         trackTextureBinding(normalTexture, mi, cacheKind, key, "normalMap", "useNormalMap")
         mi.setParameter("useMrMap", if (mrTexture != null) 1f else 0f)
+        mi.setParameter("uKhrMrXform", km.offsetU, km.offsetV, km.scaleU, km.scaleV)
+        mi.setParameter("uKhrMrRotation", km.rotation)
         mi.setParameter("mrMap", mrTexture ?: white, sampler)
         trackTextureBinding(mrTexture, mi, cacheKind, key, "mrMap", "useMrMap")
         mi.setParameter("useEmissiveMap", if (emissiveTexture != null) 1f else 0f)
+        mi.setParameter("uKhrEmissiveXform", ke.offsetU, ke.offsetV, ke.scaleU, ke.scaleV)
+        mi.setParameter("uKhrEmissiveRotation", ke.rotation)
         mi.setParameter("emissiveMap", emissiveTexture ?: white, sampler)
         trackTextureBinding(emissiveTexture, mi, cacheKind, key, "emissiveMap", "useEmissiveMap")
         mi.setDoubleSided(resolved.doubleSided)
@@ -1494,6 +1588,7 @@ class Materials(
 
     fun destroy() {
         destroyed = true
+        terrainInstance = null
         textureBindings.clear()
         currentProjectorTexture = null
         currentProjectorShadowTexture = null
