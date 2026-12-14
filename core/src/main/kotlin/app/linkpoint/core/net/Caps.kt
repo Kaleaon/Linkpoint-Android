@@ -109,6 +109,8 @@ object Caps {
     const val MAX_SEED_RESPONSE_BYTES: Int = 8 * 1024 * 1024
     const val MAX_EVENT_QUEUE_RESPONSE_BYTES: Int = 8 * 1024 * 1024
 
+    private fun normalizeHost(host: String): String = host.trim().removeSurrounding("[", "]").lowercase()
+
     suspend fun fetchWithFeatures(
         http: Http,
         seedUrl: String,
@@ -116,7 +118,9 @@ object Caps {
         endpointPolicy: EndpointPolicy = EndpointPolicy.PUBLIC_ONLY,
         maxResponseBytes: Int = MAX_SEED_RESPONSE_BYTES,
     ): SeedResult {
-        endpointPolicy.validateUrl(seedUrl, allowUnresolvedHost = true)
+        val seedUri = endpointPolicy.validateUrl(seedUrl, allowUnresolvedHost = true)
+        val hostAllowedCache = HashMap<String, Boolean>()
+        hostAllowedCache[normalizeHost(seedUri.host)] = true
         val r = http.post(
             seedUrl,
             Llsd.toXml(names).toByteArray(),
@@ -129,7 +133,24 @@ object Caps {
         if (!r.ok) throw HttpStatusException(r.status, "Seed capability answered HTTP ${r.status}")
         val map = Llsd.parseXml(r.body).asLlsdMap() ?: return SeedResult(emptyMap(), null)
         val caps = map.mapNotNull { (k, v) ->
-            (v as? String)?.takeIf { endpointPolicy.isUrlAllowed(it) }?.let { k to it }
+            val url = v as? String ?: return@mapNotNull null
+            val uri = try {
+                EndpointPolicy.parseHttpUri(url)
+            } catch (_: Exception) {
+                return@mapNotNull null
+            }
+            val normalizedHost = normalizeHost(uri.host)
+            val allowed = hostAllowedCache.getOrPut(normalizedHost) {
+                try {
+                    val _ = endpointPolicy.resolveAndValidate(uri.host)
+                    true
+                } catch (_: java.net.UnknownHostException) {
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            if (allowed) k to url else null
         }.toMap()
         val inlineFeatures = map["SimulatorFeatures"].asLlsdMap()
         return SeedResult(caps, inlineFeatures)
