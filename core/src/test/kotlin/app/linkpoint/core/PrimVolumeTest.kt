@@ -305,4 +305,43 @@ class PrimVolumeTest {
             }
         }
     }
+
+    @Test fun detailLevelsPreserveFaceIndicesAndReduceCurvedTriangles() {
+        val details = listOf(6, 10, 16, 24)
+        val curvedShapes = listOf(
+            PrimParams(profileCurve = 0), // Cylinder
+            PrimParams(profileCurve = 0, profileHollow = 0.4f, profileBegin = 0.2f), // Hollow cut cylinder
+            PrimParams(pathCurve = 0x20, profileCurve = 5), // Sphere
+            PrimParams(pathCurve = 0x20, profileCurve = 0, pathScaleX = 1f, pathScaleY = 0.25f), // Torus
+        )
+        for (shape in curvedShapes) {
+            val fullMesh = PrimVolume.build(shape, detail = 24)
+            val expectedFaceIds = fullMesh.faces.map { it.faceIndex }
+            var prevTriangles = 0
+            for (d in details) {
+                val mesh = PrimVolume.build(shape, detail = d)
+                assertEquals("face indices must remain stable at detail=$d for $shape", expectedFaceIds, mesh.faces.map { it.faceIndex })
+                for (f in mesh.faces) {
+                    assertTrue(f.vertexCount > 0)
+                    assertTrue(f.indices.isNotEmpty())
+                    assertTrue(f.positions.all { it.isFinite() })
+                    assertTrue(f.normals.all { it.isFinite() })
+                    assertTrue(f.uvs.all { it.isFinite() })
+                    assertTrue(f.indices.all { it in 0 until f.vertexCount })
+                }
+                val tris = mesh.faces.sumOf { it.indices.size / 3 }
+                assertTrue("curved prim triangles should increase with detail ($prevTriangles < $tris at d=$d)", tris > prevTriangles)
+                prevTriangles = tris
+            }
+        }
+
+        // Flat polygon box keeps exact 6 faces and identical triangle count across all detail tiers.
+        val boxParams = PrimParams()
+        val fullBox = PrimVolume.build(boxParams, detail = 24)
+        for (d in details) {
+            val box = PrimVolume.build(boxParams, detail = d)
+            assertEquals(listOf(0, 1, 2, 3, 4, 5), box.faces.map { it.faceIndex })
+            assertEquals(fullBox.faces.sumOf { it.indices.size / 3 }, box.faces.sumOf { it.indices.size / 3 })
+        }
+    }
 }

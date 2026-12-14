@@ -1246,8 +1246,10 @@ class Materials(
             retiredInstances.add(mi)
             when (kind) {
                 CacheKind.UNLIT -> {
-                    retiredUnlitInstances.add(mi)
-                    if (key is UnlitMaterialKey && key.blend) retiredUnlitBlendInstances.add(mi)
+                    if (key is UnlitMaterialKey && !key.hud) {
+                        retiredUnlitInstances.add(mi)
+                        if (key.blend) retiredUnlitBlendInstances.add(mi)
+                    }
                 }
 
                 CacheKind.LIT -> retiredLitInstances.add(mi)
@@ -1449,6 +1451,7 @@ class Materials(
         doubleSided: Boolean = false,
         isolationKey: Long = 0L,
         outputLinear: Boolean = true,
+        hud: Boolean = false,
     ): MaterialInstance {
         val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
         val key = UnlitMaterialKey.of(
@@ -1457,13 +1460,14 @@ class Materials(
             blend = blend,
             doubleSided = doubleSided,
             outputLinear = outputLinear,
+            hud = hud,
             isolationKey = isolationKey,
         )
         return instances.getOrPut(key) {
             (if (blend) primBlend else prim).createInstance().also { mi ->
                 mi.setParameter("uColor", app.color[0], app.color[1], app.color[2], app.color[3])
                 mi.setParameter("uGlow", app.glow)
-                mi.setParameter("uFullbright", if (app.fullbright) 1f else 0f)
+                mi.setParameter("uFullbright", if (hud || app.fullbright) 1f else 0f)
                 mi.setParameter("uUseTexture", if (validTex != null) 1f else 0f)
                 mi.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
                 mi.setParameter("uRotation", app.rotation)
@@ -1471,9 +1475,13 @@ class Materials(
                 mi.setParameter("uTexture", validTex ?: white, sampler)
                 mi.setDoubleSided(doubleSided)
                 trackTextureBinding(validTex, mi, CacheKind.UNLIT, key, "uTexture", "uUseTexture")
-                applyLight(mi, light)
-                if (blend && fogStateCache.ready) {
-                    applyPrimWaterFog(mi, fogStateCache.color, fogStateCache.density, fogStateCache.ks, fogStateCache.waterHeight)
+                applyLight(mi, if (hud) HUD_NEUTRAL_LIGHTING else light)
+                if (blend) {
+                    if (hud) {
+                        applyPrimWaterFog(mi, HUD_NO_FOG_COLOR, 0f, 1f, NO_WATER_FOG_HEIGHT)
+                    } else if (fogStateCache.ready) {
+                        applyPrimWaterFog(mi, fogStateCache.color, fogStateCache.density, fogStateCache.ks, fogStateCache.waterHeight)
+                    }
                 }
             }
         }
@@ -1743,9 +1751,11 @@ class Materials(
         mi.setParameter("uAmbientColor", l.ambient[0], l.ambient[1], l.ambient[2])
     }
 
-    /** Re-apply the lighting to every cached face instance (when the environment changes). */
+    /** Re-apply the lighting to every cached world face instance (when the environment changes). */
     fun relight(l: Lighting) {
-        for (mi in instances.values) applyLight(mi, l)
+        for ((key, mi) in instances.entries) {
+            if (!key.hud) applyLight(mi, l)
+        }
         for (mi in retiredUnlitInstances) applyLight(mi, l)
     }
 
@@ -1791,7 +1801,7 @@ class Materials(
             return
         }
         for ((key, mi) in instances.entries) {
-            if (key.blend) applyFogParams(mi, l)
+            if (key.blend && !key.hud) applyFogParams(mi, l)
         }
         for (mi in retiredUnlitBlendInstances) applyFogParams(mi, l)
         for (mi in litMaskedInstances.values) applyFogParams(mi, l)
@@ -2141,5 +2151,13 @@ class Materials(
         const val DEFAULT_MAX_LIT_INSTANCES: Int = 512
         const val DEFAULT_MAX_LIT_MASKED_INSTANCES: Int = 256
         const val DEFAULT_MAX_LIT_BLEND_INSTANCES: Int = 256
+
+        private const val NO_WATER_FOG_HEIGHT: Float = -1e6f
+        private val HUD_NO_FOG_COLOR: FloatArray = floatArrayOf(0f, 0f, 0f)
+        private val HUD_NEUTRAL_LIGHTING: Lighting = Lighting(
+            lightDir = floatArrayOf(0f, 0f, 1f),
+            lightColor = floatArrayOf(1f, 1f, 1f),
+            ambient = floatArrayOf(1f, 1f, 1f),
+        )
     }
 }
