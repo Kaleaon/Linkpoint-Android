@@ -427,6 +427,7 @@ fun InventoryScreen(host: ViewerHost) {
     val trashId = inv.trashFolderId()
     val isTrashRoot = currentFolder?.typeDefault == 14 || (trashId != null && current == trashId)
     val isInTrashSubtree = isTrashRoot || (trashId != null && inv.isInSubtree(current, trashId))
+    val isInCurrentOutfitSubtree = inv.isCurrentOutfitFolder(current)
     val defaultLoadError = stringResource(R.string.inventory_load_failed)
 
     fun runMutation(actionLabel: String, block: suspend () -> Unit) {
@@ -877,7 +878,7 @@ fun InventoryScreen(host: ViewerHost) {
                         ) {
                             Icon(Icons.Filled.DeleteSweep, contentDescription = "Empty Trash")
                         }
-                    } else if (!visible.isGlobalSearch && !visible.isRecentView && !isInTrashSubtree) {
+                    } else if (!visible.isGlobalSearch && !visible.isRecentView && !isInTrashSubtree && !isInCurrentOutfitSubtree) {
                         IconButton(
                             onClick = { notecardEditorMode = NotecardEditMode.Create(current) },
                             modifier = Modifier
@@ -1244,7 +1245,7 @@ fun InventoryScreen(host: ViewerHost) {
                     items.count { InventoryActionLogic.isWearableOrAttachable(inv, it) }
                 }
             }
-            if (wearableCountInFolder > 0 && !isInTrashSubtree) {
+            if (wearableCountInFolder > 0 && !isInTrashSubtree && !isInCurrentOutfitSubtree) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

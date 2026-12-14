@@ -7102,7 +7102,26 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error(msg))
             throw IllegalArgumentException(msg)
         }
+        if (state.isCurrentOutfitFolder(folderId)) {
+            val msg = "Folders inside Current Outfit cannot be renamed, moved, or deleted."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            throw IllegalArgumentException(msg)
+        }
         return existing
+    }
+
+    private fun requireNotCurrentOutfitFolder(folderId: UUID, message: String) {
+        if (_inventory.value.isCurrentOutfitFolder(folderId)) {
+            _notices.tryEmit(ViewerNotice.Error(message))
+            throw IllegalArgumentException(message)
+        }
+    }
+
+    private fun requireItemNotInCurrentOutfit(item: InventoryItem, message: String) {
+        if (_inventory.value.isItemInCurrentOutfit(item)) {
+            _notices.tryEmit(ViewerNotice.Error(message))
+            throw IllegalArgumentException(message)
+        }
     }
 
     fun trashFolderId(): UUID? = _inventory.value.trashFolderId()
@@ -7258,6 +7277,7 @@ class ViewerSession(
 
     suspend fun createInventoryFolderAsync(parentId: UUID, name: String, folderType: Int = -1): UUID {
         requireConnected()
+        requireNotCurrentOutfitFolder(parentId, "Cannot create folders inside Current Outfit.")
         val clean = name.trim().ifBlank { "New Folder" }.take(63)
         val fallbackId = UUID.randomUUID()
         val returnedIdStr = inventoryRepository()
@@ -7277,6 +7297,7 @@ class ViewerSession(
 
     fun createInventoryFolder(parentId: UUID, name: String): UUID {
         requireConnected()
+        requireNotCurrentOutfitFolder(parentId, "Cannot create folders inside Current Outfit.")
         val pendingId = UUID.randomUUID()
         recordLocalInventoryIds(pendingId)
         scope.launch {
@@ -7430,6 +7451,7 @@ class ViewerSession(
         require(clean.isNotEmpty()) { "Item name cannot be blank" }
         val currentItem = _inventory.value.items.values.asSequence().flatten().firstOrNull { it.id == itemId }
             ?: throw IllegalArgumentException("Item not found: $itemId")
+        requireItemNotInCurrentOutfit(currentItem, "Items in Current Outfit cannot be renamed directly.")
         inventoryRepository().renameItem(
             itemId = itemId.toString(),
             currentFolderId = currentItem.parentId.toString(),
@@ -7550,6 +7572,7 @@ class ViewerSession(
         require(!item.isLink) { "Inventory links cannot be shared directly." }
         require(item.canOwnerTransfer) { "This item is not transferable." }
         require(!state.isItemInTrash(item)) { "Move this item out of Trash before sharing it." }
+        require(!state.isItemInCurrentOutfit(item)) { "Items in Current Outfit cannot be shared directly." }
         val activeCircuit = circuit ?: throw IllegalStateException("Not connected to a simulator.")
         val offerSessionId = UUID.randomUUID()
         val bucket = Messages.encodeInventoryOfferBucket(item.assetType, item.id)
@@ -7646,6 +7669,16 @@ class ViewerSession(
         allowTrash: Boolean,
     ) {
         requireConnected()
+        _inventory.value.findItem(itemId)?.let { source ->
+            requireItemNotInCurrentOutfit(
+                source,
+                if (allowTrash) {
+                    "Items in Current Outfit cannot be moved to Trash directly. Take off or detach the worn item instead."
+                } else {
+                    "Items in Current Outfit cannot be moved directly."
+                },
+            )
+        }
         requireValidInventoryDestination(
             destinationFolderId = newFolderId,
             allowTrash = allowTrash,
@@ -7692,6 +7725,7 @@ class ViewerSession(
         val state = _inventory.value
         val source = state.findItem(itemId)
             ?: throw IllegalArgumentException("Item not found: $itemId")
+        requireItemNotInCurrentOutfit(source, "Items in Current Outfit cannot be copied directly.")
         if (state.isItemInTrash(source)) {
             val msg = "Restore \"${source.name}\" from Trash before copying it."
             _notices.tryEmit(ViewerNotice.Error(msg))
@@ -7788,6 +7822,7 @@ class ViewerSession(
         val state = _inventory.value
         val source = state.findItem(itemId)
             ?: throw IllegalArgumentException("Item not found: $itemId")
+        requireItemNotInCurrentOutfit(source, "Cannot create a link from an item inside Current Outfit.")
         if (state.isItemInTrash(source)) {
             val msg = "Restore \"${source.name}\" from Trash before creating a link."
             _notices.tryEmit(ViewerNotice.Error(msg))
@@ -7904,6 +7939,12 @@ class ViewerSession(
 
     suspend fun removeInventoryItemAsync(itemId: UUID) {
         requireConnected()
+        _inventory.value.findItem(itemId)?.let { source ->
+            requireItemNotInCurrentOutfit(
+                source,
+                "Items in Current Outfit cannot be deleted directly. Take off or detach the worn item instead.",
+            )
+        }
         inventoryRepository().deleteItem(itemId.toString())
         updateInventoryState { st, index ->
             index.remove(itemId)
@@ -11549,14 +11590,26 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
             return OutfitActionResult.NotConnected
         }
+        val invBefore = _inventory.value
+        val cofId = invBefore.currentOutfitFolderId()
+        if (folderId == cofId || invBefore.isCurrentOutfitFolder(folderId)) {
+            val msg = "Current Outfit cannot be worn as an outfit folder."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            return OutfitActionResult.Failed(msg)
+        }
+        val trashId = invBefore.trashFolderId()
+        if (invBefore.folders[folderId]?.typeDefault == 14 || (trashId != null && invBefore.isInSubtree(folderId, trashId))) {
+            val msg = "Restore this folder from Trash before wearing it as an outfit."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            return OutfitActionResult.Failed(msg)
+        }
         val rlvAllowed = if (replace) rlva.canModifyOutfit() else rlva.canAddOutfit()
         if (!rlvAllowed) {
             val msg = "Outfit changes are restricted by RLVa"
             _notices.tryEmit(ViewerNotice.Error(msg))
             return OutfitActionResult.BlockedByRlva(msg)
         }
-        val cofId = currentOutfitFolderId()
-        val loadedBefore = _inventory.value.loaded
+        val loadedBefore = invBefore.loaded
         val needOutfit = folderId !in loadedBefore
         val needCof = cofId != null && cofId != folderId && cofId !in loadedBefore
         when {
