@@ -23,9 +23,11 @@ import android.view.KeyboardShortcutGroup
 import android.view.Menu
 import android.view.MotionEvent
 import android.view.Window
+import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.net.toUri
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import app.linkpoint.viewer.data.Prefs
@@ -34,9 +36,11 @@ import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.widgets.PresenceWidgetDeepLink
 import app.linkpoint.viewer.widgets.PresenceWidgetDestination
 import app.linkpoint.viewer.world.WorldRenderOptimization
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import app.linkpoint.viewer.ui.LinkpointApp as Root
 
 class MainActivity :
@@ -365,13 +369,95 @@ class MainActivity :
             host.requestAppNavigation(tab = destination.tabName)
             return
         }
+        LauncherShortcutPlanner.parseFromIntent(intent)?.let { shortcutAction ->
+            LauncherShortcutPlanner.clearFromIntent(intent)
+            LauncherShortcutPublisher.reportUsed(applicationContext, shortcutAction)
+            host.handleLauncherShortcut(shortcutAction)
+            return
+        }
         NotificationDeepLink.parseFromIntent(intent)?.let { deepLink ->
             NotificationDeepLink.clearFromIntent(intent)
             host.handleNotificationDeepLink(deepLink)
         }
-        if (intent.action == android.content.Intent.ACTION_VIEW) {
-            intent.dataString?.let { host.handleExternalSlurl(it) }
+        if (intent.action == Intent.ACTION_SEND) {
+            val mimeType = intent.type
+            val parsed = InboundShareParser.parseIntent(intent)
+            val sourceAppLabel = resolveReferrerAppLabel()
+            InboundShareParser.clearFromIntent(intent)
+            when (parsed) {
+                is InboundShareResult.SharedImage -> {
+                    val sharedUri = runCatching { parsed.uriString.toUri() }.getOrNull()
+                    if (sharedUri == null) {
+                        Toast.makeText(this, getString(R.string.inbound_share_error_invalid_uri), Toast.LENGTH_SHORT).show()
+                        return
+                    }
+                    lifecycleScope.launch {
+                        val staged = withContext(Dispatchers.IO) {
+                            InboundShareStager.stageSharedUri(applicationContext, sharedUri)
+                        }
+                        when (staged) {
+                            is StagedShareImageResult.Ready -> {
+                                host.handleInboundSharedImage(
+                                    filePath = staged.file.absolutePath,
+                                    displayName = staged.displayName,
+                                    sourceAppLabel = sourceAppLabel,
+                                )
+                            }
+
+                            is StagedShareImageResult.TooLarge -> {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    getString(R.string.inbound_share_error_too_large, InboundShareParser.MAX_SHARED_IMAGE_MB),
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+
+                            is StagedShareImageResult.Error -> {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    getString(R.string.inbound_share_error_unreadable),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                    }
+                }
+
+                is InboundShareResult.SharedSlurl -> {
+                    val _ = host.handleExternalSlurl(parsed.slurl)
+                }
+
+                is InboundShareResult.SharedText -> {
+                    host.handleInboundSharedText(parsed.text, parsed.subject)
+                }
+
+                is InboundShareResult.InvalidUri -> {
+                    Toast.makeText(this, getString(R.string.inbound_share_error_invalid_uri), Toast.LENGTH_SHORT).show()
+                }
+
+                InboundShareResult.Unsupported -> {
+                    if (mimeType?.startsWith("text/", ignoreCase = true) == true) {
+                        Toast.makeText(this, getString(R.string.inbound_share_error_empty_text), Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            return
         }
+        if (intent.action == Intent.ACTION_VIEW) {
+            intent.dataString?.let {
+                val _ = host.handleExternalSlurl(it)
+            }
+        }
+    }
+
+    private fun resolveReferrerAppLabel(): String? {
+        val refPackage = referrer?.takeIf { it.scheme == "android-app" }?.host?.takeIf { it.isNotBlank() }
+            ?: return null
+        if (refPackage == packageName) return null
+        return runCatching {
+            val appInfo = packageManager.getApplicationInfo(refPackage, 0)
+            packageManager.getApplicationLabel(appInfo).toString().trim().takeIf { it.isNotEmpty() }
+        }.getOrNull()
     }
 
     /**

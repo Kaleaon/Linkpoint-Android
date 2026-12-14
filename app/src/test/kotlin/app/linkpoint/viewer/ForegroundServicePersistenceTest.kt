@@ -226,9 +226,11 @@ class ForegroundServicePersistenceTest {
 
         val fakeWifi = FakeWifiLock()
         val fakeWake = FakeWakeLock()
+        var nowMs = 1_000L
         val manager = PowerAndWifiLockManager(
             wifiLockFactory = { fakeWifi },
             wakeLockFactory = { fakeWake },
+            clockMs = { nowMs },
         )
 
         // WifiLock not acquired when disconnected even if keep_wifi_on = true.
@@ -236,7 +238,7 @@ class ForegroundServicePersistenceTest {
         assertFalse(manager.isWifiLockHeld)
         assertEquals(0, fakeWifi.acquireCalls)
 
-        // Acquired when keep_wifi_on = true and session is active.
+        // Acquired when keep_wifi_on = true, session is active, and not agentPaused.
         manager.syncWifiLock(keepWifiOn = true, sessionActive = true)
         assertTrue(manager.isWifiLockHeld)
         assertEquals(1, fakeWifi.acquireCalls)
@@ -245,10 +247,20 @@ class ForegroundServicePersistenceTest {
         manager.syncWifiLock(keepWifiOn = true, sessionActive = true)
         assertEquals(1, fakeWifi.acquireCalls)
 
+        // Entering idle background AgentPause releases Wi-Fi lock immediately.
+        manager.syncWifiLock(keepWifiOn = true, sessionActive = true, agentPaused = true)
+        assertFalse(manager.isWifiLockHeld)
+        assertEquals(1, fakeWifi.releaseCalls)
+
+        // Resuming from AgentPause re-acquires Wi-Fi lock.
+        manager.syncWifiLock(keepWifiOn = true, sessionActive = true, agentPaused = false)
+        assertTrue(manager.isWifiLockHeld)
+        assertEquals(2, fakeWifi.acquireCalls)
+
         // Disabling keep_wifi_on releases immediately.
         manager.syncWifiLock(keepWifiOn = false, sessionActive = true)
         assertFalse(manager.isWifiLockHeld)
-        assertEquals(1, fakeWifi.releaseCalls)
+        assertEquals(2, fakeWifi.releaseCalls)
 
         // Re-enabling acquires again; disconnecting releases.
         manager.syncWifiLock(keepWifiOn = true, sessionActive = true)
@@ -256,22 +268,48 @@ class ForegroundServicePersistenceTest {
         manager.syncWifiLock(keepWifiOn = true, sessionActive = false)
         assertFalse(manager.isWifiLockHeld)
 
-        // WakeLock timeout is strictly bounded and scoped to overlapping reasons.
+        // WakeLock timeout is strictly bounded and a shorter overlapping acquire does NOT
+        // overwrite a longer active deadline.
         manager.acquireHandshakeWakeLock("reconnect_window", timeoutMs = 999_999L)
         assertTrue(manager.isWakeLockHeld)
         assertEquals(listOf(PowerAndWifiLockManager.MAX_WAKE_LOCK_TIMEOUT_MS), fakeWake.acquiredTimeouts)
 
+        nowMs += 10_000L
         manager.acquireHandshakeWakeLock("handover_probe", timeoutMs = 100L)
         assertEquals(
+            listOf(PowerAndWifiLockManager.MAX_WAKE_LOCK_TIMEOUT_MS),
+            fakeWake.acquiredTimeouts,
+        )
+
+        // A later acquire whose deadline exceeds the current deadline extends the wake lock.
+        nowMs += 20_000L
+        manager.acquireHandshakeWakeLock("extended_probe", timeoutMs = 120_000L)
+        assertEquals(
             listOf(
+                PowerAndWifiLockManager.MAX_WAKE_LOCK_TIMEOUT_MS,
+                PowerAndWifiLockManager.MAX_WAKE_LOCK_TIMEOUT_MS,
+            ),
+            fakeWake.acquiredTimeouts,
+        )
+
+        // If the native wake lock expires before release, the next acquire re-acquires it.
+        fakeWake.isHeld = false
+        nowMs += 1_000L
+        manager.acquireHandshakeWakeLock("post_expiry_probe", timeoutMs = 5_000L)
+        assertTrue(manager.isWakeLockHeld)
+        assertEquals(
+            listOf(
+                PowerAndWifiLockManager.MAX_WAKE_LOCK_TIMEOUT_MS,
                 PowerAndWifiLockManager.MAX_WAKE_LOCK_TIMEOUT_MS,
                 PowerAndWifiLockManager.MIN_WAKE_LOCK_TIMEOUT_MS,
             ),
             fakeWake.acquiredTimeouts,
         )
 
-        // Releasing one reason keeps wake lock held until second reason also releases.
+        // Releasing reasons keeps wake lock held until all reasons release.
         manager.releaseHandshakeWakeLock("reconnect_window")
+        manager.releaseHandshakeWakeLock("extended_probe")
+        manager.releaseHandshakeWakeLock("post_expiry_probe")
         assertTrue(manager.isWakeLockHeld)
         assertEquals(setOf("handover_probe"), manager.activeWakeLockReasons)
 
@@ -316,13 +354,16 @@ class ForegroundServicePersistenceTest {
         }
 
         val fakeWake = FakeWakeLock()
+        var nowMs = 1_000L
         val manager = PowerAndWifiLockManager(
             wifiLockFactory = { null },
             wakeLockFactory = { fakeWake },
+            clockMs = { nowMs },
         )
 
         // Two overlapping network_handover callers acquire the same reason.
         manager.acquireHandshakeWakeLock("network_handover")
+        nowMs += 1_000L
         manager.acquireHandshakeWakeLock("network_handover")
         assertTrue(manager.isWakeLockHeld)
         assertEquals(setOf("network_handover"), manager.activeWakeLockReasons)
@@ -345,6 +386,69 @@ class ForegroundServicePersistenceTest {
         manager.releaseHandshakeWakeLock("network_handover")
         assertFalse(manager.isWakeLockHeld)
         assertEquals(1, fakeWake.releaseCalls)
+    }
+
+    @Test
+    fun sessionReconnectingWakeLockReleasesOnLoggingOutAndConnectingWithoutLeaking() {
+        class FakeWakeLock : WakeLockHandle {
+            override var isHeld: Boolean = false
+            var acquireCalls = 0
+            var releaseCalls = 0
+            override fun acquire(timeoutMs: Long) {
+                isHeld = true
+                acquireCalls++
+            }
+            override fun release() {
+                isHeld = false
+                releaseCalls++
+            }
+        }
+
+        val fakeWake = FakeWakeLock()
+        var nowMs = 1_000L
+        val manager = PowerAndWifiLockManager(
+            wifiLockFactory = { null },
+            wakeLockFactory = { fakeWake },
+            clockMs = { nowMs },
+        )
+
+        var held = false
+
+        // Repeated RECONNECTING emissions only acquire once.
+        held = syncReconnectWakeLockForState(ConnectionState.RECONNECTING, held, manager)
+        nowMs += 1_000L
+        held = syncReconnectWakeLockForState(ConnectionState.RECONNECTING, held, manager)
+        assertTrue(held)
+        assertTrue(manager.isWakeLockHeld)
+        assertEquals(setOf(SESSION_RECONNECTING_WAKE_LOCK_REASON), manager.activeWakeLockReasons)
+        assertEquals(1, fakeWake.acquireCalls)
+
+        // Transition to LOGGING_OUT releases the wake lock cleanly.
+        held = syncReconnectWakeLockForState(ConnectionState.LOGGING_OUT, held, manager)
+        assertFalse(held)
+        assertFalse(manager.isWakeLockHeld)
+        assertTrue(manager.activeWakeLockReasons.isEmpty())
+        assertEquals(1, fakeWake.releaseCalls)
+
+        // Re-entering RECONNECTING and transitioning to CONNECTING also releases cleanly.
+        nowMs += 1_000L
+        held = syncReconnectWakeLockForState(ConnectionState.RECONNECTING, held, manager)
+        assertTrue(held)
+        assertTrue(manager.isWakeLockHeld)
+        assertEquals(2, fakeWake.acquireCalls)
+
+        held = syncReconnectWakeLockForState(ConnectionState.CONNECTING, held, manager)
+        assertFalse(held)
+        assertFalse(manager.isWakeLockHeld)
+        assertTrue(manager.activeWakeLockReasons.isEmpty())
+        assertEquals(2, fakeWake.releaseCalls)
+
+        // Transitioning to CONNECTED and DISCONNECTED when not held does not leak or underflow.
+        held = syncReconnectWakeLockForState(ConnectionState.CONNECTED, held, manager)
+        held = syncReconnectWakeLockForState(ConnectionState.DISCONNECTED, held, manager)
+        assertFalse(held)
+        assertFalse(manager.isWakeLockHeld)
+        assertEquals(2, fakeWake.releaseCalls)
     }
 
     @Test

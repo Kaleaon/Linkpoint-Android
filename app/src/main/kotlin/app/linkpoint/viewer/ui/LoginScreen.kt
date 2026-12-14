@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
@@ -72,6 +73,8 @@ import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.LocalGridStatus
 import app.linkpoint.viewer.LoginUi
+import app.linkpoint.viewer.PendingInboundUpload
+import app.linkpoint.viewer.PendingShortcutAction
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.locale.AppLanguages
@@ -327,6 +330,8 @@ fun LoginScreen(host: ViewerHost) {
         )
     }
     val pendingLoginDest by host.pendingLoginDestination.collectAsState()
+    val pendingInboundUpload by host.pendingInboundUpload.collectAsState()
+    val pendingShortcutAction by host.pendingShortcutAction.collectAsState()
     var mfa by rememberSaveable { mutableStateOf("") }
     var lastAccountKey by rememberSaveable { mutableStateOf("$gridKey|$name") }
     // TPV compliance: the grid's Terms of Service must be presented and explicitly
@@ -370,6 +375,14 @@ fun LoginScreen(host: ViewerHost) {
         start = dest.toStartLocationUri()
         compactPane = CompactLoginPane.SIGN_IN
         host.consumePendingLoginDestination()
+    }
+
+    LaunchedEffect(pendingShortcutAction) {
+        if (pendingShortcutAction is PendingShortcutAction.TeleportHome) {
+            customStartMode = false
+            start = "home"
+            compactPane = CompactLoginPane.SIGN_IN
+        }
     }
 
     LaunchedEffect(gridKey) {
@@ -993,6 +1006,73 @@ fun LoginScreen(host: ViewerHost) {
 
             val requiresTos = LoginMfaUiLogic.requiresTermsAcceptance(grid.key)
             val effectiveTosAccepted = !requiresTos || tosAccepted
+
+            val queuedActionLabel: String? = when (val upload = pendingInboundUpload) {
+                is PendingInboundUpload.StagedImage ->
+                    stringResource(R.string.inbound_share_login_ready_image, upload.displayName)
+
+                PendingInboundUpload.OpenTextureMode ->
+                    stringResource(R.string.inbound_share_login_ready_texture_mode)
+
+                is PendingInboundUpload.SharedText ->
+                    stringResource(R.string.inbound_share_login_ready_text)
+
+                null -> when (val shortcut = pendingShortcutAction) {
+                    PendingShortcutAction.TeleportHome ->
+                        stringResource(R.string.inbound_share_login_ready_home)
+
+                    is PendingShortcutAction.TeleportLandmark ->
+                        stringResource(R.string.inbound_share_login_ready_landmark, shortcut.landmarkName)
+
+                    null -> null
+                }
+            }
+            if (queuedActionLabel != null) {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = cs.primaryContainer.copy(alpha = 0.2f),
+                    contentColor = cs.primary,
+                    border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("login_pending_inbound_banner"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (pendingInboundUpload != null) Icons.Filled.Image else Icons.Filled.Explore,
+                            contentDescription = null,
+                            tint = cs.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = queuedActionLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(
+                            onClick = { host.dismissPendingInboundActions() },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("login_pending_inbound_dismiss"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = stringResource(R.string.inbound_share_login_dismiss_cd),
+                                tint = cs.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
 
             if (autoReconnectState.isActive) {
                 val reconnectDetail = when (val st = autoReconnectState) {
