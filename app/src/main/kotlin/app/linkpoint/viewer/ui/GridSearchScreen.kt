@@ -53,7 +53,6 @@ import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
@@ -63,6 +62,8 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.resolveGridSearchLoadState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import app.linkpoint.viewer.ui.crystal.CrystalLoader
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -110,7 +111,7 @@ fun GridSearchScreen(host: ViewerHost) {
     var confirmJoinFeeGroupId by remember { mutableStateOf<UUID?>(null) }
     var joiningGroup by remember { mutableStateOf(false) }
     var selectedClassified by remember { mutableStateOf<AvatarClassifiedDetail?>(null) }
-    var loadingLabel by remember { mutableStateOf<String?>(null) }
+    var inspectingItemId by remember { mutableStateOf<String?>(null) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var statusIsError by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
@@ -142,9 +143,15 @@ fun GridSearchScreen(host: ViewerHost) {
             sortOrder = sortOrder,
         ).normalized()
     }
-    val activeFilterCount = currentFilter.activeFilterCount(tab) +
-        if (tab == GridSearchTab.PLACES && regionFilter.isNotBlank()) 1 else 0
-    val supportsFilters = tab != GridSearchTab.PEOPLE
+    val supportsAdvancedFilters = tab == GridSearchTab.LAND_SALES
+    val activeAdvancedFilterCount = remember(landType, maxPriceText, minAreaText, sortOrder) {
+        var count = 0
+        if (landType != GridSearchLandType.ALL) count++
+        if ((maxPriceText.toIntOrNull() ?: 0) > 0) count++
+        if ((minAreaText.toIntOrNull() ?: 0) > 0) count++
+        if (sortOrder != GridSearchSortOrder.DEFAULT) count++
+        count
+    }
 
     LaunchedEffect(isConnected) {
         if (isConnected && statusMessage == disconnectedMsg) {
@@ -159,7 +166,12 @@ fun GridSearchScreen(host: ViewerHost) {
         moderate: Boolean = includeModerate,
         adult: Boolean = includeAdult,
         placesCat: Int = placeCategory,
+        eventsCat: Int = eventCategory,
         classifiedsCat: Int = classifiedCategory,
+        targetLandType: GridSearchLandType = landType,
+        targetMaxPrice: Int? = maxPriceText.toIntOrNull(),
+        targetMinArea: Int? = minAreaText.toIntOrNull(),
+        targetSortOrder: GridSearchSortOrder = sortOrder,
         region: String = regionFilter,
     ) {
         statusMessage = null
@@ -169,7 +181,12 @@ fun GridSearchScreen(host: ViewerHost) {
             includeModerate = moderate,
             includeAdult = adult,
             placeCategory = placesCat,
+            eventCategory = eventsCat,
             classifiedCategory = classifiedsCat,
+            landType = targetLandType,
+            maxPrice = targetMaxPrice,
+            minArea = targetMinArea,
+            sortOrder = targetSortOrder,
             queryStart = targetQueryStart,
         ).normalized()
         val _ = runConnectedSessionAction(
@@ -211,6 +228,7 @@ fun GridSearchScreen(host: ViewerHost) {
         if (tab != lastRequestedTab) {
             lastRequestedTab = tab
             categoryMenuOpen = false
+            filtersExpanded = false
             if (query.isNotBlank() || tab == GridSearchTab.LAND_SALES) {
                 submitSearch(targetTab = tab, targetQueryStart = 0)
             }
@@ -282,10 +300,10 @@ fun GridSearchScreen(host: ViewerHost) {
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.commerce_grid_search_find))
                 }
-                if (supportsFilters) {
+                if (supportsAdvancedFilters) {
                     ThemedButton(
                         onClick = { filtersExpanded = !filtersExpanded },
-                        variant = if (filtersExpanded || activeFilterCount > 0) {
+                        variant = if (filtersExpanded || activeAdvancedFilterCount > 0) {
                             ThemedButtonVariant.TONAL
                         } else {
                             ThemedButtonVariant.OUTLINED
@@ -293,8 +311,8 @@ fun GridSearchScreen(host: ViewerHost) {
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("grid_search_filter_toggle"),
                     ) {
                         Text(
-                            if (activeFilterCount > 0) {
-                                stringResource(R.string.commerce_grid_search_filters_count, activeFilterCount)
+                            if (activeAdvancedFilterCount > 0) {
+                                stringResource(R.string.commerce_grid_search_filters_count, activeAdvancedFilterCount)
                             } else {
                                 stringResource(R.string.commerce_grid_search_filters)
                             },
@@ -309,7 +327,7 @@ fun GridSearchScreen(host: ViewerHost) {
                 }
             }
 
-            AnimatedVisibility(visible = filtersExpanded && supportsFilters) {
+            AnimatedVisibility(visible = filtersExpanded && supportsAdvancedFilters) {
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -326,7 +344,7 @@ fun GridSearchScreen(host: ViewerHost) {
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                text = "Maturity",
+                                text = "Land Type",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -334,149 +352,123 @@ fun GridSearchScreen(host: ViewerHost) {
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                ThemedHudChip(
-                                    label = "General",
-                                    checked = includeGeneral,
-                                    role = Role.Checkbox,
-                                    onClick = { updateMaturity(!includeGeneral, includeModerate, includeAdult) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("grid_search_filter_maturity_general"),
-                                )
-                                ThemedHudChip(
-                                    label = "Moderate",
-                                    checked = includeModerate,
-                                    role = Role.Checkbox,
-                                    onClick = { updateMaturity(includeGeneral, !includeModerate, includeAdult) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("grid_search_filter_maturity_moderate"),
-                                )
-                                ThemedHudChip(
-                                    label = "Adult",
-                                    checked = includeAdult,
-                                    role = Role.Checkbox,
-                                    onClick = { updateMaturity(includeGeneral, includeModerate, !includeAdult) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("grid_search_filter_maturity_adult"),
-                                )
+                                for (lt in GridSearchLandType.entries) {
+                                    ThemedHudChip(
+                                        label = lt.label,
+                                        selected = landType == lt,
+                                        role = Role.RadioButton,
+                                        onClick = { landType = lt },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("grid_search_filter_land_type_${lt.name.lowercase()}"),
+                                    )
+                                }
                             }
                         }
-
-                        when (tab) {
-                            GridSearchTab.LAND_SALES -> {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        text = "Land Type",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        for (lt in GridSearchLandType.entries) {
-                                            ThemedHudChip(
-                                                label = lt.label,
-                                                selected = landType == lt,
-                                                role = Role.RadioButton,
-                                                onClick = { landType = lt },
-                                                modifier = Modifier
-                                                    .defaultMinSize(minHeight = 48.dp)
-                                                    .testTag("grid_search_filter_land_type_${lt.name.lowercase()}"),
-                                            )
-                                        }
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    ThemedTextField(
-                                        value = maxPriceText,
-                                        onValueChange = { maxPriceText = it.filter(Char::isDigit) },
-                                        label = { Text(stringResource(R.string.commerce_grid_search_max_price)) },
-                                        singleLine = true,
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            ThemedTextField(
+                                value = maxPriceText,
+                                onValueChange = { maxPriceText = it.filter(Char::isDigit) },
+                                label = { Text(stringResource(R.string.commerce_grid_search_max_price)) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .worldTextInputFocus(host.worldInput)
+                                    .testTag("grid_search_filter_max_price"),
+                            )
+                            ThemedTextField(
+                                value = minAreaText,
+                                onValueChange = { minAreaText = it.filter(Char::isDigit) },
+                                label = { Text(stringResource(R.string.commerce_grid_search_min_area)) },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .worldTextInputFocus(host.worldInput)
+                                    .testTag("grid_search_filter_min_area"),
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Sort",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                                    .selectableGroup(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                val landSorts = listOf(
+                                    GridSearchSortOrder.DEFAULT,
+                                    GridSearchSortOrder.PRICE_ASC,
+                                    GridSearchSortOrder.PRICE_DESC,
+                                    GridSearchSortOrder.PER_METER_ASC,
+                                    GridSearchSortOrder.AREA_DESC,
+                                    GridSearchSortOrder.NAME_ASC,
+                                )
+                                for (order in landSorts) {
+                                    ThemedHudChip(
+                                        label = order.label,
+                                        selected = sortOrder == order,
+                                        role = Role.RadioButton,
+                                        onClick = { sortOrder = order },
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .worldTextInputFocus(host.worldInput)
-                                            .testTag("grid_search_filter_max_price"),
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("grid_search_filter_sort_${order.name.lowercase()}"),
                                     )
-                                    ThemedTextField(
-                                        value = minAreaText,
-                                        onValueChange = { minAreaText = it.filter(Char::isDigit) },
-                                        label = { Text(stringResource(R.string.commerce_grid_search_min_area)) },
-                                        singleLine = true,
-                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .worldTextInputFocus(host.worldInput)
-                                            .testTag("grid_search_filter_min_area"),
-                                    )
-                                }
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(
-                                        text = "Sort",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState())
-                                            .selectableGroup(),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        val landSorts = listOf(
-                                            GridSearchSortOrder.DEFAULT,
-                                            GridSearchSortOrder.PRICE_ASC,
-                                            GridSearchSortOrder.PRICE_DESC,
-                                            GridSearchSortOrder.PER_METER_ASC,
-                                            GridSearchSortOrder.AREA_DESC,
-                                            GridSearchSortOrder.NAME_ASC,
-                                        )
-                                        for (order in landSorts) {
-                                            ThemedHudChip(
-                                                label = order.label,
-                                                selected = sortOrder == order,
-                                                role = Role.RadioButton,
-                                                onClick = { sortOrder = order },
-                                                modifier = Modifier
-                                                    .defaultMinSize(minHeight = 48.dp)
-                                                    .testTag("grid_search_filter_sort_${order.name.lowercase()}"),
-                                            )
-                                        }
-                                    }
                                 }
                             }
-
-                            GridSearchTab.PLACES -> {
-                                CategoryChipStrip(
-                                    options = GridSearchCategories.PLACES,
-                                    selectedId = placeCategory,
-                                    onSelect = { placeCategory = it },
-                                )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        ) {
+                            ThemedButton(
+                                onClick = {
+                                    landType = GridSearchLandType.ALL
+                                    maxPriceText = ""
+                                    minAreaText = ""
+                                    sortOrder = GridSearchSortOrder.DEFAULT
+                                    submitSearch(
+                                        targetTab = GridSearchTab.LAND_SALES,
+                                        targetQueryStart = 0,
+                                        targetLandType = GridSearchLandType.ALL,
+                                        targetMaxPrice = null,
+                                        targetMinArea = null,
+                                        targetSortOrder = GridSearchSortOrder.DEFAULT,
+                                    )
+                                },
+                                enabled = !searchState.searching &&
+                                    (activeAdvancedFilterCount > 0 || maxPriceText.isNotEmpty() || minAreaText.isNotEmpty()),
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("grid_search_filter_reset"),
+                            ) {
+                                Text(stringResource(R.string.commerce_grid_search_reset_filters))
                             }
-
-                            GridSearchTab.EVENTS -> {
-                                CategoryChipStrip(
-                                    options = GridSearchCategories.EVENTS,
-                                    selectedId = eventCategory,
-                                    onSelect = { eventCategory = it },
-                                )
+                            ThemedButton(
+                                onClick = {
+                                    filtersExpanded = false
+                                    submitSearch(
+                                        targetTab = GridSearchTab.LAND_SALES,
+                                        targetQueryStart = 0,
+                                    )
+                                },
+                                enabled = isConnected && !searchState.searching,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("grid_search_filter_apply"),
+                            ) {
+                                Text(stringResource(R.string.commerce_grid_search_apply_filters))
                             }
-
-                            GridSearchTab.CLASSIFIEDS -> {
-                                CategoryChipStrip(
-                                    options = GridSearchCategories.CLASSIFIEDS,
-                                    selectedId = classifiedCategory,
-                                    onSelect = { classifiedCategory = it },
-                                )
-                            }
-
-                            GridSearchTab.GROUPS, GridSearchTab.PEOPLE -> Unit
                         }
                     }
                 }
@@ -550,20 +542,33 @@ fun GridSearchScreen(host: ViewerHost) {
                             .testTag("grid_search_maturity_a"),
                     )
 
-                    if (tab == GridSearchTab.PLACES || tab == GridSearchTab.CLASSIFIEDS) {
-                        val selectedCategoryLabel = if (tab == GridSearchTab.PLACES) {
-                            GridSearchPlaceCategory.fromId(placeCategory).label
-                        } else {
-                            if (classifiedCategory.toLong() == GridSearchDirectory.CLASSIFIED_CATEGORY_ANY) {
-                                anyLabel
-                            } else {
-                                ClassifiedCategory.fromId(classifiedCategory).label
+                    if (tab == GridSearchTab.PLACES || tab == GridSearchTab.EVENTS || tab == GridSearchTab.CLASSIFIEDS) {
+                        val selectedCategoryLabel = when (tab) {
+                            GridSearchTab.PLACES -> GridSearchPlaceCategory.fromId(placeCategory).label
+
+                            GridSearchTab.EVENTS -> {
+                                if (eventCategory == GridSearchFilter.EVENT_CATEGORY_ALL) {
+                                    anyLabel
+                                } else {
+                                    GridSearchCategories.EVENTS
+                                        .firstOrNull { it.id == eventCategory }
+                                        ?.label
+                                        ?: anyLabel
+                                }
+                            }
+
+                            else -> {
+                                if (classifiedCategory.toLong() == GridSearchDirectory.CLASSIFIED_CATEGORY_ANY) {
+                                    anyLabel
+                                } else {
+                                    ClassifiedCategory.fromId(classifiedCategory).label
+                                }
                             }
                         }
-                        val isCategoryFiltered = if (tab == GridSearchTab.PLACES) {
-                            placeCategory != GridSearchDirectory.PLACE_CATEGORY_ANY
-                        } else {
-                            classifiedCategory.toLong() != GridSearchDirectory.CLASSIFIED_CATEGORY_ANY
+                        val isCategoryFiltered = when (tab) {
+                            GridSearchTab.PLACES -> placeCategory != GridSearchDirectory.PLACE_CATEGORY_ANY
+                            GridSearchTab.EVENTS -> eventCategory != GridSearchFilter.EVENT_CATEGORY_ALL
+                            else -> classifiedCategory.toLong() != GridSearchDirectory.CLASSIFIED_CATEGORY_ANY
                         }
                         Box {
                             ThemedHudChip(
@@ -586,47 +591,71 @@ fun GridSearchScreen(host: ViewerHost) {
                                 expanded = categoryMenuOpen,
                                 onDismissRequest = { categoryMenuOpen = false },
                             ) {
-                                if (tab == GridSearchTab.PLACES) {
-                                    for (cat in GridSearchPlaceCategory.entries) {
-                                        DropdownMenuItem(
-                                            text = { Text(cat.label) },
-                                            onClick = {
-                                                categoryMenuOpen = false
-                                                placeCategory = cat.id
-                                                if (query.isNotBlank() || searchState.hasSearched) {
-                                                    submitSearch(targetQueryStart = 0, placesCat = cat.id)
-                                                }
-                                            },
-                                        )
+                                when (tab) {
+                                    GridSearchTab.PLACES -> {
+                                        for (cat in GridSearchPlaceCategory.entries) {
+                                            DropdownMenuItem(
+                                                text = { Text(cat.label) },
+                                                onClick = {
+                                                    categoryMenuOpen = false
+                                                    placeCategory = cat.id
+                                                    if (query.isNotBlank() || searchState.hasSearched) {
+                                                        submitSearch(targetQueryStart = 0, placesCat = cat.id)
+                                                    }
+                                                },
+                                            )
+                                        }
                                     }
-                                } else {
-                                    DropdownMenuItem(
-                                        text = { Text(anyLabel) },
-                                        onClick = {
-                                            categoryMenuOpen = false
-                                            classifiedCategory = GridSearchFilter.CLASSIFIED_CATEGORY_ALL
-                                            if (query.isNotBlank() || searchState.hasSearched) {
-                                                submitSearch(
-                                                    targetQueryStart = 0,
-                                                    classifiedsCat = GridSearchFilter.CLASSIFIED_CATEGORY_ALL,
-                                                )
+
+                                    GridSearchTab.EVENTS -> {
+                                        for (cat in GridSearchCategories.EVENTS) {
+                                            val optionLabel = if (cat.id == GridSearchFilter.EVENT_CATEGORY_ALL) {
+                                                anyLabel
+                                            } else {
+                                                cat.label
                                             }
-                                        },
-                                    )
-                                    for (cat in ClassifiedCategory.entries) {
+                                            DropdownMenuItem(
+                                                text = { Text(optionLabel) },
+                                                onClick = {
+                                                    categoryMenuOpen = false
+                                                    eventCategory = cat.id
+                                                    if (query.isNotBlank() || searchState.hasSearched) {
+                                                        submitSearch(targetQueryStart = 0, eventsCat = cat.id)
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
+
+                                    else -> {
                                         DropdownMenuItem(
-                                            text = { Text(cat.label) },
+                                            text = { Text(anyLabel) },
                                             onClick = {
                                                 categoryMenuOpen = false
-                                                classifiedCategory = cat.id
+                                                classifiedCategory = GridSearchFilter.CLASSIFIED_CATEGORY_ALL
                                                 if (query.isNotBlank() || searchState.hasSearched) {
                                                     submitSearch(
                                                         targetQueryStart = 0,
-                                                        classifiedsCat = cat.id,
+                                                        classifiedsCat = GridSearchFilter.CLASSIFIED_CATEGORY_ALL,
                                                     )
                                                 }
                                             },
                                         )
+                                        for (cat in ClassifiedCategory.entries) {
+                                            DropdownMenuItem(
+                                                text = { Text(cat.label) },
+                                                onClick = {
+                                                    categoryMenuOpen = false
+                                                    classifiedCategory = cat.id
+                                                    if (query.isNotBlank() || searchState.hasSearched) {
+                                                        submitSearch(
+                                                            targetQueryStart = 0,
+                                                            classifiedsCat = cat.id,
+                                                        )
+                                                    }
+                                                },
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -651,19 +680,6 @@ fun GridSearchScreen(host: ViewerHost) {
                 }
             }
 
-            if (searchState.searching || loadingLabel != null || joiningGroup) {
-                val loadingDesc = loadingLabel
-                    ?: if (joiningGroup) {
-                        "Joining group…"
-                    } else {
-                        "Searching ${tab.label.lowercase()}…"
-                    }
-                SkeletonCardList(
-                    count = 3,
-                    contentDescription = loadingDesc,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
             statusMessage?.let { msg ->
                 Text(
                     text = msg,
@@ -705,27 +721,34 @@ fun GridSearchScreen(host: ViewerHost) {
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             items(results, key = { it.parcelId }) { p ->
+                                val itemKey = "place:${p.parcelId}"
+                                val isInspecting = inspectingItemId == itemKey
                                 val openPlaceInspector: () -> Unit = {
-                                    scope.launch {
-                                        loadingLabel = "Loading parcel details…"
-                                        statusMessage = null
-                                        statusIsError = true
-                                        var info: ParcelDirectoryInfo? = null
-                                        val dispatched = runConnectedSessionAction(
-                                            session = host.session,
-                                            disconnectedMessage = disconnectedMsg,
-                                            onDisconnected = { statusMessage = it },
-                                        ) {
-                                            info = host.session.requestParcelInfo(p.parcelId)
-                                        }
-                                        if (dispatched) {
-                                            if (info != null) {
-                                                selectedPlace = info
-                                            } else {
-                                                statusMessage = "Parcel details unavailable for ${p.name}"
+                                    if (!isInspecting) {
+                                        scope.launch {
+                                            inspectingItemId = itemKey
+                                            statusMessage = null
+                                            statusIsError = true
+                                            try {
+                                                var info: ParcelDirectoryInfo? = null
+                                                val dispatched = runConnectedSessionAction(
+                                                    session = host.session,
+                                                    disconnectedMessage = disconnectedMsg,
+                                                    onDisconnected = { statusMessage = it },
+                                                ) {
+                                                    info = host.session.requestParcelInfo(p.parcelId)
+                                                }
+                                                if (dispatched) {
+                                                    if (info != null) {
+                                                        selectedPlace = info
+                                                    } else {
+                                                        statusMessage = "Parcel details unavailable for ${p.name}"
+                                                    }
+                                                }
+                                            } finally {
+                                                if (inspectingItemId == itemKey) inspectingItemId = null
                                             }
                                         }
-                                        loadingLabel = null
                                     }
                                 }
                                 SearchResultCard(
@@ -737,6 +760,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                     },
                                     actionLabel = "Inspect",
                                     onAction = openPlaceInspector,
+                                    isLoading = isInspecting,
                                 )
                             }
                         }
@@ -775,27 +799,34 @@ fun GridSearchScreen(host: ViewerHost) {
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             items(results, key = { it.parcelId }) { parcel ->
+                                val itemKey = "land:${parcel.parcelId}"
+                                val isInspecting = inspectingItemId == itemKey
                                 val openLandInspector: () -> Unit = {
-                                    scope.launch {
-                                        loadingLabel = "Loading parcel details…"
-                                        statusMessage = null
-                                        statusIsError = true
-                                        var info: ParcelDirectoryInfo? = null
-                                        val dispatched = runConnectedSessionAction(
-                                            session = host.session,
-                                            disconnectedMessage = disconnectedMsg,
-                                            onDisconnected = { statusMessage = it },
-                                        ) {
-                                            info = host.session.requestParcelInfo(parcel.parcelId)
-                                        }
-                                        if (dispatched) {
-                                            if (info != null) {
-                                                selectedPlace = info
-                                            } else {
-                                                statusMessage = "Parcel details unavailable for ${parcel.name}"
+                                    if (!isInspecting) {
+                                        scope.launch {
+                                            inspectingItemId = itemKey
+                                            statusMessage = null
+                                            statusIsError = true
+                                            try {
+                                                var info: ParcelDirectoryInfo? = null
+                                                val dispatched = runConnectedSessionAction(
+                                                    session = host.session,
+                                                    disconnectedMessage = disconnectedMsg,
+                                                    onDisconnected = { statusMessage = it },
+                                                ) {
+                                                    info = host.session.requestParcelInfo(parcel.parcelId)
+                                                }
+                                                if (dispatched) {
+                                                    if (info != null) {
+                                                        selectedPlace = info
+                                                    } else {
+                                                        statusMessage = "Parcel details unavailable for ${parcel.name}"
+                                                    }
+                                                }
+                                            } finally {
+                                                if (inspectingItemId == itemKey) inspectingItemId = null
                                             }
                                         }
-                                        loadingLabel = null
                                     }
                                 }
                                 val listingKind = when {
@@ -811,6 +842,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                         "${LocaleFormatters.formatInteger(parcel.actualArea)} m² · $listingKind",
                                     actionLabel = "Inspect",
                                     onAction = openLandInspector,
+                                    isLoading = isInspecting,
                                 )
                             }
                         }
@@ -866,28 +898,35 @@ fun GridSearchScreen(host: ViewerHost) {
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             items(results, key = { it.eventId }) { ev ->
+                                val itemKey = "event:${ev.eventId}"
+                                val isInspecting = inspectingItemId == itemKey
                                 val openEventInspector: () -> Unit = {
-                                    scope.launch {
-                                        loadingLabel = "Loading event details…"
-                                        statusMessage = null
-                                        statusIsError = true
-                                        var info: EventDirectoryInfo? = null
-                                        val dispatched = runConnectedSessionAction(
-                                            session = host.session,
-                                            disconnectedMessage = disconnectedMsg,
-                                            onDisconnected = { statusMessage = it },
-                                        ) {
-                                            info = host.session.requestEventInfo(ev.eventId)
-                                        }
-                                        if (dispatched) {
-                                            val resolved = info
-                                            if (resolved != null) {
-                                                selectedEvent = resolved to ev.ownerId
-                                            } else {
-                                                statusMessage = "Event details unavailable for ${ev.name}"
+                                    if (!isInspecting) {
+                                        scope.launch {
+                                            inspectingItemId = itemKey
+                                            statusMessage = null
+                                            statusIsError = true
+                                            try {
+                                                var info: EventDirectoryInfo? = null
+                                                val dispatched = runConnectedSessionAction(
+                                                    session = host.session,
+                                                    disconnectedMessage = disconnectedMsg,
+                                                    onDisconnected = { statusMessage = it },
+                                                ) {
+                                                    info = host.session.requestEventInfo(ev.eventId)
+                                                }
+                                                if (dispatched) {
+                                                    val resolved = info
+                                                    if (resolved != null) {
+                                                        selectedEvent = resolved to ev.ownerId
+                                                    } else {
+                                                        statusMessage = "Event details unavailable for ${ev.name}"
+                                                    }
+                                                }
+                                            } finally {
+                                                if (inspectingItemId == itemKey) inspectingItemId = null
                                             }
                                         }
-                                        loadingLabel = null
                                     }
                                 }
                                 SearchResultCard(
@@ -895,6 +934,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                     subtitle = ev.date.ifBlank { "Scheduled event #${ev.eventId}" },
                                     actionLabel = "Details",
                                     onAction = openEventInspector,
+                                    isLoading = isInspecting,
                                 )
                             }
                         }
@@ -921,28 +961,35 @@ fun GridSearchScreen(host: ViewerHost) {
                         ) {
                             items(results, key = { it.groupId }) { g ->
                                 val isMember = myGroups.any { it.id == g.groupId }
+                                val itemKey = "group:${g.groupId}"
+                                val isInspecting = inspectingItemId == itemKey
                                 val openGroupInspector: () -> Unit = {
-                                    scope.launch {
-                                        loadingLabel = "Loading group profile…"
-                                        statusMessage = null
-                                        statusIsError = true
-                                        confirmJoinFeeGroupId = null
-                                        var profile: GroupProfile? = null
-                                        val dispatched = runConnectedSessionAction(
-                                            session = host.session,
-                                            disconnectedMessage = disconnectedMsg,
-                                            onDisconnected = { statusMessage = it },
-                                        ) {
-                                            profile = host.session.requestGroupProfileAsync(g.groupId)
-                                        }
-                                        if (dispatched) {
-                                            if (profile != null) {
-                                                selectedGroup = profile
-                                            } else {
-                                                statusMessage = "Group profile unavailable for ${g.groupName}"
+                                    if (!isInspecting) {
+                                        scope.launch {
+                                            inspectingItemId = itemKey
+                                            statusMessage = null
+                                            statusIsError = true
+                                            confirmJoinFeeGroupId = null
+                                            try {
+                                                var profile: GroupProfile? = null
+                                                val dispatched = runConnectedSessionAction(
+                                                    session = host.session,
+                                                    disconnectedMessage = disconnectedMsg,
+                                                    onDisconnected = { statusMessage = it },
+                                                ) {
+                                                    profile = host.session.requestGroupProfileAsync(g.groupId)
+                                                }
+                                                if (dispatched) {
+                                                    if (profile != null) {
+                                                        selectedGroup = profile
+                                                    } else {
+                                                        statusMessage = "Group profile unavailable for ${g.groupName}"
+                                                    }
+                                                }
+                                            } finally {
+                                                if (inspectingItemId == itemKey) inspectingItemId = null
                                             }
                                         }
-                                        loadingLabel = null
                                     }
                                 }
                                 SearchResultCard(
@@ -953,6 +1000,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                     },
                                     actionLabel = "Details",
                                     onAction = openGroupInspector,
+                                    isLoading = isInspecting,
                                 )
                             }
                         }
@@ -982,31 +1030,39 @@ fun GridSearchScreen(host: ViewerHost) {
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             items(results, key = { it.classifiedId }) { c ->
+                                val itemKey = "classified:${c.classifiedId}"
+                                val isInspecting = inspectingItemId == itemKey
                                 SearchResultCard(
                                     title = c.name,
                                     subtitle = "Listing fee: L$${c.priceForListing}",
                                     actionLabel = "Details",
+                                    isLoading = isInspecting,
                                     onAction = {
-                                        scope.launch {
-                                            loadingLabel = "Loading classified details…"
-                                            statusMessage = null
-                                            statusIsError = true
-                                            var detail: AvatarClassifiedDetail? = null
-                                            val dispatched = runConnectedSessionAction(
-                                                session = host.session,
-                                                disconnectedMessage = disconnectedMsg,
-                                                onDisconnected = { statusMessage = it },
-                                            ) {
-                                                detail = host.session.requestClassifiedDetail(c.classifiedId)
-                                            }
-                                            if (dispatched) {
-                                                if (detail != null) {
-                                                    selectedClassified = detail
-                                                } else {
-                                                    statusMessage = "Classified details unavailable"
+                                        if (!isInspecting) {
+                                            scope.launch {
+                                                inspectingItemId = itemKey
+                                                statusMessage = null
+                                                statusIsError = true
+                                                try {
+                                                    var detail: AvatarClassifiedDetail? = null
+                                                    val dispatched = runConnectedSessionAction(
+                                                        session = host.session,
+                                                        disconnectedMessage = disconnectedMsg,
+                                                        onDisconnected = { statusMessage = it },
+                                                    ) {
+                                                        detail = host.session.requestClassifiedDetail(c.classifiedId)
+                                                    }
+                                                    if (dispatched) {
+                                                        if (detail != null) {
+                                                            selectedClassified = detail
+                                                        } else {
+                                                            statusMessage = "Classified details unavailable"
+                                                        }
+                                                    }
+                                                } finally {
+                                                    if (inspectingItemId == itemKey) inspectingItemId = null
                                                 }
                                             }
-                                            loadingLabel = null
                                         }
                                     },
                                 )
@@ -1535,6 +1591,7 @@ fun GridSearchScreen(host: ViewerHost) {
                         if (needsFeeConfirmation) {
                             ThemedButton(
                                 onClick = { confirmJoinFeeGroupId = null },
+                                enabled = !joiningGroup,
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) {
@@ -1545,41 +1602,7 @@ fun GridSearchScreen(host: ViewerHost) {
                                 onClick = {
                                     scope.launch {
                                         joiningGroup = true
-                                        confirmJoinFeeGroupId = null
-                                        var ok = false
-                                        val dispatched = runConnectedSessionAction(
-                                            session = host.session,
-                                            disconnectedMessage = disconnectedMsg,
-                                            onDisconnected = {
-                                                statusIsError = true
-                                                statusMessage = it
-                                            },
-                                        ) {
-                                            ok = host.session.joinGroup(profile.groupId)
-                                        }
-                                        joiningGroup = false
-                                        if (dispatched) {
-                                            statusIsError = !ok
-                                            statusMessage = if (ok) "Joined ${profile.name}" else "Could not join ${profile.name}"
-                                            if (ok) selectedGroup = null
-                                        }
-                                    }
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("grid_search_group_join_confirm"),
-                            ) {
-                                Text(stringResource(R.string.commerce_grid_search_confirm_join_l, profile.membershipFee))
-                            }
-                        } else {
-                            ThemedButton(
-                                enabled = isConnected && !joiningGroup,
-                                onClick = {
-                                    if (profile.membershipFee > 0) {
-                                        confirmJoinFeeGroupId = profile.groupId
-                                    } else {
-                                        scope.launch {
-                                            joiningGroup = true
+                                        try {
                                             var ok = false
                                             val dispatched = runConnectedSessionAction(
                                                 session = host.session,
@@ -1591,11 +1614,63 @@ fun GridSearchScreen(host: ViewerHost) {
                                             ) {
                                                 ok = host.session.joinGroup(profile.groupId)
                                             }
-                                            joiningGroup = false
                                             if (dispatched) {
                                                 statusIsError = !ok
                                                 statusMessage = if (ok) "Joined ${profile.name}" else "Could not join ${profile.name}"
-                                                if (ok) selectedGroup = null
+                                                if (ok) {
+                                                    confirmJoinFeeGroupId = null
+                                                    selectedGroup = null
+                                                }
+                                            }
+                                        } finally {
+                                            joiningGroup = false
+                                        }
+                                    }
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("grid_search_group_join_confirm"),
+                            ) {
+                                if (joiningGroup) {
+                                    CrystalLoader(
+                                        size = 16.dp,
+                                        variant = CrystalLoaderVariant.Inline,
+                                        contentDescription = null,
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.commerce_grid_search_joining_group))
+                                } else {
+                                    Text(stringResource(R.string.commerce_grid_search_confirm_join_l, profile.membershipFee))
+                                }
+                            }
+                        } else {
+                            ThemedButton(
+                                enabled = isConnected && !joiningGroup,
+                                onClick = {
+                                    if (profile.membershipFee > 0) {
+                                        confirmJoinFeeGroupId = profile.groupId
+                                    } else {
+                                        scope.launch {
+                                            joiningGroup = true
+                                            try {
+                                                var ok = false
+                                                val dispatched = runConnectedSessionAction(
+                                                    session = host.session,
+                                                    disconnectedMessage = disconnectedMsg,
+                                                    onDisconnected = {
+                                                        statusIsError = true
+                                                        statusMessage = it
+                                                    },
+                                                ) {
+                                                    ok = host.session.joinGroup(profile.groupId)
+                                                }
+                                                if (dispatched) {
+                                                    statusIsError = !ok
+                                                    statusMessage = if (ok) "Joined ${profile.name}" else "Could not join ${profile.name}"
+                                                    if (ok) selectedGroup = null
+                                                }
+                                            } finally {
+                                                joiningGroup = false
                                             }
                                         }
                                     }
@@ -1604,7 +1679,17 @@ fun GridSearchScreen(host: ViewerHost) {
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("grid_search_group_join"),
                             ) {
-                                Text(if (profile.membershipFee > 0) "Join (L$${profile.membershipFee})" else "Join Group")
+                                if (joiningGroup) {
+                                    CrystalLoader(
+                                        size = 16.dp,
+                                        variant = CrystalLoaderVariant.Inline,
+                                        contentDescription = null,
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(stringResource(R.string.commerce_grid_search_joining_group))
+                                } else {
+                                    Text(if (profile.membershipFee > 0) "Join (L$${profile.membershipFee})" else "Join Group")
+                                }
                             }
                         }
                     } else {
@@ -1734,6 +1819,7 @@ private fun SearchResultCard(
     subtitle: String,
     actionLabel: String?,
     onAction: () -> Unit,
+    isLoading: Boolean = false,
 ) {
     Surface(
         shape = MaterialTheme.shapes.small,
@@ -1742,7 +1828,7 @@ private fun SearchResultCard(
             .fillMaxWidth()
             .then(
                 if (actionLabel != null) {
-                    Modifier.clickable(role = Role.Button, onClick = onAction)
+                    Modifier.clickable(enabled = !isLoading, role = Role.Button, onClick = onAction)
                 } else {
                     Modifier
                 },
@@ -1764,46 +1850,32 @@ private fun SearchResultCard(
                 )
             }
             if (actionLabel != null) {
-                ThemedEntityActionButton(
-                    actionLabel = actionLabel,
-                    entityName = title,
-                    onClick = onAction,
-                    style = EntityActionButtonStyle.OUTLINED,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun CategoryChipStrip(
-    options: List<app.linkpoint.core.model.GridSearchCategoryOption>,
-    selectedId: Int,
-    onSelect: (Int) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            text = "Category",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .selectableGroup(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            for (option in options) {
-                ThemedHudChip(
-                    label = option.label,
-                    selected = selectedId == option.id,
-                    role = Role.RadioButton,
-                    onClick = { onSelect(option.id) },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("grid_search_filter_category_${option.id}"),
-                )
+                if (isLoading) {
+                    ThemedButton(
+                        onClick = {},
+                        enabled = false,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .linkpointPoliteStatus()
+                            .testTag("grid_search_result_loading"),
+                    ) {
+                        CrystalLoader(
+                            size = 16.dp,
+                            variant = CrystalLoaderVariant.Inline,
+                            contentDescription = null,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.commerce_grid_search_loading))
+                    }
+                } else {
+                    ThemedEntityActionButton(
+                        actionLabel = actionLabel,
+                        entityName = title,
+                        onClick = onAction,
+                        style = EntityActionButtonStyle.OUTLINED,
+                    )
+                }
             }
         }
     }
