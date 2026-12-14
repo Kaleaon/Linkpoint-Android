@@ -8,6 +8,7 @@ import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
+import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
@@ -201,6 +202,14 @@ class GpuTextures(
 
     /** Exact GPU bytes currently held by media textures (no mip chains). */
     val mediaTextureBytesUsed: Long get() = coordinator.mediaTextureBytesUsed
+
+    /** Evict GPU textures according to [tier] via [SharedTextureCacheCoordinator.trimMemory]. */
+    fun trimMemory(
+        tier: MemoryTrimTier,
+        protectActiveFrame: Boolean = true,
+    ) {
+        coordinator.trimMemory(tier, protectActiveFrame = protectActiveFrame)
+    }
 
     /** Total textures promoted in-place from a predictive preview mipmap to full resolution on the GPU. */
     val upgradedOnGpuCount: Int get() = coordinator.upgradedOnGpuCount

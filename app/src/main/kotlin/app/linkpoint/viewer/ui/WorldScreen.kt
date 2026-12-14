@@ -239,10 +239,12 @@ import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
@@ -315,8 +317,11 @@ fun WorldScreen(
     var engineSelection by remember { mutableStateOf<Pair<WorldRenderEngine, RenderBackendStatus>?>(null) }
 
     LaunchedEffect(renderEngineBackend, filamentGraphicsApi) {
-        val (glesMajor, glesMinor) = RenderBackendProbe.detectDeviceGlEsVersion(ctx)
-        val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(ctx)
+        val (glesMajor, glesMinor, vulkanCapability) = withContext(Dispatchers.Default) {
+            val (major, minor) = RenderBackendProbe.detectDeviceGlEsVersion(ctx)
+            val capability = RenderBackendProbe.detectDeviceVulkanCapability(ctx)
+            Triple(major, minor, capability)
+        }
         val preFlight = RenderBackendProbe.evaluatePreFlight(
             requested = renderEngineBackend,
             glesMajor = glesMajor,
@@ -346,6 +351,7 @@ fun WorldScreen(
                     preloadedCorePayloads = corePayloads,
                     deferOptionalMaterials = corePayloads != null,
                     filamentApiPreference = filamentGraphicsApi,
+                    deviceTier = host.deviceTier,
                 ).also { (engine, _) ->
                     engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
                         host.soundController.updateCameraPose(eye, center, avatarPos)
@@ -504,6 +510,8 @@ fun WorldScreen(
     LaunchedEffect(renderer, isInPip) { renderer.pictureInPictureMode = isInPip }
     val vsyncMode by host.vsyncMode.collectAsState()
     LaunchedEffect(renderer, vsyncMode) { renderer.vsyncMode = vsyncMode }
+    val frameRateCap by host.frameRateCap.collectAsState()
+    LaunchedEffect(renderer, frameRateCap) { renderer.frameRateCap = frameRateCap }
     val predictivePreloading by host.predictiveTexturePreloading.collectAsState()
     LaunchedEffect(renderer, predictivePreloading) { renderer.predictiveTexturePreloadingEnabled = predictivePreloading }
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
