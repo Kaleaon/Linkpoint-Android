@@ -64,6 +64,7 @@ class AppearanceBakeCoordinator(
     private val onLegacyAppearanceWithIndices: ((isRebake: Boolean, forcedRebakeIndices: Set<Int>) -> Unit)? = null,
     private val onBakeState: (AppearanceSyncState) -> Unit = {},
     private val awaitCofBeforeLegacySync: () -> Boolean = { true },
+    private val onCancelLegacyBake: () -> Unit = {},
 ) {
     private val _regionConfig = MutableStateFlow(RegionSsaConfig())
     val regionConfig: StateFlow<RegionSsaConfig> = _regionConfig
@@ -110,6 +111,7 @@ class AppearanceBakeCoordinator(
             pendingRebake = false
             pendingSyncNeeded = false
             pendingForcedRebakeIndices.clear()
+            onCancelLegacyBake()
         }
         onBakeState(AppearanceSyncState.Idle)
         return gen
@@ -181,6 +183,7 @@ class AppearanceBakeCoordinator(
             pendingRebake = false
             pendingSyncNeeded = false
             pendingForcedRebakeIndices.clear()
+            onCancelLegacyBake()
         }
         onBakeState(AppearanceSyncState.Idle)
     }
@@ -220,6 +223,7 @@ class AppearanceBakeCoordinator(
                 pendingSyncNeeded = true
                 bakeJob?.cancel()
                 bakeJob = null
+                onCancelLegacyBake()
             }
         }
         scope.launch {
@@ -256,6 +260,7 @@ class AppearanceBakeCoordinator(
                 pendingSyncNeeded = true
                 bakeJob?.cancel()
                 bakeJob = null
+                onCancelLegacyBake()
             }
         }
         return try {
@@ -368,18 +373,26 @@ class AppearanceBakeCoordinator(
         forcedRebakeIndices: Set<Int> = emptySet(),
     ) {
         if (!isConnected() || isSsaEnabled) return
-        val (effectiveRebake, combinedIndices) = synchronized(scheduleLock) {
+        val shouldSerializeWithCof = awaitCofBeforeLegacySync()
+        synchronized(scheduleLock) {
             if (isSsaEnabled) return
+            if (shouldSerializeWithCof && pendingMutations > 0) {
+                pendingSyncNeeded = true
+                if (isRebake) pendingRebake = true
+                pendingForcedRebakeIndices.addAll(forcedRebakeIndices)
+                bakeJob?.cancel()
+                bakeJob = null
+                return
+            }
             bakeJob?.cancel()
             bakeJob = null
-            val r = pendingRebake || isRebake
+            val effectiveRebake = pendingRebake || isRebake
             pendingRebake = false
-            val all = LinkedHashSet(pendingForcedRebakeIndices)
-            all.addAll(forcedRebakeIndices)
+            val combinedIndices = LinkedHashSet(pendingForcedRebakeIndices)
+            combinedIndices.addAll(forcedRebakeIndices)
             pendingForcedRebakeIndices.clear()
-            r to all
+            dispatchLegacyAppearance(effectiveRebake, combinedIndices)
         }
-        dispatchLegacyAppearance(effectiveRebake, combinedIndices)
     }
 
     private fun dispatchLegacyAppearance(isRebake: Boolean, forcedRebakeIndices: Set<Int>) {

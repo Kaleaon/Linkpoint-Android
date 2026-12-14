@@ -3,11 +3,17 @@ package app.linkpoint.viewer
 import android.app.Application
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
+import app.linkpoint.core.DeviceHardwareProfile
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.classifyDeviceTier
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
+import app.linkpoint.viewer.world.DeviceCapabilityProbe
 import app.linkpoint.viewer.world.FilamentRuntimeState
 import app.linkpoint.viewer.world.MobileMaterialCompiler
+import java.io.File
 
 internal data class StartupGraphicsResult(
     val filamentInitialized: Boolean,
@@ -76,6 +82,14 @@ open class LinkpointApp : Application() {
     private var lastObservedLocaleTag: String? = null
 
     @Volatile
+    var deviceTier: DeviceTier = DeviceTier.STANDARD
+        private set
+
+    @Volatile
+    var deviceTierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD
+        private set
+
+    @Volatile
     var isFilamentInitialized: Boolean = false
         private set
 
@@ -85,14 +99,20 @@ open class LinkpointApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        val prefs = Prefs(this)
+        val hardwareProfile = probeDeviceHardwareProfile()
+        val resolvedTier = classifyDeviceTier(hardwareProfile)
+        val tierDefaults = DeviceTierDefaults.forTier(resolvedTier)
+        deviceTier = resolvedTier
+        deviceTierDefaults = tierDefaults
+        val prefs = Prefs(this, tierDefaults)
         // Install automatic crash/ANR/error capture before native graphics initialization.
         bugReporter = AutoBugReporter(this, prefs)
-        // Flush any report persisted by a previous launch BEFORE heavy init: if this
-        // launch dies pre-UI the same way (issue #577), the async launch upload would
-        // lose that race on every start and no report would ever leave the device.
-        // Bounded and a no-op when nothing is pending.
-        bugReporter.flushPendingReportsBlocking()
+        // Only run the bounded blocking flush if a previous launch recorded a pre-UI
+        // startup crash marker (issue #577); normal cold starts perform zero synchronous
+        // disk scans or thread joins on the main thread.
+        if (File(filesDir, "bug_reports/${AutoBugReporter.PRE_UI_CRASH_MARKER_NAME}").exists()) {
+            bugReporter.flushPendingReportsBlocking()
+        }
         initNativeGraphics()
         host = try {
             ViewerHost(this, prefs, bugReporter)
@@ -106,6 +126,7 @@ open class LinkpointApp : Application() {
                 title = "ViewerHost init failed",
                 syncToDisk = true,
             )
+            bugReporter.markPreUiCrash()
             throw t
         }
         try {
@@ -118,6 +139,12 @@ open class LinkpointApp : Application() {
         }
         lastObservedLocaleTag = LocalizedContextProvider.activeLocaleTag(this)
     }
+
+    /**
+     * Probes hardware RAM, heap class, and performance class once during startup.
+     * Overridable in tests to verify tier-dependent initialization without mutating host JVM heap.
+     */
+    protected open fun probeDeviceHardwareProfile(): DeviceHardwareProfile = DeviceCapabilityProbe.probeHardwareProfile(this)
 
     /**
      * Loads native Filament and mobile material-compiler libraries.
@@ -134,6 +161,7 @@ open class LinkpointApp : Application() {
                     title = "Filament native init failed",
                     syncToDisk = true,
                 )
+                bugReporter.markPreUiCrash()
             },
             onFilamatSkipped = {
                 bugReporter.recordBreadcrumb(
@@ -148,6 +176,7 @@ open class LinkpointApp : Application() {
                     title = "filamat-android mobile init failed",
                     syncToDisk = true,
                 )
+                bugReporter.markPreUiCrash()
             },
         )
         isFilamentInitialized = graphicsResult.filamentInitialized
