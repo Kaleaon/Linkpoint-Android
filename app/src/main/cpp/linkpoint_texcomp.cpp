@@ -1,6 +1,7 @@
 #include "linkpoint_texcomp.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 
@@ -140,23 +141,109 @@ inline void encode_astc4x4_block(const uint8_t block[64], uint8_t out[16]) {
     }
 
     const bool is_opaque = (min_rgba[3] == 255);
-    const int32_t dr = static_cast<int32_t>(max_rgba[0]) - static_cast<int32_t>(min_rgba[0]);
-    const int32_t dg = static_cast<int32_t>(max_rgba[1]) - static_cast<int32_t>(min_rgba[1]);
-    const int32_t db = static_cast<int32_t>(max_rgba[2]) - static_cast<int32_t>(min_rgba[2]);
-    const int32_t da = is_opaque ? 0 : (static_cast<int32_t>(max_rgba[3]) - static_cast<int32_t>(min_rgba[3]));
 
-    // Pick principal axis along the bounding-box diagonal and find extreme pixels.
-    int32_t min_proj = 0x7FFFFFFF;
-    int32_t max_proj = -0x7FFFFFFF;
+    // Compute centroid-centered channel covariance and farthest-from-centroid seed vector.
+    float mean[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    for (int i = 0; i < 16; ++i) {
+        const uint8_t* p = block + i * 4;
+        mean[0] += static_cast<float>(p[0]);
+        mean[1] += static_cast<float>(p[1]);
+        mean[2] += static_cast<float>(p[2]);
+        if (!is_opaque) {
+            mean[3] += static_cast<float>(p[3]);
+        }
+    }
+    constexpr float kInv16 = 1.0f / 16.0f;
+    mean[0] *= kInv16;
+    mean[1] *= kInv16;
+    mean[2] *= kInv16;
+    mean[3] = is_opaque ? 0.0f : (mean[3] * kInv16);
+
+    float centered[16][4];
+    float cov[4][4] = {};
+    float far_vec[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    float max_dist_sq = -1.0f;
+    for (int i = 0; i < 16; ++i) {
+        const uint8_t* p = block + i * 4;
+        const float dx = static_cast<float>(p[0]) - mean[0];
+        const float dy = static_cast<float>(p[1]) - mean[1];
+        const float dz = static_cast<float>(p[2]) - mean[2];
+        const float dw = is_opaque ? 0.0f : (static_cast<float>(p[3]) - mean[3]);
+        centered[i][0] = dx;
+        centered[i][1] = dy;
+        centered[i][2] = dz;
+        centered[i][3] = dw;
+
+        const float dist_sq = dx * dx + dy * dy + dz * dz + dw * dw;
+        if (dist_sq > max_dist_sq) {
+            max_dist_sq = dist_sq;
+            far_vec[0] = dx;
+            far_vec[1] = dy;
+            far_vec[2] = dz;
+            far_vec[3] = dw;
+        }
+
+        cov[0][0] += dx * dx;
+        cov[0][1] += dx * dy;
+        cov[0][2] += dx * dz;
+        cov[1][1] += dy * dy;
+        cov[1][2] += dy * dz;
+        cov[2][2] += dz * dz;
+        if (!is_opaque) {
+            cov[0][3] += dx * dw;
+            cov[1][3] += dy * dw;
+            cov[2][3] += dz * dw;
+            cov[3][3] += dw * dw;
+        }
+    }
+    cov[1][0] = cov[0][1];
+    cov[2][0] = cov[0][2];
+    cov[2][1] = cov[1][2];
+    cov[3][0] = cov[0][3];
+    cov[3][1] = cov[1][3];
+    cov[3][2] = cov[2][3];
+
+    // Signed principal axis via power iteration seeded from farthest-from-centroid vector
+    // (guaranteed non-orthogonal to covariance column space for any non-uniform block).
+    float axis[4] = {far_vec[0], far_vec[1], far_vec[2], far_vec[3]};
+    const int dims = is_opaque ? 3 : 4;
+    for (int iter = 0; iter < 6; ++iter) {
+        float next[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+        for (int r = 0; r < dims; ++r) {
+            float acc = 0.0f;
+            for (int c = 0; c < dims; ++c) {
+                acc += cov[r][c] * axis[c];
+            }
+            next[r] = acc;
+        }
+        const float norm_sq =
+            next[0] * next[0] + next[1] * next[1] + next[2] * next[2] + next[3] * next[3];
+        if (norm_sq > 1e-12f) {
+            const float inv_norm = 1.0f / std::sqrt(norm_sq);
+            axis[0] = next[0] * inv_norm;
+            axis[1] = next[1] * inv_norm;
+            axis[2] = next[2] * inv_norm;
+            axis[3] = next[3] * inv_norm;
+        } else {
+            axis[0] = far_vec[0];
+            axis[1] = far_vec[1];
+            axis[2] = far_vec[2];
+            axis[3] = far_vec[3];
+            break;
+        }
+    }
+
+    // Project centered pixels onto the signed principal axis to find extreme endpoints.
+    float min_proj = 1e30f;
+    float max_proj = -1e30f;
     int min_idx = 0;
     int max_idx = 0;
     for (int i = 0; i < 16; ++i) {
-        const uint8_t* p = block + i * 4;
-        const int32_t proj =
-            static_cast<int32_t>(p[0]) * dr +
-            static_cast<int32_t>(p[1]) * dg +
-            static_cast<int32_t>(p[2]) * db +
-            static_cast<int32_t>(p[3]) * da;
+        const float proj =
+            centered[i][0] * axis[0] +
+            centered[i][1] * axis[1] +
+            centered[i][2] * axis[2] +
+            centered[i][3] * axis[3];
         if (proj < min_proj) {
             min_proj = proj;
             min_idx = i;
