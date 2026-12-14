@@ -1650,18 +1650,9 @@ fun InventoryScreen(host: ViewerHost) {
     confirmApplySettingsParcel?.let { settingsItem ->
         val parcel by host.session.parcel.collectAsState()
         val parcelName = parcel?.name?.takeIf { it.isNotBlank() } ?: "Current Parcel"
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.inventory_settings_confirm_parcel_title),
             onDismissRequest = { confirmApplySettingsParcel = null },
-            title = { Text(stringResource(R.string.inventory_settings_confirm_parcel_title)) },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.inventory_settings_confirm_parcel_body,
-                        settingsItem.name,
-                        parcelName,
-                    ),
-                )
-            },
             dismissButton = {
                 ThemedButton(
                     onClick = { confirmApplySettingsParcel = null },
@@ -1706,7 +1697,15 @@ fun InventoryScreen(host: ViewerHost) {
                     Text(stringResource(R.string.world_eep_editor_confirm_apply))
                 }
             },
-        )
+        ) {
+            Text(
+                stringResource(
+                    R.string.inventory_settings_confirm_parcel_body,
+                    settingsItem.name,
+                    parcelName,
+                ),
+            )
+        }
     }
 
     // Share Item / Folder Resident Picker Dialog
