@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.GLOW_DEFAULT
 import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
 import org.junit.Assert.assertEquals
@@ -19,17 +20,35 @@ class DeviceTierTest {
             largeMemoryClassMb = 1024,
             maxHeapBytes = 1024L * DeviceTierThresholds.BYTES_PER_MIB,
             mediaPerformanceClass = 34,
+            glesMajor = 3,
+            glesMinor = 2,
+            vulkanSupported = true,
+            vulkanMajor = 1,
+            vulkanMinor = 3,
+            gpuRenderer = "Adreno (TM) 740",
         )
         assertEquals(DeviceTier.CONSTRAINED, classifyDeviceTier(profile))
     }
 
     @Test
-    fun `totalRamBytes at or below 3 GiB classifies as CONSTRAINED and above 3 GiB as STANDARD`() {
-        val exactThreeGib = DeviceHardwareProfile(
+    fun `totalRamBytes at or below 4 GiB classifies as CONSTRAINED and above 4 GiB as STANDARD`() {
+        val exactFourGib = DeviceHardwareProfile(
+            totalRamBytes = 4L * DeviceTierThresholds.BYTES_PER_GIB,
+            memoryClassMb = 256,
+            maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
+            glesMajor = 3,
+            glesMinor = 2,
+            vulkanSupported = true,
+            vulkanMajor = 1,
+            vulkanMinor = 1,
+        )
+        assertEquals(DeviceTier.CONSTRAINED, classifyDeviceTier(exactFourGib))
+
+        val threeGib = DeviceHardwareProfile(
             totalRamBytes = 3L * DeviceTierThresholds.BYTES_PER_GIB,
             maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
         )
-        assertEquals(DeviceTier.CONSTRAINED, classifyDeviceTier(exactThreeGib))
+        assertEquals(DeviceTier.CONSTRAINED, classifyDeviceTier(threeGib))
 
         val twoGib = DeviceHardwareProfile(
             totalRamBytes = 2L * DeviceTierThresholds.BYTES_PER_GIB,
@@ -37,11 +56,44 @@ class DeviceTierTest {
         )
         assertEquals(DeviceTier.CONSTRAINED, classifyDeviceTier(twoGib))
 
-        val justAboveThreeGib = DeviceHardwareProfile(
-            totalRamBytes = 3L * DeviceTierThresholds.BYTES_PER_GIB + 1L,
+        val justAboveFourGib = DeviceHardwareProfile(
+            totalRamBytes = 4L * DeviceTierThresholds.BYTES_PER_GIB + 1L,
+            memoryClassMb = 256,
             maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
         )
-        assertEquals(DeviceTier.STANDARD, classifyDeviceTier(justAboveThreeGib))
+        assertEquals(DeviceTier.STANDARD, classifyDeviceTier(justAboveFourGib))
+    }
+
+    @Test
+    fun `memoryClassMb at or below 192 classifies as CONSTRAINED while 193 or zero does not`() {
+        val exact192 = DeviceHardwareProfile(
+            totalRamBytes = 6L * DeviceTierThresholds.BYTES_PER_GIB,
+            memoryClassMb = 192,
+            maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
+            mediaPerformanceClass = 34,
+        )
+        assertEquals(DeviceTier.CONSTRAINED, classifyDeviceTier(exact192))
+
+        val low128 = DeviceHardwareProfile(
+            totalRamBytes = 8L * DeviceTierThresholds.BYTES_PER_GIB,
+            memoryClassMb = 128,
+            maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
+        )
+        assertEquals(DeviceTier.CONSTRAINED, classifyDeviceTier(low128))
+
+        val above192 = DeviceHardwareProfile(
+            totalRamBytes = 6L * DeviceTierThresholds.BYTES_PER_GIB,
+            memoryClassMb = 193,
+            maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
+        )
+        assertEquals(DeviceTier.STANDARD, classifyDeviceTier(above192))
+
+        val missingMemoryClass = DeviceHardwareProfile(
+            totalRamBytes = 6L * DeviceTierThresholds.BYTES_PER_GIB,
+            memoryClassMb = 0,
+            maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
+        )
+        assertEquals(DeviceTier.STANDARD, classifyDeviceTier(missingMemoryClass))
     }
 
     @Test
@@ -70,6 +122,93 @@ class DeviceTierTest {
     }
 
     @Test
+    fun `OpenGL ES 2x and weak or software GPU renderers classify as CONSTRAINED`() {
+        val gles2HighRam = DeviceHardwareProfile(
+            totalRamBytes = 8L * DeviceTierThresholds.BYTES_PER_GIB,
+            memoryClassMb = 512,
+            maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
+            mediaPerformanceClass = 34,
+            glesMajor = 2,
+            glesMinor = 0,
+            vulkanSupported = false,
+        )
+        assertEquals(DeviceTier.CONSTRAINED, classifyDeviceTier(gles2HighRam))
+
+        val weakRenderers = listOf(
+            "PowerVR Rogue GE8320",
+            "SwiftShader Device (Subzero)",
+            "Mali-G72 MP3",
+            "Mali-T830",
+            "Adreno (TM) 506",
+            "Adreno 430",
+            "llvmpipe (LLVM 15.0.7)",
+        )
+        for (renderer in weakRenderers) {
+            val profile = DeviceHardwareProfile(
+                totalRamBytes = 8L * DeviceTierThresholds.BYTES_PER_GIB,
+                memoryClassMb = 512,
+                maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
+                glesMajor = 3,
+                glesMinor = 2,
+                vulkanSupported = true,
+                vulkanMajor = 1,
+                vulkanMinor = 1,
+                gpuRenderer = renderer,
+            )
+            assertEquals("Expected CONSTRAINED for $renderer", DeviceTier.CONSTRAINED, classifyDeviceTier(profile))
+        }
+
+        val capableMidRange = DeviceHardwareProfile(
+            totalRamBytes = 6L * DeviceTierThresholds.BYTES_PER_GIB,
+            memoryClassMb = 256,
+            maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
+            glesMajor = 3,
+            glesMinor = 2,
+            vulkanSupported = true,
+            vulkanMajor = 1,
+            vulkanMinor = 1,
+            gpuRenderer = "Adreno (TM) 642L",
+        )
+        assertEquals(DeviceTier.STANDARD, classifyDeviceTier(capableMidRange))
+    }
+
+    @Test
+    fun `unsupported Vulkan classifies non-high-end hardware as CONSTRAINED while preserving high-end`() {
+        val midRangeNoVulkan = DeviceHardwareProfile(
+            totalRamBytes = 6L * DeviceTierThresholds.BYTES_PER_GIB,
+            memoryClassMb = 256,
+            maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
+            glesMajor = 3,
+            glesMinor = 1,
+            vulkanSupported = false,
+            gpuRenderer = "Adreno (TM) 610",
+        )
+        assertEquals(DeviceTier.CONSTRAINED, classifyDeviceTier(midRangeNoVulkan))
+
+        val highEndNoVulkan = DeviceHardwareProfile(
+            totalRamBytes = 8L * DeviceTierThresholds.BYTES_PER_GIB,
+            memoryClassMb = 512,
+            maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
+            glesMajor = 3,
+            glesMinor = 2,
+            vulkanSupported = false,
+            gpuRenderer = "Adreno (TM) 740",
+        )
+        assertEquals(DeviceTier.HIGH_END, classifyDeviceTier(highEndNoVulkan))
+
+        val perfClassHighEndNoVulkan = DeviceHardwareProfile(
+            totalRamBytes = 6L * DeviceTierThresholds.BYTES_PER_GIB,
+            memoryClassMb = 256,
+            maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
+            mediaPerformanceClass = 33,
+            glesMajor = 3,
+            glesMinor = 2,
+            vulkanSupported = false,
+        )
+        assertEquals(DeviceTier.HIGH_END, classifyDeviceTier(perfClassHighEndNoVulkan))
+    }
+
+    @Test
     fun `mid-range and unpopulated profiles classify as STANDARD`() {
         val midRange = DeviceHardwareProfile(
             isLowRamDevice = false,
@@ -78,6 +217,11 @@ class DeviceTierTest {
             largeMemoryClassMb = 512,
             maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
             mediaPerformanceClass = 31,
+            glesMajor = 3,
+            glesMinor = 2,
+            vulkanSupported = true,
+            vulkanMajor = 1,
+            vulkanMinor = 1,
         )
         assertEquals(DeviceTier.STANDARD, classifyDeviceTier(midRange))
 
@@ -118,6 +262,10 @@ class DeviceTierTest {
         assertEquals(64f, constrained.drawDistanceMeters, 0.001f)
         assertEquals(500, constrained.maxDrawnObjects)
         assertEquals(128, constrained.vramBudgetMb)
+        assertEquals(0.75f, constrained.lodFactor, 0.001f)
+        assertEquals(50_000, constrained.maxAvatarComplexity)
+        assertEquals(0.5f, constrained.shadowResolutionScale, 0.001f)
+        assertEquals("30", constrained.frameRateCapKey)
         assertFalse(constrained.predictiveTexturePreloading)
         assertFalse(constrained.keepWorldSceneInBackground)
         assertFalse(constrained.crtEffectsEnabled)
@@ -139,6 +287,10 @@ class DeviceTierTest {
             assertEquals(128f, defaults.drawDistanceMeters, 0.001f)
             assertEquals(1000, defaults.maxDrawnObjects)
             assertEquals(256, defaults.vramBudgetMb)
+            assertEquals(1.25f, defaults.lodFactor, 0.001f)
+            assertEquals(AvatarComplexity.DEFAULT_MAX_COMPLEXITY, defaults.maxAvatarComplexity)
+            assertEquals(1.0f, defaults.shadowResolutionScale, 0.001f)
+            assertEquals("auto", defaults.frameRateCapKey)
             assertTrue(defaults.predictiveTexturePreloading)
             assertTrue(defaults.keepWorldSceneInBackground)
             assertTrue(defaults.crtEffectsEnabled)

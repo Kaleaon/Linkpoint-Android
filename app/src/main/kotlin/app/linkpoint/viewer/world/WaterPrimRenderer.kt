@@ -589,6 +589,13 @@ class WaterPrimRenderer(
         pw.water.destroy()
     }
 
+    /** Record all texture UUIDs currently bound to active prim-water normal-map samplers. */
+    fun collectActiveTextures(out: MutableSet<UUID>) {
+        for (pw in prims.values) {
+            pw.water.collectActiveTextures(out)
+        }
+    }
+
     /** Rebind or unbind any prim-water normal-map sampler referencing [oldTexture] before destruction. */
     fun onBeforeDestroyTexture(oldTexture: Texture, replacement: Texture?) {
         for (pw in prims.values) {

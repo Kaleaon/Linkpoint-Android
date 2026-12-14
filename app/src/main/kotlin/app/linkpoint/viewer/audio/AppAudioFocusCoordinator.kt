@@ -126,7 +126,7 @@ class AppAudioFocusCoordinator internal constructor(
                 mediaFocusHeld = false
                 mediaFocusGeneration++
             }
-            if (mediaWanted) {
+            if (mediaWanted && !mediaLostPermanently) {
                 _mediaFocusState.value = MediaFocusState.DUCKED
             }
             abandonRingtone = ringtoneFocusActive || ringtoneFocusOwner != null
@@ -185,7 +185,7 @@ class AppAudioFocusCoordinator internal constructor(
             if (voiceFocusGeneration == gen) {
                 if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
                     voiceFocusActive = true
-                    if (mediaWanted) {
+                    if (mediaWanted && !mediaLostPermanently) {
                         _mediaFocusState.value = MediaFocusState.DUCKED
                     }
                 } else {
@@ -264,7 +264,7 @@ class AppAudioFocusCoordinator internal constructor(
                 mediaFocusHeld = false
                 mediaFocusGeneration++
             }
-            if (mediaWanted) {
+            if (mediaWanted && !mediaLostPermanently) {
                 _mediaFocusState.value = MediaFocusState.DUCKED
             }
             abandonTonePreview = tonePreviewFocusActive || tonePreviewFocusOwner != null
@@ -320,7 +320,7 @@ class AppAudioFocusCoordinator internal constructor(
                 AudioManager.AUDIOFOCUS_REQUEST_FAILED
             } else if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
                 ringtoneFocusActive = true
-                if (mediaWanted) {
+                if (mediaWanted && !mediaLostPermanently) {
                     _mediaFocusState.value = MediaFocusState.DUCKED
                 }
                 result
@@ -388,7 +388,7 @@ class AppAudioFocusCoordinator internal constructor(
                 mediaFocusHeld = false
                 mediaFocusGeneration++
             }
-            if (mediaWanted) {
+            if (mediaWanted && !mediaLostPermanently) {
                 _mediaFocusState.value = MediaFocusState.DUCKED
             }
             abandonUiChime = uiChimeExternalFocusHeld
@@ -438,7 +438,7 @@ class AppAudioFocusCoordinator internal constructor(
                 AudioManager.AUDIOFOCUS_REQUEST_FAILED
             } else if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
                 tonePreviewFocusActive = true
-                if (mediaWanted) {
+                if (mediaWanted && !mediaLostPermanently) {
                     _mediaFocusState.value = MediaFocusState.DUCKED
                 }
                 result
@@ -607,6 +607,14 @@ class AppAudioFocusCoordinator internal constructor(
                 _mediaFocusState.value = MediaFocusState.GAINED
                 needRequest = false
                 currentState = MediaFocusState.GAINED
+            } else if (wasWanted && mediaLostPermanently) {
+                // External app took permanent focus or output became noisy while parcel audio
+                // remained configured on; do not steal focus back or un-pause until the user
+                // explicitly restarts/reconnects playback.
+                abandonMedia = false
+                needRequest = false
+                _mediaFocusState.value = MediaFocusState.PAUSED
+                currentState = MediaFocusState.PAUSED
             } else if (hasHigherThanMediaFocusLocked()) {
                 mediaLostPermanently = false
                 abandonMedia = false
@@ -617,13 +625,6 @@ class AppAudioFocusCoordinator internal constructor(
                 abandonMedia = false
                 needRequest = false
                 currentState = _mediaFocusState.value
-            } else if (wasWanted && mediaLostPermanently) {
-                // External app took permanent focus while parcel audio remained configured on;
-                // do not steal focus back until the user explicitly restarts/reconnects playback.
-                abandonMedia = false
-                needRequest = false
-                _mediaFocusState.value = MediaFocusState.PAUSED
-                currentState = MediaFocusState.PAUSED
             } else {
                 mediaLostPermanently = false
                 abandonMedia = false
@@ -639,6 +640,26 @@ class AppAudioFocusCoordinator internal constructor(
             requestMediaFocusIfIdle()
         } else {
             currentState
+        }
+    }
+
+    /**
+     * Handle a noisy audio output disconnect (e.g. headphones unplugged or Bluetooth disconnected)
+     * reported by [StreamPlayer]. Abandons held `AUDIOFOCUS_GAIN` and moves parcel media into
+     * permanent pause state until the user explicitly resumes playback or media becomes unwanted.
+     */
+    fun onMediaAudioBecomingNoisy() {
+        val abandonMedia: Boolean
+        synchronized(lock) {
+            if (!mediaWanted) return
+            mediaLostPermanently = true
+            abandonMedia = mediaFocusHeld
+            mediaFocusHeld = false
+            mediaFocusGeneration++
+            _mediaFocusState.value = MediaFocusState.PAUSED
+        }
+        if (abandonMedia) {
+            val _ = runCatching { bridge.abandonMediaFocus() }
         }
     }
 
@@ -801,7 +822,7 @@ class AppAudioFocusCoordinator internal constructor(
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK,
                 AudioManager.AUDIOFOCUS_GAIN,
                 -> {
-                    if (mediaWanted) {
+                    if (mediaWanted && !mediaLostPermanently) {
                         _mediaFocusState.value = MediaFocusState.DUCKED
                     }
                 }
