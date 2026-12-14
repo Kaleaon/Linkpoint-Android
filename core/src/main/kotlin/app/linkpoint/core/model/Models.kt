@@ -3021,6 +3021,38 @@ data class SimTelemetry(
 ) {
     val hasLiveSample: Boolean get() = updatedAtMs > 0L
 
+    /** C.17 freshness: live only within [LIVE_MAX_AGE_MS]; future timestamps are stale. */
+    fun freshness(nowMs: Long): SimStatsFreshness = when {
+        updatedAtMs <= 0L -> SimStatsFreshness.NO_SAMPLE
+        nowMs < updatedAtMs -> SimStatsFreshness.STALE
+        nowMs - updatedAtMs <= LIVE_MAX_AGE_MS -> SimStatsFreshness.LIVE
+        else -> SimStatsFreshness.STALE
+    }
+
+    /** Age of the sample, or null when there is no sample or the timestamp is in the future. */
+    fun ageMs(nowMs: Long): Long? =
+        if (updatedAtMs > 0L && nowMs >= updatedAtMs) nowMs - updatedAtMs else null
+
+    /** "updated Ns/Nm/Nh/Nd ago" (floored); unknown age is stated, never invented. */
+    fun ageLabel(nowMs: Long): String {
+        val age = ageMs(nowMs) ?: return "age unknown"
+        val sec = age / 1_000L
+        return when {
+            sec < 60L -> "updated ${sec}s ago"
+            sec < 3_600L -> "updated ${sec / 60L}m ago"
+            sec < 86_400L -> "updated ${sec / 3_600L}h ago"
+            else -> "updated ${sec / 86_400L}d ago"
+        }
+    }
+
+    /** Last-update wall time `yyyy-MM-dd HH:mm:ss` local, or null without a sample. */
+    fun lastUpdateLabel(): String? = if (updatedAtMs > 0L) {
+        java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+            .format(java.util.Date(updatedAtMs))
+    } else {
+        null
+    }
+
     fun formatSnapshot(regionName: String? = null): String {
         val fpsText = simFps?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "—"
         val dilationText = timeDilation?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "—"
@@ -3029,7 +3061,32 @@ data class SimTelemetry(
         val regionLabel = regionName?.takeIf { it.isNotBlank() } ?: "—"
         return "Region: $regionLabel | Sim FPS: $fpsText | Time Dilation: $dilationText | Ping RTT: $pingText | Packet Loss: $lossText"
     }
+
+    /**
+     * Snapshot with C.17 freshness suffix, so a paste cannot pass stale figures
+     * off as current: live carries age+source, stale carries last-update
+     * date+source+last-known, no-sample says so.
+     */
+    fun formatSnapshotWithFreshness(regionName: String? = null, nowMs: Long): String {
+        val source = regionName?.takeIf { it.isNotBlank() }
+            ?.let { "source: SimStats from $it" } ?: "source: unknown"
+        val suffix = when (freshness(nowMs)) {
+            SimStatsFreshness.LIVE -> "SIMSTATS·LIVE | ${ageLabel(nowMs)} | $source"
+            SimStatsFreshness.STALE ->
+                "SIMSTATS·STALE (last-known) | last update ${lastUpdateLabel() ?: "unknown"} | ${ageLabel(nowMs)} | $source"
+            SimStatsFreshness.NO_SAMPLE -> "SIMSTATS·NO SAMPLE | $source"
+        }
+        return formatSnapshot(regionName) + " | " + suffix
+    }
+
+    companion object {
+        /** Live window pinned by mirror cycle 578 / design C.17. */
+        const val LIVE_MAX_AGE_MS: Long = 2_500L
+    }
 }
+
+/** C.17 SimStats freshness states; stale never reads as live. */
+enum class SimStatsFreshness { NO_SAMPLE, LIVE, STALE }
 
 /** Quick pre-modal availability check for enabling/disabling the Buy Land entry button. */
 sealed class ParcelBuyAvailability {
