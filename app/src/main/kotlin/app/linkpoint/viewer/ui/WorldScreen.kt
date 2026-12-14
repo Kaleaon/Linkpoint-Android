@@ -872,6 +872,14 @@ fun WorldScreen(
             }
         }
     }
+    val pendingOpenEepEditor by host.pendingOpenEepEditor.collectAsState()
+    LaunchedEffect(pendingOpenEepEditor, rlvaEnabled, rlvaRestrictions) {
+        if (pendingOpenEepEditor && host.consumePendingOpenEepEditor()) {
+            if (canOpenEepEditor(rlvaEnabled, host.session.rlva.canSetEnvironment())) {
+                activeTool = ActiveWorldTool.EEP_EDITOR
+            }
+        }
+    }
 
     LaunchedEffect(renderer, hideSelfMouselook) {
         renderer.updateRenderDebugFilter { it.copy(hideSelfInMouselook = hideSelfMouselook) }

@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -73,6 +74,12 @@ fun QuickPrefsDrawer(
     val showAvatarNameplates by host.showAvatarNameplates.collectAsState()
     val presenceCfg by host.session.presenceConfig.collectAsState()
     val phototoolsSky by host.phototoolsSkyState.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canSetEnvironment()
+    }
+    var showMyEnvironments by remember { mutableStateOf(false) }
     val audioCfg by host.audioSettings.collectAsState()
     var localCollapsed by rememberSaveable { mutableStateOf(false) }
     val collapsed = collapsedOverride ?: localCollapsed
@@ -272,6 +279,14 @@ fun QuickPrefsDrawer(
 
             // EEP Sky Quick Presets
             ThemedSectionTitle("Sky & Lighting")
+            if (envLockedByRlva) {
+                Text(
+                    text = stringResource(R.string.world_phototools_sky_env_locked_rlva),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.tertiary,
+                    modifier = Modifier.testTag("quick_prefs_rlva_env_locked"),
+                )
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -279,11 +294,29 @@ fun QuickPrefsDrawer(
                     .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                ThemedChip(
+                    selected = phototoolsSky.activeAssetId != null,
+                    enabled = !envLockedByRlva,
+                    onClick = { if (!envLockedByRlva) showMyEnvironments = true },
+                    label = {
+                        Text(
+                            if (phototoolsSky.activeAssetId != null) {
+                                phototoolsSky.activePreset
+                            } else {
+                                stringResource(R.string.phototools_action_my_environments)
+                            },
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("quick_prefs_my_environments"),
+                )
                 for (preset in listOf("Region", "Midday", "Golden Hour", "Portrait", "Sunset", "Midnight")) {
                     ThemedChip(
-                        selected = phototoolsSky.activePreset == preset,
+                        selected = phototoolsSky.activeAssetId == null && phototoolsSky.activePreset == preset,
+                        enabled = !envLockedByRlva,
                         onClick = {
-                            applyQuickSkyPreset(host, preset)
+                            if (!envLockedByRlva) applyQuickSkyPreset(host, preset)
                         },
                         label = { Text(preset) },
                         modifier = Modifier
@@ -291,6 +324,12 @@ fun QuickPrefsDrawer(
                             .testTag("quick_prefs_sky_${preset.lowercase().replace(' ', '_')}"),
                     )
                 }
+            }
+            if (showMyEnvironments) {
+                MyEnvironmentsPickerSheet(
+                    host = host,
+                    onDismiss = { showMyEnvironments = false },
+                )
             }
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))

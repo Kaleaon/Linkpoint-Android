@@ -28,6 +28,8 @@ import app.linkpoint.core.diagnostics.SceneMeshScanSummary
 import app.linkpoint.core.diagnostics.SceneObjectCategory
 import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
 import app.linkpoint.core.env.AuroraRenderSettings
+import app.linkpoint.core.env.EnvironmentSerializer
+import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.TextureFetcher
@@ -583,6 +585,7 @@ data class PhototoolsSkyState(
     val activePreset: String = "Region",
     val sunAzimuthDeg: Float = 45f,
     val sunElevationDeg: Float = 55f,
+    val activeAssetId: UUID? = null,
 )
 
 /**
@@ -2989,6 +2992,7 @@ class ViewerHost(
         legacyMaterials.clear()
         animations.clear()
         sounds.clear()
+        session.settingsAssets.clear()
         sharedRenderPool.clear()
         streamingCache.clearMemoryCache()
         if (clearStagedSoundFiles) {
@@ -4259,17 +4263,73 @@ class ViewerHost(
         weatherSettings.value = next
     }
 
+    val pendingEepEditorSettingsItem = MutableStateFlow<InventoryItem?>(null)
+    val pendingOpenEepEditor = MutableStateFlow(false)
+
+    fun openEepEditorWithSettingsItem(item: InventoryItem) {
+        if (!session.rlva.canSetEnvironment()) return
+        pendingEepEditorSettingsItem.value = item
+        pendingOpenEepEditor.value = true
+    }
+
+    fun consumePendingEepEditorSettingsItem(): InventoryItem? {
+        val current = pendingEepEditorSettingsItem.value
+        if (current != null) {
+            pendingEepEditorSettingsItem.value = null
+        }
+        return current
+    }
+
+    fun consumePendingOpenEepEditor(): Boolean {
+        val current = pendingOpenEepEditor.value
+        if (current) {
+            pendingOpenEepEditor.value = false
+        }
+        return current
+    }
+
     fun setPhototoolsSkyPreset(
         preset: String,
         azimuthDeg: Float? = null,
         elevationDeg: Float? = null,
+        activeAssetId: UUID? = null,
     ) {
         phototoolsSkyState.update { current ->
             current.copy(
                 activePreset = preset,
                 sunAzimuthDeg = azimuthDeg ?: current.sunAzimuthDeg,
                 sunElevationDeg = elevationDeg ?: current.sunElevationDeg,
+                activeAssetId = activeAssetId,
             )
+        }
+    }
+
+    /**
+     * Fetches and applies an inventory EEP Settings item locally, updating [phototoolsSkyState]
+     * with the active preset name, sun orientation, and [activeAssetId] so Phototools and Quick
+     * Prefs highlight the applied inventory environment.
+     */
+    suspend fun applyInventorySettingsLocally(item: InventoryItem): ParsedEnvironmentSettings? {
+        val resolved = session.inventory.value.resolveItem(item)
+        val assetId = resolved.assetId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+            ?: throw IllegalArgumentException("This Settings item has no valid asset UUID.")
+        val parsed = session.applySettingsAssetLocally(assetId) ?: return null
+        val activeSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
+        val (azDeg, elDeg) = EnvironmentSerializer.quatToAzimuthAltitudeDeg(activeSample.sky.sunRotation)
+        setPhototoolsSkyPreset(
+            preset = item.name.ifBlank { parsed.name },
+            azimuthDeg = azDeg,
+            elevationDeg = elDeg,
+            activeAssetId = assetId,
+        )
+        return parsed
+    }
+
+    /** Clears any local EEP override and resets [phototoolsSkyState] to `"Region"` when RLVa permits. */
+    fun useSharedEnvironment() {
+        session.clearFixedEnvironment()
+        if (session.rlva.canSetEnvironment()) {
+            setPhototoolsSkyPreset(preset = "Region", activeAssetId = null)
         }
     }
 
@@ -5504,6 +5564,7 @@ class ViewerHost(
             materials.trimMemory()
             legacyMaterials.trimMemory()
             sounds.trimMemory()
+            session.settingsAssets.trimMemory()
         }
     }
 
