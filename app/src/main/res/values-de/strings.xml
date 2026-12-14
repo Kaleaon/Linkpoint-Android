@@ -645,7 +645,6 @@
     <string name="transactions_buy_lindex_error">Die LindeX-Abrechnungsseite konnte nicht geöffnet werden.</string>
     <string name="transactions_no_matches">Keine Überweisungen entsprechen dem aktuellen Filter.</string>
     <string name="diagnostics_live_telemetry_title">Live-Simulatortelemetrie</string>
-    <string name="diagnostics_live_telemetry_subtitle">Echtzeit-UDP-SimStats &amp; Verbindungszustand (1 Hz)</string>
     <string name="diagnostics_sim_fps_label">Sim-FPS</string>
     <string name="diagnostics_time_dilation_label">Zeitdilatation</string>
     <string name="diagnostics_ping_rtt_label">Ping RTT</string>
