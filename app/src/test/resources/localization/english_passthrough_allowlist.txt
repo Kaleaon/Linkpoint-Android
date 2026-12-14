@@ -96,6 +96,7 @@ string:chat_conference_roster
 string:commerce_grid_search_page_number
 string:group_post_notice_body
 string:group_role_description_label
+string:hud_layout_padding_preset_compact
 string:inventory_filter_animations
 string:parcel_prim_usage_label
 string:settings_controller_mapping_dia_actions

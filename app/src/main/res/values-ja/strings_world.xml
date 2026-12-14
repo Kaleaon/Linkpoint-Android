@@ -618,4 +618,21 @@
     <string name="sound_audio_profile_glass_aqua">グラス＆アクア</string>
     <string name="sound_audio_profile_minimal_editorial">ミニマルエディトリアル</string>
     <string name="sound_audio_profile_neutral">ニュートラル</string>
+    <string name="hud_layout_section_title">HUDオーバーレイと余白</string>
+    <string name="hud_layout_panel_subtitle">倍率 %1$d%% · 余白 左右 %2$d%% · 上 %3$d%% · 下 %4$d%%</string>
+    <string name="hud_layout_panel_summary">装着中のHUDを一括で拡大縮小し、ノッチや曲面ベゼル、下部コントロールと重ならないよう画面端の余白を調整します。</string>
+    <string name="hud_layout_global_scale_label">HUD全体の倍率</string>
+    <string name="hud_layout_global_scale_summary">各HUDのピンチ拡大縮小と併用して、装着中のすべてのHUDオーバーレイに適用されます。</string>
+    <string name="hud_layout_padding_presets_label">端の余白プリセット</string>
+    <string name="hud_layout_padding_preset_none">なし</string>
+    <string name="hud_layout_padding_preset_compact">コンパクト</string>
+    <string name="hud_layout_padding_preset_comfortable">ゆったり</string>
+    <string name="hud_layout_padding_preset_safe_inset">セーフ領域</string>
+    <string name="hud_layout_padding_custom_badge">カスタム</string>
+    <string name="hud_layout_padding_horizontal_label">左右の余白</string>
+    <string name="hud_layout_padding_top_label">上の余白</string>
+    <string name="hud_layout_padding_bottom_label">下の余白</string>
+    <string name="hud_layout_reset_button">HUDレイアウトをリセット</string>
+    <string name="hud_layout_preview_cd">倍率 %1$d%%、左右の余白 %2$d%%、上の余白 %3$d%%、下の余白 %4$d%% を示すHUDオーバーレイ配置プレビュー</string>
+    <string name="world_hud_menu_scale_padding">全体の倍率と余白…</string>
 </resources>

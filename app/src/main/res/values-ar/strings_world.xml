@@ -673,4 +673,21 @@
     <string name="sound_audio_profile_glass_aqua">زجاجي ومائي</string>
     <string name="sound_audio_profile_minimal_editorial">تحريري بسيط</string>
     <string name="sound_audio_profile_neutral">محايد</string>
+    <string name="hud_layout_section_title">تراكبات HUD والهوامش</string>
+    <string name="hud_layout_panel_subtitle">المقياس %1$d%% · الهامش أفقي %2$d%% · علوي %3$d%% · سفلي %4$d%%</string>
+    <string name="hud_layout_panel_summary">غيّر حجم واجهات HUD المرتداة بشكل عام واضبط هوامش حواف العرض حتى تبقى التراكبات بعيدة عن النتوءات والحواف المنحنية وأزرار التحكم السفلية.</string>
+    <string name="hud_layout_global_scale_label">مقياس HUD العام</string>
+    <string name="hud_layout_global_scale_summary">ينطبق على جميع تراكبات HUD المرتداة إلى جانب أي تكبير أو تصغير فردي بالقرص.</string>
+    <string name="hud_layout_padding_presets_label">إعدادات هوامش الحواف المسبقة</string>
+    <string name="hud_layout_padding_preset_none">بلا</string>
+    <string name="hud_layout_padding_preset_compact">مضغوط</string>
+    <string name="hud_layout_padding_preset_comfortable">مريح</string>
+    <string name="hud_layout_padding_preset_safe_inset">هامش آمن</string>
+    <string name="hud_layout_padding_custom_badge">مخصّص</string>
+    <string name="hud_layout_padding_horizontal_label">الهامش الأفقي</string>
+    <string name="hud_layout_padding_top_label">الهامش العلوي</string>
+    <string name="hud_layout_padding_bottom_label">الهامش السفلي</string>
+    <string name="hud_layout_reset_button">إعادة تعيين تخطيط HUD</string>
+    <string name="hud_layout_preview_cd">معاينة تخطيط تراكب HUD تعرض المقياس %1$d%% والهامش الأفقي %2$d%% والعلوي %3$d%% والسفلي %4$d%%</string>
+    <string name="world_hud_menu_scale_padding">المقياس العام والهوامش…</string>
 </resources>

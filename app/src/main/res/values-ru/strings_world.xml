@@ -651,4 +651,21 @@
     <string name="sound_audio_profile_glass_aqua">Стекло и Aqua</string>
     <string name="sound_audio_profile_minimal_editorial">Минимальный редакционный</string>
     <string name="sound_audio_profile_neutral">Нейтральный</string>
+    <string name="hud_layout_section_title">Наложения HUD и отступы</string>
+    <string name="hud_layout_panel_subtitle">Масштаб %1$d%% · Отступ Г %2$d%% · В %3$d%% · Н %4$d%%</string>
+    <string name="hud_layout_panel_summary">Глобально изменяйте размер надетых HUD и настраивайте отступы от краёв экрана, чтобы наложения не перекрывались вырезами, изогнутыми рамками и нижними элементами управления.</string>
+    <string name="hud_layout_global_scale_label">Глобальный масштаб HUD</string>
+    <string name="hud_layout_global_scale_summary">Применяется ко всем надетым наложениям HUD вместе с индивидуальным масштабированием щипком для каждого HUD.</string>
+    <string name="hud_layout_padding_presets_label">Пресеты отступов от краёв</string>
+    <string name="hud_layout_padding_preset_none">Нет</string>
+    <string name="hud_layout_padding_preset_compact">Компактный</string>
+    <string name="hud_layout_padding_preset_comfortable">Комфортный</string>
+    <string name="hud_layout_padding_preset_safe_inset">Безопасная зона</string>
+    <string name="hud_layout_padding_custom_badge">Свой</string>
+    <string name="hud_layout_padding_horizontal_label">Горизонтальный отступ</string>
+    <string name="hud_layout_padding_top_label">Верхний отступ</string>
+    <string name="hud_layout_padding_bottom_label">Нижний отступ</string>
+    <string name="hud_layout_reset_button">Сбросить макет HUD</string>
+    <string name="hud_layout_preview_cd">Предпросмотр макета наложений HUD: масштаб %1$d%%, горизонтальный отступ %2$d%%, верхний %3$d%%, нижний %4$d%%</string>
+    <string name="world_hud_menu_scale_padding">Глобальный масштаб и отступы…</string>
 </resources>

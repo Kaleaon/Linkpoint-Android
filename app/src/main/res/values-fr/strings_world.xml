@@ -640,4 +640,21 @@
     <string name="sound_audio_profile_glass_aqua">Verre et eau</string>
     <string name="sound_audio_profile_minimal_editorial">Éditorial minimal</string>
     <string name="sound_audio_profile_neutral">Neutre</string>
+    <string name="hud_layout_section_title">Superpositions HUD et marges</string>
+    <string name="hud_layout_panel_subtitle">Échelle %1$d%% · Marge H %2$d%% · Ht %3$d%% · Bs %4$d%%</string>
+    <string name="hud_layout_panel_summary">Redimensionnez globalement les HUD portés et ajustez les marges des bords de la vue pour éviter les encoches, bords incurvés et commandes inférieures.</string>
+    <string name="hud_layout_global_scale_label">Échelle globale des HUD</string>
+    <string name="hud_layout_global_scale_summary">S\'applique à toutes les superpositions HUD portées en plus du zoom par pincement propre à chaque HUD.</string>
+    <string name="hud_layout_padding_presets_label">Préréglages des marges de bord</string>
+    <string name="hud_layout_padding_preset_none">Aucune</string>
+    <string name="hud_layout_padding_preset_compact">Compact</string>
+    <string name="hud_layout_padding_preset_comfortable">Confortable</string>
+    <string name="hud_layout_padding_preset_safe_inset">Zone sûre</string>
+    <string name="hud_layout_padding_custom_badge">Personnalisé</string>
+    <string name="hud_layout_padding_horizontal_label">Marge horizontale</string>
+    <string name="hud_layout_padding_top_label">Marge supérieure</string>
+    <string name="hud_layout_padding_bottom_label">Marge inférieure</string>
+    <string name="hud_layout_reset_button">Réinitialiser la disposition HUD</string>
+    <string name="hud_layout_preview_cd">Aperçu de la disposition des superpositions HUD affichant une échelle de %1$d%% et des marges horizontale %2$d%%, supérieure %3$d%% et inférieure %4$d%%</string>
+    <string name="world_hud_menu_scale_padding">Échelle globale et marges…</string>
 </resources>
