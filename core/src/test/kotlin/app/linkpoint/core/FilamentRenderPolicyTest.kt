@@ -238,6 +238,8 @@ class FilamentRenderPolicyTest {
                 godRaysActive = true,
                 godRaysStrength = 0.15f,
                 refractionPassActive = false,
+                shaderVariantsWarmed = 5,
+                shaderVariantsScheduled = 8,
             ),
         )
         val md = SceneDiagnosticsFormatter.toMarkdown(snap)
@@ -245,6 +247,7 @@ class FilamentRenderPolicyTest {
         assertTrue(md.contains("Filament (OpenGL ES)"))
         assertTrue(md.contains("highlightClamp=`4.00`"))
         assertTrue(md.contains("**Filament View Fog:** enabled=`false`, iblColor=`false`"))
+        assertTrue(md.contains("**Shader Variant Warmup:** warmed=`5/8`"))
     }
 
     @Test
@@ -593,6 +596,11 @@ class FilamentRenderPolicyTest {
         assertEquals(1, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 1, gpuOverloaded = true))
         assertEquals(2, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 2, gpuOverloaded = true))
         assertEquals(2, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3, batterySaver = true))
+        assertEquals(3, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3, cascadeReduction = 1))
+        assertEquals(2, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3, cascadeReduction = 2))
+        assertEquals(1, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 2, cascadeReduction = 2))
+        assertEquals(1, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 1, cascadeReduction = 2))
+        assertEquals(0, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 0, cascadeReduction = 2))
 
         assertEquals(1024, FilamentRenderPolicy.resolveShadowMapMaxSize(shadowDetail = 1))
         assertEquals(1536, FilamentRenderPolicy.resolveShadowMapMaxSize(shadowDetail = 2))

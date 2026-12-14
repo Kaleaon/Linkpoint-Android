@@ -73,6 +73,7 @@ import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -83,13 +84,6 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-private val mcpAuditTimeFmt: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US)
 
 /**
  * Full **MCP Agent Control Center** (accessible pre-login & in-world):
@@ -1075,10 +1069,7 @@ fun McpControlCenterScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            val auditTime =
-                                Instant.ofEpochMilli(entry.timestampMs)
-                                    .atZone(ZoneId.systemDefault())
-                                    .format(mcpAuditTimeFmt)
+                            val auditTime = LocaleFormatters.formatLocalizedTime(entry.timestampMs)
                             Text(
                                 text = "$auditTime · ${entry.action}",
                                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),

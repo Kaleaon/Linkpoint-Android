@@ -1,10 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,11 +60,13 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
+import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 
 internal enum class PlacesTab {
@@ -293,8 +291,6 @@ fun PlacesDrawer(
     var landmarkFilter by rememberSaveable { mutableStateOf("") }
     var statusMessage by remember { mutableStateOf<String?>(null) }
 
-    BackHandler(enabled = true) { onDismiss() }
-
     LaunchedEffect(isConnected) {
         if (isConnected) {
             statusMessage = null
@@ -310,21 +306,13 @@ fun PlacesDrawer(
 
     val placesTitle = stringResource(R.string.world_map_places)
 
-    Box(modifier = modifier.fillMaxSize().testTag("places_drawer_overlay")) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(cs.scrim.copy(alpha = 0.55f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    role = Role.Button,
-                    onClickLabel = stringResource(R.string.shell_notification_center_dismiss),
-                    onClick = onDismiss,
-                )
-                .testTag("places_drawer_scrim"),
-        )
-
+    AccessibleModalOverlayHost(
+        paneTitle = placesTitle,
+        onDismiss = onDismiss,
+        modifier = modifier,
+        overlayTestTag = "places_drawer_overlay",
+        scrimTestTag = "places_drawer_scrim",
+    ) { headerFocusRequester ->
         Surface(
             shape = LocalLinkpointLayout.current.startDockedDrawerShape(),
             color = cs.surfaceContainer,
@@ -367,6 +355,7 @@ fun PlacesDrawer(
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = cs.onSurface,
+                            modifier = Modifier.linkpointFocusableHeader(headerFocusRequester),
                         )
                     }
                     IconButton(
