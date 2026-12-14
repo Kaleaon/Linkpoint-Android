@@ -3,11 +3,9 @@ package app.linkpoint.core
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.LLWearable
-import app.linkpoint.core.scene.LLWearableAsset
-import app.linkpoint.core.scene.LLWearableCodec
-import app.linkpoint.core.scene.LLWearablePermissions
-import app.linkpoint.core.scene.LLWearableSaleInfo
 import app.linkpoint.core.scene.VisualParams
+import app.linkpoint.core.scene.WearablePermissions
+import app.linkpoint.core.scene.WearableSaleInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -110,26 +108,25 @@ class LLWearableAndVisualParamsTest {
         assertEquals(-0.75f, reparsed.parameters[12345]!!, 0.0001f)
     }
 
-    @Suppress("DEPRECATION")
     @Test
     fun serializerSupportsNonShapeWearableTypesAndNoModifyPermissions() {
         val asset =
-            LLWearableAsset(
+            LLWearable(
                 name = "Cyber Jacket",
                 description = "Read-only wearable",
-                wearableType = WearableType.JACKET,
+                typeCode = WearableType.JACKET.code,
                 permissions =
-                LLWearablePermissions(
-                    baseMask = LLWearablePermissions.PERM_COPY or LLWearablePermissions.PERM_TRANSFER,
-                    ownerMask = LLWearablePermissions.PERM_COPY,
+                WearablePermissions(
+                    baseMask = WearablePermissions.PERM_COPY or WearablePermissions.PERM_TRANSFER,
+                    ownerMask = WearablePermissions.PERM_COPY,
                 ),
-                saleInfo = LLWearableSaleInfo(saleType = "not", salePrice = 0),
+                saleInfo = WearableSaleInfo(saleType = "not", salePrice = 0),
                 parameters = mapOf(800 to 0.75f),
                 textures = mapOf(5 to UUID.fromString("11111111-1111-4111-8111-111111111111")),
             )
         assertFalse(asset.permissions.isModifiable)
 
-        val roundTripped = LLWearableCodec.parse(LLWearableCodec.serialize(asset))
+        val roundTripped = LLWearable.parse(asset.serializeBytes())
         assertEquals(WearableType.JACKET, roundTripped.wearableType)
         assertFalse(roundTripped.permissions.isModifiable)
         assertEquals(0.75f, roundTripped.parameters[800]!!, 0.001f)

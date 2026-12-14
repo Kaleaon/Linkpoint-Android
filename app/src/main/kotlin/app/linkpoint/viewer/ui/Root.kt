@@ -146,6 +146,7 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SafeListItem
@@ -157,7 +158,9 @@ import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
@@ -186,13 +189,20 @@ fun LinkpointApp(host: ViewerHost) {
     val reduceMotionEnabled by host.reduceMotionEnabled.collectAsState()
     val crtEffectsEnabled by host.crtEffectsEnabled.collectAsState()
     val glassEffectsEnabled by host.glassEffectsEnabled.collectAsState()
+    val activePack = LayoutPacks.byKey(layoutKey)
+    val uiAudioFeedback = remember(host, activePack.navChrome) {
+        { sound: UiInteractionSound ->
+            host.uiSounds.playInteraction(sound, activePack.navChrome)
+        }
+    }
     CompositionLocalProvider(
         LocalHapticsEnabled provides hapticsEnabled,
+        LocalUiAudioFeedback provides uiAudioFeedback,
         LocalReduceMotionPreference provides reduceMotionEnabled,
     ) {
         LinkpointTheme(
             palette = Palettes.byKey(paletteKey),
-            layout = LayoutPacks.byKey(layoutKey),
+            layout = activePack,
             crtEffectsEnabled = crtEffectsEnabled,
             glassEffectsEnabled = glassEffectsEnabled,
         ) {
@@ -530,7 +540,7 @@ private fun Main(
                         if (showFavoritesBar) {
                             FavoritesBar(host = host)
                         }
-                        if (!isZen) {
+                        if (shouldShowRootLovenseConsentBanner(isZen = isZen, destination = currentDestination)) {
                             LovenseConsentBanner(host)
                         }
                         val shellActiveMore by host.activeMoreSubscreen.collectAsState()
@@ -662,9 +672,7 @@ private fun Main(
                         onSelectRecentLocation = { host.teleportToHistoryLocation(it) },
                         onClearRecentHistory = { host.clearRecentTeleportLocations() },
                     )
-                    if (!isZen && currentDestination != NavDestination.RADAR &&
-                        currentDestination != NavDestination.FRIENDS
-                    ) {
+                    if (shouldShowRootAutoPilotChip(isZen = isZen, destination = currentDestination)) {
                         AutoPilotFloatingChip(
                             autoPilot = autoPilot,
                             onStop = { session.stopAutoPilot("Auto-Pilot stopped") },
@@ -737,6 +745,7 @@ private fun Main(
                         }
                         showBalanceDialog = true
                     }
+                    val performUiAudio = rememberUiAudioPerformer()
                     val chromeState =
                         ShellChromeState(
                             title = formattedTitle,
@@ -747,13 +756,24 @@ private fun Main(
                             snack = snack,
                             host = host,
                             tabBadges = tabBadges,
-                            onSelectTab = { destination = NavDestination.fromCompatTab(it) },
+                            onSelectTab = { nextTab ->
+                                val nextDest = NavDestination.fromCompatTab(nextTab)
+                                if (nextDest != destination) {
+                                    performUiAudio(UiInteractionSound.TAB_SWITCH)
+                                }
+                                destination = nextDest
+                            },
                             onOpenBalance = onOpenBalancePill,
                             onOpenMyProfile = host::openOwnProfile,
                             onOpenAppearance = { showAppearanceSheet = true },
                             onLogout = host::logout,
                             selectedDestination = destination,
-                            onSelectDestination = { destination = it },
+                            onSelectDestination = { nextDest ->
+                                if (nextDest != destination) {
+                                    performUiAudio(UiInteractionSound.TAB_SWITCH)
+                                }
+                                destination = nextDest
+                            },
                         )
                     val shellBody: @Composable () -> Unit = {
                         activeContent(destination, false) { zenMode = !zenMode }
@@ -3633,3 +3653,26 @@ internal fun resolveSubViewKey(
         else -> null
     }
 }
+
+/**
+ * Global outer-shell Lovense consent banner is suppressed on [NavDestination.WORLD] where
+ * [WorldHudBannerQueue] renders a single coordinated top-center banner, while remaining
+ * active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
+ */
+internal fun shouldShowRootLovenseConsentBanner(
+    isZen: Boolean,
+    destination: NavDestination,
+): Boolean = !isZen && destination != NavDestination.WORLD
+
+/**
+ * Global outer-shell Auto-Pilot chip is suppressed on [NavDestination.WORLD] (handled by
+ * [WorldHudBannerQueue]), as well as RADAR and FRIENDS where inline navigation strips exist,
+ * while remaining active on non-World destinations (CHAT, INVENTORY, MORE, etc.).
+ */
+internal fun shouldShowRootAutoPilotChip(
+    isZen: Boolean,
+    destination: NavDestination,
+): Boolean = !isZen &&
+    destination != NavDestination.WORLD &&
+    destination != NavDestination.RADAR &&
+    destination != NavDestination.FRIENDS

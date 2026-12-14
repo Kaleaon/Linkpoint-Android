@@ -19,7 +19,10 @@ import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.WaypointTarget
+import app.linkpoint.core.voice.VoiceController
+import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
@@ -36,6 +39,11 @@ import app.linkpoint.viewer.ui.TexturePreviewAccessibility
 import app.linkpoint.viewer.ui.TouchJoystickState
 import app.linkpoint.viewer.ui.VirtualJoystickAccessibility
 import app.linkpoint.viewer.ui.VirtualJoystickActionLabels
+import app.linkpoint.viewer.ui.shouldUseDirectHoldToTalkPill
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -252,6 +260,21 @@ class AccessibleControlsTest {
 
         assertEquals("You · Alex Resident", AccessibleControlsDefaults.formatChatSenderHeader(outgoing))
         assertEquals("Incoming · Sam Builder", AccessibleControlsDefaults.formatChatSenderHeader(incoming))
+        assertEquals(
+            "You · Alex Resident",
+            AccessibleControlsDefaults.formatChatSenderHeader(fromName = "Alex Resident", outgoing = true),
+        )
+        assertEquals(
+            "Incoming · Sam Builder",
+            AccessibleControlsDefaults.formatChatSenderHeader(fromName = "Sam Builder", outgoing = false),
+        )
+        assertEquals("You", AccessibleControlsDefaults.formatChatSenderHeader(fromName = "   ", outgoing = true))
+        assertEquals("Incoming", AccessibleControlsDefaults.formatChatSenderHeader(fromName = "", outgoing = false))
+        assertEquals("You", AccessibleControlsDefaults.formatChatSenderHeader(fromName = " you ", outgoing = true))
+        assertEquals(
+            "Incoming",
+            AccessibleControlsDefaults.formatChatSenderHeader(fromName = "INCOMING", outgoing = false),
+        )
         assertEquals("(shouts) Welcome!", AccessibleControlsDefaults.formatChatBodyText(incoming))
         assertEquals(
             "Incoming · Sam Builder, 12:30 PM: (shouts) Welcome!",
@@ -1888,6 +1911,9 @@ class AccessibleControlsTest {
         assertTrue("ContextualFireButton must preserve world_fire_button testTag", fireButtonFn.contains("world_fire_button"))
 
         val voiceSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt").readText()
+        val cockpitPillFn = voiceSrc.substringAfter("fun VoiceCockpitPill(").substringBefore("fun IncomingVoiceCallBanner(")
+        assertTrue("VoiceCockpitPill must delegate hold-to-talk to ThemedHoldActionButton", cockpitPillFn.contains("ThemedHoldActionButton("))
+        assertTrue("VoiceCockpitPill must preserve voice_cockpit_pill testTag", cockpitPillFn.contains("voice_cockpit_pill"))
         assertTrue("voice_ptt_hold_button must delegate to ThemedHoldActionButton", voiceSrc.contains("ThemedHoldActionButton("))
         assertFalse("VoiceUi must not use raw pointerInput", voiceSrc.contains(".pointerInput("))
         assertTrue("VoiceUi must preserve voice_ptt_hold_button testTag", voiceSrc.contains("voice_ptt_hold_button"))
@@ -1930,6 +1956,170 @@ class AccessibleControlsTest {
             "Interactive pointerInput controls must support keyboard focus and key events:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
         )
+    }
+
+    @Test
+    fun voiceCockpitPillHoldToTalkDelegatesToThemedHoldActionButtonAndUpdatesPttState() {
+        assertTrue(
+            shouldUseDirectHoldToTalkPill(
+                voiceState = VoiceSessionState.CONNECTED,
+                pttEnabled = true,
+                pttToggleMode = false,
+                listenOnly = false,
+                moderatorMuted = false,
+            ),
+        )
+        assertFalse(
+            shouldUseDirectHoldToTalkPill(
+                voiceState = VoiceSessionState.IDLE,
+                pttEnabled = true,
+                pttToggleMode = false,
+                listenOnly = false,
+                moderatorMuted = false,
+            ),
+        )
+        assertFalse(
+            shouldUseDirectHoldToTalkPill(
+                voiceState = VoiceSessionState.CONNECTING,
+                pttEnabled = true,
+                pttToggleMode = false,
+                listenOnly = false,
+                moderatorMuted = false,
+            ),
+        )
+        assertFalse(
+            shouldUseDirectHoldToTalkPill(
+                voiceState = VoiceSessionState.FAILED,
+                pttEnabled = true,
+                pttToggleMode = false,
+                listenOnly = false,
+                moderatorMuted = false,
+            ),
+        )
+        assertFalse(
+            shouldUseDirectHoldToTalkPill(
+                voiceState = VoiceSessionState.CONNECTED,
+                pttEnabled = false,
+                pttToggleMode = false,
+                listenOnly = false,
+                moderatorMuted = false,
+            ),
+        )
+        assertFalse(
+            shouldUseDirectHoldToTalkPill(
+                voiceState = VoiceSessionState.CONNECTED,
+                pttEnabled = true,
+                pttToggleMode = true,
+                listenOnly = false,
+                moderatorMuted = false,
+            ),
+        )
+        assertFalse(
+            shouldUseDirectHoldToTalkPill(
+                voiceState = VoiceSessionState.CONNECTED,
+                pttEnabled = true,
+                pttToggleMode = false,
+                listenOnly = true,
+                moderatorMuted = false,
+            ),
+        )
+        assertFalse(
+            shouldUseDirectHoldToTalkPill(
+                voiceState = VoiceSessionState.CONNECTED,
+                pttEnabled = true,
+                pttToggleMode = false,
+                listenOnly = false,
+                moderatorMuted = true,
+            ),
+        )
+
+        val voiceSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt").readText()
+        val cockpitPillFn = voiceSrc.substringAfter("fun VoiceCockpitPill(").substringBefore("fun IncomingVoiceCallBanner(")
+        assertTrue(cockpitPillFn.contains("ThemedHoldActionButton("))
+        assertFalse(cockpitPillFn.contains(".pointerInput("))
+        assertTrue(cockpitPillFn.contains("onHoldStart = { voice.setUserPttState(true) }"))
+        assertTrue(cockpitPillFn.contains("onHoldEnd = { voice.setUserPttState(false) }"))
+        assertTrue(cockpitPillFn.contains("onAccessibleActivate = { voice.toggleUserPttState() }"))
+        assertTrue(cockpitPillFn.contains("R.string.social_voice_pill_ptt"))
+        assertTrue(cockpitPillFn.contains("R.string.social_voice_ptt_transmitting"))
+        assertTrue(cockpitPillFn.contains("Icons.Filled.Mic"))
+        assertTrue(cockpitPillFn.contains("voice_cockpit_pill"))
+        assertTrue(cockpitPillFn.contains("voice_mixer_open"))
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val controller = VoiceController(UrlConnectionHttp(), scope) { emptyMap() }
+            controller.setPttEnabled(true)
+            assertFalse("VoiceController defaults PTT to hold mode", controller.pttToggleMode.value)
+            assertFalse(controller.pttActive.value)
+            assertTrue(controller.microphoneMuted.value)
+
+            var keyboardHeld = false
+            assertTrue(
+                HoldActionAccessibility.handleHoldKeyEvent(
+                    key = Key.Spacebar,
+                    type = KeyEventType.KeyDown,
+                    active = keyboardHeld,
+                    onHoldStart = {
+                        keyboardHeld = true
+                        controller.setUserPttState(true)
+                    },
+                    onHoldEnd = {
+                        keyboardHeld = false
+                        controller.setUserPttState(false)
+                    },
+                ),
+            )
+            assertTrue(controller.pttActive.value)
+            assertFalse(controller.microphoneMuted.value)
+
+            assertTrue(
+                HoldActionAccessibility.handleHoldKeyEvent(
+                    key = Key.Spacebar,
+                    type = KeyEventType.KeyUp,
+                    active = keyboardHeld,
+                    onHoldStart = {
+                        keyboardHeld = true
+                        controller.setUserPttState(true)
+                    },
+                    onHoldEnd = {
+                        keyboardHeld = false
+                        controller.setUserPttState(false)
+                    },
+                ),
+            )
+            assertFalse(controller.pttActive.value)
+            assertTrue(controller.microphoneMuted.value)
+
+            // Focus loss releases held transmission automatically.
+            controller.setUserPttState(true)
+            assertTrue(controller.pttActive.value)
+            HoldActionAccessibility.handleFocusChanged(
+                isFocused = false,
+                keyboardHeld = true,
+                onRelease = { controller.setUserPttState(false) },
+            )
+            assertFalse(controller.pttActive.value)
+            assertTrue(controller.microphoneMuted.value)
+
+            // Accessible activation toggles PTT for TalkBack / single-switch users.
+            val cfg = SemanticsConfiguration().apply(
+                HoldActionAccessibility.buildHoldActionSemantics(
+                    contentDescription = "PTT, Hold to Talk",
+                    stateDescription = "Idle",
+                    onAccessibleActivate = { controller.toggleUserPttState() },
+                ),
+            )
+            val clickAction = cfg[SemanticsActions.OnClick]
+            assertTrue(clickAction.action?.invoke() == true)
+            assertTrue(controller.pttActive.value)
+            assertFalse(controller.microphoneMuted.value)
+            assertTrue(clickAction.action?.invoke() == true)
+            assertFalse(controller.pttActive.value)
+            assertTrue(controller.microphoneMuted.value)
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test
@@ -2158,5 +2348,80 @@ class AccessibleControlsTest {
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
+    }
+
+    @Test
+    fun accessibleModalOverlayHostDismissesOnEscapeAndMigratesGlobalOverlaysWithoutNullIndicationScrims() {
+        // Pure Escape-key dismissal predicate
+        assertTrue(
+            shouldDismissOverlayOnKeyEvent(
+                key = Key.Escape,
+                type = KeyEventType.KeyDown,
+                canDismiss = true,
+            ),
+        )
+        assertFalse(
+            shouldDismissOverlayOnKeyEvent(
+                key = Key.Escape,
+                type = KeyEventType.KeyDown,
+                canDismiss = false,
+            ),
+        )
+        assertFalse(
+            shouldDismissOverlayOnKeyEvent(
+                key = Key.Escape,
+                type = KeyEventType.KeyUp,
+                canDismiss = true,
+            ),
+        )
+        assertFalse(
+            shouldDismissOverlayOnKeyEvent(
+                key = Key.Enter,
+                type = KeyEventType.KeyDown,
+                canDismiss = true,
+            ),
+        )
+
+        // Verify AccessibleModalOverlayHost wiring in AccessibleControls.kt
+        val controlsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt").readText()
+        val hostFn = controlsSrc
+            .substringAfter("fun AccessibleModalOverlayHost(")
+            .substringBefore("internal class WorldTextInputFocusHandle(")
+        assertTrue("AccessibleModalOverlayHost must use Dialog", hostFn.contains("Dialog("))
+        assertTrue(
+            "AccessibleModalOverlayHost must configure DialogProperties with full-bleed non-outside-dismiss modal isolation",
+            hostFn.contains("usePlatformDefaultWidth = false") &&
+                hostFn.contains("decorFitsSystemWindows = false") &&
+                hostFn.contains("dismissOnClickOutside = false") &&
+                hostFn.contains("dismissOnBackPress = canDismiss"),
+        )
+        assertTrue("AccessibleModalOverlayHost must use NonModalPanelFocusEffect", hostFn.contains("NonModalPanelFocusEffect("))
+        assertTrue("AccessibleModalOverlayHost must use accessibleOverlayPane", hostFn.contains(".accessibleOverlayPane(paneTitle)"))
+        assertTrue("AccessibleModalOverlayHost must handle Escape via onPreviewKeyEvent", hostFn.contains(".onPreviewKeyEvent") && hostFn.contains("shouldDismissOverlayOnKeyEvent("))
+        assertTrue("AccessibleModalOverlayHost scrim must use pointer detectTapGestures", hostFn.contains("detectTapGestures"))
+        assertFalse("AccessibleModalOverlayHost must not use indication = null", hostFn.contains("indication = null"))
+
+        // Verify NotificationCenterDrawer, PlacesDrawer, and SnapshotPreviewSheet migrate to AccessibleModalOverlayHost
+        val notificationFn = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt")
+            .readText()
+            .substringAfter("fun NotificationCenterDrawer(")
+        assertTrue("NotificationCenterDrawer must use AccessibleModalOverlayHost", notificationFn.contains("AccessibleModalOverlayHost("))
+        assertTrue("NotificationCenterDrawer heading must use linkpointFocusableHeader", notificationFn.contains(".linkpointFocusableHeader(headerFocusRequester)"))
+        assertFalse("NotificationCenterDrawer must not attach indication = null to a focusable scrim", notificationFn.contains("indication = null"))
+
+        val placesFn = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt")
+            .readText()
+            .substringAfter("fun PlacesDrawer(")
+        assertTrue("PlacesDrawer must use AccessibleModalOverlayHost", placesFn.contains("AccessibleModalOverlayHost("))
+        assertTrue("PlacesDrawer heading must use linkpointFocusableHeader", placesFn.contains(".linkpointFocusableHeader(headerFocusRequester)"))
+        assertFalse("PlacesDrawer must not attach indication = null to a focusable scrim", placesFn.contains("indication = null"))
+
+        val snapshotFn = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt")
+            .readText()
+            .substringAfter("fun SnapshotPreviewSheet(")
+        assertTrue("SnapshotPreviewSheet must use AccessibleModalOverlayHost", snapshotFn.contains("AccessibleModalOverlayHost("))
+        assertTrue("SnapshotPreviewSheet must pass canDismiss into AccessibleModalOverlayHost", snapshotFn.contains("canDismiss = canDismiss"))
+        assertTrue("SnapshotPreviewSheet heading must use linkpointFocusableHeader", snapshotFn.contains(".linkpointFocusableHeader(headerFocusRequester)"))
+        assertFalse("SnapshotPreviewSheet must not attach indication = null to a focusable scrim", snapshotFn.contains("indication = null"))
     }
 }

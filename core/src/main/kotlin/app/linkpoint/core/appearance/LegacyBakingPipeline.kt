@@ -8,10 +8,7 @@ import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
-import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.TextureEntry
-import app.linkpoint.core.scene.WearablePermissions
-import app.linkpoint.core.scene.WearableSaleInfo
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.UUID
@@ -35,7 +32,6 @@ enum class BakedTextureLayer(
         textureEntrySlot = AvatarTextureSlots.HEAD_BAKED,
         contributingWearables = listOf(
             WearableType.SKIN,
-            WearableType.HAIR,
             WearableType.TATTOO,
             WearableType.UNIVERSAL,
             WearableType.ALPHA,
@@ -150,91 +146,6 @@ enum class BakedTextureLayer(
     companion object {
         fun fromBakeIndex(index: Int): BakedTextureLayer? = entries.firstOrNull { it.bakeIndex == index }
     }
-}
-
-/** Parsed fields from a Second Life `LLWearable` text asset (`assetType` 5 or 13). */
-@Deprecated("Use LLWearable directly", ReplaceWith("LLWearable", "app.linkpoint.core.scene.LLWearable"))
-data class ParsedWearableAsset(
-    val name: String,
-    val wearableTypeCode: Int,
-    val parameters: Map<Int, Float>,
-    val textures: Map<Int, UUID>,
-    val version: Int = LLWearable.FORMAT_VERSION,
-    val permissionsBlock: String? = null,
-    val saleInfoBlock: String? = null,
-    internal val canonical: LLWearable? = null,
-)
-
-/** Deprecated wrapper delegating `LLWearable` parsing directly to [LLWearable.parse]. */
-@Suppress("DEPRECATION")
-@Deprecated("Use LLWearable.parse directly", ReplaceWith("LLWearable", "app.linkpoint.core.scene.LLWearable"))
-object WearableAssetParser {
-    fun parse(bytes: ByteArray): ParsedWearableAsset? = runCatching { LLWearable.parse(bytes) }.getOrNull()?.toParsed()
-
-    fun parse(text: String): ParsedWearableAsset? = runCatching { LLWearable.parse(text) }.getOrNull()?.toParsed()
-
-    private fun LLWearable.toParsed(): ParsedWearableAsset = ParsedWearableAsset(
-        name = name,
-        wearableTypeCode = typeCode,
-        parameters = parameters,
-        textures = textures,
-        version = version,
-        permissionsBlock = formatPermissionsBlock(),
-        saleInfoBlock = formatSaleInfoBlock(),
-        canonical = this,
-    )
-}
-
-/**
- * Deprecated wrapper delegating `LLWearable` Shape serialization directly to [LLWearable].
- */
-@Suppress("DEPRECATION")
-@Deprecated("Use LLWearable.withVisualParams and LLWearable.serialize directly", ReplaceWith("LLWearable", "app.linkpoint.core.scene.LLWearable"))
-object WearableAssetSerializer {
-    fun serializeShapeToString(
-        visualParams: ByteArray,
-        name: String? = null,
-        existingAsset: ParsedWearableAsset? = null,
-        ownerId: UUID = Messages.NULL_UUID,
-        creatorId: UUID = Messages.NULL_UUID,
-    ): String {
-        val effectiveName = (name?.takeIf { it.isNotBlank() } ?: existingAsset?.name?.takeIf { it.isNotBlank() } ?: "My Shape")
-            .replace('\r', ' ')
-            .replace('\n', ' ')
-            .trim()
-            .take(63)
-        val base = existingAsset?.canonical?.copy(
-            name = effectiveName,
-            typeCode = WearableType.SHAPE.code,
-        ) ?: LLWearable(
-            version = LLWearable.FORMAT_VERSION,
-            name = effectiveName,
-            description = "",
-            permissions = WearablePermissions(
-                creatorId = creatorId,
-                ownerId = ownerId,
-            ),
-            saleInfo = WearableSaleInfo(),
-            typeCode = WearableType.SHAPE.code,
-            parameters = existingAsset?.parameters.orEmpty(),
-            textures = existingAsset?.textures.orEmpty(),
-        )
-        return base.withVisualParams(visualParams).serialize()
-    }
-
-    fun serializeShape(
-        visualParams: ByteArray,
-        name: String? = null,
-        existingAsset: ParsedWearableAsset? = null,
-        ownerId: UUID = Messages.NULL_UUID,
-        creatorId: UUID = Messages.NULL_UUID,
-    ): ByteArray = serializeShapeToString(
-        visualParams = visualParams,
-        name = name,
-        existingAsset = existingAsset,
-        ownerId = ownerId,
-        creatorId = creatorId,
-    ).toByteArray(Charsets.UTF_8)
 }
 
 /** Deterministic cache hash computation for legacy `AgentCachedTexture` / `AgentSetAppearance.WearableData`. */
@@ -453,7 +364,11 @@ object AvatarLayerCompositor {
                         sr = sData[sIdx].toInt() and 0xFF
                         sg = sData[sIdx + 1].toInt() and 0xFF
                         sb = sData[sIdx + 2].toInt() and 0xFF
-                        sa = 255
+                        sa = if (isAlphaMask) {
+                            ((77 * sr + 150 * sg + 29 * sb + 128) ushr 8).coerceIn(0, 255)
+                        } else {
+                            255
+                        }
                     }
 
                     else -> {

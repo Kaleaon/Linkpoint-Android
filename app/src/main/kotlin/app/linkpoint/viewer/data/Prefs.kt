@@ -13,6 +13,7 @@ import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.Contacts
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
+import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.SsaoQuality
 import java.util.UUID
@@ -110,6 +111,12 @@ class Prefs(private val sp: SharedPreferences) {
     var uiSoundsVolume: Float
         get() = sp.getFloat("ui_sounds_volume", 0.7f).coerceIn(0f, 1f)
         set(v) = sp.edit { putFloat("ui_sounds_volume", v.coerceIn(0f, 1f)) }
+    var uiInteractionSoundsOn: Boolean
+        get() = sp.getBoolean("ui_interaction_sounds_on", true)
+        set(v) = sp.edit { putBoolean("ui_interaction_sounds_on", v) }
+    var uiPackAudioThemeEnabled: Boolean
+        get() = sp.getBoolean("ui_pack_audio_theme_enabled", true)
+        set(v) = sp.edit { putBoolean("ui_pack_audio_theme_enabled", v) }
     var earsAtCamera: Boolean
         get() = sp.getBoolean("ears_at_camera", true)
         set(v) = sp.edit { putBoolean("ears_at_camera", v) }
@@ -262,6 +269,11 @@ class Prefs(private val sp: SharedPreferences) {
         sp.edit { putBoolean("tos_accepted_$gridKey", accepted) }
     }
 
+    fun hasSavedPassword(grid: String, name: String): Boolean {
+        if (grid.isBlank() || name.isBlank()) return false
+        return secrets.contains(AccountKey.passwordStorageKey(grid, name))
+    }
+
     fun savedPassword(grid: String, name: String): String {
         if (grid.isBlank() || name.isBlank()) return ""
         return secrets.get(AccountKey.passwordStorageKey(grid, name))
@@ -281,17 +293,40 @@ class Prefs(private val sp: SharedPreferences) {
 
     fun savedPasswordCount(): Int = secrets.countWithPrefix(AccountKey.PASSWORD_KEY_PREFIX)
 
+    /** Opt-in biometric/device credential confirmation before sending L$ payments. */
+    var biometricPaymentConfirmEnabled: Boolean
+        get() = sp.getBoolean(KEY_BIOMETRIC_PAYMENT_CONFIRM, false)
+        set(v) = sp.edit { putBoolean(KEY_BIOMETRIC_PAYMENT_CONFIRM, v) }
+
+    /** Minimum L$ transfer amount requiring biometric confirmation (0 = every L$ transfer). */
+    var biometricPaymentThresholdLinden: Int
+        get() = BiometricGatePolicy.clampThreshold(
+            sp.getInt(KEY_BIOMETRIC_PAYMENT_THRESHOLD, BiometricGatePolicy.DEFAULT_PAYMENT_THRESHOLD_LINDEN),
+        )
+        set(v) = sp.edit {
+            putInt(KEY_BIOMETRIC_PAYMENT_THRESHOLD, BiometricGatePolicy.clampThreshold(v))
+        }
+
+    /** Opt-in biometric/device credential unlock before auto-filling or signing into saved accounts. */
+    var biometricSavedAccountUnlockEnabled: Boolean
+        get() = sp.getBoolean(KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK, false)
+        set(v) = sp.edit { putBoolean(KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK, v) }
+
     companion object {
         private const val LOCAL_GRID_ACCESS_CODE = "local_grid_access_code"
         private const val MCP_BEARER_TOKEN = "mcp_bearer_token"
         private const val MCP_RELAY_TOKEN = "mcp_relay_token"
         const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
+        const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"
+        const val KEY_BIOMETRIC_PAYMENT_THRESHOLD = "biometric_payment_threshold_linden"
+        const val KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK = "biometric_saved_account_unlock_enabled"
         internal const val KEY_NOTIFY_IM_GROUP_LEGACY = "notify_im_group"
         internal const val KEY_NOTIFY_IM_GROUP_MIGRATED = "notify_im_group_migrated"
         internal const val KEY_NOTIFY_PRIVATE_IM = "notify_private_im"
         internal const val KEY_NOTIFY_GROUP_CHAT = "notify_group_chat"
         internal const val KEY_NOTIFY_LOCAL_CHAT = "notify_local_chat"
         internal const val KEY_NOTIFY_WORLD_ALERTS = "notify_world_alerts"
+        internal const val KEY_NOTIFY_CHAT_BUBBLES = "notify_chat_bubbles"
     }
 
     fun loadCustomGrids(): List<Grid> = Grid.decodeCustomList(sp.getString("custom_grids", null))
@@ -667,6 +702,18 @@ class Prefs(private val sp: SharedPreferences) {
     val unacknowledgedCrashId: String?
         get() = sp.getString("bug_unacknowledged_crash_id", null)?.takeIf { it.isNotBlank() }
 
+    fun setUnacknowledgedCrashId(reportId: String?) {
+        val normalized = reportId?.takeIf { it.isNotBlank() }
+        if (normalized == unacknowledgedCrashId) return
+        sp.edit {
+            if (normalized == null) {
+                remove("bug_unacknowledged_crash_id")
+            } else {
+                putString("bug_unacknowledged_crash_id", normalized)
+            }
+        }
+    }
+
     @android.annotation.SuppressLint("ApplySharedPref")
     fun setUnacknowledgedCrashIdSync(reportId: String?) {
         sp.edit(commit = true) {
@@ -806,6 +853,11 @@ class Prefs(private val sp: SharedPreferences) {
     var notifyWorldAlerts: Boolean
         get() = sp.getBoolean(KEY_NOTIFY_WORLD_ALERTS, true)
         set(v) = sp.edit { putBoolean(KEY_NOTIFY_WORLD_ALERTS, v) }
+
+    /** Publish Android Conversation Shortcuts and BubbleMetadata for Private IM and Group Chat notifications (API 30+). */
+    var notifyChatBubbles: Boolean
+        get() = sp.getBoolean(KEY_NOTIFY_CHAT_BUBBLES, true)
+        set(v) = sp.edit { putBoolean(KEY_NOTIFY_CHAT_BUBBLES, v) }
 
     private fun migrateLegacyNotificationPrefsIfNeeded() {
         migrateLegacyNotificationPrefs(

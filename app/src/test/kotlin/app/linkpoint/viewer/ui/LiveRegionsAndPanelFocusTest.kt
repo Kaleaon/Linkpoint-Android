@@ -187,4 +187,60 @@ class LiveRegionsAndPanelFocusTest {
             assertFalse("Must not use deprecated announceForAccessibility", src.contains("announceForAccessibility"))
         }
     }
+
+    @Test
+    fun overlayCloseViewportFocusRestorationOnlyRunsInTouchModeWhenWorldIsActive() {
+        // Touch mode with world active, no overlay open, and no text input focused restores viewport focus
+        assertTrue(
+            shouldRestoreViewportFocusAfterOverlayClose(
+                isActive = true,
+                isTouchMode = true,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+            ),
+        )
+
+        // Non-touch (keyboard/D-pad) mode must preserve trigger focus restoration instead of clearing to WorldSurfaceView
+        assertFalse(
+            shouldRestoreViewportFocusAfterOverlayClose(
+                isActive = true,
+                isTouchMode = false,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+            ),
+        )
+
+        // Inactive world, open overlay, or focused text input must not steal focus back to WorldSurfaceView
+        assertFalse(
+            shouldRestoreViewportFocusAfterOverlayClose(
+                isActive = false,
+                isTouchMode = true,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+            ),
+        )
+        assertFalse(
+            shouldRestoreViewportFocusAfterOverlayClose(
+                isActive = true,
+                isTouchMode = true,
+                anyOverlayOpen = true,
+                textInputFocused = false,
+            ),
+        )
+        assertFalse(
+            shouldRestoreViewportFocusAfterOverlayClose(
+                isActive = true,
+                isTouchMode = true,
+                anyOverlayOpen = false,
+                textInputFocused = true,
+            ),
+        )
+
+        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        assertTrue(
+            "WorldScreen overlay-close LaunchedEffect must gate viewport focus restoration via shouldRestoreViewportFocusAfterOverlayClose",
+            worldScreen.contains("shouldRestoreViewportFocusAfterOverlayClose(") &&
+                worldScreen.contains("isTouchMode = inputModeManager.inputMode == InputMode.Touch"),
+        )
+    }
 }
