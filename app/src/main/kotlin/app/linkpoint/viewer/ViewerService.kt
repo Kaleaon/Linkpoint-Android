@@ -995,7 +995,7 @@ open class ViewerService : Service() {
             } else {
                 android.R.drawable.ic_lock_silent_mode
             }
-            val muteActionLabel = if (masterMuted) "Unmute audio" else "Mute audio"
+            val muteActionLabel = if (masterMuted) "Unmute world audio" else "Mute world audio"
             val openPending = PendingIntent.getActivity(
                 context,
                 REQ_RETURN,

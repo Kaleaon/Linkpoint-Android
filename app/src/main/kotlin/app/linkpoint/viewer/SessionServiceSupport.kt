@@ -94,7 +94,7 @@ data class ConnectionNotificationInfo(
         }
         val parts = buildList {
             add(primary)
-            if (masterMuted) add("Audio muted")
+            if (masterMuted) add("World audio muted")
             if (voiceActive) add("Voice active")
             if (mediaActive && !masterMuted) add(cleanNowPlaying ?: "Music playing")
         }

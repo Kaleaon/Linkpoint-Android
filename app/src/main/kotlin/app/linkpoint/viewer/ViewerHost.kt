@@ -134,6 +134,7 @@ import app.linkpoint.viewer.audio.SoundController
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
 import app.linkpoint.viewer.data.AvatarOverrideCodec
+import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogRecord
@@ -937,6 +938,13 @@ class ViewerHost(
 
     @Volatile private var lastKnownRegionName: String? = null
 
+    @Volatile private var activeSessionGridKey: String = prefs.gridKey
+
+    @Volatile private var activeSessionResidentName: String = prefs.rememberedName
+
+    /** Monotonic revision bumped whenever per-account cached favorites are updated or cleared. */
+    val cachedFavoritesRevision = MutableStateFlow(0L)
+
     @Volatile private var userInitiatedLogout: Boolean = false
 
     /** Grid key whose critical login message has actually been shown to the user this session. */
@@ -1520,7 +1528,7 @@ class ViewerHost(
         ).normalized(),
     )
 
-    /** Live avatar quick hover-height offset in meters (`-0.50..+0.50`). */
+    /** Live avatar quick hover-height offset in meters (`-2.00..+2.00`). */
     val localHoverHeight = MutableStateFlow(0f)
     private var hoverSyncJob: kotlinx.coroutines.Job? = null
 
@@ -1767,11 +1775,19 @@ class ViewerHost(
                     appearanceDraft.bindSelfId(selfId, session.scene.avatarAppearance(selfId))
                     if (selfId != null) {
                         val savedHover = prefs.avatarHoverHeight(selfId)
-                        localHoverHeight.value = savedHover
-                        session.setLocalHoverHeight(
-                            zMeters = savedHover,
-                            syncToGrid = kotlin.math.abs(savedHover) > 0.005f,
-                        )
+                        if (kotlin.math.abs(savedHover) > 0.005f) {
+                            localHoverHeight.value = savedHover
+                            session.setLocalHoverHeight(
+                                zMeters = savedHover,
+                                syncToGrid = true,
+                            )
+                        } else {
+                            val serverHover = session.scene.avatarAppearance(selfId)?.hoverHeight?.z
+                                ?.takeIf { it.isFinite() }
+                                ?.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT)
+                                ?: 0f
+                            localHoverHeight.value = if (kotlin.math.abs(serverHover) < 0.004f) 0f else serverHover
+                        }
                     }
                     aoProfile.value = prefs.loadAoProfile(activeAccountKey())
                     assetBlacklistStore.loadPermanent(
@@ -1874,6 +1890,17 @@ class ViewerHost(
                         scheduleAutoReconnect()
                     }
                     wasConnected = false
+                }
+            }
+        }
+        // Synchronize UI hover sliders to authoritative server AvatarAppearance.hoverHeight.z
+        // whenever no local hover override is pending.
+        scope.launch {
+            session.authoritativeSelfHoverHeight.collect { update ->
+                val (_, serverHoverZ) = update ?: return@collect
+                if (!session.hasPendingHoverHeightOverride) {
+                    val clamped = serverHoverZ.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT)
+                    localHoverHeight.value = if (kotlin.math.abs(clamped) < 0.004f) 0f else clamped
                 }
             }
         }
@@ -2186,6 +2213,27 @@ class ViewerHost(
                 )
                 prefs.saveRecentTeleportLocations(activeGrid, merged)
                 recentTeleportLocations.value = merged
+            }
+        }
+        scope.launch {
+            session.resolvedFavoriteLandmarks.collect { snapshot ->
+                if (!snapshot.loaded) return@collect
+                val gridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey }
+                val residentName = activeSessionResidentName.trim()
+                    .ifEmpty { session.selfName?.trim().orEmpty() }
+                    .ifEmpty { prefs.rememberedName.trim() }
+                if (gridKey.isEmpty() || residentName.isEmpty()) return@collect
+                val cached = snapshot.items.map { lm ->
+                    CachedFavoriteLandmark(
+                        name = lm.name,
+                        regionName = lm.regionName,
+                        x = lm.x,
+                        y = lm.y,
+                        z = lm.z,
+                    )
+                }
+                prefs.saveCachedFavoriteLandmarks(gridKey, residentName, cached)
+                cachedFavoritesRevision.value += 1L
             }
         }
         scope.launch {
@@ -2601,6 +2649,8 @@ class ViewerHost(
                     )
                 }
                 savedPasswordCount.value = prefs.savedPasswordCount()
+                activeSessionGridKey = grid.key
+                activeSessionResidentName = name.trim().ifEmpty { "${result.firstName} ${result.lastName}".trim() }
                 switchActiveGridCache(grid)
                 recentTeleportLocations.value = prefs.loadRecentTeleportLocations(grid.key)
                 session.connect(result, grid)
@@ -4529,7 +4579,7 @@ class ViewerHost(
     }
 
     fun setLocalHoverHeight(zMeters: Float, syncImmediately: Boolean = false) {
-        val raw = zMeters.coerceIn(-0.5f, 0.5f)
+        val raw = if (zMeters.isFinite()) zMeters.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT) else 0f
         val clamped = if (kotlin.math.abs(raw) < 0.004f) 0f else raw
         localHoverHeight.value = clamped
         session.selfId?.let { prefs.setAvatarHoverHeight(it, clamped) }
@@ -5620,6 +5670,7 @@ class ViewerHost(
             savedPasswordCount.value = prefs.savedPasswordCount()
         }
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
+        cachedFavoritesRevision.value += 1L
     }
 
     /**

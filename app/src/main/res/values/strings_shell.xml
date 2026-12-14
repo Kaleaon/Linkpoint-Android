@@ -96,6 +96,9 @@
     <string name="shell_root_collapse_side_cockpit">Collapse side cockpit</string>
     <string name="shell_root_collapse_bottom_cockpit">Collapse bottom cockpit</string>
     <string name="shell_root_split_cockpit_label">Cockpit</string>
+    <string name="shell_root_split_cockpit_tools">Tools</string>
+    <string name="shell_root_split_cockpit_tools_cd">Switch cockpit tool</string>
+    <string name="shell_root_split_cockpit_expand_fullscreen">Expand %1$s to full screen</string>
     <string name="shell_root_voice_status_cd">Voice controls</string>
     <string name="shell_root_voice_menu_item">Voice (%1$s)</string>
     <string name="shell_root_teleport_to_slurl">Teleport to SLurl?</string>
@@ -296,6 +299,8 @@
     <string name="shell_login_start_at">Start at</string>
     <string name="shell_login_last_location">Last location</string>
     <string name="shell_login_home">Home</string>
+    <string name="shell_login_start_favorites">Favorites</string>
+    <string name="shell_login_start_recent_locations">Recent locations</string>
     <string name="shell_login_custom_region_or_slurl">Custom region or SLurl…</string>
     <string name="shell_login_region_region_x_y_z">Region, Region/x/y/z, or SLurl</string>
     <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 or secondlife://…</string>

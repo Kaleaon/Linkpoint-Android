@@ -1114,7 +1114,7 @@ class MobileNetworkRecoveryTest {
                     reconnectProbeMs = 1_500L,
                     endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
                 )
-            val notices = collectNotices(s, sc)
+            val notices = s.notices.recordIn(sc)
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
                 assertEquals(ConnectionState.CONNECTED, s.state.value)
@@ -1133,8 +1133,8 @@ class MobileNetworkRecoveryTest {
 
                 assertEquals(ConnectionState.CONNECTED, s.state.value)
                 assertTrue(
-                    "Expected no spurious Disconnected notice during serialized recovery: $notices",
-                    notices.filterIsInstance<ViewerNotice.Disconnected>().isEmpty(),
+                    "Expected no spurious Disconnected notice during serialized recovery: ${notices.value}",
+                    notices.value.filterIsInstance<ViewerNotice.Disconnected>().isEmpty(),
                 )
                 assertTrue(
                     "Expected simulator reply stamped on current socket",
@@ -1259,7 +1259,7 @@ class MobileNetworkRecoveryTest {
                 // Rebind while initial seed fetch is hung and unconsumed -> must cancel and restart capsJob.
                 assertTrue(s.rebindActiveTransport())
                 withTimeout(3_000) { firstSeedCancelled.await() }
-                eventually(timeoutMs = 5_000) { s.capabilities.value["EventQueueGet"] }
+                val _ = s.capabilities.awaitStateValue(timeoutMs = 5_000, what = "EventQueueGet cap") { it["EventQueueGet"] }
                 assertEquals(2, seedFetches.get())
 
                 // Subsequent rebind after seed is consumed must NOT re-POST the single-use seed URL.
@@ -1350,8 +1350,8 @@ class MobileNetworkRecoveryTest {
                     // Cancel capsJob immediately as the CrossedRegion event is processed.
                     s.cancelCapsJobForTesting()
 
-                    eventually(timeoutMs = 5_000) {
-                        s.region.value?.takeIf { it.name == "NeighborCrossSim" }
+                    val _ = s.region.awaitStateValue(timeoutMs = 5_000, what = "NeighborCrossSim region") {
+                        it?.takeIf { r -> r.name == "NeighborCrossSim" }
                     }
                     assertEquals(ConnectionState.CONNECTED, s.state.value)
                     assertEquals(neighbor.socket.localPort, s.currentCircuit?.remote?.port)
@@ -1379,7 +1379,9 @@ class MobileNetworkRecoveryTest {
                     )
                 try {
                     s.connect(login(origin.socket.localPort, origin.agent))
-                    eventually { s.region.value?.takeIf { it.name == "OriginRollbackSim" } }
+                    val _ = s.region.awaitStateValue(what = "OriginRollbackSim region") {
+                        it?.takeIf { r -> r.name == "OriginRollbackSim" }
+                    }
                     val previousCircuit = s.currentCircuit!!
 
                     // Start a region crossing to the unresponsive neighbor simulator.
@@ -1401,26 +1403,22 @@ class MobileNetworkRecoveryTest {
                     )
 
                     // Wait until enterSimulator() has created the fresh circuit and sent packets to hungNeighbor.
-                    eventually(timeoutMs = 3_000) {
+                    val _ = hungNeighbor.awaitState(timeoutMs = 3_000) {
                         hungNeighbor.distinctClients.takeIf { it >= 1 }
                     }
                     val freshCircuit = s.currentCircuit!!
                     assertNotEquals("Expected enterSimulator to create a fresh circuit", previousCircuit, freshCircuit)
 
-                    // Cancel the in-flight crossing handoff.
+                    // Cancel the in-flight crossing handoff and await its finally rollback block.
                     s.cancelRegionCrossingForTesting()
 
-                    eventually(timeoutMs = 3_000) {
-                        s.currentCircuit.takeIf { it === previousCircuit }
-                    }
+                    assertEquals(previousCircuit, s.currentCircuit)
                     assertFalse("Fresh circuit must be closed on cancellation", freshCircuit.rebind())
                     assertEquals(ConnectionState.CONNECTED, s.state.value)
 
                     // Verify previous circuit and its message collectors remain functional.
                     s.sendChat("rolled back cleanly")
-                    eventually(timeoutMs = 3_000) {
-                        origin.chatSeen.firstOrNull { it == "rolled back cleanly" }
-                    }
+                    val _ = origin.awaitChat(timeoutMs = 3_000) { it == "rolled back cleanly" }
                 } finally {
                     s.logout()
                     sc.cancel()
