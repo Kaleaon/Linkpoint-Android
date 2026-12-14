@@ -505,7 +505,9 @@ private fun AreaSearchResultRow(
 ) {
     val cs = MaterialTheme.colorScheme
     Surface(
-        modifier = Modifier.fillMaxWidth().testTag("area_search_row_${item.localId}"),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("area_search_row_${item.localId}"),
         shape = MaterialTheme.shapes.small,
         color = if (isBeaconActive) cs.primaryContainer.copy(alpha = 0.45f) else cs.surfaceContainerLow,
         border = BorderStroke(1.dp, if (isBeaconActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)),

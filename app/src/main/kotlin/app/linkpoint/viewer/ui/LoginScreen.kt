@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
@@ -47,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -73,6 +75,7 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.net.AutoReconnectState
+import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.AppVersion
@@ -122,7 +125,10 @@ import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
+import app.linkpoint.viewer.ui.qr.ScannedLocalRegionConfirmDialog
+import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
 import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.math.roundToInt
 
 private enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT }
@@ -391,6 +397,16 @@ internal object LoginStartSelectorLogic {
     }
 }
 
+internal fun resolveRestoredDestination(
+    customStartMode: Boolean,
+    customStartInput: String,
+    start: String,
+): SlurlDestination? = when {
+    customStartMode -> SlurlParser.parse(customStartInput)
+    start.startsWith("uri:", ignoreCase = true) -> SlurlParser.parse(start)
+    else -> null
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun LoginScreen(host: ViewerHost) {
@@ -421,21 +437,27 @@ fun LoginScreen(host: ViewerHost) {
     var name by rememberSaveable { mutableStateOf(prefs.rememberedName) }
     var rememberMe by rememberSaveable { mutableStateOf(prefs.remember) }
     var savePassword by rememberSaveable { mutableStateOf(prefs.savePasswordEnabled) }
-    var unlockedAccountKey by remember { mutableStateOf<String?>(null) }
+    val initialAccountKey = "$gridKey|$name"
+    val initialDraft = remember { host.currentLoginFormDraft(initialAccountKey) }
+    var unlockedAccountKey by remember { mutableStateOf(initialDraft?.unlockedAccountKey) }
     var biometricUnlockError by remember { mutableStateOf<String?>(null) }
     var hasSavedPasswordForAccount by remember { mutableStateOf(prefs.hasSavedPassword(gridKey, name)) }
     var password by remember {
-        val gateDecision = BiometricGatePolicy.evaluateSavedAccountGate(
-            enabled = biometricAccountUnlockEnabled,
-            hasSavedCredential = hasSavedPasswordForAccount,
-            capability = BiometricGate.capability(context),
-        )
-        mutableStateOf(
-            if (gateDecision is GateDecision.RequirePrompt) "" else prefs.savedPassword(gridKey, name),
-        )
+        if (initialDraft != null) {
+            mutableStateOf(initialDraft.password)
+        } else {
+            val gateDecision = BiometricGatePolicy.evaluateSavedAccountGate(
+                enabled = biometricAccountUnlockEnabled,
+                hasSavedCredential = hasSavedPasswordForAccount,
+                capability = BiometricGate.capability(context),
+            )
+            mutableStateOf(
+                if (gateDecision is GateDecision.RequirePrompt) "" else prefs.savedPassword(gridKey, name),
+            )
+        }
     }
-    var passwordVisible by remember { mutableStateOf(false) }
-    var passwordEditedManually by remember { mutableStateOf(false) }
+    var passwordVisible by remember { mutableStateOf(initialDraft?.passwordVisible ?: false) }
+    var passwordEditedManually by remember { mutableStateOf(initialDraft?.passwordEditedManually ?: false) }
     var start by rememberSaveable { mutableStateOf(prefs.startLocation) }
     val favoriteOptions = remember(gridKey, name, cachedFavoritesRevision, savedAccounts) {
         LoginStartSelectorLogic.buildFavoriteOptions(prefs.loadCachedFavoriteLandmarks(gridKey, name))
@@ -467,11 +489,11 @@ fun LoginScreen(host: ViewerHost) {
     }
     var selectedDest by remember {
         mutableStateOf(
-            if (prefs.startLocation.startsWith("uri:", ignoreCase = true)) {
-                SlurlParser.parse(prefs.startLocation)
-            } else {
-                null
-            },
+            resolveRestoredDestination(
+                customStartMode = customStartMode,
+                customStartInput = customStartInput,
+                start = start,
+            ),
         )
     }
     val pendingLoginDest by host.pendingLoginDestination.collectAsState()
@@ -484,6 +506,8 @@ fun LoginScreen(host: ViewerHost) {
     var tosAccepted by rememberSaveable { mutableStateOf(prefs.tosAccepted(gridKey)) }
     var menu by remember { mutableStateOf(false) }
     var showAddGridDialog by rememberSaveable { mutableStateOf(false) }
+    var scannedCustomGridUri by rememberSaveable { mutableStateOf("") }
+    var scannedCustomGridLabel by rememberSaveable { mutableStateOf("") }
     var startMenu by remember { mutableStateOf(false) }
     var showAppearance by rememberSaveable { mutableStateOf(false) }
     var showLanguagePicker by rememberSaveable { mutableStateOf(false) }
@@ -595,6 +619,12 @@ fun LoginScreen(host: ViewerHost) {
         val currentAccountKey = "$gridKey|$name"
         val accountChanged = lastAccountKey != currentAccountKey
         lastAccountKey = currentAccountKey
+        if (accountChanged) {
+            host.clearLoginFormDraft()
+            if (unlockedAccountKey != currentAccountKey) {
+                unlockedAccountKey = null
+            }
+        }
         val hasStored = prefs.hasSavedPassword(gridKey, name)
         hasSavedPasswordForAccount = hasStored
         val decision = BiometricGatePolicy.evaluateSavedAccountGate(
@@ -610,11 +640,13 @@ fun LoginScreen(host: ViewerHost) {
             } else {
                 val stored = prefs.savedPassword(gridKey, name)
                 hasSavedPasswordForAccount = stored.isNotEmpty()
-                if (stored.isNotEmpty()) {
-                    password = stored
-                    passwordEditedManually = false
-                } else if (!passwordEditedManually) {
-                    password = ""
+                if (!passwordEditedManually) {
+                    if (stored.isNotEmpty()) {
+                        password = stored
+                        passwordEditedManually = false
+                    } else {
+                        password = ""
+                    }
                 }
             }
         } else if (!passwordEditedManually) {
@@ -637,6 +669,16 @@ fun LoginScreen(host: ViewerHost) {
             biometricUnlockError = null
             host.clearLoginPrompt()
         }
+    }
+
+    LaunchedEffect(gridKey, name, password, passwordVisible, passwordEditedManually, unlockedAccountKey) {
+        host.updateLoginFormDraft(
+            accountKey = "$gridKey|$name",
+            password = password,
+            passwordVisible = passwordVisible,
+            passwordEditedManually = passwordEditedManually,
+            unlockedAccountKey = unlockedAccountKey,
+        )
     }
 
     LaunchedEffect(ui) {
@@ -2042,6 +2084,89 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+                var pendingScannedLocalRegion by remember { mutableStateOf<PairingPayload.LocalRegion?>(null) }
+                var qrScanNotice by remember { mutableStateOf<String?>(null) }
+
+                val launchLoginQrScanner = rememberQrScannerLauncher(
+                    onPayloadScanned = { payload ->
+                        qrScanNotice = null
+                        when (payload) {
+                            is PairingPayload.Slurl -> {
+                                val dest = payload.destination ?: SlurlParser.parseUrl(payload.rawUrl)
+                                customStartMode = true
+                                selectedFavoriteName = null
+                                customStartInput = dest?.toCoordinatePath() ?: payload.rawUrl
+                                selectedDest = dest
+                                if (dest != null) {
+                                    start = dest.toStartLocationUri()
+                                    SlurlParser.resolveGridKey(dest.gridHost, customGrids)?.let { gridKey = it }
+                                    qrScanNotice = "Destination set: ${dest.toDisplayLabel()}"
+                                }
+                            }
+
+                            is PairingPayload.LocalRegion -> {
+                                pendingScannedLocalRegion = payload
+                            }
+
+                            is PairingPayload.McpClient -> {
+                                qrScanNotice = "MCP QR codes are scanned by your external AI client."
+                            }
+                        }
+                    },
+                    onScanError = { message ->
+                        qrScanNotice = message
+                    },
+                )
+
+                if (pendingScannedLocalRegion != null) {
+                    val scanned = pendingScannedLocalRegion!!
+                    ScannedLocalRegionConfirmDialog(
+                        payload = scanned,
+                        onConfirm = {
+                            scannedCustomGridUri = scanned.loginUrl
+                            scannedCustomGridLabel = scanned.label ?: "Local Region"
+                            password = scanned.inviteCode
+                            passwordEditedManually = true
+                            pendingScannedLocalRegion = null
+                            showAddGridDialog = true
+                        },
+                        onDismiss = { pendingScannedLocalRegion = null },
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ThemedButton(
+                        onClick = launchLoginQrScanner,
+                        enabled = !working,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("login_scan_qr_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.QrCodeScanner,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.qr_action_scan))
+                    }
+                    qrScanNotice?.let { notice ->
+                        Text(
+                            text = notice,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.primary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .linkpointPoliteStatus(notice)
+                                .testTag("login_qr_scan_notice"),
+                        )
+                    }
+                }
                 if (customStartMode) {
                     val customStartError = if (customStartInput.isNotBlank() && selectedDest == null) {
                         stringResource(R.string.shell_login_enter_a_valid_region_name)
@@ -2110,6 +2235,7 @@ fun LoginScreen(host: ViewerHost) {
                             ThemedButton(
                                 onClick = {
                                     host.clearSavedPasswordFor(grid.key, name)
+                                    host.clearLoginFormDraft()
                                     hasSavedPasswordForAccount = false
                                     unlockedAccountKey = null
                                     biometricUnlockError = null
@@ -2537,7 +2663,19 @@ fun LoginScreen(host: ViewerHost) {
                     modifier = Modifier.testTag("login_master_mute_button"),
                 )
             }
-            val languagePillCode = remember(appLanguageTag) { AppLanguages.pillCode(appLanguageTag) }
+            val configuration = LocalConfiguration.current
+            val systemLocale = if (configuration.locales.isEmpty) {
+                Locale.getDefault()
+            } else {
+                configuration.locales[0]
+            }
+            val activeLanguage = remember(appLanguageTag, systemLocale) {
+                AppLanguages.resolveActive(appLanguageTag, systemLocale)
+            }
+            val languagePillCode = remember(appLanguageTag, systemLocale) {
+                AppLanguages.pillCode(appLanguageTag, systemLocale)
+            }
+            val languageButtonCd = stringResource(R.string.shell_login_language_cd, activeLanguage.nativeName)
             val languageButton: @Composable () -> Unit = {
                 ThemedButton(
                     onClick = { showLanguagePicker = true },
@@ -2545,6 +2683,7 @@ fun LoginScreen(host: ViewerHost) {
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .semantics { contentDescription = languageButtonCd }
                         .testTag("login_language_button"),
                 ) {
                     Icon(
@@ -2794,13 +2933,25 @@ fun LoginScreen(host: ViewerHost) {
 
     if (showAddGridDialog) {
         AddCustomGridDialog(
-            onDismiss = { showAddGridDialog = false },
+            initialUri = scannedCustomGridUri,
+            initialLabel = scannedCustomGridLabel,
+            onApplyScannedInviteCode = { code ->
+                password = code
+                passwordEditedManually = true
+            },
+            onDismiss = {
+                showAddGridDialog = false
+                scannedCustomGridUri = ""
+                scannedCustomGridLabel = ""
+            },
             onAddGrid = { rawUri, nickname ->
                 val added = host.addCustomGrid(rawUri, nickname)
                 gridKey = added.key
                 selectedDest = null
                 if (start.startsWith("uri:")) start = "last"
                 showAddGridDialog = false
+                scannedCustomGridUri = ""
+                scannedCustomGridLabel = ""
             },
         )
     }
@@ -2810,14 +2961,50 @@ fun LoginScreen(host: ViewerHost) {
 private fun AddCustomGridDialog(
     onDismiss: () -> Unit,
     onAddGrid: suspend (rawUri: String, nickname: String) -> Unit,
+    initialUri: String = "",
+    initialLabel: String = "",
+    onApplyScannedInviteCode: (String) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var uriText by rememberSaveable { mutableStateOf("") }
-    var nicknameText by rememberSaveable { mutableStateOf("") }
+    var uriText by rememberSaveable(initialUri) { mutableStateOf(initialUri) }
+    var nicknameText by rememberSaveable(initialLabel) { mutableStateOf(initialLabel) }
     var probing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var pendingLocalRegionConfirm by remember { mutableStateOf<PairingPayload.LocalRegion?>(null) }
+
+    val launchGridQrScanner = rememberQrScannerLauncher(
+        onPayloadScanned = { payload ->
+            when (payload) {
+                is PairingPayload.LocalRegion -> {
+                    errorMessage = null
+                    pendingLocalRegionConfirm = payload
+                }
+
+                else -> {
+                    errorMessage = context.getString(R.string.qr_scan_error_unrecognized)
+                }
+            }
+        },
+        onScanError = { message ->
+            errorMessage = message
+        },
+    )
+
+    pendingLocalRegionConfirm?.let { scanned ->
+        ScannedLocalRegionConfirmDialog(
+            payload = scanned,
+            onConfirm = {
+                uriText = scanned.loginUrl
+                nicknameText = scanned.label ?: "Local Region"
+                onApplyScannedInviteCode(scanned.inviteCode)
+                errorMessage = null
+                pendingLocalRegionConfirm = null
+            },
+            onDismiss = { pendingLocalRegionConfirm = null },
+        )
+    }
 
     ThemedDialog(
         title = stringResource(R.string.shell_login_add_custom_grid_2),
@@ -2861,6 +3048,23 @@ private fun AddCustomGridDialog(
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
         )
+        ThemedButton(
+            onClick = launchGridQrScanner,
+            enabled = !probing,
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("custom_grid_scan_qr_button"),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.QrCodeScanner,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.qr_action_scan))
+        }
         ThemedTextField(
             value = uriText,
             onValueChange = {
