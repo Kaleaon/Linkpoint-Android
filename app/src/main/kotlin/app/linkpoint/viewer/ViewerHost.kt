@@ -1450,6 +1450,18 @@ class ViewerHost(
     /** True while at least one UI Activity is started; message notifications post only when false. */
     val appInForeground: StateFlow<Boolean> = lifecycleTracker.appInForeground
 
+    private val autoReconnectController = AutoReconnectController(
+        scope = scope,
+        networkMonitor = networkMonitor,
+        maxAttempts = ReconnectBackoff.MAX_ATTEMPTS,
+        baseDelayMs = ReconnectBackoff.BASE_DELAY_MS,
+        maxDelayMs = ReconnectBackoff.MAX_DELAY_MS,
+        delayCalculator = { attempt -> ReconnectBackoff.computeDelayMs(attempt - 1) },
+    )
+
+    /** Observable bounded exponential-backoff auto-reconnect state for UI banners and ViewerService. */
+    val autoReconnectState: StateFlow<AutoReconnectState> = autoReconnectController.state
+
     /** Channel-separated, InboxStyle background notification manager with deep-link routing. */
     val backgroundNotifications = BackgroundNotificationManager(
         context = app,
@@ -1469,6 +1481,23 @@ class ViewerHost(
         },
         notifyChatBubbles = notifyChatBubbles,
         keywordMatcherProvider = ::currentKeywordMatcher,
+        autoReconnectState = autoReconnectState,
+        willAutoReconnect = {
+            val reconnectAlreadyScheduled =
+                isAutoReconnectActive() &&
+                    userWantsConnected &&
+                    autoReconnect.value &&
+                    !userInitiatedLogout &&
+                    !lastDisconnectWasKick
+            val canStartAutoReconnect =
+                wasConnected &&
+                    userWantsConnected &&
+                    autoReconnect.value &&
+                    !userInitiatedLogout &&
+                    !lastDisconnectWasKick &&
+                    canAutoReconnect()
+            reconnectAlreadyScheduled || canStartAutoReconnect
+        },
     )
 
     /** Called from Activity.onStart() to keep foreground state and AgentPause/AgentResume in sync. */
@@ -1545,6 +1574,7 @@ class ViewerHost(
         reconcileForegroundServiceOnForegroundReturn(
             connectionState = session.state.value,
             serviceRunning = ViewerService.isRunning,
+            loginInProgress = loginUi.value is LoginUi.Working,
             onStartService = if (foregroundEligible) {
                 { statusText ->
                     syncForegroundService(
@@ -1589,7 +1619,10 @@ class ViewerHost(
         statusOverride: String? = null,
         foregroundEligible: Boolean = appInForeground.value,
     ) {
-        val st = session.state.value
+        val st = resolveForegroundServiceConnectionState(
+            connectionState = session.state.value,
+            loginInProgress = loginUi.value is LoginUi.Working,
+        )
         val vs = session.voice.state.value
         val pa = parcelAudio.state.value
         val voiceActive = vs == VoiceSessionState.CONNECTED ||
@@ -1641,7 +1674,7 @@ class ViewerHost(
                     putExtra(ViewerService.EXTRA_STATUS, resolvedStatus)
                 }
             }
-        scope.launch(Dispatchers.Main) {
+        scope.launch(Dispatchers.Main.immediate) {
             runCatching { app.startForegroundService(intent) }
                 .onFailure { t ->
                     bugReporter.recordBreadcrumb("service", "Foreground service sync skipped: ${t.message ?: t::class.simpleName}")
@@ -1674,17 +1707,6 @@ class ViewerHost(
     @Volatile private var wasConnected = false
 
     @Volatile private var lastDisconnectWasKick = false
-    private val autoReconnectController = AutoReconnectController(
-        scope = scope,
-        networkMonitor = networkMonitor,
-        maxAttempts = ReconnectBackoff.MAX_ATTEMPTS,
-        baseDelayMs = ReconnectBackoff.BASE_DELAY_MS,
-        maxDelayMs = ReconnectBackoff.MAX_DELAY_MS,
-        delayCalculator = { attempt -> ReconnectBackoff.computeDelayMs(attempt - 1) },
-    )
-
-    /** Observable bounded exponential-backoff auto-reconnect state for UI banners and ViewerService. */
-    val autoReconnectState: StateFlow<AutoReconnectState> = autoReconnectController.state
 
     /** Active 3D rendering backend (Filament PBR or Lumiya-inspired OpenGL ES 3.0/2.0). */
     val renderEngineBackend = MutableStateFlow(
@@ -1803,6 +1825,9 @@ class ViewerHost(
 
     /** Set when the resident starts or opens an ad-hoc conference; ChatScreen opens it in Messages. */
     val conferenceTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+
+    /** In-memory per-thread chat drafts preserved across tabs, threads, rotations, and reconnects. */
+    val chatDrafts = ChatDraftStore()
 
     /** One-shot request to open ChatScreen on a specific sub-tab (`0` = Local, `1` = Messages, `2` = Groups). */
     val chatTabTarget = MutableStateFlow<Pair<Long, Int>?>(null)
@@ -2151,9 +2176,11 @@ class ViewerHost(
                             localHoverHeight.value = if (kotlin.math.abs(serverHover) < 0.004f) 0f else serverHover
                         }
                     }
-                    aoProfile.value = prefs.loadAoProfile(activeAccountKey())
+                    val accountKey = activeAccountKey()
+                    chatDrafts.bindAccount(accountKey)
+                    aoProfile.value = prefs.loadAoProfile(accountKey)
                     assetBlacklistStore.loadPermanent(
-                        entries = prefs.loadAssetBlacklist(activeAccountKey()),
+                        entries = prefs.loadAssetBlacklist(accountKey),
                         clearTemporary = true,
                         selfAvatarId = session.selfId,
                     )
@@ -2213,6 +2240,7 @@ class ViewerHost(
                     } else if (SessionLifecycleTracker.shouldStopService(st, willAutoReconnect, explicitDisconnect = userInitiatedLogout)) {
                         stopSessionForegroundService()
                     }
+                    val wasUserInitiatedLogout = userInitiatedLogout
                     userInitiatedLogout = false
                     lastDisconnectWasKick = false
                     hoverSyncJob?.cancel()
@@ -2236,7 +2264,13 @@ class ViewerHost(
                     assetBlacklistStore.clearTemporary()
                     pendingMapRegionQuery.value = null
                     if (!willAutoReconnect) {
-                        clearSessionNotifications()
+                        if (wasUserInitiatedLogout) {
+                            clearSessionNotifications()
+                        } else {
+                            backgroundNotifications.failPendingDirectRepliesAfter {
+                                clearSessionNotifications()
+                            }
+                        }
                     }
                     uiSoundPolicy.resetCooldowns()
                     silencedIncomingCallId.value = null
@@ -2509,7 +2543,9 @@ class ViewerHost(
                             userWantsConnected = false
                             autoReconnectController.cancel()
                             stopViewerService()
-                            clearSessionNotifications()
+                            backgroundNotifications.failPendingDirectRepliesAfter {
+                                clearSessionNotifications()
+                            }
                             session.clearReconnectSnapshot()
                         }
                         if (!userInitiatedLogout) {
@@ -2699,7 +2735,19 @@ class ViewerHost(
                         IncomingCallAlertMode.BACKGROUND_NOTIFICATION -> {
                             incomingCallRingtone.stop()
                             if (incoming != null) {
-                                val _ = VoiceCallNotifications.showIncomingCall(app, incoming)
+                                val posted = VoiceCallNotifications.showIncomingCall(app, incoming)
+                                if (!posted) {
+                                    bugReporter.recordBreadcrumb(
+                                        "voice",
+                                        "Failed to post incoming call notification for callId=${incoming.callId}",
+                                    )
+                                    val _ = runCatching {
+                                        android.util.Log.w(
+                                            "ViewerHost",
+                                            "Failed to post incoming call notification for callId=${incoming.callId}",
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -2963,6 +3011,13 @@ class ViewerHost(
         loginUi.value = LoginUi.Working
         lastDisconnectNotice.value = null
         userInitiatedLogout = false
+        if (shouldSyncForegroundServiceAtLoginStart(
+                appInForeground = appInForeground.value,
+                serviceRunning = ViewerService.isRunning,
+            )
+        ) {
+            syncForegroundService()
+        }
         loginJob?.cancel()
         loginJob = scope.launch {
             val cleanToken = LoginClient.sanitizeMfaToken(mfaToken)
@@ -3055,7 +3110,19 @@ class ViewerHost(
                 clearLoginFormDraft()
                 loginUi.value = LoginUi.Idle
             } catch (e: kotlinx.coroutines.CancellationException) {
-                loginUi.value = LoginUi.Idle
+                val replacedByNewerLogin = loginJob != null &&
+                    loginJob !== kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+                if (!replacedByNewerLogin) {
+                    loginUi.value = LoginUi.Idle
+                }
+                if (shouldStopForegroundServiceOnLoginAbort(
+                        connectionState = session.state.value,
+                        autoReconnectActive = isAutoReconnectActive(),
+                        replacedByNewerLogin = replacedByNewerLogin,
+                    )
+                ) {
+                    stopSessionForegroundService()
+                }
                 throw e
             } catch (e: LoginFailure) {
                 // A critical-message refusal has now actually displayed the grid's message to
@@ -3482,12 +3549,16 @@ class ViewerHost(
                         loginUiState = { loginUi.value },
                         onNeedsMfa = {
                             stopViewerService()
-                            clearSessionNotifications()
+                            backgroundNotifications.failPendingDirectRepliesAfter {
+                                clearSessionNotifications()
+                            }
                             session.clearReconnectSnapshot()
                         },
                         onPermanentFailure = {
                             stopViewerService()
-                            clearSessionNotifications()
+                            backgroundNotifications.failPendingDirectRepliesAfter {
+                                clearSessionNotifications()
+                            }
                             session.clearReconnectSnapshot()
                         },
                         onTimeoutCleanup = {
@@ -3504,7 +3575,9 @@ class ViewerHost(
                 if (session.state.value == ConnectionState.DISCONNECTED) {
                     stopViewerService()
                 }
-                clearSessionNotifications()
+                backgroundNotifications.failPendingDirectRepliesAfter {
+                    clearSessionNotifications()
+                }
                 session.clearReconnectSnapshot()
             },
         )
@@ -3614,6 +3687,7 @@ class ViewerHost(
         if (userInitiated) {
             userInitiatedLogout = true
             lastDisconnectNotice.value = null
+            chatDrafts.clearAll()
         }
         quickRoutineRunner.stop("Session ended")
         outboundChatQueue.clear()
@@ -3654,6 +3728,9 @@ class ViewerHost(
         retainedSecret = ""
         retainedRemember = false
         autoReconnectController.cancel()
+        loginJob?.cancel()
+        loginJob = null
+        loginUi.value = LoginUi.Idle
         clearSessionTransientState(userInitiated = true)
         scope.launch {
             withContext(Dispatchers.Main) {
@@ -6896,19 +6973,61 @@ internal fun bindForegroundLifecycle(
 }
 
 /**
+ * Returns true when [ViewerHost.login] may eagerly sync [ViewerService] at login start:
+ * either the app is in the foreground (safe to call `startForegroundService` on Android 12+)
+ * or [ViewerService] is already running (safe to update in place during background auto-reconnect).
+ */
+internal fun shouldSyncForegroundServiceAtLoginStart(
+    appInForeground: Boolean,
+    serviceRunning: Boolean,
+): Boolean = appInForeground || serviceRunning
+
+/**
+ * Resolves the effective [ConnectionState] for [ViewerService] notifications and reconciliation.
+ * While `LoginClient.login()` is in flight (`loginInProgress == true`) and the session has not yet
+ * entered `CONNECTING`, treats `DISCONNECTED` as `CONNECTING` so the foreground notification shows
+ * connecting status without publishing online presence.
+ */
+internal fun resolveForegroundServiceConnectionState(
+    connectionState: ConnectionState,
+    loginInProgress: Boolean,
+): ConnectionState = if (connectionState == ConnectionState.DISCONNECTED && loginInProgress) {
+    ConnectionState.CONNECTING
+} else {
+    connectionState
+}
+
+/**
+ * Returns true when a cancelled or failed login attempt should stop [ViewerService]:
+ * the session is still disconnected, auto-reconnect is not active, and no newer `loginJob`
+ * has replaced the aborted login attempt.
+ */
+internal fun shouldStopForegroundServiceOnLoginAbort(
+    connectionState: ConnectionState,
+    autoReconnectActive: Boolean,
+    replacedByNewerLogin: Boolean = false,
+): Boolean = connectionState == ConnectionState.DISCONNECTED && !autoReconnectActive && !replacedByNewerLogin
+
+/**
  * Reconciles [ViewerService] on foreground return when the session is [ConnectionState.CONNECTING],
- * [ConnectionState.RECONNECTING], or [ConnectionState.CONNECTED]. If [ViewerService] is not yet
- * running, invokes [onStartService] before [onSync] so backgrounded sessions recover foreground
- * service protection immediately on foreground return.
+ * [ConnectionState.RECONNECTING], or [ConnectionState.CONNECTED] (or when a login request is in
+ * progress while [connectionState] is still [ConnectionState.DISCONNECTED]). If [ViewerService] is
+ * not yet running, invokes [onStartService] before [onSync] so backgrounded sessions recover
+ * foreground service protection immediately on foreground return.
  * Extracted as an internal top-level helper so pure-JVM tests can verify the exact gating.
  */
 internal fun reconcileForegroundServiceOnForegroundReturn(
     connectionState: ConnectionState,
     serviceRunning: Boolean = ViewerService.isRunning,
+    loginInProgress: Boolean = false,
     onStartService: ((statusText: String) -> Unit)? = null,
     onSync: (statusText: String) -> Unit,
 ): Boolean {
-    val statusText = when (connectionState) {
+    val effectiveState = resolveForegroundServiceConnectionState(
+        connectionState = connectionState,
+        loginInProgress = loginInProgress,
+    )
+    val statusText = when (effectiveState) {
         ConnectionState.CONNECTING -> "Connecting…"
         ConnectionState.RECONNECTING -> "Reconnecting…"
         ConnectionState.CONNECTED -> "Connected"

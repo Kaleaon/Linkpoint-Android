@@ -2411,7 +2411,7 @@ data class ScriptPermissionPrompt(
 }
 
 /**
- * Active script control capture state updated from simulator `ScriptControlChange` (Low 193) packets.
+ * Active script control capture state updated from simulator `ScriptControlChange` (Low 189) packets.
  *
  * [capturedMask] records all `AgentControl` bit flags currently held by scripts. [passOnMask] is the
  * subset of [capturedMask] where `PassToAgent` is true (normal avatar movement still applies alongside
@@ -2448,6 +2448,87 @@ data class ScriptControlState(
         /** Bitmask covering `LBUTTON_DOWN`, `LBUTTON_UP`, `ML_LBUTTON_DOWN`, and `ML_LBUTTON_UP` (bits 28–31). */
         const val BUTTON_CAPTURE_MASK: Long =
             0x10000000L or 0x20000000L or 0x40000000L or 0x80000000L
+    }
+}
+
+/**
+ * Per-bit reference counter for active script control holds across all 32 unsigned `AgentControl`
+ * bits (`0..31`).
+ *
+ * `ScriptControlChange` (Low 193) packets carry no script ID, so overlapping scripts holding the
+ * same control bits must be reference-counted per bit:
+ * - A bit is present in [ScriptControlState.capturedMask] whenever its taken count is greater than `0`.
+ * - A bit is present in [ScriptControlState.passOnMask] only when every holder of that bit passed
+ *   controls through to the agent (`passedOnCount[bit] == takenCount[bit]`).
+ *
+ * Not thread-safe on its own; callers must synchronize access externally.
+ */
+class ScriptControlTracker {
+    private val takenCount = IntArray(CONTROL_BIT_COUNT)
+    private val passedOnCount = IntArray(CONTROL_BIT_COUNT)
+
+    /** Apply one `ScriptControlChange` entry, updating per-bit take and pass-on counts. */
+    fun apply(takeControls: Boolean, controls: Long, passToAgent: Boolean) {
+        if (controls == 0L) return
+        for (bit in 0 until CONTROL_BIT_COUNT) {
+            val flag = 1L shl bit
+            if ((controls and flag) == 0L) continue
+            if (takeControls) {
+                if (takenCount[bit] < Int.MAX_VALUE) {
+                    takenCount[bit]++
+                }
+                if (passToAgent && passedOnCount[bit] < takenCount[bit]) {
+                    passedOnCount[bit]++
+                }
+            } else {
+                if (takenCount[bit] > 0) {
+                    takenCount[bit]--
+                }
+                if (passToAgent && passedOnCount[bit] > 0) {
+                    passedOnCount[bit]--
+                }
+                if (passedOnCount[bit] > takenCount[bit]) {
+                    passedOnCount[bit] = takenCount[bit]
+                }
+            }
+        }
+    }
+
+    /** Derive the current [ScriptControlState] bitmasks from the per-bit reference counts. */
+    fun toState(): ScriptControlState {
+        var captured = 0L
+        var passOn = 0L
+        for (bit in 0 until CONTROL_BIT_COUNT) {
+            val taken = takenCount[bit]
+            if (taken > 0) {
+                val flag = 1L shl bit
+                captured = captured or flag
+                if (passedOnCount[bit] == taken) {
+                    passOn = passOn or flag
+                }
+            }
+        }
+        return if (captured == 0L) {
+            ScriptControlState.NONE
+        } else {
+            ScriptControlState(capturedMask = captured, passOnMask = passOn)
+        }
+    }
+
+    /** Reset all per-bit take and pass-on counts to zero. */
+    fun reset() {
+        takenCount.fill(0)
+        passedOnCount.fill(0)
+    }
+
+    /** Current total holder count for [bit] (`0..31`), or `0` if out of range. */
+    fun takenCountForBit(bit: Int): Int = if (bit in 0 until CONTROL_BIT_COUNT) takenCount[bit] else 0
+
+    /** Current pass-on holder count for [bit] (`0..31`), or `0` if out of range. */
+    fun passedOnCountForBit(bit: Int): Int = if (bit in 0 until CONTROL_BIT_COUNT) passedOnCount[bit] else 0
+
+    companion object {
+        const val CONTROL_BIT_COUNT: Int = 32
     }
 }
 

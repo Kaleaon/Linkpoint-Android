@@ -61,6 +61,7 @@ object GestureEngine {
                     val flags = lines[idx++].trim().toIntOrNull() ?: 0
                     steps += GestureStep.Animation(animName, animId, stop = (flags and 1) != 0)
                 }
+
                 1 -> { // SOUND
                     if (idx + 2 >= lines.size) break
                     val sndName = lines[idx++].trim()
@@ -68,18 +69,21 @@ object GestureEngine {
                     idx++ // flags
                     steps += GestureStep.Sound(sndName, sndId)
                 }
+
                 2 -> { // CHAT
                     if (idx + 1 >= lines.size) break
                     val chatText = lines[idx++].trim()
                     idx++ // flags
                     if (chatText.isNotEmpty()) steps += GestureStep.Chat(chatText)
                 }
+
                 3 -> { // WAIT
                     if (idx + 1 >= lines.size) break
                     val waitSec = lines[idx++].trim().toFloatOrNull()?.coerceIn(0f, 30f) ?: 0f
                     val flags = lines[idx++].trim().toIntOrNull() ?: 0
                     steps += GestureStep.Wait(waitSec, waitForAnimations = (flags and 1) != 0)
                 }
+
                 else -> break
             }
         }

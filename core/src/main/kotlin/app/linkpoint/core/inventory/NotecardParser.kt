@@ -120,12 +120,15 @@ object NotecardParser {
         return String(bytes, offset, actualLen, Charsets.UTF_8).replace("\r\n", "\n")
     }
 
-    private fun skipUtf8Bom(bytes: ByteArray): Int =
-        if (bytes.size >= 3 &&
-            bytes[0] == 0xEF.toByte() &&
-            bytes[1] == 0xBB.toByte() &&
-            bytes[2] == 0xBF.toByte()
-        ) 3 else 0
+    private fun skipUtf8Bom(bytes: ByteArray): Int = if (bytes.size >= 3 &&
+        bytes[0] == 0xEF.toByte() &&
+        bytes[1] == 0xBB.toByte() &&
+        bytes[2] == 0xBF.toByte()
+    ) {
+        3
+    } else {
+        0
+    }
 
     private fun skipHorizontalWhitespace(bytes: ByteArray, from: Int, to: Int): Int {
         var i = from
