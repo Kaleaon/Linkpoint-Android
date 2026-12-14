@@ -42,8 +42,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -52,7 +50,6 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.ViewSidebar
 import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GraphicEq
@@ -69,8 +66,6 @@ import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -106,7 +101,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -120,11 +114,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -132,7 +124,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.voice.VoiceSessionState
@@ -166,14 +157,10 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
-import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
-import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
@@ -3521,191 +3508,6 @@ private fun CompactDockShell(
             },
             content = content,
         )
-    }
-}
-
-/**
- * The front of the script-dialog queue (llDialog / llTextBox): object name, owner, prompt,
- * up to twelve choice buttons or a text box, plus Block/Unblock actions for the scripted
- * object and its owner.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun ScriptDialogCard(host: ViewerHost) {
-    val session = host.session
-    val dialogs by session.dialogs.collectAsState()
-    val dialog = dialogs.firstOrNull() ?: return
-    val mutedIds by session.mutedIds.collectAsState()
-    val muteList by session.muteList.collectAsState()
-    var typed by remember(dialog) { mutableStateOf("") }
-    val headerFocusRequester = remember { FocusRequester() }
-    val objectLabel = dialog.objectName.ifBlank { "Object" }
-    val dialogAnnouncement =
-        remember(dialog) {
-            buildString {
-                append("Script dialog from ")
-                append(objectLabel)
-                if (dialog.message.isNotBlank()) {
-                    append(": ")
-                    append(dialog.message)
-                }
-            }
-        }
-    LaunchedEffect(dialog) {
-        val _ = runCatching { headerFocusRequester.requestFocus() }
-    }
-
-    val objectMuted =
-        dialog.objectId in mutedIds ||
-            muteList.any { it.type == MuteType.BY_NAME && it.name.equals(dialog.objectName, ignoreCase = true) }
-    val ownerId = dialog.ownerId?.takeIf { it != java.util.UUID(0, 0) && it != session.selfId }
-    val ownerMuted = ownerId != null && ownerId in mutedIds
-
-    Card(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .semantics { paneTitle = "Script dialog from $objectLabel" }
-            .testTag("script_dialog_card"),
-        shape = LocalLinkpointLook.current.cardShape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-    ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(
-                modifier =
-                Modifier
-                    .size(1.dp)
-                    .linkpointPoliteStatus(announcement = dialogAnnouncement)
-                    .testTag("script_dialog_live_status"),
-            )
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    objectLabel,
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.linkpointFocusableHeader(headerFocusRequester),
-                )
-                if (dialogs.size > 1) {
-                    Text(
-                        stringResource(R.string.shell_root_1_of, dialogs.size),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            if (dialog.ownerName.isNotBlank()) {
-                Text(
-                    stringResource(R.string.shell_root_by, dialog.ownerName),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (dialog.message.isNotBlank()) {
-                Text(dialog.message, style = MaterialTheme.typography.bodyMedium)
-            }
-            if (dialog.isTextBox) {
-                ThemedTextField(
-                    value = typed,
-                    onValueChange = { typed = it },
-                    label = { Text(stringResource(R.string.shell_notification_center_response)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions =
-                    KeyboardActions(
-                        onSend = {
-                            if (typed.isNotEmpty() && session.answerDialogText(dialog, typed)) {
-                                typed = ""
-                            }
-                        },
-                    ),
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("script_dialog_textbox_input"),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ThemedButton(
-                        onClick = { if (session.answerDialogText(dialog, typed)) typed = "" },
-                        enabled = typed.isNotEmpty(),
-                        modifier =
-                        Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("script_dialog_textbox_submit"),
-                    ) {
-                        Text(stringResource(R.string.shell_notification_center_submit))
-                    }
-                }
-            } else {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    dialog.visibleButtons.forEachIndexed { i, label ->
-                        ThemedButton(
-                            onClick = { session.answerDialog(dialog, i) },
-                            variant = ThemedButtonVariant.TONAL,
-                        ) { Text(label) }
-                    }
-                }
-            }
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                ThemedButton(
-                    onClick = {
-                        if (objectMuted) {
-                            session.unmuteEntity(dialog.objectId, dialog.objectName)
-                        } else {
-                            session.muteEntity(dialog.objectId, dialog.objectName.ifBlank { "Object" }, isObject = true)
-                        }
-                    },
-                    modifier = Modifier.testTag("script_dialog_block_object"),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        stringResource(
-                            if (objectMuted) R.string.shell_root_unblock_object else R.string.shell_root_block_object,
-                        ),
-                    )
-                }
-                if (ownerId != null) {
-                    ThemedButton(
-                        onClick = {
-                            if (ownerMuted) {
-                                session.unmuteEntity(ownerId, dialog.ownerName)
-                            } else {
-                                session.muteEntity(ownerId, dialog.ownerName.ifBlank { "Resident" }, isObject = false)
-                            }
-                        },
-                        modifier = Modifier.testTag("script_dialog_block_owner"),
-                        variant = ThemedButtonVariant.TEXT,
-                    ) {
-                        Icon(Icons.Filled.Block, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            stringResource(
-                                if (ownerMuted) R.string.shell_root_unblock_owner else R.string.shell_root_block_owner,
-                            ),
-                        )
-                    }
-                }
-                ThemedButton(
-                    onClick = { session.dismissDialog(dialog) },
-                    modifier = Modifier.testTag("script_dialog_ignore"),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(R.string.shell_root_ignore))
-                }
-            }
-        }
     }
 }
 

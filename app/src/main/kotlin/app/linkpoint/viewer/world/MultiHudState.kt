@@ -39,8 +39,14 @@ class MultiHudState(
     private val layouts = HashMap<Long, HudLayoutTransform>()
     private var lastWornIds: Set<Long> = emptySet()
 
-    @Volatile var visibleHudIds: List<Long> = emptyList(); private set
-    @Volatile var activeEditHudId: Long? = null; private set
+    @Volatile var visibleHudIds: List<Long> = emptyList()
+        private set
+
+    @Volatile var activeEditHudId: Long? = null
+        private set
+
+    @Volatile var stateRevision: Long = 0L
+        private set
 
     /** The HUD currently targeted for layout adjustment, or topmost visible HUD, or null. */
     val displayedHudId: Long?
@@ -106,6 +112,7 @@ class MultiHudState(
         lastWornIds = wornSet
         if (changed) {
             visibleHudIds = visible.toList()
+            stateRevision++
         }
         changed
     }
@@ -129,6 +136,7 @@ class MultiHudState(
         }
         if (changed) {
             visibleHudIds = visible.toList()
+            stateRevision++
         }
         changed
     }
@@ -148,6 +156,7 @@ class MultiHudState(
         }
         if (changed) {
             visibleHudIds = visible.toList()
+            stateRevision++
         }
         changed
     }
@@ -157,26 +166,42 @@ class MultiHudState(
         visible.clear()
         activeEditHudId = null
         visibleHudIds = emptyList()
+        stateRevision++
         true
     }
 
     /** Ensure [id] is visible and select it as the active HUD for Adjust mode. */
     fun focusForEdit(id: Long) = synchronized(lock) {
-        visible.add(id)
+        val added = visible.add(id)
+        val activeChanged = activeEditHudId != id
         activeEditHudId = id
-        visibleHudIds = visible.toList()
+        if (added) {
+            visibleHudIds = visible.toList()
+        }
+        if (added || activeChanged) {
+            stateRevision++
+        }
     }
 
     /** Legacy single-HUD selector compatibility: `null` hides all; non-null shows and focuses [id]. */
     fun selectHud(id: Long?) = synchronized(lock) {
         if (id == null) {
-            visible.clear()
-            activeEditHudId = null
-            visibleHudIds = emptyList()
+            if (visible.isNotEmpty() || activeEditHudId != null) {
+                visible.clear()
+                activeEditHudId = null
+                visibleHudIds = emptyList()
+                stateRevision++
+            }
         } else {
-            visible.add(id)
+            val added = visible.add(id)
+            val activeChanged = activeEditHudId != id
             activeEditHudId = id
-            visibleHudIds = visible.toList()
+            if (added) {
+                visibleHudIds = visible.toList()
+            }
+            if (added || activeChanged) {
+                stateRevision++
+            }
         }
     }
 
@@ -188,6 +213,7 @@ class MultiHudState(
         val changed = next != cur.scaleFactor
         if (changed) {
             layouts[target] = cur.copy(scaleFactor = next)
+            stateRevision++
         }
         next to changed
     }
@@ -200,6 +226,7 @@ class MultiHudState(
             val next = (cur.scaleFactor * ratio).coerceIn(minScale, maxScale)
             if (next != cur.scaleFactor) {
                 layouts[target] = cur.copy(scaleFactor = next)
+                stateRevision++
             }
         }
     }
@@ -209,10 +236,12 @@ class MultiHudState(
         synchronized(lock) {
             val target = activeEditHudId ?: visible.lastOrNull() ?: return
             val cur = layouts[target] ?: HudLayoutTransform()
-            layouts[target] = cur.copy(
-                offsetX = (cur.offsetX + deltaX).coerceIn(-maxOffset, maxOffset),
-                offsetY = (cur.offsetY + deltaY).coerceIn(-maxOffset, maxOffset),
-            )
+            val nextX = (cur.offsetX + deltaX).coerceIn(-maxOffset, maxOffset)
+            val nextY = (cur.offsetY + deltaY).coerceIn(-maxOffset, maxOffset)
+            if (nextX != cur.offsetX || nextY != cur.offsetY) {
+                layouts[target] = cur.copy(offsetX = nextX, offsetY = nextY)
+                stateRevision++
+            }
         }
     }
 
@@ -220,7 +249,12 @@ class MultiHudState(
     fun resetActiveLayout() {
         synchronized(lock) {
             val target = activeEditHudId ?: visible.lastOrNull() ?: return
-            layouts[target] = HudLayoutTransform()
+            val defaultTransform = HudLayoutTransform()
+            val prev = layouts[target] ?: defaultTransform
+            layouts[target] = defaultTransform
+            if (prev != defaultTransform) {
+                stateRevision++
+            }
         }
     }
 
@@ -260,6 +294,7 @@ class MultiHudState(
             } else {
                 visible.toHashSet()
             }
+            stateRevision++
         }
     }
 

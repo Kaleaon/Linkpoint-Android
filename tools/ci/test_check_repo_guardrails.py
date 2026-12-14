@@ -57,33 +57,28 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
         )
 
-    def test_fails_when_guardrail_step_is_gated_by_code_output(self) -> None:
-        for job_id in ("core-and-mockgrid", "app-test-and-lint", "app-build"):
-            with self.subTest(job_id=job_id):
-                fixture = self._create_repo_fixture()
-                workflow_path = fixture / ".github/workflows/reusable-verify.yml"
-                content = workflow_path.read_text(encoding="utf-8")
-                target = (
-                    f'        run: python3 tools/ci/detect_ci_changes.py --event "${{{{ github.event_name }}}}" --job {job_id}\n'
-                    "\n"
-                    "      - name: Verify repository guardrails\n"
-                    "        run: |"
-                )
-                replacement = target.replace(
-                    "      - name: Verify repository guardrails\n        run: |",
-                    "      - name: Verify repository guardrails\n"
-                    "        if: steps.changes.outputs.code == 'true'\n"
-                    "        run: |",
-                )
-                self.assertIn(target, content)
-                workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+    def test_fails_when_preflight_guardrail_step_is_gated_by_if(self) -> None:
+        fixture = self._create_repo_fixture()
+        workflow_path = fixture / ".github/workflows/reusable-verify.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = (
+            "      - name: Verify repository guardrails\n"
+            "        run: |"
+        )
+        replacement = (
+            "      - name: Verify repository guardrails\n"
+            "        if: steps.changes.outputs.code == 'true'\n"
+            "        run: |"
+        )
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
 
-                result = self._run_guardrails(fixture)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn(f"job {job_id}", result.stderr)
-                self.assertIn('must not set an "if" condition', result.stderr)
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("job preflight", result.stderr)
+        self.assertIn('must not set an "if" condition', result.stderr)
 
-    def test_fails_when_job_omits_guardrail_step(self) -> None:
+    def test_fails_when_preflight_omits_guardrail_step(self) -> None:
         fixture = self._create_repo_fixture()
         workflow_path = fixture / ".github/workflows/reusable-verify.yml"
         content = workflow_path.read_text(encoding="utf-8")
@@ -98,8 +93,28 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("job core-and-mockgrid", result.stderr)
+        self.assertIn("job preflight", result.stderr)
         self.assertIn("must include an unconditional step running tools/ci/check_repo_guardrails.sh", result.stderr)
+
+    def test_fails_when_downstream_job_omits_preflight_need(self) -> None:
+        downstream_jobs = (
+            ("core-and-mockgrid", "    name: Core & MockGrid JVM Tests\n"),
+            ("app-test-and-lint", "    name: Android App Unit Tests & Lint\n"),
+            ("app-build", "    name: Android App Debug & Release APKs\n"),
+        )
+        for job_id, name_line in downstream_jobs:
+            with self.subTest(job_id=job_id):
+                fixture = self._create_repo_fixture()
+                workflow_path = fixture / ".github/workflows/reusable-verify.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                target = f"{name_line}    needs: [preflight]\n"
+                self.assertIn(target, content)
+                workflow_path.write_text(content.replace(target, name_line, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"job {job_id}", result.stderr)
+                self.assertIn("must declare needs: [preflight]", result.stderr)
 
 
 if __name__ == "__main__":

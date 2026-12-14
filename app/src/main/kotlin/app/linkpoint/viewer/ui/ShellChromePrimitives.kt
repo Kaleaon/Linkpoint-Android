@@ -141,7 +141,7 @@ internal interface AdaptiveCompactNavBarScope : RowScope {
     val isScrollable: Boolean
 
     @Composable
-    fun adaptiveItemModifier(
+    fun Modifier.adaptiveItemModifier(
         selected: Boolean,
         minScrollItemWidth: Dp = 48.dp,
     ): Modifier
@@ -174,7 +174,7 @@ internal fun AdaptiveCompactNavBar(
             override val isScrollable: Boolean = isScrollable
 
             @Composable
-            override fun adaptiveItemModifier(
+            override fun Modifier.adaptiveItemModifier(
                 selected: Boolean,
                 minScrollItemWidth: Dp,
             ): Modifier {
@@ -185,7 +185,7 @@ internal fun AdaptiveCompactNavBar(
                     }
                 }
                 return if (isScrollable) {
-                    Modifier
+                    this
                         .defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
                         .bringIntoViewRequester(bringIntoViewRequester)
                         .onFocusChanged { focusState ->
@@ -194,7 +194,7 @@ internal fun AdaptiveCompactNavBar(
                             }
                         }
                 } else {
-                    Modifier
+                    this
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                 }
