@@ -25,6 +25,7 @@ class VoiceForegroundServiceAndCallNotificationTest {
         val inPlaceNotifications = mutableListOf<String>()
         val builtNotificationTexts = mutableListOf<String>()
         val loggedWarnings = mutableListOf<String>()
+        var syncWifiLockCount = 0
         var startForegroundThrower: ((Int) -> Throwable?)? = null
 
         override fun currentSdkInt(): Int = fakeSdkInt
@@ -55,6 +56,10 @@ class VoiceForegroundServiceAndCallNotificationTest {
 
         override fun logWarning(message: String, error: Throwable?) {
             loggedWarnings += message
+        }
+
+        override fun syncWifiLock() {
+            syncWifiLockCount++
         }
     }
 
