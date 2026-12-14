@@ -4,7 +4,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/**
+/*
  * Linkpoint Worlds (Track B) session seam — B0 offline planet spike.
  *
  * Precision rule (Joe, Dec 11 2026): world-space positions are [Double]
@@ -35,12 +35,15 @@ data class PlanetParams(
 data class MoveInput(
     val strafe: Double = 0.0, // -1..1, + = right
     val forward: Double = 0.0, // -1..1, + = forward
-    val yawDelta: Double = 0.0, // radians this tick, + = turn left
-    val pitchDelta: Double = 0.0, // radians this tick, + = look up
+    val yawRate: Double = 0.0, // radians per second, + = turn left
+    val pitchRate: Double = 0.0, // radians per second, + = look up
     val jump: Boolean = false,
     val fly: Boolean = false,
+    val descend: Boolean = false,
 ) {
-    companion object { val NONE = MoveInput() }
+    companion object {
+        val NONE = MoveInput()
+    }
 }
 
 /** Avatar state in world space. Position is feet-on-surface (plus jump/fly altitude), f64. */
@@ -112,6 +115,7 @@ class LocalWorldSession(
     }
 
     override fun tick(input: MoveInput, dtSeconds: Double): AvatarState {
+        if (!dtSeconds.isFinite()) return state
         val dt = dtSeconds.coerceIn(0.0, 0.1)
         if (dt == 0.0) return state
         var s = state
@@ -124,12 +128,15 @@ class LocalWorldSession(
         var orientation = (align * s.orientation).normalized()
 
         // 2. Yaw around the new local up.
-        if (input.yawDelta != 0.0) {
-            orientation = (Quatd.fromAxisAngle(targetUp, input.yawDelta) * orientation).normalized()
+        val yawDelta = input.yawRate * dt
+        if (yawDelta != 0.0 && yawDelta.isFinite()) {
+            orientation = (Quatd.fromAxisAngle(targetUp, yawDelta) * orientation).normalized()
         }
-        val pitch = (s.camPitch + input.pitchDelta).coerceIn(-1.4, 1.4)
+        val pitchDelta = if (input.pitchRate.isFinite()) input.pitchRate * dt else 0.0
+        val pitch = (s.camPitch + pitchDelta).coerceIn(-1.4, 1.4)
 
         // 3. Tangent-plane movement, preserving radial velocity for jump/fly.
+        val wasGrounded = s.grounded && !input.fly
         val forward = orientation.rotate(Vec3d.NEG_Z)
         val right = orientation.rotate(Vec3d.X)
         val wish = (right * input.strafe + forward * input.forward)
@@ -139,26 +146,42 @@ class LocalWorldSession(
 
         // 4. Radial dynamics: gravity toward centre, jump impulse, fly lift.
         var radialVel = s.radialVelocity
-        val groundR = params.radius + heightAt(pos.normalized(Vec3d.Y))
-        val altitude = pos.length() - groundR
-        var grounded = altitude <= 0.001 && radialVel <= 0.0
-        if (input.jump && grounded) {
+        val posDir = pos.normalized(Vec3d.Y)
+        val groundR = params.radius + heightAt(posDir)
+        var grounded = wasGrounded
+        if (input.fly) {
+            radialVel = when {
+                input.jump && !input.descend -> FLY_SPEED * 0.6
+                input.descend && !input.jump -> -FLY_SPEED * 0.6
+                else -> 0.0
+            }
+            grounded = false
+        } else if (wasGrounded && input.jump) {
+            if (pos.length() < groundR) {
+                pos = posDir * groundR
+            }
             radialVel = JUMP_SPEED
             grounded = false
-        }
-        if (input.fly) {
-            radialVel = if (input.jump) FLY_SPEED * 0.6 else 0.0
-            grounded = false
-        } else if (!grounded) {
-            radialVel -= GRAVITY * dt
-        }
-        val upNow = pos.normalized(Vec3d.Y)
-        pos += upNow * (radialVel * dt)
-        val newGroundR = params.radius + heightAt(pos.normalized(Vec3d.Y))
-        if (pos.length() <= newGroundR) {
-            pos = pos.normalized(Vec3d.Y) * newGroundR
+        } else if (wasGrounded) {
+            pos = posDir * groundR
             radialVel = 0.0
             grounded = true
+        }
+        if (!input.fly && !grounded) {
+            radialVel -= GRAVITY * dt
+        }
+        if (!grounded) {
+            val upNow = pos.normalized(Vec3d.Y)
+            pos += upNow * (radialVel * dt)
+            val newDir = pos.normalized(Vec3d.Y)
+            val newGroundR = params.radius + heightAt(newDir)
+            if (pos.length() <= newGroundR) {
+                pos = newDir * newGroundR
+                if (radialVel < 0.0 || (radialVel == 0.0 && !input.fly)) {
+                    radialVel = 0.0
+                    grounded = true
+                }
+            }
         }
 
         s = AvatarState(pos, orientation, pitch, radialVel, grounded)
@@ -196,14 +219,18 @@ internal fun valueNoise(p: Vec3d, seed: Long): Double {
     val yf = p.y - yi
     val zf = p.z - zi
     fun fade(t: Double) = t * t * (3.0 - 2.0 * t)
-    val u = fade(xf); val v = fade(yf); val w = fade(zf)
+    val u = fade(xf)
+    val v = fade(yf)
+    val w = fade(zf)
     fun lattice(x: Long, y: Long, z: Long): Double {
         var h = seed
         h = h xor (x * 0xBF58476D1CE4E5B9uL.toLong())
         h = h xor (y * 0x94D049BB133111EBuL.toLong())
         h = h xor (z * 0x2545F4914F6CDD1DuL.toLong())
-        h = h xor (h ushr 30); h *= 0xBF58476D1CE4E5B9uL.toLong()
-        h = h xor (h ushr 27); h *= 0x94D049BB133111EBuL.toLong()
+        h = h xor (h ushr 30)
+        h *= 0xBF58476D1CE4E5B9uL.toLong()
+        h = h xor (h ushr 27)
+        h *= 0x94D049BB133111EBuL.toLong()
         h = h xor (h ushr 31)
         // Top 53 bits -> 0..1 -> -1..1
         return ((h ushr 11).toDouble() / (1L shl 53).toDouble()) * 2.0 - 1.0
@@ -261,6 +288,7 @@ data class Quatd(val x: Double, val y: Double, val z: Double, val w: Double) {
             val s = sin(angle / 2.0)
             return Quatd(a.x * s, a.y * s, a.z * s, cos(angle / 2.0))
         }
+
         /** Shortest-arc rotation taking unit [from] to unit [to]; stable at the antipode. */
         fun fromRotationArc(from: Vec3d, to: Vec3d): Quatd {
             val d = from.dot(to).coerceIn(-1.0, 1.0)

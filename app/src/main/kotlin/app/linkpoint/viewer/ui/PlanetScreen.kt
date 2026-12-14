@@ -115,7 +115,14 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
                         }
                     }
                 },
-                onRelease = { sv -> (sv.tag as? PlanetRenderer)?.destroy() },
+                onRelease = { sv ->
+                    val renderer = sv.tag as? PlanetRenderer
+                    if (renderer != null) {
+                        sv.holder.removeCallback(renderer)
+                        renderer.destroy()
+                        sv.tag = null
+                    }
+                },
                 modifier = Modifier.fillMaxSize().testTag("planet_surface"),
             )
         }
@@ -151,19 +158,19 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
                     // Left cluster: turn + strafe
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         HoldPad("⟲", "Turn left", "planet_turn_left") { held ->
-                            update { it.copy(yawDelta = if (held) 0.03 else 0.0) }
+                            update { it.copy(yawRate = if (held) TURN_YAW_RATE_RAD_PER_SEC else 0.0) }
                         }
                         HoldPad("⟳", "Turn right", "planet_turn_right") { held ->
-                            update { it.copy(yawDelta = if (held) -0.03 else 0.0) }
+                            update { it.copy(yawRate = if (held) -TURN_YAW_RATE_RAD_PER_SEC else 0.0) }
                         }
                     }
                     // Right cluster: look + jump/fly
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         HoldPad("Look ↑", "Look up", "planet_look_up") { held ->
-                            update { it.copy(pitchDelta = if (held) 0.02 else 0.0) }
+                            update { it.copy(pitchRate = if (held) LOOK_PITCH_RATE_RAD_PER_SEC else 0.0) }
                         }
                         HoldPad("Look ↓", "Look down", "planet_look_down") { held ->
-                            update { it.copy(pitchDelta = if (held) -0.02 else 0.0) }
+                            update { it.copy(pitchRate = if (held) -LOOK_PITCH_RATE_RAD_PER_SEC else 0.0) }
                         }
                     }
                 }
@@ -176,24 +183,27 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
                             update { it.copy(strafe = if (held) 1.0 else 0.0) }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ThemedButton(
-                            onClick = {
-                                update { it.copy(jump = true) }
-                                // Renderer consumes jump as an impulse next tick;
-                                // clear shortly after so it does not retrigger.
-                                Thread {
-                                    Thread.sleep(120)
-                                    update { it.copy(jump = false) }
-                                }.start()
-                            },
-                            modifier = Modifier.size(width = 76.dp, height = 56.dp).testTag("planet_jump"),
-                        ) { Text("Jump") }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val jumpLabel = stringResource(if (fly) R.string.world_world_up else R.string.world_world_jump)
+                            HoldPad(jumpLabel, jumpLabel, "planet_jump") { held ->
+                                update { it.copy(jump = held) }
+                            }
+                            if (fly) {
+                                val descendLabel = stringResource(R.string.world_world_down)
+                                HoldPad(descendLabel, descendLabel, "planet_descend") { held ->
+                                    update { it.copy(descend = held) }
+                                }
+                            }
+                        }
                         ThemedButton(
                             onClick = {
                                 fly = !fly
                                 val f = fly
-                                update { it.copy(fly = f) }
+                                update { it.copy(fly = f, descend = if (f) it.descend else false) }
                             },
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier.size(width = 76.dp, height = 56.dp).testTag("planet_fly"),
@@ -215,6 +225,8 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
 }
 
 private const val HOLD_PAD_TAP_PULSE_MS = 180L
+private const val TURN_YAW_RATE_RAD_PER_SEC = 1.8
+private const val LOOK_PITCH_RATE_RAD_PER_SEC = 1.2
 
 /** Press-and-hold pad: reports held state; plain tap and assistive activation also work (brief hold). */
 @Composable

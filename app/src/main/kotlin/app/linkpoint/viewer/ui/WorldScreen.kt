@@ -177,6 +177,7 @@ import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ScriptControlState
+import app.linkpoint.core.net.AgentControl
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapPreset
@@ -902,8 +903,7 @@ fun WorldScreen(
 
     val anyOverlayOpen = selectedPick != null ||
         sharedMediaTarget != null ||
-        activeTool != ActiveWorldTool.NONE ||
-        camControlsExpanded ||
+        activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET ||
         hudMenuOpen ||
         hudEditLayoutMode ||
         chatMiniFeedExpanded ||
@@ -1372,7 +1372,7 @@ fun WorldScreen(
     }
 
     fun pulseTurnStep(dir: Int, durationMs: Long = STEP_NUDGE_MS, orbitStepRad: Float = STEP_TURN_RAD) {
-        if (orbitStepRad != 0f) {
+        if (orbitStepRad != 0f && !isLocalTurnBlocked(dir, host.session.scriptControls.value)) {
             if (renderer.cameraRig.mode.couplesAvatarHeading) {
                 renderer.cameraRig.orbit(deltaYaw = dir * orbitStepRad, deltaPitch = 0f)
             } else {
@@ -1596,18 +1596,20 @@ fun WorldScreen(
                 uiTurn != 0 -> uiTurn.toFloat()
                 else -> 0f
             }
-            if (abs(activeTurnRate) > ANALOG_TURN_THRESHOLD && activeCamMode.couplesAvatarHeading) {
-                renderer.cameraRig.orbit(deltaYaw = activeTurnRate * cfg.turnSpeedRadPerSec * dt, deltaPitch = 0f)
+            val currentScriptControls = host.session.scriptControls.value
+            val localTurnRate = resolveLocalTurnRate(activeTurnRate, currentScriptControls)
+            if (abs(localTurnRate) > ANALOG_TURN_THRESHOLD && activeCamMode.couplesAvatarHeading) {
+                renderer.cameraRig.orbit(deltaYaw = localTurnRate * cfg.turnSpeedRadPerSec * dt, deltaPitch = 0f)
             }
             val decoupledAvatarYaw = decoupledYawState.step(
                 sessionBodyYaw = host.session.bodyYawRadians,
                 coupled = activeCamMode.couplesAvatarHeading,
-                activeTurnRate = activeTurnRate,
+                activeTurnRate = localTurnRate,
                 turnSpeedRadPerSec = cfg.turnSpeedRadPerSec,
                 dt = dt,
-                decoupledTurnActive = abs(activeTurnRate) > ANALOG_TURN_THRESHOLD || stepTurn != 0,
+                decoupledTurnActive = abs(localTurnRate) > ANALOG_TURN_THRESHOLD ||
+                    (stepTurn != 0 && !isLocalTurnBlocked(stepTurn, currentScriptControls)),
             )
-            val currentScriptControls = host.session.scriptControls.value
             val activeZoomRate = resolveActiveZoomRate(
                 axes = curAxes,
                 uiZoom = uiZoom,
@@ -5428,6 +5430,13 @@ internal fun shouldUseFlightVerticalLabels(
     scriptControls: ScriptControlState,
 ): Boolean = isFlying || (isSeated && scriptControls.hasVerticalCapture)
 
+/**
+ * Resolves whether primary fire is active for the current frame.
+ *
+ * [rightTriggerPressed] is the contextual Mouselook / script button-capture fire fallback emitted
+ * only when `KEYCODE_BUTTON_R2` keeps its default [WorldAction.ZOOM_IN] binding; explicit
+ * [WorldAction.PRIMARY_FIRE] bindings (on R2 or any other control) arrive via [hardwarePrimaryFire].
+ */
 internal fun resolvePrimaryFireActive(
     touchFirePressed: Boolean,
     hardwarePrimaryFire: Boolean,
@@ -5450,6 +5459,24 @@ internal fun resolveActiveZoomRate(
         axes.zoomDelta
     }
     return if (abs(hardwareZoomDelta) > 0.01f) hardwareZoomDelta else uiZoom
+}
+
+internal fun isLocalTurnBlocked(
+    turnDirection: Int,
+    scriptControls: ScriptControlState,
+): Boolean = when {
+    turnDirection > 0 -> scriptControls.isBlocked(AgentControl.YAW_POS)
+    turnDirection < 0 -> scriptControls.isBlocked(AgentControl.YAW_NEG)
+    else -> false
+}
+
+internal fun resolveLocalTurnRate(
+    activeTurnRate: Float,
+    scriptControls: ScriptControlState,
+): Float = when {
+    activeTurnRate > 0f && scriptControls.isBlocked(AgentControl.YAW_POS) -> 0f
+    activeTurnRate < 0f && scriptControls.isBlocked(AgentControl.YAW_NEG) -> 0f
+    else -> activeTurnRate
 }
 
 @Composable

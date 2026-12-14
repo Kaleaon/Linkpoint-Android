@@ -481,6 +481,7 @@
     <string name="shell_login_log_in">Anmelden</string>
     <string name="shell_login_password_saved_disclosure">Gespeicherte Passwörter und MFA-Hashes werden im Android Keystore verschlüsselt gespeichert und nur an dein gewähltes Grid gesendet.</string>
     <string name="shell_login_password_not_saved_disclosure">Passwörter werden nur an den Anmeldedienst des Grids gesendet und nicht auf diesem Gerät gespeichert.</string>
+    <string name="shell_login_language_cd">Sprache: %1$s</string>
     <string name="shell_login_sound">Ton</string>
     <string name="shell_login_tab_sign_in">Anmelden</string>
     <string name="shell_login_tab_splash_destinations">Startbild &amp; Ziele</string>

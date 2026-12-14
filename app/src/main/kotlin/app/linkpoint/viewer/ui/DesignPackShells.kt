@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -14,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 
@@ -885,6 +888,7 @@ internal fun M3ExpressiveShell(
                     Spacer(Modifier.height(8.dp))
                     NavDestination.ALL_ITEMS.forEach { dest ->
                         val active = state.isDestinationActive(dest)
+                        val interactionSource = remember { MutableInteractionSource() }
                         NavigationRailItem(
                             selected = active,
                             onClick = { state.onSelectDestination(dest) },
@@ -914,7 +918,10 @@ internal fun M3ExpressiveShell(
                                 unselectedIconColor = cs.onSurfaceVariant,
                                 unselectedTextColor = cs.onSurfaceVariant,
                             ),
-                            modifier = Modifier.testTag("nav_tab_${dest.testTagKey}"),
+                            interactionSource = interactionSource,
+                            modifier = Modifier
+                                .linkpointFocusRingIndicator(interactionSource)
+                                .testTag("nav_tab_${dest.testTagKey}"),
                         )
                     }
                 }
@@ -1029,6 +1036,7 @@ internal fun M3ExpressiveShell(
                     ) {
                         NavDestination.COMPACT_ITEMS.forEach { dest ->
                             val active = state.selectedDestination.compactSelection() == dest
+                            val interactionSource = remember { MutableInteractionSource() }
                             NavigationBarItem(
                                 selected = active,
                                 onClick = { state.onSelectDestination(dest) },
@@ -1056,7 +1064,9 @@ internal fun M3ExpressiveShell(
                                     unselectedIconColor = cs.onSurfaceVariant,
                                     unselectedTextColor = cs.onSurfaceVariant,
                                 ),
+                                interactionSource = interactionSource,
                                 modifier = Modifier
+                                    .linkpointFocusRingIndicator(interactionSource)
                                     .semantics { selected = active }
                                     .testTag("nav_tab_${dest.testTagKey}"),
                             )

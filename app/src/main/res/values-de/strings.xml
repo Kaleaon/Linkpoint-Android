@@ -563,6 +563,8 @@
     <string name="shortcut_teleport_home_long">Nach Hause teleportieren</string>
     <string name="shortcut_upload_texture_short">Textur hochladen</string>
     <string name="shortcut_upload_texture_long">Textur hochladen</string>
+    <string name="shortcut_switch_account_long">Zu %1$s (%2$s) wechseln</string>
+    <string name="shortcut_teleport_landmark_long">Nach %1$s teleportieren</string>
     <string name="inbound_share_banner_from_app">Geteilt von %1$s · Bereit für JPEG2000 (.j2c)</string>
     <string name="inbound_share_banner_generic">Geteiltes Bild · Bereit für JPEG2000 (.j2c)</string>
     <string name="inbound_share_text_banner">Geteilter Text · Bereit als Notizkarte (.txt)</string>

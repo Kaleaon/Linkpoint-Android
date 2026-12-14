@@ -550,6 +550,8 @@
     <string name="shortcut_teleport_home_long">传送回家</string>
     <string name="shortcut_upload_texture_short">上传贴图</string>
     <string name="shortcut_upload_texture_long">上传贴图</string>
+    <string name="shortcut_switch_account_long">切换到 %1$s（%2$s）</string>
+    <string name="shortcut_teleport_landmark_long">传送至 %1$s</string>
     <string name="inbound_share_banner_from_app">来自 %1$s 的分享 · 已准备好 JPEG2000 (.j2c)</string>
     <string name="inbound_share_banner_generic">分享的图片 · 已准备好 JPEG2000 (.j2c)</string>
     <string name="inbound_share_text_banner">分享的文本 · 已准备好记事卡 (.txt)</string>

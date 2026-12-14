@@ -615,6 +615,8 @@
     <string name="shortcut_teleport_home_long">الانتقال إلى المنزل</string>
     <string name="shortcut_upload_texture_short">رفع نسيج</string>
     <string name="shortcut_upload_texture_long">رفع نسيج</string>
+    <string name="shortcut_switch_account_long">التبديل إلى %1$s (%2$s)</string>
+    <string name="shortcut_teleport_landmark_long">الانتقال إلى %1$s</string>
     <string name="inbound_share_banner_from_app">تمت المشاركة من %1$s · جاهز بصيغة JPEG2000 (.j2c)</string>
     <string name="inbound_share_banner_generic">صورة مشتركة · جاهزة بصيغة JPEG2000 (.j2c)</string>
     <string name="inbound_share_text_banner">نص مشترك · جاهز كبطاقة ملاحظات (.txt)</string>

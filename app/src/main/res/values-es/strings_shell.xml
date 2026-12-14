@@ -489,6 +489,7 @@
     <string name="shell_login_log_in">Iniciar sesión</string>
     <string name="shell_login_password_saved_disclosure">Las contraseñas guardadas y los hashes MFA se cifran en reposo en Android Keystore y solo se envían a la red seleccionada.</string>
     <string name="shell_login_password_not_saved_disclosure">Las contraseñas solo se envían al servicio de inicio de sesión de la red y no se guardan en este dispositivo.</string>
+    <string name="shell_login_language_cd">Idioma: %1$s</string>
     <string name="shell_login_sound">Sonido</string>
     <string name="shell_login_tab_sign_in">Iniciar sesión</string>
     <string name="shell_login_tab_splash_destinations">Portada y destinos</string>
