@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
 import android.os.LocaleList
+import app.linkpoint.viewer.data.Prefs
 import java.util.Locale
 
 /**
@@ -19,31 +20,106 @@ object AppLocaleController {
 
     /**
      * Reconciles the stored preference tag with platform [LocaleManager] on API 33+.
+     * Performs a one-time migration from [storedTag] into `LocaleManager.applicationLocales`
+     * when [migratedToPlatform] is `false`, then treats `LocaleManager` as authoritative so
+     * system-default resets in Android Settings persist across cold launches.
      * On API 26–32 (or JVM unit tests), returns [AppLanguages.normalizeTag] of [storedTag].
      */
     fun readInitialTag(
         context: Context,
         storedTag: String,
+        migratedToPlatform: Boolean = false,
+        onMigratedToPlatform: () -> Unit = {},
+    ): String = readInitialTagInternal(
+        sdkInt = Build.VERSION.SDK_INT,
+        storedTag = storedTag,
+        migratedToPlatform = migratedToPlatform,
+        readPlatformTag = { readPlatformLocaleTag(context) },
+        writePlatformTag = { tag -> writePlatformLocaleTag(context, tag) },
+        markMigrated = onMigratedToPlatform,
+    )
+
+    /**
+     * Read-only lookup of the active app language tag.
+     * On API 33+, reads platform [LocaleManager.getApplicationLocales] (returning `""` when empty
+     * for System default); falls back to [Prefs.readAppLanguageTag] on API 26–32 or when
+     * [LocaleManager] is unavailable.
+     */
+    fun readActiveTag(context: Context): String = readActiveTagInternal(
+        sdkInt = Build.VERSION.SDK_INT,
+        readPlatformTag = { readPlatformLocaleTag(context) },
+        readStoredTag = { Prefs.readAppLanguageTag(context) },
+    )
+
+    internal fun readInitialTagInternal(
+        sdkInt: Int,
+        storedTag: String,
+        migratedToPlatform: Boolean,
+        readPlatformTag: () -> String?,
+        writePlatformTag: (String) -> Boolean,
+        markMigrated: () -> Unit,
     ): String {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val manager = runCatching { context.getSystemService(LocaleManager::class.java) }.getOrNull()
-            if (manager != null) {
-                val appLocales = manager.applicationLocales
-                return if (appLocales.isEmpty) {
-                    val normalizedStored = AppLanguages.normalizeTag(storedTag)
-                    if (normalizedStored.isNotEmpty()) {
-                        // Migrate a previously persisted tag into platform LocaleManager.
-                        val _ = runCatching {
-                            manager.applicationLocales = LocaleList.forLanguageTags(normalizedStored)
+        if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {
+            val platformTag = readPlatformTag()
+            if (platformTag != null) {
+                return if (platformTag.isEmpty()) {
+                    if (migratedToPlatform) {
+                        ""
+                    } else {
+                        val normalizedStored = AppLanguages.normalizeTag(storedTag)
+                        if (normalizedStored.isNotEmpty()) {
+                            if (writePlatformTag(normalizedStored)) {
+                                markMigrated()
+                            }
+                        } else {
+                            markMigrated()
                         }
+                        normalizedStored
                     }
-                    normalizedStored
                 } else {
-                    AppLanguages.normalizeTag(appLocales[0]?.toLanguageTag())
+                    if (!migratedToPlatform) {
+                        markMigrated()
+                    }
+                    AppLanguages.normalizeTag(platformTag)
                 }
             }
         }
         return AppLanguages.normalizeTag(storedTag)
+    }
+
+    internal fun readActiveTagInternal(
+        sdkInt: Int,
+        readPlatformTag: () -> String?,
+        readStoredTag: () -> String,
+    ): String {
+        if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {
+            val platformTag = readPlatformTag()
+            if (platformTag != null) {
+                return AppLanguages.normalizeTag(platformTag)
+            }
+        }
+        return AppLanguages.normalizeTag(readStoredTag())
+    }
+
+    private fun readPlatformLocaleTag(context: Context): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        return runCatching {
+            val manager = context.getSystemService(LocaleManager::class.java) ?: return null
+            val appLocales = manager.applicationLocales
+            if (appLocales.isEmpty) "" else appLocales[0]?.toLanguageTag().orEmpty()
+        }.getOrNull()
+    }
+
+    private fun writePlatformLocaleTag(
+        context: Context,
+        languageTag: String,
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        return runCatching {
+            val manager = context.getSystemService(LocaleManager::class.java) ?: return false
+            manager.applicationLocales = LocaleList.forLanguageTags(languageTag)
+            true
+        }.getOrDefault(false)
     }
 
     /**
