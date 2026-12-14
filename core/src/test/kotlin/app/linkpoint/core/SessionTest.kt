@@ -91,8 +91,15 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
     /** When true, StartPingCheck is not answered with CompletePingCheck, simulating a silent UDP drop for ping timeout tests. */
     @Volatile var suppressPingReply = false
 
+    private val txLock = Any()
+
     /** When true, inbound packets are still recorded and signaled, but no replies/acks/resends are transmitted. */
     @Volatile var silent = false
+        set(value) {
+            synchronized(txLock) {
+                field = value
+            }
+        }
 
     /** Serial numbers received in AgentPause and AgentResume packets. */
     val agentPauses = java.util.concurrent.CopyOnWriteArrayList<Int>()
@@ -486,32 +493,38 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
     }
 
     /** Send a message to the connected viewer, as the simulator would. */
-    fun inject(m: Outgoing) = send(m)
+    fun inject(m: Outgoing) = send(m, bypassSilent = true)
 
-    private fun send(m: Outgoing, zero: Boolean = false) {
-        val c = client ?: return
-        val s = seq.incrementAndGet()
-        val flags = if (m.reliable) PacketFlags.RELIABLE else 0
-        val b = if (zero) PacketCodec.encodeZeroCoded(s, flags, m.id, m.body) else PacketCodec.encode(s, flags, m.id, m.body)
-        if (m.reliable) unackedReliable[s] = Unacked(b, System.currentTimeMillis())
-        socket.send(DatagramPacket(b, b.size, c))
+    private fun send(m: Outgoing, zero: Boolean = false, bypassSilent: Boolean = false) {
+        synchronized(txLock) {
+            if (silent && !bypassSilent) return
+            val c = client ?: return
+            val s = seq.incrementAndGet()
+            val flags = if (m.reliable) PacketFlags.RELIABLE else 0
+            val b = if (zero) PacketCodec.encodeZeroCoded(s, flags, m.id, m.body) else PacketCodec.encode(s, flags, m.id, m.body)
+            if (m.reliable) unackedReliable[s] = Unacked(b, System.currentTimeMillis())
+            socket.send(DatagramPacket(b, b.size, c))
+        }
     }
 
     private fun resendUnacked() {
-        val c = client ?: return
-        val now = System.currentTimeMillis()
-        for ((s, u) in unackedReliable) {
-            when (u.nextAction(now)) {
-                ResendAction.WAIT -> continue
+        synchronized(txLock) {
+            if (silent) return
+            val c = client ?: return
+            val now = System.currentTimeMillis()
+            for ((s, u) in unackedReliable) {
+                when (u.nextAction(now)) {
+                    ResendAction.WAIT -> continue
 
-                ResendAction.DROP -> {
-                    unackedReliable.remove(s, u)
-                    continue
-                }
+                    ResendAction.DROP -> {
+                        unackedReliable.remove(s, u)
+                        continue
+                    }
 
-                ResendAction.RESEND -> {
-                    val resent = u.bytes.copyOf().also { it[0] = (it[0].toInt() or PacketFlags.RESENT).toByte() }
-                    val _ = runCatching { socket.send(DatagramPacket(resent, resent.size, c)) }
+                    ResendAction.RESEND -> {
+                        val resent = u.bytes.copyOf().also { it[0] = (it[0].toInt() or PacketFlags.RESENT).toByte() }
+                        val _ = runCatching { socket.send(DatagramPacket(resent, resent.size, c)) }
+                    }
                 }
             }
         }
