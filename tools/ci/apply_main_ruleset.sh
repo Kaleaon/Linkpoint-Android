@@ -102,8 +102,20 @@ verify_live_ruleset() {
 
         live_rules = live["rules"] || []
         live_types = live_rules.map { |r| r["type"] }
-        %w[deletion non_fast_forward pull_request required_status_checks].each do |req_type|
+        %w[deletion non_fast_forward pull_request required_status_checks merge_queue].each do |req_type|
             errors << "missing rule type #{req_type}" unless live_types.include?(req_type)
+        end
+
+        mq = live_rules.find { |r| r["type"] == "merge_queue" }
+        if mq
+            mq_params = mq["parameters"] || {}
+            exp_mq = expected["rules"].find { |r| r["type"] == "merge_queue" }
+            exp_mq_params = exp_mq ? (exp_mq["parameters"] || {}) : {}
+            %w[merge_method grouping_strategy check_response_timeout_minutes].each do |key|
+                unless mq_params[key] == exp_mq_params[key]
+                    errors << "merge_queue.#{key} mismatch: live=#{mq_params[key].inspect}, expected=#{exp_mq_params[key].inspect}"
+                end
+            end
         end
 
         rsc = live_rules.find { |r| r["type"] == "required_status_checks" }
