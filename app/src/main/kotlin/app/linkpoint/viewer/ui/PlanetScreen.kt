@@ -77,8 +77,8 @@ internal data class PlanetPadDescriptor(
  * (WCAG 2.2 SC 1.1.1, SC 1.4.4, SC 2.1.1, SC 2.4.7, SC 4.1.2).
  */
 internal object PlanetScreenAccessibility {
-    const val TURN_SPEED_RAD: Double = 0.03
-    const val LOOK_SPEED_RAD: Double = 0.02
+    const val TURN_YAW_RATE_RAD_PER_SEC: Double = 1.8
+    const val LOOK_PITCH_RATE_RAD_PER_SEC: Double = 1.2
     const val FLY_LABEL: String = "Fly"
     const val FLY_STATE_ON: String = "Flying on"
     const val FLY_STATE_OFF: String = "Flying off"
@@ -144,8 +144,8 @@ internal object PlanetScreenAccessibility {
     fun releaseHeldAxes(input: MoveInput): MoveInput = input.copy(
         strafe = 0.0,
         forward = 0.0,
-        yawDelta = 0.0,
-        pitchDelta = 0.0,
+        yawRate = 0.0,
+        pitchRate = 0.0,
         jump = false,
         descend = false,
     )
@@ -169,9 +169,9 @@ internal object PlanetScreenAccessibility {
 
         val turnLeftPressed = Key.DirectionLeft in pressedKeys
         val turnRightPressed = Key.DirectionRight in pressedKeys
-        val yawDelta = when {
-            turnLeftPressed && !turnRightPressed -> TURN_SPEED_RAD
-            turnRightPressed && !turnLeftPressed -> -TURN_SPEED_RAD
+        val yawRate = when {
+            turnLeftPressed && !turnRightPressed -> TURN_YAW_RATE_RAD_PER_SEC
+            turnRightPressed && !turnLeftPressed -> -TURN_YAW_RATE_RAD_PER_SEC
             else -> 0.0
         }
 
@@ -179,7 +179,7 @@ internal object PlanetScreenAccessibility {
         return current.copy(
             strafe = strafe,
             forward = forward,
-            yawDelta = yawDelta,
+            yawRate = yawRate,
             jump = jump,
         )
     }
@@ -432,22 +432,40 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val turnLeft = PlanetScreenAccessibility.TURN_LEFT_PAD
                         HoldPad(turnLeft.glyph, turnLeft.contentDescription, turnLeft.tag) { held ->
-                            update { it.copy(yawDelta = if (held) PlanetScreenAccessibility.TURN_SPEED_RAD else 0.0) }
+                            update {
+                                it.copy(yawRate = if (held) PlanetScreenAccessibility.TURN_YAW_RATE_RAD_PER_SEC else 0.0)
+                            }
                         }
                         val turnRight = PlanetScreenAccessibility.TURN_RIGHT_PAD
                         HoldPad(turnRight.glyph, turnRight.contentDescription, turnRight.tag) { held ->
-                            update { it.copy(yawDelta = if (held) -PlanetScreenAccessibility.TURN_SPEED_RAD else 0.0) }
+                            update {
+                                it.copy(
+                                    yawRate = if (held) -PlanetScreenAccessibility.TURN_YAW_RATE_RAD_PER_SEC else 0.0,
+                                )
+                            }
                         }
                     }
                     // Right cluster: look + jump/fly
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val lookUp = PlanetScreenAccessibility.LOOK_UP_PAD
                         HoldPad(lookUp.glyph, lookUp.contentDescription, lookUp.tag) { held ->
-                            update { it.copy(pitchDelta = if (held) PlanetScreenAccessibility.LOOK_SPEED_RAD else 0.0) }
+                            update {
+                                it.copy(
+                                    pitchRate = if (held) PlanetScreenAccessibility.LOOK_PITCH_RATE_RAD_PER_SEC else 0.0,
+                                )
+                            }
                         }
                         val lookDown = PlanetScreenAccessibility.LOOK_DOWN_PAD
                         HoldPad(lookDown.glyph, lookDown.contentDescription, lookDown.tag) { held ->
-                            update { it.copy(pitchDelta = if (held) -PlanetScreenAccessibility.LOOK_SPEED_RAD else 0.0) }
+                            update {
+                                it.copy(
+                                    pitchRate = if (held) {
+                                        -PlanetScreenAccessibility.LOOK_PITCH_RATE_RAD_PER_SEC
+                                    } else {
+                                        0.0
+                                    },
+                                )
+                            }
                         }
                     }
                 }

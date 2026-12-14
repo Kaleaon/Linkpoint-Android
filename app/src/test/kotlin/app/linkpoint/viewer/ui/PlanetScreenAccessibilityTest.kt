@@ -128,14 +128,14 @@ class PlanetScreenAccessibilityTest {
         assertEquals(0.0, input.forward, 1e-6)
 
         assertTrue(dispatch(Key.DirectionLeft, KeyEventType.KeyDown))
-        assertEquals(PlanetScreenAccessibility.TURN_SPEED_RAD, input.yawDelta, 1e-6)
+        assertEquals(PlanetScreenAccessibility.TURN_YAW_RATE_RAD_PER_SEC, input.yawRate, 1e-6)
         assertTrue(dispatch(Key.DirectionLeft, KeyEventType.KeyUp))
-        assertEquals(0.0, input.yawDelta, 1e-6)
+        assertEquals(0.0, input.yawRate, 1e-6)
 
         assertTrue(dispatch(Key.DirectionRight, KeyEventType.KeyDown))
-        assertEquals(-PlanetScreenAccessibility.TURN_SPEED_RAD, input.yawDelta, 1e-6)
+        assertEquals(-PlanetScreenAccessibility.TURN_YAW_RATE_RAD_PER_SEC, input.yawRate, 1e-6)
         assertTrue(dispatch(Key.DirectionRight, KeyEventType.KeyUp))
-        assertEquals(0.0, input.yawDelta, 1e-6)
+        assertEquals(0.0, input.yawRate, 1e-6)
 
         // Spacebar jump press & release
         assertTrue(dispatch(Key.Spacebar, KeyEventType.KeyDown))
@@ -214,8 +214,8 @@ class PlanetScreenAccessibilityTest {
         val held = MoveInput(
             strafe = 1.0,
             forward = -1.0,
-            yawDelta = 0.03,
-            pitchDelta = -0.02,
+            yawRate = PlanetScreenAccessibility.TURN_YAW_RATE_RAD_PER_SEC,
+            pitchRate = -PlanetScreenAccessibility.LOOK_PITCH_RATE_RAD_PER_SEC,
             jump = true,
             fly = true,
             descend = true,
@@ -225,8 +225,8 @@ class PlanetScreenAccessibilityTest {
             MoveInput(
                 strafe = 0.0,
                 forward = 0.0,
-                yawDelta = 0.0,
-                pitchDelta = 0.0,
+                yawRate = 0.0,
+                pitchRate = 0.0,
                 jump = false,
                 fly = true,
                 descend = false,
