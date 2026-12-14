@@ -1151,7 +1151,19 @@ class ViewerHost(
     val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
     val layout: MutableStateFlow<String> = MutableStateFlow(LayoutPacks.byKey(prefs.layoutKey).key)
     val appLanguageTag: MutableStateFlow<String> = MutableStateFlow(
-        AppLocaleController.readInitialTag(app, prefs.appLanguageTag.ifBlank { prefs.appLocaleTags }),
+        AppLocaleController.readInitialTag(
+            context = app,
+            storedTag = prefs.appLanguageTag.ifBlank { prefs.appLocaleTags },
+            migratedToPlatform = prefs.appLocaleMigratedToPlatform,
+            onMigratedToPlatform = { prefs.appLocaleMigratedToPlatform = true },
+        ).also { resolved ->
+            if (prefs.appLanguageTag != resolved) {
+                prefs.appLanguageTag = resolved
+            }
+            if (prefs.appLocaleTags != resolved) {
+                prefs.appLocaleTags = resolved
+            }
+        },
     )
 
     /** Layout pack switcher backed by persisted per-pack panel/slot overrides in [Prefs]. */
@@ -4059,6 +4071,9 @@ class ViewerHost(
 
     fun setAppLanguage(tag: String) {
         val normalized = AppLanguages.normalizeTag(tag)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            prefs.appLocaleMigratedToPlatform = true
+        }
         prefs.appLanguageTag = normalized
         prefs.appLocaleTags = normalized
         appLanguageTag.value = normalized
