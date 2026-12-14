@@ -118,6 +118,16 @@ class SoundController(
                 powerProfile = powerProfile,
                 voiceState = session.voice.state,
                 isSpatialChannel = session.voice.isSpatialChannel,
+                onSuspend = {
+                    scene.pause()
+                    backend.suspend()
+                    _playing.value = 0
+                    _activeSources.value = emptyList()
+                },
+                onResume = {
+                    backend.resume()
+                    scene.resume()
+                },
                 onFullTick = {
                     try {
                         val region = session.region.value
@@ -265,14 +275,24 @@ class SoundController(
             voiceState: StateFlow<VoiceSessionState>,
             isSpatialChannel: StateFlow<Boolean>,
             foregroundTickMs: Long = TICK_MS,
+            onSuspend: () -> Unit = {},
+            onResume: () -> Unit = {},
             onFullTick: () -> Unit,
             onVoiceSpatialTick: () -> Unit,
         ) {
             val activeGate = combine(powerProfile, voiceState, isSpatialChannel) { profile, vs, spatial ->
                 profile.spatialAudioTickEnabled || (vs == VoiceSessionState.CONNECTED && spatial)
             }
+            var suspended = false
             while (currentCoroutineContext().isActive) {
                 val profile = powerProfile.value
+                if (!profile.spatialAudioTickEnabled && !suspended) {
+                    suspended = true
+                    onSuspend()
+                } else if (profile.spatialAudioTickEnabled && suspended) {
+                    suspended = false
+                    onResume()
+                }
                 val spatialVoice = voiceState.value == VoiceSessionState.CONNECTED && isSpatialChannel.value
                 when {
                     profile.spatialAudioTickEnabled -> {
