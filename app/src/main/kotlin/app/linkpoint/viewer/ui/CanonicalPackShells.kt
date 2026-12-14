@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +34,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,7 +51,7 @@ internal fun SwissGridShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val railWidth = if (state.isWide) 84.dp else 64.dp
+    val railWidth = rememberAdaptiveRailWidth(if (state.isWide) 84.dp else 64.dp)
 
     Row(
         modifier = Modifier
@@ -103,7 +103,9 @@ internal fun SwissGridShell(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                         color = if (active) cs.primary else cs.onSurfaceVariant,
-                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                        softWrap = true,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -154,8 +156,8 @@ internal fun BrutalistShell(
     ) {
         if (state.isWide) {
             ScrollableShellRail(
+                baseWidth = 96.dp,
                 modifier = Modifier
-                    .width(96.dp)
                     .fillMaxHeight()
                     .background(cs.surface)
                     .testTag("shell_brutalist_rail"),
@@ -193,7 +195,9 @@ internal fun BrutalistShell(
                                 text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                maxLines = 1,
+                                textAlign = TextAlign.Center,
+                                softWrap = true,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
@@ -225,24 +229,25 @@ internal fun BrutalistShell(
                 }
             },
             bottomBar = {
-                Row(
+                AdaptiveCompactNavBar(
                     modifier = Modifier
-                        .fillMaxWidth()
                         .background(cs.surface)
                         .border(BorderStroke(1.dp, cs.outline), RectangleShape)
                         .navigationBarsPadding()
-                        .selectableGroup()
                         .testTag("shell_brutalist_bar"),
+                    horizontalArrangement = Arrangement.Start,
+                    scrollHorizontalArrangement = Arrangement.Start,
                 ) {
+                    val scrollableBar = isScrollable
                     NavDestination.COMPACT_ITEMS.forEach { dest ->
                         val active = state.selectedDestination.compactSelection() == dest
+                        val itemModifier = adaptiveItemModifier(selected = active)
                         Surface(
                             shape = RectangleShape,
                             color = if (active) cs.primary else cs.surface,
                             contentColor = if (active) cs.onPrimary else cs.onSurface,
                             border = BorderStroke(1.dp, cs.outline),
-                            modifier = Modifier
-                                .weight(1f)
+                            modifier = itemModifier
                                 .defaultMinSize(minHeight = 52.dp)
                                 .selectable(
                                     selected = active,
@@ -253,7 +258,10 @@ internal fun BrutalistShell(
                                 .testTag("nav_tab_${dest.testTagKey}"),
                         ) {
                             Column(
-                                modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp),
+                                modifier = Modifier.padding(
+                                    vertical = 6.dp,
+                                    horizontal = if (scrollableBar) 10.dp else 2.dp,
+                                ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
@@ -269,7 +277,8 @@ internal fun BrutalistShell(
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                                    softWrap = !scrollableBar,
+                                    overflow = if (scrollableBar) TextOverflow.Clip else TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -306,7 +315,7 @@ internal fun SkeuomorphShell(
                 border = BorderStroke(1.dp, cs.outlineVariant),
                 tonalElevation = 3.dp,
                 modifier = Modifier
-                    .width(88.dp)
+                    .width(rememberAdaptiveRailWidth(88.dp))
                     .fillMaxHeight()
                     .testTag("shell_skeuomorph_rail"),
             ) {
@@ -350,7 +359,9 @@ internal fun SkeuomorphShell(
                                     text = localizedTabLabel(dest, useRailLabel = true),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1,
+                                    textAlign = TextAlign.Center,
+                                    softWrap = true,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
@@ -391,24 +402,23 @@ internal fun SkeuomorphShell(
                         .fillMaxWidth()
                         .testTag("shell_skeuomorph_dock"),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
-                            .selectableGroup(),
+                    AdaptiveCompactNavBar(
+                        modifier = Modifier.navigationBarsPadding(),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        scrollHorizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
+                        val scrollableBar = isScrollable
                         NavDestination.COMPACT_ITEMS.forEach { dest ->
                             val active = state.selectedDestination.compactSelection() == dest
+                            val itemModifier = adaptiveItemModifier(selected = active)
                             val tabShape = MaterialTheme.shapes.small
                             Surface(
                                 shape = tabShape,
                                 color = if (active) cs.primary else cs.surfaceContainer,
                                 contentColor = if (active) cs.onPrimary else cs.onSurfaceVariant,
                                 border = BorderStroke(1.dp, if (active) cs.primary else cs.outlineVariant),
-                                modifier = Modifier
-                                    .weight(1f)
+                                modifier = itemModifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .clip(tabShape)
                                     .selectable(
@@ -420,7 +430,10 @@ internal fun SkeuomorphShell(
                                     .testTag("nav_tab_${dest.testTagKey}"),
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp),
+                                    modifier = Modifier.padding(
+                                        vertical = 6.dp,
+                                        horizontal = if (scrollableBar) 10.dp else 2.dp,
+                                    ),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
                                 ) {
@@ -436,7 +449,8 @@ internal fun SkeuomorphShell(
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                        softWrap = !scrollableBar,
+                                        overflow = if (scrollableBar) TextOverflow.Clip else TextOverflow.Ellipsis,
                                     )
                                 }
                             }
@@ -459,7 +473,7 @@ internal fun CyberpunkShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val railWidth = if (state.isWide) 88.dp else 68.dp
+    val railWidth = rememberAdaptiveRailWidth(if (state.isWide) 88.dp else 68.dp)
     val chamfer = ChamferedCornerShape(6.dp)
 
     Row(
@@ -522,7 +536,9 @@ internal fun CyberpunkShell(
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1,
+                            textAlign = TextAlign.Center,
+                            softWrap = true,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }

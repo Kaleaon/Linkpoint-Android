@@ -85,4 +85,25 @@ class GpuTextureCompressionTest {
         descriptor.callback?.run()
         assertTrue(pool.pooledBytes >= 128L)
     }
+
+    @Test
+    fun supportsFormatMatchesRgba8AndProbedCompressionProfile() {
+        val astcProfile = TextureCompressionProfile(
+            opaqueFormat = TexturePixelFormat.ASTC_4X4,
+            alphaFormat = TexturePixelFormat.ASTC_4X4,
+        )
+        assertTrue(GpuTextures.supportsFormat(astcProfile, TexturePixelFormat.RGBA8))
+        assertTrue(GpuTextures.supportsFormat(astcProfile, TexturePixelFormat.ASTC_4X4))
+        assertFalse(GpuTextures.supportsFormat(astcProfile, TexturePixelFormat.ETC2_RGB8))
+        assertFalse(GpuTextures.supportsFormat(astcProfile, TexturePixelFormat.ETC2_EAC_RGBA8))
+
+        val etc2Profile = TextureCompressionProfile(
+            opaqueFormat = TexturePixelFormat.ETC2_RGB8,
+            alphaFormat = TexturePixelFormat.ETC2_EAC_RGBA8,
+        )
+        assertTrue(GpuTextures.supportsFormat(etc2Profile, TexturePixelFormat.RGBA8))
+        assertTrue(GpuTextures.supportsFormat(etc2Profile, TexturePixelFormat.ETC2_RGB8))
+        assertTrue(GpuTextures.supportsFormat(etc2Profile, TexturePixelFormat.ETC2_EAC_RGBA8))
+        assertFalse(GpuTextures.supportsFormat(etc2Profile, TexturePixelFormat.ASTC_4X4))
+    }
 }
