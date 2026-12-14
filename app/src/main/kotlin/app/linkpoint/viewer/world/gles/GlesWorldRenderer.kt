@@ -658,6 +658,7 @@ class GlesWorldRenderer(
                     fetcher = textureFetcher,
                     isEs3 = glContext.isEs3,
                     sharedPool = sharedPool,
+                    maxTextureSize = glContext.maxTextureSize,
                     compressionProfile = glContext.compressionProfile,
                     blockCompressor = NativeTextureCompressor.takeIf { it.isAvailable },
                 ),
@@ -803,6 +804,7 @@ class GlesWorldRenderer(
                 fetcher = textureFetcher,
                 isEs3 = glContext.isEs3,
                 sharedPool = sharedPool,
+                maxTextureSize = glContext.maxTextureSize,
                 compressionProfile = glContext.compressionProfile,
                 blockCompressor = NativeTextureCompressor.takeIf { it.isAvailable },
             ),
@@ -923,6 +925,7 @@ class GlesWorldRenderer(
                 fetcher = textureFetcher,
                 isEs3 = glContext.isEs3,
                 sharedPool = sharedPool,
+                maxTextureSize = glContext.maxTextureSize,
                 compressionProfile = glContext.compressionProfile,
                 blockCompressor = NativeTextureCompressor.takeIf { it.isAvailable },
             ).also {
