@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material3.Icon
@@ -56,6 +57,9 @@ enum class StateBlockKind {
     LOADING,
     ERROR,
     OFFLINE,
+
+    /** C.17: retained figures past their live window — distinct from empty/error/loading. */
+    STALE,
 }
 
 /** Shared defaults and pure helpers for [LinkpointStateBlock] and skeleton primitives. */
@@ -70,11 +74,12 @@ object StatePrimitivesDefaults {
         StateBlockKind.LOADING -> Icons.Filled.HourglassEmpty
         StateBlockKind.ERROR -> Icons.Filled.ErrorOutline
         StateBlockKind.OFFLINE -> Icons.Filled.CloudOff
+        StateBlockKind.STALE -> Icons.Filled.History
     }
 
     fun liveRegionMode(kind: StateBlockKind): LiveRegionMode = when (kind) {
         StateBlockKind.ERROR -> LiveRegionMode.Assertive
-        StateBlockKind.EMPTY, StateBlockKind.LOADING, StateBlockKind.OFFLINE -> LiveRegionMode.Polite
+        StateBlockKind.EMPTY, StateBlockKind.LOADING, StateBlockKind.OFFLINE, StateBlockKind.STALE -> LiveRegionMode.Polite
     }
 
     fun clampProgress(progress: Float?): Float? = progress?.coerceIn(0f, 1f)
@@ -107,6 +112,8 @@ fun LinkpointStateBlock(
         StateBlockKind.LOADING -> cs.primary
         StateBlockKind.ERROR -> cs.error
         StateBlockKind.OFFLINE -> lp.warn
+        // C.17: stale is muted — never ok/live colour.
+        StateBlockKind.STALE -> cs.onSurfaceVariant
     }
     val containerColor: Color = when (kind) {
         StateBlockKind.ERROR -> cs.errorContainer.copy(alpha = 0.28f)
