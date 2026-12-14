@@ -7,6 +7,7 @@ import android.view.SurfaceHolder
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.worlds.MoveInput
 import app.linkpoint.core.worlds.PlanetMesh
+import app.linkpoint.core.worlds.Quatd
 import app.linkpoint.core.worlds.Vec3d
 import app.linkpoint.core.worlds.WorldSession
 import com.google.android.filament.Box
@@ -89,6 +90,34 @@ internal object PlanetRendererConfig {
 }
 
 /**
+ * Writes the column-major `T * R` avatar transform matrix from f64 world state
+ * into a pre-allocated [FloatArray] without per-frame heap allocations.
+ */
+internal fun writeAvatarTransform(out: FloatArray, position: Vec3d, orientation: Quatd) {
+    require(out.size >= 16) { "Avatar transform buffer requires at least 16 floats (got ${out.size})" }
+    val x = orientation.x
+    val y = orientation.y
+    val z = orientation.z
+    val w = orientation.w
+    out[0] = (1.0 - 2.0 * (y * y + z * z)).toFloat()
+    out[1] = (2.0 * (x * y + z * w)).toFloat()
+    out[2] = (2.0 * (x * z - y * w)).toFloat()
+    out[3] = 0f
+    out[4] = (2.0 * (x * y - z * w)).toFloat()
+    out[5] = (1.0 - 2.0 * (x * x + z * z)).toFloat()
+    out[6] = (2.0 * (y * z + x * w)).toFloat()
+    out[7] = 0f
+    out[8] = (2.0 * (x * z + y * w)).toFloat()
+    out[9] = (2.0 * (y * z - x * w)).toFloat()
+    out[10] = (1.0 - 2.0 * (x * x + y * y)).toFloat()
+    out[11] = 0f
+    out[12] = position.x.toFloat()
+    out[13] = position.y.toFloat()
+    out[14] = position.z.toFloat()
+    out[15] = 1f
+}
+
+/**
  * B0 planet renderer: Filament surface + seeded cubesphere terrain + sea
  * sphere + avatar marker, driven by a [WorldSession].
  *
@@ -152,6 +181,7 @@ class PlanetRenderer(
     private val vertexBuffers = mutableListOf<VertexBuffer>()
     private val indexBuffers = mutableListOf<IndexBuffer>()
     private val instances = mutableListOf<MaterialInstance>()
+    private val avatarTransform = FloatArray(16)
     private var avatarEntity = 0
     private var skybox: Skybox? = null
 
@@ -318,24 +348,8 @@ class PlanetRenderer(
         val tm = engine.transformManager
         val inst = tm.getInstance(avatarEntity)
         if (inst != 0) {
-            val o = st.orientation
-            val m = FloatArray(16)
-            // Column-major T * R.
-            val (x, y, z, w) = listOf(o.x, o.y, o.z, o.w)
-            m[0] = (1 - 2 * (y * y + z * z)).toFloat()
-            m[1] = (2 * (x * y + z * w)).toFloat()
-            m[2] = (2 * (x * z - y * w)).toFloat()
-            m[4] = (2 * (x * y - z * w)).toFloat()
-            m[5] = (1 - 2 * (x * x + z * z)).toFloat()
-            m[6] = (2 * (y * z + x * w)).toFloat()
-            m[8] = (2 * (x * z + y * w)).toFloat()
-            m[9] = (2 * (y * z - x * w)).toFloat()
-            m[10] = (1 - 2 * (x * x + y * y)).toFloat()
-            m[12] = st.position.x.toFloat()
-            m[13] = st.position.y.toFloat()
-            m[14] = st.position.z.toFloat()
-            m[15] = 1f
-            tm.setTransform(inst, m)
+            writeAvatarTransform(avatarTransform, st.position, st.orientation)
+            tm.setTransform(inst, avatarTransform)
         }
 
         val (camPos, _) = session.cameraPose()
