@@ -104,6 +104,7 @@ fun LinkpointStateBlock(
     onAction: (() -> Unit)? = null,
     secondaryActionLabel: String? = null,
     onSecondaryAction: (() -> Unit)? = null,
+    scrollable: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -111,9 +112,13 @@ fun LinkpointStateBlock(
 
     val accentColor: Color = when (kind) {
         StateBlockKind.EMPTY -> cs.primary
+
         StateBlockKind.LOADING -> cs.primary
+
         StateBlockKind.ERROR -> cs.error
+
         StateBlockKind.OFFLINE -> lp.warn
+
         // C.17: stale is muted — never ok/live colour.
         StateBlockKind.STALE -> cs.onSurfaceVariant
     }
@@ -157,7 +162,7 @@ fun LinkpointStateBlock(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                    .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                     .padding(horizontal = 20.dp, vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
