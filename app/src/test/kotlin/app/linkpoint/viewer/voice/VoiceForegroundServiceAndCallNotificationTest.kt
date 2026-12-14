@@ -756,4 +756,47 @@ class VoiceForegroundServiceAndCallNotificationTest {
         assertTrue("ViewerHost must capture showIncomingCall result", bgBranch.contains("val posted = VoiceCallNotifications.showIncomingCall("))
         assertTrue("ViewerHost must log a warning when posting fails", bgBranch.contains("Log.w("))
     }
+
+    @Test
+    fun `VoiceCallNotifications logs warning when incoming call hosting and fallback both fail`() {
+        val warnings = mutableListOf<Pair<String, Throwable?>>()
+
+        val exceptionFallbackResult = VoiceCallNotifications.routeIncomingCallNotification(
+            isServiceAvailable = { true },
+            buildCallStyle = { Notification() },
+            showInService = { throw IllegalArgumentException("CallStyle rejected") },
+            buildFallback = { Notification() },
+            postFallback = { true },
+            logWarning = { message, error -> warnings += message to error },
+        )
+        assertTrue(exceptionFallbackResult)
+        assertEquals(1, warnings.size)
+        assertTrue(warnings.single().second is IllegalArgumentException)
+
+        warnings.clear()
+        val dualFailureByException = VoiceCallNotifications.routeIncomingCallNotification(
+            isServiceAvailable = { false },
+            buildCallStyle = { Notification() },
+            showInService = { true },
+            buildFallback = { Notification() },
+            postFallback = { throw SecurityException("Notifications blocked") },
+            logWarning = { message, error -> warnings += message to error },
+        )
+        assertFalse(dualFailureByException)
+        assertEquals(1, warnings.size)
+        assertTrue(warnings.single().second is SecurityException)
+
+        warnings.clear()
+        val dualFailureByReturnFalse = VoiceCallNotifications.routeIncomingCallNotification(
+            isServiceAvailable = { false },
+            buildCallStyle = { Notification() },
+            showInService = { true },
+            buildFallback = { Notification() },
+            postFallback = { false },
+            logWarning = { message, error -> warnings += message to error },
+        )
+        assertFalse(dualFailureByReturnFalse)
+        assertEquals(1, warnings.size)
+        assertNull(warnings.single().second)
+    }
 }
