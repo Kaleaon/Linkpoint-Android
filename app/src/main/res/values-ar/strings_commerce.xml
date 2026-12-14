@@ -159,9 +159,6 @@
     <string name="commerce_grid_search_show_on_map">عرض على الخريطة</string>
     <string name="commerce_grid_search_filters">عوامل التصفية</string>
     <string name="commerce_grid_search_filters_count">عوامل التصفية (%1$d)</string>
-    <string name="commerce_grid_search_previous">السابق</string>
-    <string name="commerce_grid_search_next">التالي</string>
-    <string name="commerce_grid_search_page">الصفحة %1$d</string>
     <string name="commerce_grid_search_max_price">السعر الأقصى (L$)</string>
     <string name="commerce_grid_search_min_area">الحد الأدنى للمساحة (m²)</string>
 </resources>

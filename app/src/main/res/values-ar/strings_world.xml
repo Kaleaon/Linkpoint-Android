@@ -656,8 +656,6 @@
     <string name="world_sound_world_master_volume">مستوى الصوت الرئيسي للعالم</string>
     <string name="world_sound_world_master_note">يكتم الصوت ثلاثي الأبعاد وموسيقى الأرض ووسائطها. تبقى نغمات الواجهة مستقلة.</string>
     <string name="world_sound_stereo_test">اختبار ستيريو يسار→يمين</string>
-    <string name="world_sound_im_chime">نغمة الرسائل الفورية</string>
-    <string name="world_sound_teleport">انتقال فوري</string>
     <string name="world_world_chat_bar_dictate_start">إملاء الدردشة المحلية</string>
     <string name="world_world_chat_bar_dictate_stop">إيقاف الإملاء الصوتي</string>
     <string name="world_world_chat_bar_dictate_state_listening">جارٍ الاستماع</string>

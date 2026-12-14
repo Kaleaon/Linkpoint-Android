@@ -29,7 +29,6 @@
     <string name="inventory_tab_recent">의 의</string>
     <string name="inventory_tab_worn">뚱 베어</string>
     <string name="inventory_tab_inbox">Inbox의</string>
-    <string name="inventory_tab_inbox_count">인박스 (%1$d)</string>
     <string name="inventory_search_placeholder">모든 재고를 검색 …</string>
     <plurals name="inventory_indexed_count">
         <item quantity="other">%1$d 항목 인덱스</item>

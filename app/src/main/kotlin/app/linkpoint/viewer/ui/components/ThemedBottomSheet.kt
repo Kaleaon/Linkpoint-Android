@@ -120,8 +120,8 @@ internal fun sheetDragHandleStyleFor(pack: LayoutPack): SheetDragHandleStyle = w
 internal fun ThemedSheetDragHandle(
     style: SheetDragHandleStyle,
     color: Color,
-    secondaryColor: Color = MaterialTheme.colorScheme.secondary,
     modifier: Modifier = Modifier,
+    secondaryColor: Color = MaterialTheme.colorScheme.secondary,
 ) {
     Box(
         modifier = modifier

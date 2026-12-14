@@ -612,8 +612,6 @@
     <string name="world_sound_world_master_volume">Welt-Master-Lautstärke</string>
     <string name="world_sound_world_master_note">Schaltet 3D-Sound, Parzellenmusik und Parzellenmedien stumm. UI-Hinweistöne bleiben unabhängig.</string>
     <string name="world_sound_stereo_test">Stereo-Test L→R</string>
-    <string name="world_sound_im_chime">IM-Ton</string>
-    <string name="world_sound_teleport">Teleport</string>
     <string name="world_world_chat_bar_dictate_start">Lokalen Chat diktieren</string>
     <string name="world_world_chat_bar_dictate_stop">Sprachdiktat beenden</string>
     <string name="world_world_chat_bar_dictate_state_listening">Hört zu</string>
