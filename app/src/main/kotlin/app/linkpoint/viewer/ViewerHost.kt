@@ -141,6 +141,7 @@ import app.linkpoint.viewer.audio.NotificationTonePreviewController
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.audio.SoundController
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
+import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
 import app.linkpoint.viewer.data.AvatarOverrideCodec
@@ -982,6 +983,7 @@ class ViewerHost(
         senderId: UUID? = null,
         respectDoNotDisturb: Boolean = true,
         channel: BackgroundNotificationChannel? = null,
+        cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(effect),
     ) {
         val effectiveChannel = channel ?: LocalUiSounds.notificationChannelFor(effect)
         if (effectiveChannel != null && Prefs.isSilentNotificationTone(notificationToneUris.value[effectiveChannel])) {
@@ -994,6 +996,7 @@ class ViewerHost(
                 respectDoNotDisturb = respectDoNotDisturb,
                 senderId = senderId,
                 mutedIds = session.mutedIds.value,
+                cooldownBucket = cooldownBucket,
             )
         ) {
             val played = if (channel != null) {
@@ -1002,7 +1005,7 @@ class ViewerHost(
                 uiSounds.play(effect)
             }
             if (played) {
-                uiSoundPolicy.recordPlayed(effect.category)
+                uiSoundPolicy.recordPlayed(cooldownBucket)
             }
         }
     }
@@ -1018,12 +1021,13 @@ class ViewerHost(
         scriptPermissions = session.scriptPermissions,
         paymentNotices = session.paymentNotices,
         groupNotices = session.groupNotices,
-        playSound = { effect, senderId, respectDoNotDisturb, channel ->
+        playSound = { effect, senderId, respectDoNotDisturb, channel, cooldownBucket ->
             playUiSound(
                 effect = effect,
                 senderId = senderId,
                 respectDoNotDisturb = respectDoNotDisturb,
                 channel = channel?.toNotificationChannel(),
+                cooldownBucket = cooldownBucket,
             )
         },
         keywordMatcherProvider = ::currentKeywordMatcher,

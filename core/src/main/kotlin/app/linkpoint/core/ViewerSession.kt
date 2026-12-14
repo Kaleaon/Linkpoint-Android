@@ -908,10 +908,17 @@ class ViewerSession(
 
     /** Count of unread notifications in [notifications]. */
     val unreadNotificationCount: StateFlow<Int> = _unreadNotificationCount
+
+    @Volatile
+    private var manualDoNotDisturb: Boolean = false
     private val _doNotDisturb = MutableStateFlow(false)
 
     /** Aurora-style Do Not Disturb mode: suppresses non-caution popup banners while still queuing into the Notification Center. */
     val doNotDisturb: StateFlow<Boolean> = _doNotDisturb
+
+    private fun syncEffectiveDoNotDisturb() {
+        _doNotDisturb.value = manualDoNotDisturb || _presenceConfig.value.status == PresenceStatus.BUSY
+    }
     private val _typingPeers = MutableStateFlow<Set<UUID>>(emptySet())
 
     /** Resident UUIDs currently typing in 1-to-1 IM (`ImDialog.TYPING_START` / `TYPING_STOP`). */
@@ -15514,6 +15521,7 @@ class ViewerSession(
         val prev = _presenceConfig.value.status
         if (prev == status) return
         _presenceConfig.update { it.copy(status = status) }
+        syncEffectiveDoNotDisturb()
         if (status == PresenceStatus.ONLINE) {
             presenceAutoReplyPolicy.clearHistory()
         }
@@ -15533,6 +15541,9 @@ class ViewerSession(
     fun updatePresenceConfig(config: PresenceConfig) {
         val prevStatus = _presenceConfig.value.status
         _presenceConfig.value = config
+        if (prevStatus != config.status) {
+            syncEffectiveDoNotDisturb()
+        }
         if (prevStatus != config.status && _state.value == ConnectionState.CONNECTED) {
             val anims = ArrayList<Pair<UUID, Boolean>>(2)
             if (prevStatus == PresenceStatus.AWAY) anims += (PresenceStatus.AWAY_ANIM_ID to false)
@@ -15628,7 +15639,12 @@ class ViewerSession(
     // ---- Persistent Notification Center & LoadURL ---------------------------------------------
 
     fun setDoNotDisturb(enabled: Boolean) {
-        _doNotDisturb.value = enabled
+        manualDoNotDisturb = enabled
+        if (!enabled && _presenceConfig.value.status == PresenceStatus.BUSY) {
+            setPresence(PresenceStatus.ONLINE)
+        } else {
+            syncEffectiveDoNotDisturb()
+        }
         persistNotifications()
     }
 
@@ -16085,7 +16101,8 @@ class ViewerSession(
         if (stored == null) {
             _notifications.value = emptyList()
             _unreadNotificationCount.value = 0
-            _doNotDisturb.value = false
+            manualDoNotDisturb = false
+            syncEffectiveDoNotDisturb()
             return
         }
         var changed = false
@@ -16100,7 +16117,8 @@ class ViewerSession(
                 item
             }
         }
-        _doNotDisturb.value = stored.doNotDisturb
+        manualDoNotDisturb = stored.doNotDisturb
+        syncEffectiveDoNotDisturb()
         _notifications.value = normalized
         _unreadNotificationCount.value = normalized.count { it.status == NotificationStatus.UNREAD }
         if (changed) persistNotifications()
@@ -16125,6 +16143,7 @@ class ViewerSession(
         notificationsAgentId = null
         _notifications.value = emptyList()
         _unreadNotificationCount.value = 0
+        manualDoNotDisturb = false
         _doNotDisturb.value = false
     }
 
@@ -16134,7 +16153,7 @@ class ViewerSession(
             targetId,
             PersistedNotifications(
                 items = _notifications.value.take(NotificationCodec.MAX_HISTORY),
-                doNotDisturb = _doNotDisturb.value,
+                doNotDisturb = manualDoNotDisturb,
             ),
         )
     }
