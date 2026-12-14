@@ -262,7 +262,10 @@ class TextureFetcher(
     private val generateCpuMipChain: Boolean = true,
     blockCompressor: TextureBlockCompressor? = null,
     initialCompressionProfile: TextureCompressionProfile = TextureCompressionProfile.UNCOMPRESSED,
+    maxStagedRawBytes: Long = DEFAULT_MAX_STAGED_RAW_BYTES,
 ) {
+    private val maxStagedRawBytesLimit: Long = maxStagedRawBytes.coerceAtLeast(0L)
+
     @Volatile
     private var compressionProfile: TextureCompressionProfile = initialCompressionProfile
 
@@ -943,7 +946,7 @@ class TextureFetcher(
         if (bytes <= 0L) return true
         while (true) {
             val current = stagedRawBytes.get()
-            if (current + bytes > MAX_STAGED_RAW_BYTES) return false
+            if (current + bytes > maxStagedRawBytesLimit) return false
             if (stagedRawBytes.compareAndSet(current, current + bytes)) return true
         }
     }
@@ -1055,7 +1058,7 @@ class TextureFetcher(
         private const val DISK_CONCURRENCY: Int = 4
         private const val DEFAULT_HTTP_CONCURRENCY: Int = 8
         private const val PRELOAD_DECODE_CONCURRENCY: Int = 1
-        private const val MAX_STAGED_RAW_BYTES: Long = 8L * 1024 * 1024
+        const val DEFAULT_MAX_STAGED_RAW_BYTES: Long = 8L * 1024 * 1024
         private const val MAX_IN_MEMORY_RAW_PROMOTION: Int = 32
         private const val TIMEOUT_MS: Int = 15_000
         private const val MAX_HTTP_ATTEMPTS: Int = 2

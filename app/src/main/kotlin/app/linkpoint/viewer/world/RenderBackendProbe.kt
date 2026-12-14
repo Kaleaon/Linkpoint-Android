@@ -393,6 +393,7 @@ object RenderBackendProbe {
         preloadedCorePayloads: Map<String, PreparedMaterialPayload>? = null,
         deferOptionalMaterials: Boolean = preloadedCorePayloads != null,
         filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.DEFAULT,
+        memoryBudgetProfile: app.linkpoint.viewer.MemoryBudgetProfile = app.linkpoint.viewer.MemoryBudgetProfile.forAndroidContext(context),
     ): Pair<WorldRenderEngine, RenderBackendStatus> {
         val (major, minor) = detectDeviceGlEsVersion(context)
         val vulkanCapability = detectDeviceVulkanCapability(context)
@@ -418,6 +419,7 @@ object RenderBackendProbe {
                 predictivePreloader = predictivePreloader,
                 sharedPool = sharedResourcePool,
                 legacyMaterialFetcher = legacyMaterialFetcher,
+                memoryBudgetProfile = memoryBudgetProfile,
             )
             return gles to preFlight
         }
@@ -436,6 +438,7 @@ object RenderBackendProbe {
                 preloadedCorePayloads = preloadedCorePayloads,
                 deferOptionalMaterials = deferOptionalMaterials,
                 requestedFilamentApi = preFlight.activeFilamentApi,
+                memoryBudgetProfile = memoryBudgetProfile,
             )
             val resolvedStatus = filament.vulkanFallbackReason?.let { reason ->
                 Log.w(TAG, "Filament Vulkan fell back to OpenGL ES: $reason")
@@ -470,6 +473,7 @@ object RenderBackendProbe {
                 predictivePreloader = predictivePreloader,
                 sharedPool = sharedResourcePool,
                 legacyMaterialFetcher = legacyMaterialFetcher,
+                memoryBudgetProfile = memoryBudgetProfile,
             )
             gles to fallbackStatus
         }

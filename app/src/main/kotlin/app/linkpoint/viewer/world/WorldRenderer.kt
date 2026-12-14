@@ -22,6 +22,7 @@ import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.scene.*
+import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
@@ -47,7 +48,6 @@ import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.VirtualAccessibilityTarget
 import app.linkpoint.viewer.world.shared.WorldLabelProjector
-import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
 import com.google.android.filament.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -343,6 +343,7 @@ class WorldRenderer(
     preloadedCorePayloads: Map<String, PreparedMaterialPayload>? = null,
     deferOptionalMaterials: Boolean = preloadedCorePayloads != null,
     requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
+    private val memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(context),
 ) : WorldRenderEngine,
     SurfaceHolder.Callback,
     Choreographer.FrameCallback {
@@ -395,7 +396,12 @@ class WorldRenderer(
         deferOptionalMaterials = deferOptionalMaterials,
         targetApi = activeFilamentApi.toMaterialTargetApi(),
     )
-    private val gpuTextures = GpuTextures(engine, textureFetcher, sharedPool)
+    private val gpuTextures = GpuTextures(
+        engine = engine,
+        fetcher = textureFetcher,
+        sharedPool = sharedPool,
+        initialBudgetBytes = memoryBudgetProfile.gpuTextureBudgetBytes,
+    )
     private val textureFetcherRef = textureFetcher
     val lighting = Lighting()
     // The flat-colour skybox is handed directly to ReflectionsManager below, which
@@ -526,18 +532,18 @@ class WorldRenderer(
     private var lastLightRegionHandle = 0L
     private val pendingTrim = PendingTrimSignal()
     private val primCache = BoundedGpuGeometryCache<PrimCacheKey, GpuFace>(
-        maxEntries = MAX_PRIM_CACHE_ENTRIES,
-        maxEstimatedBytes = MAX_PRIM_CACHE_BYTES,
+        maxEntries = memoryBudgetProfile.gpuPrimCacheEntries,
+        maxEstimatedBytes = memoryBudgetProfile.gpuPrimCacheBytes,
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
     )
     private val meshCache = BoundedGpuGeometryCache<MeshCacheKey, GpuFace>(
-        maxEntries = MAX_MESH_CACHE_ENTRIES,
-        maxEstimatedBytes = MAX_MESH_CACHE_BYTES,
+        maxEntries = memoryBudgetProfile.gpuMeshCacheEntries,
+        maxEstimatedBytes = memoryBudgetProfile.gpuMeshCacheBytes,
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
     )
     private val sculptCache = BoundedGpuGeometryCache<String, GpuFace>(
-        maxEntries = MAX_SCULPT_CACHE_ENTRIES,
-        maxEstimatedBytes = MAX_SCULPT_CACHE_BYTES,
+        maxEntries = memoryBudgetProfile.gpuSculptCacheEntries,
+        maxEstimatedBytes = memoryBudgetProfile.gpuSculptCacheBytes,
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
     )
     private val emitters = HashMap<Long, Pair<Int, ParticleEmitter>>()
@@ -867,10 +873,16 @@ class WorldRenderer(
 
     /** Configure GPU texture VRAM cap in megabytes. */
     override fun setVramBudgetMb(mb: Int) {
-        // Heap-clamped like the CPU pools: an unclamped 256MB GPU budget on a
-        // 256MB-heap device is the LMK shape of issue #37.
-        gpuTextures.budgetBytes = effectiveVramBudgetMb(mb, Runtime.getRuntime().maxMemory()).toLong() * 1024L * 1024L
-        sharedPool.updateVramBudgetMb(mb)
+        val profile = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
+            totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
+            vramBudgetMb = mb,
+        )
+        gpuTextures.budgetBytes = profile.gpuTextureBudgetBytes
+        primCache.updateLimits(profile.gpuPrimCacheEntries, profile.gpuPrimCacheBytes)
+        meshCache.updateLimits(profile.gpuMeshCacheEntries, profile.gpuMeshCacheBytes)
+        sculptCache.updateLimits(profile.gpuSculptCacheEntries, profile.gpuSculptCacheBytes)
+        sharedPool.applyBudgetProfile(profile)
     }
 
     /** Configure max avatar complexity (ARC) and per-avatar JellyDoll overrides. */

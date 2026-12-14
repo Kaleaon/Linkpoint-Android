@@ -687,6 +687,12 @@ class ViewerHost(
     /** Display label of the grid whose cache namespace is currently active. */
     val activeGridDisplayLabel = MutableStateFlow(initialGrid.label)
 
+    /** Centralized startup memory budget profile scaled to JVM heap, device RAM, and VRAM budget. */
+    val memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(
+        context = app,
+        vramBudgetMb = prefs.vramBudgetMb,
+    )
+
     val streamingCache: StreamingCacheController = StreamingCacheController(
         context = app,
         initialRootDir = caches.rootDirectory(),
@@ -694,6 +700,7 @@ class ViewerHost(
         initialDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
         initialStreamingEnabled = prefs.isCacheBucketEnabled(CacheBucket.STREAMING),
         initialDownloadsEnabled = prefs.isCacheBucketEnabled(CacheBucket.DOWNLOADS),
+        initialMemoryCacheBytes = memoryBudgetProfile.coilMemoryCacheBytes,
     ).also { streamingCacheRef = it }
 
     /** Cached HTTP GET client for general asset/tile/download traffic. */
@@ -808,13 +815,35 @@ class ViewerHost(
         scope = scope,
         capability = { session.capabilities.value["GetTexture"] },
         diskCache = caches.textures,
+        maxDecodedCacheBytes = memoryBudgetProfile.textureDecodedCacheBytes,
+        maxMipCacheBytes = memoryBudgetProfile.textureMipCacheBytes,
         generateCpuMipChain = false,
+        maxStagedRawBytes = memoryBudgetProfile.textureStagedRawBytes,
     )
-    val sculpts = SculptFetcher(http, scope, { session.capabilities.value["GetTexture"] }, diskCache = caches.meshesAssets)
-    val meshes = MeshFetcher(http, scope, { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } }, diskCache = caches.meshesAssets)
+    val sculpts = SculptFetcher(
+        http = http,
+        scope = scope,
+        capability = { session.capabilities.value["GetTexture"] },
+        diskCache = caches.meshesAssets,
+        maxCachedBytes = memoryBudgetProfile.sculptCacheBytes,
+    )
+    val meshes = MeshFetcher(
+        http = http,
+        scope = scope,
+        capability = { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } },
+        diskCache = caches.meshesAssets,
+        maxRawCacheBytes = memoryBudgetProfile.meshRawCacheBytes,
+        maxDecodedCacheBytes = memoryBudgetProfile.meshDecodedCacheBytes,
+    )
 
     /** PBR glTF 2.0 material assets (design §6, step 3b): cached in dedicated glTF disk bucket. */
-    val materials = MaterialFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.gltfAssets)
+    val materials = MaterialFetcher(
+        http = http,
+        scope = scope,
+        capability = { session.capabilities.value["ViewerAsset"] },
+        diskCache = caches.gltfAssets,
+        maxCachedBytes = memoryBudgetProfile.materialCacheBytes,
+    )
 
     /** Legacy Blinn-Phong material alpha modes & cutoffs fetched from the RenderMaterials capability. */
     val legacyMaterials = LegacyMaterialFetcher(http, scope, { session.capabilities.value["RenderMaterials"] })
@@ -823,7 +852,13 @@ class ViewerHost(
     val animations = AnimFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.meshesAssets)
 
     /** Sound assets come from the region's ViewerAsset capability, backed by persistent disk cache. */
-    val sounds = SoundFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.sounds)
+    val sounds = SoundFetcher(
+        http = http,
+        scope = scope,
+        capability = { session.capabilities.value["ViewerAsset"] },
+        maxCacheBytes = memoryBudgetProfile.soundRawCacheBytes,
+        diskCache = caches.sounds,
+    )
 
     /** Persist and apply WebRTC voice audio processing settings (AEC, AGC, 5-level NS). */
     fun updateVoiceProcessingSettings(settings: VoiceProcessingSettings) {
@@ -853,6 +888,7 @@ class ViewerHost(
         settings = audioSettings,
         soundStageDir = File(caches.rootDirectory(), "sound_stage"),
         powerProfile = session.powerProfile,
+        maxPcmCacheBytes = memoryBudgetProfile.soundPcmCacheBytes,
     )
 
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
@@ -1485,7 +1521,7 @@ class ViewerHost(
 
     /** Session-scoped texture, geometry, and pre-packed vertex/index pool preserved across backend swaps. */
     val sharedRenderPool = SharedRenderResourcePool().apply {
-        updateVramBudgetMb(prefs.vramBudgetMb)
+        applyBudgetProfile(memoryBudgetProfile)
     }
 
     /** Live predictive mipmap preloading telemetry for Settings and diagnostics. */
@@ -4051,7 +4087,11 @@ class ViewerHost(
     fun setVramBudgetMb(mb: Int) {
         prefs.vramBudgetMb = mb
         vramBudgetMb.value = prefs.vramBudgetMb
-        sharedRenderPool.updateVramBudgetMb(prefs.vramBudgetMb)
+        sharedRenderPool.updateVramBudgetMb(
+            vramBudgetMb = prefs.vramBudgetMb,
+            maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
+            totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
+        )
     }
 
     fun setMaxAvatarComplexity(arc: Int) {
@@ -5105,7 +5145,11 @@ class ViewerHost(
         ssaoQuality.value = prefs.ssaoQuality
         ssrEnabled.value = prefs.ssrEnabled
         vramBudgetMb.value = prefs.vramBudgetMb
-        sharedRenderPool.updateVramBudgetMb(prefs.vramBudgetMb)
+        sharedRenderPool.updateVramBudgetMb(
+            vramBudgetMb = prefs.vramBudgetMb,
+            maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
+            totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
+        )
         maxAvatarComplexity.value = prefs.maxAvatarComplexity
         avatarOverrides.value = prefs.loadAvatarOverrides()
         stereoPreviewEnabled.value = prefs.stereoPreviewEnabled
@@ -5587,6 +5631,8 @@ class ViewerHost(
         sculpts.trimMemory()
         sharedRenderPool.trimMemory(aggressive)
         activeRenderEngineRegistry.dispatchTrimMemory(aggressive)
+        streamingCache.clearMemoryCache()
+        soundController.trimMemory(aggressive)
         if (aggressive) {
             meshes.trimMemory()
             materials.trimMemory()

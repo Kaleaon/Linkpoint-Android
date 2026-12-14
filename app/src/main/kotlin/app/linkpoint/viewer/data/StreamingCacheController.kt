@@ -21,6 +21,7 @@ import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
 import java.io.File
 import coil3.disk.DiskCache as CoilDiskCache
+import coil3.memory.MemoryCache as CoilMemoryCache
 
 /**
  * Owns Android-native persistent caches for:
@@ -40,6 +41,7 @@ class StreamingCacheController(
     initialDownloadsLimitBytes: Long,
     initialStreamingEnabled: Boolean = true,
     initialDownloadsEnabled: Boolean = true,
+    initialMemoryCacheBytes: Long = DEFAULT_MEMORY_CACHE_BYTES,
 ) {
     private val lock = Any()
     private val dbProvider by lazy { StandaloneDatabaseProvider(context.applicationContext) }
@@ -49,6 +51,7 @@ class StreamingCacheController(
     private var downloadsLimitBytes: Long = initialDownloadsLimitBytes.coerceAtLeast(0L)
     private var streamingEnabled: Boolean = initialStreamingEnabled
     private var downloadsEnabled: Boolean = initialDownloadsEnabled
+    private val memoryCacheLimitBytes: Long = initialMemoryCacheBytes.coerceAtLeast(MIN_MEMORY_CACHE_BYTES)
 
     private var simpleCache: SimpleCache? = null
     private var simpleCacheLimit: Long = -1L
@@ -146,9 +149,19 @@ class StreamingCacheController(
         }
     }
 
+    internal fun buildImageLoaderForTesting(appCtx: Context): ImageLoader = synchronized(lock) {
+        buildCoilImageLoaderLocked(appCtx)
+    }
+
     private fun buildCoilImageLoaderLocked(appCtx: Context): ImageLoader {
         val disk = coilDiskCache
+        val memBytes = memoryCacheLimitBytes
         return ImageLoader.Builder(appCtx)
+            .memoryCache {
+                CoilMemoryCache.Builder()
+                    .maxSizeBytes(memBytes)
+                    .build()
+            }
             .components {
                 add(OkHttpNetworkFetcherFactory(callFactory = { cachingOkHttpClient }))
             }
@@ -286,12 +299,14 @@ class StreamingCacheController(
         return total
     }
 
-    private companion object {
-        const val TAG = "StreamingCacheCtrl"
-        const val STREAMING_DIR = "streaming"
-        const val HTTP_CACHE_DIR = "downloads_http"
-        const val COIL_CACHE_DIR = "downloads_coil"
-        const val MIN_SIMPLE_CACHE_BYTES = 1L * 1024L * 1024L
-        const val MIN_DOWNLOAD_CACHE_BYTES = 1L * 1024L * 1024L
+    companion object {
+        const val DEFAULT_MEMORY_CACHE_BYTES = 32L * 1024L * 1024L
+        private const val MIN_MEMORY_CACHE_BYTES = 1L * 1024L * 1024L
+        private const val TAG = "StreamingCacheCtrl"
+        private const val STREAMING_DIR = "streaming"
+        private const val HTTP_CACHE_DIR = "downloads_http"
+        private const val COIL_CACHE_DIR = "downloads_coil"
+        private const val MIN_SIMPLE_CACHE_BYTES = 1L * 1024L * 1024L
+        private const val MIN_DOWNLOAD_CACHE_BYTES = 1L * 1024L * 1024L
     }
 }

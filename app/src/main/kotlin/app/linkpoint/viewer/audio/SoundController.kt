@@ -46,11 +46,13 @@ class SoundController(
     private val settings: StateFlow<AudioSettings>,
     soundStageDir: File? = null,
     private val powerProfile: StateFlow<BackgroundPowerProfile> = session.powerProfile,
+    maxPcmCacheBytes: Long = AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES,
 ) {
     private val backend = AndroidSoundBackend(
         context = context,
         sounds = sounds,
         cacheDir = soundStageDir ?: File(context.cacheDir, "sounds"),
+        maxPcmCacheBytes = maxPcmCacheBytes,
     )
     private val scene = SoundScene(
         backend = backend,
@@ -232,6 +234,11 @@ class SoundController(
         _playing.value = 0
         _activeSources.value = emptyList()
         backend.resetForGridSwitch(newDir = newDir, clearOldDir = false)
+    }
+
+    /** Evict idle decoded PCM audio buffers from RAM under OS memory pressure. */
+    fun trimMemory(aggressive: Boolean) {
+        backend.trimMemory(aggressive)
     }
 
     /** Stop active 3D sounds, unload SoundPool samples, and delete staged Ogg files for the current grid. */

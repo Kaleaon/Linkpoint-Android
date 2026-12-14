@@ -78,6 +78,7 @@ class SharedTextureCacheCoordinator<T : Any>(
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val clockNs: () -> Long = System::nanoTime,
     private val maxUploadTimeBudgetNs: Long = TextureUploadBudget.DEFAULT_MAX_TIME_BUDGET_NS,
+    initialBudgetBytes: Long = TextureEviction.DEFAULT_BUDGET_BYTES,
 ) {
     private val textures = HashMap<TextureCacheKey, T>()
     private val residentFullKeys = ConcurrentHashMap.newKeySet<TextureCacheKey>()
@@ -98,7 +99,7 @@ class SharedTextureCacheCoordinator<T : Any>(
     val uploadsDeferredThisFrame: Boolean get() = uploadBudget.deferredThisFrame
 
     @Volatile
-    var budgetBytes: Long = TextureEviction.DEFAULT_BUDGET_BYTES
+    var budgetBytes: Long = initialBudgetBytes.coerceAtLeast(1L)
 
     private val mediaTextures = HashMap<UUID, T>()
     private val mediaSizes = HashMap<UUID, Pair<Int, Int>>()

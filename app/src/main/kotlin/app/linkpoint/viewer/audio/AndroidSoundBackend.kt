@@ -63,7 +63,9 @@ class AndroidSoundBackend private constructor(
     private val shutdownIoExecutorOnRelease: Boolean,
     private val spatializerMonitor: SpatializerMonitor = UnsupportedSpatializerMonitor(),
     private val spatialAudioEngine: SpatialAudioEngine = NoOpSpatialAudioEngine(),
+    maxPcmCacheBytes: Long = DEFAULT_MAX_PCM_CACHE_BYTES,
 ) : SoundBackend {
+    private val maxPcmCacheBytesLimit: Long = maxPcmCacheBytes.coerceAtLeast(MIN_PCM_CACHE_BYTES)
 
     internal interface PoolHandle {
         fun setOnLoadCompleteListener(listener: (sampleId: Int, status: Int) -> Unit)
@@ -117,6 +119,7 @@ class AndroidSoundBackend private constructor(
         context: Context,
         sounds: SoundFetcher,
         cacheDir: File = File(context.cacheDir, "sounds"),
+        maxPcmCacheBytes: Long = DEFAULT_MAX_PCM_CACHE_BYTES,
     ) : this(
         context = context,
         dir = cacheDir,
@@ -127,6 +130,7 @@ class AndroidSoundBackend private constructor(
             .build(),
         spatializerMonitor = createPlatformSpatializerMonitor(context),
         spatialAudioEngine = createPlatformSpatialAudioEngine(),
+        maxPcmCacheBytes = maxPcmCacheBytes,
     )
 
     private constructor(
@@ -136,6 +140,7 @@ class AndroidSoundBackend private constructor(
         audioAttrs: AudioAttributes,
         spatializerMonitor: SpatializerMonitor,
         spatialAudioEngine: SpatialAudioEngine,
+        maxPcmCacheBytes: Long = DEFAULT_MAX_PCM_CACHE_BYTES,
     ) : this(
         dir = dir,
         sounds = sounds,
@@ -158,6 +163,7 @@ class AndroidSoundBackend private constructor(
         shutdownIoExecutorOnRelease = true,
         spatializerMonitor = spatializerMonitor,
         spatialAudioEngine = spatialAudioEngine,
+        maxPcmCacheBytes = maxPcmCacheBytes,
     )
 
     /** Legacy SoundPool/MediaPlayer constructor retained for fallback, spatializer, & lock-order unit tests. */
@@ -171,6 +177,7 @@ class AndroidSoundBackend private constructor(
         shutdownIoExecutorOnRelease: Boolean = true,
         spatializerMonitor: SpatializerMonitor = UnsupportedSpatializerMonitor(),
         spatialAudioEngine: SpatialAudioEngine = NoOpSpatialAudioEngine(),
+        maxPcmCacheBytes: Long = DEFAULT_MAX_PCM_CACHE_BYTES,
     ) : this(
         dir = dir,
         sounds = sounds,
@@ -184,6 +191,7 @@ class AndroidSoundBackend private constructor(
         shutdownIoExecutorOnRelease = shutdownIoExecutorOnRelease,
         spatializerMonitor = spatializerMonitor,
         spatialAudioEngine = spatialAudioEngine,
+        maxPcmCacheBytes = maxPcmCacheBytes,
     )
 
     /** Binaural HRTF constructor with injectable decoder, AudioTrack sink, and head tracker for unit tests. */
@@ -198,6 +206,7 @@ class AndroidSoundBackend private constructor(
         shutdownIoExecutorOnRelease: Boolean = true,
         spatializerMonitor: SpatializerMonitor = UnsupportedSpatializerMonitor(),
         spatialAudioEngine: SpatialAudioEngine = NoOpSpatialAudioEngine(),
+        maxPcmCacheBytes: Long = DEFAULT_MAX_PCM_CACHE_BYTES,
     ) : this(
         dir = dir,
         sounds = sounds,
@@ -211,6 +220,7 @@ class AndroidSoundBackend private constructor(
         shutdownIoExecutorOnRelease = shutdownIoExecutorOnRelease,
         spatializerMonitor = spatializerMonitor,
         spatialAudioEngine = spatialAudioEngine,
+        maxPcmCacheBytes = maxPcmCacheBytes,
     )
 
     private val lock = Any()
@@ -638,19 +648,44 @@ class AndroidSoundBackend private constructor(
         pcmCache[soundId] = pcm
         pcmCacheBytes += pcm.size * 4L
 
-        if (pcmCache.size <= MAX_PCM_ENTRIES && pcmCacheBytes <= MAX_PCM_CACHE_BYTES) return
+        if (pcmCache.size <= MAX_PCM_ENTRIES && pcmCacheBytes <= maxPcmCacheBytesLimit) return
         val busy = HashSet<UUID>(channels.size + decodingPcm.size)
         for (c in channels.values) busy += c.soundId
         busy.addAll(decodingPcm)
         busy += soundId
         val it = pcmCache.entries.iterator()
-        while ((pcmCache.size > MAX_PCM_ENTRIES || pcmCacheBytes > MAX_PCM_CACHE_BYTES) && it.hasNext()) {
+        while ((pcmCache.size > MAX_PCM_ENTRIES || pcmCacheBytes > maxPcmCacheBytesLimit) && it.hasNext()) {
             val (id, buf) = it.next()
             if (id in busy) continue
             pcmCacheBytes = (pcmCacheBytes - buf.size * 4L).coerceAtLeast(0L)
             it.remove()
         }
     }
+
+    /**
+     * Evict idle decoded PCM buffers from RAM under OS memory pressure without interrupting
+     * active channels or deleting staged `.ogg` files on disk.
+     */
+    fun trimMemory(aggressive: Boolean) {
+        synchronized(lock) {
+            if (pcmCache.isEmpty()) return
+            val busy = HashSet<UUID>(channels.size + decodingPcm.size)
+            for (c in channels.values) busy += c.soundId
+            busy.addAll(decodingPcm)
+            val targetBytes = if (aggressive) 0L else (maxPcmCacheBytesLimit / 2L).coerceAtLeast(0L)
+            val it = pcmCache.entries.iterator()
+            while ((aggressive || pcmCacheBytes > targetBytes) && it.hasNext()) {
+                val (id, buf) = it.next()
+                if (id in busy) continue
+                pcmCacheBytes = (pcmCacheBytes - buf.size * 4L).coerceAtLeast(0L)
+                it.remove()
+            }
+        }
+    }
+
+    internal fun pcmCacheEntryCountForTesting(): Int = synchronized(lock) { pcmCache.size }
+
+    internal fun pcmCacheBytesForTesting(): Long = synchronized(lock) { pcmCacheBytes }
 
     private fun onBinauralChannelFinished(channel: Int) {
         val finished = synchronized(lock) {
@@ -1748,21 +1783,22 @@ class AndroidSoundBackend private constructor(
         }
     }
 
-    private companion object {
-        const val TAG = "SoundBackend"
-        const val MAX_STREAMS = 16
-        const val MAX_SAMPLES = 48
-        const val MAX_PCM_ENTRIES = 48
-        const val MAX_PCM_CACHE_BYTES = 24L * 1024 * 1024
-        const val MAX_LONG_PLAYERS = 6
-        const val SOUNDPOOL_MAX_DURATION_MS = 4_500L
-        const val SOUNDPOOL_MAX_PCM_BYTES = 900_000L
+    companion object {
+        const val DEFAULT_MAX_PCM_CACHE_BYTES: Long = 24L * 1024 * 1024
+        private const val MIN_PCM_CACHE_BYTES: Long = 1024L
+        private const val TAG = "SoundBackend"
+        private const val MAX_STREAMS = 16
+        private const val MAX_SAMPLES = 48
+        private const val MAX_PCM_ENTRIES = 48
+        private const val MAX_LONG_PLAYERS = 6
+        private const val SOUNDPOOL_MAX_DURATION_MS = 4_500L
+        private const val SOUNDPOOL_MAX_PCM_BYTES = 900_000L
 
-        const val STEREO_FRAME_BYTES = 4 // 2 channels * 16-bit PCM
-        const val TARGET_BUFFER_FRAMES = BinauralHrtfMixer.BLOCK_FRAMES * 4 // 1024 frames ~= 23.2 ms (< 50 ms)
-        const val TARGET_BUFFER_BYTES = TARGET_BUFFER_FRAMES * STEREO_FRAME_BYTES
-        const val IDLE_PAUSE_NS = 200_000_000L
-        const val IDLE_WAIT_MS = 50L
-        const val RENDER_JOIN_TIMEOUT_MS = 500L
+        private const val STEREO_FRAME_BYTES = 4 // 2 channels * 16-bit PCM
+        private const val TARGET_BUFFER_FRAMES = BinauralHrtfMixer.BLOCK_FRAMES * 4 // 1024 frames ~= 23.2 ms (< 50 ms)
+        private const val TARGET_BUFFER_BYTES = TARGET_BUFFER_FRAMES * STEREO_FRAME_BYTES
+        private const val IDLE_PAUSE_NS = 200_000_000L
+        private const val IDLE_WAIT_MS = 50L
+        private const val RENDER_JOIN_TIMEOUT_MS = 500L
     }
 }

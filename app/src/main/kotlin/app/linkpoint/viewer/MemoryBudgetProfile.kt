@@ -1,0 +1,265 @@
+package app.linkpoint.viewer
+
+import android.app.ActivityManager
+import android.content.Context
+import app.linkpoint.core.audio.SoundFetcher
+import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.scene.MaterialFetcher
+import app.linkpoint.core.scene.MeshFetcher
+import app.linkpoint.core.scene.SculptFetcher
+import app.linkpoint.viewer.audio.AndroidSoundBackend
+import app.linkpoint.viewer.data.StreamingCacheController
+import app.linkpoint.viewer.world.BoundedGpuGeometryCache
+import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
+
+/**
+ * Centralized startup and live-VRAM memory budget profile derived once from JVM heap limit
+ * (`Runtime.getRuntime().maxMemory()`), total device RAM, and `prefs.vramBudgetMb`.
+ *
+ * Design invariants:
+ * - On high-end heaps (`>= 512 MiB`), all fetchers, audio caches, Coil UI image cache, native
+ *   staging pools, and GPU geometry caches preserve their exact legacy default ceilings.
+ * - On constrained heaps (`< 512 MiB`, e.g. 192 MiB and 256 MiB Android heaps), cumulative
+ *   byte-capped JVM heap caches are bounded to `<= 55%` of `maxHeapBytes` (targeting 52%) and
+ *   off-heap native/GPU pools scale down proportionally to keep unified RAM within LMK headroom.
+ */
+data class MemoryBudgetProfile(
+    val maxHeapBytes: Long,
+    val totalDeviceRamBytes: Long,
+    val vramBudgetMb: Int,
+    // JVM heap asset fetcher caches
+    val textureDecodedCacheBytes: Long,
+    val textureMipCacheBytes: Long,
+    val textureStagedRawBytes: Long,
+    val meshRawCacheBytes: Long,
+    val meshDecodedCacheBytes: Long,
+    val materialCacheBytes: Long,
+    val sculptCacheBytes: Long,
+    val soundRawCacheBytes: Long,
+    // JVM heap audio PCM & UI image caches
+    val soundPcmCacheBytes: Long,
+    val coilMemoryCacheBytes: Long,
+    // JVM heap shared render resource pools
+    val sharedTexturePoolBytes: Long,
+    val sharedGeometryPoolBytes: Long,
+    val sharedRiggedGeometryPoolBytes: Long,
+    // Off-heap direct native staging/scratch pools
+    val textureStagingPoolBytes: Long,
+    val geometryScratchPoolBytes: Long,
+    // GPU / unified-RAM texture & geometry caches
+    val gpuTextureBudgetBytes: Long,
+    val gpuPrimCacheBytes: Long,
+    val gpuPrimCacheEntries: Int,
+    val gpuMeshCacheBytes: Long,
+    val gpuMeshCacheEntries: Int,
+    val gpuSculptCacheBytes: Long,
+    val gpuSculptCacheEntries: Int,
+) {
+    /**
+     * Sum of all independent JVM-heap-resident byte-capped caches.
+     *
+     * Note: [sharedRiggedGeometryPoolBytes] is a sub-cap enforced within [sharedGeometryPoolBytes]
+     * (`SharedRenderResourcePool.geometryLru`), so it is not double-counted.
+     */
+    val totalJvmHeapCacheBytes: Long
+        get() = textureDecodedCacheBytes +
+            textureMipCacheBytes +
+            textureStagedRawBytes +
+            meshRawCacheBytes +
+            meshDecodedCacheBytes +
+            materialCacheBytes +
+            sculptCacheBytes +
+            soundRawCacheBytes +
+            soundPcmCacheBytes +
+            coilMemoryCacheBytes +
+            sharedTexturePoolBytes +
+            sharedGeometryPoolBytes
+
+    /** Sum of off-heap native direct-buffer staging pools. */
+    val totalNativeStagingPoolBytes: Long
+        get() = textureStagingPoolBytes + geometryScratchPoolBytes
+
+    /** Sum of GPU geometry caches (prim + mesh + sculpt). */
+    val totalGpuGeometryCacheBytes: Long
+        get() = gpuPrimCacheBytes + gpuMeshCacheBytes + gpuSculptCacheBytes
+
+    companion object {
+        private const val MIB: Long = 1024L * 1024L
+        private const val GIB: Long = 1024L * 1024L * 1024L
+
+        const val HIGH_END_HEAP_THRESHOLD_BYTES: Long = 512L * MIB
+        const val DEFAULT_VRAM_BUDGET_MB: Int = 256
+        const val DEFAULT_COIL_MEMORY_CACHE_BYTES: Long = StreamingCacheController.DEFAULT_MEMORY_CACHE_BYTES
+        const val CONSTRAINED_HEAP_TARGET_PERCENT: Long = 52L
+        private const val MIN_SUBSYSTEM_CACHE_BYTES: Long = 512L * 1024L
+
+        fun forAndroidContext(
+            context: Context,
+            vramBudgetMb: Int = DEFAULT_VRAM_BUDGET_MB,
+        ): MemoryBudgetProfile {
+            val maxHeap = Runtime.getRuntime().maxMemory()
+            val totalRam = queryTotalDeviceRamBytes(context)
+            return forDevice(
+                maxHeapBytes = maxHeap,
+                totalDeviceRamBytes = totalRam,
+                vramBudgetMb = vramBudgetMb,
+            )
+        }
+
+        fun forDevice(
+            maxHeapBytes: Long,
+            totalDeviceRamBytes: Long = 0L,
+            vramBudgetMb: Int = DEFAULT_VRAM_BUDGET_MB,
+        ): MemoryBudgetProfile {
+            val safeHeapBytes = if (maxHeapBytes > 0L) maxHeapBytes else HIGH_END_HEAP_THRESHOLD_BYTES
+            val clampedVramMb = vramBudgetMb.coerceIn(64, 1024)
+            val effVramMb = effectiveVramBudgetMb(clampedVramMb, safeHeapBytes).toLong()
+
+            if (safeHeapBytes >= HIGH_END_HEAP_THRESHOLD_BYTES) {
+                val sharedTexBytes = (effVramMb / 2L).coerceIn(32L, 256L) * MIB
+                val sharedGeomBytes = (effVramMb / 3L).coerceIn(32L, 192L) * MIB
+                val sharedRiggedBytes = minOf(
+                    sharedGeomBytes,
+                    ((clampedVramMb.toLong() * 24L) / 256L).coerceIn(6L, 48L) * MIB,
+                )
+                return MemoryBudgetProfile(
+                    maxHeapBytes = safeHeapBytes,
+                    totalDeviceRamBytes = totalDeviceRamBytes.coerceAtLeast(0L),
+                    vramBudgetMb = clampedVramMb,
+                    textureDecodedCacheBytes = TextureFetcher.DEFAULT_MAX_DECODED_CACHE_BYTES,
+                    textureMipCacheBytes = TextureFetcher.DEFAULT_MAX_MIP_CACHE_BYTES,
+                    textureStagedRawBytes = TextureFetcher.DEFAULT_MAX_STAGED_RAW_BYTES,
+                    meshRawCacheBytes = MeshFetcher.DEFAULT_MAX_RAW_MESH_CACHE_BYTES,
+                    meshDecodedCacheBytes = MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES,
+                    materialCacheBytes = MaterialFetcher.DEFAULT_MAX_MATERIAL_CACHE_BYTES,
+                    sculptCacheBytes = SculptFetcher.DEFAULT_MAX_SCULPT_CACHE_BYTES,
+                    soundRawCacheBytes = SoundFetcher.DEFAULT_MAX_CACHE_BYTES,
+                    soundPcmCacheBytes = AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES,
+                    coilMemoryCacheBytes = DEFAULT_COIL_MEMORY_CACHE_BYTES,
+                    sharedTexturePoolBytes = sharedTexBytes,
+                    sharedGeometryPoolBytes = sharedGeomBytes,
+                    sharedRiggedGeometryPoolBytes = sharedRiggedBytes,
+                    textureStagingPoolBytes = SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_POOL_BYTES,
+                    geometryScratchPoolBytes = SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES,
+                    gpuTextureBudgetBytes = effVramMb * MIB,
+                    gpuPrimCacheBytes = BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES,
+                    gpuPrimCacheEntries = BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES,
+                    gpuMeshCacheBytes = BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES,
+                    gpuMeshCacheEntries = BoundedGpuGeometryCache.DEFAULT_MAX_MESH_ENTRIES,
+                    gpuSculptCacheBytes = BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_BYTES,
+                    gpuSculptCacheEntries = BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_ENTRIES,
+                )
+            }
+
+            // Constrained JVM heap (< 512 MiB): allocate 52% of maxHeapBytes across all 12
+            // JVM-heap caches so cumulative ceilings stay comfortably <= 55% of maxMemory().
+            val targetHeapBytes = (safeHeapBytes * CONSTRAINED_HEAP_TARGET_PERCENT) / 100L
+            fun heapShare(weightPercent: Long, legacyDefault: Long): Long = minOf((targetHeapBytes * weightPercent) / 100L, legacyDefault)
+                .coerceAtLeast(MIN_SUBSYSTEM_CACHE_BYTES)
+
+            val textureDecoded = heapShare(10L, TextureFetcher.DEFAULT_MAX_DECODED_CACHE_BYTES)
+            val textureMip = heapShare(3L, TextureFetcher.DEFAULT_MAX_MIP_CACHE_BYTES)
+            val textureStagedRaw = heapShare(4L, TextureFetcher.DEFAULT_MAX_STAGED_RAW_BYTES)
+            val meshRaw = heapShare(6L, MeshFetcher.DEFAULT_MAX_RAW_MESH_CACHE_BYTES)
+            val meshDecoded = heapShare(12L, MeshFetcher.DEFAULT_MAX_DECODED_MESH_CACHE_BYTES)
+            val material = heapShare(2L, MaterialFetcher.DEFAULT_MAX_MATERIAL_CACHE_BYTES)
+            val sculpt = heapShare(2L, SculptFetcher.DEFAULT_MAX_SCULPT_CACHE_BYTES)
+            val soundRaw = heapShare(8L, SoundFetcher.DEFAULT_MAX_CACHE_BYTES)
+            val soundPcm = heapShare(8L, AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES)
+            val coilMem = heapShare(8L, DEFAULT_COIL_MEMORY_CACHE_BYTES)
+
+            val vramScale = (clampedVramMb.toDouble() / DEFAULT_VRAM_BUDGET_MB.toDouble()).coerceIn(0.25, 1.0)
+            val minSharedFloorBytes = if (safeHeapBytes < 256L * MIB) 8L * MIB else 16L * MIB
+            val maxSharedTex = heapShare(21L, SharedRenderResourcePool.DEFAULT_MAX_TEXTURE_POOL_BYTES)
+            val maxSharedGeom = heapShare(16L, SharedRenderResourcePool.DEFAULT_MAX_GEOMETRY_POOL_BYTES)
+            val sharedTexBytes = minOf(
+                maxSharedTex,
+                maxOf(minOf(minSharedFloorBytes, maxSharedTex), (maxSharedTex.toDouble() * vramScale).toLong()),
+            ).coerceAtLeast(MIN_SUBSYSTEM_CACHE_BYTES)
+            val sharedGeomBytes = minOf(
+                maxSharedGeom,
+                maxOf(minOf(minSharedFloorBytes, maxSharedGeom), (maxSharedGeom.toDouble() * vramScale).toLong()),
+            ).coerceAtLeast(MIN_SUBSYSTEM_CACHE_BYTES)
+            val sharedRiggedBytes = ((sharedGeomBytes * 3L) / 8L).coerceIn(
+                minOf(2L * MIB, sharedGeomBytes),
+                sharedGeomBytes,
+            )
+
+            // Scale off-heap native staging pools and GPU unified-RAM caches using both heap
+            // and physical RAM ratios so LMK stays away on 2-3 GiB devices.
+            val heapRatio = (safeHeapBytes.toDouble() / HIGH_END_HEAP_THRESHOLD_BYTES.toDouble()).coerceIn(0.25, 1.0)
+            val deviceRamRatio = if (totalDeviceRamBytes > 0L) {
+                (totalDeviceRamBytes.toDouble() / (4.0 * GIB)).coerceIn(0.25, 1.0)
+            } else {
+                1.0
+            }
+            val unifiedScale = minOf(heapRatio, deviceRamRatio)
+
+            val textureStagingBytes = (SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_POOL_BYTES * unifiedScale)
+                .toLong()
+                .coerceIn(2L * MIB, SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_POOL_BYTES)
+            val geometryScratchBytes = (SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES * unifiedScale)
+                .toLong()
+                .coerceIn(1L * MIB, SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES)
+
+            val gpuTextureBytes = (effVramMb * MIB * deviceRamRatio)
+                .toLong()
+                .coerceIn(32L * MIB, effVramMb * MIB)
+            val gpuPrimBytes = (BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES * unifiedScale)
+                .toLong()
+                .coerceIn(2L * MIB, BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_BYTES)
+            val gpuMeshBytes = (BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES * unifiedScale)
+                .toLong()
+                .coerceIn(8L * MIB, BoundedGpuGeometryCache.DEFAULT_MAX_MESH_BYTES)
+            val gpuSculptBytes = (BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_BYTES * unifiedScale)
+                .toLong()
+                .coerceIn(2L * MIB, BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_BYTES)
+
+            val gpuPrimEntries = (BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES * unifiedScale)
+                .toInt()
+                .coerceIn(64, BoundedGpuGeometryCache.DEFAULT_MAX_PRIM_ENTRIES)
+            val gpuMeshEntries = (BoundedGpuGeometryCache.DEFAULT_MAX_MESH_ENTRIES * unifiedScale)
+                .toInt()
+                .coerceIn(96, BoundedGpuGeometryCache.DEFAULT_MAX_MESH_ENTRIES)
+            val gpuSculptEntries = (BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_ENTRIES * unifiedScale)
+                .toInt()
+                .coerceIn(48, BoundedGpuGeometryCache.DEFAULT_MAX_SCULPT_ENTRIES)
+
+            return MemoryBudgetProfile(
+                maxHeapBytes = safeHeapBytes,
+                totalDeviceRamBytes = totalDeviceRamBytes.coerceAtLeast(0L),
+                vramBudgetMb = clampedVramMb,
+                textureDecodedCacheBytes = textureDecoded,
+                textureMipCacheBytes = textureMip,
+                textureStagedRawBytes = textureStagedRaw,
+                meshRawCacheBytes = meshRaw,
+                meshDecodedCacheBytes = meshDecoded,
+                materialCacheBytes = material,
+                sculptCacheBytes = sculpt,
+                soundRawCacheBytes = soundRaw,
+                soundPcmCacheBytes = soundPcm,
+                coilMemoryCacheBytes = coilMem,
+                sharedTexturePoolBytes = sharedTexBytes,
+                sharedGeometryPoolBytes = sharedGeomBytes,
+                sharedRiggedGeometryPoolBytes = sharedRiggedBytes,
+                textureStagingPoolBytes = textureStagingBytes,
+                geometryScratchPoolBytes = geometryScratchBytes,
+                gpuTextureBudgetBytes = gpuTextureBytes,
+                gpuPrimCacheBytes = gpuPrimBytes,
+                gpuPrimCacheEntries = gpuPrimEntries,
+                gpuMeshCacheBytes = gpuMeshBytes,
+                gpuMeshCacheEntries = gpuMeshEntries,
+                gpuSculptCacheBytes = gpuSculptBytes,
+                gpuSculptCacheEntries = gpuSculptEntries,
+            )
+        }
+
+        private fun queryTotalDeviceRamBytes(context: Context): Long = runCatching {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return@runCatching 0L
+            val info = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(info)
+            info.totalMem.coerceAtLeast(0L)
+        }.getOrDefault(0L)
+    }
+}

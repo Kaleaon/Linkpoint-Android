@@ -88,14 +88,19 @@ internal class ActiveRenderEngineRegistry {
  * buffer still bound to a world or HUD renderable is ever destroyed prematurely.
  */
 internal class BoundedGpuGeometryCache<K, F>(
-    val maxEntries: Int,
-    val maxEstimatedBytes: Long,
+    maxEntries: Int,
+    maxEstimatedBytes: Long,
     private val estimateFaceBytes: (F) -> Long,
 ) {
     private data class Entry<F>(
         val faces: List<F>,
         val estimatedBytes: Long,
     )
+
+    var maxEntries: Int = maxEntries.coerceAtLeast(1)
+        private set
+    var maxEstimatedBytes: Long = maxEstimatedBytes.coerceAtLeast(1L)
+        private set
 
     private val lru = LinkedHashMap<K, Entry<F>>(64, 0.75f, true)
     private val pendingRetirement: MutableSet<F> = Collections.newSetFromMap(IdentityHashMap())
@@ -128,6 +133,16 @@ internal class BoundedGpuGeometryCache<K, F>(
         lru[key] = Entry(faces, bytes)
         totalEstimatedBytes += bytes
         evictToLimits(protectedKey = key, entryLimit = maxEntries, byteLimit = maxEstimatedBytes)
+    }
+
+    /**
+     * Update entry and byte limits (e.g. from [app.linkpoint.viewer.MemoryBudgetProfile] when
+     * `setVramBudgetMb` is called) and queue overflow entries for deferred retirement.
+     */
+    fun updateLimits(newMaxEntries: Int, newMaxEstimatedBytes: Long) {
+        maxEntries = newMaxEntries.coerceAtLeast(1)
+        maxEstimatedBytes = newMaxEstimatedBytes.coerceAtLeast(1L)
+        evictToLimits(protectedKey = null, entryLimit = maxEntries, byteLimit = maxEstimatedBytes)
     }
 
     /**
