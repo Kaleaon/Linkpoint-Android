@@ -144,6 +144,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -493,7 +494,22 @@ fun InventoryScreen(host: ViewerHost) {
             0
         }
     }
-    val visible = remember(
+    val isBrowseMode = InventoryActionLogic.isBrowseMode(
+        query = filterQuery,
+        filter = filterState,
+        selectedAssetTypes = selectedAssetTypes,
+    )
+    val currentFolderItems = inv.items[current]
+    val browseFolders = remember(inv.folders, current, isBrowseMode) {
+        if (isBrowseMode) InventoryActionLogic.directChildren(inv, current) else emptyList()
+    }
+    val browseItems = remember(currentFolderItems, sortOrder, isBrowseMode) {
+        if (isBrowseMode) InventoryActionLogic.sortItemsByOrder(currentFolderItems.orEmpty(), sortOrder) else emptyList()
+    }
+    var asyncVisible by remember { mutableStateOf<InventoryVisibleEntries?>(null) }
+    var lastAsyncQuery by remember { mutableStateOf(filterQuery) }
+    LaunchedEffect(
+        isBrowseMode,
         inv,
         current,
         filterQuery,
@@ -504,7 +520,22 @@ fun InventoryScreen(host: ViewerHost) {
         minCreationDateSec,
         sortOrder,
     ) {
-        InventoryActionLogic.resolveVisibleEntries(
+        if (isBrowseMode) {
+            asyncVisible = null
+            lastAsyncQuery = filterQuery
+            return@LaunchedEffect
+        }
+        val queryChanged = filterQuery != lastAsyncQuery
+        lastAsyncQuery = filterQuery
+        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
+            queryChanged = queryChanged,
+            isCrawling = crawlProgress.isCrawling,
+            hasPreviousResult = asyncVisible != null,
+        )
+        if (debounceMs > 0L) {
+            delay(debounceMs)
+        }
+        asyncVisible = InventoryActionLogic.resolveVisibleEntriesOffMainThread(
             state = inv,
             currentFolderId = current,
             query = filterQuery,
@@ -514,6 +545,32 @@ fun InventoryScreen(host: ViewerHost) {
             selectedAssetTypes = selectedAssetTypes,
             minCreationDateSec = minCreationDateSec,
             sortOrder = sortOrder,
+            dispatcher = Dispatchers.Default,
+        )
+    }
+    val visible = if (isBrowseMode) {
+        InventoryVisibleEntries(
+            isGlobalSearch = false,
+            folders = browseFolders,
+            items = browseItems,
+            isRecentView = false,
+            unloadedFolderCount = if (crawlProgress.totalFolders > 0) {
+                (crawlProgress.totalFolders - crawlProgress.loadedFolders).coerceAtLeast(0)
+            } else {
+                inv.unloadedFolderCount
+            },
+        )
+    } else {
+        asyncVisible ?: InventoryVisibleEntries(
+            isGlobalSearch = filterState.tab != InventoryTab.INBOX,
+            folders = emptyList(),
+            items = emptyList(),
+            isRecentView = filterState.tab == InventoryTab.RECENT,
+            unloadedFolderCount = if (crawlProgress.totalFolders > 0) {
+                (crawlProgress.totalFolders - crawlProgress.loadedFolders).coerceAtLeast(0)
+            } else {
+                inv.unloadedFolderCount
+            },
         )
     }
     val folders = visible.folders
@@ -522,7 +579,11 @@ fun InventoryScreen(host: ViewerHost) {
     val inboxFolderId = inv.receivedItemsFolderId()
     val inboxItemCount = inboxFolderId?.let { inv.items[it]?.size ?: 0 } ?: 0
     val indexedCount = remember(inv, crawlProgress) {
-        maxOf(crawlProgress.indexedItems, inv.totalLoadedItemCount())
+        if (crawlProgress.isCrawling && crawlProgress.indexedItems > 0) {
+            crawlProgress.indexedItems
+        } else {
+            maxOf(crawlProgress.indexedItems, inv.totalLoadedItemCount())
+        }
     }
     val isLoaded = (filterState.tab != InventoryTab.ALL || visible.isGlobalSearch || visible.isRecentView || current in inv.loaded) && !loading && error == null
 
