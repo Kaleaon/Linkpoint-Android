@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.audio
 
+import android.app.NotificationManager
 import android.content.SharedPreferences
+import android.media.AudioManager
 import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +24,18 @@ class UiSoundPolicyTest {
         val engine = LocalUiSounds(
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
             settings = MutableStateFlow(AudioSettings()),
+            policyCoordinator = UiAudioPolicyCoordinator(
+                bridge = object : UiAudioPolicyCoordinator.SystemAudioBridge {
+                    override fun getAudioMode(): Int = AudioManager.MODE_NORMAL
+                    override fun getRingerMode(): Int = AudioManager.RINGER_MODE_NORMAL
+                    override fun getCurrentInterruptionFilter(): Int = NotificationManager.INTERRUPTION_FILTER_ALL
+                    override fun isSoundEffectsEnabled(): Boolean = true
+                    override fun requestTransientFocus(): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+                    override fun abandonTransientFocus() = Unit
+                },
+                isAppInForeground = { true },
+                isVoiceActive = { false },
+            ),
         )
         for (effect in UiSoundEffect.entries) {
             val pcm = engine.synthesize(effect, volume = 0.7f)

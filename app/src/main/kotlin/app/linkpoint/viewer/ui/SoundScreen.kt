@@ -488,7 +488,7 @@ fun SoundScreen(host: ViewerHost) {
                         ThemedHudChip(
                             label = stringResource(R.string.sound_ui_preview_stereo),
                             icon = Icons.Filled.PlayArrow,
-                            onClick = { host.uiSounds.playPreview(UiSoundEffect.STEREO_TEST) },
+                            onClick = { host.uiSounds.play(UiSoundEffect.STEREO_TEST, userInitiated = true) },
                             modifier = Modifier.testTag("sound_test_stereo"),
                         )
                         ThemedHudChip(

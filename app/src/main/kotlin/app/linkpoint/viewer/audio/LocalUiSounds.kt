@@ -1,13 +1,20 @@
 package app.linkpoint.viewer.audio
 
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.util.Log
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -38,16 +45,45 @@ enum class UiSoundEffect(val category: UiSoundCategory) {
  * Pure-Kotlin procedural local UI & viewer feedback sound engine.
  *
  * Synthesizes crisp 44.1 kHz 16-bit stereo PCM cues on demand via [AudioTrack] without requiring
- * bundled audio assets, respecting [AudioSettings.effectiveCategoryVolume] and master mute.
+ * bundled audio assets, respecting [AudioSettings.effectiveCategoryVolume] and gated through
+ * [UiAudioPolicyCoordinator] for volume, foreground state, voice/call suppression, OS ringer/DND
+ * preferences, and transient audio focus.
  */
-class LocalUiSounds(
+class LocalUiSounds internal constructor(
     private val scope: CoroutineScope,
     private val settings: StateFlow<AudioSettings>,
+    private val policyCoordinator: UiAudioPolicyCoordinator,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val pcmPlayer: suspend (ShortArray) -> Unit = Companion::playStereoPcm,
 ) {
-    fun play(effect: UiSoundEffect) {
-        val vol = settings.value.effectiveCategoryVolume(effect.category)
-        if (vol <= 0.001f) return
-        playWithVolume(effect, vol)
+    constructor(
+        context: Context,
+        scope: CoroutineScope,
+        settings: StateFlow<AudioSettings>,
+        isAppInForeground: () -> Boolean,
+        isVoiceActive: () -> Boolean,
+    ) : this(
+        scope = scope,
+        settings = settings,
+        policyCoordinator = UiAudioPolicyCoordinator(
+            context = context,
+            isAppInForeground = isAppInForeground,
+            isVoiceActive = isVoiceActive,
+        ),
+    )
+
+    private val activeJobs: MutableSet<Job> = Collections.newSetFromMap(ConcurrentHashMap())
+
+    fun play(
+        effect: UiSoundEffect,
+        userInitiated: Boolean = false,
+    ) {
+        val vol = if (userInitiated) {
+            settings.value.effectiveUiVolume
+        } else {
+            settings.value.effectiveCategoryVolume(effect.category)
+        }
+        playWithVolume(effect, vol, userInitiated)
     }
 
     /**
@@ -55,20 +91,44 @@ class LocalUiSounds(
      * preview a chime even while its category is temporarily muted.
      */
     fun playPreview(effect: UiSoundEffect) {
-        val vol = settings.value.effectiveUiVolume
-        if (vol <= 0.001f) return
-        playWithVolume(effect, vol)
+        play(effect, userInitiated = true)
     }
 
-    private fun playWithVolume(effect: UiSoundEffect, volume: Float) {
-        val _ = scope.launch(Dispatchers.Default) {
-            val _ = runCatching {
+    private fun playWithVolume(
+        effect: UiSoundEffect,
+        volume: Float,
+        userInitiated: Boolean,
+    ) {
+        if (!policyCoordinator.canPlay(effect, volume, userInitiated)) return
+        val job = scope.launch(dispatcher) {
+            val lease = policyCoordinator.acquireFocusLease(effect, volume, userInitiated) ?: return@launch
+            try {
                 val pcm = synthesize(effect, volume)
-                playStereoPcm(pcm)
-            }.onFailure { err ->
-                Log.w(TAG, "Local UI sound $effect failed: ${err.message}")
+                pcmPlayer(pcm)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (err: Throwable) {
+                val _ = Log.w(TAG, "Local UI sound $effect failed: ${err.message}")
+            } finally {
+                policyCoordinator.releaseFocusLease(lease)
             }
         }
+        val _ = activeJobs.add(job)
+        val _ = job.invokeOnCompletion {
+            val _ = activeJobs.remove(job)
+        }
+    }
+
+    /**
+     * Cancels any in-flight UI chimes and abandons transient audio focus immediately when the app
+     * transitions to the background.
+     */
+    fun onAppBackgrounded() {
+        val snapshot = activeJobs.toList()
+        for (job in snapshot) {
+            job.cancel()
+        }
+        policyCoordinator.abandonFocusOnBackground()
     }
 
     internal fun synthesize(effect: UiSoundEffect, volume: Float): ShortArray {
@@ -179,36 +239,38 @@ class LocalUiSounds(
         return out
     }
 
-    private fun playStereoPcm(pcm: ShortArray) {
-        val byteLen = pcm.size * 2
-        val attrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
-        val format = AudioFormat.Builder()
-            .setSampleRate(SAMPLE_RATE)
-            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-            .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
-            .build()
-        val track = AudioTrack.Builder()
-            .setAudioAttributes(attrs)
-            .setAudioFormat(format)
-            .setTransferMode(AudioTrack.MODE_STATIC)
-            .setBufferSizeInBytes(byteLen)
-            .build()
-        try {
-            track.write(pcm, 0, pcm.size)
-            track.play()
-            val durationMs = (pcm.size / 2) * 1000L / SAMPLE_RATE
-            Thread.sleep(durationMs + 80L)
-        } finally {
-            val _ = runCatching { track.stop() }
-            val _ = runCatching { track.release() }
-        }
-    }
-
     private companion object {
         const val TAG = "LocalUiSounds"
         const val SAMPLE_RATE = 44_100
+        const val TAIL_PADDING_MS = 80L
+
+        suspend fun playStereoPcm(pcm: ShortArray) {
+            val byteLen = pcm.size * 2
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val format = AudioFormat.Builder()
+                .setSampleRate(SAMPLE_RATE)
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+                .build()
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(attrs)
+                .setAudioFormat(format)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(byteLen)
+                .build()
+            try {
+                val written = track.write(pcm, 0, pcm.size)
+                if (written <= 0) return
+                track.play()
+                val durationMs = (pcm.size / 2) * 1000L / SAMPLE_RATE
+                delay(durationMs + TAIL_PADDING_MS)
+            } finally {
+                val _ = runCatching { track.stop() }
+                val _ = runCatching { track.release() }
+            }
+        }
     }
 }
