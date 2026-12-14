@@ -62,8 +62,8 @@ private const val TOTAL_NOTIFICATION_CHANNELS = 5
 internal fun NotificationsSettingsPanel(
     host: ViewerHost,
     presetGroup: PaletteFamily,
-    onOpenSoundNotifications: () -> Unit = {},
     modifier: Modifier = Modifier,
+    onOpenSoundNotifications: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
