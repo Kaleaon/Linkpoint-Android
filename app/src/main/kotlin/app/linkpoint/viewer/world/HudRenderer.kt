@@ -88,7 +88,7 @@ class HudRenderer(
     init {
         hudView.scene = hudScene
         hudView.camera = hudCamera
-        hudView.isPostProcessingEnabled = false // materials already output display-ready colour
+        hudView.isPostProcessingEnabled = false // HUD faces bind uOutputLinear = 0.0 for direct sRGB output without FXAA blur
         hudView.blendMode = View.BlendMode.TRANSLUCENT // composite over the world pass; never clear it away
         hudCamera.lookAt(0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0)
     }

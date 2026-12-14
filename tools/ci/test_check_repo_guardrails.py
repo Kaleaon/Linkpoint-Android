@@ -116,6 +116,79 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertIn(f"job {job_id}", result.stderr)
                 self.assertIn("must declare needs: [preflight]", result.stderr)
 
+    def test_passes_with_current_refresh_verification_workflow(self) -> None:
+        fixture = self._create_repo_fixture()
+        workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        self.assertEqual(content.count(":app:assembleDebugAndroidTest"), 2)
+
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+
+    def test_fails_when_refresh_write_step_omits_android_test_task(self) -> None:
+        fixture = self._create_repo_fixture()
+        workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = (
+            "            :app:assembleDebugAndroidTest \\\n"
+            "            --write-verification-metadata pgp,sha256 \\\n"
+        )
+        replacement = "            --write-verification-metadata pgp,sha256 \\\n"
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("refresh-verification-metadata.yml", result.stderr)
+        self.assertIn(
+            "write-verification-metadata step must include :app:assembleDebugAndroidTest",
+            result.stderr,
+        )
+
+    def test_fails_when_refresh_strict_reverify_step_omits_android_test_task(self) -> None:
+        fixture = self._create_repo_fixture()
+        workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = (
+            "            :app:assembleDebugAndroidTest \\\n"
+            "            --dependency-verification=strict \\\n"
+        )
+        replacement = "            --dependency-verification=strict \\\n"
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("refresh-verification-metadata.yml", result.stderr)
+        self.assertIn(
+            "strict re-verification step must include :app:assembleDebugAndroidTest",
+            result.stderr,
+        )
+
+    def test_fails_when_refresh_android_test_task_is_commented_out(self) -> None:
+        fixture = self._create_repo_fixture()
+        workflow_path = fixture / ".github/workflows/refresh-verification-metadata.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = "            :app:assembleDebugAndroidTest \\\n"
+        replacement = "            # :app:assembleDebugAndroidTest \\\n"
+        self.assertEqual(content.count(target), 2)
+        workflow_path.write_text(content.replace(target, replacement), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "write-verification-metadata step must include :app:assembleDebugAndroidTest",
+            result.stderr,
+        )
+        self.assertIn(
+            "strict re-verification step must include :app:assembleDebugAndroidTest",
+            result.stderr,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

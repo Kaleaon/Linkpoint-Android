@@ -23,6 +23,9 @@ fragment {
         material.baseColor = vec4(c.rgb, c.a);
 //!include pbr_lit_channels.glsl
         emissive += c.rgb * materialParams.uGlow;
+        if (materialParams.uEmissiveMask > 0.5) {
+            emissive += c.rgb * tex.a;
+        }
         material.emissive = vec4(emissive, 0.0);
 //!include pbr_lit_normal_and_post.glsl
         material.postLightingColor = vec4(postAdd, 0.0);
