@@ -1813,7 +1813,7 @@ class AdaptiveOptimizationPipelineTest {
         )
         assertTrue(
             filamentSource.contains(
-                "existing.boundsDirty = true\n                        projectorShadowSceneMotionDirty = true",
+                "existing.boundsDirty = true\n                        if (batchIntersectsProjector) {\n                            projectorShadowSceneMotionDirty = true",
             ),
         )
     }

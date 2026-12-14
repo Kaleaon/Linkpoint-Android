@@ -1024,7 +1024,7 @@ class UiAudioPolicyCoordinatorTest {
         )
         assertTrue(viewerHostSrc.contains("uiSoundPolicy.canPlay("))
         assertTrue(viewerHostSrc.contains("uiSounds.play(effect)"))
-        assertTrue(viewerHostSrc.contains("uiSoundPolicy.recordPlayed(effect.category)"))
+        assertTrue(viewerHostSrc.contains("uiSoundPolicy.recordPlayed(cooldownBucket)"))
         assertTrue(viewerHostSrc.contains("systemAudioPolicyGate.startObserving()"))
         assertTrue(viewerHostSrc.contains("systemAudioPolicyGate.stopObserving()"))
         assertTrue(viewerHostSrc.contains("systemAudioPolicyGate.warmUpAsync()"))
