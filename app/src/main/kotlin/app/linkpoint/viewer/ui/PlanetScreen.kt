@@ -158,19 +158,19 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
                     // Left cluster: turn + strafe
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         HoldPad("⟲", "Turn left", "planet_turn_left") { held ->
-                            update { it.copy(yawDelta = if (held) 0.03 else 0.0) }
+                            update { it.copy(yawRate = if (held) TURN_YAW_RATE_RAD_PER_SEC else 0.0) }
                         }
                         HoldPad("⟳", "Turn right", "planet_turn_right") { held ->
-                            update { it.copy(yawDelta = if (held) -0.03 else 0.0) }
+                            update { it.copy(yawRate = if (held) -TURN_YAW_RATE_RAD_PER_SEC else 0.0) }
                         }
                     }
                     // Right cluster: look + jump/fly
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         HoldPad("Look ↑", "Look up", "planet_look_up") { held ->
-                            update { it.copy(pitchDelta = if (held) 0.02 else 0.0) }
+                            update { it.copy(pitchRate = if (held) LOOK_PITCH_RATE_RAD_PER_SEC else 0.0) }
                         }
                         HoldPad("Look ↓", "Look down", "planet_look_down") { held ->
-                            update { it.copy(pitchDelta = if (held) -0.02 else 0.0) }
+                            update { it.copy(pitchRate = if (held) -LOOK_PITCH_RATE_RAD_PER_SEC else 0.0) }
                         }
                     }
                 }
@@ -225,6 +225,8 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
 }
 
 private const val HOLD_PAD_TAP_PULSE_MS = 180L
+private const val TURN_YAW_RATE_RAD_PER_SEC = 1.8
+private const val LOOK_PITCH_RATE_RAD_PER_SEC = 1.2
 
 /** Press-and-hold pad: reports held state; plain tap and assistive activation also work (brief hold). */
 @Composable
