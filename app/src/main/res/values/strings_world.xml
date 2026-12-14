@@ -511,7 +511,6 @@
     <string name="world_map_action_zoom_in">Zoom in</string>
     <string name="world_map_action_zoom_out">Zoom out</string>
     <string name="world_map_action_recenter">Recenter map</string>
-    <string name="world_snapshot_dismiss_cd">Dismiss snapshot preview</string>
     <string name="world_map_mini_title">Mini Map · %1$s</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <plurals name="world_map_mini_status">
