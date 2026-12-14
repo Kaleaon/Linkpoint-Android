@@ -198,6 +198,9 @@ class SharedTextureCacheCoordinator<T : Any>(
                     if (anyUploaded) {
                         val _ = uploadedIds.add(req.id)
                     }
+                    if (!uploadBudget.deferredThisFrame) {
+                        pruneCompletedHints(req.id)
+                    }
                     !uploadBudget.deferredThisFrame
                 },
             )
@@ -297,6 +300,9 @@ class SharedTextureCacheCoordinator<T : Any>(
             recordResident(key, uploaded, b, markUsedThisFrame = true)
             anyUploaded = true
         }
+        if (!uploadBudget.deferredThisFrame) {
+            pruneCompletedHints(id)
+        }
         return anyUploaded
     }
 
@@ -310,6 +316,10 @@ class SharedTextureCacheCoordinator<T : Any>(
     fun isResidentFull(id: UUID): Boolean = residentFullIds.contains(id)
 
     fun isResidentFull(id: UUID, colorSpace: TextureColorSpace): Boolean = mediaTextures.containsKey(id) || residentFullKeys.contains(TextureCacheKey(id, colorSpace))
+
+    internal val queuedHintCount: Int get() = queuedHints.size
+
+    internal fun hasQueuedHints(id: UUID): Boolean = queuedHints.containsKey(id)
 
     internal fun markResidentFullForTest(id: UUID, resident: Boolean) {
         val key = TextureCacheKey(id, TextureColorSpace.LINEAR)
@@ -600,6 +610,9 @@ class SharedTextureCacheCoordinator<T : Any>(
             if (!mediaTextures.containsKey(victim.id) && !hasAnyFullNonMediaResident(victim.id)) {
                 val _ = residentFullIds.remove(victim.id)
             }
+            if (!hasAnyNonMediaResident(victim.id)) {
+                val _ = queuedHints.remove(victim.id)
+            }
         }
         pruneMediaTextures(
             nowMs = clockMs(),
@@ -610,12 +623,25 @@ class SharedTextureCacheCoordinator<T : Any>(
     private fun hasAnyFullNonMediaResident(id: UUID): Boolean = residentFullKeys.contains(TextureCacheKey(id, TextureColorSpace.SRGB)) ||
         residentFullKeys.contains(TextureCacheKey(id, TextureColorSpace.LINEAR))
 
+    private fun hasAnyNonMediaResident(id: UUID): Boolean = textures.containsKey(TextureCacheKey(id, TextureColorSpace.SRGB)) ||
+        textures.containsKey(TextureCacheKey(id, TextureColorSpace.LINEAR))
+
+    private fun pruneCompletedHints(id: UUID) {
+        val hintMap = queuedHints[id] ?: return
+        if (hintMap.keys.all { cs -> isResidentFull(id, cs) }) {
+            val _ = queuedHints.remove(id)
+        }
+    }
+
     private fun evictFor(incomingBytes: Long) {
         lru.evictFor(incomingBytes, budgetBytes) { victim ->
             textures.remove(victim)?.let { backend.destroyEvictedTexture(victim.id, it) }
             val _ = residentFullKeys.remove(victim)
             if (!mediaTextures.containsKey(victim.id) && !hasAnyFullNonMediaResident(victim.id)) {
                 val _ = residentFullIds.remove(victim.id)
+            }
+            if (!hasAnyNonMediaResident(victim.id)) {
+                val _ = queuedHints.remove(victim.id)
             }
         }
     }
