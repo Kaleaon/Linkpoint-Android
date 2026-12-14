@@ -140,6 +140,8 @@ import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.data.HudOverlayPaddingPreset
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.Prefs
@@ -311,6 +313,23 @@ sealed class LoginUi {
     data object Working : LoginUi()
     data class NeedsMfa(val message: String, val rejectedCode: Boolean = false) : LoginUi()
     data class Failed(val message: String, val code: String = "login_failed") : LoginUi()
+}
+
+/**
+ * Process-local in-memory login form credential draft preserved across Activity recreation
+ * (such as runtime language changes) without writing plaintext passwords to Android
+ * `savedInstanceState` bundles or `Prefs`.
+ */
+data class LoginFormDraft(
+    val accountKey: String = "",
+    val password: String = "",
+    val passwordVisible: Boolean = false,
+    val passwordEditedManually: Boolean = false,
+    val unlockedAccountKey: String? = null,
+) {
+    fun matchesAccount(currentAccountKey: String): Boolean = accountKey.isNotEmpty() && accountKey == currentAccountKey
+
+    fun hasRestorableState(): Boolean = password.isNotEmpty() || passwordVisible || passwordEditedManually || unlockedAccountKey != null
 }
 
 /** Persistent post-disconnect alert shown on [app.linkpoint.viewer.ui.LoginScreen] after an unexpected drop. */
@@ -971,6 +990,36 @@ class ViewerHost(
     }
     val loginUi = MutableStateFlow<LoginUi>(LoginUi.Idle)
 
+    /**
+     * In-memory login credential draft preserved across Activity recreation (e.g. locale changes).
+     * Never persisted to `savedInstanceState` bundles or `Prefs`.
+     */
+    @Volatile
+    private var loginFormDraft: LoginFormDraft? = null
+
+    fun currentLoginFormDraft(accountKey: String): LoginFormDraft? = loginFormDraft?.takeIf { it.matchesAccount(accountKey) }
+
+    fun updateLoginFormDraft(
+        accountKey: String,
+        password: String,
+        passwordVisible: Boolean,
+        passwordEditedManually: Boolean,
+        unlockedAccountKey: String?,
+    ) {
+        val draft = LoginFormDraft(
+            accountKey = accountKey,
+            password = password,
+            passwordVisible = passwordVisible,
+            passwordEditedManually = passwordEditedManually,
+            unlockedAccountKey = unlockedAccountKey,
+        )
+        loginFormDraft = draft.takeIf { it.hasRestorableState() }
+    }
+
+    fun clearLoginFormDraft() {
+        loginFormDraft = null
+    }
+
     /** Last unexpected disconnect reason preserved across the transition back to LoginScreen. */
     val lastDisconnectNotice = MutableStateFlow<DisconnectNotice?>(null)
     private var loginJob: kotlinx.coroutines.Job? = null
@@ -1016,6 +1065,7 @@ class ViewerHost(
     val movementControlStyle = MutableStateFlow(prefs.movementControlStyle)
     val joystickHorizontalMode = MutableStateFlow(prefs.joystickHorizontalMode)
     val thumbstickPlacement = MutableStateFlow(prefs.thumbstickPlacement)
+    val hudOverlayLayoutSettings = MutableStateFlow(prefs.hudOverlayLayoutSettings)
     val chatLogsEnabled = MutableStateFlow(prefs.chatLogsEnabled)
     val chatLogStore = ChatLogStore(File(app.filesDir, "chat_logs"))
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
@@ -2331,6 +2381,12 @@ class ViewerHost(
                             notice.text == "The simulator did not answer the circuit request"
                         if (isHandoverCircuitNoise) {
                             bugReporter.recordBreadcrumb("session", "Suppressed transient rebind error: ${notice.text}")
+                        } else if (!shouldReportSessionErrorNotice(session.state.value, notice)) {
+                            playUiSound(UiSoundEffect.ALERT)
+                            bugReporter.recordBreadcrumb(
+                                "session",
+                                "Expected session rejection (${notice.reasonCode ?: "notice"}): ${notice.text}",
+                            )
                         } else {
                             playUiSound(UiSoundEffect.ALERT)
                             bugReporter.captureEvent(
@@ -2846,6 +2902,7 @@ class ViewerHost(
                 switchActiveGridCache(grid)
                 recentTeleportLocations.value = prefs.loadRecentTeleportLocations(grid.key)
                 session.connect(result, grid)
+                clearLoginFormDraft()
                 loginUi.value = LoginUi.Idle
             } catch (e: kotlinx.coroutines.CancellationException) {
                 loginUi.value = LoginUi.Idle
@@ -5145,6 +5202,7 @@ class ViewerHost(
         movementControlStyle.value = prefs.movementControlStyle
         joystickHorizontalMode.value = prefs.joystickHorizontalMode
         thumbstickPlacement.value = prefs.thumbstickPlacement
+        hudOverlayLayoutSettings.value = prefs.hudOverlayLayoutSettings
         quickTouchEnabled.value = prefs.quickTouchEnabled
         hapticFeedbackEnabled.value = prefs.hapticFeedbackEnabled
         autoSendDictatedChat.value = prefs.autoSendDictatedChat
@@ -5611,6 +5669,39 @@ class ViewerHost(
     fun setThumbstickPlacement(placement: ThumbstickPlacement) {
         prefs.thumbstickPlacement = placement
         thumbstickPlacement.value = placement
+    }
+
+    fun updateHudOverlayLayoutSettings(
+        transform: (HudOverlayLayoutSettings) -> HudOverlayLayoutSettings,
+    ) {
+        val next = transform(hudOverlayLayoutSettings.value).normalized()
+        if (next == hudOverlayLayoutSettings.value) return
+        prefs.hudOverlayLayoutSettings = next
+        hudOverlayLayoutSettings.value = next
+    }
+
+    fun setGlobalHudScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(globalScale = scale) }
+    }
+
+    fun setHudHorizontalPadding(padding: Float) {
+        updateHudOverlayLayoutSettings { it.copy(horizontalPadding = padding) }
+    }
+
+    fun setHudTopPadding(padding: Float) {
+        updateHudOverlayLayoutSettings { it.copy(topPadding = padding) }
+    }
+
+    fun setHudBottomPadding(padding: Float) {
+        updateHudOverlayLayoutSettings { it.copy(bottomPadding = padding) }
+    }
+
+    fun applyHudPaddingPreset(preset: HudOverlayPaddingPreset) {
+        updateHudOverlayLayoutSettings { it.withPreset(preset) }
+    }
+
+    fun resetHudOverlayLayoutSettings() {
+        updateHudOverlayLayoutSettings { HudOverlayLayoutSettings.DEFAULT }
     }
 
     // ---- Presence (Online / Away / Busy & Auto-Response) ---------------------------------------
@@ -6561,6 +6652,21 @@ internal fun removeSavedLookPreset(
     existing: List<SavedLookPreset>,
     id: String,
 ): List<SavedLookPreset> = existing.filterNot { it.id == id }
+
+/**
+ * Returns whether a [ViewerNotice.Error] emitted by [ViewerSession] should be filed as a
+ * non-fatal auto-bug report. Expected server-side rejections (such as an offline landmark
+ * destination returning `TeleportFailed: no_host`) and transient handover circuit noise are
+ * recorded as breadcrumbs instead of creating spurious GitHub auto-reports.
+ */
+internal fun shouldReportSessionErrorNotice(
+    state: ConnectionState,
+    notice: ViewerNotice.Error,
+): Boolean {
+    val isHandoverCircuitNoise = state == ConnectionState.RECONNECTING &&
+        notice.text == "The simulator did not answer the circuit request"
+    return !isHandoverCircuitNoise && !notice.expectedUserError
+}
 
 /**
  * Power-aware ticker for client-side AO stand cycling.

@@ -271,6 +271,20 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("publish.yml (job release", result.stderr)
         self.assertIn("actions/download-artifact must specify a non-empty name", result.stderr)
 
+    def test_fails_when_actions_cache_pins_diverge(self) -> None:
+        fixture = self._create_repo_fixture()
+        action_path = fixture / ".github/actions/setup-android-sdk/action.yml"
+        content = action_path.read_text(encoding="utf-8")
+        target = "uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0"
+        replacement = "uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0"
+        self.assertIn(target, content)
+        action_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("all actions/cache* references must pin one uniform commit SHA", result.stderr)
+        self.assertIn("caa296126883cff596d87d8935842f9db880ef25", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -154,6 +154,9 @@ class SharedHudPassCoordinator(
             offsetV = transform.offsetY,
             anchorY = point.anchorY,
             anchorZ = point.anchorZ,
+            paddingH = transform.paddingH,
+            paddingTop = transform.paddingTop,
+            paddingBottom = transform.paddingBottom,
         )
         val prims = snap.placements.mapNotNull { p ->
             val liveObj = scene.get(p.obj.localId) ?: p.obj
@@ -213,6 +216,9 @@ class SharedHudPassCoordinator(
                 aspect = safeAspect,
                 zOffset = orderIndex * HUD_LAYER_Z_STEP,
                 maxDepth = HUD_LAYER_MAX_DEPTH,
+                paddingH = transform.paddingH,
+                paddingTop = transform.paddingTop,
+                paddingBottom = transform.paddingBottom,
             )
             val rootLabel = snap.rootObj.fullId?.let(knownName)?.trim()?.takeIf { it.isNotEmpty() }
                 ?: point?.let { "HUD ${it.name}" }
@@ -367,6 +373,9 @@ class SharedHudPassCoordinator(
                 offsetV = transform.offsetY,
                 anchorY = point.anchorY,
                 anchorZ = point.anchorZ,
+                paddingH = transform.paddingH,
+                paddingTop = transform.paddingTop,
+                paddingBottom = transform.paddingBottom,
             )
             val pickPrim = HudPickPrim(localId, placement, liveObj.scale, faces, appearancesFor(liveObj, faces))
             val hit = HudLayout.pick(origin, dir, listOf(pickPrim))

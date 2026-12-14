@@ -198,7 +198,7 @@ class ReflectionsManager(
                 .width(ready.size).height(ready.size).levels(ready.levels)
                 .sampler(Texture.Sampler.SAMPLER_CUBEMAP)
                 .format(Texture.InternalFormat.R11F_G11F_B10F)
-                .usage(Texture.Usage.SAMPLEABLE)
+                .usage(Texture.Usage.DEFAULT)
                 .build(engine)
         } catch (_: Exception) {
             ready.releaseBuffers(stagingPool)
