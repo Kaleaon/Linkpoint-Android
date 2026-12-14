@@ -1223,4 +1223,47 @@ class LocalUiSoundsTest {
         assertEquals(0, coordinator.activeLeases)
         sounds.release()
     }
+
+    @Test
+    fun keywordAlertPlaysAtEffectiveUiVolumeWhenWorldEventsCategoryIsMuted() {
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val dir = Files.createTempDirectory("ui-sounds-keyword-test").toFile()
+        val pool = FakeUiSoundPoolHandle()
+        val settings = MutableStateFlow(
+            AudioSettings(
+                uiSoundsOn = true,
+                uiSoundsVolume = 0.65f,
+                worldEventSoundsOn = false,
+            ),
+        )
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            poolFactory = { pool },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+        )
+
+        // Regular WORLD_EVENTS chime stays muted when worldEventSoundsOn = false.
+        assertFalse(sounds.play(UiSoundEffect.FRIEND_ONLINE))
+        testScope.advanceUntilIdle()
+        assertTrue(pool.playCalls.isEmpty())
+
+        // KEYWORD_ALERT bypasses WORLD_EVENTS mute and uses effectiveUiVolume.
+        assertTrue(sounds.play(UiSoundEffect.KEYWORD_ALERT))
+        testScope.advanceUntilIdle()
+        assertEquals(1, pool.playCalls.size)
+        assertEquals(0.65f, pool.playCalls.single().leftVolume, 0.001f)
+        assertEquals(0.65f, pool.playCalls.single().rightVolume, 0.001f)
+
+        // Turning off global uiSoundsOn still silences KEYWORD_ALERT.
+        settings.value = settings.value.copy(uiSoundsOn = false)
+        assertFalse(sounds.play(UiSoundEffect.KEYWORD_ALERT))
+        testScope.advanceUntilIdle()
+        assertEquals(1, pool.playCalls.size)
+
+        sounds.release()
+    }
 }

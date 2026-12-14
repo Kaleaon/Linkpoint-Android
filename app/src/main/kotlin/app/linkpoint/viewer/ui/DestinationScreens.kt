@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.cache.GridCacheSummary
 import app.linkpoint.core.login.SlurlParser
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.PaymentDirection
@@ -87,6 +88,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkeletonDetail
@@ -911,6 +913,7 @@ fun OfflineGridScreen(
     val localStatus by LocalGridRuntime.status.collectAsState()
     val activeGridCacheKey = host?.activeGridCacheKey?.collectAsState()?.value ?: "—"
     val cacheOverview = host?.cacheOverview?.collectAsState()?.value
+    val customGrids = host?.customGrids?.collectAsState()?.value.orEmpty()
     val statusLabel = when (val st = localStatus) {
         is LocalGridStatus.Hosting -> "Running (${st.loginUrl})"
         is LocalGridStatus.Starting -> "Starting"
@@ -932,6 +935,7 @@ fun OfflineGridScreen(
     var scenePrims by remember { mutableStateOf<List<LocalScenePrim>>(emptyList()) }
     var assetQuery by remember { mutableStateOf("") }
     var cacheNotice by remember { mutableStateOf<String?>(null) }
+    var pendingClearGrid by remember { mutableStateOf<GridCacheSummary?>(null) }
 
     val importOarLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -1439,6 +1443,58 @@ fun OfflineGridScreen(
                                     Text(stringResource(R.string.offline_grid_cache_clear_all))
                                 }
                             }
+                            val gridEntries = cacheOverview?.gridEntries.orEmpty()
+                            if (gridEntries.isNotEmpty()) {
+                                HorizontalDivider(color = cs.outlineVariant)
+                                Text(
+                                    text = stringResource(R.string.offline_grid_cached_grids_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                gridEntries.forEach { entry ->
+                                    val gridLabel = remember(entry.gridKey, customGrids, host) {
+                                        host?.resolveGridDisplayLabel(entry.gridKey) ?: entry.gridKey
+                                    }
+                                    val formattedSize = AssetCacheManager.formatBytes(entry.bytesUsed)
+                                    SafeListItem(
+                                        headlineContent = {
+                                            Text(
+                                                text = gridLabel,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        },
+                                        supportingContent = {
+                                            Text(
+                                                text = if (entry.isActive) {
+                                                    stringResource(
+                                                        R.string.offline_grid_cached_grids_active_summary,
+                                                        formattedSize,
+                                                    )
+                                                } else {
+                                                    formattedSize
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (entry.isActive) cs.primary else cs.onSurfaceVariant,
+                                            )
+                                        },
+                                        trailingContent = {
+                                            ThemedButton(
+                                                enabled = host != null && (entry.bytesUsed > 0L || entry.isActive),
+                                                onClick = { pendingClearGrid = entry },
+                                                modifier = Modifier
+                                                    .defaultMinSize(minHeight = 48.dp)
+                                                    .testTag("offline_grid_clear_grid_${entry.gridKey}"),
+                                                variant = ThemedButtonVariant.OUTLINED,
+                                            ) {
+                                                Text(stringResource(R.string.offline_grid_cache_clear_bucket))
+                                            }
+                                        },
+                                    )
+                                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                                }
+                            }
                             cacheNotice?.let { msg ->
                                 Text(
                                     text = msg,
@@ -1458,6 +1514,39 @@ fun OfflineGridScreen(
                 }
             }
         }
+    }
+
+    pendingClearGrid?.let { target ->
+        val targetLabel = remember(target.gridKey, customGrids, host) {
+            host?.resolveGridDisplayLabel(target.gridKey) ?: target.gridKey
+        }
+        val formattedSize = AssetCacheManager.formatBytes(target.bytesUsed)
+        val clearedNotice = stringResource(R.string.offline_grid_cached_grids_cleared_notice, targetLabel)
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.settings_cache_settings_clear_current_grid_title, targetLabel),
+            message = if (target.isActive) {
+                stringResource(
+                    R.string.settings_cache_settings_clear_current_grid_body,
+                    targetLabel,
+                    formattedSize,
+                )
+            } else {
+                stringResource(
+                    R.string.settings_cache_cached_grids_clear_inactive_body,
+                    targetLabel,
+                    formattedSize,
+                )
+            },
+            confirmLabel = stringResource(R.string.settings_cache_settings_clear_grid_confirm),
+            onConfirm = {
+                pendingClearGrid = null
+                host?.clearGridCache(target.gridKey)
+                cacheNotice = clearedNotice
+            },
+            onDismiss = { pendingClearGrid = null },
+            confirmTestTag = "offline_grid_clear_grid_confirm",
+            dismissTestTag = "offline_grid_clear_grid_dismiss",
+        )
     }
 }
 

@@ -778,4 +778,41 @@ class VoiceAudioFocusControllerTest {
         )
         assertTrue(hostSrc.contains("parcelAudio.reconnectActiveStreams()"))
     }
+
+    @Test
+    fun onAudioModeChangedFiresOnAcquireReacquireFocusGainAndRelease() {
+        val bridge = FakeAudioBridge(initialMode = AudioManager.MODE_NORMAL).apply {
+            availableCommDevices = listOf(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
+        }
+        val recordedModes = mutableListOf<Int>()
+        val controller = VoiceAudioFocusController(
+            bridge = bridge,
+            sdkInt = Build.VERSION_CODES.Q,
+            onFocusSuspended = {},
+            onFocusRestored = {},
+            onAudioModeChanged = { recordedModes += bridge.currentMode },
+        )
+
+        assertTrue(controller.acquire())
+        assertEquals(listOf(AudioManager.MODE_IN_COMMUNICATION), recordedModes)
+
+        // Transient loss + AUDIOFOCUS_GAIN triggers setMode(MODE_IN_COMMUNICATION).
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertEquals(1, recordedModes.size)
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+        assertEquals(2, recordedModes.size)
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, recordedModes.last())
+
+        // Transient loss + explicit reacquire triggers setMode(MODE_IN_COMMUNICATION).
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        assertTrue(controller.reacquire())
+        assertEquals(3, recordedModes.size)
+        assertEquals(AudioManager.MODE_IN_COMMUNICATION, recordedModes.last())
+
+        // Release restores MODE_NORMAL and triggers callback once (idempotent on second release).
+        controller.release()
+        controller.release()
+        assertEquals(4, recordedModes.size)
+        assertEquals(AudioManager.MODE_NORMAL, recordedModes.last())
+    }
 }

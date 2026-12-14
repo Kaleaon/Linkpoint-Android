@@ -4,20 +4,31 @@ import app.linkpoint.core.net.EndpointPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import java.io.FilterOutputStream
 import java.io.IOException
+import java.io.OutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
+import java.net.SocketAddress
+import java.net.SocketTimeoutException
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import javax.net.SocketFactory
 
 /**
- * Verifies that [OkHttpViewerHttp] configures `callTimeout` equal to `timeoutMs` on every request
- * so trickling responses and multi-phase stalls fail within the total request budget.
+ * Verifies that [OkHttpViewerHttp] configures `callTimeout` and `readTimeout` equal to `timeoutMs`,
+ * caps `connectTimeout` and `writeTimeout`, and evicts idle keep-alive sockets via
+ * [OkHttpViewerHttp.evictIdleConnections].
  */
 class OkHttpViewerHttpDeadlineTest {
 
@@ -71,6 +82,300 @@ class OkHttpViewerHttpDeadlineTest {
                 assertTrue(
                     "Trickling response must fail within callTimeout (elapsed=${elapsedMs}ms, budget=${timeoutMs}ms)",
                     elapsedMs < 1_000L,
+                )
+            } finally {
+                serverJob.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun okHttpViewerHttpEvictsIdleKeepAliveSocketsFromSharedPool(): Unit = runBlocking {
+        val pool = ConnectionPool(5, 5, TimeUnit.MINUTES)
+        val baseClient = OkHttpClient.Builder()
+            .connectionPool(pool)
+            .build()
+        val acceptedConnections = AtomicInteger(0)
+
+        ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { listener ->
+            val serverJob = launch(Dispatchers.IO) {
+                try {
+                    while (true) {
+                        val sock = listener.accept()
+                        val _ = acceptedConnections.incrementAndGet()
+                        val _ = launch(Dispatchers.IO) {
+                            sock.use { s ->
+                                val input = s.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+                                val out = s.getOutputStream()
+                                while (true) {
+                                    val requestLine = input.readLine() ?: break
+                                    if (requestLine.isEmpty()) continue
+                                    while (true) {
+                                        val headerLine = input.readLine() ?: break
+                                        if (headerLine.isEmpty()) break
+                                    }
+                                    out.write(
+                                        "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: keep-alive\r\n\r\nok"
+                                            .toByteArray(Charsets.ISO_8859_1),
+                                    )
+                                    out.flush()
+                                }
+                            }
+                        }
+                    }
+                } catch (_: Throwable) {
+                }
+            }
+            try {
+                val http = OkHttpViewerHttp(
+                    baseClient = baseClient,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                val url = "http://127.0.0.1:${listener.localPort}/ping"
+
+                val first = http.get(url, timeoutMs = 5_000)
+                assertEquals(200, first.status)
+                assertEquals(1, acceptedConnections.get())
+                assertEquals(
+                    "Keep-alive socket should remain pooled before eviction",
+                    1,
+                    pool.idleConnectionCount(),
+                )
+
+                http.evictIdleConnections()
+                assertEquals(
+                    "evictIdleConnections must drop all idle sockets from the shared ConnectionPool",
+                    0,
+                    pool.idleConnectionCount(),
+                )
+                assertEquals(0, pool.connectionCount())
+
+                val second = http.get(url, timeoutMs = 5_000)
+                assertEquals(200, second.status)
+                assertEquals(
+                    "Request after eviction must open a fresh TCP socket",
+                    2,
+                    acceptedConnections.get(),
+                )
+            } finally {
+                serverJob.cancel()
+                pool.evictAll()
+            }
+        }
+    }
+
+    @Test
+    fun okHttpViewerHttpCapsConnectAndWriteTimeoutsWhilePreservingCallAndReadTimeouts(): Unit = runBlocking {
+        val observedCallTimeoutNanos = AtomicLong(-1L)
+        val observedReadTimeoutMs = AtomicInteger(-1)
+        val observedConnectTimeoutMs = AtomicInteger(-1)
+        val observedWriteTimeoutMs = AtomicInteger(-1)
+
+        val baseClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                observedCallTimeoutNanos.set(chain.call().timeout().timeoutNanos())
+                observedReadTimeoutMs.set(chain.readTimeoutMillis())
+                observedConnectTimeoutMs.set(chain.connectTimeoutMillis())
+                observedWriteTimeoutMs.set(chain.writeTimeoutMillis())
+                chain.proceed(chain.request())
+            }
+            .build()
+
+        ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { listener ->
+            val serverJob = launch(Dispatchers.IO) {
+                try {
+                    repeat(2) {
+                        listener.accept().use { sock ->
+                            val input = sock.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+                            while (true) {
+                                val line = input.readLine() ?: break
+                                if (line.isEmpty()) break
+                            }
+                            val out = sock.getOutputStream()
+                            out.write(
+                                "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"
+                                    .toByteArray(Charsets.ISO_8859_1),
+                            )
+                            out.flush()
+                        }
+                    }
+                } catch (_: Throwable) {
+                }
+            }
+            try {
+                val http = OkHttpViewerHttp(
+                    baseClient = baseClient,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                val url = "http://127.0.0.1:${listener.localPort}/caps"
+
+                val longPollResp = http.get(url, timeoutMs = 45_000)
+                assertEquals(200, longPollResp.status)
+                assertEquals(TimeUnit.MILLISECONDS.toNanos(45_000L), observedCallTimeoutNanos.get())
+                assertEquals(45_000, observedReadTimeoutMs.get())
+                assertEquals(OkHttpViewerHttp.DEFAULT_CONNECT_WRITE_TIMEOUT_MS, observedConnectTimeoutMs.get())
+                assertEquals(OkHttpViewerHttp.DEFAULT_CONNECT_WRITE_TIMEOUT_MS, observedWriteTimeoutMs.get())
+
+                val shortResp = http.get(url, timeoutMs = 3_000)
+                assertEquals(200, shortResp.status)
+                assertEquals(TimeUnit.MILLISECONDS.toNanos(3_000L), observedCallTimeoutNanos.get())
+                assertEquals(3_000, observedReadTimeoutMs.get())
+                assertEquals(3_000, observedConnectTimeoutMs.get())
+                assertEquals(3_000, observedWriteTimeoutMs.get())
+            } finally {
+                serverJob.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun okHttpViewerHttpFailsStalledConnectWithinCappedCeilingEvenWith45sTimeout(): Unit = runBlocking {
+        val capMs = 250
+        val observedConnectArgMs = AtomicInteger(-1)
+        val observedCallTimeoutNanos = AtomicLong(-1L)
+
+        val stallingSocketFactory = object : SocketFactory() {
+            override fun createSocket(): Socket = object : Socket() {
+                private val closed = CountDownLatch(1)
+
+                override fun connect(endpoint: SocketAddress?, timeout: Int) {
+                    observedConnectArgMs.set(timeout)
+                    val effectiveWaitMs = if (timeout > 0) timeout.toLong() else 5_000L
+                    val _ = closed.await(effectiveWaitMs, TimeUnit.MILLISECONDS)
+                    throw SocketTimeoutException("Simulated stalled TCP connect after ${timeout}ms")
+                }
+
+                override fun close() {
+                    closed.countDown()
+                    super.close()
+                }
+            }
+
+            override fun createSocket(host: String?, port: Int): Socket = throw UnsupportedOperationException()
+            override fun createSocket(host: String?, port: Int, localHost: InetAddress?, localPort: Int): Socket = throw UnsupportedOperationException()
+            override fun createSocket(host: InetAddress?, port: Int): Socket = throw UnsupportedOperationException()
+            override fun createSocket(address: InetAddress?, port: Int, localAddress: InetAddress?, localPort: Int): Socket = throw UnsupportedOperationException()
+        }
+
+        val baseClient = OkHttpClient.Builder()
+            .socketFactory(stallingSocketFactory)
+            .addInterceptor { chain ->
+                observedCallTimeoutNanos.set(chain.call().timeout().timeoutNanos())
+                chain.proceed(chain.request())
+            }
+            .build()
+
+        val http = OkHttpViewerHttp(
+            baseClient = baseClient,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            connectWriteTimeoutCapMs = capMs,
+        )
+
+        val startedAt = System.nanoTime()
+        try {
+            val _ = http.post(
+                url = "http://127.0.0.1:9/eq",
+                body = ByteArray(0),
+                contentType = "application/llsd+xml",
+                timeoutMs = 45_000,
+            )
+            fail("Expected IOException when stalled TCP connect hits capped connectTimeout")
+        } catch (_: IOException) {
+            // Expected SocketTimeoutException.
+        }
+        val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+        assertEquals(capMs, observedConnectArgMs.get())
+        assertEquals(TimeUnit.MILLISECONDS.toNanos(45_000L), observedCallTimeoutNanos.get())
+        assertTrue(
+            "Stalled connect must fail within capped ceiling rather than 45s timeout (elapsed=${elapsedMs}ms)",
+            elapsedMs < 2_000L,
+        )
+    }
+
+    @Test
+    fun okHttpViewerHttpFailsStalledWriteWithinCappedCeilingEvenWith45sTimeout(): Unit = runBlocking {
+        val capMs = 250
+        val observedWriteTimeoutMs = AtomicInteger(-1)
+        val observedCallTimeoutNanos = AtomicLong(-1L)
+
+        ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).use { listener ->
+            val serverJob = launch(Dispatchers.IO) {
+                try {
+                    listener.accept().use {
+                        Thread.sleep(10_000L)
+                    }
+                } catch (_: Throwable) {
+                }
+            }
+            val stallingWriteSocketFactory = object : SocketFactory() {
+                override fun createSocket(): Socket = object : Socket() {
+                    private val closeLatch = CountDownLatch(1)
+                    private val closedFlag = AtomicBoolean(false)
+
+                    override fun getOutputStream(): OutputStream {
+                        val delegate = super.getOutputStream()
+                        return object : FilterOutputStream(delegate) {
+                            override fun write(b: ByteArray, off: Int, len: Int) {
+                                // Block write until OkHttp's writeTimeout AsyncTimeout closes the socket.
+                                val _ = closeLatch.await(10, TimeUnit.SECONDS)
+                                throw IOException("Socket closed on writeTimeout")
+                            }
+
+                            override fun write(b: Int) {
+                                val _ = closeLatch.await(10, TimeUnit.SECONDS)
+                                throw IOException("Socket closed on writeTimeout")
+                            }
+                        }
+                    }
+
+                    override fun close() {
+                        if (closedFlag.compareAndSet(false, true)) {
+                            closeLatch.countDown()
+                        }
+                        super.close()
+                    }
+                }
+
+                override fun createSocket(host: String?, port: Int): Socket = throw UnsupportedOperationException()
+                override fun createSocket(host: String?, port: Int, localHost: InetAddress?, localPort: Int): Socket = throw UnsupportedOperationException()
+                override fun createSocket(host: InetAddress?, port: Int): Socket = throw UnsupportedOperationException()
+                override fun createSocket(address: InetAddress?, port: Int, localAddress: InetAddress?, localPort: Int): Socket = throw UnsupportedOperationException()
+            }
+
+            try {
+                val baseClient = OkHttpClient.Builder()
+                    .socketFactory(stallingWriteSocketFactory)
+                    .addInterceptor { chain ->
+                        observedWriteTimeoutMs.set(chain.writeTimeoutMillis())
+                        observedCallTimeoutNanos.set(chain.call().timeout().timeoutNanos())
+                        chain.proceed(chain.request())
+                    }
+                    .build()
+
+                val http = OkHttpViewerHttp(
+                    baseClient = baseClient,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    connectWriteTimeoutCapMs = capMs,
+                )
+
+                val startedAt = System.nanoTime()
+                try {
+                    val _ = http.post(
+                        url = "http://127.0.0.1:${listener.localPort}/eq",
+                        body = ByteArray(1024) { 0x41 },
+                        contentType = "application/llsd+xml",
+                        timeoutMs = 45_000,
+                    )
+                    fail("Expected IOException when stalled write hits capped writeTimeout")
+                } catch (_: IOException) {
+                    // Expected write timeout failure.
+                }
+                val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+                assertEquals(capMs, observedWriteTimeoutMs.get())
+                assertEquals(TimeUnit.MILLISECONDS.toNanos(45_000L), observedCallTimeoutNanos.get())
+                assertTrue(
+                    "Stalled write must fail within capped ceiling rather than 45s timeout (elapsed=${elapsedMs}ms)",
+                    elapsedMs < 2_000L,
                 )
             } finally {
                 serverJob.cancel()
