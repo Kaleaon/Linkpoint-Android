@@ -4270,27 +4270,7 @@ class ViewerSession(
             }
 
             is Incoming.UuidNames -> {
-                for ((id, first, last) in m.names) {
-                    val seeded = displayNameCache.seedFromLegacyName(id, first, last)
-                    names[id] = seeded.format(_displayNameFormat.value)
-                }
-                _avatarNames.value = displayNameCache.snapshot()
-                knownNamesDirty.set(false)
-                _knownNames.value = names.toMap()
-                _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
-                backfillOutgoingImPeerNames()
-                _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
-                _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
-                _parcelObjectOwners.update { list ->
-                    list.map { o -> if (!o.isGroupOwned) names[o.ownerId]?.let { o.copy(name = it) } ?: o else o }
-                }
-                _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
-                _meanCollisions.update { list ->
-                    list.map { ev ->
-                        if (ev.perpetratorName == null) names[ev.perpetratorId]?.let { ev.copy(perpetratorName = it) } ?: ev else ev
-                    }
-                }
-                coarse?.let { applyCoarse(it) }
+                handleUuidNames(m)
             }
 
             is Incoming.ObjectProperties -> if (m.items.isNotEmpty()) {
@@ -5772,6 +5752,10 @@ class ViewerSession(
         }
     }
 
+    internal fun handleUuidNames(m: Incoming.UuidNames) {
+        val _ = displayNameCache.seedFromLegacyNames(m.names)
+    }
+
     private fun applyAvatarNameUpdates(updated: Map<UUID, AvatarName>) {
         if (updated.isEmpty()) return
         val format = _displayNameFormat.value
@@ -5779,6 +5763,7 @@ class ViewerSession(
             names[id] = avatarName.format(format)
         }
         _avatarNames.value = displayNameCache.snapshot()
+        knownNamesDirty.set(false)
         _knownNames.value = names.toMap()
         _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
         backfillOutgoingImPeerNames()
@@ -5788,6 +5773,11 @@ class ViewerSession(
             list.map { o -> if (!o.isGroupOwned) names[o.ownerId]?.let { o.copy(name = it) } ?: o else o }
         }
         _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
+        _meanCollisions.update { list ->
+            list.map { ev ->
+                if (ev.perpetratorName == null) names[ev.perpetratorId]?.let { ev.copy(perpetratorName = it) } ?: ev else ev
+            }
+        }
         coarse?.let { applyCoarse(it) }
     }
 
