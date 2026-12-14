@@ -17,7 +17,7 @@ import org.junit.Test
 
 /**
  * Runs the viewer core against a REAL OpenSim, not a fake. Skipped unless OPENSIM_LOGIN_URL is set:
- *   OPENSIM_LOGIN_URL=http://127.0.0.1:9002/ OPENSIM_USER="Linky Tester" OPENSIM_PASSWORD=testpass1 ./gradlew :core:test --tests '*OpenSimLiveTest*'
+ *   OPENSIM_LOGIN_URL=http://127.0.0.1:9002/ OPENSIM_USER="Linky Tester" OPENSIM_PASSWORD=testpass1 ./gradlew :core:liveTest --tests '*OpenSimLiveTest*'
  * See tools/opensim/live.py for setting the simulator up.
  */
 class OpenSimLiveTest {

@@ -13,6 +13,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.sqrt
 
 /**
  * Single-thread background scene preparation worker shared by both OpenGL ES and Filament.
@@ -27,6 +28,7 @@ class BackgroundFramePrepWorker(
     data class PreparedScene(
         val sceneVersion: Long,
         val camPos: Vec3,
+        val camForward: Vec3 = DEFAULT_CAM_FORWARD,
         val drawDistanceMeters: Float,
         val isMouselook: Boolean,
         val filter: RenderDebugFilter,
@@ -43,6 +45,8 @@ class BackgroundFramePrepWorker(
             selfLocalId: Long?,
             blacklistVersion: Long = 0L,
             toleranceMetersSq: Float = 2.25f,
+            camForward: Vec3 = DEFAULT_CAM_FORWARD,
+            minForwardDot: Float = DEFAULT_FORWARD_DOT_THRESHOLD,
         ): Boolean {
             if (this.sceneVersion != sceneVersion) return false
             if (this.blacklistVersion != blacklistVersion) return false
@@ -50,6 +54,8 @@ class BackgroundFramePrepWorker(
             if (this.isMouselook != isMouselook) return false
             if (this.filter != filter) return false
             if (this.selfLocalId != selfLocalId) return false
+            val normalizedForward = normalizeForward(camForward)
+            if (this.camForward.dot(normalizedForward) < minForwardDot) return false
             val dx = this.camPos.x - camPos.x
             val dy = this.camPos.y - camPos.y
             val dz = this.camPos.z - camPos.z
@@ -84,9 +90,11 @@ class BackgroundFramePrepWorker(
         derenderedIds: Set<UUID> = emptySet(),
         selfAvatarId: UUID? = null,
         blacklistVersion: Long = 0L,
+        camForward: Vec3 = DEFAULT_CAM_FORWARD,
     ) {
         if (closed || !busy.compareAndSet(false, true)) return
         val versionAtStart = scene.structuralVersion
+        val normalizedForward = normalizeForward(camForward)
         val hiddenCopy = if (waterHiddenLocalIds.isEmpty()) emptySet() else HashSet(waterHiddenLocalIds)
         val derenderedCopy = if (derenderedIds.isEmpty()) emptySet() else HashSet(derenderedIds)
         runCatching {
@@ -114,6 +122,7 @@ class BackgroundFramePrepWorker(
                             PreparedScene(
                                 sceneVersion = versionAtStart,
                                 camPos = camPos,
+                                camForward = normalizedForward,
                                 drawDistanceMeters = drawDistanceMeters,
                                 isMouselook = isMouselook,
                                 filter = filter,
@@ -140,9 +149,20 @@ class BackgroundFramePrepWorker(
         filter: RenderDebugFilter,
         selfLocalId: Long?,
         blacklistVersion: Long = 0L,
+        camForward: Vec3 = DEFAULT_CAM_FORWARD,
     ): SceneCullingResult? {
         val snap = latest ?: return null
-        if (!snap.matches(sceneVersion, camPos, drawDistanceMeters, isMouselook, filter, selfLocalId, blacklistVersion)) {
+        if (!snap.matches(
+                sceneVersion = sceneVersion,
+                camPos = camPos,
+                drawDistanceMeters = drawDistanceMeters,
+                isMouselook = isMouselook,
+                filter = filter,
+                selfLocalId = selfLocalId,
+                blacklistVersion = blacklistVersion,
+                camForward = camForward,
+            )
+        ) {
             return null
         }
         latest = null
@@ -279,5 +299,27 @@ class BackgroundFramePrepWorker(
 
     companion object {
         const val MAX_QUEUED_PRELOAD_IDS: Int = 128
+
+        /** Minimum cosine similarity between cached and current camera forward (~4.05°). */
+        const val DEFAULT_FORWARD_DOT_THRESHOLD: Float = 0.9975f
+
+        val DEFAULT_CAM_FORWARD: Vec3 = Vec3(0f, 1f, 0f)
+
+        /** Safely normalize a forward direction vector, falling back to [DEFAULT_CAM_FORWARD] when degenerate. */
+        fun normalizeForward(forward: Vec3): Vec3 {
+            val lenSq = forward.x * forward.x + forward.y * forward.y + forward.z * forward.z
+            if (!lenSq.isFinite() || lenSq <= 1e-12f) return DEFAULT_CAM_FORWARD
+            val invLen = 1f / sqrt(lenSq)
+            return Vec3(forward.x * invLen, forward.y * invLen, forward.z * invLen)
+        }
+
+        /** Derive normalized camera forward direction from [pose], guarding against `pose.center == pose.eye`. */
+        fun cameraForwardFromPose(pose: CameraPose): Vec3 = normalizeForward(
+            Vec3(
+                pose.center.x - pose.eye.x,
+                pose.center.y - pose.eye.y,
+                pose.center.z - pose.eye.z,
+            ),
+        )
     }
 }

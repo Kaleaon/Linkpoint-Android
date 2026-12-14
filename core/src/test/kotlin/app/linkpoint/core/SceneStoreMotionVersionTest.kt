@@ -306,4 +306,80 @@ class SceneStoreMotionVersionTest {
         store.process(Received(Msg.KillObject, ObjectPackets.kill(listOf(1001L))))
         assertTrue("Attachment removal must increment structuralRevision", store.structuralRevision.value > afterOverrideRev)
     }
+
+    @Test
+    fun killedObjectCleansUpOverridesPendingMediaAndEmptyParentSets() {
+        val store = SceneStore()
+        val parentFullId = UUID(20, 1L)
+        val childFullId = UUID(20, 2L)
+        val grandchildFullId = UUID(20, 3L)
+
+        // Seed pending media before full update arrives, plus an override.
+        store.applyObjectMedia(
+            parentFullId,
+            listOf(MediaEntry(homeUrl = "https://example.com")),
+            version = "v1",
+        )
+        assertEquals(1, store.pendingMediaCountForTest())
+
+        // Insert parent (10) -> child (11) -> grandchild (12) via putForTest (doesn't consume pendingMedia).
+        store.putForTest(
+            SimObject(
+                localId = 10L,
+                fullId = parentFullId,
+                parentId = 0L,
+                pcode = PCode.PRIM,
+                position = Vec3(10f, 10f, 10f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        store.putForTest(
+            SimObject(
+                localId = 11L,
+                fullId = childFullId,
+                parentId = 10L,
+                pcode = PCode.PRIM,
+                position = Vec3(1f, 0f, 0f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        store.putForTest(
+            SimObject(
+                localId = 12L,
+                fullId = grandchildFullId,
+                parentId = 11L,
+                pcode = PCode.PRIM,
+                position = Vec3(1f, 0f, 0f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        store.applyOverride(parseOverridePayload("{'id':i10,'te':[i0],'od':[{'r':r0.4}]}".toByteArray(Charsets.UTF_8)))
+        assertEquals(1, store.overridesFor(10L)?.size)
+        assertEquals(2, store.trackedParentCountForTest())
+
+        // Reparenting grandchild (12) to parent (10) should remove the now-empty parent set for child (11).
+        store.putForTest(
+            SimObject(
+                localId = 12L,
+                fullId = grandchildFullId,
+                parentId = 10L,
+                pcode = PCode.PRIM,
+                position = Vec3(1f, 0f, 0f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        assertEquals(1, store.trackedParentCountForTest())
+
+        // Killing parent (10) must clean overrides, pendingMedia, and childrenByParent[10].
+        store.process(Received(Msg.KillObject, ObjectPackets.kill(listOf(10L))))
+        assertEquals(null, store.overridesFor(10L))
+        assertEquals(0, store.pendingMediaCountForTest())
+        assertEquals(0, store.trackedParentCountForTest())
+        // Descendants (11, 12) must have been removed from the spatial index during parent removal.
+        assertEquals(0, store.spatialIndexSize())
+    }
 }

@@ -3,7 +3,9 @@ package app.linkpoint.core.audio
 import app.linkpoint.core.scene.Vec3
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -24,6 +26,19 @@ data class Listener(val position: Vec3, val forward: Vec3 = Vec3(1f, 0f, 0f), va
 data class SpatialParams(val left: Float, val right: Float, val distance: Float, val audible: Boolean) {
     val loudness: Float get() = max(left, right)
 }
+
+/**
+ * Full 3D spatial pose for a single sound channel: world [position] in region metres, distance-attenuated scalar [gain]
+ * (0..1, including master volume and distance/radius fade), [distance] in metres, and listener-relative [azimuthRad]
+ * (`0` = front, `+PI/2` = right, `-PI/2` = left, `±PI` = back) and [elevationRad] (`+PI/2` = up, `-PI/2` = down).
+ */
+data class SpatialSourcePose(
+    val position: Vec3,
+    val gain: Float,
+    val distance: Float,
+    val azimuthRad: Float,
+    val elevationRad: Float,
+)
 
 /**
  * Turns "a sound is at P with gain G and radius R" and "the listener is here, facing there" into left/right volumes.
@@ -77,5 +92,68 @@ object SpatialAudio {
         return SpatialParams(l, r, dist, true)
     }
 
-    private fun Vec3.normalizedOrZero(): Vec3 { val l = length(); return if (l > 1e-9f) this * (1f / l) else Vec3.ZERO }
+    /**
+     * Computes full 3D listener-relative pose and distance-attenuated gain for a sound at [source].
+     * Returns `null` when the sound is silent or outside [radius] / [maxDistance].
+     */
+    fun computeSourcePose(
+        listener: Listener,
+        source: Vec3,
+        gain: Float,
+        radius: Float = 0f,
+        maxDistance: Float = DEFAULT_MAX_DISTANCE,
+        masterVolume: Float = 1f,
+    ): SpatialSourcePose? {
+        val to = source - listener.position
+        val dist = to.length()
+        val g = gain.coerceIn(0f, 1f) * masterVolume.coerceIn(0f, 1f)
+        if (g <= 0f) return null
+
+        var fade = 1f
+        if (radius > 0f) {
+            val edge = max(abs(to.x), max(abs(to.y), abs(to.z)))
+            if (edge >= radius) return null
+            val start = radius * 0.9f
+            if (edge > start) fade = (radius - edge) / (radius - start)
+        } else {
+            if (dist >= maxDistance) return null
+            val start = maxDistance * 0.75f
+            if (dist > start) fade = (maxDistance - dist) / (maxDistance - start)
+        }
+
+        val attenuation = REFERENCE_DISTANCE / max(dist, REFERENCE_DISTANCE)
+        val level = g * attenuation * fade
+        if (level < SILENT_BELOW) return null
+
+        val fwd = listener.forward.normalizedOrZero().let { if (it.length() > 1e-6f) it else Vec3(1f, 0f, 0f) }
+        val right = fwd.cross(listener.up).normalizedOrZero().let { if (it.length() > 1e-6f) it else Vec3(0f, -1f, 0f) }
+        val trueUp = right.cross(fwd).normalizedOrZero().let { if (it.length() > 1e-6f) it else Vec3(0f, 0f, 1f) }
+
+        val azimuth: Float
+        val elevation: Float
+        if (dist > 1e-4f) {
+            val localX = to.dot(right)
+            val localY = to.dot(fwd)
+            val localZ = to.dot(trueUp)
+            var az = atan2(localX, localY)
+            if (dist < REFERENCE_DISTANCE) az *= dist / REFERENCE_DISTANCE
+            azimuth = az
+            elevation = atan2(localZ, hypot(localX, localY))
+        } else {
+            azimuth = 0f
+            elevation = 0f
+        }
+        return SpatialSourcePose(
+            position = source,
+            gain = level.coerceIn(0f, 1f),
+            distance = dist,
+            azimuthRad = azimuth,
+            elevationRad = elevation,
+        )
+    }
+
+    private fun Vec3.normalizedOrZero(): Vec3 {
+        val l = length()
+        return if (l > 1e-9f) this * (1f / l) else Vec3.ZERO
+    }
 }
