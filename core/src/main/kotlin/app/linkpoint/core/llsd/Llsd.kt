@@ -22,6 +22,7 @@ data class LlsdDate(val iso: String)
 
 object Llsd {
     private const val LEXICAL_HANDLER_PROPERTY = "http://xml.org/sax/properties/lexical-handler"
+    internal const val MAX_DEPTH = 64
 
     private val saxFactory: ThreadLocal<SAXParserFactory> = ThreadLocal.withInitial {
         XmlSupport.newHardenedSaxParserFactory()
@@ -82,14 +83,17 @@ object Llsd {
                 return
             }
             if (skipDepth > 0) {
+                require(stack.size + skipDepth < MAX_DEPTH) { "LLSD nesting depth exceeds limit ($MAX_DEPTH)" }
                 skipDepth++
                 return
             }
             if (stack.isEmpty() && hasRootValue) {
+                require(stack.size + skipDepth < MAX_DEPTH) { "LLSD nesting depth exceeds limit ($MAX_DEPTH)" }
                 skipDepth = 1
                 return
             }
             if (leafTag != null) {
+                require(stack.size + skipDepth < MAX_DEPTH) { "LLSD nesting depth exceeds limit ($MAX_DEPTH)" }
                 skipDepth = 1
                 return
             }
@@ -101,9 +105,15 @@ object Llsd {
                 return
             }
             when (tag) {
-                "map" -> stack.add(Frame.MapFrame())
+                "map" -> {
+                    require(stack.size + skipDepth < MAX_DEPTH) { "LLSD nesting depth exceeds limit ($MAX_DEPTH)" }
+                    stack.add(Frame.MapFrame())
+                }
 
-                "array" -> stack.add(Frame.ArrayFrame())
+                "array" -> {
+                    require(stack.size + skipDepth < MAX_DEPTH) { "LLSD nesting depth exceeds limit ($MAX_DEPTH)" }
+                    stack.add(Frame.ArrayFrame())
+                }
 
                 "undef", "boolean", "integer", "real", "string", "uri", "uuid", "date", "binary" -> {
                     leafTag = tag

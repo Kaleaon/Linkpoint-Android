@@ -52,7 +52,7 @@ class GlowFaceMaterialTest {
         // (factor × map) before it is assigned to material.emissive.
         assertTrue("glow additive", lit.contains("emissive += c.rgb * materialParams.uGlow;"))
         val additive = lit.indexOf("emissive += c.rgb * materialParams.uGlow;")
-        val assignment = lit.indexOf("material.emissive = vec4(emissive, 1.0);")
+        val assignment = lit.indexOf("material.emissive = vec4(emissive, 0.0);")
         assertTrue("additive precedes the emissive assignment", additive in 0 until assignment)
     }
 

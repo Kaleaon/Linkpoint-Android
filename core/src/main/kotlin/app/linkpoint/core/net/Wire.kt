@@ -37,12 +37,24 @@ object Msg {
     val AgentAnimation = high(5)
     val AgentRequestSit = high(6)
     val AgentSit = high(7)
+
+    /** RequestImage: High 8, NotTrusted, Unencoded (message_template.msg). Request texture J2K packets over UDP. */
+    val RequestImage = high(8)
+
+    /** ImageData: High 9, Trusted, Unencoded (message_template.msg). First packet of a UDP texture transfer with total size and packet count. */
+    val ImageData = high(9)
+
+    /** ImagePacket: High 10, Trusted, Unencoded (message_template.msg). Subsequent chunk of a UDP texture transfer. */
+    val ImagePacket = high(10)
     val LayerData = high(11)
     val ObjectUpdate = high(12)
     val ObjectUpdateCompressed = high(13)
     val ObjectUpdateCached = high(14)
     val ImprovedTerseObjectUpdate = high(15)
     val KillObject = high(16)
+
+    /** TransferPacket: High 17, Trusted, Unencoded (message_template.msg). Payload chunk for a UDP TransferRequest asset download. */
+    val TransferPacket = high(17)
     val SendXferPacket = high(18)
     val ConfirmXferPacket = high(19)
 
@@ -86,6 +98,8 @@ object Msg {
     val ClassifiedDelete = low(48)
     val ParcelInfoRequest = low(54)
     val ParcelInfoReply = low(55)
+    val ParcelObjectOwnersRequest = low(56)
+    val ParcelObjectOwnersReply = low(57)
     val GroupNoticesListRequest = low(58)
     val GroupNoticesListReply = low(59)
     val GroupNoticeRequest = low(60)
@@ -109,6 +123,9 @@ object Msg {
     val ChatFromViewer = low(80)
     val AgentThrottle = low(81)
     val AgentSetAppearance = low(84)
+
+    /** ImageNotInDatabase: Low 86, Trusted, Unencoded (message_template.msg). Simulator reply indicating a requested UDP image asset does not exist. */
+    val ImageNotInDatabase = low(86)
 
     /** RebakeAvatarTextures: Low 87, Trusted, Unencoded (message_template.msg). Simulator request to rebake a specific baked texture UUID. */
     val RebakeAvatarTextures = low(87)
@@ -156,6 +173,15 @@ object Msg {
 
     /** SimulatorViewerTimeMessage: Low 150, Trusted, Unencoded (scripts/messages/message_template.msg:3440-3453, pinned cf58687). A single TimeInfo block, no AgentData. */
     val SimulatorViewerTime = low(150)
+
+    /** TransferRequest: Low 153, NotTrusted, Zerocoded (message_template.msg). Request an asset download over the UDP transfer channel. */
+    val TransferRequest = low(153)
+
+    /** TransferInfo: Low 154, Trusted, Zerocoded (message_template.msg). Transfer metadata (status, total size) for a UDP asset download. */
+    val TransferInfo = low(154)
+
+    /** TransferAbort: Low 155, NotTrusted, Zerocoded (message_template.msg). Abort an active UDP transfer. */
+    val TransferAbort = low(155)
     val RequestXfer = low(156)
     val AbortXfer = low(157)
 
@@ -184,6 +210,9 @@ object Msg {
     /** ForceScriptControlRelease: Low 192, NotTrusted, Unencoded (message_template.msg). Forces simulator to release all script-captured controls for this agent. */
     val ForceScriptControlRelease = low(192)
 
+    /** RevokePermissions: Low 193, NotTrusted, Unencoded (message_template.msg). Revokes granted LSL runtime permissions from an object. */
+    val RevokePermissions = low(193)
+
     /** ScriptControlChange: Low 193, Trusted, Unencoded (message_template.msg). Simulator notification of script-captured controls and pass-through behavior. */
     val ScriptControlChange = low(193)
 
@@ -191,6 +220,7 @@ object Msg {
     val LoadURL = low(194)
     val ParcelPropertiesUpdate = low(198)
     val ParcelReturnObjects = low(199)
+    val ParcelSetOtherCleanTime = low(200)
     val EstateCovenantRequest = low(203)
     val EstateCovenantReply = low(204)
     val ParcelBuyPass = low(206)

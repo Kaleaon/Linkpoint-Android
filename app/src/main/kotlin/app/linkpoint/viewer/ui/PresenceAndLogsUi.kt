@@ -82,6 +82,10 @@ import app.linkpoint.viewer.data.ChatLogNavigationTarget
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.security.BiometricAuthResult
+import app.linkpoint.viewer.security.BiometricGate
+import app.linkpoint.viewer.security.BiometricGatePolicy
+import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -748,11 +752,14 @@ fun AltAccountSwitcherDialog(
     val accounts by host.savedAccounts.collectAsState()
     val customGrids by host.customGrids.collectAsState()
     val presence by host.session.presenceConfig.collectAsState()
+    val biometricUnlockEnabled by host.biometricSavedAccountUnlockEnabled.collectAsState()
+    val context = LocalContext.current
     val activeGrid = host.prefs.gridKey
     val activeName = host.activeAccountLabel()
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     var pendingRemoveProfile by remember { mutableStateOf<Pair<SavedAccountProfile, String>?>(null) }
+    var biometricSwitchError by remember { mutableStateOf<String?>(null) }
 
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
@@ -809,6 +816,17 @@ fun AltAccountSwitcherDialog(
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
                 ThemedSectionTitle("Saved Accounts")
 
+                biometricSwitchError?.let { errText ->
+                    Text(
+                        text = errText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.error,
+                        modifier = Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("alt_switch_biometric_error"),
+                    )
+                }
+
                 if (accounts.isEmpty()) {
                     Text(
                         text = stringResource(R.string.social_presence_and_logs_sign_in_with_remember_checked),
@@ -830,10 +848,10 @@ fun AltAccountSwitcherDialog(
                             val gridLabel = Grid.byKey(profile.gridKey, customGrids).label
                             val hasSavedPwd =
                                 host.prefs
-                                    .savedPassword(
+                                    .hasSavedPassword(
                                         profile.gridKey,
                                         profile.residentName,
-                                    ).isNotEmpty()
+                                    )
                             SavedAccountRow(
                                 profile = profile,
                                 gridLabel = gridLabel,
@@ -842,8 +860,53 @@ fun AltAccountSwitcherDialog(
                                 cardShape = MaterialTheme.shapes.medium,
                                 borderWidth = layout.borderWidth,
                                 onSwitch = {
-                                    onDismiss()
-                                    host.switchToSavedAccount(profile)
+                                    biometricSwitchError = null
+                                    val decision = BiometricGatePolicy.evaluateSavedAccountGate(
+                                        enabled = biometricUnlockEnabled,
+                                        hasSavedCredential = hasSavedPwd,
+                                        capability = BiometricGate.capability(context),
+                                    )
+                                    when (decision) {
+                                        GateDecision.AllowDirectly,
+                                        is GateDecision.FallbackUnavailable,
+                                        -> {
+                                            onDismiss()
+                                            host.switchToSavedAccount(profile)
+                                        }
+
+                                        GateDecision.RequirePrompt -> {
+                                            BiometricGate.authenticate(
+                                                context = context,
+                                                title = context.getString(R.string.social_alt_switch_biometric_title),
+                                                subtitle = context.getString(
+                                                    R.string.social_alt_switch_biometric_subtitle,
+                                                    profile.residentName,
+                                                ),
+                                            ) { authResult ->
+                                                when (authResult) {
+                                                    BiometricAuthResult.Succeeded,
+                                                    is BiometricAuthResult.NotAvailable,
+                                                    -> {
+                                                        onDismiss()
+                                                        host.switchToSavedAccount(profile)
+                                                    }
+
+                                                    BiometricAuthResult.Cancelled -> {
+                                                        biometricSwitchError = context.getString(
+                                                            R.string.social_alt_switch_biometric_cancelled,
+                                                        )
+                                                    }
+
+                                                    is BiometricAuthResult.Failed -> {
+                                                        biometricSwitchError = context.getString(
+                                                            R.string.social_alt_switch_biometric_failed,
+                                                            authResult.message,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 },
                                 onRemove = { pendingRemoveProfile = profile to gridLabel },
                             )

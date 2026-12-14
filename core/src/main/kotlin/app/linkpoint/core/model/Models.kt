@@ -671,6 +671,7 @@ data class InventoryState(
      * [items]. Returns the original [item] if it is not a link or its target is not loaded yet.
      */
     fun resolveItem(item: InventoryItem): InventoryItem {
+        if (item.assetType != 24) return item
         var cur = item
         val visited = HashSet<UUID>()
         while (cur.assetType == 24 && visited.add(cur.id)) {
@@ -1038,9 +1039,10 @@ data class InventoryState(
     }
 
     /**
-     * Searches across all loaded items in all loaded folders matching [query] by name or description.
-     * Excludes items inside Trash unless [includeTrash] is true, and optionally filters by [assetTypes]
-     * using [effectiveAssetType] so `AT_LINK` items match their target type.
+     * Searches across all loaded items in all loaded folders matching [query] by raw or resolved
+     * `AT_LINK` target name or description. Excludes items inside Trash unless [includeTrash] is
+     * true, and optionally filters by [assetTypes] using [effectiveAssetType] so `AT_LINK` items
+     * match their target type.
      */
     fun searchItems(
         query: String,
@@ -1057,9 +1059,13 @@ data class InventoryState(
             for (item in folderItems) {
                 if (trashId != null && isInSubtree(item.parentId, trashId)) continue
                 if (!assetTypes.isNullOrEmpty() && effectiveAssetType(item) !in assetTypes) continue
-                if ((item.name.contains(q, ignoreCase = true) || item.description.contains(q, ignoreCase = true)) &&
-                    seen.add(item.id)
-                ) {
+                val resolved = resolveItem(item)
+                val matchesQuery =
+                    item.name.contains(q, ignoreCase = true) ||
+                        item.description.contains(q, ignoreCase = true) ||
+                        resolved.name.contains(q, ignoreCase = true) ||
+                        resolved.description.contains(q, ignoreCase = true)
+                if (matchesQuery && seen.add(item.id)) {
                     matches.add(item)
                 }
             }
@@ -1261,7 +1267,93 @@ data class ParcelInfo(
     val ownerIsGroup: Boolean = false,
     /** Whether this parcel is deeded to a group (`ParcelProperties.IsGroupOwned` / `OwnerIsGroup`). */
     val isGroupOwned: Boolean = ownerIsGroup,
+    /** Parcel landing point coordinates in region-local space (`ParcelProperties.UserLocation`). */
+    val userLocation: Vec3 = Vec3.ZERO,
+    /** Parcel landing point look direction (`ParcelProperties.UserLookAt`). */
+    val userLookAt: Vec3 = Vec3(1f, 0f, 0f),
+    /** Auto-return timer in minutes for non-group objects (`ParcelProperties.OtherCleanTime`; 0 = disabled). */
+    val otherCleanTime: Int = 0,
 )
+
+/** Per-owner prim count entry returned by `ParcelObjectOwnersReply` (Low 57). */
+data class ParcelObjectOwner(
+    val ownerId: UUID,
+    val isGroupOwned: Boolean,
+    val count: Int,
+    val onlineStatus: Boolean = false,
+    val timestamp: Long = 0L,
+    val name: String = "",
+)
+
+/** Official Second Life parcel teleport routing modes (`LLParcel::ELandingType`). */
+enum class ParcelLandingType(
+    val code: Int,
+) {
+    NONE(0),
+    LANDING_POINT(1),
+    DIRECT(2),
+    ;
+
+    companion object {
+        fun fromCode(code: Int): ParcelLandingType = entries.firstOrNull { it.code == code } ?: NONE
+    }
+}
+
+/**
+ * Scoped field bitmask for `ParcelPropertiesUpdate.ParcelData.Flags` so each admin section
+ * updates only its own fields without clobbering unrelated simulator parcel state.
+ */
+object ParcelUpdateFlags {
+    const val PARCEL_FLAGS = 0x00000001L
+    const val SALE_PRICE = 0x00000002L
+    const val NAME = 0x00000004L
+    const val DESC = 0x00000008L
+    const val MUSIC_URL = 0x00000010L
+    const val MEDIA_URL = 0x00000020L
+    const val MEDIA_ID = 0x00000040L
+    const val MEDIA_AUTO_SCALE = 0x00000080L
+    const val GROUP_ID = 0x00000100L
+    const val PASS_PRICE = 0x00000200L
+    const val PASS_HOURS = 0x00000400L
+    const val CATEGORY = 0x00000800L
+    const val AUTH_BUYER_ID = 0x00001000L
+    const val SNAPSHOT_ID = 0x00002000L
+    const val USER_LOCATION = 0x00004000L
+    const val USER_LOOK_AT = 0x00008000L
+    const val LANDING_TYPE = 0x00010000L
+
+    /** General tab fields: name, description, music stream URL, and media URL. */
+    const val GENERAL: Long = NAME or DESC or MUSIC_URL or MEDIA_URL
+
+    /** Options tab permission flags only. */
+    const val OPTIONS_FLAGS: Long = PARCEL_FLAGS
+
+    /** Landing point coordinates, look direction, and teleport routing mode. */
+    const val LANDING: Long = USER_LOCATION or USER_LOOK_AT or LANDING_TYPE
+
+    /** Combined Options tab flags and landing routing settings. */
+    const val OPTIONS: Long = OPTIONS_FLAGS or LANDING
+
+    /** All 17 defined `ParcelPropertiesUpdate` fields. */
+    const val ALL: Long =
+        PARCEL_FLAGS or
+            SALE_PRICE or
+            NAME or
+            DESC or
+            MUSIC_URL or
+            MEDIA_URL or
+            MEDIA_ID or
+            MEDIA_AUTO_SCALE or
+            GROUP_ID or
+            PASS_PRICE or
+            PASS_HOURS or
+            CATEGORY or
+            AUTH_BUYER_ID or
+            SNAPSHOT_ID or
+            USER_LOCATION or
+            USER_LOOK_AT or
+            LANDING_TYPE
+}
 
 /** Official Second Life ParcelFlags bits (llparcel.h). */
 object ParcelFlags {
@@ -1814,6 +1906,28 @@ data class ScriptPermissionPrompt(
 
         /** Caution bitmask: financial debit (`0x0002`) and elevated transfer (`0x80000`). */
         const val CAUTION_PERMISSIONS = PERM_DEBIT or PERM_PRIVILEGED_DEBIT
+
+        /** Combined bitmask of all revocable LSL runtime permissions for `RevokePermissions`. */
+        const val ALL_REVOCABLE_PERMISSIONS =
+            PERM_DEBIT or
+                PERM_TAKE_CONTROLS or
+                PERM_REMAP_CONTROLS or
+                PERM_TRIGGER_ANIMATION or
+                PERM_ATTACH or
+                PERM_RELEASE_OWNERSHIP or
+                PERM_CHANGE_LINKS or
+                PERM_CHANGE_JOINTS or
+                PERM_CHANGE_PERMISSIONS or
+                PERM_TRACK_CAMERA or
+                PERM_CONTROL_CAMERA or
+                PERM_TELEPORT or
+                PERM_EXPERIENCE or
+                PERM_SILENT_ESTATE_MANAGEMENT or
+                PERM_OVERRIDE_ANIMATIONS or
+                PERM_RETURN_OBJECTS or
+                PERM_FORCE_SIT_AVATAR or
+                PERM_CHANGE_ENV or
+                PERM_PRIVILEGED_DEBIT
     }
 }
 
