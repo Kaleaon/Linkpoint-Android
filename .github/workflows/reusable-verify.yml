@@ -30,6 +30,7 @@ jobs:
       app: ${{ steps.changes.outputs.app }}
       filament_matc: ${{ steps.changes.outputs.filament_matc }}
       app_build: ${{ steps.changes.outputs.app_build }}
+      app_instrumentation: ${{ steps.changes.outputs.app_instrumentation }}
     steps:
       - name: Check out repository
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -76,7 +77,7 @@ jobs:
 
       - name: Set up Gradle
         if: needs.preflight.outputs.jvm_gradle == 'true'
-        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
           gradle-home-cache-excludes: caches/build-cache-1
@@ -93,7 +94,7 @@ jobs:
 
       - name: Restore shared Gradle build cache (core, read-only)
         if: needs.preflight.outputs.jvm_gradle == 'true' && github.event_name == 'pull_request'
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
           key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-core
@@ -244,7 +245,7 @@ jobs:
 
       - name: Set up Gradle
         if: needs.preflight.outputs.app == 'true'
-        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
           gradle-home-cache-excludes: caches/build-cache-1
@@ -261,7 +262,7 @@ jobs:
 
       - name: Restore shared Gradle build cache (app, read-only)
         if: needs.preflight.outputs.app == 'true' && github.event_name == 'pull_request'
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
           key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-app
@@ -337,7 +338,7 @@ jobs:
 
       - name: Set up Gradle
         if: needs.preflight.outputs.app_build == 'true'
-        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
           gradle-home-cache-excludes: caches/build-cache-1
@@ -354,7 +355,7 @@ jobs:
 
       - name: Restore shared Gradle build cache (app-build, read-only)
         if: needs.preflight.outputs.app_build == 'true' && github.event_name == 'pull_request'
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
           key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-app-build
@@ -390,18 +391,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - name: Skip Android instrumentation tests when no app or core changes detected
-        if: needs.preflight.outputs.app != 'true'
-        run: echo "No app, core main, or material changes detected in preflight; skipping Android Managed Device instrumentation tests."
+      - name: Skip Android instrumentation tests when no instrumentation-relevant changes detected
+        if: needs.preflight.outputs.app_instrumentation != 'true'
+        run: echo "No app runtime, instrumentation test, core main, material, or build changes detected in preflight; skipping Android Managed Device instrumentation tests."
 
       - name: Check out repository
-        if: needs.preflight.outputs.app == 'true'
+        if: needs.preflight.outputs.app_instrumentation == 'true'
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 2
 
       - name: Enable KVM access when available
-        if: needs.preflight.outputs.app == 'true'
+        if: needs.preflight.outputs.app_instrumentation == 'true'
         run: |
           if [ -e /dev/kvm ]; then
             sudo chmod 666 /dev/kvm || true
@@ -410,25 +411,29 @@ jobs:
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
       # (class file version 65), so Gradle and instrumentation builds must run on JDK 21+.
       - name: Set up JDK 21
-        if: needs.preflight.outputs.app == 'true'
+        if: needs.preflight.outputs.app_instrumentation == 'true'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Set up Android SDK 37
-        if: needs.preflight.outputs.app == 'true'
+        if: needs.preflight.outputs.app_instrumentation == 'true'
         uses: ./.github/actions/setup-android-sdk
 
+      - name: Set up Android GMD API 34 ATD system image
+        if: needs.preflight.outputs.app_instrumentation == 'true'
+        uses: ./.github/actions/setup-android-gmd
+
       - name: Set up Gradle
-        if: needs.preflight.outputs.app == 'true'
-        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        if: needs.preflight.outputs.app_instrumentation == 'true'
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
           gradle-home-cache-excludes: caches/build-cache-1
 
       - name: Cache shared Gradle build cache (app-instrumentation)
-        if: needs.preflight.outputs.app == 'true' && github.event_name != 'pull_request'
+        if: needs.preflight.outputs.app_instrumentation == 'true' && github.event_name != 'pull_request'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
@@ -438,8 +443,8 @@ jobs:
             gradle-build-cache-v1-${{ runner.os }}-
 
       - name: Restore shared Gradle build cache (app-instrumentation, read-only)
-        if: needs.preflight.outputs.app == 'true' && github.event_name == 'pull_request'
-        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: needs.preflight.outputs.app_instrumentation == 'true' && github.event_name == 'pull_request'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
           key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-app-instrumentation
@@ -449,7 +454,7 @@ jobs:
 
       - name: Run Gradle Managed Device instrumentation and JNI tests
         id: app-instrumentation-tests
-        if: needs.preflight.outputs.app == 'true'
+        if: needs.preflight.outputs.app_instrumentation == 'true'
         run: >-
           ./gradlew
           :app:pixel6Api34AtdDebugAndroidTest
@@ -460,7 +465,7 @@ jobs:
           --stacktrace
 
       - name: Publish instrumentation JUnit test report
-        if: always() && needs.preflight.outputs.app == 'true' && steps.app-instrumentation-tests.outcome != 'skipped'
+        if: always() && needs.preflight.outputs.app_instrumentation == 'true' && steps.app-instrumentation-tests.outcome != 'skipped'
         env:
           STEP_OUTCOME: ${{ steps.app-instrumentation-tests.outcome }}
         run: |
@@ -470,7 +475,7 @@ jobs:
             --step-outcome "$STEP_OUTCOME"
 
       - name: Upload instrumentation JUnit XML and HTML failure reports
-        if: failure() && needs.preflight.outputs.app == 'true'
+        if: failure() && needs.preflight.outputs.app_instrumentation == 'true'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: app-instrumentation-reports-${{ github.run_attempt }}

@@ -25,6 +25,10 @@
 #   9. Rejects any .github/workflows/*.yml declaring pull_request_target under on.
 #  10. Verifies every workflow installing or caching Android SDK packages uses
 #      ./.github/actions/setup-android-sdk instead of inline sdkmanager/cache steps.
+#  11. Verifies all actions/cache* references across .github/workflows/*.yml and
+#      .github/actions/*/action.yml pin one uniform 40-character commit SHA.
+#  12. Verifies app/src/main/AndroidManifest.xml is well-formed XML (catches
+#      duplicate attributes introduced by auto-merges).
 
 set -euo pipefail
 
@@ -143,6 +147,23 @@ if [ "$ACTUAL_WRAPPER_JAR_SHA256" != "$EXPECTED_WRAPPER_JAR_SHA256" ]; then
 fi
 
 echo "[check_repo_guardrails] OK: Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 verified."
+
+# Verify app/src/main/AndroidManifest.xml is well-formed XML (e.g. no duplicate attributes from auto-merges).
+MANIFEST_PATH="app/src/main/AndroidManifest.xml"
+if [ ! -f "$MANIFEST_PATH" ]; then
+    echo "check_repo_guardrails error: required file '$MANIFEST_PATH' is missing." >&2
+    exit 1
+fi
+if ! python3 -c 'import sys, xml.etree.ElementTree as ET
+try:
+    ET.parse(sys.argv[1])
+except ET.ParseError as exc:
+    sys.stderr.write(f"check_repo_guardrails error: {sys.argv[1]} is not well-formed XML: {exc}\n")
+    sys.exit(1)
+' "$MANIFEST_PATH"; then
+    exit 1
+fi
+echo "[check_repo_guardrails] OK: $MANIFEST_PATH is well-formed XML."
 
 ./tools/ci/check_pinned_actions.sh
 
@@ -632,9 +653,11 @@ end
 end
 
 # 5. Validate .github/workflows/publish.yml gates the build job before exposing signing secrets
+#    and keeps release artifact upload/download names deterministic and aligned
 publish_path = File.join(repo_root, ".github", "workflows", "publish.yml")
 publish_wf = YAML.safe_load(File.read(publish_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
 build_job = publish_wf.is_a?(Hash) ? (publish_wf["jobs"] || {})["build"] : nil
+release_upload_names = []
 if !build_job.is_a?(Hash)
   errors << "publish.yml: missing build job"
 else
@@ -657,6 +680,58 @@ else
   env_name = raw_env.is_a?(Hash) ? raw_env["name"].to_s.strip : raw_env.to_s.strip
   unless env_name == "production-release"
     errors << "publish.yml (job build): must target environment: production-release (got #{raw_env.inspect})"
+  end
+
+  build_outputs = build_job["outputs"].is_a?(Hash) ? build_job["outputs"] : {}
+  if build_outputs.key?("artifact_name")
+    errors << "publish.yml (job build): must not export artifact_name in outputs (secret-bearing job outputs risk masking; use a deterministic artifact name instead)"
+  end
+
+  build_steps = build_job["steps"].is_a?(Array) ? build_job["steps"] : []
+  release_upload_steps = build_steps.each_with_index.select do |step, _idx|
+    step.is_a?(Hash) &&
+      step["uses"].to_s.start_with?("actions/upload-artifact@") &&
+      !step["if"].to_s.include?("failure()")
+  end
+  if release_upload_steps.empty?
+    errors << "publish.yml (job build): missing release actions/upload-artifact step"
+  else
+    release_upload_steps.each do |step, idx|
+      step_label = step["name"] || "step ##{idx + 1}"
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      upload_name = with_cfg["name"].to_s.strip
+      if upload_name.empty?
+        errors << "publish.yml (job build, #{step_label.inspect}): release actions/upload-artifact must specify a non-empty name"
+      else
+        release_upload_names << upload_name
+      end
+    end
+  end
+end
+
+release_job = publish_wf.is_a?(Hash) ? (publish_wf["jobs"] || {})["release"] : nil
+if !release_job.is_a?(Hash)
+  errors << "publish.yml: missing release job"
+else
+  release_steps = release_job["steps"].is_a?(Array) ? release_job["steps"] : []
+  download_steps = release_steps.each_with_index.select do |step, _idx|
+    step.is_a?(Hash) && step["uses"].to_s.start_with?("actions/download-artifact@")
+  end
+  if download_steps.empty?
+    errors << "publish.yml (job release): missing actions/download-artifact step"
+  else
+    download_steps.each do |step, idx|
+      step_label = step["name"] || "step ##{idx + 1}"
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      download_name = with_cfg["name"].to_s.strip
+      if download_name.empty?
+        errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact must specify a non-empty name"
+      elsif download_name.include?("needs.build.outputs.")
+        errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact name must not reference needs.build.outputs. (got #{download_name.inspect})"
+      elsif !release_upload_names.empty? && !release_upload_names.include?(download_name)
+        errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact name #{download_name.inspect} must match jobs.build release upload name (#{release_upload_names.map(&:inspect).join(", ")})"
+      end
+    end
   end
 end
 
@@ -742,10 +817,56 @@ else
   end
 end
 
+# 8. Enforce one uniform 40-character commit SHA across all actions/cache* references.
+cache_shas = Hash.new { |h, k| h[k] = [] }
+action_paths = Dir.glob(File.join(repo_root, ".github", "actions", "*", "action.yml")).sort
+(workflow_paths + action_paths).each do |file_path|
+  rel_path = file_path.delete_prefix("#{repo_root}/")
+  doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  next unless doc.is_a?(Hash)
+
+  step_groups = []
+  if doc["jobs"].is_a?(Hash)
+    doc["jobs"].each do |job_id, job|
+      next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+      step_groups << ["job #{job_id}", job["steps"]]
+    end
+  end
+  if doc["runs"].is_a?(Hash) && doc["runs"]["steps"].is_a?(Array)
+    step_groups << ["composite", doc["runs"]["steps"]]
+  end
+
+  step_groups.each do |group_label, steps|
+    steps.each_with_index do |step, idx|
+      next unless step.is_a?(Hash)
+
+      uses = step["uses"].to_s.strip
+      next unless uses =~ /\Aactions\/cache(?:\/[^@]+)?@(.+)\z/
+
+      sha = Regexp.last_match(1)
+      step_label = step["name"] || "step ##{idx + 1}"
+      loc = "#{rel_path} (#{group_label}, #{step_label.inspect})"
+      if sha =~ /\A[0-9a-f]{40}\z/
+        cache_shas[sha] << loc
+      else
+        errors << "#{loc}: actions/cache reference #{uses.inspect} must pin a 40-character lowercase hex commit SHA"
+      end
+    end
+  end
+end
+
+if cache_shas.empty?
+  errors << "actions/cache: no actions/cache* references found across .github/workflows/*.yml and .github/actions/*/action.yml"
+elsif cache_shas.keys.length > 1
+  details = cache_shas.map { |sha, locs| "#{sha} (#{locs.join(", ")})" }.join("; ")
+  errors << "actions/cache: all actions/cache* references must pin one uniform commit SHA, found #{cache_shas.keys.length} distinct SHAs: #{details}"
+end
+
 unless errors.empty?
   errors.each { |e| STDERR.puts "check_repo_guardrails error: #{e}" }
   exit 1
 end
 
-puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, workflow trigger/cache/artifact guardrails, pre-push hook, pre-commit/docs CI parity, publish.yml build gate, shared Android SDK action, and verification refresh instrumentation task verified."
+puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, workflow trigger/cache/artifact guardrails, pre-push hook, pre-commit/docs CI parity, publish.yml build gate, shared Android SDK action, verification refresh instrumentation task, and uniform actions/cache SHA pin verified."
 ' "$REPO_ROOT"

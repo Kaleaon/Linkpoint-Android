@@ -38,6 +38,7 @@ class RobolectricOfflineArgProvider(
 android {
     namespace = "app.linkpoint.viewer"
     compileSdk = 37
+    ndkVersion = "28.2.13676358"
 
     fun readDotEnvValue(
         dotEnvText: String?,
@@ -151,23 +152,22 @@ android {
 
     buildTypes {
         debug {
-            // Never stamp the live bug-report key into debug/unit-test builds:
-            // AutoBugReporterTest pins blank-in-debug unless explicitly
-            // overridden via -PdebugBugReportKey=... for local diagnostics.
+            // Debug / AI Studio builds carry the ingest key when it is
+            // explicitly configured (-PdebugBugReportKey, BUG_REPORT_KEY env,
+            // or .env) so emulator bug reports actually upload instead of
+            // queueing forever (Joe, Dec 14, 2026). CI verify never passes
+            // the secret, so CI-built debug artifacts stay blank, and
+            // AutoBugReporter's test-runtime guard blocks remote uploads
+            // from unit tests even when a key is configured locally.
             val debugBugReportKey =
                 normalizeBugReportKey(
-                    providers.gradleProperty("debugBugReportKey").orNull,
+                    providers.gradleProperty("debugBugReportKey").orNull?.takeIf { it.isNotBlank() }
+                        ?: providers.environmentVariable("BUG_REPORT_KEY").orNull?.takeIf { it.isNotBlank() }
+                        ?: readDotEnvValue(dotEnvText, "BUG_REPORT_KEY")?.takeIf { it.isNotBlank() },
                 )
             buildConfigField("String", "BUG_REPORT_KEY", escapeBuildConfigString(debugBugReportKey))
             isPseudoLocalesEnabled = true
             signingConfig = signingConfigs.getByName("debug")
-            // Never stamp the live bug-report key into debug/unit-test
-            // builds: publish.yml exports the secret into the same Gradle
-            // invocation that runs testDebugUnitTest + assembleRelease, so
-            // the defaultConfig field alone leaks it into debug BuildConfig
-            // (AutoBugReporterTest pins blank-in-debug). Release keeps the
-            // resolved key from defaultConfig.
-            buildConfigField("String", "BUG_REPORT_KEY", "\"\"")
         }
         release {
             val releaseBugReportKey =
@@ -344,6 +344,8 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.okhttp)
+    implementation(libs.zxing.core)
+    implementation(libs.play.services.code.scanner)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(testFixtures(project(":core")))

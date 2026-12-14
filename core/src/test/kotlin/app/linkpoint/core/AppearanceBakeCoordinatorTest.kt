@@ -2420,4 +2420,239 @@ class AppearanceBakeCoordinatorTest {
             }
         }
     }
+
+    @Test
+    fun capabilitiesPublishedBeforeSsaRegionConfigSignalsReadiness() = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val httpFetchCount = AtomicInteger(0)
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when (url) {
+                    "http://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance",
+                                "FetchInventoryDescendents2" to "http://sim.test/caps/fetch-inv",
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    "http://sim.test/caps/fetch-inv" -> {
+                        httpFetchCount.incrementAndGet()
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(
+                                mapOf(
+                                    "folders" to listOf(
+                                        mapOf(
+                                            "folder_id" to cofId,
+                                            "version" to 1,
+                                            "descendents" to 0,
+                                            "categories" to emptyList<Any>(),
+                                            "items" to emptyList<Any>(),
+                                        ),
+                                    ),
+                                ),
+                            ).toByteArray(),
+                        )
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val session = ViewerSession(
+                http,
+                scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            val capObservedOnSsaSignal = CompletableDeferred<Pair<String?, String?>>()
+            val observerJob = scope.launch(Dispatchers.Unconfined) {
+                session.appearanceBakeCoordinator.regionConfig.collect { cfg ->
+                    if (cfg.isSsaEnabled && !capObservedOnSsaSignal.isCompleted) {
+                        val _ = capObservedOnSsaSignal.complete(
+                            session.capabilities.value["FetchInventoryDescendents2"] to
+                                session.gridCapabilityProfile.value.capabilities["FetchInventoryDescendents2"],
+                        )
+                    }
+                }
+            }
+            try {
+                session.connect(buildLogin(sim, initialCofVersion = 1))
+                val (capUrl, profileCapUrl) = capObservedOnSsaSignal.await()
+                assertEquals(
+                    "FetchInventoryDescendents2 must be published in capabilities before SSA readiness",
+                    "http://sim.test/caps/fetch-inv",
+                    capUrl,
+                )
+                assertEquals(
+                    "FetchInventoryDescendents2 must be published in gridCapabilityProfile before SSA readiness",
+                    "http://sim.test/caps/fetch-inv",
+                    profileCapUrl,
+                )
+                session.fetchInventoryFolder(cofId)
+                assertEquals("fetchInventoryFolder must use HTTP FetchInventoryDescendents2", 1, httpFetchCount.get())
+                assertTrue(
+                    "fetchInventoryFolder must not fall back to UDP FetchInventoryDescendents",
+                    sim.packets.none { it.first == Msg.FetchInventoryDescendents },
+                )
+            } finally {
+                observerJob.cancel()
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun completeTeleportRunsBeforeMovementDoneAndEarlyWearablesUpdateTriggersLegacySync() = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
+            val session = ViewerSession(
+                http,
+                scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            // Send an unsolicited AgentWearablesUpdate as soon as CompleteAgentMovement is received
+            // (before connect() has transitioned _state to ConnectionState.CONNECTED).
+            val earlyUpdateSent = CompletableDeferred<Unit>()
+            val watcher = scope.launch {
+                val _ = sim.awaitPacket(Msg.CompleteAgentMovement, timeoutMs = 4_000)
+                sim.inject(
+                    Outgoing(
+                        Msg.AgentWearablesUpdate,
+                        WireWriter()
+                            .uuid(sim.agent)
+                            .uuid(UUID.randomUUID())
+                            .u32(1)
+                            .u8(0)
+                            .toByteArray(),
+                        true,
+                    ),
+                )
+                val _ = earlyUpdateSent.complete(Unit)
+            }
+            try {
+                session.connect(buildLogin(sim, initialCofVersion = 1))
+                // Immediately after connect() returns, teleportProtocolStage must already be IDLE
+                // and setting a new teleport stage must NOT be overwritten by AgentMovementComplete.
+                val stageField = ViewerSession::class.java.getDeclaredField("teleportProtocolStage")
+                stageField.isAccessible = true
+                val stageValues = stageField.type.enumConstants.orEmpty().map { it as Enum<*> }
+                val idleStage = stageValues.first { it.name == "IDLE" }
+                val awaitingStart = stageValues.first { it.name == "AWAITING_TELEPORT_START" }
+                assertEquals("teleportProtocolStage must be IDLE when connect() returns", idleStage, stageField.get(session))
+                stageField.set(session, awaitingStart)
+                delay(50)
+                assertEquals(
+                    "Post-connect teleportProtocolStage must not be clobbered by AgentMovementComplete",
+                    awaitingStart,
+                    stageField.get(session),
+                )
+
+                earlyUpdateSent.await()
+                val _ = sim.awaitPacket(Msg.AgentSetAppearance, timeoutMs = 4_000)
+            } finally {
+                watcher.cancel()
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun onCancelLegacyBakeInvokedOnAllBakeCancellationPaths() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val cancelCalls = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+        val coordinator = AppearanceBakeCoordinator(
+            http = http,
+            scope = scope,
+            cofVersionProvider = { 1 },
+            refreshCof = { 1 },
+            sendLegacyAppearance = {},
+            isConnected = { true },
+            debounceMs = 500L,
+            awaitCofBeforeLegacySync = { true },
+            onCancelLegacyBake = { cancelCalls.incrementAndGet() },
+        )
+        try {
+            // 1. enqueueCofMutationAndSync with triggerSync = false must not cancel legacy bake.
+            val noSyncDone = CompletableDeferred<Unit>()
+            coordinator.enqueueCofMutationAndSync(triggerSync = false) {
+                val _ = noSyncDone.complete(Unit)
+            }
+            noSyncDone.await()
+            assertEquals(0, cancelCalls.get())
+
+            // 2. enqueueCofMutationAndSync with triggerSync = true cancels legacy bake;
+            //    deferred requestSync while mutation is active also cancels legacy bake.
+            val mutationStarted = CompletableDeferred<Unit>()
+            val releaseMutation = CompletableDeferred<Unit>()
+            coordinator.enqueueCofMutationAndSync(triggerSync = true) {
+                val _ = mutationStarted.complete(Unit)
+                releaseMutation.await()
+            }
+            mutationStarted.await()
+            assertEquals("enqueueCofMutationAndSync(triggerSync=true) must invoke onCancelLegacyBake", 1, cancelCalls.get())
+
+            coordinator.requestSync(isRebake = false, immediate = false)
+            assertEquals("deferred requestSync must invoke onCancelLegacyBake", 2, cancelCalls.get())
+
+            val _ = releaseMutation.complete(Unit)
+
+            // 3. runCofMutationAndSync with triggerSync = true cancels legacy bake (and false does not).
+            coordinator.runCofMutationAndSync(triggerSync = false) { Unit }
+            assertEquals(2, cancelCalls.get())
+            coordinator.runCofMutationAndSync(triggerSync = true) { Unit }
+            assertEquals("runCofMutationAndSync(triggerSync=true) must invoke onCancelLegacyBake", 3, cancelCalls.get())
+
+            // 4. onRegionChanging cancels legacy bake.
+            val _ = coordinator.onRegionChanging()
+            assertEquals("onRegionChanging must invoke onCancelLegacyBake", 4, cancelCalls.get())
+
+            // 5. configureRegion cancels legacy bake when URL changes or SSA is disabled.
+            val _ = coordinator.configureRegion(updateAvatarAppearanceUrl = null)
+            assertEquals("configureRegion(non-SSA) must invoke onCancelLegacyBake", 5, cancelCalls.get())
+            val _ = coordinator.configureRegion(updateAvatarAppearanceUrl = "http://sim.test/caps/ssa")
+            assertEquals("configureRegion(urlChanged) must invoke onCancelLegacyBake", 6, cancelCalls.get())
+
+            // 6. onDisconnected cancels legacy bake.
+            coordinator.onDisconnected()
+            assertEquals("onDisconnected must invoke onCancelLegacyBake", 7, cancelCalls.get())
+        } finally {
+            scope.cancel()
+        }
+    }
 }

@@ -566,7 +566,8 @@
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA, and SSR are paused while Battery Saver is active.</string>
     <string name="world_phototools_quality_gles_note">Filament PBR is required for SSAO, TAA/MSAA, and SSR overrides.</string>
     <string name="world_quick_prefs_audio_section">Audio &amp; Chimes</string>
-    <string name="world_quick_prefs_audio_master_mute">Mute All</string>
+    <string name="world_quick_prefs_audio_master_mute">Mute World Audio</string>
+    <string name="world_quick_prefs_audio_ui_chimes">UI Chimes</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>
     <string name="world_quick_prefs_audio_im_groups">IM &amp; Groups</string>
     <string name="world_quick_prefs_audio_offers">Offers</string>
@@ -649,4 +650,40 @@
     <string name="hud_layout_reset_button">Reset HUD Layout</string>
     <string name="hud_layout_preview_cd">HUD overlay layout preview showing scale %1$d%% and padding horizontal %2$d%%, top %3$d%%, bottom %4$d%%</string>
     <string name="world_hud_menu_scale_padding">Global Scale &amp; Padding…</string>
+    <string name="teleport_failed_with_reason">Teleport failed: %1$s</string>
+    <string name="teleport_error_no_host">Unable to locate teleport destination. The region may be offline or no longer exists.</string>
+    <string name="teleport_error_landmark_not_found">The landmark destination could not be found.</string>
+    <string name="teleport_error_region_full">The destination region is full.</string>
+    <string name="teleport_error_access_denied">Access to the teleport destination is restricted.</string>
+    <string name="teleport_error_maturity_restricted">Your account maturity settings do not allow access to this destination.</string>
+    <string name="teleport_error_payment_info_required">The destination requires payment information on file.</string>
+    <string name="teleport_error_in_progress">Another teleport is already in progress.</string>
+    <string name="teleport_error_cancelled">Teleport was cancelled.</string>
+    <string name="world_planet_leave">Leave</string>
+    <string name="world_planet_leave_confirm_title">Leave world?</string>
+    <string name="world_planet_leave_confirm_message">Leave %1$s and return to the login screen?</string>
+
+    <!-- Offline PlanetScreen HUD & movement controls -->
+    <string name="planet_readout_grounded">Grounded</string>
+    <string name="planet_readout_airborne">Airborne</string>
+    <string name="planet_readout_position">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
+    <string name="planet_status_subtitle">%1$s · Seed %2$d · %3$s</string>
+    <string name="planet_action_leave">Leave</string>
+    <string name="planet_action_look_up">Look ↑</string>
+    <string name="planet_action_look_up_cd">Look up</string>
+    <string name="planet_action_look_down">Look ↓</string>
+    <string name="planet_action_look_down_cd">Look down</string>
+    <string name="planet_action_turn_left_cd">Turn left</string>
+    <string name="planet_action_turn_right_cd">Turn right</string>
+    <string name="planet_action_strafe_left_cd">Strafe left</string>
+    <string name="planet_action_strafe_right_cd">Strafe right</string>
+    <string name="planet_action_forward_cd">Move forward</string>
+    <string name="planet_action_backward_cd">Move backward</string>
+    <string name="planet_action_jump">Jump</string>
+    <string name="planet_action_fly">Fly</string>
+    <string name="planet_action_fly_active">Fly ✓</string>
+    <string name="planet_fly_state_on">Flying</string>
+    <string name="planet_fly_state_off">Walking</string>
+    <string name="planet_hold_state_held">Held</string>
+    <string name="planet_hold_state_released">Released</string>
 </resources>

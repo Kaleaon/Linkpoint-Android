@@ -6,6 +6,7 @@ import android.os.Build
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NotificationCategory
@@ -1011,7 +1012,7 @@ class BackgroundNotificationManagerTest {
     }
 
     @Test
-    fun `rotateVersionedChannel deletes prior channel ID and registers incremented versioned channel with new tone`() {
+    fun `rotateVersionedChannel creates incremented versioned channel before deleting prior channel ID`() {
         val events = mutableListOf<String>()
         val createdId = rotateVersionedChannel(
             channel = BackgroundNotificationChannel.PRIVATE_IM,
@@ -1024,13 +1025,13 @@ class BackgroundNotificationManagerTest {
         assertEquals("private_im_v2", createdId)
         assertEquals(
             listOf(
-                "delete:private_im_v1",
                 "create:private_im_v2:content://media/internal/audio/media/99",
+                "delete:private_im_v1",
             ),
             events,
         )
 
-        // OEM delete failure must not block registering the new versioned channel
+        // OEM delete failure must not fail rotation after creating the new versioned channel
         val oemEvents = mutableListOf<String>()
         val createdAfterFailure = rotateVersionedChannel(
             channel = BackgroundNotificationChannel.INVENTORY_OFFERS,
@@ -1046,10 +1047,32 @@ class BackgroundNotificationManagerTest {
         assertEquals("inventory_offers_v3", createdAfterFailure)
         assertEquals(
             listOf(
-                "delete:inventory_offers_v2",
                 "create:inventory_offers_v3:default",
+                "delete:inventory_offers_v2",
             ),
             oemEvents,
+        )
+    }
+
+    @Test
+    fun `normalizeNotificationToneUri treats blank and system default URI as null while preserving custom URIs`() {
+        val defaultUri = "content://settings/system/notification_sound"
+        assertNull(normalizeNotificationToneUri(null, systemDefaultUri = defaultUri))
+        assertNull(normalizeNotificationToneUri("", systemDefaultUri = defaultUri))
+        assertNull(normalizeNotificationToneUri("   \t\n ", systemDefaultUri = defaultUri))
+        assertNull(normalizeNotificationToneUri(defaultUri, systemDefaultUri = defaultUri))
+        assertNull(normalizeNotificationToneUri("  $defaultUri  ", systemDefaultUri = defaultUri))
+        assertEquals(
+            "content://media/internal/audio/media/42",
+            normalizeNotificationToneUri("  content://media/internal/audio/media/42  ", systemDefaultUri = defaultUri),
+        )
+        assertEquals(
+            app.linkpoint.viewer.data.Prefs.NOTIFICATION_TONE_SILENT,
+            normalizeNotificationToneUri("silent", systemDefaultUri = defaultUri),
+        )
+        assertEquals(
+            app.linkpoint.viewer.data.Prefs.NOTIFICATION_TONE_SILENT,
+            normalizeNotificationToneUri("  SILENT  ", systemDefaultUri = defaultUri),
         )
     }
 
@@ -1185,6 +1208,62 @@ class BackgroundNotificationManagerTest {
 
         assertEquals(
             listOf(false, true, true, false, true),
+            poster.conversationPostRecords.map { it.onlyAlertOnce },
+        )
+    }
+
+    @Test
+    fun `conference chat burst cooldown sets onlyAlertOnce on second message within 5s window`() {
+        var nowMs = 30_000L
+        val (manager, poster, _) = createTestFixture(
+            clock = { nowMs },
+            alertCooldownMs = BackgroundNotificationManager.DEFAULT_ALERT_COOLDOWN_MS,
+        )
+        val conferenceId = UUID.randomUUID()
+        val aliceId = UUID.randomUUID()
+        val bobId = UUID.randomUUID()
+
+        manager.onIncomingConferenceMessage(
+            sessionId = conferenceId,
+            title = "Builders Sync",
+            entry = ConferenceChatEntry(
+                id = 1L,
+                sessionId = conferenceId,
+                fromId = aliceId,
+                fromName = "Alice",
+                text = "First conference message",
+                timestampMs = nowMs,
+            ),
+        )
+        nowMs += 2_000L
+        manager.onIncomingConferenceMessage(
+            sessionId = conferenceId,
+            title = "Builders Sync",
+            entry = ConferenceChatEntry(
+                id = 2L,
+                sessionId = conferenceId,
+                fromId = bobId,
+                fromName = "Bob",
+                text = "Second message within 5s",
+                timestampMs = nowMs,
+            ),
+        )
+        nowMs += 3_000L
+        manager.onIncomingConferenceMessage(
+            sessionId = conferenceId,
+            title = "Builders Sync",
+            entry = ConferenceChatEntry(
+                id = 3L,
+                sessionId = conferenceId,
+                fromId = aliceId,
+                fromName = "Alice",
+                text = "Third message after cooldown",
+                timestampMs = nowMs,
+            ),
+        )
+
+        assertEquals(
+            listOf(false, true, false),
             poster.conversationPostRecords.map { it.onlyAlertOnce },
         )
     }
@@ -1627,6 +1706,68 @@ class BackgroundNotificationManagerTest {
     }
 
     @Test
+    fun `transient disconnect with willAutoReconnect preserves posted notifications and presentation queue while terminal clear preserves FGS ID 1`() {
+        val (manager, poster, _) = createTestFixture()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val presentation = NotificationPresentationCoordinator(
+            scope = scope,
+            isDoNotDisturb = { false },
+            onPlayAlertSound = {},
+            onMarkNotificationRead = {},
+            toastAutoDismissMs = 60_000L,
+        )
+        val peerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+
+        manager.onIncomingChatEntry(
+            ChatEntry(1L, ChatKind.IM, peerId, "Alice", "Still there?", sessionId = peerId, timestampMs = 1_000L),
+        )
+        manager.onIncomingGroupMessage(
+            groupId = groupId,
+            groupName = "Builders",
+            entry = GroupChatEntry(2L, groupId, peerId, "Alice", "Group ping", outgoing = false, timestampMs = 2_000L),
+        )
+        manager.onNewWorldAlert("offer:reconnect-test", "Teleport lure from Alice", 3_000L)
+        presentation.onLiveNotification(
+            NotificationRecord(
+                id = "toast-1",
+                category = NotificationCategory.ACTIONABLE,
+                kind = NotificationKind.SIMULATOR_ALERT,
+                title = "World alert",
+                body = "Queued during transient drop",
+                timestampMs = 3_000L,
+                status = NotificationStatus.UNREAD,
+                modal = false,
+            ),
+        )
+
+        val postedCountBeforeDrop = poster.postedConversations.size
+        assertTrue("Expected background notifications to be posted", postedCountBeforeDrop >= 3)
+        assertEquals("Expected active presentation toast before drop", 1, presentation.activeAlertToasts.value.size)
+
+        // Simulate transient disconnect with willAutoReconnect == true: neither reset nor cancelAll runs.
+        val willAutoReconnect = true
+        if (!willAutoReconnect) {
+            presentation.reset()
+            manager.cancelAllBackgroundNotifications()
+        }
+        assertEquals(postedCountBeforeDrop, poster.postedConversations.size)
+        assertTrue("No notifications should be cancelled during auto-reconnect", poster.cancelledIds.isEmpty())
+        assertEquals("Presentation queue must remain intact during auto-reconnect", 1, presentation.activeAlertToasts.value.size)
+
+        // Simulate terminal disconnect / logout / kick / permanent failure / exhaustion: clearSessionNotifications().
+        presentation.reset()
+        manager.cancelAllBackgroundNotifications()
+
+        assertTrue("All non-service background notifications must be cancelled on terminal disconnect", poster.postedConversations.isEmpty())
+        assertTrue("Presentation active toasts must be cleared on terminal disconnect", presentation.activeAlertToasts.value.isEmpty())
+        assertFalse(
+            "Foreground service notification ID 1 must never be cancelled by cancelAllBackgroundNotifications()",
+            poster.cancelledIds.contains(NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID),
+        )
+    }
+
+    @Test
     fun `applyChannelSound configures setSound null null for silent sentinel and resolves sound for default or custom`() {
         var appliedNullPair = false
         var resolveCalled = false
@@ -1689,8 +1830,8 @@ class BackgroundNotificationManagerTest {
         assertEquals("local_chat_v2", createdId)
         assertEquals(
             listOf(
-                "delete:local_chat_v1",
                 "create:local_chat_v2:silent",
+                "delete:local_chat_v1",
             ),
             events,
         )
