@@ -351,6 +351,12 @@ class GlesWorldRenderer(
             }
         }
 
+    override fun resetAvatarSkeleton(ownAvatarId: UUID?) {
+        avatarPoseState = app.linkpoint.core.scene.AvatarPoseState.INACTIVE
+        avatarTracker.requestSelfSkeletonReset(ownAvatarId)
+        forceSync = true
+    }
+
     @Volatile override var latestWeatherFrame: WeatherFrame = WeatherFrame.CLEAR
         private set
 

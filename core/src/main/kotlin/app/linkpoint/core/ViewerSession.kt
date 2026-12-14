@@ -597,6 +597,23 @@ class ViewerSession(
 
     /** Active script-captured avatar controls from simulator `ScriptControlChange` (Low 193). */
     val scriptControls: StateFlow<ScriptControlState> = _scriptControls
+
+    /** Coordinates Avatar Health recovery actions (stop animations, revoke permissions, refresh attachments, rebake). */
+    val avatarHealthCoordinator: AvatarHealthCoordinator by lazy {
+        AvatarHealthCoordinator(
+            scene = scene,
+            isConnected = { _state.value == ConnectionState.CONNECTED && circuit != null },
+            agentIdProvider = { agentId },
+            sessionIdProvider = { sessionId },
+            scriptControlsProvider = { _scriptControls.value },
+            sendPacket = { packet -> circuit?.send(packet) },
+            sendAnimations = ::sendAnimations,
+            releaseScriptControls = ::releaseScriptControls,
+            rebakeAvatarTextures = ::rebakeAvatarTextures,
+            syncWornAttachments = ::syncWornAttachmentIds,
+            logSystem = ::system,
+        )
+    }
     private val _meanCollisions = MutableStateFlow<List<MeanCollisionEvent>>(emptyList())
 
     /** Recent simulator `MeanCollisionAlert` (Low 136) bump/push/object collision events, bounded by [MAX_MEAN_COLLISIONS]. */
@@ -1777,6 +1794,7 @@ class ViewerSession(
         _dialogs.value = emptyList()
         _scriptPermissions.value = emptyList()
         clearScriptControlState()
+        avatarHealthCoordinator.clearSessionState()
         _meanCollisions.value = emptyList()
         meanCollisionCooldowns.clear()
         _parcelMedia.value = null
@@ -4028,7 +4046,7 @@ class ViewerSession(
             }
 
             is Incoming.AvatarAnimation -> {
-                scene.applyAvatarAnimation(m.avatarId, m.animations)
+                scene.applyAvatarAnimation(m.avatarId, m.animations, m.animationSources)
                 if (m.avatarId == agentId) {
                     reconcileOwnAvatarAnimations(m.animations)
                     followOwnAvatar()
@@ -13058,6 +13076,9 @@ class ViewerSession(
         requireConnected()
         val answerBits = if (grant) prompt.questions else 0
         circuit!!.send(Messages.scriptAnswerYes(agentId, sessionId, prompt.taskId, prompt.itemId, answerBits))
+        if (grant) {
+            avatarHealthCoordinator.recordGrantedScriptObject(prompt.taskId)
+        }
         _scriptPermissions.update { list -> list - prompt }
         val action = if (grant) "Granted" else "Denied"
         val perms = prompt.permissionLabels.joinToString(", ")
@@ -13094,6 +13115,28 @@ class ViewerSession(
         primaryFireMouselook = false
         pendingFireUpFlags = 0L
     }
+
+    // ---- Avatar Health Recovery ----------------------------------------------------------------
+
+    /** Live diagnostic counts for the self avatar (active animations, animating objects, captured controls). */
+    fun avatarHealthSnapshot(): AvatarHealthSnapshot = avatarHealthCoordinator.snapshot()
+
+    /** Stop all active animations on the self avatar via `AgentAnimation`. */
+    fun stopAvatarAnimations(): AvatarHealthActionResult = avatarHealthCoordinator.stopAvatarAnimations()
+
+    /** Stop all active animations, revoke runtime script permissions from animating and granted objects, and release controls. */
+    fun stopAnimationsAndRevokePermissions(
+        permissionsMask: Int = ScriptPermissionPrompt.ALL_REVOCABLE_PERMISSIONS,
+    ): AvatarHealthActionResult = avatarHealthCoordinator.stopAnimationsAndRevokePermissions(permissionsMask)
+
+    /** Request fresh object updates for all worn attachments on the self avatar. */
+    fun refreshWornAttachments(): AvatarHealthActionResult = avatarHealthCoordinator.refreshAttachments()
+
+    /** Trigger a full Bakes on Mesh and classic wearable appearance rebake. */
+    fun forceAvatarAppearanceUpdate(): AvatarHealthActionResult = avatarHealthCoordinator.forceAppearanceUpdate()
+
+    /** Run full one-tap avatar recovery: stop animations, revoke permissions, reset skeleton, refresh attachments, and rebake. */
+    fun fullAvatarReset(onResetSkeleton: () -> Unit = {}): AvatarHealthActionResult = avatarHealthCoordinator.fullAvatarReset(onResetSkeleton)
 
     // ---- Persistent Notification Center & LoadURL ---------------------------------------------
 
@@ -18655,6 +18698,7 @@ class ViewerSession(
         synchronized(groupSessionOrder) { groupSessionOrder.clear() }
         _scriptPermissions.value = emptyList()
         clearScriptControlState()
+        avatarHealthCoordinator.clearSessionState()
         _typingPeers.value = emptySet()
         resetOutgoingTypingState()
         expireSessionBoundNotifications()

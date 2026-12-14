@@ -4725,6 +4725,44 @@ class ViewerHost(
 
     fun setAoEnabled(enabled: Boolean) = updateAoProfile { it.copy(enabled = enabled) }
 
+    // ---- Avatar Health Recovery ----------------------------------------------------------------
+
+    /**
+     * Stop all active animations on the self avatar via `AgentAnimation`, pausing client-side AO
+     * first so it does not immediately restart animations during recovery.
+     */
+    fun stopAvatarAnimationsForRecovery(): app.linkpoint.core.AvatarHealthActionResult {
+        if (aoProfile.value.enabled) {
+            setAoEnabled(false)
+        }
+        return session.stopAvatarAnimations()
+    }
+
+    /**
+     * Stop all active animations, pause client-side AO, revoke runtime permissions from animating
+     * and session-granted script objects, and release script-captured controls.
+     */
+    fun stopAnimationsAndRevokeForRecovery(): app.linkpoint.core.AvatarHealthActionResult {
+        if (aoProfile.value.enabled) {
+            setAoEnabled(false)
+        }
+        return session.stopAnimationsAndRevokePermissions()
+    }
+
+    /** Resync worn mesh and scripted attachments with the region. */
+    fun refreshAttachmentsForRecovery(): app.linkpoint.core.AvatarHealthActionResult = session.refreshWornAttachments()
+
+    /** Force a full Bakes on Mesh and classic wearable appearance rebake. */
+    fun forceAppearanceUpdateForRecovery(): app.linkpoint.core.AvatarHealthActionResult = session.forceAvatarAppearanceUpdate()
+
+    /** Run full one-tap avatar recovery: pause AO, stop & revoke, reset skeleton, refresh attachments, and rebake. */
+    fun fullAvatarResetForRecovery(onResetSkeleton: () -> Unit): app.linkpoint.core.AvatarHealthActionResult {
+        if (aoProfile.value.enabled) {
+            setAoEnabled(false)
+        }
+        return session.fullAvatarReset(onResetSkeleton = onResetSkeleton)
+    }
+
     fun selectAoSet(setId: String) = updateAoProfile { profile ->
         if (profile.sets.any { it.id == setId }) profile.copy(activeSetId = setId) else profile
     }
