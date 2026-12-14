@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +21,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 
 /**
  * Root-level self-update UI: runs the throttled automatic check once per
@@ -37,7 +37,7 @@ fun UpdateGate(host: ViewerHost) {
     LaunchedEffect(Unit) { controller.checkAuto() }
 
     when (val s = state) {
-        is UpdateUiState.Available -> AlertDialog(
+        is UpdateUiState.Available -> ThemedAlertDialog(
             onDismissRequest = { controller.dismiss() },
             title = { Text(stringResource(R.string.shell_update_available_title)) },
             text = {
@@ -78,7 +78,7 @@ fun UpdateGate(host: ViewerHost) {
             modifier = Modifier.testTag("update_available_dialog"),
         )
 
-        is UpdateUiState.Downloading -> AlertDialog(
+        is UpdateUiState.Downloading -> ThemedAlertDialog(
             onDismissRequest = { /* a download in flight is not dismissible */ },
             title = { Text(stringResource(R.string.shell_update_downloading_title)) },
             text = {
@@ -110,7 +110,7 @@ fun UpdateGate(host: ViewerHost) {
             modifier = Modifier.testTag("update_downloading_dialog"),
         )
 
-        is UpdateUiState.NeedsInstallPermission -> AlertDialog(
+        is UpdateUiState.NeedsInstallPermission -> ThemedAlertDialog(
             onDismissRequest = { controller.dismiss() },
             title = { Text(stringResource(R.string.shell_update_permission_title)) },
             text = {
@@ -140,7 +140,7 @@ fun UpdateGate(host: ViewerHost) {
             modifier = Modifier.testTag("update_permission_dialog"),
         )
 
-        is UpdateUiState.Failed -> AlertDialog(
+        is UpdateUiState.Failed -> ThemedAlertDialog(
             onDismissRequest = { controller.dismiss() },
             title = { Text(stringResource(R.string.shell_update_failed_title)) },
             text = {

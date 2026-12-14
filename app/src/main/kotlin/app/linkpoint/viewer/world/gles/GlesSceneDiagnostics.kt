@@ -2,7 +2,6 @@ package app.linkpoint.viewer.world.gles
 
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
-import app.linkpoint.core.diagnostics.RayTestableEntity
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.image.TextureFetcher
@@ -12,6 +11,7 @@ import app.linkpoint.viewer.world.shared.DiagnosticDrawnRecord
 import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
 import app.linkpoint.viewer.world.shared.DiagnosticTextureInfo
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
+import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
 import java.util.UUID
 
@@ -63,13 +63,6 @@ internal class GlesDrawnObject(
         }
     }
 }
-
-/** Diagnostic ray-target bundle snapshotted on the main thread before background picking. */
-internal data class GlesPendingRayTarget(
-    val entity: RayTestableEntity,
-    val obj: SimObject?,
-    val distMeters: Float,
-)
 
 /**
  * Thin OpenGL ES adapter over [SharedSceneDiagnostics], guaranteeing 100% parity with Filament's
@@ -132,24 +125,22 @@ internal object GlesSceneDiagnostics {
         waterHiddenLocalIds: Set<Long>,
         meshes: MeshFetcher,
         sculpts: SculptFetcher,
-    ): List<GlesPendingRayTarget> {
-        return SharedSceneDiagnostics.buildDiagnosticRayTargets(
-            session = session,
-            drawn = toDiagnosticRecords(drawn),
-            pose = pose,
-            fov = fov,
-            culler = culler,
-            selfLocalId = selfLocalId,
-            lodFactor = lodFactor,
-            waterHiddenLocalIds = waterHiddenLocalIds,
-            peekResidentTexture = { id ->
-                textures.peekResident(id)?.let { DiagnosticTextureInfo(it.isPreviewMip, it.isFullyTransparent) }
-            },
-            textureFetcher = textureFetcher,
-            meshes = meshes,
-            sculpts = sculpts,
-        ).map { GlesPendingRayTarget(it.entity, it.simObject, it.distanceMeters) }
-    }
+    ): List<SharedPendingRayTarget> = SharedSceneDiagnostics.buildDiagnosticRayTargets(
+        session = session,
+        drawn = toDiagnosticRecords(drawn),
+        pose = pose,
+        fov = fov,
+        culler = culler,
+        selfLocalId = selfLocalId,
+        lodFactor = lodFactor,
+        waterHiddenLocalIds = waterHiddenLocalIds,
+        peekResidentTexture = { id ->
+            textures.peekResident(id)?.let { DiagnosticTextureInfo(it.isPreviewMip, it.isFullyTransparent) }
+        },
+        textureFetcher = textureFetcher,
+        meshes = meshes,
+        sculpts = sculpts,
+    )
 
     fun captureSnapshot(
         session: ViewerSession,
@@ -179,39 +170,37 @@ internal object GlesSceneDiagnostics {
         includeMeshIntegrityCheck: Boolean,
         includeAllRegionObjects: Boolean,
         pipelineTelemetry: app.linkpoint.core.diagnostics.RenderPipelineTelemetry? = null,
-    ): SceneDiagnosticsSnapshot {
-        return SharedSceneDiagnostics.buildSnapshot(
-            session = session,
-            drawn = toDiagnosticRecords(drawn),
-            pose = pose,
-            fov = fov,
-            cameraModeLabel = cameraModeLabel,
-            drawDist = drawDist,
-            culler = culler,
-            filter = filter,
-            selfLocalId = selfLocalId,
-            lodFactor = lodFactor,
-            particlesCount = particlesCount,
-            lightsCount = lightsCount,
-            skyEnabled = skyEnabled,
-            cloudsActive = cloudsActive,
-            starsActive = starsActive,
-            terrainActive = terrainActive,
-            waterActive = waterActive,
-            materialStatuses = materialStatuses,
-            waterHiddenLocalIds = waterHiddenLocalIds,
-            isJellyDolled = avatarTracker::isJellyDolled,
-            peekResidentTexture = { id ->
-                textures.peekResident(id)?.let { DiagnosticTextureInfo(it.isPreviewMip, it.isFullyTransparent) }
-            },
-            textureFetcher = textureFetcher,
-            meshes = meshes,
-            sculpts = sculpts,
-            includeMeshIntegrityCheck = includeMeshIntegrityCheck,
-            includeAllRegionObjects = includeAllRegionObjects,
-            pipelineTelemetry = pipelineTelemetry,
-        )
-    }
+    ): SceneDiagnosticsSnapshot = SharedSceneDiagnostics.buildSnapshot(
+        session = session,
+        drawn = toDiagnosticRecords(drawn),
+        pose = pose,
+        fov = fov,
+        cameraModeLabel = cameraModeLabel,
+        drawDist = drawDist,
+        culler = culler,
+        filter = filter,
+        selfLocalId = selfLocalId,
+        lodFactor = lodFactor,
+        particlesCount = particlesCount,
+        lightsCount = lightsCount,
+        skyEnabled = skyEnabled,
+        cloudsActive = cloudsActive,
+        starsActive = starsActive,
+        terrainActive = terrainActive,
+        waterActive = waterActive,
+        materialStatuses = materialStatuses,
+        waterHiddenLocalIds = waterHiddenLocalIds,
+        isJellyDolled = avatarTracker::isJellyDolled,
+        peekResidentTexture = { id ->
+            textures.peekResident(id)?.let { DiagnosticTextureInfo(it.isPreviewMip, it.isFullyTransparent) }
+        },
+        textureFetcher = textureFetcher,
+        meshes = meshes,
+        sculpts = sculpts,
+        includeMeshIntegrityCheck = includeMeshIntegrityCheck,
+        includeAllRegionObjects = includeAllRegionObjects,
+        pipelineTelemetry = pipelineTelemetry,
+    )
 
     fun projectVirtualWorldNodes(
         session: ViewerSession,
@@ -223,19 +212,17 @@ internal object GlesSceneDiagnostics {
         maxNodes: Int = 24,
         viewportOffsetX: Int = 0,
         viewportWidth: Int = width,
-    ): List<VirtualWorldNode> {
-        return SharedSceneDiagnostics.buildVirtualAccessibilityNodes(
-            session = session,
-            pose = pose,
-            fovDegrees = fovDegrees,
-            nearPlane = 0.1f,
-            farPlane = 512f,
-            selfLocalId = selfLocalId,
-            width = width,
-            height = height,
-            maxNodes = maxNodes,
-            viewportOffsetX = viewportOffsetX,
-            viewportWidth = viewportWidth,
-        )
-    }
+    ): List<VirtualWorldNode> = SharedSceneDiagnostics.buildVirtualAccessibilityNodes(
+        session = session,
+        pose = pose,
+        fovDegrees = fovDegrees,
+        nearPlane = 0.1f,
+        farPlane = 512f,
+        selfLocalId = selfLocalId,
+        width = width,
+        height = height,
+        maxNodes = maxNodes,
+        viewportOffsetX = viewportOffsetX,
+        viewportWidth = viewportWidth,
+    )
 }

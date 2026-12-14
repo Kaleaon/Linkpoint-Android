@@ -45,7 +45,7 @@ class TerrainMaterialTest {
         assertTrue("terrain.mat must use shadingModel : lit", src.contains("shadingModel : lit"))
         assertFalse("terrain.mat must not use shadingModel : unlit", src.contains("shadingModel : unlit"))
         assertTrue("terrain.mat must require uv0 and tangents", src.contains("requires : [ uv0, tangents ]"))
-        assertTrue("terrain.mat must set matte roughness 0.95", src.contains("material.roughness = 0.95;"))
+        assertTrue("terrain.mat must set matte roughness 0.9", src.contains("material.roughness = 0.9;"))
         assertTrue("terrain.mat must set dielectric metallic 0.0", src.contains("material.metallic = 0.0;"))
     }
 
@@ -57,9 +57,19 @@ class TerrainMaterialTest {
         assertTrue("srgbToLinear must use 12.92 low-range divisor", src.contains("12.92"))
         assertTrue("srgbToLinear must use 0.055 / 1.055 high-range curve", src.contains("0.055") && src.contains("1.055"))
         assertTrue("srgbToLinear must use 2.4 exponent", src.contains("2.4"))
+        for (i in 0..3) {
+            assertTrue(
+                "terrain.mat must decode uFallback$i from sRGB to linear",
+                src.contains("srgbToLinear(materialParams.uFallback$i)"),
+            )
+            assertTrue(
+                "terrain.mat must decode uDetail$i from sRGB to linear",
+                src.contains("srgbToLinear(texture(materialParams_uDetail$i, tiled).rgb)"),
+            )
+        }
         assertTrue(
-            "terrain.mat must decode blended albedo into material.baseColor",
-            src.contains("material.baseColor = vec4(srgbToLinear(albedo), 1.0);"),
+            "terrain.mat must assign linear blended albedo into material.baseColor",
+            src.contains("material.baseColor = vec4(albedo, 1.0);"),
         )
     }
 
