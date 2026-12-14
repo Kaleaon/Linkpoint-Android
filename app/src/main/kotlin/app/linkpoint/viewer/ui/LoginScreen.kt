@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -108,6 +107,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
+import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
@@ -691,7 +691,7 @@ fun LoginScreen(host: ViewerHost) {
         }
     }
 
-    BackHandler(enabled = startupOverlay != StartupOverlay.NONE) {
+    val navigateStartupOverlayBack: () -> Unit = {
         startupOverlay = when (startupOverlay) {
             StartupOverlay.DIAGNOSTICS -> {
                 when {
@@ -736,91 +736,97 @@ fun LoginScreen(host: ViewerHost) {
             StartupOverlay.MCP_AGENT -> stringResource(R.string.shell_login_overlay_mcp_agent)
             StartupOverlay.NONE -> ""
         }
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(cs.background)
-                .systemBarsPadding(),
+        PredictiveBackContentHost(
+            enabled = true,
+            onBack = navigateStartupOverlayBack,
+            modifier = Modifier.fillMaxSize(),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(cs.background)
+                    .systemBarsPadding(),
             ) {
-                IconButton(
-                    onClick = {
-                        startupOverlay = when (startupOverlay) {
-                            StartupOverlay.DIAGNOSTICS -> {
-                                when {
-                                    openedDiagnosticsDirectly -> {
-                                        openedDiagnosticsDirectly = false
-                                        StartupOverlay.NONE
-                                    }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(
+                        onClick = {
+                            startupOverlay = when (startupOverlay) {
+                                StartupOverlay.DIAGNOSTICS -> {
+                                    when {
+                                        openedDiagnosticsDirectly -> {
+                                            openedDiagnosticsDirectly = false
+                                            StartupOverlay.NONE
+                                        }
 
-                                    openedFromDeveloperSettings -> {
+                                        openedFromDeveloperSettings -> {
+                                            openedFromDeveloperSettings = false
+                                            StartupOverlay.DEVELOPER_SETTINGS
+                                        }
+
+                                        else -> StartupOverlay.SETTINGS
+                                    }
+                                }
+
+                                StartupOverlay.MCP_AGENT -> {
+                                    if (openedFromDeveloperSettings) {
                                         openedFromDeveloperSettings = false
                                         StartupOverlay.DEVELOPER_SETTINGS
+                                    } else {
+                                        StartupOverlay.NONE
                                     }
-
-                                    else -> StartupOverlay.SETTINGS
                                 }
+
+                                StartupOverlay.SOUND, StartupOverlay.SETTINGS -> StartupOverlay.NONE
+
+                                else -> StartupOverlay.SETTINGS
                             }
-
-                            StartupOverlay.MCP_AGENT -> {
-                                if (openedFromDeveloperSettings) {
-                                    openedFromDeveloperSettings = false
-                                    StartupOverlay.DEVELOPER_SETTINGS
-                                } else {
-                                    StartupOverlay.NONE
-                                }
-                            }
-
-                            StartupOverlay.SOUND, StartupOverlay.SETTINGS -> StartupOverlay.NONE
-
-                            else -> StartupOverlay.SETTINGS
-                        }
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("startup_settings_back"),
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.shell_login_back_cd))
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("startup_settings_back"),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.shell_login_back_cd))
+                    }
+                    Text(
+                        text = overlayTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.linkpointHeading(),
+                    )
                 }
-                Text(
-                    text = overlayTitle,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.linkpointHeading(),
-                )
-            }
-            HorizontalDivider(color = cs.outlineVariant)
-            when (startupOverlay) {
-                StartupOverlay.SOUND -> SoundScreen(host)
+                HorizontalDivider(color = cs.outlineVariant)
+                when (startupOverlay) {
+                    StartupOverlay.SOUND -> SoundScreen(host)
 
-                StartupOverlay.SETTINGS -> SettingsScreen(
-                    host = host,
-                    onOpenControls = { startupOverlay = StartupOverlay.CONTROLS },
-                    onOpenDeveloperSettings = { startupOverlay = StartupOverlay.DEVELOPER_SETTINGS },
-                )
+                    StartupOverlay.SETTINGS -> SettingsScreen(
+                        host = host,
+                        onOpenControls = { startupOverlay = StartupOverlay.CONTROLS },
+                        onOpenDeveloperSettings = { startupOverlay = StartupOverlay.DEVELOPER_SETTINGS },
+                    )
 
-                StartupOverlay.CONTROLS -> ControlsSettingsScreen(host)
+                    StartupOverlay.CONTROLS -> ControlsSettingsScreen(host)
 
-                StartupOverlay.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
-                    host = host,
-                    onOpenBugReports = {
-                        openedDiagnosticsDirectly = false
-                        openedFromDeveloperSettings = true
-                        startupOverlay = StartupOverlay.DIAGNOSTICS
-                    },
-                    onOpenMcpAgent = {
-                        openedFromDeveloperSettings = true
-                        startupOverlay = StartupOverlay.MCP_AGENT
-                    },
-                )
+                    StartupOverlay.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
+                        host = host,
+                        onOpenBugReports = {
+                            openedDiagnosticsDirectly = false
+                            openedFromDeveloperSettings = true
+                            startupOverlay = StartupOverlay.DIAGNOSTICS
+                        },
+                        onOpenMcpAgent = {
+                            openedFromDeveloperSettings = true
+                            startupOverlay = StartupOverlay.MCP_AGENT
+                        },
+                    )
 
-                StartupOverlay.DIAGNOSTICS -> DiagnosticsAndBugReportsContent(host)
+                    StartupOverlay.DIAGNOSTICS -> DiagnosticsAndBugReportsContent(host)
 
-                StartupOverlay.MCP_AGENT -> McpControlCenterScreen(host)
+                    StartupOverlay.MCP_AGENT -> McpControlCenterScreen(host)
 
-                StartupOverlay.NONE -> Unit
+                    StartupOverlay.NONE -> Unit
+                }
             }
         }
         return

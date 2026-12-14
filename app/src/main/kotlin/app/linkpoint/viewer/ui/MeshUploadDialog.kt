@@ -7,7 +7,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -84,6 +83,7 @@ import app.linkpoint.viewer.audio.AndroidVorbisAudioTranscoder
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.PredictiveBackSheetContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -249,8 +249,6 @@ fun AssetUploadScreen(
     var uploading by remember { mutableStateOf(false) }
     var uploadError by remember { mutableStateOf<String?>(null) }
     var receipts by remember { mutableStateOf<List<UploadedAssetReceipt>>(emptyList()) }
-
-    BackHandler(enabled = onClose != null) { onClose?.invoke() }
 
     DisposableEffect(Unit) {
         onDispose { host.worldInput.textInputFocused = false }
@@ -1084,156 +1082,162 @@ fun AssetUploadScreen(
         }
     }
 
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(12.dp),
-        contentAlignment = Alignment.TopCenter,
+    PredictiveBackSheetContainer(
+        enabled = onClose != null,
+        onDismiss = { onClose?.invoke() },
+        modifier = Modifier.fillMaxSize(),
     ) {
-        val isWide = maxWidth >= 820.dp
-        ThemedToolPanel(
-            title = stringResource(R.string.upload_panel_title),
-            subtitle = stringResource(R.string.upload_panel_subtitle),
-            onClose = onClose,
-            headerActions = {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.surfaceContainerHighest.copy(alpha = 0.85f),
-                    border = BorderStroke(1.dp, cs.outlineVariant),
-                    modifier = Modifier
-                        .clickable(
-                            enabled = connState == ConnectionState.CONNECTED,
-                            role = Role.Button,
-                        ) {
-                            host.session.refreshBalance()
-                        }
-                        .testTag("upload_header_balance_pill"),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.AccountBalanceWallet,
-                            contentDescription = "Refresh L$ balance",
-                            tint = cs.primary,
-                            modifier = Modifier.size(15.dp),
-                        )
-                        Text(
-                            text = stringResource(
-                                R.string.commerce_upload_balance_pill,
-                                AssetUploadLogic.formatLindenOrPlaceholder(balanceLinden),
-                            ),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontFeatureSettings = "tnum",
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            color = cs.onSurface,
-                        )
-                    }
-                }
-            },
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = if (isWide) 1160.dp else 720.dp)
-                .testTag("asset_upload_screen"),
+                .padding(12.dp),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                sharedBannerKind?.let { bannerKind ->
-                    val bannerLabel = when (bannerKind) {
-                        UploadAssetKind.TEXT -> stringResource(R.string.inbound_share_text_banner)
-
-                        else -> sharedSourceLabel?.takeIf { it.isNotBlank() }?.let { appLabel ->
-                            stringResource(R.string.inbound_share_banner_from_app, appLabel)
-                        } ?: stringResource(R.string.inbound_share_banner_generic)
-                    }
+            val isWide = maxWidth >= 820.dp
+            ThemedToolPanel(
+                title = stringResource(R.string.upload_panel_title),
+                subtitle = stringResource(R.string.upload_panel_subtitle),
+                onClose = onClose,
+                headerActions = {
                     Surface(
                         shape = MaterialTheme.shapes.small,
-                        color = cs.primaryContainer.copy(alpha = 0.18f),
-                        border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.3f)),
+                        color = cs.surfaceContainerHighest.copy(alpha = 0.85f),
+                        border = BorderStroke(1.dp, cs.outlineVariant),
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("upload_shared_source_banner"),
+                            .clickable(
+                                enabled = connState == ConnectionState.CONNECTED,
+                                role = Role.Button,
+                            ) {
+                                host.session.refreshBalance()
+                            }
+                            .testTag("upload_header_balance_pill"),
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             Icon(
-                                imageVector = if (bannerKind == UploadAssetKind.TEXT) {
-                                    Icons.Filled.Description
-                                } else {
-                                    Icons.Filled.Image
-                                },
-                                contentDescription = null,
+                                imageVector = Icons.Filled.AccountBalanceWallet,
+                                contentDescription = "Refresh L$ balance",
                                 tint = cs.primary,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(15.dp),
                             )
                             Text(
-                                text = bannerLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = cs.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                text = stringResource(
+                                    R.string.commerce_upload_balance_pill,
+                                    AssetUploadLogic.formatLindenOrPlaceholder(balanceLinden),
+                                ),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontFeatureSettings = "tnum",
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = cs.onSurface,
                             )
                         }
                     }
-                }
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    if (isWide) {
-                        Row(
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = if (isWide) 1160.dp else 720.dp)
+                    .testTag("asset_upload_screen"),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    sharedBannerKind?.let { bannerKind ->
+                        val bannerLabel = when (bannerKind) {
+                            UploadAssetKind.TEXT -> stringResource(R.string.inbound_share_text_banner)
+
+                            else -> sharedSourceLabel?.takeIf { it.isNotBlank() }?.let { appLabel ->
+                                stringResource(R.string.inbound_share_banner_from_app, appLabel)
+                            } ?: stringResource(R.string.inbound_share_banner_generic)
+                        }
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = cs.primaryContainer.copy(alpha = 0.18f),
+                            border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.3f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("upload_shared_source_banner"),
                         ) {
-                            Box(
+                            Row(
                                 modifier = Modifier
-                                    .weight(1.15f)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = if (bannerKind == UploadAssetKind.TEXT) {
+                                        Icons.Filled.Description
+                                    } else {
+                                        Icons.Filled.Image
+                                    },
+                                    contentDescription = null,
+                                    tint = cs.primary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = bannerLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = cs.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        if (isWide) {
+                            Row(
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1.15f)
+                                        .verticalScroll(rememberScrollState()),
+                                ) {
+                                    sourceAndConversionPane()
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .weight(0.85f)
+                                        .verticalScroll(rememberScrollState()),
+                                ) {
+                                    metadataAndUploadPane()
+                                }
+                            }
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
                                     .verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
                                 sourceAndConversionPane()
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .weight(0.85f)
-                                    .verticalScroll(rememberScrollState()),
-                            ) {
+                                HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
                                 metadataAndUploadPane()
                             }
                         }
-                    } else {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            sourceAndConversionPane()
-                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.6f))
-                            metadataAndUploadPane()
-                        }
                     }
-                }
 
-                // Pinned sticky bottom Server Fee Quote tray
-                ServerFeeQuoteTray(
-                    quoteState = quoteState,
-                    balanceLinden = balanceLinden,
-                    payloadReadyForQuote = payloadReadyForQuote,
-                    canConfirmUpload = canConfirmUpload,
-                    hasUploadCap = hasUploadCap,
-                    uploading = uploading,
-                    onRequestQuote = requestFeeQuote,
-                    onConfirmUpload = confirmAndUpload,
-                    onRefreshBalance = { host.session.refreshBalance() },
-                )
+                    // Pinned sticky bottom Server Fee Quote tray
+                    ServerFeeQuoteTray(
+                        quoteState = quoteState,
+                        balanceLinden = balanceLinden,
+                        payloadReadyForQuote = payloadReadyForQuote,
+                        canConfirmUpload = canConfirmUpload,
+                        hasUploadCap = hasUploadCap,
+                        uploading = uploading,
+                        onRequestQuote = requestFeeQuote,
+                        onConfirmUpload = confirmAndUpload,
+                        onRefreshBalance = { host.session.refreshBalance() },
+                    )
+                }
             }
         }
     }
