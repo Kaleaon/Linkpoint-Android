@@ -1130,6 +1130,24 @@ class Prefs(private val sp: SharedPreferences) {
         get() = ThumbstickPlacement.fromKey(sp.getString("thumbstick_placement", null))
         set(v) = sp.edit { putString("thumbstick_placement", v.name) }
 
+    /** Global HUD overlay scale (0.50..1.75) and viewport edge padding (0.00..0.30) settings. */
+    var hudOverlayLayoutSettings: HudOverlayLayoutSettings
+        get() = HudOverlayLayoutSettings(
+            globalScale = sp.getFloat("hud_global_scale", HudOverlayLayoutSettings.DEFAULT_GLOBAL_SCALE),
+            horizontalPadding = sp.getFloat("hud_padding_horizontal", HudOverlayLayoutSettings.DEFAULT_PADDING),
+            topPadding = sp.getFloat("hud_padding_top", HudOverlayLayoutSettings.DEFAULT_PADDING),
+            bottomPadding = sp.getFloat("hud_padding_bottom", HudOverlayLayoutSettings.DEFAULT_PADDING),
+        ).normalized()
+        set(v) {
+            val normalized = v.normalized()
+            sp.edit {
+                putFloat("hud_global_scale", normalized.globalScale)
+                putFloat("hud_padding_horizontal", normalized.horizontalPadding)
+                putFloat("hud_padding_top", normalized.topPadding)
+                putFloat("hud_padding_bottom", normalized.bottomPadding)
+            }
+        }
+
     /** Persist incoming/outgoing local chat, IMs, and group messages to app-private chat logs. */
     var chatLogsEnabled: Boolean
         get() = sp.getBoolean("chat_logs_enabled", true)
