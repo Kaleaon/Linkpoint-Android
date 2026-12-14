@@ -52,6 +52,7 @@ class ForegroundAlertRouterTest {
         val settings: MutableStateFlow<AudioSettings> = MutableStateFlow(AudioSettings(uiSoundsOn = true)),
         val doNotDisturb: MutableStateFlow<Boolean> = MutableStateFlow(false),
         val mutedIds: MutableStateFlow<Set<UUID>> = MutableStateFlow(emptySet()),
+        val keywordMatcherProvider: () -> KeywordAlertMatcher? = { null },
     ) {
         val chat = MutableStateFlow(initialChat)
         val groupChat = MutableStateFlow(initialGroupChat)
@@ -88,6 +89,7 @@ class ForegroundAlertRouterTest {
                     playedChannels += channel
                 }
             },
+            keywordMatcherProvider = keywordMatcherProvider,
         )
     }
 
@@ -442,5 +444,83 @@ class ForegroundAlertRouterTest {
             ),
             fixture.playedChannels,
         )
+    }
+
+    @Test
+    fun `keyword matches in live chat, group chat, and conference route to KEYWORD_ALERT while honoring muted and DND`() = runTest {
+        var now = 10_000L
+        val policy = UiSoundPolicy(clockMs = { now })
+        val senderId = UUID.randomUUID()
+        val mutedSenderId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val confId = UUID.randomUUID()
+        val matcher = KeywordAlertMatcher.compile(
+            KeywordAlertConfig(
+                enabled = true,
+                rawKeywords = "event, music",
+                includeAvatarName = false,
+                wholeWordsOnly = true,
+                watchLocalChat = true,
+                watchPrivateIm = true,
+                watchGroupChat = true,
+            ),
+        )
+        val fixture = RouterFixture(
+            scope = this,
+            policy = policy,
+            mutedIds = MutableStateFlow(setOf(mutedSenderId)),
+            keywordMatcherProvider = { matcher },
+        )
+        fixture.router.start()
+        runCurrent()
+
+        // Live local chat keyword match plays KEYWORD_ALERT on KEYWORD_ALERTS.
+        fixture.chat.value = listOf(
+            ChatEntry(1L, ChatKind.LOCAL, senderId, "Aria", "Live music starts now!", timestampMs = now),
+        )
+        runCurrent()
+        assertEquals(listOf(SoundCall(UiSoundEffect.KEYWORD_ALERT, senderId, true)), fixture.played)
+        assertEquals(listOf(AlertBackgroundChannel.KEYWORD_ALERTS), fixture.playedChannels)
+
+        // Advance past cooldown and test muted sender + historical + outgoing are skipped.
+        now += 2_000L
+        fixture.chat.value = fixture.chat.value + listOf(
+            ChatEntry(2L, ChatKind.LOCAL, mutedSenderId, "Muted", "Live music!", timestampMs = now),
+            ChatEntry(3L, ChatKind.LOCAL, senderId, "Aria", "Old event", isHistorical = true, timestampMs = now),
+            ChatEntry(4L, ChatKind.LOCAL, senderId, "Me", "My event", outgoing = true, timestampMs = now),
+        )
+        runCurrent()
+        assertEquals(1, fixture.played.size)
+
+        // Group chat keyword match plays KEYWORD_ALERT.
+        now += 2_000L
+        fixture.groupChat.value = mapOf(
+            groupId to listOf(
+                GroupChatEntry(10L, groupId, senderId, "Bob", "Big event at plaza!", timestampMs = now),
+            ),
+        )
+        runCurrent()
+        assertEquals(2, fixture.played.size)
+        assertEquals(UiSoundEffect.KEYWORD_ALERT, fixture.played.last().effect)
+        assertEquals(AlertBackgroundChannel.KEYWORD_ALERTS, fixture.playedChannels.last())
+
+        // Conference chat keyword match plays KEYWORD_ALERT.
+        now += 2_000L
+        fixture.conferenceChat.value = mapOf(
+            confId to listOf(
+                ConferenceChatEntry(20L, confId, senderId, "Carol", "Check out the music!", timestampMs = now),
+            ),
+        )
+        runCurrent()
+        assertEquals(3, fixture.played.size)
+        assertEquals(UiSoundEffect.KEYWORD_ALERT, fixture.played.last().effect)
+        assertEquals(AlertBackgroundChannel.KEYWORD_ALERTS, fixture.playedChannels.last())
+
+        // Do Not Disturb suppresses foreground keyword chime.
+        now += 2_000L
+        fixture.doNotDisturb.value = true
+        fixture.chat.value = fixture.chat.value + ChatEntry(5L, ChatKind.LOCAL, senderId, "Aria", "Another event!", timestampMs = now)
+        runCurrent()
+        assertEquals(3, fixture.played.size)
     }
 }

@@ -42,6 +42,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -201,6 +204,41 @@ internal fun BackendCapabilityBadge(
     }
 }
 
+internal fun bindLifecycleStartStop(
+    lifecycle: Lifecycle,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+): () -> Unit {
+    var isStarted = false
+    fun startIfNeeded() {
+        if (!isStarted) {
+            isStarted = true
+            onStart()
+        }
+    }
+    fun stopIfNeeded() {
+        if (isStarted) {
+            isStarted = false
+            onStop()
+        }
+    }
+    val observer = LifecycleEventObserver { _, event ->
+        when (event) {
+            Lifecycle.Event.ON_START -> startIfNeeded()
+            Lifecycle.Event.ON_STOP -> stopIfNeeded()
+            else -> Unit
+        }
+    }
+    lifecycle.addObserver(observer)
+    if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+        startIfNeeded()
+    }
+    return {
+        lifecycle.removeObserver(observer)
+        stopIfNeeded()
+    }
+}
+
 /**
  * Second Life–style Preferences → Graphics panel with:
  * - 7-step **Quality and Speed** slider (`Low` → `Ultra`) + quick-jump tier chips
@@ -252,9 +290,14 @@ internal fun GraphicsSettingsPanel(
     val xrHeadTracking by host.xrHeadTrackingEnabled.collectAsState()
     val xrStatus = remember(ctx) { OpenXrSessionManager(ctx).status.value }
     val displayPowerMonitor = remember(ctx) { DevicePowerDisplayMonitor(ctx) }
-    DisposableEffect(displayPowerMonitor) {
-        displayPowerMonitor.start()
-        onDispose { displayPowerMonitor.stop() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, displayPowerMonitor) {
+        val unbind = bindLifecycleStartStop(
+            lifecycle = lifecycleOwner.lifecycle,
+            onStart = { displayPowerMonitor.start() },
+            onStop = { displayPowerMonitor.stop() },
+        )
+        onDispose { unbind() }
     }
     LaunchedEffect(batterySaver) {
         displayPowerMonitor.updateAppBatterySaver(batterySaver)
