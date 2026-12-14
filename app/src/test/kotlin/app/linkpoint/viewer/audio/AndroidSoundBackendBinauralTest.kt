@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.audio
 
+import app.linkpoint.core.TestSignal
 import app.linkpoint.core.audio.BinauralHrtfMixer
 import app.linkpoint.core.audio.Listener
 import app.linkpoint.core.audio.SoundFetcher
@@ -54,7 +55,7 @@ class AndroidSoundBackendBinauralTest {
             harness.backend.play(channel = 1, soundId = soundId, loop = true, left = 0f, right = 1f)
             harness.backend.setSourcePose(channel = 1, pose = rightPose)
 
-            assertTrue("Expected decode to run on IO thread", harness.waitForBlocks(minBlocks = 6))
+            harness.awaitBlocks(minBlocks = 6, what = "decode to run on IO thread")
             assertEquals(1, harness.decodeCount.get())
             assertEquals("TestBinauralIoThread", harness.lastDecodeThread.get())
             assertTrue("HeadTracker should have started", harness.headTracker.started.get())
@@ -72,7 +73,7 @@ class AndroidSoundBackendBinauralTest {
             harness.headTracker.emitDelta(0f, 0f, sin(halfAngle), cos(halfAngle))
 
             val beforeHeadBlocks = harness.sink.writtenBlocks.get()
-            assertTrue(harness.waitForBlocks(minBlocks = beforeHeadBlocks + 6))
+            harness.awaitBlocks(minBlocks = beforeHeadBlocks + 6)
             val (l2, r2) = harness.sink.latestChannelRms(blocks = 4)
             assertTrue("Expected head rotation right to shift front sound to left ear (L=$l2, R=$r2)", l2 > r2 * 1.25f)
         } finally {
@@ -92,12 +93,12 @@ class AndroidSoundBackendBinauralTest {
 
             harness.backend.setListenerPose(Listener(Vec3.ZERO))
             harness.backend.play(channel = 10, soundId = soundId, loop = false, left = 0.8f, right = 0.8f)
-            assertTrue("Expected channel 10 to finish", harness.waitForFinishedChannel(10))
+            harness.awaitFinishedChannel(10)
             assertEquals(1, harness.decodeCount.get())
 
             // Replaying the same soundId hits the in-memory PCM cache without re-decoding.
             harness.backend.play(channel = 11, soundId = soundId, loop = false, left = 0.8f, right = 0.8f)
-            assertTrue("Expected channel 11 to finish", harness.waitForFinishedChannel(11))
+            harness.awaitFinishedChannel(11)
             assertEquals("Cached PCM should avoid second decode", 1, harness.decodeCount.get())
         } finally {
             harness.close()
@@ -124,7 +125,7 @@ class AndroidSoundBackendBinauralTest {
                 harness.backend.setSourcePose(i + 1, pose)
             }
 
-            assertTrue(harness.waitForBlocks(minBlocks = 8))
+            harness.awaitBlocks(minBlocks = 8)
             val (l, r) = harness.sink.latestChannelRms(blocks = 4)
             assertTrue("Expected audible stereo mix across 16 sources (L=$l, R=$r)", l > 0.05f && r > 0.05f)
 
@@ -156,7 +157,7 @@ class AndroidSoundBackendBinauralTest {
             harness.backend.play(channel = 1, soundId = soundId, loop = true, left = 0.8f, right = 0.8f)
             harness.backend.setSourcePose(channel = 1, pose = pose)
 
-            assertTrue("Expected binaural blocks before suspend", harness.waitForBlocks(minBlocks = 6))
+            harness.awaitBlocks(minBlocks = 6, what = "binaural blocks before suspend")
             assertEquals(1, harness.decodeCount.get())
             assertEquals(1, harness.headTracker.startCount.get())
             assertEquals(0, harness.headTracker.stopCount.get())
@@ -166,7 +167,7 @@ class AndroidSoundBackendBinauralTest {
             assertTrue("Expected sink.pauseAndFlush() on suspend", harness.sink.pauseAndFlushCount.get() >= 1)
             assertEquals("Expected headTracker.stop() on suspend", 1, harness.headTracker.stopCount.get())
             assertFalse("AudioTrack sink must stay alive across suspend", harness.sink.released.get())
-            assertTrue("Expected BinauralAudioRender thread to park", harness.waitForRenderThreadParked())
+            harness.awaitRenderThreadParked()
 
             val writesWhileParked = harness.sink.writtenBlocks.get()
             val iterationsWhileParked = harness.backend.renderLoopIterations.get()
@@ -187,7 +188,7 @@ class AndroidSoundBackendBinauralTest {
 
             harness.backend.play(channel = 3, soundId = soundId, loop = true, left = 0.8f, right = 0.8f)
             harness.backend.setSourcePose(channel = 3, pose = pose)
-            assertTrue("Expected binaural blocks after resume", harness.waitForBlocks(minBlocks = writesWhileParked + 6))
+            harness.awaitBlocks(minBlocks = writesWhileParked + 6, what = "binaural blocks after resume")
             assertTrue("Expected sink.play() on resume", harness.sink.playCount.get() > playCountBeforeResume)
             assertEquals("Cached PCM must be reused without re-decoding", 1, harness.decodeCount.get())
         } finally {
@@ -218,7 +219,7 @@ class AndroidSoundBackendBinauralTest {
 
             // Suspend while PCM decode is in flight.
             harness.backend.suspend()
-            assertTrue("Expected render thread to park", harness.waitForRenderThreadParked())
+            harness.awaitRenderThreadParked()
             val writesAfterSuspend = harness.sink.writtenBlocks.get()
             val iterationsAfterSuspend = harness.backend.renderLoopIterations.get()
 
@@ -236,7 +237,7 @@ class AndroidSoundBackendBinauralTest {
             // On resume, the decoded PCM is already cached so replay succeeds without re-decoding.
             harness.backend.resume()
             harness.backend.play(channel = 2, soundId = soundId, loop = true, left = 0.8f, right = 0.8f)
-            assertTrue("Expected playback after resume", harness.waitForBlocks(minBlocks = writesAfterSuspend + 4))
+            harness.awaitBlocks(minBlocks = writesAfterSuspend + 4, what = "playback after resume")
             assertEquals("Cached PCM from completed decode should avoid second decode", 1, harness.decodeCount.get())
         } finally {
             allowDecodeFinish.countDown()
@@ -277,7 +278,7 @@ class AndroidSoundBackendBinauralTest {
             idleIds.forEachIndexed { idx, id ->
                 harness.seedSound(id, fakeOggVorbis(), clip)
                 harness.backend.play(channel = 100 + idx, soundId = id, loop = false, left = 0.8f, right = 0.8f)
-                assertTrue("Expected idle sound $idx to finish", harness.waitForFinishedChannel(100 + idx))
+                harness.awaitFinishedChannel(100 + idx)
             }
 
             // Start 1 actively playing looping sound.
@@ -285,9 +286,9 @@ class AndroidSoundBackendBinauralTest {
             harness.seedSound(activeId, fakeOggVorbis(), FloatArray(256) { 0.5f })
             val blocksBeforeActive = harness.sink.writtenBlocks.get()
             harness.backend.play(channel = 200, soundId = activeId, loop = true, left = 0.8f, right = 0.8f)
-            assertTrue(
-                "Expected active looping channel to decode and render",
-                harness.waitForBlocks(minBlocks = blocksBeforeActive + 2),
+            harness.awaitBlocks(
+                minBlocks = blocksBeforeActive + 2,
+                what = "active looping channel to decode and render",
             )
             assertTrue("Expected active sound to be cached before trim", harness.backend.isPcmCached(activeId))
             assertEquals(5, harness.backend.cachedPcmCount)
@@ -316,7 +317,7 @@ class AndroidSoundBackendBinauralTest {
 
             // Release the decoder gate and confirm decodingId completes cleanly.
             decodeGate.countDown()
-            assertTrue("Expected decoding channel 201 to finish after trim", harness.waitForFinishedChannel(201))
+            harness.awaitFinishedChannel(201)
             assertTrue("Decoded sound should now be cached", harness.backend.isPcmCached(decodingId))
         } finally {
             decodeGate.countDown()
@@ -326,7 +327,77 @@ class AndroidSoundBackendBinauralTest {
 
     // ---- Test doubles ----
 
+    @Test
+    fun `trimMemory evicts idle pcmCache entries while preserving active playing sounds`() {
+        val clipBytes = 2_000 * 4L // 8,000 bytes per clip
+        val harness = BinauralHarness(maxPcmCacheBytes = clipBytes * 4L)
+        try {
+            val activeId = UUID.randomUUID()
+            val idle1 = UUID.randomUUID()
+            val idle2 = UUID.randomUUID()
+            val idle3 = UUID.randomUUID()
+            val pcm = FloatArray(2_000) { 0.25f }
+
+            harness.seedSound(activeId, fakeOggVorbis(), pcm)
+            harness.seedSound(idle1, fakeOggVorbis(), pcm)
+            harness.seedSound(idle2, fakeOggVorbis(), pcm)
+            harness.seedSound(idle3, fakeOggVorbis(), pcm)
+
+            // Play active looping sound + 3 short one-shot sounds that finish and become idle in pcmCache.
+            harness.backend.play(channel = 1, soundId = activeId, loop = true, left = 1f, right = 1f)
+            harness.backend.play(channel = 2, soundId = idle1, loop = false, left = 1f, right = 1f)
+            harness.backend.play(channel = 3, soundId = idle2, loop = false, left = 1f, right = 1f)
+            harness.backend.play(channel = 4, soundId = idle3, loop = false, left = 1f, right = 1f)
+
+            harness.awaitFinishedChannel(2)
+            harness.awaitFinishedChannel(3)
+            harness.awaitFinishedChannel(4)
+            assertEquals(4, harness.backend.pcmCacheEntryCountForTesting())
+            assertEquals(clipBytes * 4L, harness.backend.pcmCacheBytesForTesting())
+
+            // Non-aggressive trim reduces cache down to <= 50% of maxPcmCacheBytes.
+            harness.backend.trimMemory(aggressive = false)
+            assertTrue(
+                "Non-aggressive trim must shrink pcmCacheBytes (${harness.backend.pcmCacheBytesForTesting()}) <= ${clipBytes * 2L}",
+                harness.backend.pcmCacheBytesForTesting() <= clipBytes * 2L,
+            )
+
+            // Aggressive trim evicts all remaining idle entries while keeping the active looping sound.
+            harness.backend.trimMemory(aggressive = true)
+            assertEquals(1, harness.backend.pcmCacheEntryCountForTesting())
+            assertEquals(clipBytes, harness.backend.pcmCacheBytesForTesting())
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun `scaled maxPcmCacheBytes evicts oldest idle PCM buffers on insert`() {
+        val clipBytes = 2_000 * 4L // 8,000 bytes per clip
+        val harness = BinauralHarness(maxPcmCacheBytes = clipBytes * 2L)
+        try {
+            val pcm = FloatArray(2_000) { 0.2f }
+            val ids = List(4) { UUID.randomUUID() }
+            ids.forEachIndexed { idx, id ->
+                harness.seedSound(id, fakeOggVorbis(), pcm)
+                harness.backend.play(channel = idx + 1, soundId = id, loop = false, left = 1f, right = 1f)
+                harness.awaitFinishedChannel(idx + 1)
+            }
+            assertTrue(
+                "PCM cache bytes (${harness.backend.pcmCacheBytesForTesting()}) must stay <= ${clipBytes * 2L}",
+                harness.backend.pcmCacheBytesForTesting() <= clipBytes * 2L,
+            )
+            assertTrue(
+                "PCM cache entries (${harness.backend.pcmCacheEntryCountForTesting()}) must stay <= 2",
+                harness.backend.pcmCacheEntryCountForTesting() <= 2,
+            )
+        } finally {
+            harness.close()
+        }
+    }
+
     private class BinauralHarness(
+        maxPcmCacheBytes: Long = AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES,
         private val beforeDecode: (UUID?) -> Unit = {},
     ) {
         val dir: File = Files.createTempDirectory("android-sound-binaural-test").toFile()
@@ -378,6 +449,8 @@ class AndroidSoundBackendBinauralTest {
         }
 
         val finishedChannels = CopyOnWriteArrayList<Int>()
+        val finishedSignal = TestSignal()
+        val renderThreadParkedSignal = TestSignal()
 
         val backend = AndroidSoundBackend(
             dir = dir,
@@ -397,8 +470,15 @@ class AndroidSoundBackendBinauralTest {
             callbackScheduler = scheduler,
             ioExecutor = ioExecutor,
             shutdownIoExecutorOnRelease = true,
+            maxPcmCacheBytes = maxPcmCacheBytes,
         ).also { b ->
-            b.onFinished = { ch -> finishedChannels += ch }
+            b.onFinished = { ch ->
+                finishedChannels += ch
+                finishedSignal.signal()
+            }
+            b.onRenderThreadParked = {
+                renderThreadParkedSignal.signal()
+            }
         }
 
         fun seedSound(id: UUID, oggBytes: ByteArray, decodedPcm: FloatArray) {
@@ -415,31 +495,32 @@ class AndroidSoundBackendBinauralTest {
             assertNotNull("Expected SoundFetcher to cache $id", sounds.peek(id))
         }
 
-        fun waitForBlocks(minBlocks: Int, timeoutMs: Long = 3_000L): Boolean {
-            val deadline = System.currentTimeMillis() + timeoutMs
-            while (System.currentTimeMillis() < deadline) {
-                if (sink.writtenBlocks.get() >= minBlocks) return true
-                Thread.sleep(5)
+        fun awaitBlocks(
+            minBlocks: Int,
+            timeoutMs: Long = 3_000L,
+            what: String = "$minBlocks audio blocks",
+        ) {
+            sink.writtenSignal.awaitConditionBlocking(timeoutMs = timeoutMs, what = what) {
+                sink.writtenBlocks.get() >= minBlocks
             }
-            return sink.writtenBlocks.get() >= minBlocks
         }
 
-        fun waitForFinishedChannel(channel: Int, timeoutMs: Long = 3_000L): Boolean {
-            val deadline = System.currentTimeMillis() + timeoutMs
-            while (System.currentTimeMillis() < deadline) {
-                if (channel in finishedChannels) return true
-                Thread.sleep(5)
+        fun awaitFinishedChannel(
+            channel: Int,
+            timeoutMs: Long = 3_000L,
+        ) {
+            finishedSignal.awaitConditionBlocking(timeoutMs = timeoutMs, what = "channel $channel to finish") {
+                channel in finishedChannels
             }
-            return channel in finishedChannels
         }
 
-        fun waitForRenderThreadParked(timeoutMs: Long = 3_000L): Boolean {
-            val deadline = System.currentTimeMillis() + timeoutMs
-            while (System.currentTimeMillis() < deadline) {
-                if (backend.renderThreadParked.get()) return true
-                Thread.sleep(5)
+        fun awaitRenderThreadParked(timeoutMs: Long = 3_000L) {
+            renderThreadParkedSignal.awaitConditionBlocking(
+                timeoutMs = timeoutMs,
+                what = "BinauralAudioRender thread to park",
+            ) {
+                backend.renderThreadParked.get()
             }
-            return backend.renderThreadParked.get()
         }
 
         fun awaitShutdown() {
@@ -459,6 +540,7 @@ class AndroidSoundBackendBinauralTest {
         val playCount = AtomicInteger(0)
         val pauseAndFlushCount = AtomicInteger(0)
         val writtenBlocks = AtomicInteger(0)
+        val writtenSignal = TestSignal()
         val released = AtomicBoolean(false)
         private val history = ArrayDeque<ShortArray>(32)
 
@@ -479,6 +561,7 @@ class AndroidSoundBackendBinauralTest {
                 history.addLast(copy)
             }
             writtenBlocks.incrementAndGet()
+            writtenSignal.signal()
             Thread.sleep(2)
             return count
         }

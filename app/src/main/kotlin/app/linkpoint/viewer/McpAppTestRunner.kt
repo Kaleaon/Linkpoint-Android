@@ -46,17 +46,22 @@ data class McpTestSuiteReport(
         put("failedCount", failedCount)
         put("skippedCount", skippedCount)
         put("durationMs", durationMs)
-        put("results", buildJsonArray {
-            for (r in results) {
-                add(buildJsonObject {
-                    put("suite", r.suite)
-                    put("name", r.name)
-                    put("status", r.status.name)
-                    put("durationMs", r.durationMs)
-                    put("details", r.details)
-                })
-            }
-        })
+        put(
+            "results",
+            buildJsonArray {
+                for (r in results) {
+                    add(
+                        buildJsonObject {
+                            put("suite", r.suite)
+                            put("name", r.name)
+                            put("status", r.status.name)
+                            put("durationMs", r.durationMs)
+                            put("details", r.details)
+                        },
+                    )
+                }
+            },
+        )
     }
 }
 
@@ -262,7 +267,7 @@ object McpAppTestRunner {
                     if (region != null && x.isFinite() && y.isFinite() && x in 0f..256f && y in 0f..256f) {
                         McpTestStatus.PASS to "Region='${region.name}' pos=(${x.toInt()},${y.toInt()}), scene=${host.session.scene.snapshot().size}, meshes=${meshSummary.totalAssetsScanned} (${meshSummary.flaggedCount} flagged)"
                     } else {
-                        McpTestStatus.FAIL to "Invalid connected region/avatar bounds: region=${region?.name}, pos=(${x},${y})"
+                        McpTestStatus.FAIL to "Invalid connected region/avatar bounds: region=${region?.name}, pos=($x,$y)"
                     }
                 }
             }

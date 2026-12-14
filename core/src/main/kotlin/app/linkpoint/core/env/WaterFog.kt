@@ -101,14 +101,21 @@ object WaterFog {
      * `l = max(depth, 0.1)`.
      */
     fun waterFogViewNoClip(
-        fragPos: DoubleArray, eyePos: DoubleArray, waterHeight: Double,
-        density: Double, ks: Double, fogColor: DoubleArray,
+        fragPos: DoubleArray,
+        eyePos: DoubleArray,
+        waterHeight: Double,
+        density: Double,
+        ks: Double,
+        fogColor: DoubleArray,
     ): Fog {
         val view = scale(sub(fragPos, eyePos), 1.0 / len(sub(fragPos, eyePos)))
         val es = -view[2]
         val e0 = max(waterHeight - eyePos[2], 0.0)
-        val intV = if (eyePos[2] < waterHeight) eyePos.copyOf()
-        else add(eyePos, scale(view, (waterHeight - eyePos[2]) / view[2]))
+        val intV = if (eyePos[2] < waterHeight) {
+            eyePos.copyOf()
+        } else {
+            add(eyePos, scale(view, (waterHeight - eyePos[2]) / view[2]))
+        }
         val depth = len(sub(fragPos, intV))
         val l = max(depth, 0.1)
         val kd = density
@@ -134,8 +141,13 @@ object WaterFog {
      * as the viewer computes it.
      */
     fun applyWaterFog(
-        color: DoubleArray, fragPos: DoubleArray, eyePos: DoubleArray, waterHeight: Double,
-        density: Double, ks: Double, fogColor: DoubleArray,
+        color: DoubleArray,
+        fragPos: DoubleArray,
+        eyePos: DoubleArray,
+        waterHeight: Double,
+        density: Double,
+        ks: Double,
+        fogColor: DoubleArray,
     ): DoubleArray {
         if (fragPos[2] > waterHeight) return color.copyOf()
         val fog = waterFogViewNoClip(fragPos, eyePos, waterHeight, density, ks, fogColor)

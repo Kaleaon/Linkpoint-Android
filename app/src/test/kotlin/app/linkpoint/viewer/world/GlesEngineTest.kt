@@ -1,21 +1,29 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.diagnostics.MaterialCompileRecord
 import app.linkpoint.core.scene.MatFileParser
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ui.resolveShadowBackendCapability
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
 import app.linkpoint.viewer.world.gles.GlesLightUniform
+import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
+import app.linkpoint.viewer.world.gles.GlesShaderLibrary
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesVersionPolicy
 import app.linkpoint.viewer.world.gles.SHADER_TIME_WRAP_SECONDS
+import app.linkpoint.viewer.world.gles.computeGlesObjectSignature
 import app.linkpoint.viewer.world.gles.wrapGlesShaderTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.UUID
 
 /**
  * Unit tests for Linkpoint's selectable OpenGL ES 3.0 / ES 2.0 viewer engine:
@@ -146,6 +154,215 @@ class GlesEngineTest {
         val waterEs2 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.WATER, useEs3 = false).fragmentSource
         assertTrue("WATER ES3 must use 96.0 specular power", waterEs3.contains("96.0) * 0.95"))
         assertTrue("WATER ES2 must use 64.0 specular power", waterEs2.contains("64.0) * 0.85"))
+    }
+
+    @Test
+    fun es3ShaderCatalogEnforcesCrossStageUboPrecisionParity() {
+        data class UboMember(
+            val name: String,
+            val type: String,
+            val explicitPrecision: String?,
+            val effectivePrecision: String,
+        )
+
+        val defaultPrecisionRegex = Regex("""precision\s+(lowp|mediump|highp)\s+(float|int)\s*;""")
+        val uboBlockRegex = Regex("""layout\s*\(\s*std140\s*\)\s*uniform\s+(\w+)\s*\{([^}]*)\}\s*;""", RegexOption.DOT_MATCHES_ALL)
+        val memberRegex = Regex("""^(?:(lowp|mediump|highp)\s+)?([a-zA-Z_]\w*)\s+([a-zA-Z_]\w*(?:\s*\[\s*\d+\s*\])?)$""")
+
+        fun parseUboBlocks(
+            source: String,
+            isVertex: Boolean,
+        ): Map<String, List<UboMember>> {
+            val cleaned =
+                source
+                    .replace(Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL), "")
+                    .replace(Regex("""//[^\n]*"""), "")
+
+            var defaultFloat = if (isVertex) "highp" else null
+            var defaultInt = if (isVertex) "highp" else "mediump"
+            for (match in defaultPrecisionRegex.findAll(cleaned)) {
+                val qualifier = match.groupValues[1]
+                when (match.groupValues[2]) {
+                    "float" -> defaultFloat = qualifier
+                    "int" -> defaultInt = qualifier
+                }
+            }
+
+            val blocks = LinkedHashMap<String, List<UboMember>>()
+            for (blockMatch in uboBlockRegex.findAll(cleaned)) {
+                val blockName = blockMatch.groupValues[1]
+                val body = blockMatch.groupValues[2]
+                val members = ArrayList<UboMember>()
+                for (rawDecl in body.split(';')) {
+                    val decl = rawDecl.trim()
+                    if (decl.isEmpty()) continue
+                    val memberMatch =
+                        memberRegex.matchEntire(decl)
+                            ?: error("Failed to parse UBO member declaration '$decl' in block '$blockName'")
+                    val explicit = memberMatch.groupValues[1].ifEmpty { null }
+                    val type = memberMatch.groupValues[2]
+                    val name = memberMatch.groupValues[3].replace(Regex("""\s+"""), "")
+                    val isIntType = type == "int" || type == "uint" || type.startsWith("ivec") || type.startsWith("uvec")
+                    val effective =
+                        explicit
+                            ?: (if (isIntType) defaultInt else defaultFloat)
+                            ?: error("No default precision for $type $name in $blockName")
+                    members += UboMember(name = name, type = type, explicitPrecision = explicit, effectivePrecision = effective)
+                }
+                blocks[blockName] = members
+            }
+            return blocks
+        }
+
+        var sharedBlockChecks = 0
+        var boneBlockChecks = 0
+        for (id in GlesShaderProgramId.entries) {
+            val es3 = GlesShaderCatalog.shaderPair(id, useEs3 = true)
+            val vsBlocks = parseUboBlocks(es3.vertexSource, isVertex = true)
+            val fsBlocks = parseUboBlocks(es3.fragmentSource, isVertex = false)
+
+            for ((blockName, vsMembers) in vsBlocks) {
+                if (blockName == "BoneUniforms") {
+                    boneBlockChecks++
+                    for (member in vsMembers) {
+                        assertEquals(
+                            "${id.name} BoneUniforms.${member.name} must declare explicit highp",
+                            "highp",
+                            member.explicitPrecision,
+                        )
+                    }
+                }
+                val fsMembers = fsBlocks[blockName] ?: continue
+                sharedBlockChecks++
+                assertEquals(
+                    "${id.name} UBO '$blockName' member count must match across VS and FS",
+                    vsMembers.size,
+                    fsMembers.size,
+                )
+                for (i in vsMembers.indices) {
+                    val vsM = vsMembers[i]
+                    val fsM = fsMembers[i]
+                    assertEquals("${id.name} UBO '$blockName'[$i] member name mismatch", vsM.name, fsM.name)
+                    assertEquals("${id.name} UBO '$blockName'.${vsM.name} type mismatch", vsM.type, fsM.type)
+                    assertEquals(
+                        "${id.name} UBO '$blockName'.${vsM.name} precision mismatch between VS (${vsM.effectivePrecision}) and FS (${fsM.effectivePrecision})",
+                        vsM.effectivePrecision,
+                        fsM.effectivePrecision,
+                    )
+                    assertEquals(
+                        "${id.name} UBO '$blockName'.${vsM.name} must declare explicit highp in VS",
+                        "highp",
+                        vsM.explicitPrecision,
+                    )
+                    assertEquals(
+                        "${id.name} UBO '$blockName'.${fsM.name} must declare explicit highp in FS",
+                        "highp",
+                        fsM.explicitPrecision,
+                    )
+                }
+            }
+        }
+        assertEquals("Expected PRIM_LIT, PRIM_UNLIT, and RIGGED_MESH to share FrameUniforms across VS/FS", 3, sharedBlockChecks)
+        assertEquals("Expected RIGGED_MESH and SHADOW_RIGGED to declare BoneUniforms", 2, boneBlockChecks)
+    }
+
+    @Test
+    fun riggedMeshEs2FallbackDropsBoneBudgetAndInvalidatesObjectSignature() {
+        var nextHandle = 100
+        val library =
+            GlesShaderLibrary(
+                preferEs3 = true,
+                compilerDelegate = { id ->
+                    val handle = nextHandle++
+                    if (id == GlesShaderProgramId.RIGGED_MESH) {
+                        val fallbackProgram =
+                            GlesProgram(
+                                id = id,
+                                handle = handle,
+                                glslVersionLabel = "gles20_fallback",
+                                maxBones = GlesShaderCatalog.MAX_GPU_BONES_ES2,
+                            )
+                        val record =
+                            MaterialCompileRecord(
+                                name = id.programName,
+                                source = "gles20_fallback",
+                                sizeBytes = 1024,
+                                compileMs = 1L,
+                                error = "ES3 fallback: simulated link failure",
+                            )
+                        fallbackProgram to record
+                    } else {
+                        val es3Program =
+                            GlesProgram(
+                                id = id,
+                                handle = handle,
+                                glslVersionLabel = "gles30",
+                                maxBones = GlesShaderCatalog.MAX_GPU_BONES_ES3,
+                                usesFrameUbo = id in setOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.PRIM_UNLIT),
+                            )
+                        val record =
+                            MaterialCompileRecord(
+                                name = id.programName,
+                                source = "gles30",
+                                sizeBytes = 1024,
+                                compileMs = 1L,
+                                error = null,
+                            )
+                        es3Program to record
+                    }
+                },
+            )
+
+        // RIGGED_MESH remains deferred after compileCore(), so initial bone budget assumes ES 3.0 (56).
+        library.compileCore()
+        assertTrue("RIGGED_MESH must remain in DEFERRED_PROGRAMS", GlesShaderProgramId.RIGGED_MESH in GlesShaderLibrary.DEFERRED_PROGRAMS)
+        assertEquals(GlesShaderCatalog.MAX_GPU_BONES_ES3, library.maxBonesForRiggedMesh())
+
+        val riggedObj = SimObject(localId = 42L, fullId = UUID(0L, 42L), pcode = PCode.PRIM, isAnimesh = true)
+        val hudObj = SimObject(localId = 99L, fullId = UUID(0L, 99L), pcode = PCode.PRIM)
+        val initialBones = library.maxBonesForRiggedMesh()
+        val initialRiggedSig =
+            computeGlesObjectSignature(
+                o = riggedObj,
+                lod = "high_lod",
+                ownerKey = 7L,
+                gpuSkinningEnabled = true,
+                maxBonesSupported = initialBones,
+            )
+        val initialHudSig = computeGlesObjectSignature(o = hudObj, lod = null, ownerKey = 0L, gpuSkinningEnabled = true)
+
+        // Deferred warmup compiles WATER then RIGGED_MESH; fallback drops bone budget from 56 to 24.
+        library.beginFrame(maxCompilesPerFrame = GlesShaderLibrary.DEFAULT_FRAME_COMPILE_BUDGET)
+        val warmed = library.warmUpNext(maxPrograms = 2)
+        assertEquals(2, warmed)
+        val fallbackBones = library.maxBonesForRiggedMesh()
+        assertEquals(GlesShaderCatalog.MAX_GPU_BONES_ES2, fallbackBones)
+
+        val fallbackRiggedSig =
+            computeGlesObjectSignature(
+                o = riggedObj,
+                lod = "high_lod",
+                ownerKey = 7L,
+                gpuSkinningEnabled = true,
+                maxBonesSupported = fallbackBones,
+            )
+        val afterFallbackHudSig = computeGlesObjectSignature(o = hudObj, lod = null, ownerKey = 0L, gpuSkinningEnabled = true)
+
+        assertNotEquals("Rigged object signature must change when maxBonesSupported drops from 56 to 24", initialRiggedSig, fallbackRiggedSig)
+        assertEquals("Default-parameter HUD signature must remain stable across bone budget fallback", initialHudSig, afterFallbackHudSig)
+
+        val rendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        assertTrue(
+            "GlesWorldRenderer must pass maxBonesSupported into objectSignature during syncSceneObjects",
+            rendererSrc.contains(
+                "objectSignature(o, lod, ownerAv?.localId ?: 0L, maxBonesSupported, attachRoot?.attachmentPoint ?: 0)",
+            ),
+        )
+        assertTrue(
+            "GlesWorldRenderer must track lastAppliedMaxBonesSupported and trigger forceSync on change",
+            rendererSrc.contains("lastAppliedMaxBonesSupported = maxBonesSupported") &&
+                rendererSrc.contains("currentMaxBones != lastAppliedMaxBonesSupported"),
+        )
     }
 
     @Test
