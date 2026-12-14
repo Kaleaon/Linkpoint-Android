@@ -160,6 +160,17 @@ class SharedHudControlCoordinator(
         invalidateVirtualNodes()
     }
 
+    fun setGlobalHudLayout(
+        globalScale: Float,
+        paddingH: Float,
+        paddingTop: Float,
+        paddingBottom: Float,
+    ) {
+        if (multiHudState.setGlobalLayout(globalScale, paddingH, paddingTop, paddingBottom)) {
+            invalidateVirtualNodes()
+        }
+    }
+
     fun restoreHudLayout(
         displayedHudId: Long?,
         scaleFactor: Float,
