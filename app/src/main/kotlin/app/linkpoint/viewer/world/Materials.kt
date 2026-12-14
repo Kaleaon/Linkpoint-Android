@@ -583,15 +583,16 @@ object LitMaterial {
 
     fun shouldUseLit(app: FaceAppearance, blend: Boolean): Boolean = litVariant(app, blend) != LitVariant.UNLIT
 
-    private fun srgbChannelToLinear(channel: Float): Float = DynamicSH.srgbToLinear(channel.coerceAtLeast(0f).toDouble()).toFloat()
+    private fun srgbChannelToLinear(channel: Float): Float = DynamicSH.srgbToLinear(channel.coerceIn(0f, 1f).toDouble()).toFloat()
 
     /**
      * Computes the effective linear-space RGBA `uColor` uniform for a lit face by
-     * linearizing the display-sRGB TextureEntry face colour (`app.color[0..2]`)
-     * with the IEC 61966-2-1 sRGB EOTF before multiplying with the linear resolved
-     * PBR `baseColorFactor` (`resolved.baseColor[0..2]`). Alpha (`app.color[3]`
-     * and `resolved.baseColor[3]`) stays linear so masked and blended glTF
-     * materials honour exact alpha math.
+     * linearizing the display-sRGB TextureEntry face colour (`app.color[0..2]`,
+     * clamped to `0f..1f`) with the IEC 61966-2-1 sRGB EOTF via
+     * [DynamicSH.srgbToLinear] before multiplying with the linear resolved PBR
+     * `baseColorFactor` (`resolved.baseColor[0..2]`). Alpha (`app.color[3]` and
+     * `resolved.baseColor[3]`) stays linear so masked and blended glTF materials
+     * honour exact alpha math.
      */
     fun resolveLitColor(app: FaceAppearance, resolved: ResolvedPbr): FloatArray = floatArrayOf(
         srgbChannelToLinear(app.color[0]) * resolved.baseColor[0],
