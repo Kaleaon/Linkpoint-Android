@@ -578,32 +578,32 @@ class InventoryActionLogicTest {
             ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER,
         )
         val capsFull = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(transferableCopyable))
-        assertTrue(capsFull.canGive)
-        assertFalse(capsFull.isNoCopy)
+        assertTrue(capsFull.canShare)
+        assertFalse(capsFull.requiresNoCopyTransferConfirm)
 
         val transferableNoCopy = notecardItem.copy(ownerMask = InventoryItem.PERM_TRANSFER)
         val capsNoCopy = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(transferableNoCopy))
-        assertTrue(capsNoCopy.canGive)
-        assertTrue(capsNoCopy.isNoCopy)
+        assertTrue(capsNoCopy.canShare)
+        assertTrue(capsNoCopy.requiresNoCopyTransferConfirm)
 
         val noTransfer = notecardItem.copy(ownerMask = InventoryItem.PERM_COPY)
         val capsNoTransfer = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(noTransfer))
-        assertFalse(capsNoTransfer.canGive)
-        assertFalse(capsNoTransfer.isNoCopy)
+        assertFalse(capsNoTransfer.canShare)
+        assertFalse(capsNoTransfer.requiresNoCopyTransferConfirm)
 
         val linkItem = transferableCopyable.copy(
             id = UUID.randomUUID(),
             assetType = InventoryActionLogic.ASSET_LINK,
         )
         val capsLink = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(linkItem))
-        assertFalse(capsLink.canGive)
+        assertFalse(capsLink.canShare)
 
         val trashedCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(trashedItem))
-        assertFalse(trashedCaps.canGive)
+        assertFalse(trashedCaps.canShare)
 
         val folderCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(state.folders[customFolderId]!!))
-        assertFalse(folderCaps.canGive)
-        assertFalse(folderCaps.isNoCopy)
+        assertTrue(folderCaps.canShare)
+        assertFalse(folderCaps.requiresNoCopyTransferConfirm)
     }
 
     @Test
