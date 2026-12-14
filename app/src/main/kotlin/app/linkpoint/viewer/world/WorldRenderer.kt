@@ -573,6 +573,7 @@ class WorldRenderer(
 
     private var lastLightRegionHandle = 0L
     private val pendingTrim = PendingTrimSignal()
+    private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()
     private val trimDispatcher = RenderThreadTrimDispatcher(
         pendingTrim = pendingTrim,
         mainHandler = mainHandler,
@@ -805,6 +806,8 @@ class WorldRenderer(
     private var appliedViewQualityPlan: FilamentViewQualityPlan? = null
     private var appliedQualityPostOptions: WorldRenderOptimization.QualityPostOptionsProfile? = null
     private var appliedQualityPostRequiresPost: Boolean = false
+    private var appliedDynamicResolutionEnabled: Boolean = false
+    private var appliedBloomEnabled: Boolean = false
     private var appliedViewFogPlan: FilamentViewFogPlan? = null
     private var latestEnvSample: EnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
     private var latestAuroraFrame: AuroraAtmosphereFrame? = null
@@ -908,10 +911,17 @@ class WorldRenderer(
 
     /** Configure GPU texture VRAM cap in megabytes. */
     override fun setVramBudgetMb(mb: Int) {
-        // Heap-clamped like the CPU pools: an unclamped 256MB GPU budget on a
-        // 256MB-heap device is the LMK shape of issue #37.
-        gpuTextures.budgetBytes = effectiveVramBudgetMb(mb, Runtime.getRuntime().maxMemory()).toLong() * 1024L * 1024L
-        sharedPool.updateVramBudgetMb(mb)
+        // Heap- and physical-RAM-clamped like the CPU pools: an unclamped 256MB GPU budget on a
+        // 256MB-heap or 2–4 GB physical-RAM device is the LMK shape of issue #37.
+        val (totalMemBytes, isLowRam) = DeviceCapabilityProbe.probeMemory(context)
+        gpuTextures.budgetBytes = effectiveVramBudgetMb(
+            requestedMb = mb,
+            maxHeapBytes = Runtime.getRuntime().maxMemory(),
+            totalMemBytes = totalMemBytes,
+            isLowRamDevice = isLowRam,
+        ).toLong() * 1024L * 1024L
+        sharedPool.configureDeviceMemory(totalMemBytes, isLowRam)
+        sharedPool.updateVramBudgetMb(mb, totalMemBytes, isLowRam)
     }
 
     /** Configure max avatar complexity (ARC) and per-avatar JellyDoll overrides. */
@@ -1434,8 +1444,18 @@ class WorldRenderer(
         opts.enabled = profile.enabled
         opts.minScale = profile.minScale
         opts.maxScale = profile.maxScale
-        opts.quality = if (profile.highQualityUpscaling) View.QualityLevel.MEDIUM else View.QualityLevel.LOW
+        opts.quality = when (profile.upscalingQuality) {
+            FilamentQualityLevel.ULTRA -> View.QualityLevel.ULTRA
+            FilamentQualityLevel.HIGH -> View.QualityLevel.HIGH
+            FilamentQualityLevel.MEDIUM -> View.QualityLevel.MEDIUM
+            FilamentQualityLevel.LOW -> View.QualityLevel.LOW
+        }
+        opts.sharpness = profile.upscalingSharpness
         view.dynamicResolutionOptions = opts
+        if (appliedDynamicResolutionEnabled != profile.enabled) {
+            appliedDynamicResolutionEnabled = profile.enabled
+            qualityPostDirty = true
+        }
         stats = stats.copy(
             batterySaverActive = batterySaverEnabled,
             maxRenderScalePercent = (profile.maxScale * 100f).roundToInt(),
@@ -1470,6 +1490,7 @@ class WorldRenderer(
             syncQualityPostOptions()
         } else if (colorOrPowerChanged) {
             syncGlow()
+            syncQualityPostOptions()
         }
 
         if (telemetryChanged) {
@@ -1546,6 +1567,10 @@ class WorldRenderer(
         val previous = attachedSurface
         if (previous != null && previous !== sv) {
             previous.holder.removeCallback(this)
+            surfaceFrameRateApplier.reset()
+            swapChainCoordinator.onSurfaceDestroyed()
+            viewportWidth = 0
+            viewportHeight = 0
         }
         attachedSurface = sv
         displayPowerMonitor.updateDisplay(sv.display)
@@ -1598,6 +1623,11 @@ class WorldRenderer(
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         if (destroyed) return
+        if (width <= 0 || height <= 0) {
+            viewportWidth = 0
+            viewportHeight = 0
+            return
+        }
         view.viewport = Viewport(0, 0, width, height)
         viewportWidth = width
         viewportHeight = height
@@ -1672,6 +1702,12 @@ class WorldRenderer(
             } else if (swapChainCoordinator.headlessSwapChain != null) {
                 swapChainCoordinator.retireHeadlessSwapChain()
             }
+            return
+        }
+        val surfaceReady = attachedSurface?.let {
+            it.visibility == android.view.View.VISIBLE && it.holder.surface?.isValid == true
+        } == true
+        if (!surfaceReady || viewportWidth <= 0 || viewportHeight <= 0) {
             return
         }
         syncVSyncAndDisplayInfo()
@@ -2092,6 +2128,7 @@ class WorldRenderer(
 
         gpuTextures.beginFrame(currentBudget)
         drainPendingTrim()
+        drainPendingGpuCacheFlush()
         applyReadyReflections()
         gpuTextures.drainPriorityQueue(currentBudget.maxUploadsPerFrame)
         gpuTextures.pruneMediaTextures(System.currentTimeMillis())
@@ -5731,6 +5768,7 @@ class WorldRenderer(
             bloom.enabled = false
         }
         view.setBloomOptions(bloom)
+        appliedBloomEnabled = bloom.enabled
 
         val dof = View.DepthOfFieldOptions()
         dof.enabled = grade.dofEnabled && postRequiredByPasses && !capOptionalPostFx
@@ -5832,6 +5870,8 @@ class WorldRenderer(
             postProcessingActive = true,
             batterySaverEnabled = batterySaverEnabled,
             thermalThrottling = thermalThrottling || gpuOverloaded,
+            dynamicResolutionActive = appliedDynamicResolutionEnabled,
+            bloomEnabled = appliedBloomEnabled,
         )
         if (!qualityPostDirty && appliedViewQualityPlan == viewQuality && appliedQualityPostOptions == profile) return
         qualityPostDirty = false
@@ -5862,6 +5902,11 @@ class WorldRenderer(
         taa.enabled = profile.taaEnabled
         if (profile.taaEnabled) {
             taa.feedback = 0.04f
+            // Filament 1.81.1 exposes TemporalAntiAliasingOptions.upscaling as a float factor
+            // (1.0f = off, > 1.0f = active TAA upscaling).
+            taa.upscaling = profile.taaUpscalingFactor
+        } else {
+            taa.upscaling = WorldRenderOptimization.DISABLED_TAA_UPSCALING_FACTOR
         }
         view.temporalAntiAliasingOptions = taa
 
@@ -5904,6 +5949,10 @@ class WorldRenderer(
             ssr.stride = profile.ssrStride
         }
         view.screenSpaceReflectionsOptions = ssr
+
+        val guardBand = View.GuardBandOptions()
+        guardBand.enabled = profile.guardBandEnabled
+        view.guardBandOptions = guardBand
     }
 
     private fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
@@ -6107,6 +6156,11 @@ class WorldRenderer(
         trimDispatcher.requestTrim(tier)
     }
 
+    override fun invalidateGpuCaches(flushTextures: Boolean, flushGeometry: Boolean) {
+        if (destroyed) return
+        pendingGpuCacheFlush.request(flushTextures = flushTextures, flushGeometry = flushGeometry)
+    }
+
     private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
         if (destroyed) return
         val tier = pendingTrim.consumeTier() ?: return
@@ -6127,6 +6181,34 @@ class WorldRenderer(
         if (fromStoppedHandler) {
             engine.flushAndWait()
         }
+    }
+
+    private fun drainPendingGpuCacheFlush() {
+        val request = pendingGpuCacheFlush.consume() ?: return
+        if (request.flushTextures) {
+            predictivePreloadCoordinator.clearWarmQueue()
+            gpuTextures.flushCachedTextures()
+        }
+        if (request.flushGeometry) {
+            staticInstancePool.destroyAll()
+            val it = drawn.entries.iterator()
+            while (it.hasNext()) {
+                val d = it.next().value
+                if (d.geometryKind == "LLMesh" || d.geometryKind == "Sculpt") {
+                    destroyDrawn(d)
+                    it.remove()
+                    readyAttachmentsVersion++
+                }
+            }
+            meshCache.evictAll()
+            sculptCache.evictAll()
+            val activeFaces = collectActiveGpuFaces()
+            meshCache.sweepPending(activeFaces) { it.destroy(engine) }
+            sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
+            pickingSupport.clearSculptFaceCache()
+        }
+        reclaimUnusedRetiredMaterials()
+        forceSync = true
     }
 
     private fun evictInactiveCachesOnRegionChange() {
