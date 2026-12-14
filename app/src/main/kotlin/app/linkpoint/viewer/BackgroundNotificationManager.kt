@@ -1443,7 +1443,9 @@ class BackgroundNotificationManager internal constructor(
     }
 
     internal fun onIncomingChatEntry(entry: ChatEntry) {
-        if (appInForeground.value || session.doNotDisturb.value || entry.outgoing) return
+        if (appInForeground.value || session.doNotDisturb.value) return
+        val classification = AlertEventClassifier.classifyChat(entry) ?: return
+        val channel = classification.backgroundChannel.toNotificationChannel()
         val strings = stringsProvider()
         when (entry.kind) {
             ChatKind.IM -> {
@@ -1455,7 +1457,7 @@ class BackgroundNotificationManager internal constructor(
                 val convoKey = targetId?.let { privateImKey(it) } ?: "im:name:${senderName.lowercase()}"
                 val snapshot = store.appendMessage(
                     conversationKey = convoKey,
-                    channel = BackgroundNotificationChannel.PRIVATE_IM,
+                    channel = channel,
                     title = senderName,
                     lineText = entry.text,
                     timestampMs = entry.timestampMs.takeIf { it > 0L } ?: clock(),
@@ -1479,7 +1481,7 @@ class BackgroundNotificationManager internal constructor(
                 val convoKey = targetId?.let { "obj_im:$it" } ?: "obj_im:name:${objectName.lowercase()}"
                 val snapshot = store.appendMessage(
                     conversationKey = convoKey,
-                    channel = BackgroundNotificationChannel.PRIVATE_IM,
+                    channel = channel,
                     title = objectName,
                     lineText = entry.text,
                     timestampMs = entry.timestampMs.takeIf { it > 0L } ?: clock(),
@@ -1498,7 +1500,7 @@ class BackgroundNotificationManager internal constructor(
                 val senderName = entry.fromName.ifBlank { strings.fallbackNearby }
                 val snapshot = store.appendMessage(
                     conversationKey = NotificationIdAllocator.KEY_LOCAL_CHAT,
-                    channel = BackgroundNotificationChannel.LOCAL_CHAT,
+                    channel = channel,
                     title = strings.localChatTitle,
                     lineText = "$senderName: ${entry.text}",
                     timestampMs = entry.timestampMs.takeIf { it > 0L } ?: clock(),
@@ -1516,13 +1518,14 @@ class BackgroundNotificationManager internal constructor(
     }
 
     internal fun onIncomingConferenceMessage(sessionId: UUID, title: String, entry: ConferenceChatEntry) {
-        if (appInForeground.value || session.doNotDisturb.value || entry.outgoing || !notifyPrivateIm.value) return
+        if (appInForeground.value || session.doNotDisturb.value || !notifyPrivateIm.value) return
+        val classification = AlertEventClassifier.classifyConferenceChat(entry) ?: return
         val strings = stringsProvider()
         val cleanTitle = title.ifBlank { strings.fallbackConference }
         val sender = entry.fromName.ifBlank { strings.fallbackResident }
         val snapshot = store.appendMessage(
             conversationKey = conferenceChatKey(sessionId),
-            channel = BackgroundNotificationChannel.PRIVATE_IM,
+            channel = classification.backgroundChannel.toNotificationChannel(),
             title = cleanTitle,
             lineText = "$sender: ${entry.text}",
             timestampMs = entry.timestampMs.takeIf { it > 0L } ?: clock(),
@@ -1533,18 +1536,19 @@ class BackgroundNotificationManager internal constructor(
             ),
             senderName = sender,
         ) ?: return
-        poster.postConversation(snapshot)
+        postIncomingConversation(snapshot)
         syncSummary()
     }
 
     internal fun onIncomingGroupMessage(groupId: UUID, groupName: String, entry: GroupChatEntry) {
-        if (appInForeground.value || session.doNotDisturb.value || entry.outgoing || !notifyGroupChat.value) return
+        if (appInForeground.value || session.doNotDisturb.value || !notifyGroupChat.value) return
+        val classification = AlertEventClassifier.classifyGroupChat(entry) ?: return
         val strings = stringsProvider()
         val cleanGroup = groupName.ifBlank { strings.fallbackGroup }
         val sender = entry.fromName.ifBlank { strings.fallbackMember }
         val snapshot = store.appendMessage(
             conversationKey = groupChatKey(groupId),
-            channel = BackgroundNotificationChannel.GROUP_CHAT,
+            channel = classification.backgroundChannel.toNotificationChannel(),
             title = cleanGroup,
             lineText = entry.text,
             timestampMs = entry.timestampMs.takeIf { it > 0L } ?: clock(),
@@ -1561,6 +1565,7 @@ class BackgroundNotificationManager internal constructor(
 
     fun onIncomingGroupNotice(notice: GroupNotice) {
         if (appInForeground.value || session.doNotDisturb.value || !notifyGroupChat.value) return
+        val classification = AlertEventClassifier.classifyGroupNotice(notice)
         val strings = stringsProvider()
         val cleanGroup = notice.groupName.trim().takeIf { it.isNotEmpty() && it != "—" }
             ?: session.groups.value.firstOrNull { it.id == notice.groupId }?.name?.trim()?.takeIf { it.isNotEmpty() }
@@ -1569,7 +1574,7 @@ class BackgroundNotificationManager internal constructor(
         val noticeBody = formatGroupNoticeLine(notice, strings)
         val snapshot = store.appendMessage(
             conversationKey = groupChatKey(notice.groupId),
-            channel = BackgroundNotificationChannel.GROUP_CHAT,
+            channel = classification.backgroundChannel.toNotificationChannel(),
             title = cleanGroup,
             lineText = "$sender: $noticeBody",
             timestampMs = notice.timestampMs.takeIf { it > 0L } ?: clock(),
@@ -1829,10 +1834,9 @@ class BackgroundNotificationManager internal constructor(
                 for (key in added) {
                     val offer = currentByKey[key] ?: continue
                     val line = formatOfferLine(offer, strings)
-                    if (offer is PendingOffer.InventoryOffer) {
-                        onNewInventoryOffer(key, line)
-                    } else {
-                        onNewWorldAlert(key, line)
+                    when (AlertEventClassifier.classifyOffer(offer).backgroundChannel) {
+                        AlertBackgroundChannel.INVENTORY_OFFERS -> onNewInventoryOffer(key, line)
+                        else -> onNewWorldAlert(key, line)
                     }
                 }
                 activeKeys = currentByKey.keys
@@ -1858,7 +1862,10 @@ class BackgroundNotificationManager internal constructor(
                 val strings = stringsProvider()
                 for (key in added) {
                     val dialog = currentByKey[key] ?: continue
-                    onNewWorldAlert(key, formatDialogLine(dialog, strings), dialog.receivedAt)
+                    when (AlertEventClassifier.classifyDialog(dialog).backgroundChannel) {
+                        AlertBackgroundChannel.INVENTORY_OFFERS -> onNewInventoryOffer(key, formatDialogLine(dialog, strings), dialog.receivedAt)
+                        else -> onNewWorldAlert(key, formatDialogLine(dialog, strings), dialog.receivedAt)
+                    }
                 }
                 activeKeys = currentByKey.keys
             }
@@ -1883,7 +1890,10 @@ class BackgroundNotificationManager internal constructor(
                 val strings = stringsProvider()
                 for (key in added) {
                     val prompt = currentByKey[key] ?: continue
-                    onNewWorldAlert(key, formatPermissionLine(prompt, strings), prompt.receivedAt)
+                    when (AlertEventClassifier.classifyScriptPermission(prompt).backgroundChannel) {
+                        AlertBackgroundChannel.INVENTORY_OFFERS -> onNewInventoryOffer(key, formatPermissionLine(prompt, strings), prompt.receivedAt)
+                        else -> onNewWorldAlert(key, formatPermissionLine(prompt, strings), prompt.receivedAt)
+                    }
                 }
                 activeKeys = currentByKey.keys
             }
@@ -1919,6 +1929,14 @@ class BackgroundNotificationManager internal constructor(
                 activeUnreadKeys = unreadByKey.keys
             }
         }
+    }
+
+    private fun AlertBackgroundChannel.toNotificationChannel(): BackgroundNotificationChannel = when (this) {
+        AlertBackgroundChannel.PRIVATE_IM -> BackgroundNotificationChannel.PRIVATE_IM
+        AlertBackgroundChannel.GROUP_CHAT -> BackgroundNotificationChannel.GROUP_CHAT
+        AlertBackgroundChannel.LOCAL_CHAT -> BackgroundNotificationChannel.LOCAL_CHAT
+        AlertBackgroundChannel.INVENTORY_OFFERS -> BackgroundNotificationChannel.INVENTORY_OFFERS
+        AlertBackgroundChannel.WORLD_ALERTS -> BackgroundNotificationChannel.WORLD_ALERTS
     }
 
     companion object {

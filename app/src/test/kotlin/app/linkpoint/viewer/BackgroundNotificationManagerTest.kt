@@ -6,6 +6,7 @@ import android.os.Build
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NotificationCategory
@@ -1185,6 +1186,62 @@ class BackgroundNotificationManagerTest {
 
         assertEquals(
             listOf(false, true, true, false, true),
+            poster.conversationPostRecords.map { it.onlyAlertOnce },
+        )
+    }
+
+    @Test
+    fun `conference chat burst cooldown sets onlyAlertOnce on second message within 5s window`() {
+        var nowMs = 30_000L
+        val (manager, poster, _) = createTestFixture(
+            clock = { nowMs },
+            alertCooldownMs = BackgroundNotificationManager.DEFAULT_ALERT_COOLDOWN_MS,
+        )
+        val conferenceId = UUID.randomUUID()
+        val aliceId = UUID.randomUUID()
+        val bobId = UUID.randomUUID()
+
+        manager.onIncomingConferenceMessage(
+            sessionId = conferenceId,
+            title = "Builders Sync",
+            entry = ConferenceChatEntry(
+                id = 1L,
+                sessionId = conferenceId,
+                fromId = aliceId,
+                fromName = "Alice",
+                text = "First conference message",
+                timestampMs = nowMs,
+            ),
+        )
+        nowMs += 2_000L
+        manager.onIncomingConferenceMessage(
+            sessionId = conferenceId,
+            title = "Builders Sync",
+            entry = ConferenceChatEntry(
+                id = 2L,
+                sessionId = conferenceId,
+                fromId = bobId,
+                fromName = "Bob",
+                text = "Second message within 5s",
+                timestampMs = nowMs,
+            ),
+        )
+        nowMs += 3_000L
+        manager.onIncomingConferenceMessage(
+            sessionId = conferenceId,
+            title = "Builders Sync",
+            entry = ConferenceChatEntry(
+                id = 3L,
+                sessionId = conferenceId,
+                fromId = aliceId,
+                fromName = "Alice",
+                text = "Third message after cooldown",
+                timestampMs = nowMs,
+            ),
+        )
+
+        assertEquals(
+            listOf(false, true, false),
             poster.conversationPostRecords.map { it.onlyAlertOnce },
         )
     }
