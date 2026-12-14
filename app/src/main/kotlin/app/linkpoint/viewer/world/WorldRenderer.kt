@@ -285,6 +285,7 @@ class WorldRenderer(
         val meshLod: String? = null,
         val geometryKind: String = "Prim",
         val localHalfExtents: Vec3 = Vec3(0.5f, 0.5f, 0.5f),
+        val isolatedMaterialKey: Long = 0L,
     ) {
         var tx = FloatArray(16)
         var worldCenterPos: Vec3 = Vec3.ZERO
@@ -2011,7 +2012,7 @@ class WorldRenderer(
         texAnimDrawnIds.clear()
         var created = 0
         var drawnCount = 0
-        val effectiveLodFactor = (lodFactor * budget.lodScaleMultiplier).coerceAtLeast(0.25f)
+        val effectiveLodFactor = effectiveWorldLodFactor(lodFactor, budget.lodScaleMultiplier)
         for (c in candidates) {
             if (drawnCount >= maxObjects) break
             val o = c.obj
@@ -2093,7 +2094,7 @@ class WorldRenderer(
                         geometryKind = geomKind,
                     ) ?: continue
                 } else {
-                    val faces = facesFor(o, dist)
+                    val faces = facesFor(o, dist, preferredLod = meshLod)
                     if (faces == null) {
                         when {
                             o.sculpt?.kind == SculptKind.MESH -> if (meshes.failure(o.sculpt!!.assetId) != null) failed++ else pending++
@@ -2840,9 +2841,31 @@ class WorldRenderer(
             val flex = o.flexible ?: continue
             val baseFlex = d.baseFlexMesh ?: continue
             if (baseFlex.size == d.faces.size) {
+                var minX = Float.MAX_VALUE
+                var minY = Float.MAX_VALUE
+                var minZ = Float.MAX_VALUE
+                var maxX = -Float.MAX_VALUE
+                var maxY = -Float.MAX_VALUE
+                var maxZ = -Float.MAX_VALUE
+                var any = false
                 for (i in baseFlex.indices) {
                     val deformed = flex.deformFace(baseFlex[i], elapsedSeconds)
-                    Geometry.updateVertices(engine, d.faces[i], deformed)
+                    val box = Geometry.updateVertices(engine, d.faces[i], deformed) ?: continue
+                    val ctr = box.center
+                    val h = box.halfExtent
+                    minX = minOf(minX, ctr[0] - h[0])
+                    minY = minOf(minY, ctr[1] - h[1])
+                    minZ = minOf(minZ, ctr[2] - h[2])
+                    maxX = maxOf(maxX, ctr[0] + h[0])
+                    maxY = maxOf(maxY, ctr[1] + h[1])
+                    maxZ = maxOf(maxZ, ctr[2] + h[2])
+                    any = true
+                }
+                if (any) {
+                    val ri = rm.getInstance(d.entity)
+                    if (ri != 0) {
+                        rm.setAxisAlignedBoundingBox(ri, buildClampedFlexiAabb(minX, minY, minZ, maxX, maxY, maxZ))
+                    }
                 }
             }
         }
@@ -3155,6 +3178,8 @@ class WorldRenderer(
             h = h * 31 + if (gpuSkinningEnabled) 1 else 0
             h = h * 31 + if (o.localId in cpuSkinRequiredIds) 1 else 0
         }
+        // Texture animation transitions a prim between shared (0L) and per-object isolated materials.
+        h = h * 31 + textureAnimSignaturePart(o.textureAnim)
         return h
     }
 
@@ -3205,7 +3230,7 @@ class WorldRenderer(
     }
 
     /** Geometry for an object, or null if it cannot be drawn (yet). */
-    internal fun facesFor(o: SimObject, distance: Float): List<GpuFace>? {
+    internal fun facesFor(o: SimObject, distance: Float, preferredLod: String? = null): List<GpuFace>? {
         if (o.isAvatar) return avatarRenderer.buildAvatarBodyFaces(o.localId, o.scale.z)
         if (o.pcode != PCode.PRIM) return null
         val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
@@ -3223,7 +3248,7 @@ class WorldRenderer(
                 sculptCache[key] = up
                 return up
             }
-            val lod = MeshLod.selectLodName(distance, meshRadius(o), lodFactor)
+            val lod = resolveWorldMeshLod(distance, meshRadius(o), lodFactor, preferredLod)
             val key = MeshCacheKey(s.assetId, lod, mask)
             meshCache[key]?.let { return it }
             val sharedKey = SharedGeometryKey.Mesh(s.assetId, lod, mask)
@@ -3355,6 +3380,7 @@ class WorldRenderer(
             hud = hud,
             allowLitBlend = allowLitBlend,
         )
+        val isolationKey = materialIsolationKeyForFace(o, f.faceIndex, hud)
         if (!hud && f.isGpuSkinned) {
             // Non-PBR rigged bodies/clothing must default to matte skin/fabric PBR (metallic=0),
             // never ResolvedPbr.sDefault (metallic=1.0), which makes mesh avatars look chrome.
@@ -3373,6 +3399,7 @@ class WorldRenderer(
                         mrTexture = mrTex?.texture,
                         emissiveTexture = emissiveTex?.texture,
                         cutoff = resolvedAlpha.alphaCutoff,
+                        isolationKey = isolationKey,
                     )?.let { return it to "prim_lit_skinned_mask" }
 
                 WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT ->
@@ -3383,6 +3410,7 @@ class WorldRenderer(
                         normalTexture = normalTex?.texture,
                         mrTexture = mrTex?.texture,
                         emissiveTexture = emissiveTex?.texture,
+                        isolationKey = isolationKey,
                     )?.let { return it to "prim_lit_skinned" }
 
                 WorldRenderOptimization.FilamentFaceShader.BLEND_LIT ->
@@ -3394,12 +3422,14 @@ class WorldRenderer(
                             normalTexture = normalTex?.texture,
                             mrTexture = mrTex?.texture,
                             emissiveTexture = emissiveTex?.texture,
+                            isolationKey = isolationKey,
                         )?.let { it to "prim_lit_skinned_blend" }
                             ?: materials.faceUnlitSkinned(
                                 app = app,
                                 texture = tex?.texture,
                                 light = lighting,
                                 doubleSided = skinnedPbr.doubleSided,
+                                isolationKey = isolationKey,
                             )?.let { it to "prim_unlit_skinned" }
                         )?.let { return it }
 
@@ -3411,6 +3441,7 @@ class WorldRenderer(
                         texture = tex?.texture,
                         light = lighting,
                         doubleSided = skinnedPbr.doubleSided,
+                        isolationKey = isolationKey,
                     )?.let { return it to "prim_unlit_skinned" }
             }
         }
@@ -3431,6 +3462,7 @@ class WorldRenderer(
                     mrTex?.texture, mrKhr,
                     emissiveTex?.texture, emissiveKhr,
                     cutoff = resolvedAlpha.alphaCutoff,
+                    isolationKey = isolationKey,
                 ) to "prim_lit_mask"
 
             WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT ->
@@ -3439,6 +3471,7 @@ class WorldRenderer(
                     normalTex?.texture, normalKhr,
                     mrTex?.texture, mrKhr,
                     emissiveTex?.texture, emissiveKhr,
+                    isolationKey = isolationKey,
                 ) to "prim_lit"
 
             WorldRenderOptimization.FilamentFaceShader.BLEND_LIT ->
@@ -3447,13 +3480,14 @@ class WorldRenderer(
                     normalTex?.texture, normalKhr,
                     mrTex?.texture, mrKhr,
                     emissiveTex?.texture, emissiveKhr,
+                    isolationKey = isolationKey,
                 ) to "prim_lit_blend"
 
             WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND ->
-                materials.face(app, tex?.texture, blend = true, lighting) to "prim_blend"
+                materials.face(app, tex?.texture, blend = true, lighting, isolationKey = isolationKey) to "prim_blend"
 
             WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE ->
-                materials.face(app, tex?.texture, blend = false, lighting) to "prim"
+                materials.face(app, tex?.texture, blend = false, lighting, isolationKey = isolationKey) to "prim"
         }
     }
 
@@ -3614,6 +3648,7 @@ class WorldRenderer(
             meshLod = meshLod,
             geometryKind = geometryKind,
             localHalfExtents = rawLocalHalfExtents,
+            isolatedMaterialKey = if (!hud && o.textureAnim?.isEnabled == true) o.localId else 0L,
         ).also { d ->
             val initialLitBlendAllowed = isLitBlendAllowed()
             for (i in faces.indices) {
@@ -4064,6 +4099,9 @@ class WorldRenderer(
         d.owner.remove(d.entity)
         engine.destroyEntity(d.entity)
         EntityManager.get().destroy(d.entity)
+        if (d.isolatedMaterialKey != 0L) {
+            val _ = materials.retireIsolated(d.isolatedMaterialKey)
+        }
         if (d.ownsFaces) {
             for (f in d.faces) f.destroy(engine)
         }
@@ -5195,6 +5233,58 @@ class WorldRenderer(
             transforms = emptyMap(),
         )
     }
+}
+
+internal fun effectiveWorldLodFactor(lodFactor: Float, lodScaleMultiplier: Float): Float = (lodFactor * lodScaleMultiplier).coerceAtLeast(0.25f)
+
+internal fun resolveWorldMeshLod(
+    distance: Float,
+    radius: Float,
+    lodFactor: Float,
+    preferredLod: String? = null,
+): String = preferredLod ?: MeshLod.selectLodName(distance, radius, lodFactor)
+
+internal fun materialIsolationKeyForFace(o: SimObject, faceIndex: Int, hud: Boolean): Long = if (!hud && o.textureAnim?.appliesToFace(faceIndex) == true) o.localId else 0L
+
+internal fun textureAnimSignaturePart(anim: TextureAnimParams?): Int = if (anim?.isEnabled == true) anim.face + 2 else 0
+
+internal fun buildClampedFlexiAabb(
+    minX: Float,
+    minY: Float,
+    minZ: Float,
+    maxX: Float,
+    maxY: Float,
+    maxZ: Float,
+): Box = Box(
+    (minX + maxX) / 2f,
+    (minY + maxY) / 2f,
+    (minZ + maxZ) / 2f,
+    ((maxX - minX) / 2f).coerceAtLeast(1e-3f),
+    ((maxY - minY) / 2f).coerceAtLeast(1e-3f),
+    ((maxZ - minZ) / 2f).coerceAtLeast(1e-3f),
+)
+
+internal fun mergeFlexiFaceBounds(boxes: List<Box?>): Box? {
+    var minX = Float.MAX_VALUE
+    var minY = Float.MAX_VALUE
+    var minZ = Float.MAX_VALUE
+    var maxX = -Float.MAX_VALUE
+    var maxY = -Float.MAX_VALUE
+    var maxZ = -Float.MAX_VALUE
+    var any = false
+    for (box in boxes) {
+        if (box == null) continue
+        val ctr = box.center
+        val h = box.halfExtent
+        minX = minOf(minX, ctr[0] - h[0])
+        minY = minOf(minY, ctr[1] - h[1])
+        minZ = minOf(minZ, ctr[2] - h[2])
+        maxX = maxOf(maxX, ctr[0] + h[0])
+        maxY = maxOf(maxY, ctr[1] + h[1])
+        maxZ = maxOf(maxZ, ctr[2] + h[2])
+        any = true
+    }
+    return if (any) buildClampedFlexiAabb(minX, minY, minZ, maxX, maxY, maxZ) else null
 }
 
 /**

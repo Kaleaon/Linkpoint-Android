@@ -12,7 +12,9 @@ import app.linkpoint.core.scene.TextureTransform
  * KHR PBR transforms, roughness/metallic/emissive factors, alpha cutoff, double-sided flags, and
  * native texture handles.
  */
-internal sealed interface MaterialCacheKey
+internal sealed interface MaterialCacheKey {
+    val isolationKey: Long
+}
 
 internal data class UnlitMaterialKey(
     val blend: Boolean,
@@ -28,9 +30,10 @@ internal data class UnlitMaterialKey(
     val offsetU: Float,
     val offsetV: Float,
     val rotation: Float,
+    override val isolationKey: Long = 0L,
 ) : MaterialCacheKey {
     companion object {
-        fun of(app: FaceAppearance, textureNative: Long, blend: Boolean): UnlitMaterialKey = UnlitMaterialKey(
+        fun of(app: FaceAppearance, textureNative: Long, blend: Boolean, isolationKey: Long = 0L): UnlitMaterialKey = UnlitMaterialKey(
             blend = blend,
             colorR = app.color.getOrElse(0) { 1f },
             colorG = app.color.getOrElse(1) { 1f },
@@ -44,6 +47,7 @@ internal data class UnlitMaterialKey(
             offsetU = app.offsetU,
             offsetV = app.offsetV,
             rotation = app.rotation,
+            isolationKey = isolationKey,
         )
     }
 }
@@ -79,6 +83,7 @@ internal data class LitMaterialKey(
     val emissiveNative: Long,
     val khrEmissive: TextureTransform,
     val doubleSided: Boolean,
+    override val isolationKey: Long = 0L,
 ) : MaterialCacheKey {
     companion object {
         fun ofOpaque(
@@ -92,6 +97,7 @@ internal data class LitMaterialKey(
             khrMr: TextureTransform,
             emissiveNative: Long,
             khrEmissive: TextureTransform,
+            isolationKey: Long = 0L,
         ): LitMaterialKey = LitMaterialKey(
             masked = false,
             cutoffOrGlow = app.glow,
@@ -122,6 +128,7 @@ internal data class LitMaterialKey(
             emissiveNative = emissiveNative,
             khrEmissive = khrEmissive,
             doubleSided = resolved.doubleSided,
+            isolationKey = isolationKey,
         )
 
         fun ofMasked(
@@ -136,6 +143,7 @@ internal data class LitMaterialKey(
             emissiveNative: Long,
             khrEmissive: TextureTransform,
             cutoff: Float,
+            isolationKey: Long = 0L,
         ): LitMaterialKey = LitMaterialKey(
             masked = true,
             cutoffOrGlow = cutoff,
@@ -166,6 +174,7 @@ internal data class LitMaterialKey(
             emissiveNative = emissiveNative,
             khrEmissive = khrEmissive,
             doubleSided = resolved.doubleSided,
+            isolationKey = isolationKey,
         )
 
         fun ofBlend(
@@ -179,6 +188,7 @@ internal data class LitMaterialKey(
             khrMr: TextureTransform,
             emissiveNative: Long,
             khrEmissive: TextureTransform,
+            isolationKey: Long = 0L,
         ): LitMaterialKey = LitMaterialKey(
             masked = false,
             blended = true,
@@ -210,6 +220,7 @@ internal data class LitMaterialKey(
             emissiveNative = emissiveNative,
             khrEmissive = khrEmissive,
             doubleSided = resolved.doubleSided,
+            isolationKey = isolationKey,
         )
     }
 }
@@ -242,6 +253,7 @@ internal data class LitSkinnedMaterialKey(
     val mrNative: Long,
     val emissiveNative: Long,
     val doubleSided: Boolean,
+    override val isolationKey: Long = 0L,
 ) : MaterialCacheKey {
     companion object {
         fun of(
@@ -251,6 +263,7 @@ internal data class LitSkinnedMaterialKey(
             normalNative: Long,
             mrNative: Long,
             emissiveNative: Long,
+            isolationKey: Long = 0L,
         ): LitSkinnedMaterialKey = LitSkinnedMaterialKey(
             masked = false,
             cutoff = 0f,
@@ -278,6 +291,7 @@ internal data class LitSkinnedMaterialKey(
             mrNative = mrNative,
             emissiveNative = emissiveNative,
             doubleSided = resolved.doubleSided,
+            isolationKey = isolationKey,
         )
 
         fun ofMasked(
@@ -288,6 +302,7 @@ internal data class LitSkinnedMaterialKey(
             mrNative: Long,
             emissiveNative: Long,
             cutoff: Float,
+            isolationKey: Long = 0L,
         ): LitSkinnedMaterialKey = LitSkinnedMaterialKey(
             masked = true,
             cutoff = cutoff,
@@ -315,6 +330,7 @@ internal data class LitSkinnedMaterialKey(
             mrNative = mrNative,
             emissiveNative = emissiveNative,
             doubleSided = resolved.doubleSided,
+            isolationKey = isolationKey,
         )
 
         fun ofBlend(
@@ -324,6 +340,7 @@ internal data class LitSkinnedMaterialKey(
             normalNative: Long,
             mrNative: Long,
             emissiveNative: Long,
+            isolationKey: Long = 0L,
         ): LitSkinnedMaterialKey = LitSkinnedMaterialKey(
             masked = false,
             blended = true,
@@ -352,6 +369,7 @@ internal data class LitSkinnedMaterialKey(
             mrNative = mrNative,
             emissiveNative = emissiveNative,
             doubleSided = resolved.doubleSided,
+            isolationKey = isolationKey,
         )
     }
 }
@@ -370,12 +388,14 @@ internal data class UnlitSkinnedMaterialKey(
     val offsetV: Float,
     val rotation: Float,
     val doubleSided: Boolean,
+    override val isolationKey: Long = 0L,
 ) : MaterialCacheKey {
     companion object {
         fun of(
             app: FaceAppearance,
             textureNative: Long,
             doubleSided: Boolean = false,
+            isolationKey: Long = 0L,
         ): UnlitSkinnedMaterialKey = UnlitSkinnedMaterialKey(
             colorR = app.color.getOrElse(0) { 1f },
             colorG = app.color.getOrElse(1) { 1f },
@@ -390,6 +410,7 @@ internal data class UnlitSkinnedMaterialKey(
             offsetV = app.offsetV,
             rotation = app.rotation,
             doubleSided = doubleSided,
+            isolationKey = isolationKey,
         )
     }
 }
