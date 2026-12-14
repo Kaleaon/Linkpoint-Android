@@ -583,18 +583,21 @@ object LitMaterial {
 
     fun shouldUseLit(app: FaceAppearance, blend: Boolean): Boolean = litVariant(app, blend) != LitVariant.UNLIT
 
+    private fun srgbChannelToLinear(channel: Float): Float = DynamicSH.srgbToLinear(channel.coerceIn(0f, 1f).toDouble()).toFloat()
+
     /**
-     * Computes the effective linear RGBA `uColor` uniform for a lit face by
-     * decoding the sRGB TextureEntry face colour (`app.color[0..2]`, clamped to
-     * `0f..1f`) into linear space via [DynamicSH.srgbToLinear] and multiplying
-     * it with the linear resolved PBR `baseColorFactor` (`resolved.baseColor`),
-     * while multiplying the alpha channel linearly so masked and blended glTF
-     * materials honour `baseColorFactor` alpha.
+     * Computes the effective linear-space RGBA `uColor` uniform for a lit face by
+     * linearizing the display-sRGB TextureEntry face colour (`app.color[0..2]`,
+     * clamped to `0f..1f`) with the IEC 61966-2-1 sRGB EOTF via
+     * [DynamicSH.srgbToLinear] before multiplying with the linear resolved PBR
+     * `baseColorFactor` (`resolved.baseColor[0..2]`). Alpha (`app.color[3]` and
+     * `resolved.baseColor[3]`) stays linear so masked and blended glTF materials
+     * honour exact alpha math.
      */
     fun resolveLitColor(app: FaceAppearance, resolved: ResolvedPbr): FloatArray = floatArrayOf(
-        DynamicSH.srgbToLinear(app.color[0].coerceIn(0f, 1f).toDouble()).toFloat() * resolved.baseColor[0],
-        DynamicSH.srgbToLinear(app.color[1].coerceIn(0f, 1f).toDouble()).toFloat() * resolved.baseColor[1],
-        DynamicSH.srgbToLinear(app.color[2].coerceIn(0f, 1f).toDouble()).toFloat() * resolved.baseColor[2],
+        srgbChannelToLinear(app.color[0]) * resolved.baseColor[0],
+        srgbChannelToLinear(app.color[1]) * resolved.baseColor[1],
+        srgbChannelToLinear(app.color[2]) * resolved.baseColor[2],
         app.color[3] * resolved.baseColor.getOrElse(3) { 1f },
     )
 }

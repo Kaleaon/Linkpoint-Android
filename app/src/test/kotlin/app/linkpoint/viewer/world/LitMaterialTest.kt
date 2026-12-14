@@ -190,6 +190,29 @@ class LitMaterialTest {
     }
 
     @Test
+    fun resolveLitColorLinearizesSrgbBoundariesAndClampsNegativeRgbWhileKeepingAlphaLinear() {
+        val resolved = ResolvedPbr.resolve(null, null)
+
+        val lowAndMid = LitMaterial.resolveLitColor(
+            app(color = floatArrayOf(0.0f, 0.04045f, 0.5f, 0.5f)),
+            resolved,
+        )
+        assertEquals(0.0f, lowAndMid[0], 1e-6f)
+        assertEquals((0.04045 / 12.92).toFloat(), lowAndMid[1], 1e-6f)
+        assertEquals(0.21404114f, lowAndMid[2], 1e-6f)
+        assertEquals(0.5f, lowAndMid[3], 1e-6f)
+
+        val highAndNegative = LitMaterial.resolveLitColor(
+            app(color = floatArrayOf(1.0f, -0.25f, -1.0f, 0.04045f)),
+            resolved,
+        )
+        assertEquals(1.0f, highAndNegative[0], 1e-6f)
+        assertEquals(0.0f, highAndNegative[1], 1e-6f)
+        assertEquals(0.0f, highAndNegative[2], 1e-6f)
+        assertEquals(0.04045f, highAndNegative[3], 1e-6f)
+    }
+
+    @Test
     fun resolveLitColorMultipliesFaceAndMaterialAlphaTogether() {
         val face = app(color = floatArrayOf(1f, 1f, 1f, 0.8f))
         val resolved = ResolvedPbr.resolve(
