@@ -43,6 +43,9 @@ class ViewportTouchController(
 
     private var lastDownTimeMs = 0L
     private var mouselookExitAccumMeters = 0f
+    private var twoFingerPanAccumX = 0f
+    private var twoFingerPanAccumY = 0f
+    private var twoFingerPanEngaged = false
     private var hudGrabPointerId = MotionEvent.INVALID_POINTER_ID
 
     override fun onTouch(
@@ -148,6 +151,7 @@ class ViewportTouchController(
             lastDownTimeMs = eventTimeMs
             mouselookExitAccumMeters = 0f
         }
+        resetTwoFingerPanState()
         return ownedCount
     }
 
@@ -162,10 +166,17 @@ class ViewportTouchController(
             if (hudEditActive) {
                 onHudPinch(move.pinchRatio)
             } else {
+                val startedInMouselook = cameraRig.mode == CameraMode.MOUSELOOK
                 applyPinchZoom(move.pinchRatio)
+                if (!startedInMouselook && cameraRig.mode != CameraMode.MOUSELOOK) {
+                    applyTwoFingerPan(move.panDx, move.panDy)
+                } else {
+                    resetTwoFingerPanState()
+                }
             }
         } else if (move.isDragging && (move.panDx != 0f || move.panDy != 0f)) {
             mouselookExitAccumMeters = 0f
+            resetTwoFingerPanState()
             if (hudEditActive) {
                 onHudPan(move.panDx, move.panDy, viewHeight.coerceAtLeast(1))
             } else {
@@ -185,6 +196,7 @@ class ViewportTouchController(
         val tapped = tapDetector.onPointerUp(pointerId, x, y, eventTimeMs)
         if (tapDetector.ownedPointerCount < 2) {
             mouselookExitAccumMeters = 0f
+            resetTwoFingerPanState()
         }
         return tapped
     }
@@ -193,6 +205,7 @@ class ViewportTouchController(
     internal fun handleCancel() {
         tapDetector.onCancel()
         mouselookExitAccumMeters = 0f
+        resetTwoFingerPanState()
     }
 
     /** Refresh an already-owned pointer's coordinates prior to secondary down/up handoff. */
@@ -222,6 +235,29 @@ class ViewportTouchController(
             mouselookExitAccumMeters = 0f
             cameraRig.zoom(deltaMeters)
         }
+    }
+
+    private fun applyTwoFingerPan(
+        panDx: Float,
+        panDy: Float,
+    ) {
+        if (panDx == 0f && panDy == 0f) return
+        if (!twoFingerPanEngaged) {
+            twoFingerPanAccumX += panDx
+            twoFingerPanAccumY += panDy
+            val distSq = twoFingerPanAccumX * twoFingerPanAccumX + twoFingerPanAccumY * twoFingerPanAccumY
+            if (distSq <= TWO_FINGER_PAN_DEADZONE_PX * TWO_FINGER_PAN_DEADZONE_PX) {
+                return
+            }
+            twoFingerPanEngaged = true
+        }
+        cameraRig.handleTwoFingerPan(panDx, panDy)
+    }
+
+    private fun resetTwoFingerPanState() {
+        twoFingerPanAccumX = 0f
+        twoFingerPanAccumY = 0f
+        twoFingerPanEngaged = false
     }
 
     private fun syncOwnedPointerCoords(e: MotionEvent) {
@@ -262,6 +298,7 @@ class ViewportTouchController(
     companion object {
         private const val MIN_PINCH_RATIO = 0.05f
         private const val MOUSELOOK_EXIT_THRESHOLD_METERS = 0.2f
+        internal const val TWO_FINGER_PAN_DEADZONE_PX = 12f
 
         /**
          * Convert a multiplicative [pinchRatio] (`curSpread / lastSpread`) into an additive
