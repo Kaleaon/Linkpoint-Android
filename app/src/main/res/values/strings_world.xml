@@ -697,4 +697,5 @@
     <string name="planet_fly_state_off">Walking</string>
     <string name="planet_hold_state_held">Held</string>
     <string name="planet_hold_state_released">Released</string>
+    <string name="planet_renderer_gles3_required">Linkpoint Worlds requires OpenGL ES 3.0 or higher. This device reports OpenGL ES %1$d.%2$d.</string>
 </resources>

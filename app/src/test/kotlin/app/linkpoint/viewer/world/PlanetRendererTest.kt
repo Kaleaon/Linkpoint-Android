@@ -1,12 +1,16 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.worlds.LocalWorldSession
 import app.linkpoint.core.worlds.PlanetMesh
 import app.linkpoint.core.worlds.PlanetParams
 import app.linkpoint.core.worlds.Quatd
 import app.linkpoint.core.worlds.Vec3d
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
@@ -45,15 +49,169 @@ class PlanetRendererTest {
     )
 
     @Test
-    fun `resolvePlanetFilamentApi selects Vulkan on eligible devices and falls back to OpenGL ES otherwise`() {
+    fun `evaluatePlanetPreFlight selects Vulkan on eligible devices, GLES Filament otherwise, and flags GLES 2 as unsupported`() {
         val eligible = vulkanCapability(major = 1, minor = 3, hardwareLevel = 1, sdkInt = 34)
-        assertEquals(FilamentBackendApi.VULKAN, resolvePlanetFilamentApi(eligible))
+        val eligibleDecision = evaluatePlanetPreFlight(eligible, glesMajor = 3, glesMinor = 2, filamentInitError = null)
+        assertEquals(RenderEngineBackend.FILAMENT, eligibleDecision.activeBackend)
+        assertEquals(FilamentBackendApi.VULKAN, eligibleDecision.activeFilamentApi)
+        assertTrue(eligibleDecision.isFilamentSupported)
+        assertNull(eligibleDecision.fallbackReason)
 
         val vk10 = vulkanCapability(major = 1, minor = 0, hardwareLevel = 1, sdkInt = 34)
-        assertEquals(FilamentBackendApi.OPENGL_ES, resolvePlanetFilamentApi(vk10))
+        val vk10Decision = evaluatePlanetPreFlight(vk10, glesMajor = 3, glesMinor = 0, filamentInitError = null)
+        assertEquals(RenderEngineBackend.FILAMENT, vk10Decision.activeBackend)
+        assertEquals(FilamentBackendApi.OPENGL_ES, vk10Decision.activeFilamentApi)
+        assertTrue(vk10Decision.isFilamentSupported)
 
         val denylisted = vulkanCapability(major = 1, minor = 3, gpuRenderer = "SwiftShader Device (Subzero)")
-        assertEquals(FilamentBackendApi.OPENGL_ES, resolvePlanetFilamentApi(denylisted))
+        val denylistedDecision = evaluatePlanetPreFlight(denylisted, glesMajor = 3, glesMinor = 0, filamentInitError = null)
+        assertEquals(RenderEngineBackend.FILAMENT, denylistedDecision.activeBackend)
+        assertEquals(FilamentBackendApi.OPENGL_ES, denylistedDecision.activeFilamentApi)
+        assertTrue(denylistedDecision.isFilamentSupported)
+
+        val gles2Decision = evaluatePlanetPreFlight(vk10, glesMajor = 2, glesMinor = 0, filamentInitError = null)
+        assertEquals(RenderEngineBackend.OPENGL_ES, gles2Decision.activeBackend)
+        assertFalse(gles2Decision.isFilamentSupported)
+        assertEquals(RenderFallbackReason.GlesVersionTooLow(2, 0), gles2Decision.fallbackReason)
+
+        val initErrDecision = evaluatePlanetPreFlight(
+            eligible,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentInitError = UnsatisfiedLinkError("libfilament-jni.so missing"),
+        )
+        assertEquals(RenderEngineBackend.OPENGL_ES, initErrDecision.activeBackend)
+        assertFalse(initErrDecision.isFilamentSupported)
+        assertTrue(initErrDecision.fallbackReason is RenderFallbackReason.FilamentInitFailed)
+    }
+
+    @Test
+    fun `resolveRenderProfile applies device-tier, thermal, and battery-saver budgets`() {
+        val constrainedNormal = PlanetRendererConfig.resolveRenderProfile(
+            deviceTier = DeviceTier.CONSTRAINED,
+            batterySaverEnabled = false,
+            thermalTier = ThermalHeadroomTier.NORMAL,
+        )
+        assertEquals(PlanetMeshLoader.CONSTRAINED_TERRAIN_RESOLUTION, constrainedNormal.terrainResolution)
+        assertEquals(PlanetMeshLoader.CONSTRAINED_SEA_RESOLUTION, constrainedNormal.seaResolution)
+        assertTrue(constrainedNormal.postProcessingEnabled)
+        assertFalse("CONSTRAINED disables FXAA", constrainedNormal.antiAliasingEnabled)
+        assertFalse("CONSTRAINED disables temporal dithering", constrainedNormal.temporalDitheringEnabled)
+        assertTrue("CONSTRAINED caps to 30 FPS", constrainedNormal.capTo30Fps)
+        assertEquals(0.60f, constrainedNormal.resolutionProfile.minScale, 1e-4f)
+        assertEquals(1.0f, constrainedNormal.resolutionProfile.maxScale, 1e-4f)
+
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val normal = PlanetRendererConfig.resolveRenderProfile(
+                deviceTier = tier,
+                batterySaverEnabled = false,
+                thermalTier = ThermalHeadroomTier.NORMAL,
+            )
+            assertEquals(PlanetMeshLoader.TERRAIN_RESOLUTION, normal.terrainResolution)
+            assertEquals(PlanetMeshLoader.SEA_RESOLUTION, normal.seaResolution)
+            assertTrue(normal.antiAliasingEnabled)
+            assertTrue(normal.temporalDitheringEnabled)
+            assertFalse(normal.capTo30Fps)
+            assertEquals(WorldRenderOptimization.DEFAULT_DYNAMIC_RES_MIN_SCALE, normal.resolutionProfile.minScale, 1e-4f)
+            assertEquals(1.0f, normal.resolutionProfile.maxScale, 1e-4f)
+
+            val preThrottle = PlanetRendererConfig.resolveRenderProfile(
+                deviceTier = tier,
+                batterySaverEnabled = false,
+                thermalTier = ThermalHeadroomTier.PRE_THROTTLE,
+            )
+            assertTrue(preThrottle.antiAliasingEnabled)
+            assertTrue(preThrottle.temporalDitheringEnabled)
+            assertFalse(preThrottle.capTo30Fps)
+            assertEquals(
+                WorldRenderOptimization.THERMAL_PRE_THROTTLE_MAX_RES_SCALE,
+                preThrottle.resolutionProfile.maxScale,
+                1e-4f,
+            )
+
+            val throttled = PlanetRendererConfig.resolveRenderProfile(
+                deviceTier = tier,
+                batterySaverEnabled = false,
+                thermalTier = ThermalHeadroomTier.THROTTLED,
+            )
+            assertFalse("THROTTLED disables FXAA", throttled.antiAliasingEnabled)
+            assertFalse("THROTTLED disables temporal dithering", throttled.temporalDitheringEnabled)
+            assertTrue("THROTTLED caps to 30 FPS", throttled.capTo30Fps)
+            assertEquals(
+                WorldRenderOptimization.THERMAL_PROTECT_MIN_RES_SCALE,
+                throttled.resolutionProfile.minScale,
+                1e-4f,
+            )
+            assertEquals(
+                WorldRenderOptimization.THERMAL_PROTECT_MAX_RES_SCALE,
+                throttled.resolutionProfile.maxScale,
+                1e-4f,
+            )
+
+            val batterySaver = PlanetRendererConfig.resolveRenderProfile(
+                deviceTier = tier,
+                batterySaverEnabled = true,
+                thermalTier = ThermalHeadroomTier.NORMAL,
+            )
+            assertTrue("Battery Saver caps to 30 FPS", batterySaver.capTo30Fps)
+            assertEquals(
+                WorldRenderOptimization.THERMAL_PROTECT_MIN_RES_SCALE,
+                batterySaver.resolutionProfile.minScale,
+                1e-4f,
+            )
+            assertEquals(
+                WorldRenderOptimization.THERMAL_PROTECT_MAX_RES_SCALE,
+                batterySaver.resolutionProfile.maxScale,
+                1e-4f,
+            )
+        }
+    }
+
+    @Test
+    fun `PlanetMeshLoader scales cubesphere resolution by DeviceTier without changing heightAt collision math`() = runBlocking {
+        val session = LocalWorldSession(
+            params = PlanetParams(name = "Budget Planet", seed = 1337L, radius = 120.0),
+            displayName = "Explorer",
+        )
+        val sampleDirections = listOf(
+            Vec3d(1.0, 0.0, 0.0),
+            Vec3d(0.0, 1.0, 0.0),
+            Vec3d(0.0, 0.0, -1.0),
+            Vec3d(0.577350269, 0.577350269, 0.577350269),
+        )
+        val baselineHeights = sampleDirections.map { session.heightAt(it) }
+
+        val constrained = PlanetMeshLoader.generateMeshes(session, deviceTier = DeviceTier.CONSTRAINED)
+        val standard = PlanetMeshLoader.generateMeshes(session, deviceTier = DeviceTier.STANDARD)
+        val highEnd = PlanetMeshLoader.generateMeshes(session, deviceTier = DeviceTier.HIGH_END)
+
+        // CONSTRAINED: 24/16 => 6*25*25 + 6*17*17 = 3,750 + 1,734 = 5,484 vertices
+        assertEquals(6 * 25 * 25, constrained.terrain.vertexCount)
+        assertEquals(6 * 17 * 17, constrained.sea.vertexCount)
+        val constrainedTotalVerts = constrained.terrain.vertexCount + constrained.sea.vertexCount
+        assertEquals(5_484, constrainedTotalVerts)
+
+        // STANDARD & HIGH_END: 48/32 => 6*49*49 + 6*33*33 = 14,406 + 6,534 = 20,940 vertices
+        assertEquals(6 * 49 * 49, standard.terrain.vertexCount)
+        assertEquals(6 * 33 * 33, standard.sea.vertexCount)
+        assertEquals(standard.terrain.vertexCount, highEnd.terrain.vertexCount)
+        assertEquals(standard.sea.vertexCount, highEnd.sea.vertexCount)
+
+        val baselineTotalVerts = standard.terrain.vertexCount + standard.sea.vertexCount
+        assertEquals(20_940, baselineTotalVerts)
+
+        val constrainedBufferBytes = constrainedTotalVerts * Geometry.STRIDE +
+            (constrained.terrain.indices.size + constrained.sea.indices.size) * 4
+        val baselineBufferBytes = baselineTotalVerts * Geometry.STRIDE +
+            (standard.terrain.indices.size + standard.sea.indices.size) * 4
+        val reductionRatio = 1.0 - (constrainedBufferBytes.toDouble() / baselineBufferBytes.toDouble())
+        assertTrue(
+            "Expected >= 70% upload buffer reduction on CONSTRAINED, got ${reductionRatio * 100.0}%",
+            reductionRatio >= 0.70,
+        )
+
+        // Collision heightAt values remain bit-for-bit identical across mesh resolutions.
+        assertEquals(baselineHeights, sampleDirections.map { session.heightAt(it) })
     }
 
     @Test

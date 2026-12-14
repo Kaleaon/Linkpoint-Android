@@ -137,25 +137,34 @@ internal class RenderThreadTrimDispatcher(
 }
 
 /**
- * Weak, thread-safe holder for the currently active [WorldRenderEngine] so [app.linkpoint.viewer.ViewerHost]
- * can forward `trimMemory` signals without retaining destroyed engines or clobbering a newly
- * swapped backend during in-place engine transitions.
+ * Lightweight memory-trim contract implemented by both Second Life [WorldRenderEngine]
+ * backends and Linkpoint Worlds [PlanetRenderer] so [app.linkpoint.viewer.ViewerHost] can
+ * forward Android `onTrimMemory` / `onLowMemory` signals without coupling Worlds to SL.
+ */
+interface RenderMemoryTrimmable {
+    fun trimMemory(tier: MemoryTrimTier)
+}
+
+/**
+ * Weak, thread-safe holder for the currently active [RenderMemoryTrimmable] renderer so
+ * [app.linkpoint.viewer.ViewerHost] can forward `trimMemory` signals without retaining destroyed
+ * engines or clobbering a newly swapped backend during in-place engine transitions.
  */
 internal class ActiveRenderEngineRegistry {
-    private val ref = AtomicReference<WeakReference<WorldRenderEngine>?>(null)
+    private val ref = AtomicReference<WeakReference<RenderMemoryTrimmable>?>(null)
 
-    fun register(engine: WorldRenderEngine) {
+    fun register(engine: RenderMemoryTrimmable) {
         ref.set(WeakReference(engine))
     }
 
-    fun unregister(engine: WorldRenderEngine) {
+    fun unregister(engine: RenderMemoryTrimmable) {
         ref.updateAndGet { current ->
             val held = current?.get()
             if (held == null || held === engine) null else current
         }
     }
 
-    fun current(): WorldRenderEngine? {
+    fun current(): RenderMemoryTrimmable? {
         val currentRef = ref.get() ?: return null
         val held = currentRef.get()
         if (held == null) {

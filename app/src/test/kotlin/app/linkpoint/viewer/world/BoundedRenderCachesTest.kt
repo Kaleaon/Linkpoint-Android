@@ -388,6 +388,28 @@ class BoundedRenderCachesTest {
         assertFalse(registry.dispatchTrimMemory(aggressive = true))
     }
 
+    @Test
+    fun `activeRenderEngineRegistry dispatches MemoryTrimTier to lightweight RenderMemoryTrimmable`() {
+        val registry = ActiveRenderEngineRegistry()
+        val received = mutableListOf<app.linkpoint.viewer.MemoryTrimTier>()
+        val trimmable = object : RenderMemoryTrimmable {
+            override fun trimMemory(tier: app.linkpoint.viewer.MemoryTrimTier) {
+                received += tier
+            }
+        }
+
+        registry.register(trimmable)
+        assertTrue(registry.dispatchTrimMemory(app.linkpoint.viewer.MemoryTrimTier.MODERATE))
+        assertTrue(registry.dispatchTrimMemory(app.linkpoint.viewer.MemoryTrimTier.AGGRESSIVE))
+        assertEquals(
+            listOf(app.linkpoint.viewer.MemoryTrimTier.MODERATE, app.linkpoint.viewer.MemoryTrimTier.AGGRESSIVE),
+            received,
+        )
+
+        registry.unregister(trimmable)
+        assertFalse(registry.dispatchTrimMemory(app.linkpoint.viewer.MemoryTrimTier.NORMAL))
+    }
+
     // ---- 4. Before-and-after 5,000-entry multi-region benchmark --------------------------------
 
     @Test

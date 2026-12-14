@@ -683,4 +683,5 @@
     <string name="planet_fly_state_off">歩行中</string>
     <string name="planet_hold_state_held">長押し中</string>
     <string name="planet_hold_state_released">解除</string>
+    <string name="planet_renderer_gles3_required">Linkpoint Worlds には OpenGL ES 3.0 以上が必要です。このデバイスは OpenGL ES %1$d.%2$d を報告しています。</string>
 </resources>

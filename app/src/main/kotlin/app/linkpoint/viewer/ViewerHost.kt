@@ -190,6 +190,7 @@ import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.RenderMemoryTrimmable
 import app.linkpoint.viewer.world.SavedGraphicsPreset
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.SnapshotCapture
@@ -5848,7 +5849,15 @@ class ViewerHost(
         activeRenderEngineRegistry.register(engine)
     }
 
+    fun registerActiveRenderEngine(engine: RenderMemoryTrimmable) {
+        activeRenderEngineRegistry.register(engine)
+    }
+
     fun unregisterActiveRenderEngine(engine: WorldRenderEngine) {
+        activeRenderEngineRegistry.unregister(engine)
+    }
+
+    fun unregisterActiveRenderEngine(engine: RenderMemoryTrimmable) {
         activeRenderEngineRegistry.unregister(engine)
     }
 

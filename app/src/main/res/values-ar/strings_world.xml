@@ -738,4 +738,5 @@
     <string name="planet_fly_state_off">وضع المشي</string>
     <string name="planet_hold_state_held">مضغوط</string>
     <string name="planet_hold_state_released">محرّر</string>
+    <string name="planet_renderer_gles3_required">يتطلب Linkpoint Worlds الإصدار OpenGL ES 3.0 أو أحدث. يبلغ هذا الجهاز عن OpenGL ES %1$d.%2$d.</string>
 </resources>

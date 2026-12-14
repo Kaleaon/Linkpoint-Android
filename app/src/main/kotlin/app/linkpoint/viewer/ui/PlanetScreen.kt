@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -62,6 +64,9 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.world.FilamentRuntimeState
 import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.PlanetRenderer
+import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.RenderFallbackReason
+import app.linkpoint.viewer.world.evaluatePlanetPreFlight
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -228,6 +233,8 @@ fun PlanetScreen(
 ) {
     val performHaptic = rememberHapticPerformer()
     val look = LocalLinkpointLook.current
+    val context = LocalContext.current
+    val batterySaverEnabled by host.batterySaverEnabled.collectAsState()
     val inputController = remember(session) { PlanetInputController() }
     val lifecycleOwner = LocalLifecycleOwner.current
     var fly by rememberSaveable { mutableStateOf(false) }
@@ -244,13 +251,21 @@ fun PlanetScreen(
         )
     }
     var showLeaveConfirm by remember(session) { mutableStateOf(false) }
-    var rendererErrorDetail by remember {
-        NativeGraphicsLoader.ensureInitialized(host.bugReporter)
-        mutableStateOf(
-            FilamentRuntimeState.initError?.let { err ->
-                err.message?.trim()?.takeIf { it.isNotEmpty() }?.take(120) ?: err::class.java.simpleName
-            },
-        )
+    val preFlight = remember(context) {
+        evaluatePlanetPreFlight(context, filamentInitError = null)
+    }
+    val glesTooLowReason = preFlight.fallbackReason as? RenderFallbackReason.GlesVersionTooLow
+    var rendererErrorDetail by remember(preFlight) {
+        if (preFlight.activeBackend == RenderEngineBackend.OPENGL_ES) {
+            mutableStateOf<String?>(null)
+        } else {
+            NativeGraphicsLoader.ensureInitialized(host.bugReporter)
+            mutableStateOf(
+                FilamentRuntimeState.initError?.let { err ->
+                    err.message?.trim()?.takeIf { it.isNotEmpty() }?.take(120) ?: err::class.java.simpleName
+                },
+            )
+        }
     }
 
     LaunchedEffect(session, fly) {
@@ -380,7 +395,34 @@ fun PlanetScreen(
 
     Box(Modifier.fillMaxSize()) {
         val initErrorDetail = rendererErrorDetail
-        if (initErrorDetail != null) {
+        if (preFlight.activeBackend == RenderEngineBackend.OPENGL_ES) {
+            val unavailableText = if (glesTooLowReason != null) {
+                stringResource(
+                    R.string.planet_renderer_gles3_required,
+                    glesTooLowReason.major,
+                    glesTooLowReason.minor,
+                )
+            } else {
+                stringResource(
+                    R.string.render_fallback_filament_init_failed,
+                    preFlight.fallbackReason?.toString() ?: "OpenGL ES 3.0+",
+                )
+            }
+            Surface(
+                shape = look.panelShape,
+                tonalElevation = 2.dp,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 24.dp)
+                    .testTag("planet_renderer_unavailable"),
+            ) {
+                Text(
+                    text = unavailableText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(16.dp),
+                )
+            }
+        } else if (initErrorDetail != null) {
             Surface(
                 shape = look.panelShape,
                 tonalElevation = 2.dp,
@@ -400,7 +442,15 @@ fun PlanetScreen(
                 factory = { ctx ->
                     SurfaceView(ctx).also { sv ->
                         try {
-                            val renderer = PlanetRenderer(ctx, session) { inputController.consumeForTick() }
+                            val renderer = PlanetRenderer(
+                                context = ctx,
+                                session = session,
+                                requestedFilamentApi = preFlight.activeFilamentApi,
+                                deviceTier = host.deviceTier,
+                                initialBatterySaverEnabled = batterySaverEnabled,
+                            ) { inputController.consumeForTick() }
+                            renderer.pictureInPictureMode = isInPip
+                            host.registerActiveRenderEngine(renderer)
                             sv.holder.addCallback(renderer)
                             sv.tag = renderer
                         } catch (t: Throwable) {
@@ -414,11 +464,19 @@ fun PlanetScreen(
                         }
                     }
                 },
+                update = { sv ->
+                    val renderer = sv.tag as? PlanetRenderer
+                    if (renderer != null) {
+                        renderer.batterySaverEnabled = batterySaverEnabled
+                        renderer.pictureInPictureMode = isInPip
+                    }
+                },
                 onRelease = { sv ->
                     val renderer = sv.tag as? PlanetRenderer
                     if (renderer != null) {
                         sv.holder.removeCallback(renderer)
                         sv.tag = null
+                        host.unregisterActiveRenderEngine(renderer)
                         renderer.destroy()
                     }
                 },
