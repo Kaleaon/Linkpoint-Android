@@ -58,6 +58,10 @@
     <string name="commerce_grid_search_show_on_map">Afficher sur la carte</string>
     <string name="commerce_grid_search_filters">Filtres</string>
     <string name="commerce_grid_search_filters_count">Filtres (%1$d)</string>
+    <string name="commerce_grid_search_apply_filters">Appliquer les filtres</string>
+    <string name="commerce_grid_search_reset_filters">Réinitialiser</string>
+    <string name="commerce_grid_search_loading">Chargement</string>
+    <string name="commerce_grid_search_joining_group">Adhésion…</string>
     <string name="commerce_grid_search_max_price">Prix max (L$)</string>
     <string name="commerce_grid_search_min_area">Surface min (m²)</string>
     <string name="commerce_inventory_shopping_too_retry">Réessayer</string>

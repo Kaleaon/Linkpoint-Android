@@ -58,6 +58,10 @@
     <string name="commerce_grid_search_show_on_map">عرض على الخريطة</string>
     <string name="commerce_grid_search_filters">الفلاتر</string>
     <string name="commerce_grid_search_filters_count">الفلاتر (%1$d)</string>
+    <string name="commerce_grid_search_apply_filters">تطبيق الفلاتر</string>
+    <string name="commerce_grid_search_reset_filters">إعادة تعيين</string>
+    <string name="commerce_grid_search_loading">جارٍ التحميل</string>
+    <string name="commerce_grid_search_joining_group">جارٍ الانضمام…</string>
     <string name="commerce_grid_search_max_price">الحد الأقصى للسعر (L$)</string>
     <string name="commerce_grid_search_min_area">الحد الأدنى للمساحة (m²)</string>
     <string name="commerce_inventory_shopping_too_retry">إعادة المحاولة</string>
