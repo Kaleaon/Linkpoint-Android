@@ -283,7 +283,6 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("mcp_port", SettingsCategory.ADVANCED_STORAGE, PrefValueType.INT))
         add(ExactPrefKeySpec("mcp_approval_timeout_ms", SettingsCategory.ADVANCED_STORAGE, PrefValueType.LONG))
         add(ExactPrefKeySpec("mcp_tool_permissions", SettingsCategory.ADVANCED_STORAGE, PrefValueType.STRING))
-        add(ExactPrefKeySpec("mcp_approval_timeout_ms", SettingsCategory.ADVANCED_STORAGE, PrefValueType.LONG))
         add(ExactPrefKeySpec(Prefs.KEY_BIOMETRIC_PAYMENT_CONFIRM, SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_BIOMETRIC_PAYMENT_THRESHOLD, SettingsCategory.ADVANCED_STORAGE, PrefValueType.INT))
         add(ExactPrefKeySpec(Prefs.KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK, SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
