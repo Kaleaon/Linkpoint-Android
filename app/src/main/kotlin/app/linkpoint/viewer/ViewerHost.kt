@@ -5591,6 +5591,7 @@ class ViewerHost(
             meshes.trimMemory()
             materials.trimMemory()
             legacyMaterials.trimMemory()
+            animations.trimMemory()
             sounds.trimMemory()
             session.settingsAssets.trimMemory()
         }

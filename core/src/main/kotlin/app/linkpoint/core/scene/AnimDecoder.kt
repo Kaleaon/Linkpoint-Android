@@ -135,10 +135,16 @@ data class KeyframeAnim(
          * are near-identical, where sin(theta) ~ 0 would divide by ~0.
          */
         internal fun slerpQuat(a: Quat, b: Quat, t: Float): Quat {
-            var bx = b.x; var by = b.y; var bz = b.z; var bw = b.w
+            var bx = b.x
+            var by = b.y
+            var bz = b.z
+            var bw = b.w
             var dot = a.x * bx + a.y * by + a.z * bz + a.w * bw
             if (dot < 0f) {
-                bx = -bx; by = -by; bz = -bz; bw = -bw
+                bx = -bx
+                by = -by
+                bz = -bz
+                bw = -bw
                 dot = -dot
             }
             if (dot > 1f - 1e-6f) {
@@ -161,10 +167,16 @@ data class KeyframeAnim(
          * fallback for [slerpQuat], not as a general interpolator.
          */
         internal fun nlerpQuat(a: Quat, b: Quat, t: Float): Quat {
-            var bx = b.x; var by = b.y; var bz = b.z; var bw = b.w
+            var bx = b.x
+            var by = b.y
+            var bz = b.z
+            var bw = b.w
             val dot = a.x * bx + a.y * by + a.z * bz + a.w * bw
             if (dot < 0f) {
-                bx = -bx; by = -by; bz = -bz; bw = -bw
+                bx = -bx
+                by = -by
+                bz = -bz
+                bw = -bw
             }
             val omt = 1f - t
             val x = a.x * omt + bx * t
@@ -389,6 +401,7 @@ class AnimFetcher(
     capability: () -> String?,
     maxConcurrent: Int = 4,
     diskCache: DiskByteCache? = null,
+    maxCachedBytes: Long = DEFAULT_MAX_ANIM_CACHE_BYTES,
 ) {
     private val cache = CapabilityAssetCache(
         http = http,
@@ -401,6 +414,8 @@ class AnimFetcher(
         timeoutMs = 30_000,
         diskCache = diskCache,
         cacheKeyPrefix = "anim",
+        maxCachedBytes = maxCachedBytes,
+        sizeOf = ::estimateAnimBytes,
         decode = AnimDecoder::decode,
     )
 
@@ -410,7 +425,30 @@ class AnimFetcher(
 
     fun failure(id: UUID): Throwable? = cache.failure(id)
 
+    fun trimMemory() = cache.trimMemory()
+
     fun clear() {
         cache.clear()
+    }
+
+    companion object {
+        const val DEFAULT_MAX_ANIM_CACHE_BYTES: Long = 8L * 1024 * 1024
+
+        internal fun estimateAnimBytes(anim: KeyframeAnim): Long {
+            val baseOverhead = 128L + anim.emoteName.length * 2L
+            var jointBytes = 0L
+            for (joint in anim.joints) {
+                jointBytes += 64L + joint.name.length * 2L +
+                    joint.rotations.size * 48L +
+                    joint.positions.size * 48L
+            }
+            var constraintBytes = 0L
+            for (constraint in anim.constraints) {
+                constraintBytes += 128L +
+                    constraint.sourceVolume.length * 2L +
+                    constraint.targetVolume.length * 2L
+            }
+            return baseOverhead + jointBytes + constraintBytes
+        }
     }
 }
