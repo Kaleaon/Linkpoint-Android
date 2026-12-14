@@ -30,6 +30,12 @@ data class DiagnosticError(
     val details: Map<String, String>? = null,
 )
 
+enum class RetryTaskState {
+    PENDING,
+    RUNNING,
+    PAUSED_OFFLINE,
+}
+
 data class RetryTask(
     val id: String = UUID.randomUUID().toString(),
     val category: String,
@@ -38,6 +44,7 @@ data class RetryTask(
     val maxRetries: Int = 3,
     var attempts: Int = 0,
     val reportErrorOnFailure: Boolean = true,
+    var state: RetryTaskState = RetryTaskState.PENDING,
     val action: suspend () -> Unit,
 )
 
@@ -65,13 +72,11 @@ class ErrorRecoveryManager(
             "signingkey", "id0",
         )
 
-        private fun normalizeKey(key: String): String =
-            key.lowercase().filterNot { it == '_' || it == '-' || it == '.' }
+        private fun normalizeKey(key: String): String = key.lowercase().filterNot { it == '_' || it == '-' || it == '.' }
 
-        fun isNonRetryable(throwable: Throwable): Boolean =
-            generateSequence<Throwable>(throwable) { it.cause }.any { cause ->
-                cause is PermanentFailureException || (cause is HttpStatusException && cause.isPermanentClientError)
-            }
+        fun isNonRetryable(throwable: Throwable): Boolean = generateSequence<Throwable>(throwable) { it.cause }.any { cause ->
+            cause is PermanentFailureException || (cause is HttpStatusException && cause.isPermanentClientError)
+        }
 
         fun sanitizeMap(data: Map<String, Any?>?): Map<String, String> {
             if (data == null) return emptyMap()
@@ -176,15 +181,59 @@ class ErrorRecoveryManager(
         }
     }
 
+    private fun updateRetryingState() {
+        _isRetrying.value = synchronized(retryQueue) {
+            retryQueue.any { it.state == RetryTaskState.RUNNING }
+        }
+    }
+
+    private fun pauseTaskIfOffline(task: RetryTask): Boolean {
+        val paused = synchronized(retryQueue) {
+            if (!_isOnline.value) {
+                if (task in retryQueue) {
+                    task.state = RetryTaskState.PAUSED_OFFLINE
+                }
+                true
+            } else {
+                false
+            }
+        }
+        if (paused) {
+            updateRetryingState()
+        }
+        return paused
+    }
+
     private suspend fun executeTask(task: RetryTask) {
-        if (!_isOnline.value) {
-            logTelemetry(task.category, "NET_OFFLINE", "Cannot execute ${task.description}: offline")
+        var pausedOfflineAtEntry = false
+        val claimed = synchronized(retryQueue) {
+            if (task !in retryQueue || task.state == RetryTaskState.RUNNING) {
+                false
+            } else if (!_isOnline.value) {
+                task.state = RetryTaskState.PAUSED_OFFLINE
+                pausedOfflineAtEntry = true
+                false
+            } else {
+                task.state = RetryTaskState.RUNNING
+                true
+            }
+        }
+        if (!claimed) {
+            if (pausedOfflineAtEntry) {
+                updateRetryingState()
+                logTelemetry(task.category, "NET_OFFLINE", "Cannot execute ${task.description}: offline")
+            }
             return
         }
 
-        _isRetrying.value = true
+        updateRetryingState()
 
         while (task.attempts < task.maxRetries) {
+            if (pauseTaskIfOffline(task)) {
+                logTelemetry(task.category, "NET_OFFLINE", "Paused ${task.description}: offline")
+                return
+            }
+
             task.attempts++
             val backoffMs = minOf(1000L * (1 shl (task.attempts - 1)), 4000L)
 
@@ -192,13 +241,13 @@ class ErrorRecoveryManager(
                 task.category,
                 "${task.code}_ATTEMPT",
                 "Executing ${task.description} (attempt ${task.attempts}/${task.maxRetries})",
-                mapOf("attempt" to task.attempts, "backoffMs" to backoffMs)
+                mapOf("attempt" to task.attempts, "backoffMs" to backoffMs),
             )
 
             try {
                 task.action()
                 synchronized(retryQueue) { retryQueue.remove(task) }
-                _isRetrying.value = synchronized(retryQueue) { retryQueue.isNotEmpty() }
+                updateRetryingState()
                 logTelemetry(task.category, "${task.code}_SUCCESS", "Task ${task.description} succeeded")
 
                 if (_activeError.value?.code == task.code) {
@@ -207,7 +256,7 @@ class ErrorRecoveryManager(
                 return
             } catch (e: kotlinx.coroutines.CancellationException) {
                 synchronized(retryQueue) { retryQueue.remove(task) }
-                _isRetrying.value = synchronized(retryQueue) { retryQueue.isNotEmpty() }
+                updateRetryingState()
                 throw e
             } catch (e: Exception) {
                 if (isNonRetryable(e)) {
@@ -216,12 +265,12 @@ class ErrorRecoveryManager(
                     // Stop at once and do not raise the active error: that path files a
                     // bug report, and a known grid condition is not a client crash.
                     synchronized(retryQueue) { retryQueue.remove(task) }
-                    _isRetrying.value = synchronized(retryQueue) { retryQueue.isNotEmpty() }
+                    updateRetryingState()
                     logTelemetry(
                         task.category,
                         "${task.code}_GONE",
                         "${task.description} cannot succeed by retrying: ${e.message}",
-                        mapOf("error" to (e.message ?: e::class.java.simpleName))
+                        mapOf("error" to (e.message ?: e::class.java.simpleName)),
                     )
                     return
                 }
@@ -230,17 +279,21 @@ class ErrorRecoveryManager(
                     task.category,
                     "${task.code}_FAILURE",
                     "Attempt ${task.attempts} failed for ${task.description}: ${e.message}",
-                    mapOf("error" to (e.message ?: e::class.java.simpleName))
+                    mapOf("error" to (e.message ?: e::class.java.simpleName)),
                 )
 
                 if (task.attempts < task.maxRetries) {
                     delay(backoffMs)
+                    if (pauseTaskIfOffline(task)) {
+                        logTelemetry(task.category, "NET_OFFLINE", "Paused ${task.description} after backoff: offline")
+                        return
+                    }
                 }
             }
         }
 
         synchronized(retryQueue) { retryQueue.remove(task) }
-        _isRetrying.value = synchronized(retryQueue) { retryQueue.isNotEmpty() }
+        updateRetryingState()
 
         if (task.reportErrorOnFailure) {
             val error = DiagnosticError(
@@ -256,13 +309,15 @@ class ErrorRecoveryManager(
     }
 
     suspend fun processRetryQueue() {
-        val tasks = synchronized(retryQueue) { retryQueue.toList() }
-        if (tasks.isEmpty() || !_isOnline.value) return
+        if (!_isOnline.value) return
+        val tasks = synchronized(retryQueue) {
+            retryQueue.filter { it.state != RetryTaskState.RUNNING && it.attempts < it.maxRetries }
+        }
+        if (tasks.isEmpty()) return
 
         for (task in tasks) {
-            if (task.attempts < task.maxRetries) {
-                executeTask(task)
-            }
+            if (!_isOnline.value) break
+            executeTask(task)
         }
     }
 

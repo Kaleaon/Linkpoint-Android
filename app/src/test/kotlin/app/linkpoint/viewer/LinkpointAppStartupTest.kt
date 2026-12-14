@@ -218,6 +218,12 @@ class LinkpointAppStartupTest {
         assertTrue("LinkpointApp must expose filamentInitError", source.contains("var filamentInitError: Throwable?"))
         assertTrue("LinkpointApp must route Filament.init() through initializeStartupGraphics", source.contains("initializeStartupGraphics("))
         assertTrue("LinkpointApp must guard installCoilImageLoader()", source.contains("Coil image loader init failed"))
+        assertTrue(
+            "LinkpointApp must flush pending reports before heavy init (issue #577)",
+            source.indexOf("flushPendingReportsBlocking()") in
+                0 until source.indexOf("val graphicsResult = initializeStartupGraphics("),
+        )
+        assertTrue("LinkpointApp must sync-persist ViewerHost init failure", source.contains("ViewerHost init failed"))
     }
 
     private class InMemorySharedPreferences : SharedPreferences {

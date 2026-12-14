@@ -3,10 +3,10 @@ package app.linkpoint.core
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.net.*
-import java.util.UUID
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.UUID
 
 /**
  * Script dialogs (llDialog / llTextBox): the ScriptDialog wire layout and reply
@@ -51,7 +51,8 @@ class ScriptDialogTest {
         assertEquals((0xFFFF0000L or 431L).toInt(), Msg.ObjectBypassModUpdate)
         assertTrue(Messages.parse(low190, dialogBody(listOf("Open"))) is Incoming.ScriptDialog)
         assertTrue(Messages.parse((0xFFFF0000L or 430L).toInt(), dialogBody(listOf("Open"))) is Incoming.Unhandled)
-        val agent = UUID.randomUUID(); val session = UUID.randomUUID()
+        val agent = UUID.randomUUID()
+        val session = UUID.randomUUID()
         assertEquals(low191, Messages.scriptDialogReply(agent, session, obj, -1234, 0, "Open").id)
     }
 
@@ -72,12 +73,16 @@ class ScriptDialogTest {
         assertEquals(wire190, decoded.messageId)
         val m = Messages.parse(decoded.messageId, decoded.body) as Incoming.ScriptDialog
         assertEquals(obj, m.objectId)
-        assertEquals("Object", m.ownerFirstName); assertEquals("Owner", m.ownerLastName)
-        assertEquals("Vendor Door", m.objectName); assertEquals("Pick one", m.message)
-        assertEquals(-1234, m.channel); assertEquals(image, m.imageId)
+        assertEquals("Object", m.ownerFirstName)
+        assertEquals("Owner", m.ownerLastName)
+        assertEquals("Vendor Door", m.objectName)
+        assertEquals("Pick one", m.message)
+        assertEquals(-1234, m.channel)
+        assertEquals(image, m.imageId)
         assertEquals(listOf("Open", "Close"), m.buttons)
         assertNull(m.ownerId)
-        val agent = UUID.randomUUID(); val session = UUID.randomUUID()
+        val agent = UUID.randomUUID()
+        val session = UUID.randomUUID()
         val reply = Messages.scriptDialogReply(agent, session, obj, -1234, 1, "Close")
         val replyPacket = PacketCodec.encode(2, 0, reply.id, reply.body)
         assertArrayEquals(
@@ -91,9 +96,12 @@ class ScriptDialogTest {
     @Test fun scriptDialogParses() {
         val m = Messages.parse(Msg.ScriptDialog, dialogBody(listOf("Open", "Close"))) as Incoming.ScriptDialog
         assertEquals(obj, m.objectId)
-        assertEquals("Object", m.ownerFirstName); assertEquals("Owner", m.ownerLastName)
-        assertEquals("Vendor Door", m.objectName); assertEquals("Pick one", m.message)
-        assertEquals(-1234, m.channel); assertEquals(image, m.imageId)
+        assertEquals("Object", m.ownerFirstName)
+        assertEquals("Owner", m.ownerLastName)
+        assertEquals("Vendor Door", m.objectName)
+        assertEquals("Pick one", m.message)
+        assertEquals(-1234, m.channel)
+        assertEquals(image, m.imageId)
         assertEquals(listOf("Open", "Close"), m.buttons)
         assertNull(m.ownerId)
     }
@@ -114,12 +122,18 @@ class ScriptDialogTest {
     // ---- reply construction ---------------------------------------------------------------------
 
     @Test fun replyCarriesObjectChannelIndexAndLabel() {
-        val agent = UUID.randomUUID(); val session = UUID.randomUUID()
+        val agent = UUID.randomUUID()
+        val session = UUID.randomUUID()
         val out = Messages.scriptDialogReply(agent, session, obj, -1234, 1, "Close")
-        assertEquals(Msg.ScriptDialogReply, out.id); assertTrue(out.reliable)
+        assertEquals(Msg.ScriptDialogReply, out.id)
+        assertTrue(out.reliable)
         val r = WireReader(out.body)
-        assertEquals(agent, r.uuid()); assertEquals(session, r.uuid())
-        assertEquals(obj, r.uuid()); assertEquals(-1234, r.s32()); assertEquals(1, r.s32()); assertEquals("Close", r.str1())
+        assertEquals(agent, r.uuid())
+        assertEquals(session, r.uuid())
+        assertEquals(obj, r.uuid())
+        assertEquals(-1234, r.s32())
+        assertEquals(1, r.s32())
+        assertEquals("Close", r.str1())
         assertEquals(0, r.remaining)
     }
 
@@ -127,9 +141,13 @@ class ScriptDialogTest {
 
     @Test fun theMarkerMakesItATextBoxAndIsNotAChoice() {
         val d = ScriptDialog(obj, "Door", "Object Owner", "Say the word", -5, image, listOf(ScriptDialog.TEXT_BOX_MARKER))
-        assertTrue(d.isTextBox); assertEquals(0, d.textBoxIndex); assertEquals(emptyList<String>(), d.visibleButtons)
+        assertTrue(d.isTextBox)
+        assertEquals(0, d.textBoxIndex)
+        assertEquals(emptyList<String>(), d.visibleButtons)
         val plain = ScriptDialog(obj, "Door", "Object Owner", "Pick", -5, image, listOf("A", "B"))
-        assertFalse(plain.isTextBox); assertEquals(-1, plain.textBoxIndex); assertEquals(listOf("A", "B"), plain.visibleButtons)
+        assertFalse(plain.isTextBox)
+        assertEquals(-1, plain.textBoxIndex)
+        assertEquals(listOf("A", "B"), plain.visibleButtons)
     }
 
     // ---- session ---------------------------------------------------------------------------------
@@ -141,26 +159,23 @@ class ScriptDialogTest {
         simIp = "127.0.0.1", simPort = sim.socket.localPort, seedCapability = "", firstName = "Test", lastName = "Resident",
         regionX = 256000, regionY = 256256, message = "", buddies = emptyList(), inventoryRootId = null, mfaHash = null, raw = emptyMap(),
     )
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) { f()?.let { return it }; delay(25) }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
-    }
-    private suspend fun until(timeoutMs: Long = 5000, cond: () -> Boolean) { eventually(timeoutMs) { true.takeIf { cond() } } }
 
     @Test fun dialogsQueueInArrivalOrderAndAButtonAnswerRepliesAndDequeues() = runBlocking {
         FakeSim().use { sim ->
-            val sc = scope(); val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             sim.inject(Outgoing(Msg.ScriptDialog, dialogBody(listOf("Open", "Close")), true))
             sim.inject(Outgoing(Msg.ScriptDialog, dialogBody(listOf("Red"), channel = -77, objectName = "Paint", message = "Colour?"), true))
-            val queue = eventually { s.dialogs.value.takeIf { it.size == 2 } }
-            assertEquals("Vendor Door", queue[0].objectName); assertEquals("Paint", queue[1].objectName)
-            assertEquals("Object Owner", queue[0].ownerName); assertEquals(-1234, queue[0].channel)
+            val queue = s.dialogs.awaitState(what = "2 queued dialogs") { it.size == 2 }
+            assertEquals("Vendor Door", queue[0].objectName)
+            assertEquals("Paint", queue[1].objectName)
+            assertEquals("Object Owner", queue[0].ownerName)
+            assertEquals(-1234, queue[0].channel)
             assertFalse(queue[0].isTextBox)
 
             assertTrue(s.answerDialog(queue[0], 1))
-            val reply = eventually { sim.dialogReplies.firstOrNull() }
+            val reply = sim.awaitState(what = "dialog reply") { it.dialogReplies.firstOrNull() }
             assertEquals(DialogReplySeen(obj, -1234, 1, "Close"), reply)
             assertEquals(listOf("Paint"), s.dialogs.value.map { it.objectName })
 
@@ -168,16 +183,18 @@ class ScriptDialogTest {
             assertFalse(s.answerDialog(queue[1], 5))
             assertEquals(1, s.dialogs.value.size)
             assertEquals(1, sim.dialogReplies.size)
-            s.logout(); sc.cancel()
+            s.logout()
+            sc.cancel()
         }
     }
 
     @Test fun aTextBoxAnswersWithTheTypedTextAtTheMarkerIndex() = runBlocking {
         FakeSim().use { sim ->
-            val sc = scope(); val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             sim.inject(Outgoing(Msg.ScriptDialog, dialogBody(listOf(ScriptDialog.TEXT_BOX_MARKER), channel = -9, objectName = "Guestbook", message = "Sign it"), true))
-            val dialog = eventually { s.dialogs.value.firstOrNull() }
+            val dialog = s.dialogs.awaitStateValue(what = "textbox dialog") { it.firstOrNull() }
             assertTrue(dialog.isTextBox)
 
             // Buttons are not an answer to a text box, and empty text is not an answer either.
@@ -187,38 +204,43 @@ class ScriptDialogTest {
             assertEquals(1, s.dialogs.value.size)
 
             assertTrue(s.answerDialogText(dialog, "Kilroy was here"))
-            val reply = eventually { sim.dialogReplies.firstOrNull() }
+            val reply = sim.awaitState(what = "textbox reply") { it.dialogReplies.firstOrNull() }
             assertEquals(DialogReplySeen(obj, -9, 0, "Kilroy was here"), reply)
             assertTrue(s.dialogs.value.isEmpty())
-            s.logout(); sc.cancel()
+            s.logout()
+            sc.cancel()
         }
     }
 
     @Test fun dismissingSendsNothing() = runBlocking {
         FakeSim().use { sim ->
-            val sc = scope(); val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             sim.inject(Outgoing(Msg.ScriptDialog, dialogBody(listOf("Open")), true))
-            val dialog = eventually { s.dialogs.value.firstOrNull() }
+            val dialog = s.dialogs.awaitStateValue(what = "dialog to dismiss") { it.firstOrNull() }
             s.dismissDialog(dialog)
             assertTrue(s.dialogs.value.isEmpty())
             delay(300) // long enough for a reply to have arrived if one were sent
             assertTrue(sim.dialogReplies.isEmpty())
             assertFalse(sim.received.contains(Msg.ScriptDialogReply))
-            s.logout(); sc.cancel()
+            s.logout()
+            sc.cancel()
         }
     }
 
     @Test fun overlongTextIsRefusedAndStaysQueued() = runBlocking {
         FakeSim().use { sim ->
-            val sc = scope(); val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
             sim.inject(Outgoing(Msg.ScriptDialog, dialogBody(listOf(ScriptDialog.TEXT_BOX_MARKER)), true))
-            val dialog = eventually { s.dialogs.value.firstOrNull() }
+            val dialog = s.dialogs.awaitStateValue(what = "overlong textbox dialog") { it.firstOrNull() }
             assertFalse(s.answerDialogText(dialog, "x".repeat(ScriptDialog.MAX_REPLY_BYTES + 1)))
             assertEquals(1, s.dialogs.value.size)
             assertTrue(sim.dialogReplies.isEmpty())
-            s.logout(); sc.cancel()
+            s.logout()
+            sc.cancel()
         }
     }
 }

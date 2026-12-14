@@ -11,7 +11,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -45,15 +44,6 @@ class ChatReadCursorTest {
         mfaHash = null,
         raw = emptyMap(),
     )
-
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
-    }
 
     private fun injectLocalChat(sim: FakeSim, from: UUID, fromName: String, text: String) {
         val body = WireWriter()
@@ -106,7 +96,7 @@ class ChatReadCursorTest {
             val s = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
 
-            eventually { s.chat.value.firstOrNull { it.text == "welcome" } }
+            val _ = s.chat.awaitStateValue(what = "welcome chat") { list -> list.firstOrNull { it.text == "welcome" } }
             s.markLocalChatRead()
             assertEquals(0, s.chatUnreadState.value.totalCount)
 
@@ -155,10 +145,10 @@ class ChatReadCursorTest {
                 binaryBucket = "Builders\u0000".toByteArray(),
             )
 
-            eventually {
-                val st = s.chatUnreadState.value
-                st.takeIf { it.localCount == 1 && it.imCounts[aliceSession] == 2 && it.imCounts[bobSession] == 1 && it.groupCounts[groupId] == 2 }
-            }
+            val _ =
+                s.chatUnreadState.awaitState(what = "unread counts populated") { st ->
+                    st.localCount == 1 && st.imCounts[aliceSession] == 2 && st.imCounts[bobSession] == 1 && st.groupCounts[groupId] == 2
+                }
 
             val beforeRead = s.chatUnreadState.value
             assertEquals(1, beforeRead.localCount)
@@ -193,7 +183,7 @@ class ChatReadCursorTest {
 
             // A new message in Alice's session advances past Alice's read cursor -> unread becomes 1
             injectIm(sim, alice, "Alice", dialog = 0, text = "after read", sessionId = aliceSession)
-            eventually { s.chatUnreadState.value.imCounts[aliceSession]?.takeIf { it == 1 } }
+            val _ = s.chatUnreadState.awaitStateValue(what = "Alice unread == 1") { st -> st.imCounts[aliceSession]?.takeIf { it == 1 } }
             assertEquals(1, s.chatUnreadState.value.totalCount)
 
             s.logout()

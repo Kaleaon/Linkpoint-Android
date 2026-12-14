@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CenterFocusWeak
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
@@ -73,6 +74,8 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyOff
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.OpenWith
@@ -80,6 +83,7 @@ import androidx.compose.material.icons.filled.PanoramaPhotosphere
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.StopCircle
@@ -186,6 +190,7 @@ import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -221,6 +226,7 @@ import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldRenderer
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.WorldSurfaceView
+import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -1102,6 +1108,43 @@ fun WorldScreen(
         mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
     val isWorldResumed = isActive && isLifecycleResumed
+    val gyroViewfinder = remember(ctx) { HandheldGyroViewfinderController(ctx) }
+    val gyroViewfinderState by gyroViewfinder.state.collectAsState()
+    DisposableEffect(
+        gyroViewfinder,
+        renderer,
+        isWorldResumed,
+        activeTool,
+        gyroViewfinderState.enabled,
+        gyroViewfinderState.locked,
+    ) {
+        gyroViewfinder.onCameraDelta = { delta, applyRoll ->
+            renderer.cameraRig.applyGyroViewfinderDelta(
+                deltaYawRad = delta.deltaYawRad,
+                deltaPitchRad = delta.deltaPitchRad,
+                deltaRollDeg = delta.deltaRollDeg,
+                applyRoll = applyRoll,
+            )
+        }
+        val phototoolsOpen = activeTool == ActiveWorldTool.PHOTOTOOLS
+        val canTrack = isWorldResumed && phototoolsOpen
+        if (canTrack && gyroViewfinderState.enabled && !gyroViewfinderState.locked) {
+            if (!renderer.cameraRig.gyroViewfinderActive) {
+                renderer.cameraRig.beginGyroViewfinder()
+            }
+            gyroViewfinder.syncTracking(true)
+        } else {
+            gyroViewfinder.syncTracking(false)
+            if (!phototoolsOpen || !gyroViewfinderState.enabled) {
+                renderer.cameraRig.endGyroViewfinder()
+            }
+        }
+        onDispose {
+            gyroViewfinder.stopTracking()
+            gyroViewfinder.onCameraDelta = null
+            renderer.cameraRig.endGyroViewfinder()
+        }
+    }
     val syncWorldRenderState = remember(owner, isActive, renderer, keepWorldInBackground, batterySaver) {
         { resumed: Boolean, started: Boolean, inPip: Boolean ->
             isLifecycleResumed = resumed
@@ -1788,6 +1831,7 @@ fun WorldScreen(
 
     val cs = MaterialTheme.colorScheme
     val layout by host.activeLayoutPack.collectAsState()
+    val look = LocalLinkpointLook.current
     val hudInsetModifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
 
     Box(Modifier.fillMaxSize()) {
@@ -2058,6 +2102,80 @@ fun WorldScreen(
                                         .testTag("world_xr_exit_chip"),
                                 )
                             }
+                            if (activeTool == ActiveWorldTool.PHOTOTOOLS && gyroViewfinderState.hasSensor) {
+                                ThemedHudChip(
+                                    label = stringResource(R.string.phototools_gyro_viewfinder),
+                                    icon = Icons.Filled.ScreenRotation,
+                                    checked = gyroViewfinderState.enabled,
+                                    accent = cs.secondary,
+                                    onClick = {
+                                        performHaptic(HapticEffect.CHIP_TAP)
+                                        val next = !gyroViewfinderState.enabled
+                                        gyroViewfinder.setEnabled(next)
+                                        if (next) {
+                                            renderer.cameraRig.beginGyroViewfinder()
+                                        } else {
+                                            renderer.cameraRig.endGyroViewfinder()
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("world_gyro_viewfinder_toggle"),
+                                )
+                                if (gyroViewfinderState.enabled) {
+                                    ThemedHudChip(
+                                        label = stringResource(R.string.phototools_gyro_recenter),
+                                        icon = Icons.Filled.CenterFocusStrong,
+                                        enabled = !gyroViewfinderState.locked,
+                                        onClick = {
+                                            performHaptic(HapticEffect.CHIP_TAP)
+                                            gyroViewfinder.recenter()
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("world_gyro_recenter_chip"),
+                                    )
+                                    ThemedHudChip(
+                                        label = stringResource(
+                                            if (gyroViewfinderState.locked) {
+                                                R.string.phototools_gyro_locked
+                                            } else {
+                                                R.string.phototools_gyro_lock_framing
+                                            },
+                                        ),
+                                        icon = if (gyroViewfinderState.locked) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                                        checked = gyroViewfinderState.locked,
+                                        accent = cs.tertiary,
+                                        onClick = {
+                                            performHaptic(HapticEffect.CHIP_TAP)
+                                            val nextLocked = !gyroViewfinderState.locked
+                                            if (!nextLocked) {
+                                                renderer.cameraRig.beginGyroViewfinder()
+                                            }
+                                            gyroViewfinder.setLocked(nextLocked)
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("world_gyro_lock_chip"),
+                                    )
+                                    ThemedHudChip(
+                                        label = stringResource(
+                                            if (capturingPhoto) {
+                                                R.string.phototools_action_saving
+                                            } else {
+                                                R.string.phototools_gyro_shutter
+                                            },
+                                        ),
+                                        icon = Icons.Filled.CameraAlt,
+                                        active = true,
+                                        accent = cs.primary,
+                                        onClick = { if (!capturingPhoto) trigger2dSnapshot() },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("world_gyro_shutter_chip"),
+                                    )
+                                }
+                            }
                             if (shouldShowReleaseKeysChip(scriptControls)) {
                                 val releaseKeysCd = stringResource(R.string.world_release_keys_cd)
                                 ThemedHudChip(
@@ -2146,14 +2264,14 @@ fun WorldScreen(
                             LinkpointHaptics.performToggle(hostWindowView, !zenMode, hapticsEnabled)
                             onToggleZen()
                         },
-                        shape = CircleShape,
+                        shape = look.buttonShape,
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = cs.surface.copy(alpha = 0.78f),
                             contentColor = cs.onSurface,
                         ),
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .border(1.dp, cs.outlineVariant.copy(alpha = 0.45f), CircleShape)
+                            .border(1.dp, cs.outlineVariant.copy(alpha = 0.45f), look.buttonShape)
                             .testTag("world_zen_toggle"),
                     ) {
                         Icon(
@@ -2261,7 +2379,7 @@ fun WorldScreen(
                             TopCenterBannerKind.HUD_ADJUST -> {
                                 val activeHudLabel = wornHuds.firstOrNull { it.localId == displayedHud }?.label ?: "HUD"
                                 Surface(
-                                    shape = CircleShape,
+                                    shape = look.buttonShape,
                                     color = cs.surfaceContainer.copy(alpha = 0.88f),
                                     contentColor = cs.onSurface,
                                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.85f)),
@@ -2290,7 +2408,7 @@ fun WorldScreen(
                                             modifier = Modifier.weight(1f, fill = false),
                                         )
                                         Surface(
-                                            shape = CircleShape,
+                                            shape = look.badgeShape,
                                             color = cs.primaryContainer.copy(alpha = 0.92f),
                                             contentColor = cs.onPrimaryContainer,
                                             modifier = Modifier.testTag("world_hud_scale_badge"),
@@ -2319,7 +2437,6 @@ fun WorldScreen(
                                                 performHaptic(HapticEffect.CONFIRM)
                                                 hudEditLayoutMode = false
                                             },
-                                            shape = CircleShape,
                                             colors = ButtonDefaults.filledTonalButtonColors(
                                                 containerColor = cs.primaryContainer,
                                                 contentColor = cs.onPrimaryContainer,
@@ -2555,7 +2672,7 @@ fun WorldScreen(
                                         performHaptic(HapticEffect.CHIP_TAP)
                                         movementPadRevealed = true
                                     },
-                                    shape = CircleShape,
+                                    shape = look.buttonShape,
                                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                                         containerColor = cs.surfaceContainerLow.copy(alpha = 0.78f),
                                         contentColor = cs.onSurface,
@@ -2565,7 +2682,7 @@ fun WorldScreen(
                                         .border(
                                             width = layout.borderWidth.coerceAtLeast(1.dp),
                                             color = cs.outlineVariant.copy(alpha = 0.7f),
-                                            shape = CircleShape,
+                                            shape = look.buttonShape,
                                         )
                                         .testTag("world_movement_reveal_button"),
                                 ) {
@@ -2577,7 +2694,7 @@ fun WorldScreen(
                                 }
                             } else {
                                 val styleToggleButton: @Composable () -> Unit = {
-                                    // Non-overlapping 48dp circular tonal toggle above the movement pad
+                                    // Non-overlapping 48dp tonal toggle above the movement pad
                                     FilledTonalIconButton(
                                         onClick = {
                                             touchJoystickState = TouchJoystickState.NEUTRAL
@@ -2588,7 +2705,7 @@ fun WorldScreen(
                                             }
                                             host.setMovementControlStyle(next)
                                         },
-                                        shape = CircleShape,
+                                        shape = look.buttonShape,
                                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                                             containerColor = cs.surfaceContainerLow.copy(alpha = 0.78f),
                                             contentColor = cs.onSurface,
@@ -2598,7 +2715,7 @@ fun WorldScreen(
                                             .border(
                                                 width = layout.borderWidth.coerceAtLeast(1.dp),
                                                 color = cs.outlineVariant.copy(alpha = 0.7f),
-                                                shape = CircleShape,
+                                                shape = look.buttonShape,
                                             )
                                             .testTag("world_movement_style_toggle"),
                                     ) {
@@ -2642,7 +2759,7 @@ fun WorldScreen(
                                             )
                                             host.setJoystickHorizontalMode(nextMode)
                                         },
-                                        shape = CircleShape,
+                                        shape = look.buttonShape,
                                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                                             containerColor = if (isStrafe) {
                                                 cs.primaryContainer
@@ -2661,7 +2778,7 @@ fun WorldScreen(
                                                 } else {
                                                     cs.outlineVariant.copy(alpha = 0.7f)
                                                 },
-                                                shape = CircleShape,
+                                                shape = look.buttonShape,
                                             )
                                             .semantics {
                                                 stateDescription = modeStateText
@@ -2687,7 +2804,7 @@ fun WorldScreen(
                                             touchJoystickState = TouchJoystickState.NEUTRAL
                                             movementPadRevealed = false
                                         },
-                                        shape = CircleShape,
+                                        shape = look.buttonShape,
                                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                                             containerColor = cs.surfaceContainerLow.copy(alpha = 0.78f),
                                             contentColor = cs.onSurface,
@@ -3262,12 +3379,12 @@ fun WorldScreen(
                                             }
                                             ThemedButton(
                                                 onClick = {
-                                                    val detached = host.session.detachWornObject(
+                                                    val result = host.session.detachWornObjectResult(
                                                         localId = option.localId,
                                                         attachmentPointName = option.pointName,
                                                     )
-                                                    performHaptic(if (detached) HapticEffect.CONFIRM else HapticEffect.REJECT)
-                                                    if (detached) {
+                                                    performHaptic(if (result.isSuccess) HapticEffect.CONFIRM else HapticEffect.REJECT)
+                                                    if (result.isSuccess) {
                                                         hudMenuOpen = false
                                                     }
                                                 },
@@ -3475,7 +3592,7 @@ fun WorldScreen(
                                                 modifier = Modifier
                                                     .width(36.dp)
                                                     .height(4.dp)
-                                                    .background(cs.outlineVariant, CircleShape),
+                                                    .background(cs.outlineVariant, layout.dragHandleShape()),
                                             )
                                         }
                                         Column(
@@ -3806,7 +3923,7 @@ fun WorldScreen(
                                             }
                                             ThemedLabeledSlider(
                                                 label = stringResource(R.string.world_cam_section_hover),
-                                                value = localHoverHeight.coerceIn(-0.5f, 0.5f),
+                                                value = localHoverHeight.coerceIn(-2.0f, 2.0f),
                                                 onValueChange = { next ->
                                                     val prevZero = abs(localHoverHeight) < 0.005f
                                                     val snapped = if (abs(next) < 0.015f) 0f else next
@@ -3815,7 +3932,7 @@ fun WorldScreen(
                                                     }
                                                     host.setLocalHoverHeight(snapped)
                                                 },
-                                                valueRange = -0.5f..0.5f,
+                                                valueRange = -2.0f..2.0f,
                                                 valueFormatter = AccessibleControlsDefaults::formatSignedMeters,
                                                 showHeader = false,
                                                 sliderModifier = Modifier.testTag("world_hover_slider"),
@@ -3875,7 +3992,7 @@ fun WorldScreen(
                                                 modifier = Modifier
                                                     .width(36.dp)
                                                     .height(4.dp)
-                                                    .background(cs.outlineVariant, CircleShape),
+                                                    .background(cs.outlineVariant, layout.dragHandleShape()),
                                             )
                                         }
                                         CompositionLocalProvider(LocalPanelHeaderFocusRequester provides activeDrawerFocusRequester) {
@@ -3918,6 +4035,30 @@ fun WorldScreen(
                                                     onCameraChanged = { camModeLabel = renderer.cameraRig.mode.label },
                                                     onClose = { activeTool = ActiveWorldTool.NONE },
                                                     embeddedInSheet = true,
+                                                    gyroViewfinderState = gyroViewfinderState,
+                                                    onToggleGyroViewfinder = { enabled ->
+                                                        performHaptic(HapticEffect.CHIP_TAP)
+                                                        gyroViewfinder.setEnabled(enabled)
+                                                        if (enabled) {
+                                                            renderer.cameraRig.beginGyroViewfinder()
+                                                        } else {
+                                                            renderer.cameraRig.endGyroViewfinder()
+                                                        }
+                                                    },
+                                                    onRecenterGyroViewfinder = {
+                                                        performHaptic(HapticEffect.CHIP_TAP)
+                                                        gyroViewfinder.recenter()
+                                                    },
+                                                    onToggleGyroLock = {
+                                                        performHaptic(HapticEffect.CHIP_TAP)
+                                                        val nextLocked = !gyroViewfinderState.locked
+                                                        if (!nextLocked) {
+                                                            renderer.cameraRig.beginGyroViewfinder()
+                                                        }
+                                                        gyroViewfinder.setLocked(nextLocked)
+                                                    },
+                                                    onGyroSensitivityChange = { gyroViewfinder.setSensitivity(it) },
+                                                    onGyroDutchRollChange = { gyroViewfinder.setDutchRollEnabled(it) },
                                                     modifier = Modifier.fillMaxWidth(),
                                                 )
 
@@ -4600,12 +4741,13 @@ private fun AlwaysRunToggleButton(
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
     val runStateText = stringResource(
         if (alwaysRun) R.string.world_always_run_state_on else R.string.world_always_run_state_off,
     )
     FilledTonalIconButton(
         onClick = onToggle,
-        shape = CircleShape,
+        shape = look.buttonShape,
         colors = IconButtonDefaults.filledTonalIconButtonColors(
             containerColor = if (alwaysRun) cs.primaryContainer else cs.surfaceContainerLow.copy(alpha = 0.78f),
             contentColor = if (alwaysRun) cs.onPrimaryContainer else cs.onSurface,
@@ -4616,7 +4758,7 @@ private fun AlwaysRunToggleButton(
             .border(
                 width = layout.borderWidth.coerceAtLeast(1.dp),
                 color = if (alwaysRun) cs.primary.copy(alpha = 0.7f) else cs.outlineVariant.copy(alpha = 0.7f),
-                shape = CircleShape,
+                shape = look.buttonShape,
             )
             .semantics {
                 stateDescription = runStateText
@@ -5117,6 +5259,7 @@ private fun ContextualFireButton(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val scope = rememberCoroutineScope()
     val fireCd = stringResource(R.string.world_fire_button_cd)
     val fireStateDesc = stringResource(
@@ -5153,7 +5296,7 @@ private fun ContextualFireButton(
         },
         contentDescription = fireCd,
         stateDescription = fireStateDesc,
-        shape = CircleShape,
+        shape = look.buttonShape,
         containerColor = if (pressed) cs.primary else cs.surface.copy(alpha = 0.84f),
         contentColor = if (pressed) cs.onPrimary else cs.primary,
         border = BorderStroke(2.dp, cs.primary),

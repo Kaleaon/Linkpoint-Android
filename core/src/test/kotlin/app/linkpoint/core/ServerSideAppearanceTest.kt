@@ -23,7 +23,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -47,15 +46,6 @@ class ServerSideAppearanceTest {
             w.uuid(entry.itemId).uuid(entry.assetId).u8(entry.wearableType.code and 0xFF)
         }
         return Outgoing(Msg.AgentWearablesUpdate, w.toByteArray(), true)
-    }
-
-    private suspend fun <T> eventually(timeoutMs: Long = 3_000L, check: () -> T?): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            check()?.let { return it }
-            delay(15)
-        }
-        throw AssertionError("Timed out waiting for condition")
     }
 
     private fun decodeAgentIsNowWearing(body: ByteArray): Map<Int, UUID> {
@@ -210,7 +200,7 @@ class ServerSideAppearanceTest {
             val session = ViewerSession(fakeHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId, cofInitialVersion = 3))
-                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
                 assertEquals(3, session.inventory.value.folders[cofId]?.version)
 
                 // First fetch supplies version 9 -> must update COF's own version.
@@ -313,6 +303,7 @@ class ServerSideAppearanceTest {
         val serverCofVersion = AtomicInteger(5)
         val rejectNextBakeAsMismatch = java.util.concurrent.atomic.AtomicBoolean(false)
         val bakePosts = CopyOnWriteArrayList<Int>()
+        val bakeSignal = TestSignal()
         val fetchCofCalls = AtomicInteger(0)
 
         val fakeHttp = object : Http {
@@ -408,6 +399,7 @@ class ServerSideAppearanceTest {
                     val map = Llsd.parseXml(body).asLlsdMap()
                     val postedVer = (map?.get("cof_version") as? Number)?.toInt() ?: -1
                     bakePosts += postedVer
+                    bakeSignal.signal()
                     if (rejectNextBakeAsMismatch.compareAndSet(true, false) || postedVer != serverCofVersion.get()) {
                         HttpResponse(
                             200,
@@ -457,7 +449,7 @@ class ServerSideAppearanceTest {
                         extraFolders = listOf(InventoryFolder(outfitId, rootId, "Evening Outfit", 47, 1)),
                     ),
                 )
-                eventually { session.capabilities.value["UpdateAvatarAppearance"] }
+                val _ = session.capabilities.awaitState(what = "UpdateAvatarAppearance cap") { "UpdateAvatarAppearance" in it }
 
                 // Seed base shape so mandatory bodypart exists
                 sim.inject(
@@ -468,12 +460,12 @@ class ServerSideAppearanceTest {
                         wearables = listOf(WornWearable(WearableType.SHAPE, shapeId, UUID.randomUUID())),
                     ),
                 )
-                eventually { session.wornWearables.value[WearableType.SHAPE] }
+                val _ = session.wornWearables.awaitState(what = "SHAPE worn") { WearableType.SHAPE in it }
 
                 // 1. wearItem -> AISv3 increments version to 6 -> UpdateAvatarAppearance receives cof_version=6
                 val shirt = InventoryItem(shirtId, rootId, "Green Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
                 assertTrue(session.wearItem(shirt))
-                eventually { bakePosts.takeIf { it.size >= 1 } }
+                bakeSignal.awaitCondition(what = "bakePosts size >= 1") { bakePosts.size >= 1 }
                 assertEquals(listOf(6), bakePosts.toList())
                 assertEquals(6, session.inventory.value.folders[cofId]?.version)
                 // SSA active -> syncAppearanceToGrid must NOT send AgentSetAppearance
@@ -481,14 +473,14 @@ class ServerSideAppearanceTest {
 
                 // 2. takeOffWearable -> AISv3 deletes link and increments version to 7 -> UpdateAvatarAppearance receives cof_version=7
                 assertTrue(session.takeOffWearable(WearableType.SHIRT))
-                eventually { bakePosts.takeIf { it.size >= 2 } }
+                bakeSignal.awaitCondition(what = "bakePosts size >= 2") { bakePosts.size >= 2 }
                 assertEquals(listOf(6, 7), bakePosts.toList())
                 assertEquals(7, session.inventory.value.folders[cofId]?.version)
 
                 // 3. wearOutfitFolder -> batches jacket, pants, and outfit folder links into 1 POST (version 8) and triggers ONE bake with cof_version=8
                 bakePosts.clear()
                 assertTrue(session.wearOutfitFolder(outfitId, replace = true))
-                eventually { bakePosts.takeIf { it.size >= 1 } }
+                bakeSignal.awaitCondition(what = "outfit bakePosts size >= 1") { bakePosts.size >= 1 }
                 assertEquals(1, bakePosts.size)
                 assertEquals(8, bakePosts[0])
                 assertEquals(8, session.inventory.value.folders[cofId]?.version)
@@ -531,7 +523,7 @@ class ServerSideAppearanceTest {
             val session = ViewerSession(fakeHttp, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim, rootId, cofId))
-                eventually { sim.received.firstOrNull { it == Msg.AgentWearablesRequest } }
+                val _ = sim.awaitPacket(Msg.AgentWearablesRequest)
                 sim.inject(
                     simAgentWearablesUpdate(
                         agentId = sim.agent,
@@ -540,17 +532,27 @@ class ServerSideAppearanceTest {
                         wearables = emptyList(),
                     ),
                 )
+                // Send a follow-up reliable packet on the same circuit so we deterministically know
+                // the empty AgentWearablesUpdate has been processed by ViewerSession before wearItem().
+                sim.inject(
+                    Outgoing(
+                        Msg.MoneyBalanceReply,
+                        WireWriter().uuid(sim.agent).uuid(UUID(0, 0)).bool(true).s32(0).s32(0).s32(0).str1("").toByteArray(),
+                        true,
+                    ),
+                )
+                val _ = session.balance.awaitState(what = "balance sentinel after empty wearables sync") { it == 0 }
                 val shirt = InventoryItem(UUID.randomUUID(), rootId, "T-Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
-                assertTrue(eventually { session.wearItem(shirt).takeIf { it } })
+                assertTrue(session.wearItem(shirt))
 
-                val wearingPkt = eventually { sim.receivedPackets.lastOrNull { it.first == Msg.AgentIsNowWearing } }
+                val wearingPktBody = sim.awaitPacket(Msg.AgentIsNowWearing)
                 assertEquals(
                     "Client must send zero outbound AgentWearablesUpdate (Low 382) packets",
                     0,
                     sim.received.count { it == Msg.AgentWearablesUpdate },
                 )
 
-                val slots = decodeAgentIsNowWearing(wearingPkt.second)
+                val slots = decodeAgentIsNowWearing(wearingPktBody)
                 assertEquals("AgentIsNowWearing must include all WearableType slots", WearableType.entries.size, slots.size)
                 assertEquals(shirt.id, slots[WearableType.SHIRT.code])
                 for (type in WearableType.entries) {
@@ -602,8 +604,8 @@ class ServerSideAppearanceTest {
                 )
 
                 session.syncAppearanceToGrid()
-                val appearancePkt = eventually { sim.receivedPackets.lastOrNull { it.first == Msg.AgentSetAppearance } }
-                val sentTe = decodeAgentSetAppearanceTextureEntry(appearancePkt.second)
+                val appearancePktBody = sim.awaitPacket(Msg.AgentSetAppearance)
+                val sentTe = decodeAgentSetAppearanceTextureEntry(appearancePktBody)
                 assertArrayEquals(
                     "Non-SSA syncAppearanceToGrid must preserve cached baked TextureEntry bytes",
                     cachedBakedTe,

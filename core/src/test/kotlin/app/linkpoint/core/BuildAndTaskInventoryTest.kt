@@ -25,7 +25,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -569,9 +568,10 @@ class BuildAndTaskInventoryTest {
             try {
                 session.connect(sim.login())
                 session.requestTaskInventory(42L)
-                val loaded = eventually {
-                    session.taskInventoryStates.value[taskId] as? TaskInventoryLoadState.Loaded
-                }
+                val loaded =
+                    session.taskInventoryStates.awaitStateValue(what = "Loaded task inventory") { states ->
+                        states[taskId] as? TaskInventoryLoadState.Loaded
+                    }
                 assertEquals(1, loaded.items.size)
                 assertEquals("Reordered Box Item", loaded.items[0].name)
                 assertEquals("Delivered out of order", loaded.items[0].description)
@@ -580,9 +580,10 @@ class BuildAndTaskInventoryTest {
                 assertEquals(6, loaded.items[0].invType)
                 assertEquals(loaded.items, session.taskInventories.value[taskId])
 
-                val confirms = eventually {
-                    sim.xferConfirms.takeIf { it.size >= 3 }
-                }
+                val confirms =
+                    sim.xferConfirmsSignal.awaitValue(what = "3 xfer confirms") {
+                        sim.xferConfirms.takeIf { it.size >= 3 }
+                    }
                 assertEquals(listOf(0L, 1L, 2L), confirms.map { it.second })
             } finally {
                 session.logout()
@@ -605,9 +606,10 @@ class BuildAndTaskInventoryTest {
             try {
                 session.connect(sim.login())
                 session.requestTaskInventory(42L)
-                val failed = eventually {
-                    session.taskInventoryStates.value[taskId] as? TaskInventoryLoadState.Failed
-                }
+                val failed =
+                    session.taskInventoryStates.awaitStateValue(what = "Failed task inventory (abort)") { states ->
+                        states[taskId] as? TaskInventoryLoadState.Failed
+                    }
                 assertTrue(failed.reason.contains("abort", ignoreCase = true))
             } finally {
                 session.logout()
@@ -630,9 +632,10 @@ class BuildAndTaskInventoryTest {
             try {
                 session.connect(sim.login())
                 session.requestTaskInventory(42L)
-                val failed = eventually {
-                    session.taskInventoryStates.value[taskId] as? TaskInventoryLoadState.Failed
-                }
+                val failed =
+                    session.taskInventoryStates.awaitStateValue(what = "Failed task inventory (truncated)") { states ->
+                        states[taskId] as? TaskInventoryLoadState.Failed
+                    }
                 assertTrue(failed.reason.contains("truncated", ignoreCase = true))
             } finally {
                 session.logout()
@@ -656,9 +659,10 @@ class BuildAndTaskInventoryTest {
             try {
                 session.connect(sim.login())
                 session.requestTaskInventory(42L)
-                val failed = eventually {
-                    session.taskInventoryStates.value[taskId] as? TaskInventoryLoadState.Failed
-                }
+                val failed =
+                    session.taskInventoryStates.awaitStateValue(what = "Failed task inventory (timeout)") { states ->
+                        states[taskId] as? TaskInventoryLoadState.Failed
+                    }
                 assertTrue(failed.reason.contains("timed out", ignoreCase = true))
             } finally {
                 session.logout()
@@ -691,8 +695,8 @@ class BuildAndTaskInventoryTest {
             try {
                 session.connect(sim.login())
                 session.requestTaskInventory(43L)
-                val failed = eventually {
-                    session.taskInventoryStates.value[taskIdDeclared] as? TaskInventoryLoadState.Failed
+                val failed = session.taskInventoryStates.awaitStateValue(what = "oversized task inventory failure") {
+                    it[taskIdDeclared] as? TaskInventoryLoadState.Failed
                 }
                 assertTrue(failed.reason.contains("maximum allowed size", ignoreCase = true))
                 assertTrue("Oversized packet 0 must not be confirmed", sim.xferConfirms.isEmpty())
@@ -732,8 +736,8 @@ class BuildAndTaskInventoryTest {
             try {
                 session.connect(sim.login())
                 session.requestTaskInventory(44L)
-                val failed = eventually {
-                    session.taskInventoryStates.value[taskIdAccum] as? TaskInventoryLoadState.Failed
+                val failed = session.taskInventoryStates.awaitStateValue(what = "accumulated oversized task inventory failure") {
+                    it[taskIdAccum] as? TaskInventoryLoadState.Failed
                 }
                 assertTrue(failed.reason.contains("maximum allowed size", ignoreCase = true))
             } finally {
@@ -761,15 +765,6 @@ class BuildAndTaskInventoryTest {
         ): HttpResponse = HttpResponse(404, ByteArray(0))
     }
 
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
-    }
-
     private class TaskInvSim(
         val taskId: UUID,
         val onXferRequest: (TaskInvSim, Long) -> Unit,
@@ -777,6 +772,7 @@ class BuildAndTaskInventoryTest {
     ) : AutoCloseable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
         val xferConfirms = CopyOnWriteArrayList<Pair<Long, Long>>()
+        val xferConfirmsSignal = TestSignal()
 
         @Volatile private var running = true
 
@@ -845,6 +841,7 @@ class BuildAndTaskInventoryTest {
                     Msg.ConfirmXferPacket -> {
                         val r = WireReader(p.body)
                         xferConfirms += (r.u64() to r.u32())
+                        xferConfirmsSignal.signal()
                     }
 
                     Msg.LogoutRequest -> {
@@ -1147,10 +1144,7 @@ class BuildAndTaskInventoryTest {
                 raw = emptyMap(),
             )
             session.connect(login)
-            val deadline = System.currentTimeMillis() + 5000L
-            while (session.region.value == null && System.currentTimeMillis() < deadline) {
-                delay(20)
-            }
+            val _ = session.region.awaitState(what = "region") { it != null }
             assertNotNull(session.region.value)
 
             // Seed local inventory via BulkUpdateInventory
@@ -1187,9 +1181,8 @@ class BuildAndTaskInventoryTest {
                 }
                 .toByteArray()
             sim.inject(Outgoing(Msg.BulkUpdateInventory, seedBody, true))
-            val seedDeadline = System.currentTimeMillis() + 5000L
-            while (session.inventory.value.items[objectsId].orEmpty().size < 2 && System.currentTimeMillis() < seedDeadline) {
-                delay(20)
+            val _ = session.inventory.awaitState(what = "seeded inventory items") {
+                it.items[objectsId].orEmpty().size >= 2
             }
             assertEquals(2, session.inventory.value.items[objectsId].orEmpty().size)
 
@@ -1207,10 +1200,7 @@ class BuildAndTaskInventoryTest {
             )
 
             // UpdateTaskInventory is sent first, followed by deferred RequestTaskInventory
-            val pktDeadline = System.currentTimeMillis() + 5000L
-            while (sim.packets.none { it.first == Msg.RequestTaskInventory } && System.currentTimeMillis() < pktDeadline) {
-                delay(20)
-            }
+            val _ = sim.awaitPacket(Msg.RequestTaskInventory)
             val updateIdx = sim.packets.indexOfFirst { it.first == Msg.UpdateTaskInventory }
             val refreshIdx = sim.packets.indexOfFirst { it.first == Msg.RequestTaskInventory }
             assertTrue("UpdateTaskInventory must be sent", updateIdx >= 0)
