@@ -13,7 +13,6 @@ merge commit diff cannot be determined, fails open with all flags set to ``true`
 from __future__ import annotations
 
 import argparse
-import fnmatch
 import json
 import os
 import re
@@ -22,6 +21,7 @@ import sys
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterable
+from functools import lru_cache
 from pathlib import Path
 
 DOC_ONLY_RE = re.compile(r"(\.md$|^docs/)")
@@ -132,19 +132,28 @@ def _normalize_repo_path(path: str) -> str:
     return normalized.lstrip("/")
 
 
+def _resolve_policy_path(
+    repo_root: str = ".",
+    policy_path: str | Path | None = None,
+) -> Path:
+    if policy_path is not None:
+        return Path(policy_path)
+    repo_candidate = Path(repo_root) / DEFAULT_POLICY_REL_PATH
+    if repo_candidate.is_file():
+        return repo_candidate
+    return Path(__file__).resolve().parents[2] / DEFAULT_POLICY_REL_PATH
+
+
+def _normalize_owner(owner: str) -> str:
+    return owner.strip().lstrip("@").lower()
+
+
 def load_sensitive_path_policy(
     repo_root: str = ".",
     policy_path: str | Path | None = None,
 ) -> dict[str, list[str]]:
     """Load category -> path patterns mapping from .github/sensitive-paths.json."""
-    if policy_path is not None:
-        candidate = Path(policy_path)
-    else:
-        repo_candidate = Path(repo_root) / DEFAULT_POLICY_REL_PATH
-        if repo_candidate.is_file():
-            candidate = repo_candidate
-        else:
-            candidate = Path(__file__).resolve().parents[2] / DEFAULT_POLICY_REL_PATH
+    candidate = _resolve_policy_path(repo_root=repo_root, policy_path=policy_path)
 
     raw = json.loads(candidate.read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
@@ -171,31 +180,133 @@ def load_sensitive_path_policy(
     return policy
 
 
+def load_sensitive_path_owners(
+    repo_root: str = ".",
+    policy_path: str | Path | None = None,
+) -> tuple[set[str], dict[str, set[str]]]:
+    """Load (default_owners, category -> owners) normalized lowercase handles from .github/sensitive-paths.json."""
+    candidate = _resolve_policy_path(repo_root=repo_root, policy_path=policy_path)
+
+    raw = json.loads(candidate.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError("sensitive-paths policy must be a JSON object")
+
+    raw_default_owners = raw.get("default_owners")
+    if not isinstance(raw_default_owners, list) or not raw_default_owners:
+        raise ValueError("sensitive-paths policy must define a non-empty 'default_owners' list")
+    default_owners = {
+        _normalize_owner(owner)
+        for owner in raw_default_owners
+        if isinstance(owner, str) and _normalize_owner(owner)
+    }
+    if not default_owners:
+        raise ValueError("sensitive-paths policy 'default_owners' contains no valid owner handles")
+
+    categories = raw.get("categories")
+    if not isinstance(categories, dict) or not categories:
+        raise ValueError("sensitive-paths policy must define a non-empty 'categories' object")
+
+    category_owners: dict[str, set[str]] = {}
+    for category, cfg in categories.items():
+        if not isinstance(category, str) or not category.strip():
+            raise ValueError(f"invalid sensitive category name: {category!r}")
+        if not isinstance(cfg, dict):
+            raise ValueError(f"sensitive category {category!r} must be an object")
+        raw_owners = cfg.get("owners")
+        if isinstance(raw_owners, list) and raw_owners:
+            owners = {
+                _normalize_owner(owner)
+                for owner in raw_owners
+                if isinstance(owner, str) and _normalize_owner(owner)
+            }
+            category_owners[category] = owners or set(default_owners)
+        else:
+            category_owners[category] = set(default_owners)
+
+    return default_owners, category_owners
+
+
+def _segment_glob_to_regex(segment: str) -> str:
+    """Translate a single path-segment glob (no '/') into a regex without crossing '/'."""
+    out: list[str] = []
+    i = 0
+    n = len(segment)
+    while i < n:
+        ch = segment[i]
+        if ch == "*":
+            out.append("[^/]*")
+            i += 1
+        elif ch == "?":
+            out.append("[^/]")
+            i += 1
+        elif ch == "[":
+            j = i + 1
+            if j < n and segment[j] in ("!", "^"):
+                j += 1
+            if j < n and segment[j] == "]":
+                j += 1
+            while j < n and segment[j] != "]":
+                j += 1
+            if j >= n:
+                out.append(re.escape(ch))
+                i += 1
+            else:
+                stuff = segment[i + 1 : j].replace("\\", "\\\\")
+                if stuff.startswith(("!", "^")):
+                    out.append(f"[^/{stuff[1:]}]")
+                else:
+                    out.append(f"(?!/)[{stuff}]")
+                i = j + 1
+        else:
+            out.append(re.escape(ch))
+            i += 1
+    return "".join(out)
+
+
+@lru_cache(maxsize=256)
+def _compile_glob_pattern(norm_pattern: str) -> re.Pattern[str]:
+    """Compile a normalized CODEOWNERS/gitignore-style repo-relative glob into a regex."""
+    is_dir = norm_pattern.endswith("/")
+    core = norm_pattern.rstrip("/")
+    raw_segments = [seg for seg in core.split("/") if seg]
+    segments: list[str] = []
+    for seg in raw_segments:
+        if seg == "**" and segments and segments[-1] == "**":
+            continue
+        segments.append(seg)
+
+    parts: list[str] = ["^"]
+    for idx, seg in enumerate(segments):
+        if seg == "**":
+            if idx == 0 and len(segments) == 1:
+                parts.append(".+")
+            elif idx == 0:
+                parts.append("(?:.+/)?")
+            elif idx == len(segments) - 1:
+                parts.append("/.+")
+            else:
+                parts.append("/(?:.+/)?")
+        else:
+            if idx > 0 and segments[idx - 1] != "**":
+                parts.append("/")
+            parts.append(_segment_glob_to_regex(seg))
+
+    if is_dir and segments[-1] != "**":
+        parts.append("/.+")
+    parts.append("$")
+    return re.compile("".join(parts))
+
+
 def path_matches_pattern(path: str, pattern: str) -> bool:
     """Match a repo-relative file path against a .github/sensitive-paths.json pattern."""
     norm_path = _normalize_repo_path(path)
     norm_pattern = pattern.strip().replace("\\", "/")
-    if not norm_path or not norm_pattern:
+    while norm_pattern.startswith("./"):
+        norm_pattern = norm_pattern[2:]
+    norm_pattern = norm_pattern.lstrip("/")
+    if not norm_path or not norm_pattern or not norm_pattern.rstrip("/"):
         return False
-
-    if norm_pattern.endswith("/"):
-        return norm_path.startswith(norm_pattern)
-
-    if norm_pattern.startswith("**/"):
-        sub_pattern = norm_pattern[3:]
-        if fnmatch.fnmatchcase(norm_path, sub_pattern):
-            return True
-        parts = norm_path.split("/")
-        for idx in range(len(parts)):
-            suffix = "/".join(parts[idx:])
-            if fnmatch.fnmatchcase(suffix, sub_pattern):
-                return True
-        return False
-
-    if any(ch in norm_pattern for ch in ("*", "?", "[")):
-        return fnmatch.fnmatchcase(norm_path, norm_pattern)
-
-    return norm_path == norm_pattern
+    return bool(_compile_glob_pattern(norm_pattern).match(norm_path))
 
 
 def classify_sensitive_paths(
@@ -464,6 +575,8 @@ def evaluate_sensitive_gate(
     head_sha: str = "",
     token: str | None = None,
     reviews_fetcher: Callable[[str, str, str | None], list[dict[str, object]]] | None = None,
+    repo_root: str = ".",
+    policy_path: str | Path | None = None,
 ) -> tuple[bool, str]:
     """Evaluate the Sensitive Path Gate status check (fail-closed on PRs)."""
     if not sensitive:
@@ -481,9 +594,48 @@ def evaluate_sensitive_gate(
     if event_name != "pull_request":
         return False, f"Sensitive Path Gate failed closed: unsupported event '{event_name or 'unknown'}'."
 
-    if not repo or not pr_number:
+    repo = repo.strip()
+    pr_number = str(pr_number).strip()
+    head_sha = head_sha.strip()
+    if not repo or not pr_number or not head_sha:
+        missing_fields = [
+            name
+            for name, value in (
+                ("repository", repo),
+                ("pull request number", pr_number),
+                ("head commit SHA", head_sha),
+            )
+            if not value
+        ]
         return False, (
-            "Sensitive Path Gate failed closed: missing repository or pull request number "
+            f"Sensitive Path Gate failed closed: missing {', '.join(missing_fields)} "
+            f"for sensitive categories ({sensitive_categories or 'unspecified'})."
+        )
+
+    try:
+        default_owners, category_owners = load_sensitive_path_owners(
+            repo_root=repo_root,
+            policy_path=policy_path,
+        )
+    except Exception as exc:
+        return False, (
+            f"Sensitive Path Gate failed closed: unable to load sensitive-path owners policy "
+            f"for sensitive categories ({sensitive_categories or 'unspecified'}): {exc}"
+        )
+
+    matched_categories = [cat.strip() for cat in sensitive_categories.split(",") if cat.strip()]
+    required_owners_by_category: dict[str, set[str]] = {}
+    if not matched_categories:
+        required_owners_by_category["unspecified"] = set(default_owners)
+    else:
+        for cat in matched_categories:
+            owners = category_owners.get(cat)
+            required_owners_by_category[cat] = set(owners) if owners else set(default_owners)
+
+    all_authorized_owners: set[str] = set().union(*required_owners_by_category.values())
+    if not all_authorized_owners:
+        return False, (
+            "Sensitive Path Gate failed closed: no authorized code owners configured "
             f"for sensitive categories ({sensitive_categories or 'unspecified'})."
         )
 
@@ -496,33 +648,59 @@ def evaluate_sensitive_gate(
             f"for sensitive categories ({sensitive_categories or 'unspecified'}): {exc}"
         )
 
-    latest_state_by_reviewer: dict[str, tuple[str, str]] = {}
+    latest_state_by_reviewer: dict[str, tuple[str, str, str]] = {}
     for review in reviews:
         state = str(review.get("state", "")).upper()
         if state not in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
             continue
         user = review.get("user")
-        login = str(user.get("login", "")) if isinstance(user, dict) else ""
+        login = str(user.get("login", "")).strip() if isinstance(user, dict) else ""
         if not login:
             continue
-        commit_id = str(review.get("commit_id", ""))
-        latest_state_by_reviewer[login] = (state, commit_id)
+        commit_id = str(review.get("commit_id") or "").strip()
+        latest_state_by_reviewer[login.lower()] = (login, state, commit_id)
 
-    approvers = [
+    changes_requested_owners = sorted(
         login
-        for login, (state, commit_id) in sorted(latest_state_by_reviewer.items())
-        if state == "APPROVED" and (not head_sha or commit_id == head_sha)
-    ]
-    if approvers:
+        for login_lower, (login, state, _commit_id) in latest_state_by_reviewer.items()
+        if login_lower in all_authorized_owners and state == "CHANGES_REQUESTED"
+    )
+    if changes_requested_owners:
+        return False, (
+            f"Sensitive Path Gate blocked merge: authorized code owner(s) {', '.join(changes_requested_owners)} "
+            f"requested changes for sensitive categories ({sensitive_categories or 'unspecified'})."
+        )
+
+    current_head_approvers: dict[str, str] = {
+        login_lower: login
+        for login_lower, (login, state, commit_id) in latest_state_by_reviewer.items()
+        if state == "APPROVED" and commit_id == head_sha
+    }
+
+    uncovered_categories: list[str] = []
+    satisfying_approvers: set[str] = set()
+    for cat, required_owners in required_owners_by_category.items():
+        matched_approvers = [
+            current_head_approvers[owner]
+            for owner in required_owners
+            if owner in current_head_approvers
+        ]
+        if matched_approvers:
+            satisfying_approvers.update(matched_approvers)
+        else:
+            uncovered_categories.append(cat)
+
+    if not uncovered_categories:
         return True, (
             f"Sensitive Path Gate passed: sensitive categories ({sensitive_categories or 'unspecified'}) "
-            f"verified by approving review(s) on current head from {', '.join(approvers)}."
+            f"verified by authorized code owner approving review(s) on current head from "
+            f"{', '.join(sorted(satisfying_approvers))}."
         )
 
     return False, (
-        f"Sensitive Path Gate blocked merge: sensitive categories ({sensitive_categories or 'unspecified'}) "
+        f"Sensitive Path Gate blocked merge: sensitive categories ({', '.join(uncovered_categories)}) "
         "modified (automerge_eligible=false). An approving code owner review on the current commit is required "
-        "before merging; re-run this check after approval."
+        "for every matched category before merging; re-run this check after approval."
     )
 
 
@@ -596,6 +774,8 @@ def main(argv: list[str] | None = None) -> int:
             pr_number=args.pr_number,
             head_sha=args.head_sha,
             token=os.environ.get("GITHUB_TOKEN") or None,
+            repo_root=args.repo_root,
+            policy_path=args.policy or None,
         )
         print(message, file=sys.stdout if passed else sys.stderr)
         return 0 if passed else 1
