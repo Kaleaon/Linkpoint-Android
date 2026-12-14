@@ -131,6 +131,25 @@ object LitMaterial {
     /** Metallic until a PBR material asset or override supplies a real value (same pinned source as [ROUGHNESS_DEFAULT]). */
     const val METALLIC_DEFAULT = 1.0f
 
+    /**
+     * Matte dielectric fallback for legacy (non-PBR) Second Life prims rendered
+     * through the lit Filament shaders when no glTF material asset or override is
+     * present (`pbr == null`). Keeps `metallic = 0.0f` so non-PBR wood, stone,
+     * buildings, and foliage do not render as solid metal (glTF `sDefault` has
+     * `metallic = 1.0f`).
+     */
+    val LEGACY_PRIM_PBR = ResolvedPbr(
+        baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+        metallic = 0.0f,
+        roughness = 0.85f,
+        emissive = floatArrayOf(0f, 0f, 0f),
+        alphaMode = AlphaMode.OPAQUE,
+        alphaCutoff = 0.5f,
+        doubleSided = false,
+        textures = emptyMap(),
+        transforms = emptyMap(),
+    )
+
     /** Which material serves a face: unlit hand-rolled, opaque lit, masked lit, or transparent lit blend. */
     enum class LitVariant { UNLIT, OPAQUE, MASKED, BLEND }
 
@@ -1177,7 +1196,7 @@ class Materials(
         emissiveKhr: TextureTransform? = null,
         isolationKey: Long = 0L,
     ): MaterialInstance {
-        val resolved = pbr ?: ResolvedPbr.resolve(null, null)
+        val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
         val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
         val validNormal = normalTexture?.takeIf { safeTextureNativeObject(it) != 0L }
         val validMr = mrTexture?.takeIf { safeTextureNativeObject(it) != 0L }
@@ -1233,7 +1252,7 @@ class Materials(
         cutoff: Float = 0.5f,
         isolationKey: Long = 0L,
     ): MaterialInstance {
-        val resolved = pbr ?: ResolvedPbr.resolve(null, null)
+        val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
         val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
         val validNormal = normalTexture?.takeIf { safeTextureNativeObject(it) != 0L }
         val validMr = mrTexture?.takeIf { safeTextureNativeObject(it) != 0L }
@@ -1284,7 +1303,7 @@ class Materials(
         emissiveKhr: TextureTransform? = null,
         isolationKey: Long = 0L,
     ): MaterialInstance {
-        val resolved = pbr ?: ResolvedPbr.resolve(null, null)
+        val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
         val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
         val validNormal = normalTexture?.takeIf { safeTextureNativeObject(it) != 0L }
         val validMr = mrTexture?.takeIf { safeTextureNativeObject(it) != 0L }
@@ -1686,7 +1705,7 @@ class Materials(
         isolationKey: Long = 0L,
     ): MaterialInstance? {
         val mat = primLitSkinned ?: return null
-        val resolved = pbr ?: ResolvedPbr.resolve(null, null)
+        val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
         val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
         val validNormal = normalTexture?.takeIf { safeTextureNativeObject(it) != 0L }
         val validMr = mrTexture?.takeIf { safeTextureNativeObject(it) != 0L }
@@ -1747,7 +1766,7 @@ class Materials(
         isolationKey: Long = 0L,
     ): MaterialInstance? {
         val mat = primLitSkinnedMask ?: return null
-        val resolved = pbr ?: ResolvedPbr.resolve(null, null)
+        val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
         val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
         val validNormal = normalTexture?.takeIf { safeTextureNativeObject(it) != 0L }
         val validMr = mrTexture?.takeIf { safeTextureNativeObject(it) != 0L }
@@ -1809,7 +1828,7 @@ class Materials(
         isolationKey: Long = 0L,
     ): MaterialInstance? {
         val mat = primLitSkinnedBlend ?: return null
-        val resolved = pbr ?: ResolvedPbr.resolve(null, null)
+        val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
         val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
         val validNormal = normalTexture?.takeIf { safeTextureNativeObject(it) != 0L }
         val validMr = mrTexture?.takeIf { safeTextureNativeObject(it) != 0L }

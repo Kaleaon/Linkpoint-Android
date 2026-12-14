@@ -6,7 +6,7 @@ import java.util.UUID
 /**
  * Pure-Kotlin category-routed policy that decides whether a local UI/world sound effect should play.
  *
- * Enforces master mute, global [AudioSettings.uiSoundsOn], per-category mute flags, Do Not Disturb,
+ * Enforces global [AudioSettings.uiSoundsOn], per-category mute flags, Do Not Disturb,
  * muted sender filtering, and per-category debounce cooldowns so rapid chat bursts do not overlap
  * [android.media.AudioTrack] instances.
  */

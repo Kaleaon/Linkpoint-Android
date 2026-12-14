@@ -243,6 +243,25 @@ class LitMaterialTest {
                 "$name: normal khrUv must transform unmodified post-TE uv",
                 src.contains("vec2 nuv = khrUv(uv, materialParams.uKhrNormalXform, materialParams.uKhrNormalRotation);"),
             )
+            assertTrue(
+                "$name: khrUv must use glTF KHR_texture_transform rotation matrix sign",
+                src.contains("return vec2(kuv.x * kcs + kuv.y * ksn, -kuv.x * ksn + kuv.y * kcs) + xform.xy;"),
+            )
         }
+    }
+
+    @Test
+    fun legacyPrimPbrFallbackIsMatteDielectricAndPreservesFaceColor() {
+        val fallback = LitMaterial.LEGACY_PRIM_PBR
+        assertEquals(0.0f, fallback.metallic, 0f)
+        assertTrue("Legacy prim fallback must be matte dielectric", fallback.roughness in 0.5f..1.0f)
+        assertEquals(AlphaMode.OPAQUE, fallback.alphaMode)
+
+        val face = app(color = floatArrayOf(0.8f, 0.6f, 0.4f, 0.75f))
+        val uColor = LitMaterial.resolveLitColor(face, fallback)
+        assertEquals(0.8f, uColor[0], 1e-6f)
+        assertEquals(0.6f, uColor[1], 1e-6f)
+        assertEquals(0.4f, uColor[2], 1e-6f)
+        assertEquals(0.75f, uColor[3], 1e-6f)
     }
 }

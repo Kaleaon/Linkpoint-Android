@@ -145,13 +145,21 @@ class LinkpointUiAudioTest {
         assertEquals(1, playedEvents.size)
         assertEquals(UiSoundEffect.IM_RECEIVED, playedEvents.last().first)
 
-        // Enabling master mute silences both interaction cues and viewer event chimes immediately.
+        // Enabling world master mute keeps both interaction cues and viewer event chimes active.
         now += 100L
         settings.value = settings.value.copy(uiInteractionSoundsOn = true, masterMuted = true)
         sounds.playInteraction(UiInteractionSound.DRAWER_OPEN, NavChrome.LIQUID_GLASS)
         sounds.play(UiSoundEffect.TELEPORT)
-        assertEquals(2, playedInteractions.size)
-        assertEquals(1, playedEvents.size)
+        assertEquals(3, playedInteractions.size)
+        assertEquals(2, playedEvents.size)
+
+        // Disabling UI sounds silences both interaction cues and viewer event chimes immediately.
+        now += 100L
+        settings.value = settings.value.copy(uiSoundsOn = false)
+        sounds.playInteraction(UiInteractionSound.DRAWER_OPEN, NavChrome.LIQUID_GLASS)
+        sounds.play(UiSoundEffect.TELEPORT)
+        assertEquals(3, playedInteractions.size)
+        assertEquals(2, playedEvents.size)
     }
 
     @Test

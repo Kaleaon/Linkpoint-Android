@@ -119,6 +119,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.tools.Ics
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
@@ -178,7 +179,16 @@ fun InventoryScreen(host: ViewerHost) {
     val snack = hostSnack ?: fallbackSnack
     var path by rememberSaveable(stateSaver = UuidListSaver) { mutableStateOf<List<UUID>>(emptyList()) }
     var filterQuery by rememberSaveable { mutableStateOf("") }
-    var filterState by remember { mutableStateOf(InventoryFilterState()) }
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_INVENTORY] ?: "all"
+    val activeTab = when (activeSubView) {
+        "recent" -> InventoryTab.RECENT
+        "worn" -> InventoryTab.WORN
+        "inbox" -> InventoryTab.INBOX
+        else -> InventoryTab.ALL
+    }
+    var baseFilterState by remember { mutableStateOf(InventoryFilterState()) }
+    val filterState = remember(baseFilterState, activeTab) { baseFilterState.copy(tab = activeTab) }
     var recentWindow by remember { mutableStateOf(RecentTimeWindow.LAST_7D) }
     var sortOrder by remember { mutableStateOf(InventorySortOrder.NAME_ASC) }
     var selectedAssetTypes by remember { mutableStateOf<Set<Int>>(emptySet()) }
@@ -237,11 +247,19 @@ fun InventoryScreen(host: ViewerHost) {
             selectionState = selectionState.clearSelection()
         }
     }
+    LaunchedEffect(activeTab) {
+        clearActiveSelection()
+        when (activeTab) {
+            InventoryTab.RECENT -> sortOrder = InventorySortOrder.NEWEST_FIRST
+            InventoryTab.ALL -> sortOrder = InventorySortOrder.NAME_ASC
+            else -> Unit
+        }
+    }
     fun clearSearchAndFilters() {
         clearActiveSelection()
         filterQuery = ""
         selectedAssetTypes = emptySet()
-        filterState = filterState.copy(
+        baseFilterState = baseFilterState.copy(
             assetFilter = InventoryAssetFilter.ALL,
             permissionFilters = emptySet(),
             includeTrash = false,
@@ -256,7 +274,7 @@ fun InventoryScreen(host: ViewerHost) {
 
             filterState.tab != InventoryTab.ALL -> {
                 clearActiveSelection()
-                filterState = filterState.copy(tab = InventoryTab.ALL)
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
                 sortOrder = InventorySortOrder.NAME_ASC
             }
 
@@ -576,8 +594,6 @@ fun InventoryScreen(host: ViewerHost) {
     val folders = visible.folders
     val items = visible.items
     val totalCount = folders.size + items.size
-    val inboxFolderId = inv.receivedItemsFolderId()
-    val inboxItemCount = inboxFolderId?.let { inv.items[it]?.size ?: 0 } ?: 0
     val indexedCount = remember(inv, crawlProgress) {
         if (crawlProgress.isCrawling && crawlProgress.indexedItems > 0) {
             crawlProgress.indexedItems
@@ -651,7 +667,7 @@ fun InventoryScreen(host: ViewerHost) {
                 val targetFolderId = inv.resolveLinkedFolderId(item)
                 if (targetFolderId != null) {
                     clearSearchAndFilters()
-                    filterState = filterState.copy(tab = InventoryTab.ALL)
+                    host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
                     path = inv.navigationPathTo(targetFolderId)
                 } else {
                     activeSheetTarget = InventoryTarget.Item(item)
@@ -887,70 +903,6 @@ fun InventoryScreen(host: ViewerHost) {
                     }
                 }
             }
-            PrimaryTabRow(
-                selectedTabIndex = filterState.tab.ordinal,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("inventory_tab_row"),
-            ) {
-                Tab(
-                    selected = filterState.tab == InventoryTab.ALL,
-                    enabled = !mutationBusy,
-                    onClick = {
-                        clearActiveSelection()
-                        filterState = filterState.copy(tab = InventoryTab.ALL)
-                        sortOrder = InventorySortOrder.NAME_ASC
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("inventory_tab_all"),
-                    text = { Text(stringResource(R.string.inventory_tab_all), maxLines = 1) },
-                )
-                Tab(
-                    selected = filterState.tab == InventoryTab.RECENT,
-                    enabled = !mutationBusy,
-                    onClick = {
-                        clearActiveSelection()
-                        filterState = filterState.copy(tab = InventoryTab.RECENT)
-                        sortOrder = InventorySortOrder.NEWEST_FIRST
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("inventory_tab_recent"),
-                    text = { Text(stringResource(R.string.inventory_tab_recent), maxLines = 1) },
-                )
-                Tab(
-                    selected = filterState.tab == InventoryTab.WORN,
-                    enabled = !mutationBusy,
-                    onClick = {
-                        clearActiveSelection()
-                        filterState = filterState.copy(tab = InventoryTab.WORN)
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("inventory_tab_worn"),
-                    text = { Text(stringResource(R.string.inventory_tab_worn), maxLines = 1) },
-                )
-                Tab(
-                    selected = filterState.tab == InventoryTab.INBOX,
-                    enabled = !mutationBusy,
-                    onClick = {
-                        clearActiveSelection()
-                        filterState = filterState.copy(tab = InventoryTab.INBOX)
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("inventory_tab_inbox"),
-                    text = {
-                        val inboxLabel = if (inboxItemCount > 0) {
-                            stringResource(R.string.inventory_tab_inbox_count, inboxItemCount)
-                        } else {
-                            stringResource(R.string.inventory_tab_inbox)
-                        }
-                        Text(inboxLabel, maxLines = 1)
-                    },
-                )
-            }
             val breadcrumbFolders = remember(inv, current) { inv.folderBreadcrumbFolders(current) }
             if (filterState.tab == InventoryTab.ALL && breadcrumbFolders.isNotEmpty()) {
                 val breadcrumbScroll = rememberScrollState()
@@ -1133,7 +1085,7 @@ fun InventoryScreen(host: ViewerHost) {
                         enabled = !mutationBusy,
                         onClick = {
                             clearActiveSelection()
-                            filterState = filterState.copy(assetFilter = assetFilter)
+                            baseFilterState = baseFilterState.copy(assetFilter = assetFilter)
                             if (assetFilter == InventoryAssetFilter.ALL) {
                                 selectedAssetTypes = emptySet()
                             }
@@ -1191,11 +1143,11 @@ fun InventoryScreen(host: ViewerHost) {
                         onClick = {
                             clearActiveSelection()
                             val next = if (selected) {
-                                filterState.permissionFilters - permFilter
+                                baseFilterState.permissionFilters - permFilter
                             } else {
-                                filterState.permissionFilters + permFilter
+                                baseFilterState.permissionFilters + permFilter
                             }
-                            filterState = filterState.copy(permissionFilters = next)
+                            baseFilterState = baseFilterState.copy(permissionFilters = next)
                         },
                         label = { Text(stringResource(labelRes)) },
                         leadingIcon = if (selected) {
@@ -1212,7 +1164,7 @@ fun InventoryScreen(host: ViewerHost) {
                         enabled = !mutationBusy,
                         onClick = {
                             clearActiveSelection()
-                            filterState = filterState.copy(includeTrash = !filterState.includeTrash)
+                            baseFilterState = baseFilterState.copy(includeTrash = !baseFilterState.includeTrash)
                         },
                         label = { Text(stringResource(R.string.social_info_include_trash)) },
                         leadingIcon = if (filterState.includeTrash) {
@@ -1441,7 +1393,7 @@ fun InventoryScreen(host: ViewerHost) {
                             onOpen = {
                                 clearActiveSelection()
                                 if (filterState.tab != InventoryTab.ALL) {
-                                    filterState = filterState.copy(tab = InventoryTab.ALL)
+                                    host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
                                     path = inv.navigationPathTo(f.id)
                                     filterQuery = ""
                                 } else if (visible.isGlobalSearch) {
@@ -3693,7 +3645,10 @@ fun GroupsScreen(host: ViewerHost) {
     val banListsMap by host.session.groupBanLists.collectAsState()
     val knownNames by host.session.knownNames.collectAsState()
     val noticesMap by host.session.groupNoticeSummaries.collectAsState()
+    val subViewSelections by host.subViews.activeSubViews.collectAsState()
+    val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_GROUPS] ?: "groups"
     var selectedGroup by remember { mutableStateOf<GroupInfo?>(null) }
+    var rolesGroupId by remember(activeGroupId) { mutableStateOf(activeGroupId) }
     var selectedGroupFilter by remember { mutableStateOf<UUID?>(null) }
     var confirmLeave by remember { mutableStateOf<GroupInfo?>(null) }
     var showPostNoticeFor by remember { mutableStateOf<GroupInfo?>(null) }
@@ -3740,9 +3695,162 @@ fun GroupsScreen(host: ViewerHost) {
     }
 
     val current = selectedGroup?.let { sel -> groups.firstOrNull { it.id == sel.id } }
-    BackHandler(enabled = current != null) { selectedGroup = null }
+    BackHandler(enabled = current != null && activeSubView != "roles") { selectedGroup = null }
 
-    if (current != null) {
+    if (activeSubView == "roles") {
+        val roleGroup = groups.firstOrNull { it.id == rolesGroupId }
+            ?: current
+            ?: groups.firstOrNull { it.id == activeGroupId }
+            ?: groups.firstOrNull()
+        LaunchedEffect(roleGroup?.id) {
+            val targetId = roleGroup?.id ?: return@LaunchedEffect
+            val _ = runCatching {
+                host.session.requestGroupTitles(targetId)
+                host.session.requestGroupRoles(targetId)
+            }
+        }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().testTag("groups_roles_view"),
+            contentPadding = PaddingValues(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (groups.size > 1) {
+                item(key = "roles_group_picker") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        groups.forEach { g ->
+                            ThemedChip(
+                                selected = roleGroup?.id == g.id,
+                                onClick = { rolesGroupId = g.id },
+                                label = { Text(g.name.ifBlank { "—" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            if (roleGroup == null) {
+                item(key = "roles_empty") {
+                    Text(
+                        text = stringResource(R.string.group_roles_empty_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            } else {
+                val roleTitles = titlesMap[roleGroup.id].orEmpty()
+                val roleList = rolesMap[roleGroup.id].orEmpty()
+                val roleProfile = profiles[roleGroup.id]
+                item(key = "roles_titles_panel") {
+                    val activeTitle = roleTitles.firstOrNull { it.selected }?.title?.ifBlank { null }
+                        ?: roleProfile?.memberTitle?.ifBlank { null }
+                        ?: stringResource(R.string.group_membership_default_title)
+                    ThemedToolPanel(
+                        title = "${roleGroup.name.ifBlank { "Group" }} · Active Title",
+                        subtitle = activeTitle,
+                    ) {
+                        if (roleTitles.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.group_role_title_loading),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        } else {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                roleTitles.forEach { roleTitle ->
+                                    ThemedHudChip(
+                                        label = roleTitle.title.ifBlank { "—" },
+                                        icon = Icons.Filled.Badge,
+                                        selected = roleTitle.selected,
+                                        onClick = {
+                                            val _ = runCatching {
+                                                host.session.updateGroupTitle(roleGroup.id, roleTitle.roleId)
+                                            }
+                                        },
+                                        modifier = Modifier.testTag("group_roles_title_${roleTitle.roleId}"),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                item(key = "roles_list_header") {
+                    ThemedSectionTitle("Group Roles (${roleList.size})")
+                }
+                if (roleList.isEmpty()) {
+                    item(key = "roles_loading") {
+                        val fallbackGroupName = stringResource(R.string.group_roles_this_group)
+                        Text(
+                            text = stringResource(
+                                R.string.group_roles_loading_hint,
+                                roleGroup.name.ifBlank { fallbackGroupName },
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    items(roleList, key = { "role_${it.roleId}" }) { role ->
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = cs.surfaceContainerLow,
+                            border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth().testTag("group_role_row_${role.roleId}"),
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = role.name.ifBlank { "—" },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = pluralStringResource(
+                                            R.plurals.group_role_member_count,
+                                            role.memberCount,
+                                            role.memberCount,
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                }
+                                if (role.title.isNotBlank()) {
+                                    Text(
+                                        text = stringResource(R.string.group_role_title_prefix, role.title),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.primary,
+                                    )
+                                }
+                                if (role.description.isNotBlank()) {
+                                    Text(
+                                        text = role.description,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } else if (current != null) {
         val profile = profiles[current.id]
         val groupTitles = titlesMap[current.id].orEmpty()
         val groupRoles = rolesMap[current.id].orEmpty()

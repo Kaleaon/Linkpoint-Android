@@ -499,7 +499,7 @@ object AccessibleControlsDefaults {
      */
     fun chatAuthorshipPrefix(entry: ChatEntry): String = if (entry.outgoing) "You" else "Incoming"
 
-    const val MASTER_AUDIO_MUTE_LABEL: String = "Mute all audio"
+    const val MASTER_AUDIO_MUTE_LABEL: String = "Mute world audio"
 
     fun masterAudioMuteStateDescription(muted: Boolean): String = if (muted) "Muted" else "Unmuted"
 
@@ -1347,7 +1347,7 @@ fun Modifier.worldTextInputFocus(worldInput: WorldInputController): Modifier = c
 }
 
 /**
- * Shared accessible >= 48.dp master audio mute toggle (`Role.Switch`, `"Mute all audio"`,
+ * Shared accessible >= 48.dp master audio mute toggle (`Role.Switch`, `"Mute world audio"`,
  * `"Muted"` / `"Unmuted"` `stateDescription`) used on `LoginScreen`, all `NavChrome` top bars,
  * and `WorldScreen` Zen mode (WCAG 2.2 SC 1.4.2 / Technique G170 / SC 4.1.2).
  */
