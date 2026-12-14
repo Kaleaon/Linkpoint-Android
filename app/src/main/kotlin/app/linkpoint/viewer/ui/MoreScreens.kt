@@ -1610,6 +1610,12 @@ internal fun SettingsScreen(
                         }
                     }
                 }
+                item(key = SETTINGS_KEYWORD_ALERTS_PANEL_KEY) {
+                    KeywordAlertsSettingsPanel(
+                        host = host,
+                        presetGroup = activeGroup,
+                    )
+                }
                 item(key = SETTINGS_NOTIFICATIONS_PANEL_KEY) {
                     NotificationsSettingsPanel(
                         host = host,

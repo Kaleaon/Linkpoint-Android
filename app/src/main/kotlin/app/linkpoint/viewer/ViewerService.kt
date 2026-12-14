@@ -19,11 +19,16 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
+import androidx.annotation.OptIn
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaSession
+import androidx.media3.session.MediaStyleNotificationHelper
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.viewer.audio.ParcelMediaDisplayMetadata
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 
@@ -230,6 +235,8 @@ open class ViewerService : Service() {
 
     private fun stopRunningServiceForTimeout(startId: Int) {
         cancelDisconnectFallback()
+        cancelMediaNotification()
+        releaseMediaSession()
         isRunning = false
         if (activeInstance === this) {
             activeInstance = null
@@ -241,6 +248,8 @@ open class ViewerService : Service() {
 
     override fun onDestroy() {
         cancelDisconnectFallback()
+        cancelMediaNotification()
+        releaseMediaSession()
         wifiLockController?.stop()
         wifiLockController = null
         prefs = null
@@ -330,6 +339,23 @@ open class ViewerService : Service() {
 
     internal open fun releaseLocks() {
         resolveLockManager()?.releaseAll()
+    }
+
+    internal open fun releaseMediaSession() {
+        resolveHost()?.parcelAudio?.releaseMediaSession()
+    }
+
+    internal open fun cancelMediaNotification() {
+        val nm = getSystemService(NotificationManager::class.java)
+        val _ = runCatching { nm?.cancel(MEDIA_NOTIFICATION_ID) }
+    }
+
+    internal open fun invokeMediaPlayPause() {
+        resolveHost()?.parcelAudio?.togglePlayPause()
+    }
+
+    internal open fun invokeMediaStop() {
+        resolveHost()?.parcelAudio?.stopFromMediaControls()
     }
 
     internal open fun publishOfflinePresence() {
@@ -440,6 +466,8 @@ open class ViewerService : Service() {
         ensureForegroundIfCold: Boolean = true,
     ) {
         cancelDisconnectFallback()
+        cancelMediaNotification()
+        releaseMediaSession()
         if (!isRunning && ensureForegroundIfCold) {
             val baseType = computeBaseForegroundServiceType(currentSdkInt())
             val notification = buildNotification(
@@ -547,7 +575,28 @@ open class ViewerService : Service() {
         val _ = SessionPresenceStore.publish(this, snapshot, forceImmediate = forceImmediate)
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_MEDIA_PLAY_PAUSE) {
+            if (!isRunning && !hasLiveHost()) {
+                stopColdOrRunningService(startId)
+                return START_NOT_STICKY
+            }
+            invokeMediaPlayPause()
+            return START_NOT_STICKY
+        }
+
+        if (intent?.action == ACTION_MEDIA_STOP) {
+            if (!isRunning && !hasLiveHost()) {
+                stopColdOrRunningService(startId)
+                return START_NOT_STICKY
+            }
+            invokeMediaStop()
+            cancelMediaNotification()
+            return START_NOT_STICKY
+        }
+
         if (intent?.action == ACTION_DISCONNECT) {
+            cancelMediaNotification()
+            releaseMediaSession()
             if (!hasLiveHost()) {
                 publishOfflinePresence()
                 releaseLocks()
@@ -715,8 +764,11 @@ open class ViewerService : Service() {
 
     companion object {
         const val NOTIFICATION_ID = 1
+        const val MEDIA_NOTIFICATION_ID = 4
         const val ACTION_TOGGLE_MASTER_MUTE = "app.linkpoint.viewer.action.TOGGLE_MASTER_MUTE"
         const val ACTION_DISCONNECT = "app.linkpoint.viewer.action.DISCONNECT"
+        const val ACTION_MEDIA_PLAY_PAUSE = "app.linkpoint.viewer.action.MEDIA_PLAY_PAUSE"
+        const val ACTION_MEDIA_STOP = "app.linkpoint.viewer.action.MEDIA_STOP"
         const val EXTRA_ACTIVE_SESSION = "active_session"
         const val EXTRA_STATE = "connection_state"
         const val EXTRA_GRID_NAME = "grid_name"
@@ -734,7 +786,10 @@ open class ViewerService : Service() {
         internal const val DISCONNECTING_STATUS = "Disconnecting…"
         internal const val DISCONNECT_FALLBACK_TIMEOUT_MS = 5_000L
         private const val REQUEST_CODE_TOGGLE_MUTE = 1001
+        private const val REQUEST_CODE_MEDIA_PLAY_PAUSE = 1002
+        private const val REQUEST_CODE_MEDIA_STOP = 1003
         private const val CHANNEL = "connection"
+        private const val MEDIA_CHANNEL = "parcel_media"
         private const val TAG = "ViewerService"
         private const val REQ_RETURN = 10
         private const val REQ_DISCONNECT = 11
@@ -930,7 +985,102 @@ open class ViewerService : Service() {
                     NotificationManager.IMPORTANCE_LOW,
                 ),
             )
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    MEDIA_CHANNEL,
+                    localized.getString(R.string.media_notification_channel),
+                    NotificationManager.IMPORTANCE_LOW,
+                ),
+            )
             VoiceCallNotifications.ensureChannels(localized, nm)
+        }
+
+        @OptIn(UnstableApi::class)
+        internal fun createMediaNotification(
+            context: Context,
+            mediaSession: MediaSession,
+            metadata: ParcelMediaDisplayMetadata,
+            isPlaying: Boolean,
+        ): Notification {
+            val localized = LocalizedContextProvider.wrap(context)
+            ensureNotificationChannel(localized)
+            val openIntent = Intent(context, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            val openPending = PendingIntent.getActivity(
+                context,
+                REQ_RETURN,
+                openIntent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val playPauseIntent = Intent(context, ViewerService::class.java).setAction(ACTION_MEDIA_PLAY_PAUSE)
+            val playPausePending = PendingIntent.getService(
+                context,
+                REQUEST_CODE_MEDIA_PLAY_PAUSE,
+                playPauseIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val stopIntent = Intent(context, ViewerService::class.java).setAction(ACTION_MEDIA_STOP)
+            val stopPending = PendingIntent.getService(
+                context,
+                REQUEST_CODE_MEDIA_STOP,
+                stopIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val playPauseIcon = if (isPlaying) {
+                android.R.drawable.ic_media_pause
+            } else {
+                android.R.drawable.ic_media_play
+            }
+            val playPauseLabel = localized.getString(
+                if (isPlaying) R.string.media_action_pause else R.string.media_action_play,
+            )
+            val builder = NotificationCompat.Builder(localized, MEDIA_CHANNEL)
+                .setContentTitle(metadata.title)
+                .setSmallIcon(if (isPlaying) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause)
+                .setContentIntent(openPending)
+                .setOngoing(isPlaying)
+                .setOnlyAlertOnce(true)
+                .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .addAction(playPauseIcon, playPauseLabel, playPausePending)
+                .addAction(
+                    android.R.drawable.ic_menu_close_clear_cancel,
+                    localized.getString(R.string.media_action_stop),
+                    stopPending,
+                )
+                .setStyle(
+                    MediaStyleNotificationHelper.MediaStyle(mediaSession)
+                        .setShowActionsInCompactView(0, 1),
+                )
+            metadata.artist?.takeIf { it.isNotBlank() }?.let { val _ = builder.setContentText(it) }
+            metadata.subtitle?.takeIf { it.isNotBlank() }?.let { val _ = builder.setSubText(it) }
+            return builder.build()
+        }
+
+        /**
+         * Publishes or dismisses the dedicated parcel audio `MediaStyle` notification while
+         * leaving the main [ViewerService] session notification ([NOTIFICATION_ID]) intact.
+         */
+        fun syncMediaNotification(
+            context: Context,
+            mediaSession: MediaSession?,
+            metadata: ParcelMediaDisplayMetadata?,
+            isPlaying: Boolean,
+            masterMuted: Boolean,
+        ) {
+            val nm = context.getSystemService(NotificationManager::class.java) ?: return
+            if (mediaSession == null || metadata == null || masterMuted) {
+                val _ = runCatching { nm.cancel(MEDIA_NOTIFICATION_ID) }
+                return
+            }
+            val notification = createMediaNotification(
+                context = context,
+                mediaSession = mediaSession,
+                metadata = metadata,
+                isPlaying = isPlaying,
+            )
+            val _ = runCatching { nm.notify(MEDIA_NOTIFICATION_ID, notification) }
         }
 
         fun refreshActiveNotification(context: Context) {

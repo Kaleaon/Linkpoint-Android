@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,30 +63,5 @@ fun LinkpointBadge(
             ),
             maxLines = 1,
         )
-    }
-}
-
-/**
- * Anchors a [LinkpointBadge] to the top-end corner of a navigation tab icon across
- * docks, bottom bars, and navigation rails.
- */
-@Composable
-fun BadgedTabIcon(
-    badgeCount: Int,
-    modifier: Modifier = Modifier,
-    tag: String? = null,
-    content: @Composable () -> Unit,
-) {
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        content()
-        if (badgeCount > 0) {
-            LinkpointBadge(
-                count = badgeCount,
-                tag = tag,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 8.dp, y = (-6).dp),
-            )
-        }
     }
 }
