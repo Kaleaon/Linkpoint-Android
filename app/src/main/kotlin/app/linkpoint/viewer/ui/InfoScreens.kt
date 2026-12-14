@@ -1,8 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -37,7 +34,6 @@ import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Checkroom
@@ -93,7 +89,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.GroupBanListState
 import app.linkpoint.core.model.GroupInfo
@@ -130,11 +125,12 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
-import app.linkpoint.viewer.ui.components.ThemedAlertDialog
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -1632,6 +1628,7 @@ fun InventoryScreen(host: ViewerHost) {
         val latestItem = inv.findItem(item.id) ?: item
         val savedMsg = stringResource(R.string.inventory_properties_saved, latestItem.name)
         val saveFailedMsg = stringResource(R.string.inventory_properties_save_failed)
+        val copiedUuidTemplate = stringResource(R.string.inventory_properties_copied_uuid, "%s")
         InventoryPropertiesSheet(
             item = latestItem,
             inv = inv,
@@ -1652,7 +1649,7 @@ fun InventoryScreen(host: ViewerHost) {
                 }
             },
             onCopiedUuid = { label ->
-                outfitNotice = "Copied $label to clipboard."
+                outfitNotice = copiedUuidTemplate.replace("%s", label)
             },
         )
     }
@@ -1660,28 +1657,9 @@ fun InventoryScreen(host: ViewerHost) {
     // Create Folder Dialog
     createFolderParentId?.let { parentId ->
         val parentName = inv.folders[parentId]?.name ?: "Inventory"
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.social_info_new_folder),
             onDismissRequest = { createFolderParentId = null },
-            title = { Text(stringResource(R.string.social_info_new_folder)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = stringResource(R.string.social_info_inside_folder, parentName),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    ThemedTextField(
-                        value = newFolderName,
-                        onValueChange = { newFolderName = it },
-                        label = { Text(stringResource(R.string.social_info_folder_name)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("inventory_new_folder_name_input"),
-                    )
-                }
-            },
             confirmButton = {
                 ThemedButton(
                     onClick = {
@@ -1697,27 +1675,33 @@ fun InventoryScreen(host: ViewerHost) {
             dismissButton = {
                 ThemedButton(onClick = { createFolderParentId = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
             },
-        )
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = stringResource(R.string.social_info_inside_folder, parentName),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                ThemedTextField(
+                    value = newFolderName,
+                    onValueChange = { newFolderName = it },
+                    label = { Text(stringResource(R.string.social_info_folder_name)) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("inventory_new_folder_name_input"),
+                )
+            }
+        }
     }
 
     // Rename Folder or Item Dialog
     renamingTarget?.let { target ->
         val isFolder = target is InventoryTarget.Folder
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = if (isFolder) "Rename Folder" else "Rename Item",
             onDismissRequest = { renamingTarget = null },
-            title = { Text(if (isFolder) "Rename Folder" else "Rename Item") },
-            text = {
-                ThemedTextField(
-                    value = renameText,
-                    onValueChange = { renameText = it },
-                    label = { Text(stringResource(R.string.social_info_new_name)) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("inventory_rename_input"),
-                )
-            },
             confirmButton = {
                 ThemedButton(
                     onClick = {
@@ -1736,7 +1720,18 @@ fun InventoryScreen(host: ViewerHost) {
             dismissButton = {
                 ThemedButton(onClick = { renamingTarget = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
             },
-        )
+        ) {
+            ThemedTextField(
+                value = renameText,
+                onValueChange = { renameText = it },
+                label = { Text(stringResource(R.string.social_info_new_name)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("inventory_rename_input"),
+            )
+        }
     }
 
     // Move Folder or Item Destination Picker Dialog
@@ -1820,12 +1815,9 @@ fun InventoryScreen(host: ViewerHost) {
 
     // Permanent Deletion Confirmation Dialog
     confirmPermanentDelete?.let { target ->
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.social_info_delete_permanently),
             onDismissRequest = { confirmPermanentDelete = null },
-            title = { Text(stringResource(R.string.social_info_delete_permanently)) },
-            text = {
-                Text(stringResource(R.string.social_info_permanently_delete_named, target.name))
-            },
             confirmButton = {
                 ThemedButton(
                     colors = ButtonDefaults.buttonColors(
@@ -1846,15 +1838,16 @@ fun InventoryScreen(host: ViewerHost) {
             dismissButton = {
                 ThemedButton(onClick = { confirmPermanentDelete = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
             },
-        )
+        ) {
+            Text(stringResource(R.string.social_info_permanently_delete_named, target.name))
+        }
     }
 
     // Empty Trash Confirmation Dialog
     if (confirmEmptyTrash && trashId != null) {
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.social_info_empty_trash),
             onDismissRequest = { confirmEmptyTrash = false },
-            title = { Text(stringResource(R.string.social_info_empty_trash)) },
-            text = { Text(stringResource(R.string.social_info_permanently_delete_all_folders_and)) },
             confirmButton = {
                 ThemedButton(
                     colors = ButtonDefaults.buttonColors(
@@ -1872,44 +1865,18 @@ fun InventoryScreen(host: ViewerHost) {
             dismissButton = {
                 ThemedButton(onClick = { confirmEmptyTrash = false }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
             },
-        )
+        ) {
+            Text(stringResource(R.string.social_info_permanently_delete_all_folders_and))
+        }
     }
 
     // Landmark Teleport Confirmation Dialog
     confirmLandmarkTeleport?.let { landmark ->
         val assetId = landmark.assetId
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.social_info_teleport_to_landmark),
             onDismissRequest = { confirmLandmarkTeleport = null },
             modifier = Modifier.testTag("inventory_landmark_confirm_dialog"),
-            icon = { Icon(Icons.Filled.Place, contentDescription = null) },
-            title = { Text(stringResource(R.string.social_info_teleport_to_landmark)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = landmark.name,
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    if (landmark.description.isNotBlank()) {
-                        Text(
-                            text = landmark.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (assetId == null) {
-                        Text(
-                            text = stringResource(R.string.social_info_landmark_no_destination_asset),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    } else {
-                        Text(
-                            text = stringResource(R.string.social_info_landmark_confirm_teleport),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
-            },
             confirmButton = {
                 ThemedButton(
                     onClick = {
@@ -1924,92 +1891,42 @@ fun InventoryScreen(host: ViewerHost) {
             dismissButton = {
                 ThemedButton(onClick = { confirmLandmarkTeleport = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
             },
-        )
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = landmark.name,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                if (landmark.description.isNotBlank()) {
+                    Text(
+                        text = landmark.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (assetId == null) {
+                    Text(
+                        text = stringResource(R.string.social_info_landmark_no_destination_asset),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.social_info_landmark_confirm_teleport),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        }
     }
 
     // Notecard UTF-8 Reader Modal (with embedded SLurl extraction)
     readingNotecard?.let { notecard ->
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = notecard.name,
             onDismissRequest = { readingNotecard = null },
             modifier = Modifier.testTag("inventory_notecard_reader_modal"),
-            icon = { Icon(Icons.Filled.Description, contentDescription = null) },
-            title = {
-                Text(
-                    text = notecard.name,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            text = {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 140.dp, max = 420.dp),
-                ) {
-                    when {
-                        notecardLoading -> {
-                            LinkpointLoadingState(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                                layout = LinkpointLoadingLayout.Block,
-                                label = "Loading notecard…",
-                            )
-                        }
-
-                        notecardError != null -> {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .semantics { liveRegion = LiveRegionMode.Polite },
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = notecardError!!,
-                                    color = MaterialTheme.colorScheme.error,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
-                        }
-
-                        else -> {
-                            val body = notecardBody.orEmpty()
-                            val embeddedSlurls = remember(body) { ToolsNotecardParser.extractSlurls(body) }
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                SelectionContainer {
-                                    Text(
-                                        text = body.ifEmpty { "This notecard is empty." },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = if (body.isEmpty()) {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                    )
-                                }
-                                if (embeddedSlurls.isNotEmpty()) {
-                                    HorizontalDivider()
-                                    ThemedSectionTitle("Embedded SLurl Destinations")
-                                    for (dest in embeddedSlurls) {
-                                        ThemedHudChip(
-                                            label = "TP: ${dest.toDisplayLabel()}",
-                                            icon = Icons.Filled.TravelExplore,
-                                            active = true,
-                                            onClick = {
-                                                readingNotecard = null
-                                                host.pendingTeleportPrompt.value = dest
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            },
+            scrollableBody = false,
             confirmButton = {
                 if (notecardError != null && !notecardLoading) {
                     ThemedButton(onClick = { notecardReloadNonce++ }) {
@@ -2033,7 +1950,76 @@ fun InventoryScreen(host: ViewerHost) {
             dismissButton = {
                 ThemedButton(onClick = { readingNotecard = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.commerce_inventory_shopping_too_close)) }
             },
-        )
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 140.dp, max = 420.dp),
+            ) {
+                when {
+                    notecardLoading -> {
+                        LinkpointLoadingState(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                            layout = LinkpointLoadingLayout.Block,
+                            label = "Loading notecard…",
+                        )
+                    }
+
+                    notecardError != null -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { liveRegion = LiveRegionMode.Polite },
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = notecardError!!,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+
+                    else -> {
+                        val body = notecardBody.orEmpty()
+                        val embeddedSlurls = remember(body) { ToolsNotecardParser.extractSlurls(body) }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            SelectionContainer {
+                                Text(
+                                    text = body.ifEmpty { "This notecard is empty." },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (body.isEmpty()) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                )
+                            }
+                            if (embeddedSlurls.isNotEmpty()) {
+                                HorizontalDivider()
+                                ThemedSectionTitle("Embedded SLurl Destinations")
+                                for (dest in embeddedSlurls) {
+                                    ThemedHudChip(
+                                        label = "TP: ${dest.toDisplayLabel()}",
+                                        icon = Icons.Filled.TravelExplore,
+                                        active = true,
+                                        onClick = {
+                                            readingNotecard = null
+                                            host.pendingTeleportPrompt.value = dest
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // Inline Zoomable Texture Preview Modal
@@ -2056,55 +2042,13 @@ fun InventoryScreen(host: ViewerHost) {
 
     // Loading / Error gate before opening NotecardEditorDialog for existing notecards
     editingNotecardItem?.let { card ->
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = card.name,
             onDismissRequest = {
                 editingNotecardItem = null
                 editingNotecardError = null
             },
             modifier = Modifier.testTag("inventory_notecard_edit_load_modal"),
-            icon = { Icon(Icons.Filled.EditNote, contentDescription = null) },
-            title = {
-                Text(
-                    text = card.name,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            text = {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 100.dp, max = 260.dp),
-                ) {
-                    when {
-                        editingNotecardLoading -> {
-                            LinkpointLoadingState(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 24.dp),
-                                layout = LinkpointLoadingLayout.Block,
-                                label = "Loading notecard…",
-                            )
-                        }
-
-                        editingNotecardError != null -> {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .semantics { liveRegion = LiveRegionMode.Polite }
-                                    .testTag("inventory_notecard_edit_load_error"),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = editingNotecardError!!,
-                                    color = MaterialTheme.colorScheme.error,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                            }
-                        }
-                    }
-                }
-            },
             confirmButton = {
                 if (editingNotecardError != null && !editingNotecardLoading) {
                     ThemedButton(
@@ -2129,7 +2073,41 @@ fun InventoryScreen(host: ViewerHost) {
                     Text(stringResource(R.string.social_info_close))
                 }
             },
-        )
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 100.dp, max = 260.dp),
+            ) {
+                when {
+                    editingNotecardLoading -> {
+                        LinkpointLoadingState(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 24.dp),
+                            layout = LinkpointLoadingLayout.Block,
+                            label = "Loading notecard…",
+                        )
+                    }
+
+                    editingNotecardError != null -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { liveRegion = LiveRegionMode.Polite }
+                                .testTag("inventory_notecard_edit_load_error"),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = editingNotecardError!!,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // Create / Edit Notecard Modal
@@ -2175,13 +2153,10 @@ fun InventoryScreen(host: ViewerHost) {
     // Bulk Delete to Trash Confirmation Dialog (single confirmation for the whole selection)
     if (confirmBulkDelete && selectedTargets.isNotEmpty() && bulkCaps.canMoveToTrash) {
         val count = selectedTargets.size
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.inventory_bulk_delete_title),
             onDismissRequest = { confirmBulkDelete = false },
             modifier = Modifier.testTag("inventory_bulk_delete_dialog"),
-            title = { Text(stringResource(R.string.inventory_bulk_delete_title)) },
-            text = {
-                Text(pluralStringResource(R.plurals.inventory_bulk_delete_body, count, count))
-            },
             confirmButton = {
                 ThemedButton(
                     colors = ButtonDefaults.buttonColors(
@@ -2209,20 +2184,18 @@ fun InventoryScreen(host: ViewerHost) {
                     variant = ThemedButtonVariant.TEXT,
                 ) { Text(stringResource(R.string.action_cancel)) }
             },
-        )
+        ) {
+            Text(pluralStringResource(R.plurals.inventory_bulk_delete_body, count, count))
+        }
     }
 
     // Bulk Permanent Delete Confirmation Dialog (single confirmation for the whole selection)
     if (confirmBulkPermanentDelete && selectedTargets.isNotEmpty() && bulkCaps.canDeletePermanently) {
         val count = selectedTargets.size
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.inventory_bulk_permanent_delete_title),
             onDismissRequest = { confirmBulkPermanentDelete = false },
-            shape = MaterialTheme.shapes.medium,
             modifier = Modifier.testTag("inventory_bulk_permanent_delete_dialog"),
-            title = { Text(stringResource(R.string.inventory_bulk_permanent_delete_title)) },
-            text = {
-                Text(pluralStringResource(R.plurals.inventory_bulk_permanent_delete_body, count, count))
-            },
             confirmButton = {
                 ThemedButton(
                     colors = ButtonDefaults.buttonColors(
@@ -2250,7 +2223,9 @@ fun InventoryScreen(host: ViewerHost) {
                     variant = ThemedButtonVariant.TEXT,
                 ) { Text(stringResource(R.string.action_cancel)) }
             },
-        )
+        ) {
+            Text(pluralStringResource(R.plurals.inventory_bulk_permanent_delete_body, count, count))
+        }
     }
 
     // Bulk Move Destination Picker Dialog
@@ -2832,11 +2807,9 @@ private fun InventoryActionBottomSheet(
         }
     }
 
-    ModalBottomSheet(
+    ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.testTag("inventory_action_bottom_sheet"),
     ) {
         Column(
@@ -3548,78 +3521,77 @@ private fun InventoryDestinationFolderPickerDialog(
                 inv.folderBreadcrumb(dest.id).contains(q, ignoreCase = true)
         }
     }
-    ThemedAlertDialog(
+    ThemedDialog(
+        title = title,
         onDismissRequest = onDismiss,
         modifier = if (dialogTestTag != null) Modifier.testTag(dialogTestTag) else Modifier,
-        title = { Text(title) },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ThemedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    label = { Text(stringResource(R.string.social_info_filter_destination_folders)) },
-                    placeholder = { Text(stringResource(R.string.social_info_filter_destination_folders_2)) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(worldInput)
-                        .testTag(filterTestTag),
-                )
-                if (destinations.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.social_info_no_matching_destination_folders),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.linkpointPoliteStatus(),
-                    )
-                } else {
-                    LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                        items(destinations, key = { it.id }) { dest ->
-                            val isCurrentParent = currentParentId != null && dest.id == currentParentId
-                            SafeListItem(
-                                headlineContent = {
-                                    Text(
-                                        text = dest.name.ifBlank { "My Inventory" },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                supportingContent = {
-                                    Text(
-                                        text = if (isCurrentParent) {
-                                            "${inv.folderBreadcrumb(dest.id)} · Current folder"
-                                        } else {
-                                            inv.folderBreadcrumb(dest.id)
-                                        },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder") },
-                                modifier = if (isCurrentParent && disableCurrentParent) {
-                                    Modifier.fillMaxWidth()
-                                } else {
-                                    Modifier.fillMaxWidth().clickable(role = Role.Button) {
-                                        onSelectFolder(dest)
-                                    }
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {},
+        scrollableBody = false,
         dismissButton = {
             ThemedButton(
                 onClick = onDismiss,
                 variant = ThemedButtonVariant.TEXT,
             ) { Text(stringResource(R.string.action_cancel)) }
         },
-    )
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ThemedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = { Text(stringResource(R.string.social_info_filter_destination_folders)) },
+                placeholder = { Text(stringResource(R.string.social_info_filter_destination_folders_2)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(worldInput)
+                    .testTag(filterTestTag),
+            )
+            if (destinations.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.social_info_no_matching_destination_folders),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.linkpointPoliteStatus(),
+                )
+            } else {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                    items(destinations, key = { it.id }) { dest ->
+                        val isCurrentParent = currentParentId != null && dest.id == currentParentId
+                        SafeListItem(
+                            headlineContent = {
+                                Text(
+                                    text = dest.name.ifBlank { "My Inventory" },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            supportingContent = {
+                                Text(
+                                    text = if (isCurrentParent) {
+                                        "${inv.folderBreadcrumb(dest.id)} · Current folder"
+                                    } else {
+                                        inv.folderBreadcrumb(dest.id)
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder") },
+                            modifier = if (isCurrentParent && disableCurrentParent) {
+                                Modifier.fillMaxWidth()
+                            } else {
+                                Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                                    onSelectFolder(dest)
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 private enum class GroupDetailTab {
@@ -4630,10 +4602,9 @@ fun GroupsScreen(host: ViewerHost) {
     }
 
     confirmLeave?.let { grp ->
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.social_info_leave_group, grp.name),
             onDismissRequest = { confirmLeave = null },
-            title = { Text(stringResource(R.string.social_info_leave_group, grp.name)) },
-            text = { Text(stringResource(R.string.social_info_you_will_forfeit_your_group)) },
             confirmButton = {
                 ThemedButton(
                     onClick = {
@@ -4646,7 +4617,9 @@ fun GroupsScreen(host: ViewerHost) {
             dismissButton = {
                 ThemedButton(onClick = { confirmLeave = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
             },
-        )
+        ) {
+            Text(stringResource(R.string.social_info_you_will_forfeit_your_group))
+        }
     }
 
     showPostNoticeFor?.let { grp ->
@@ -4669,10 +4642,9 @@ fun GroupsScreen(host: ViewerHost) {
     confirmEject?.let { (grp, member) ->
         val memberName = knownNames[member.agentId]?.ifBlank { null } ?: member.agentId.toString().take(8)
         val failedCopy = stringResource(R.string.group_eject_failed)
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.group_eject_confirm_title, memberName),
             onDismissRequest = { confirmEject = null },
-            title = { Text(stringResource(R.string.group_eject_confirm_title, memberName)) },
-            text = { Text(stringResource(R.string.group_eject_confirm_body, memberName, grp.name)) },
             confirmButton = {
                 ThemedButton(
                     colors = ButtonDefaults.buttonColors(
@@ -4696,7 +4668,9 @@ fun GroupsScreen(host: ViewerHost) {
             dismissButton = {
                 ThemedButton(onClick = { confirmEject = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
             },
-        )
+        ) {
+            Text(stringResource(R.string.group_eject_confirm_body, memberName, grp.name))
+        }
     }
 
     if (showCreateGroup) {
@@ -5060,96 +5034,10 @@ private fun PostGroupNoticeDialog(
     val emptySubjectMsg = stringResource(R.string.group_post_notice_empty_subject)
     val cs = MaterialTheme.colorScheme
 
-    ThemedAlertDialog(
+    ThemedDialog(
+        title = stringResource(R.string.group_post_notice_title),
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.group_post_notice_title)) },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                ThemedTextField(
-                    value = subject,
-                    onValueChange = {
-                        subject = it
-                        validationError = null
-                    },
-                    label = { Text(stringResource(R.string.group_post_notice_subject)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
-                )
-                ThemedTextField(
-                    value = body,
-                    onValueChange = { body = it },
-                    label = { Text(stringResource(R.string.group_post_notice_body)) },
-                    minLines = 3,
-                    maxLines = 6,
-                    modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
-                )
-                Text(
-                    text = stringResource(R.string.group_post_notice_attachment_label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = selectedItem?.name ?: stringResource(R.string.group_post_notice_attachment_none),
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (selectedItem != null) {
-                        ThemedButton(onClick = { selectedItem = null }, variant = ThemedButtonVariant.TEXT) {
-                            Text(stringResource(R.string.group_post_notice_clear_attachment))
-                        }
-                    }
-                    Box {
-                        ThemedButton(
-                            onClick = { pickerExpanded = true },
-                            enabled = attachableItems.isNotEmpty(),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) {
-                            Icon(Icons.Filled.AttachFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.group_post_notice_pick_attachment))
-                        }
-                        DropdownMenu(
-                            expanded = pickerExpanded,
-                            onDismissRequest = { pickerExpanded = false },
-                        ) {
-                            attachableItems.forEach { item ->
-                                DropdownMenuItem(
-                                    text = { Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                    onClick = {
-                                        selectedItem = item
-                                        pickerExpanded = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-                if (attachableItems.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.group_post_notice_no_items),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
-                if (validationError != null) {
-                    Text(
-                        text = validationError.orEmpty(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.error,
-                    )
-                }
-            }
-        },
+        scrollableBody = false,
         confirmButton = {
             ThemedButton(
                 onClick = {
@@ -5172,7 +5060,93 @@ private fun PostGroupNoticeDialog(
         dismissButton = {
             ThemedButton(onClick = onDismiss, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
         },
-    )
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            ThemedTextField(
+                value = subject,
+                onValueChange = {
+                    subject = it
+                    validationError = null
+                },
+                label = { Text(stringResource(R.string.group_post_notice_subject)) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
+            )
+            ThemedTextField(
+                value = body,
+                onValueChange = { body = it },
+                label = { Text(stringResource(R.string.group_post_notice_body)) },
+                minLines = 3,
+                maxLines = 6,
+                modifier = Modifier.fillMaxWidth().worldTextInputFocus(host.worldInput),
+            )
+            Text(
+                text = stringResource(R.string.group_post_notice_attachment_label),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = selectedItem?.name ?: stringResource(R.string.group_post_notice_attachment_none),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (selectedItem != null) {
+                    ThemedButton(onClick = { selectedItem = null }, variant = ThemedButtonVariant.TEXT) {
+                        Text(stringResource(R.string.group_post_notice_clear_attachment))
+                    }
+                }
+                Box {
+                    ThemedButton(
+                        onClick = { pickerExpanded = true },
+                        enabled = attachableItems.isNotEmpty(),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Icon(Icons.Filled.AttachFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.group_post_notice_pick_attachment))
+                    }
+                    DropdownMenu(
+                        expanded = pickerExpanded,
+                        onDismissRequest = { pickerExpanded = false },
+                    ) {
+                        attachableItems.forEach { item ->
+                            DropdownMenuItem(
+                                text = { Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                onClick = {
+                                    selectedItem = item
+                                    pickerExpanded = false
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            if (attachableItems.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.group_post_notice_no_items),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            if (validationError != null) {
+                Text(
+                    text = validationError.orEmpty(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.error,
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -5215,119 +5189,10 @@ private fun InviteGroupMemberDialog(
     val selectedRoleLabel = roles.firstOrNull { it.roleId == selectedRoleId }?.name?.ifBlank { null }
         ?: stringResource(R.string.group_invite_role_everyone)
 
-    ThemedAlertDialog(
+    ThemedDialog(
+        title = stringResource(R.string.group_invite_title),
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.group_invite_title)) },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ThemedTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        placeholder = { Text(stringResource(R.string.group_invite_search_hint)) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput),
-                    )
-                    ThemedButton(
-                        onClick = {
-                            if (searchQuery.trim().length >= 2) {
-                                val _ = runCatching { host.session.searchPeople(searchQuery.trim()) }
-                            }
-                        },
-                        variant = ThemedButtonVariant.TONAL,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    ) {
-                        Text(stringResource(R.string.group_invite_search_action))
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = stringResource(R.string.group_invite_role_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
-                    )
-                    Box {
-                        ThemedButton(onClick = { roleMenuExpanded = true }, variant = ThemedButtonVariant.OUTLINED) {
-                            Text(selectedRoleLabel)
-                        }
-                        DropdownMenu(
-                            expanded = roleMenuExpanded,
-                            onDismissRequest = { roleMenuExpanded = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.group_invite_role_everyone)) },
-                                onClick = {
-                                    selectedRoleId = Messages.NULL_UUID
-                                    roleMenuExpanded = false
-                                },
-                            )
-                            roles.filter { it.roleId != Messages.NULL_UUID }.forEach { role ->
-                                DropdownMenuItem(
-                                    text = { Text(role.name.ifBlank { role.title }) },
-                                    onClick = {
-                                        selectedRoleId = role.roleId
-                                        roleMenuExpanded = false
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (candidates.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.group_invite_candidates_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                } else {
-                    Column(
-                        modifier = Modifier.selectableGroup(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        candidates.forEach { (id, name) ->
-                            val isSelected = selectedInvitee?.first == id
-                            Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = if (isSelected) cs.primaryContainer.copy(alpha = 0.5f) else cs.surfaceContainerLow,
-                                border = BorderStroke(1.dp, if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .selectable(
-                                        selected = isSelected,
-                                        role = Role.RadioButton,
-                                        onClick = { selectedInvitee = id to name },
-                                    ),
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = name,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
+        scrollableBody = false,
         confirmButton = {
             ThemedButton(
                 enabled = selectedInvitee != null,
@@ -5347,7 +5212,116 @@ private fun InviteGroupMemberDialog(
         dismissButton = {
             ThemedButton(onClick = onDismiss, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
         },
-    )
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text(stringResource(R.string.group_invite_search_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f).worldTextInputFocus(host.worldInput),
+                )
+                ThemedButton(
+                    onClick = {
+                        if (searchQuery.trim().length >= 2) {
+                            val _ = runCatching { host.session.searchPeople(searchQuery.trim()) }
+                        }
+                    },
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text(stringResource(R.string.group_invite_search_action))
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = stringResource(R.string.group_invite_role_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                )
+                Box {
+                    ThemedButton(onClick = { roleMenuExpanded = true }, variant = ThemedButtonVariant.OUTLINED) {
+                        Text(selectedRoleLabel)
+                    }
+                    DropdownMenu(
+                        expanded = roleMenuExpanded,
+                        onDismissRequest = { roleMenuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.group_invite_role_everyone)) },
+                            onClick = {
+                                selectedRoleId = Messages.NULL_UUID
+                                roleMenuExpanded = false
+                            },
+                        )
+                        roles.filter { it.roleId != Messages.NULL_UUID }.forEach { role ->
+                            DropdownMenuItem(
+                                text = { Text(role.name.ifBlank { role.title }) },
+                                onClick = {
+                                    selectedRoleId = role.roleId
+                                    roleMenuExpanded = false
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (candidates.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.group_invite_candidates_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            } else {
+                Column(
+                    modifier = Modifier.selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    candidates.forEach { (id, name) ->
+                        val isSelected = selectedInvitee?.first == id
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = if (isSelected) cs.primaryContainer.copy(alpha = 0.5f) else cs.surfaceContainerLow,
+                            border = BorderStroke(1.dp, if (isSelected) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .selectable(
+                                    selected = isSelected,
+                                    role = Role.RadioButton,
+                                    onClick = { selectedInvitee = id to name },
+                                ),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = name,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /**

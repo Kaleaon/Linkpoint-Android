@@ -450,6 +450,9 @@ class UdpAssetUploadAndWearableSaveTest {
 
                     val complete = WireWriter().uuid(derivedAsset).u8(assetType).bool(true).toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, complete, true))
+
+                    val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, derivedAsset))
                 }
 
                 val savedAssetId = session.saveWearableInPlace(WearableType.SHAPE, largeWearable)
@@ -680,6 +683,9 @@ class UdpAssetUploadAndWearableSaveTest {
                     inPlaceDerivedAsset = derived
                     val reply = WireWriter().uuid(derived).u8(assetType).bool(true).toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+
+                    val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, derived))
                 }
 
                 val okInPlace = session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = false)
@@ -715,4 +721,755 @@ class UdpAssetUploadAndWearableSaveTest {
             }
         }
     }
+
+    @Test
+    fun saveUnloadedModifiableShapeAndClothingHydratesViaFetchInventory2AndPreservesOriginalMetadata(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val clothingFolderId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000004")
+            val shirtItemId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000002")
+            val oldShirtAssetId = UUID.fromString("cccccccc-0000-4000-8000-000000000002")
+            val creatorId = UUID.fromString("eeeeeeee-0000-4000-8000-000000000001")
+            val customBaseMask = InventoryItem.PERM_MODIFY or InventoryItem.PERM_COPY
+            val customOwnerMask = InventoryItem.PERM_MODIFY or InventoryItem.PERM_COPY
+            val customNextOwnerMask = InventoryItem.PERM_COPY
+            val customCreationDate = 1_700_000_123
+            val fetchCalls = CopyOnWriteArrayList<UUID>()
+
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when (url) {
+                    "http://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("FetchInventory2" to "http://sim.test/fetch-items")).toByteArray(),
+                    )
+
+                    "http://sim.test/fetch-items" -> {
+                        val req = Llsd.parseXml(body) as? Map<*, *>
+                        val reqItems = (req?.get("items") as? List<*>)?.mapNotNull { entry ->
+                            (entry as? Map<*, *>)?.get("item_id") as? UUID
+                        }.orEmpty()
+                        fetchCalls += reqItems
+                        val responseItems = reqItems.mapNotNull { id ->
+                            when (id) {
+                                shapeItemId -> mapOf(
+                                    "item_id" to shapeItemId,
+                                    "parent_id" to bodyPartsId,
+                                    "name" to "Authoritative Shape",
+                                    "desc" to "Original shape description",
+                                    "type" to 13,
+                                    "inv_type" to 18,
+                                    "asset_id" to oldShapeAssetId,
+                                    "flags" to WearableType.SHAPE.code,
+                                    "created_at" to customCreationDate,
+                                    "sale_info" to mapOf("sale_type" to 2, "sale_price" to 25),
+                                    "permissions" to mapOf(
+                                        "creator_id" to creatorId,
+                                        "owner_id" to sim.agent,
+                                        "base_mask" to customBaseMask.toInt(),
+                                        "owner_mask" to customOwnerMask.toInt(),
+                                        "next_owner_mask" to customNextOwnerMask.toInt(),
+                                    ),
+                                )
+
+                                shirtItemId -> mapOf(
+                                    "item_id" to shirtItemId,
+                                    "parent_id" to clothingFolderId,
+                                    "name" to "Authoritative Shirt",
+                                    "desc" to "Original shirt description",
+                                    "type" to 5,
+                                    "inv_type" to 18,
+                                    "asset_id" to oldShirtAssetId,
+                                    "flags" to WearableType.SHIRT.code,
+                                    "created_at" to (customCreationDate + 99),
+                                    "sale_info" to mapOf("sale_type" to 1, "sale_price" to 10),
+                                    "permissions" to mapOf(
+                                        "creator_id" to creatorId,
+                                        "owner_id" to sim.agent,
+                                        "base_mask" to customBaseMask.toInt(),
+                                        "owner_mask" to customOwnerMask.toInt(),
+                                        "next_owner_mask" to customNextOwnerMask.toInt(),
+                                    ),
+                                )
+
+                                else -> null
+                            }
+                        }
+                        HttpResponse(200, Llsd.toXml(mapOf("items" to responseItems)).toByteArray())
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                inventoryUpdateConfirmTimeoutMs = 2_000L,
+            )
+            try {
+                val secureId = UUID.randomUUID()
+                session.connect(buildLogin(sim, secureId))
+                val _ = session.capabilities.awaitState(what = "FetchInventory2 capability") { it["FetchInventory2"] != null }
+
+                // Inject worn shape + shirt WITHOUT loading their parent folders.
+                val wearablesBody = WireWriter()
+                    .uuid(sim.agent)
+                    .uuid(UUID.randomUUID())
+                    .u32(1L)
+                    .u8(2)
+                    .uuid(shapeItemId)
+                    .uuid(oldShapeAssetId)
+                    .u8(WearableType.SHAPE.code)
+                    .uuid(shirtItemId)
+                    .uuid(oldShirtAssetId)
+                    .u8(WearableType.SHIRT.code)
+                    .toByteArray()
+                sim.inject(Outgoing(Msg.AgentWearablesUpdate, wearablesBody, true))
+                val _ = session.wornWearables.awaitState(what = "worn shirt") {
+                    it[WearableType.SHIRT]?.firstOrNull()?.itemId == shirtItemId
+                }
+
+                // Unloaded items must fail closed before hydration.
+                assertFalse(session.canModifyWornShape())
+                assertFalse(session.canModifyWearable(WearableType.SHAPE))
+                assertFalse(session.canModifyWearable(WearableType.SHIRT))
+                assertEquals(null, session.wornShapeItem())
+
+                // 1. Save unloaded modifiable shirt in place -> hydrates via FetchInventory2 and preserves metadata.
+                var shirtDerivedAsset: UUID? = null
+                val shirtResponder = scope.launch {
+                    val reqBody = sim.awaitPacket(Msg.AssetUploadRequest)
+                    val rr = WireReader(reqBody)
+                    val txId = rr.uuid()
+                    val assetType = rr.u8()
+                    val derived = UdpAssetUploader.deriveAssetId(txId, secureId)
+                    shirtDerivedAsset = derived
+                    sim.inject(Outgoing(Msg.AssetUploadComplete, WireWriter().uuid(derived).u8(assetType).bool(true).toByteArray(), true))
+                    val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, derived))
+                }
+
+                val savedShirtAsset = session.saveWearableInPlace(
+                    WearableType.SHIRT,
+                    LLWearable.createDefault(WearableType.SHIRT, "Edited Shirt"),
+                )
+                shirtResponder.join()
+                assertEquals(shirtDerivedAsset, savedShirtAsset)
+                assertTrue("FetchInventory2 must have been called for shirt", shirtItemId in fetchCalls)
+                assertTrue(session.canModifyWearable(WearableType.SHIRT))
+
+                val shirtUpdate = parseUpdateInventoryItemPacket(
+                    sim.packets.first { it.first == Msg.UpdateInventoryItem }.second,
+                )
+                assertEquals(shirtItemId, shirtUpdate.itemId)
+                assertEquals("Must preserve original clothing folder, not My Inventory root", clothingFolderId, shirtUpdate.parentId)
+                assertTrue("UpdateInventoryItem must use non-zero callbackId", shirtUpdate.callbackId > 0L)
+                assertEquals(creatorId, shirtUpdate.creatorId)
+                assertEquals(sim.agent, shirtUpdate.ownerId)
+                assertEquals(customBaseMask, shirtUpdate.baseMask)
+                assertEquals(customOwnerMask, shirtUpdate.ownerMask)
+                assertEquals(customNextOwnerMask, shirtUpdate.nextOwnerMask)
+                assertEquals("Original shirt description", shirtUpdate.description)
+                assertEquals(1, shirtUpdate.saleType)
+                assertEquals(10, shirtUpdate.salePrice)
+                assertEquals(customCreationDate + 99, shirtUpdate.creationDate)
+
+                // 2. Save unloaded modifiable shape via saveAndSyncShape -> hydrates via FetchInventory2 and preserves metadata.
+                val uploadsBeforeShape = sim.packets.count { it.first == Msg.AssetUploadRequest }
+                val updatesBeforeShape = sim.packets.count { it.first == Msg.UpdateInventoryItem }
+                val shapeResponder = scope.launch {
+                    val req = sim.awaitState(what = "shape AssetUploadRequest") { f ->
+                        f.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(uploadsBeforeShape)
+                    }
+                    val rr = WireReader(req.second)
+                    val txId = rr.uuid()
+                    val assetType = rr.u8()
+                    val derived = UdpAssetUploader.deriveAssetId(txId, secureId)
+                    sim.inject(Outgoing(Msg.AssetUploadComplete, WireWriter().uuid(derived).u8(assetType).bool(true).toByteArray(), true))
+                    val updatePkt = sim.awaitState(what = "shape UpdateInventoryItem") { f ->
+                        f.packets.filter { it.first == Msg.UpdateInventoryItem }.getOrNull(updatesBeforeShape)
+                    }
+                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updatePkt.second, derived))
+                }
+
+                assertTrue(session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = false))
+                shapeResponder.join()
+                assertTrue("FetchInventory2 must have been called for shape", shapeItemId in fetchCalls)
+                assertTrue(session.canModifyWornShape())
+
+                val shapeUpdate = parseUpdateInventoryItemPacket(
+                    sim.packets.filter { it.first == Msg.UpdateInventoryItem }[updatesBeforeShape].second,
+                )
+                assertEquals(shapeItemId, shapeUpdate.itemId)
+                assertEquals(bodyPartsId, shapeUpdate.parentId)
+                assertTrue(shapeUpdate.callbackId > 0L)
+                assertEquals(creatorId, shapeUpdate.creatorId)
+                assertEquals(customBaseMask, shapeUpdate.baseMask)
+                assertEquals(customOwnerMask, shapeUpdate.ownerMask)
+                assertEquals("Original shape description", shapeUpdate.description)
+                assertEquals(2, shapeUpdate.saleType)
+                assertEquals(25, shapeUpdate.salePrice)
+                assertEquals(customCreationDate, shapeUpdate.creationDate)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun saveUnloadedModifiableClothingHydratesViaAisV3WhenFetchInventory2Absent(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val clothingFolderId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000005")
+            val shirtItemId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000003")
+            val oldShirtAssetId = UUID.fromString("cccccccc-0000-4000-8000-000000000003")
+            val creatorId = UUID.fromString("eeeeeeee-0000-4000-8000-000000000002")
+            val aisGetUrls = CopyOnWriteArrayList<String>()
+
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                    aisGetUrls += url
+                    if (url == "http://sim.test/ais/item/$shirtItemId") {
+                        val itemMap = mapOf(
+                            "item_id" to shirtItemId,
+                            "parent_id" to clothingFolderId,
+                            "name" to "AIS Shirt",
+                            "desc" to "Hydrated from AISv3",
+                            "type" to 5,
+                            "inv_type" to 18,
+                            "asset_id" to oldShirtAssetId,
+                            "flags" to WearableType.SHIRT.code,
+                            "created_at" to 1_710_000_000,
+                            "permissions" to mapOf(
+                                "creator_id" to creatorId,
+                                "owner_id" to sim.agent,
+                                "base_mask" to InventoryItem.PERM_ALL.toInt(),
+                                "owner_mask" to InventoryItem.PERM_ALL.toInt(),
+                                "next_owner_mask" to InventoryItem.PERM_COPY.toInt(),
+                            ),
+                        )
+                        return HttpResponse(200, Llsd.toXml(itemMap).toByteArray())
+                    }
+                    if (url == "http://sim.test/viewer-asset?clothing_id=$oldShirtAssetId") {
+                        return HttpResponse(200, LLWearable.createDefault(WearableType.SHIRT, "AIS Shirt").serializeBytes())
+                    }
+                    return HttpResponse(404, ByteArray(0))
+                }
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when (url) {
+                    "http://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "InventoryAPIv3" to "http://sim.test/ais",
+                                "ViewerAsset" to "http://sim.test/viewer-asset",
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                inventoryUpdateConfirmTimeoutMs = 2_000L,
+            )
+            try {
+                val secureId = UUID.randomUUID()
+                session.connect(buildLogin(sim, secureId))
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 capability") { it["InventoryAPIv3"] != null }
+
+                val wearablesBody = WireWriter()
+                    .uuid(sim.agent)
+                    .uuid(UUID.randomUUID())
+                    .u32(1L)
+                    .u8(1)
+                    .uuid(shirtItemId)
+                    .uuid(oldShirtAssetId)
+                    .u8(WearableType.SHIRT.code)
+                    .toByteArray()
+                sim.inject(Outgoing(Msg.AgentWearablesUpdate, wearablesBody, true))
+                val _ = session.wornWearables.awaitState(what = "worn shirt") {
+                    it[WearableType.SHIRT]?.firstOrNull()?.itemId == shirtItemId
+                }
+
+                assertFalse(session.canModifyWearable(WearableType.SHIRT))
+                // fetchWornWearable hydrates metadata even if ViewerAsset cap is absent.
+                session.fetchWornWearable(WearableType.SHIRT)
+                assertTrue("fetchWornWearable must hydrate permissions via AISv3", session.canModifyWearable(WearableType.SHIRT))
+                assertTrue(aisGetUrls.any { it.endsWith("/item/$shirtItemId") })
+
+                val responder = scope.launch {
+                    val reqBody = sim.awaitPacket(Msg.AssetUploadRequest)
+                    val rr = WireReader(reqBody)
+                    val txId = rr.uuid()
+                    val assetType = rr.u8()
+                    val derived = UdpAssetUploader.deriveAssetId(txId, secureId)
+                    sim.inject(Outgoing(Msg.AssetUploadComplete, WireWriter().uuid(derived).u8(assetType).bool(true).toByteArray(), true))
+                    val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, derived))
+                }
+
+                val _ = session.saveWearableInPlace(
+                    WearableType.SHIRT,
+                    LLWearable.createDefault(WearableType.SHIRT, "AIS Shirt"),
+                )
+                responder.join()
+                val update = parseUpdateInventoryItemPacket(sim.packets.first { it.first == Msg.UpdateInventoryItem }.second)
+                assertEquals(clothingFolderId, update.parentId)
+                assertEquals("Hydrated from AISv3", update.description)
+                assertEquals(1_710_000_000, update.creationDate)
+                assertEquals(creatorId, update.creatorId)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun saveUnloadedNoModifyShapeAndClothingFailsWithoutUploadingOrSendingUpdateInventoryItem(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val clothingFolderId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000006")
+            val shirtItemId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000004")
+            val oldShirtAssetId = UUID.fromString("cccccccc-0000-4000-8000-000000000004")
+            val noModMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER
+
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when (url) {
+                    "http://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("FetchInventory2" to "http://sim.test/fetch-items")).toByteArray(),
+                    )
+
+                    "http://sim.test/fetch-items" -> {
+                        val req = Llsd.parseXml(body) as? Map<*, *>
+                        val reqItems = (req?.get("items") as? List<*>)?.mapNotNull { entry ->
+                            (entry as? Map<*, *>)?.get("item_id") as? UUID
+                        }.orEmpty()
+                        val responseItems = reqItems.mapNotNull { id ->
+                            when (id) {
+                                shapeItemId -> mapOf(
+                                    "item_id" to shapeItemId,
+                                    "parent_id" to bodyPartsId,
+                                    "name" to "Locked Shape",
+                                    "type" to 13,
+                                    "inv_type" to 18,
+                                    "asset_id" to oldShapeAssetId,
+                                    "flags" to WearableType.SHAPE.code,
+                                    "permissions" to mapOf("base_mask" to noModMask.toInt(), "owner_mask" to noModMask.toInt()),
+                                )
+
+                                shirtItemId -> mapOf(
+                                    "item_id" to shirtItemId,
+                                    "parent_id" to clothingFolderId,
+                                    "name" to "Locked Shirt",
+                                    "type" to 5,
+                                    "inv_type" to 18,
+                                    "asset_id" to oldShirtAssetId,
+                                    "flags" to WearableType.SHIRT.code,
+                                    "permissions" to mapOf("base_mask" to noModMask.toInt(), "owner_mask" to noModMask.toInt()),
+                                )
+
+                                else -> null
+                            }
+                        }
+                        HttpResponse(200, Llsd.toXml(mapOf("items" to responseItems)).toByteArray())
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(buildLogin(sim))
+                val _ = session.capabilities.awaitState(what = "FetchInventory2 capability") { it["FetchInventory2"] != null }
+                val wearablesBody = WireWriter()
+                    .uuid(sim.agent)
+                    .uuid(UUID.randomUUID())
+                    .u32(1L)
+                    .u8(2)
+                    .uuid(shapeItemId)
+                    .uuid(oldShapeAssetId)
+                    .u8(WearableType.SHAPE.code)
+                    .uuid(shirtItemId)
+                    .uuid(oldShirtAssetId)
+                    .u8(WearableType.SHIRT.code)
+                    .toByteArray()
+                sim.inject(Outgoing(Msg.AgentWearablesUpdate, wearablesBody, true))
+                val _ = session.wornWearables.awaitState(what = "worn shirt") {
+                    it[WearableType.SHIRT]?.firstOrNull()?.itemId == shirtItemId
+                }
+
+                assertFalse(session.canModifyWornShape())
+                assertFalse(session.canModifyWearable(WearableType.SHIRT))
+
+                assertFalse(session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = false))
+                val failedState = session.appearanceSyncState.value as? app.linkpoint.core.model.AppearanceSyncState.Failed
+                assertNotNull(failedState)
+                assertTrue(failedState!!.requiresSaveAsNew)
+
+                val shapeRes = session.saveWornShape(VisualParams.defaultParams())
+                assertTrue("Expected NotModifiable, got $shapeRes", shapeRes is app.linkpoint.core.model.ShapeSaveResult.NotModifiable)
+
+                try {
+                    val _ = session.saveWearableInPlace(WearableType.SHIRT, LLWearable.createDefault(WearableType.SHIRT, "Locked Shirt"))
+                    fail("Expected no-modify clothing saveWearableInPlace to fail")
+                } catch (e: IllegalStateException) {
+                    assertTrue(e.message.orEmpty().contains("Save As Copy"))
+                }
+
+                assertFalse("No AssetUploadRequest should be sent for no-modify wearables", sim.received.any { it == Msg.AssetUploadRequest })
+                assertFalse("No UpdateInventoryItem should be sent for no-modify wearables", sim.received.any { it == Msg.UpdateInventoryItem })
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun saveUnloadedWearableWithoutFetchCapabilitiesFailsCleanlyAndPromptsSaveAsNewOrCopy(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = ViewerSession(
+                http = buildNonSsaHttp(),
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(buildLogin(sim))
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 capability") {
+                    it["FetchInventoryDescendents2"] != null
+                }
+                assertTrue(session.capabilities.value["FetchInventory2"] == null)
+                assertTrue(session.capabilities.value["InventoryAPIv3"] == null)
+
+                // Inject worn shape without fetching Body Parts folder.
+                injectWornShape(sim)
+                val _ = session.wornWearables.awaitState(what = "worn shape") {
+                    it[WearableType.SHAPE]?.firstOrNull()?.itemId == shapeItemId
+                }
+
+                assertFalse(session.canModifyWornShape())
+                assertFalse(session.canModifyWearable(WearableType.SHAPE))
+
+                assertFalse(session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = false))
+                val syncFailed = session.appearanceSyncState.value as? app.linkpoint.core.model.AppearanceSyncState.Failed
+                assertNotNull(syncFailed)
+                assertTrue(syncFailed!!.requiresSaveAsNew)
+                assertTrue(syncFailed.message.contains("Save as New"))
+
+                val shapeRes = session.saveWornShape(VisualParams.defaultParams())
+                assertTrue("Expected Error when metadata cannot be fetched, got $shapeRes", shapeRes is app.linkpoint.core.model.ShapeSaveResult.Error)
+                assertTrue((shapeRes as app.linkpoint.core.model.ShapeSaveResult.Error).reason.contains("Save as New"))
+
+                try {
+                    val _ = session.saveWearableInPlace(WearableType.SHAPE, LLWearable.createDefault(WearableType.SHAPE, "Unloaded"))
+                    fail("Expected unloaded saveWearableInPlace without fetch caps to fail")
+                } catch (e: IllegalStateException) {
+                    assertTrue(e.message.orEmpty().contains("Save as New") || e.message.orEmpty().contains("Save As Copy"))
+                }
+
+                assertFalse("Must not upload asset when metadata cannot be hydrated", sim.received.any { it == Msg.AssetUploadRequest })
+                assertFalse("Must not send UpdateInventoryItem when metadata cannot be hydrated", sim.received.any { it == Msg.UpdateInventoryItem })
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun uploadWearableAssetFailsOnUnconfirmedTimeoutAndSucceedsOnMatchingRefetchFallback(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            var currentServerAssetId = oldShapeAssetId
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when (url) {
+                    "http://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
+                                "FetchInventory2" to "http://sim.test/fetch-items",
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    "http://sim.test/fetch" -> {
+                        val folderMap = mapOf(
+                            "folder_id" to bodyPartsId,
+                            "version" to 1,
+                            "categories" to emptyList<Any>(),
+                            "items" to listOf(
+                                mapOf(
+                                    "item_id" to shapeItemId,
+                                    "parent_id" to bodyPartsId,
+                                    "name" to "Everyday Shape",
+                                    "type" to 13,
+                                    "inv_type" to 18,
+                                    "asset_id" to oldShapeAssetId,
+                                    "flags" to WearableType.SHAPE.code,
+                                    "permissions" to mapOf(
+                                        "base_mask" to InventoryItem.PERM_ALL.toInt(),
+                                        "owner_mask" to InventoryItem.PERM_ALL.toInt(),
+                                    ),
+                                ),
+                            ),
+                        )
+                        HttpResponse(200, Llsd.toXml(mapOf("folders" to listOf(folderMap))).toByteArray())
+                    }
+
+                    "http://sim.test/fetch-items" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "items" to listOf(
+                                    mapOf(
+                                        "item_id" to shapeItemId,
+                                        "parent_id" to bodyPartsId,
+                                        "name" to "Everyday Shape",
+                                        "type" to 13,
+                                        "inv_type" to 18,
+                                        "asset_id" to currentServerAssetId,
+                                        "flags" to WearableType.SHAPE.code,
+                                        "permissions" to mapOf(
+                                            "base_mask" to InventoryItem.PERM_ALL.toInt(),
+                                            "owner_mask" to InventoryItem.PERM_ALL.toInt(),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                inventoryUpdateConfirmTimeoutMs = 180L,
+            )
+            try {
+                val secureId = UUID.randomUUID()
+                session.connect(buildLogin(sim, secureId))
+                val _ = session.capabilities.awaitState(what = "FetchInventory2 capability") { it["FetchInventory2"] != null }
+                session.fetchInventoryFolder(bodyPartsId)
+                injectWornShape(sim)
+                val _ = session.wornWearables.awaitState(what = "worn shape asset") {
+                    it[WearableType.SHAPE]?.firstOrNull()?.assetId == oldShapeAssetId
+                }
+
+                val smallShape = LLWearable.createDefault(WearableType.SHAPE, "Everyday Shape")
+
+                // 1. Simulator does NOT send UpdateCreateInventoryItem and FetchInventory2 still shows old assetId -> must fail.
+                val unconfirmedResponder = scope.launch {
+                    val reqBody = sim.awaitPacket(Msg.AssetUploadRequest)
+                    val rr = WireReader(reqBody)
+                    val txId = rr.uuid()
+                    val assetType = rr.u8()
+                    val derived = UdpAssetUploader.deriveAssetId(txId, secureId)
+                    sim.inject(Outgoing(Msg.AssetUploadComplete, WireWriter().uuid(derived).u8(assetType).bool(true).toByteArray(), true))
+                }
+                try {
+                    val _ = session.saveWearableInPlace(WearableType.SHAPE, smallShape)
+                    fail("Expected IOException when UpdateCreateInventoryItem times out and refetch assetId does not match")
+                } catch (_: IOException) {
+                    // Expected
+                }
+                unconfirmedResponder.join()
+                assertEquals(oldShapeAssetId, session.inventory.value.findItem(shapeItemId)?.assetId)
+                assertEquals(oldShapeAssetId, session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId)
+
+                // 2. Legacy simulator does NOT send UpdateCreateInventoryItem, but FetchInventory2 refetch returns matching assetId -> succeeds!
+                val uploadsBeforeFallback = sim.packets.count { it.first == Msg.AssetUploadRequest }
+                var expectedFallbackAsset: UUID? = null
+                val fallbackResponder = scope.launch {
+                    val req = sim.awaitState(what = "fallback AssetUploadRequest") { f ->
+                        f.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(uploadsBeforeFallback)
+                    }
+                    val rr = WireReader(req.second)
+                    val txId = rr.uuid()
+                    val assetType = rr.u8()
+                    val derived = UdpAssetUploader.deriveAssetId(txId, secureId)
+                    expectedFallbackAsset = derived
+                    currentServerAssetId = derived
+                    sim.inject(Outgoing(Msg.AssetUploadComplete, WireWriter().uuid(derived).u8(assetType).bool(true).toByteArray(), true))
+                }
+                val savedAsset = session.saveWearableInPlace(WearableType.SHAPE, smallShape)
+                fallbackResponder.join()
+                assertEquals(expectedFallbackAsset, savedAsset)
+                assertEquals(expectedFallbackAsset, session.inventory.value.findItem(shapeItemId)?.assetId)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+}
+
+internal data class ParsedUpdateInventoryItem(
+    val transactionId: UUID,
+    val itemId: UUID,
+    val parentId: UUID,
+    val callbackId: Long,
+    val creatorId: UUID,
+    val ownerId: UUID,
+    val groupId: UUID,
+    val baseMask: Long,
+    val ownerMask: Long,
+    val groupMask: Long,
+    val everyoneMask: Long,
+    val nextOwnerMask: Long,
+    val groupOwned: Boolean,
+    val assetType: Int,
+    val invType: Int,
+    val flags: Int,
+    val saleType: Int,
+    val salePrice: Int,
+    val name: String,
+    val description: String,
+    val creationDate: Int,
+    val crc: Long,
+)
+
+internal fun parseUpdateInventoryItemPacket(body: ByteArray): ParsedUpdateInventoryItem {
+    val r = WireReader(body)
+    r.uuid() // AgentID
+    r.uuid() // SessionID
+    val transactionId = r.uuid()
+    r.u8() // count
+    val itemId = r.uuid()
+    val parentId = r.uuid()
+    val callbackId = r.u32()
+    val creatorId = r.uuid()
+    val ownerId = r.uuid()
+    val groupId = r.uuid()
+    val baseMask = r.u32()
+    val ownerMask = r.u32()
+    val groupMask = r.u32()
+    val everyoneMask = r.u32()
+    val nextOwnerMask = r.u32()
+    val groupOwned = r.bool()
+    r.uuid() // item transactionId
+    val assetType = r.u8()
+    val invType = r.u8()
+    val flags = r.u32().toInt()
+    val saleType = r.u8()
+    val salePrice = r.s32()
+    val name = r.str1()
+    val description = r.str1()
+    val creationDate = r.s32()
+    val crc = r.u32()
+    return ParsedUpdateInventoryItem(
+        transactionId = transactionId,
+        itemId = itemId,
+        parentId = parentId,
+        callbackId = callbackId,
+        creatorId = creatorId,
+        ownerId = ownerId,
+        groupId = groupId,
+        baseMask = baseMask,
+        ownerMask = ownerMask,
+        groupMask = groupMask,
+        everyoneMask = everyoneMask,
+        nextOwnerMask = nextOwnerMask,
+        groupOwned = groupOwned,
+        assetType = assetType,
+        invType = invType,
+        flags = flags,
+        saleType = saleType,
+        salePrice = salePrice,
+        name = name,
+        description = description,
+        creationDate = creationDate,
+        crc = crc,
+    )
+}
+
+internal fun buildUpdateCreateInventoryItemConfirmation(
+    agentId: UUID,
+    updateBody: ByteArray,
+    confirmedAssetId: UUID,
+    simApproved: Boolean = true,
+): Outgoing {
+    val p = parseUpdateInventoryItemPacket(updateBody)
+    val body = WireWriter()
+        .uuid(agentId)
+        .bool(simApproved)
+        .uuid(p.transactionId)
+        .u8(1)
+        .uuid(p.itemId)
+        .uuid(p.parentId)
+        .u32(p.callbackId)
+        .uuid(p.creatorId)
+        .uuid(p.ownerId)
+        .uuid(p.groupId)
+        .u32(p.baseMask)
+        .u32(p.ownerMask)
+        .u32(p.groupMask)
+        .u32(p.everyoneMask)
+        .u32(p.nextOwnerMask)
+        .bool(p.groupOwned)
+        .uuid(confirmedAssetId)
+        .u8(p.assetType and 0xFF)
+        .u8(p.invType and 0xFF)
+        .u32(p.flags.toLong() and 0xFFFFFFFFL)
+        .u8(p.saleType and 0xFF)
+        .s32(p.salePrice)
+        .str1(p.name)
+        .str1(p.description)
+        .s32(p.creationDate)
+        .u32(p.crc)
+        .toByteArray()
+    return Outgoing(Msg.UpdateCreateInventoryItem, body, true)
 }

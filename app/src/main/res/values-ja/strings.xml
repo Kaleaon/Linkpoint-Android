@@ -4,8 +4,6 @@
     <string name="service_title">Linkpoint は接続されます</string>
     <string name="voice_incoming_channel">ボイスコールの着信</string>
     <string name="voice_active_channel">アクティブボイスコール</string>
-    <string name="voice_action_accept">承認</string>
-    <string name="voice_action_reject">拒否</string>
     <string name="voice_action_mute">ミュート</string>
     <string name="voice_action_unmute">ミュート解除</string>
     <string name="voice_action_hang_up">通話終了</string>
@@ -70,6 +68,7 @@
     <string name="inventory_share_failed">アイテムを共有できませんでした。</string>
     <string name="inventory_properties_title">項目 特性</string>
     <string name="inventory_properties_creator">クリエーター</string>
+    <string name="inventory_properties_copied_uuid">%1$sをクリップボードにコピーしました。</string>
     <string name="inventory_properties_owner">スタッフ</string>
     <string name="inventory_properties_acquired">買収について</string>
     <string name="inventory_properties_description">説明:</string>

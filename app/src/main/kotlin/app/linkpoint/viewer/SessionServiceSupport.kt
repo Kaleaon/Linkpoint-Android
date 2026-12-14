@@ -52,6 +52,78 @@ internal fun resolveForegroundServiceCapabilities(
 }
 
 /**
+ * Localized string templates for [ConnectionNotificationInfo], keeping pure JVM formatting
+ * deterministic while allowing Android callers to load values from XML resources via
+ * [LocalizedContextProvider].
+ */
+data class ConnectionNotificationStrings(
+    val appName: String = "Linkpoint",
+    val connectedFallbackTitle: String = "Linkpoint is connected",
+    val titleConnectedGrid: (appName: String, gridName: String) -> String = { app, grid -> "$app · $grid" },
+    val titleConnectingGrid: (appName: String, gridName: String) -> String = { app, grid -> "$app · Connecting to $grid" },
+    val titleConnecting: (appName: String) -> String = { app -> "$app · Connecting" },
+    val titleReconnectingGrid: (appName: String, gridName: String) -> String = { app, grid -> "$app · Reconnecting ($grid)" },
+    val titleReconnecting: (appName: String) -> String = { app -> "$app · Reconnecting" },
+    val titleDisconnecting: (appName: String) -> String = { app -> "$app · Disconnecting" },
+    val statusRegion: (regionName: String) -> String = { region -> "Region: $region" },
+    val statusConnected: String = "Connected",
+    val statusConnectingRegion: (regionName: String) -> String = { region -> "Connecting to $region…" },
+    val statusConnectingGrid: String = "Connecting to grid…",
+    val statusReconnectingRegion: (regionName: String) -> String = { region -> "Reconnecting to $region…" },
+    val statusReconnecting: String = "Reconnecting…",
+    val statusDisconnecting: String = "Disconnecting…",
+    val statusDisconnected: String = "Disconnected",
+    val statusAudioMuted: String = "World audio muted",
+    val statusVoiceActive: String = "Voice active",
+    val statusMusicPlaying: String = "Music playing",
+) {
+    companion object {
+        fun fromContext(context: Context): ConnectionNotificationStrings {
+            val localized = LocalizedContextProvider.wrap(context)
+            return ConnectionNotificationStrings(
+                appName = localized.getString(R.string.app_name),
+                connectedFallbackTitle = localized.getString(R.string.service_title),
+                titleConnectedGrid = { app, grid ->
+                    localized.getString(R.string.service_title_connected_grid, app, grid)
+                },
+                titleConnectingGrid = { app, grid ->
+                    localized.getString(R.string.service_title_connecting_grid, app, grid)
+                },
+                titleConnecting = { app ->
+                    localized.getString(R.string.service_title_connecting, app)
+                },
+                titleReconnectingGrid = { app, grid ->
+                    localized.getString(R.string.service_title_reconnecting_grid, app, grid)
+                },
+                titleReconnecting = { app ->
+                    localized.getString(R.string.service_title_reconnecting, app)
+                },
+                titleDisconnecting = { app ->
+                    localized.getString(R.string.service_title_disconnecting, app)
+                },
+                statusRegion = { region ->
+                    localized.getString(R.string.service_status_region, region)
+                },
+                statusConnected = localized.getString(R.string.service_status_connected),
+                statusConnectingRegion = { region ->
+                    localized.getString(R.string.service_status_connecting_region, region)
+                },
+                statusConnectingGrid = localized.getString(R.string.service_status_connecting_grid),
+                statusReconnectingRegion = { region ->
+                    localized.getString(R.string.service_status_reconnecting_region, region)
+                },
+                statusReconnecting = localized.getString(R.string.service_status_reconnecting),
+                statusDisconnecting = localized.getString(R.string.service_status_disconnecting),
+                statusDisconnected = localized.getString(R.string.service_status_disconnected),
+                statusAudioMuted = localized.getString(R.string.service_status_audio_muted),
+                statusVoiceActive = localized.getString(R.string.service_status_voice_active),
+                statusMusicPlaying = localized.getString(R.string.service_status_music_playing),
+            )
+        }
+    }
+}
+
+/**
  * Lumiya `OnlineNotificationInfo`-inspired immutable model that formats the ongoing
  * foreground service notification title and status line from live grid/region state.
  */
@@ -68,35 +140,47 @@ data class ConnectionNotificationInfo(
     fun formatTitle(
         appName: String = "Linkpoint",
         connectedFallbackTitle: String? = null,
+        strings: ConnectionNotificationStrings = ConnectionNotificationStrings(
+            appName = appName,
+            connectedFallbackTitle = connectedFallbackTitle?.trim()?.takeIf { it.isNotBlank() }
+                ?: "${appName.trim().ifBlank { "Linkpoint" }} is connected",
+        ),
     ): String {
-        val cleanApp = appName.trim().ifBlank { "Linkpoint" }
+        val cleanApp = appName.trim().ifBlank { strings.appName.trim().ifBlank { "Linkpoint" } }
         val cleanGrid = gridName?.trim()?.takeIf { it.isNotBlank() }
-        val fallbackConnected = connectedFallbackTitle?.trim()?.takeIf { it.isNotBlank() } ?: "$cleanApp is connected"
+        val fallbackConnected = connectedFallbackTitle?.trim()?.takeIf { it.isNotBlank() }
+            ?: strings.connectedFallbackTitle
         return when (connectionState) {
-            ConnectionState.CONNECTED -> if (cleanGrid != null) "$cleanApp · $cleanGrid" else fallbackConnected
-            ConnectionState.CONNECTING -> if (cleanGrid != null) "$cleanApp · Connecting to $cleanGrid" else "$cleanApp · Connecting"
-            ConnectionState.RECONNECTING -> if (cleanGrid != null) "$cleanApp · Reconnecting ($cleanGrid)" else "$cleanApp · Reconnecting"
-            ConnectionState.LOGGING_OUT -> "$cleanApp · Disconnecting"
+            ConnectionState.CONNECTED -> if (cleanGrid != null) strings.titleConnectedGrid(cleanApp, cleanGrid) else fallbackConnected
+            ConnectionState.CONNECTING -> if (cleanGrid != null) strings.titleConnectingGrid(cleanApp, cleanGrid) else strings.titleConnecting(cleanApp)
+            ConnectionState.RECONNECTING -> if (cleanGrid != null) strings.titleReconnectingGrid(cleanApp, cleanGrid) else strings.titleReconnecting(cleanApp)
+            ConnectionState.LOGGING_OUT -> strings.titleDisconnecting(cleanApp)
             ConnectionState.DISCONNECTED -> cleanApp
         }
     }
 
-    fun formatContentText(): String {
+    fun formatTitle(strings: ConnectionNotificationStrings): String = formatTitle(
+        appName = strings.appName,
+        connectedFallbackTitle = strings.connectedFallbackTitle,
+        strings = strings,
+    )
+
+    fun formatContentText(strings: ConnectionNotificationStrings = ConnectionNotificationStrings()): String {
         val cleanRegion = regionName?.trim()?.takeIf { it.isNotBlank() }
         val cleanStatus = statusOverride?.trim()?.takeIf { it.isNotBlank() }
         val cleanNowPlaying = nowPlaying?.trim()?.takeIf { it.isNotBlank() }
         val primary = cleanStatus ?: when (connectionState) {
-            ConnectionState.CONNECTED -> if (cleanRegion != null) "Region: $cleanRegion" else "Connected"
-            ConnectionState.CONNECTING -> if (cleanRegion != null) "Connecting to $cleanRegion…" else "Connecting to grid…"
-            ConnectionState.RECONNECTING -> if (cleanRegion != null) "Reconnecting to $cleanRegion…" else "Reconnecting…"
-            ConnectionState.LOGGING_OUT -> "Disconnecting…"
-            ConnectionState.DISCONNECTED -> "Disconnected"
+            ConnectionState.CONNECTED -> if (cleanRegion != null) strings.statusRegion(cleanRegion) else strings.statusConnected
+            ConnectionState.CONNECTING -> if (cleanRegion != null) strings.statusConnectingRegion(cleanRegion) else strings.statusConnectingGrid
+            ConnectionState.RECONNECTING -> if (cleanRegion != null) strings.statusReconnectingRegion(cleanRegion) else strings.statusReconnecting
+            ConnectionState.LOGGING_OUT -> strings.statusDisconnecting
+            ConnectionState.DISCONNECTED -> strings.statusDisconnected
         }
         val parts = buildList {
             add(primary)
-            if (masterMuted) add("World audio muted")
-            if (voiceActive) add("Voice active")
-            if (mediaActive && !masterMuted) add(cleanNowPlaying ?: "Music playing")
+            if (masterMuted) add(strings.statusAudioMuted)
+            if (voiceActive) add(strings.statusVoiceActive)
+            if (mediaActive && !masterMuted) add(cleanNowPlaying ?: strings.statusMusicPlaying)
         }
         return parts.joinToString(" • ")
     }

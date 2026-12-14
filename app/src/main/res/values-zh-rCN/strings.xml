@@ -4,8 +4,6 @@
     <string name="service_title">Linkpoint 已连接</string>
     <string name="voice_incoming_channel">传来的声音呼叫</string>
     <string name="voice_active_channel">活动语音呼叫</string>
-    <string name="voice_action_accept">接受</string>
-    <string name="voice_action_reject">拒绝</string>
     <string name="voice_action_mute">静音</string>
     <string name="voice_action_unmute">取消静音</string>
     <string name="voice_action_hang_up">挂断</string>
@@ -70,6 +68,7 @@
     <string name="inventory_share_failed">无法共享项目 。</string>
     <string name="inventory_properties_title">项目属性</string>
     <string name="inventory_properties_creator">创建者</string>
+    <string name="inventory_properties_copied_uuid">已将 %1$s 复制到剪贴板。</string>
     <string name="inventory_properties_owner">拥有者</string>
     <string name="inventory_properties_acquired">获得</string>
     <string name="inventory_properties_description">说明</string>

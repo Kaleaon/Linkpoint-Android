@@ -5,10 +5,12 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import app.linkpoint.core.mcp.McpAccessScope
@@ -126,6 +128,8 @@ open class McpBridgeService : Service() {
 
     @Volatile private var idleWatchdogFuture: ScheduledFuture<*>? = null
 
+    @Volatile private var killSwitchEngaged: Boolean = false
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -141,12 +145,13 @@ open class McpBridgeService : Service() {
             McpRuntime.policyController?.triggerKillSwitch("Notification") {
                 bridge?.onKillSwitchTriggered()
             }
-            updateNotification("Kill Switch engaged — agent actions halted")
+            killSwitchEngaged = true
+            updateNotification(localizedString(R.string.mcp_bridge_status_kill_switch_engaged))
             return START_NOT_STICKY
         }
 
         if (!request.enabled) {
-            tryPromoteForegroundForStop("Stopping MCP server...")
+            tryPromoteForegroundForStop(localizedString(R.string.mcp_bridge_status_stopping))
             shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = true, startId = startId)
             return START_NOT_STICKY
         }
@@ -154,8 +159,10 @@ open class McpBridgeService : Service() {
         val policy = McpRuntime.policyController
         val bridge = McpRuntime.sessionBridge
         if (policy == null || bridge == null) {
-            tryPromoteForegroundForStop("MCP server unavailable")
-            McpRuntime.updateStatus(McpRuntimeStatus.Failed("Viewer session is not initialized yet."))
+            tryPromoteForegroundForStop(localizedString(R.string.mcp_bridge_status_unavailable))
+            McpRuntime.updateStatus(
+                McpRuntimeStatus.Failed(localizedString(R.string.mcp_bridge_error_session_not_initialized)),
+            )
             shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = false, startId = startId)
             return START_NOT_STICKY
         }
@@ -163,12 +170,17 @@ open class McpBridgeService : Service() {
         persistStartPrefs(request)
         cancelIdleWatchdog()
         cancelStartupAndStopServerAndRelay()
+        killSwitchEngaged = false
+        activeInstance = this
         McpRuntime.updateStatus(McpRuntimeStatus.Starting)
 
         try {
-            startForegroundNow("Starting MCP server (${request.accessScope.label})...")
+            val scopeLabel = localizedScopeLabelSafe(request.accessScope)
+            startForegroundNow(localizedString(R.string.mcp_bridge_status_starting, scopeLabel))
         } catch (e: Exception) {
-            McpRuntime.updateStatus(McpRuntimeStatus.Failed(e.message ?: "Could not start MCP server"))
+            McpRuntime.updateStatus(
+                McpRuntimeStatus.Failed(e.message ?: localizedString(R.string.mcp_bridge_error_start_failed)),
+            )
             shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = false, startId = startId)
             return START_NOT_STICKY
         }
@@ -196,7 +208,10 @@ open class McpBridgeService : Service() {
                     }
                 }
 
-                val (advertisedHost, bindAddress) = resolveBindAndAdvertisedHost(accessScope) {
+                val (advertisedHost, bindAddress) = resolveBindAndAdvertisedHost(
+                    scope = accessScope,
+                    noWifiErrorMessage = localizedString(R.string.mcp_bridge_error_no_wifi_ipv4),
+                ) {
                     resolveWifiIpv4Address()
                 }
                 ensureActive()
@@ -235,7 +250,9 @@ open class McpBridgeService : Service() {
                         onStateChanged = { st ->
                             McpRuntime.updateRelayState(st)
                             if (server != null) {
-                                updateNotification("Internet Relay · ${st.statusText}")
+                                updateNotification(
+                                    localizedString(R.string.mcp_bridge_status_internet_relay, st.statusText),
+                                )
                             }
                         },
                     )
@@ -254,7 +271,14 @@ open class McpBridgeService : Service() {
                     }
                     activeRelayUrl = rawRelayUrl.trim()
                 } else {
-                    McpRuntime.updateRelayState(McpRelayConnectionState(statusText = "Off (${accessScope.label})"))
+                    McpRuntime.updateRelayState(
+                        McpRelayConnectionState(
+                            statusText = localizedString(
+                                R.string.mcp_bridge_relay_off,
+                                localizedScopeLabelSafe(accessScope),
+                            ),
+                        ),
+                    )
                 }
 
                 val lanFlag = accessScope == McpAccessScope.LAN || accessScope == McpAccessScope.REMOTE_PUBLIC
@@ -276,19 +300,15 @@ open class McpBridgeService : Service() {
                         tlsCertFingerprintSha256 = ep.tlsCertSha256Fingerprint,
                     ),
                 )
-                val modeLabel = when (accessScope) {
-                    McpAccessScope.LOOPBACK -> "Device only · ${ep.mcpUrl}"
-                    McpAccessScope.LAN -> "Wi-Fi / LAN TLS · ${ep.mcpUrl}"
-                    McpAccessScope.REMOTE_PUBLIC -> "Internet Tunnel · ${ep.mcpUrl}"
-                    McpAccessScope.INTERNET_RELAY -> "Internet WSS Relay · ${activeRelayUrl ?: "Connecting"}"
-                }
-                updateNotification(modeLabel)
+                updateNotification(formatModeLabelSafe(accessScope, ep.mcpUrl, activeRelayUrl))
                 startIdleWatchdog()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (!isActive || isDestroyed || startupGeneration.get() != generation) return@launch
-                McpRuntime.updateStatus(McpRuntimeStatus.Failed(e.message ?: "Could not start MCP server"))
+                McpRuntime.updateStatus(
+                    McpRuntimeStatus.Failed(e.message ?: localizedString(R.string.mcp_bridge_error_start_failed)),
+                )
                 shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = false, startId = startId)
             }
         }
@@ -317,6 +337,10 @@ open class McpBridgeService : Service() {
     }
 
     override fun onDestroy() {
+        if (activeInstance === this) {
+            activeInstance = null
+        }
+        killSwitchEngaged = false
         isDestroyed = true
         cancelIdleWatchdog()
         cancelStartupAndStopServerAndRelay()
@@ -327,6 +351,34 @@ open class McpBridgeService : Service() {
         }
         super.onDestroy()
     }
+
+    private fun localizedString(@StringRes resId: Int, vararg formatArgs: Any): String {
+        val localized = LocalizedContextProvider.wrap(this)
+        return runCatching {
+            if (formatArgs.isEmpty()) {
+                localized.getString(resId)
+            } else {
+                localized.getString(resId, *formatArgs)
+            }
+        }.getOrNull().orEmpty()
+    }
+
+    private fun localizedScopeLabelSafe(scope: McpAccessScope): String = runCatching { localizedScopeLabel(LocalizedContextProvider.wrap(this), scope) }
+        .getOrNull()
+        .orEmpty()
+
+    private fun formatModeLabelSafe(
+        accessScope: McpAccessScope,
+        endpointUrl: String,
+        activeRelayUrl: String?,
+    ): String = runCatching {
+        formatModeLabel(
+            localized = LocalizedContextProvider.wrap(this),
+            accessScope = accessScope,
+            endpointUrl = endpointUrl,
+            activeRelayUrl = activeRelayUrl,
+        )
+    }.getOrNull().orEmpty()
 
     private fun handleForegroundTimeout(startId: Int, fgsType: Int) {
         val _ = runCatching {
@@ -540,10 +592,7 @@ open class McpBridgeService : Service() {
     }
 
     internal open fun startForegroundNow(text: String) {
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "MCP Agent Server", NotificationManager.IMPORTANCE_LOW),
-        )
+        ensureNotificationChannel(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ServiceCompat.startForeground(
                 this,
@@ -563,6 +612,7 @@ open class McpBridgeService : Service() {
     }
 
     private fun notification(text: String): Notification {
+        val localized = LocalizedContextProvider.wrap(this)
         val openApp = PendingIntent.getActivity(
             this,
             10,
@@ -575,12 +625,16 @@ open class McpBridgeService : Service() {
             Intent(this, McpBridgeService::class.java).setAction(ACTION_KILL_SWITCH),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Linkpoint MCP Server")
+        return NotificationCompat.Builder(localized, CHANNEL_ID)
+            .setContentTitle(localized.getString(R.string.mcp_bridge_notification_title))
             .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setContentIntent(openApp)
-            .addAction(android.R.drawable.ic_delete, "Kill Switch", killIntent)
+            .addAction(
+                android.R.drawable.ic_delete,
+                localized.getString(R.string.mcp_bridge_action_kill_switch),
+                killIntent,
+            )
             .setOngoing(true)
             .build()
     }
@@ -600,8 +654,76 @@ open class McpBridgeService : Service() {
         private const val CHANNEL_ID = "mcp_bridge"
         private const val NOTIFICATION_ID = 3
 
+        @Volatile
+        internal var activeInstance: McpBridgeService? = null
+
+        fun ensureNotificationChannel(context: Context) {
+            val localized = LocalizedContextProvider.wrap(context)
+            val manager = localized.getSystemService(NotificationManager::class.java) ?: return
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    localized.getString(R.string.mcp_bridge_notification_channel),
+                    NotificationManager.IMPORTANCE_LOW,
+                ),
+            )
+        }
+
+        fun refreshActiveNotification(context: Context) {
+            val instance = activeInstance ?: return
+            val localized = LocalizedContextProvider.wrap(context)
+            val text = if (instance.killSwitchEngaged) {
+                localized.getString(R.string.mcp_bridge_status_kill_switch_engaged)
+            } else {
+                when (val status = McpRuntime.status.value) {
+                    is McpRuntimeStatus.Running -> formatModeLabel(
+                        localized = localized,
+                        accessScope = status.scope,
+                        endpointUrl = status.endpointUrl,
+                        activeRelayUrl = status.relayUrl,
+                    )
+
+                    McpRuntimeStatus.Starting -> localized.getString(
+                        R.string.mcp_bridge_status_starting,
+                        localizedScopeLabel(localized, McpAccessScope.LOOPBACK),
+                    )
+
+                    is McpRuntimeStatus.Failed -> status.message
+
+                    McpRuntimeStatus.Stopped -> return
+                }
+            }
+            instance.updateNotification(text)
+        }
+
+        internal fun localizedScopeLabel(context: Context, scope: McpAccessScope): String = when (scope) {
+            McpAccessScope.LOOPBACK -> context.getString(R.string.mcp_bridge_scope_loopback)
+            McpAccessScope.LAN -> context.getString(R.string.mcp_bridge_scope_lan)
+            McpAccessScope.REMOTE_PUBLIC -> context.getString(R.string.mcp_bridge_scope_remote_public)
+            McpAccessScope.INTERNET_RELAY -> context.getString(R.string.mcp_bridge_scope_internet_relay)
+        }
+
+        internal fun formatModeLabel(
+            localized: Context,
+            accessScope: McpAccessScope,
+            endpointUrl: String,
+            activeRelayUrl: String?,
+        ): String = when (accessScope) {
+            McpAccessScope.LOOPBACK -> localized.getString(R.string.mcp_bridge_mode_loopback, endpointUrl)
+
+            McpAccessScope.LAN -> localized.getString(R.string.mcp_bridge_mode_lan, endpointUrl)
+
+            McpAccessScope.REMOTE_PUBLIC -> localized.getString(R.string.mcp_bridge_mode_remote_public, endpointUrl)
+
+            McpAccessScope.INTERNET_RELAY -> localized.getString(
+                R.string.mcp_bridge_mode_internet_relay,
+                activeRelayUrl ?: localized.getString(R.string.mcp_bridge_status_connecting),
+            )
+        }
+
         internal fun resolveBindAndAdvertisedHost(
             scope: McpAccessScope,
+            noWifiErrorMessage: String = "",
             wifiIpv4Provider: () -> String?,
         ): Pair<String, String> = when (scope) {
             McpAccessScope.LOOPBACK,
@@ -611,9 +733,7 @@ open class McpBridgeService : Service() {
 
             McpAccessScope.LAN -> {
                 val wifiIp = wifiIpv4Provider()?.takeIf { isPrivateLanAddress(it) }
-                    ?: throw IllegalStateException(
-                        "No Wi-Fi IPv4 address found. Connect to Wi-Fi or use Device Only / WSS Relay mode.",
-                    )
+                    ?: throw IllegalStateException(noWifiErrorMessage)
                 wifiIp to wifiIp
             }
         }

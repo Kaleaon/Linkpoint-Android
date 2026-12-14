@@ -27,7 +27,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -57,6 +56,7 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -493,59 +493,25 @@ internal fun ChatMessageActionSheet(
 ) {
     val cs = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
+    ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color.Transparent,
-        dragHandle = null,
-        modifier = modifier,
+        title = target.senderName.ifBlank { "Resident" },
+        subtitle = stringResource(R.string.social_chat_message_actions),
+        onClose = onDismiss,
+        modifier = modifier.testTag("chat_message_action_sheet"),
     ) {
-        ThemedToolPanel(
-            title = target.senderName.ifBlank { "Resident" },
-            subtitle = stringResource(R.string.social_chat_message_actions),
-            onClose = onDismiss,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-                .testTag("chat_message_action_sheet"),
-        ) {
-            if (target.senderId != null) {
-                ThemedButton(
-                    onClick = {
-                        onOpenProfile(target.senderId, target.senderName.ifBlank { "Resident" })
-                        onDismiss()
-                    },
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("chat_message_action_profile"),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(Icons.Filled.Person, contentDescription = null, tint = cs.onSurfaceVariant)
-                        Text(
-                            text = stringResource(R.string.social_chat_open_profile),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = cs.onSurface,
-                        )
-                    }
-                }
-            }
+        if (target.senderId != null) {
             ThemedButton(
                 onClick = {
-                    onCopyMessage(target.bodyText)
+                    onOpenProfile(target.senderId, target.senderName.ifBlank { "Resident" })
                     onDismiss()
                 },
                 variant = ThemedButtonVariant.TEXT,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .testTag("chat_message_action_copy"),
+                    .testTag("chat_message_action_profile"),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
             ) {
                 Row(
@@ -553,43 +519,68 @@ internal fun ChatMessageActionSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(Icons.Filled.ContentCopy, contentDescription = null, tint = cs.onSurfaceVariant)
+                    Icon(Icons.Filled.Person, contentDescription = null, tint = cs.onSurfaceVariant)
                     Text(
-                        text = stringResource(R.string.social_chat_copy_message),
+                        text = stringResource(R.string.social_chat_open_profile),
                         style = MaterialTheme.typography.bodyLarge,
                         color = cs.onSurface,
                     )
                 }
             }
-            if (target.canBlock && target.senderId != null) {
-                val actionColor = if (target.isMuted) cs.primary else cs.error
-                ThemedButton(
-                    onClick = {
-                        onToggleBlock(target.senderId, target.senderName, target.isObject, target.isMuted)
-                        onDismiss()
-                    },
-                    variant = ThemedButtonVariant.TEXT,
-                    colors = ButtonDefaults.textButtonColors(contentColor = actionColor),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("chat_message_action_block"),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+        }
+        ThemedButton(
+            onClick = {
+                onCopyMessage(target.bodyText)
+                onDismiss()
+            },
+            variant = ThemedButtonVariant.TEXT,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("chat_message_action_copy"),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(Icons.Filled.ContentCopy, contentDescription = null, tint = cs.onSurfaceVariant)
+                Text(
+                    text = stringResource(R.string.social_chat_copy_message),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = cs.onSurface,
+                )
+            }
+        }
+        if (target.canBlock && target.senderId != null) {
+            val actionColor = if (target.isMuted) cs.primary else cs.error
+            ThemedButton(
+                onClick = {
+                    onToggleBlock(target.senderId, target.senderName, target.isObject, target.isMuted)
+                    onDismiss()
+                },
+                variant = ThemedButtonVariant.TEXT,
+                colors = ButtonDefaults.textButtonColors(contentColor = actionColor),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("chat_message_action_block"),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(Icons.Filled.Block, contentDescription = null, tint = actionColor)
-                        Text(
-                            text = stringResource(
-                                if (target.isMuted) R.string.social_chat_unblock_resident else R.string.social_chat_block_resident,
-                            ),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = actionColor,
-                        )
-                    }
+                    Icon(Icons.Filled.Block, contentDescription = null, tint = actionColor)
+                    Text(
+                        text = stringResource(
+                            if (target.isMuted) R.string.social_chat_unblock_resident else R.string.social_chat_block_resident,
+                        ),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = actionColor,
+                    )
                 }
             }
         }

@@ -186,18 +186,25 @@ internal fun BodyShapeStudioContent(
         host.appearanceDraft.onSyncStarted()
         host.session.clearAppearanceSyncStatus()
         scope.launch {
+            var syncedOk = false
             val err = executeShapeSyncAction(
                 isConnected = isConnected,
                 disconnectedError = disconnectedMessage,
             ) {
-                host.session.saveAndSyncShape(
-                    visualParams = padVisualParams(host.appearanceDraft.state.value.params),
-                    saveAsNew = saveAsNew,
-                    newShapeName = newShapeName,
-                )
+                syncedOk =
+                    host.session.saveAndSyncShape(
+                        visualParams = padVisualParams(host.appearanceDraft.state.value.params),
+                        saveAsNew = saveAsNew,
+                        newShapeName = newShapeName,
+                    )
+                syncedOk
             }
             if (err != null) {
                 syncError = err
+                host.appearanceDraft.onSyncFinishedWithError()
+            } else if (!syncedOk) {
+                val failedMessage = (host.session.appearanceSyncState.value as? AppearanceSyncState.Failed)?.message
+                syncError = failedMessage?.takeIf { it.isNotBlank() } ?: "Could not save body shape."
                 host.appearanceDraft.onSyncFinishedWithError()
             }
         }

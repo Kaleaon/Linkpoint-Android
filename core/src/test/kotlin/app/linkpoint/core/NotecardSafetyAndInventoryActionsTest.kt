@@ -309,6 +309,7 @@ class NotecardSafetyAndInventoryActionsTest {
         val sim = FakeSim()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val jacketId = UUID.fromString("11111111-aaaa-4aaa-8aaa-111111111111")
+        val giftId = UUID.fromString("11111111-aaaa-4aaa-8aaa-222222222222")
         val recipientId = UUID.fromString("22222222-bbbb-4bbb-8bbb-222222222222")
 
         val http = object : Http {
@@ -337,7 +338,7 @@ class NotecardSafetyAndInventoryActionsTest {
                                 "folder_id" to outfitFolderId,
                                 "owner_id" to sim.agent,
                                 "version" to 1,
-                                "descendents" to 1,
+                                "descendents" to 2,
                                 "categories" to emptyList<Any>(),
                                 "items" to listOf(
                                     mapOf(
@@ -360,6 +361,26 @@ class NotecardSafetyAndInventoryActionsTest {
                                             "is_owner_group" to false,
                                         ),
                                     ),
+                                    mapOf(
+                                        "item_id" to giftId,
+                                        "parent_id" to outfitFolderId,
+                                        "name" to "Gift Jacket",
+                                        "type" to 3,
+                                        "inv_type" to 3,
+                                        "desc" to "Transferable no-copy gift",
+                                        "asset_id" to UUID.randomUUID(),
+                                        "flags" to 0,
+                                        "permissions" to mapOf(
+                                            "creator_id" to sim.agent,
+                                            "owner_id" to sim.agent,
+                                            "base_mask" to InventoryItem.PERM_TRANSFER,
+                                            "owner_mask" to InventoryItem.PERM_TRANSFER,
+                                            "group_mask" to 0,
+                                            "everyone_mask" to 0,
+                                            "next_owner_mask" to InventoryItem.PERM_TRANSFER,
+                                            "is_owner_group" to false,
+                                        ),
+                                    ),
                                 ),
                             ),
                         ),
@@ -377,7 +398,7 @@ class NotecardSafetyAndInventoryActionsTest {
             val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
             session.fetchInventoryFolder(outfitFolderId)
 
-            val noTransferJacket = session.inventory.value.items[outfitFolderId]!!.single()
+            val noTransferJacket = session.inventory.value.findItem(jacketId)!!
 
             // 1. Add (add = true) sets bit 0x80 and encodes masks + tracks wornAttachmentIds
             assertTrue(session.attachInventoryItem(noTransferJacket, attachmentPt = 0, add = true))
@@ -432,17 +453,18 @@ class NotecardSafetyAndInventoryActionsTest {
             assertTrue(session.detachInventoryItem(jacketId))
             assertFalse(jacketId in session.wornAttachmentIds.value)
 
-            // 5. Give rejects No Transfer items
-            assertFalse(session.giveInventory(noTransferJacket, recipientId, "Alice"))
+            // 5. Share rejects No Transfer items
+            try {
+                session.shareInventoryItem(noTransferJacket.id, recipientId, "Alice")
+                fail("No-transfer item must be rejected")
+            } catch (_: IllegalArgumentException) {
+                // Expected
+            }
             assertTrue(sim.packets.none { it.first == Msg.ImprovedInstantMessage })
 
-            // 6. Give sends ImprovedInstantMessage (INVENTORY_OFFERED) with encodeInventoryOfferBucket for transferable item
-            val transferableGift = noTransferJacket.copy(
-                id = UUID.randomUUID(),
-                name = "Gift Jacket",
-                ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER,
-            )
-            assertTrue(session.giveInventory(transferableGift, recipientId, "Alice"))
+            // 6. Share sends ImprovedInstantMessage (INVENTORY_OFFERED) with random transaction UUID and removes no-copy item
+            val offerSessionId = session.shareInventoryItem(giftId, recipientId, "Alice")
+            assertTrue("Offer session ID must not reuse item ID", offerSessionId != giftId)
             val offerPktBody = sim.awaitPacket(Msg.ImprovedInstantMessage)
             val imr = WireReader(offerPktBody)
             imr.uuid()
@@ -454,13 +476,14 @@ class NotecardSafetyAndInventoryActionsTest {
             imr.vec3() // parentEstate, region, pos
             imr.u8() // offline
             assertEquals(ImDialog.INVENTORY_OFFERED, imr.u8())
-            imr.uuid() // offer session id
+            assertEquals(offerSessionId, imr.uuid()) // offer session id
             imr.u32() // timestamp
             imr.str1() // fromName
             assertEquals("Gift Jacket", imr.str2())
             val parsedBucket = Messages.parseInventoryOfferBucket(imr.bin2())
-            assertEquals(transferableGift.assetType, parsedBucket.assetType)
-            assertEquals(transferableGift.id, parsedBucket.objectId)
+            assertEquals(3, parsedBucket.assetType)
+            assertEquals(giftId, parsedBucket.objectId)
+            assertTrue("No-copy item must be removed locally after sharing", session.inventory.value.findItem(giftId) == null)
         } finally {
             session.logout()
             sim.close()

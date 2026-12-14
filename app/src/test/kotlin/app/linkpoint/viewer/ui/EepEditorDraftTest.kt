@@ -3,11 +3,11 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.RegionEnvironment
-import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class EepEditorDraftTest {
 
@@ -80,7 +80,7 @@ class EepEditorDraftTest {
         assertFalse(src.contains(".onFocusChanged"))
 
         // Confirmation dialog for parcel/region grid apply
-        assertTrue(src.contains("AlertDialog("))
+        assertTrue(src.contains("ThemedDialog("))
         assertTrue(src.contains("eep_confirm_apply"))
         assertTrue(src.contains("eep_confirm_cancel"))
 

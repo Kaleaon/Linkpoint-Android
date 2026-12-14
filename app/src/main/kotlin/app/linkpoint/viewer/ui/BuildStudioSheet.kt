@@ -99,10 +99,10 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
-import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -2007,10 +2007,9 @@ fun BuildStudioSheet(
 
     val deleteTarget = pendingDeleteItem
     if (deleteTarget != null && selectedObject != null && objId != null) {
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.world_build_studio_remove_from_object_title),
             onDismissRequest = { pendingDeleteItem = null },
-            title = { Text(stringResource(R.string.world_build_studio_remove_from_object_title)) },
-            text = { Text(stringResource(R.string.world_build_studio_remove_from_object_body, deleteTarget.name)) },
             dismissButton = {
                 ThemedButton(
                     onClick = { pendingDeleteItem = null },
@@ -2041,7 +2040,9 @@ fun BuildStudioSheet(
                     Text(stringResource(R.string.shell_more_remove))
                 }
             },
-        )
+        ) {
+            Text(stringResource(R.string.world_build_studio_remove_from_object_body, deleteTarget.name))
+        }
     }
 
     val openScript = editingScript
@@ -2056,21 +2057,21 @@ fun BuildStudioSheet(
 
     val openNotecard = viewingNotecard
     if (openNotecard != null) {
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = openNotecard.first,
             onDismissRequest = { viewingNotecard = null },
-            title = { Text(openNotecard.first) },
-            text = {
-                Text(
-                    openNotecard.second.ifBlank { "(Empty notecard)" },
-                    modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
-                )
-            },
+            scrollableBody = false,
             confirmButton = {
                 ThemedButton(
                     onClick = { viewingNotecard = null },
                 ) { Text(stringResource(R.string.world_build_studio_close)) }
             },
-        )
+        ) {
+            Text(
+                openNotecard.second.ifBlank { "(Empty notecard)" },
+                modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+            )
+        }
     }
 
     if (showAddItemDialog && selectedObject != null) {
@@ -2080,85 +2081,10 @@ fun BuildStudioSheet(
             remember(inventoryState, filter) {
                 filterAddToTaskInventoryCandidates(inventoryState, filter)
             }
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.world_build_studio_add_item_title),
             onDismissRequest = { showAddItemDialog = false },
-            shape = MaterialTheme.shapes.large,
-            title = { Text(stringResource(R.string.world_build_studio_add_item_title)) },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ThemedTextField(
-                        value = filter,
-                        onValueChange = { filter = it },
-                        label = { Text(stringResource(R.string.world_build_studio_add_item_search)) },
-                        singleLine = true,
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("contents_add_item_filter"),
-                    )
-                    if (candidates.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.world_build_studio_add_item_empty),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                    } else {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            for (invItem in candidates) {
-                                val typeLabel = InventoryActionLogic.assetTypeLabel(invItem.assetType)
-                                val subtitle = if (invItem.canOwnerCopy) typeLabel else "$typeLabel · $noCopyBadge"
-                                Surface(
-                                    color = cs.surfaceContainerLow,
-                                    shape = MaterialTheme.shapes.small,
-                                    modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .clickable(enabled = isConnected, role = Role.Button) {
-                                            if (!invItem.canOwnerCopy) {
-                                                pendingNoCopyAddItem = invItem
-                                                showAddItemDialog = false
-                                            } else {
-                                                if (runConnectedSessionAction(
-                                                        session = session,
-                                                        disconnectedMessage = disconnectedMsg,
-                                                        onDisconnected = { setStatus(it, isError = true) },
-                                                    ) {
-                                                        session.copyInventoryToTask(selectedObject.localId, invItem)
-                                                    }
-                                                ) {
-                                                    setStatus("Added ${invItem.name}")
-                                                }
-                                                showAddItemDialog = false
-                                            }
-                                        },
-                                ) {
-                                    Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                                        Text(
-                                            invItem.name,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = subtitle,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (invItem.canOwnerCopy) cs.onSurfaceVariant else cs.error,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            },
+            scrollableBody = false,
             confirmButton = {
                 ThemedButton(
                     onClick = { showAddItemDialog = false },
@@ -2167,16 +2093,88 @@ fun BuildStudioSheet(
                     Text(stringResource(R.string.world_build_studio_close))
                 }
             },
-        )
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedTextField(
+                    value = filter,
+                    onValueChange = { filter = it },
+                    label = { Text(stringResource(R.string.world_build_studio_add_item_search)) },
+                    singleLine = true,
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("contents_add_item_filter"),
+                )
+                if (candidates.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.world_build_studio_add_item_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        for (invItem in candidates) {
+                            val typeLabel = InventoryActionLogic.assetTypeLabel(invItem.assetType)
+                            val subtitle = if (invItem.canOwnerCopy) typeLabel else "$typeLabel · $noCopyBadge"
+                            Surface(
+                                color = cs.surfaceContainerLow,
+                                shape = MaterialTheme.shapes.small,
+                                modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clickable(enabled = isConnected, role = Role.Button) {
+                                        if (!invItem.canOwnerCopy) {
+                                            pendingNoCopyAddItem = invItem
+                                            showAddItemDialog = false
+                                        } else {
+                                            if (runConnectedSessionAction(
+                                                    session = session,
+                                                    disconnectedMessage = disconnectedMsg,
+                                                    onDisconnected = { setStatus(it, isError = true) },
+                                                ) {
+                                                    session.copyInventoryToTask(selectedObject.localId, invItem)
+                                                }
+                                            ) {
+                                                setStatus("Added ${invItem.name}")
+                                            }
+                                            showAddItemDialog = false
+                                        }
+                                    },
+                            ) {
+                                Column(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                                    Text(
+                                        invItem.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = subtitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (invItem.canOwnerCopy) cs.onSurfaceVariant else cs.error,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     val noCopyTarget = pendingNoCopyAddItem
     if (noCopyTarget != null && selectedObject != null) {
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.world_build_studio_move_no_copy_title),
             onDismissRequest = { pendingNoCopyAddItem = null },
-            shape = MaterialTheme.shapes.large,
-            title = { Text(stringResource(R.string.world_build_studio_move_no_copy_title)) },
-            text = { Text(stringResource(R.string.world_build_studio_move_no_copy_body, noCopyTarget.name)) },
             dismissButton = {
                 ThemedButton(
                     onClick = { pendingNoCopyAddItem = null },
@@ -2207,7 +2205,9 @@ fun BuildStudioSheet(
                     Text(stringResource(R.string.world_build_studio_move_no_copy_confirm))
                 }
             },
-        )
+        ) {
+            Text(stringResource(R.string.world_build_studio_move_no_copy_body, noCopyTarget.name))
+        }
     }
 }
 

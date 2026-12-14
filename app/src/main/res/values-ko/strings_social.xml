@@ -288,8 +288,10 @@
     <string name="social_voice_incoming_call_title">다가오는 목소리 통화</string>
     <string name="social_voice_incoming_group_call_title">Incoming Group 음성 통화</string>
     <string name="social_voice_incoming_call_from">%1$s에서</string>
+    <string name="social_voice_incoming_ringing_status">기기 벨소리로 울리는 중</string>
     <string name="social_voice_call_accept">수락</string>
     <string name="social_voice_call_decline">팟캐스트</string>
+    <string name="social_voice_call_silence">무음</string>
     <string name="social_info_detach">팟캐스트</string>
     <string name="social_info_add_layer">층을 추가</string>
     <string name="social_info_copy_to_folder">Folder에 복사 …</string>
@@ -395,5 +397,52 @@
     <string name="social_conference_start_count">회의 시작 (%1$d)</string>
     <plurals name="chat_conference_participant_count">
         <item quantity="other">참가자 %1$d명</item>
+    </plurals>
+    <string name="notif_channel_private_im_name">개인 IM</string>
+    <string name="notif_channel_private_im_desc">Linkpoint가 백그라운드에 있을 때의 직접 IM 및 스크립트 오브젝트 IM</string>
+    <string name="notif_channel_group_chat_name">그룹 채팅 및 공지</string>
+    <string name="notif_channel_group_chat_desc">Linkpoint가 백그라운드에 있을 때 수신되는 그룹 채팅 메시지 및 그룹 공지</string>
+    <string name="notif_channel_local_chat_name">로컬 채팅</string>
+    <string name="notif_channel_local_chat_desc">Linkpoint가 백그라운드에 있을 때의 주변 로컬 채팅 메시지</string>
+    <string name="notif_channel_inventory_offers_name">인벤토리 제안</string>
+    <string name="notif_channel_inventory_offers_desc">Linkpoint가 백그라운드에 있을 때 수신되는 인벤토리 항목, 오브젝트 및 랜드마크 제안</string>
+    <string name="notif_channel_world_alerts_name">월드 알림</string>
+    <string name="notif_channel_world_alerts_desc">Linkpoint가 백그라운드에 있을 때의 텔레포트 초대, 친구 요청, 그룹 초대, 스크립트 대화상자 및 시뮬레이터 알림</string>
+    <string name="notif_fallback_resident">주민</string>
+    <string name="notif_fallback_scripted_object">스크립트 오브젝트</string>
+    <string name="notif_fallback_nearby">주변</string>
+    <string name="notif_fallback_group">그룹</string>
+    <string name="notif_fallback_member">멤버</string>
+    <string name="notif_fallback_conference">컨퍼런스</string>
+    <string name="notif_group_notice_subject">[공지] %1$s</string>
+    <string name="notif_group_notice_empty">[그룹 공지]</string>
+    <string name="notif_offer_lure_fallback">텔레포트를 제안했습니다</string>
+    <string name="notif_offer_lure">%1$s님의 텔레포트 초대: %2$s</string>
+    <string name="notif_offer_teleport_request_fallback">텔레포트를 요청했습니다</string>
+    <string name="notif_offer_teleport_request">%1$s님의 텔레포트 요청: %2$s</string>
+    <string name="notif_offer_friend">%1$s님의 친구 요청</string>
+    <string name="notif_offer_inventory_item_fallback">항목</string>
+    <string name="notif_offer_inventory">%2$s님의 %1$s: %3$s</string>
+    <string name="notif_offer_group_invite">%2$s님이 %1$s 그룹에 초대했습니다</string>
+    <string name="notif_offer_conference_invite">%2$s님이 %1$s 컨퍼런스에 초대했습니다</string>
+    <string name="notif_dialog_message_fallback">스크립트 메뉴가 응답을 기다리는 중</string>
+    <string name="notif_permission_fallback">스크립트 권한</string>
+    <string name="notif_permission_debit">L$ 출금 경고 (%1$s): %2$s</string>
+    <string name="notif_permission_request">권한 요청 (%1$s): %2$s</string>
+    <string name="notif_world_alert_fallback">월드 알림</string>
+    <plurals name="notif_unread_notifications_count">
+        <item quantity="other">읽지 않은 알림 %1$d개</item>
+    </plurals>
+    <plurals name="notif_conversations_count">
+        <item quantity="other">대화 %1$d개</item>
+    </plurals>
+    <plurals name="notif_pending_alerts_count">
+        <item quantity="other">대기 중인 알림 %1$d개</item>
+    </plurals>
+    <plurals name="notif_pending_offers_count">
+        <item quantity="other">대기 중인 제안 %1$d개</item>
+    </plurals>
+    <plurals name="notif_unread_messages_count">
+        <item quantity="other">읽지 않은 메시지 %1$d개</item>
     </plurals>
 </resources>

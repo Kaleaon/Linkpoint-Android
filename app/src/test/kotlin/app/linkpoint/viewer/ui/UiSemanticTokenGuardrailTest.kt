@@ -56,36 +56,15 @@ class UiSemanticTokenGuardrailTest {
         "Root.kt",
         "SettingsThemeStyle.kt",
         "components/SkinNativeControls.kt",
+        "components/ThemedBottomSheet.kt",
         "components/ThemedToolChrome.kt",
     )
 
     /**
-     * Ratcheted legacy allowlist of untouched UI files that still have raw `ModalBottomSheet` or
-     * `AlertDialog` calls without an explicit `shape` parameter. Never add new files here; remove
-     * entries as each file is migrated to themed modal shapes.
+     * All UI files have been migrated to [ThemedDialog] and [ThemedBottomSheet]; no legacy
+     * unshaped raw modal exemptions remain.
      */
-    private val legacyUnshapedModalExemptFiles = setOf(
-        "BuildStudioSheet.kt",
-        "ChatRichContent.kt",
-        "ChatScreen.kt",
-        "ControllerMappingDiagram.kt",
-        "ControlsSettingsScreen.kt",
-        "EepEditorDialog.kt",
-        "EstateToolsSection.kt",
-        "GraphicsSettingsSection.kt",
-        "InfoScreens.kt",
-        "InventoryAssetPickerSheet.kt",
-        "InventoryDialogs.kt",
-        "InventoryShoppingToolsUi.kt",
-        "ObjectBuySheet.kt",
-        "OutfitBomDialogs.kt",
-        "OutfitsAppearanceScreen.kt",
-        "PeopleScreens.kt",
-        "PresenceAndLogsUi.kt",
-        "WorldActionSheet.kt",
-        "WorldAoDrawer.kt",
-        "components/ConfirmDestructiveDialog.kt",
-    )
+    private val legacyUnshapedModalExemptFiles = emptySet<String>()
 
     private val rawBlackWhiteRegex = Regex("""\bColor\.(White|Black)\b""")
     private val literalDpRegex = Regex("""\b\d+(\.\d+)?\.dp\b""")

@@ -4,13 +4,13 @@ import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.Friend
 import app.linkpoint.viewer.ui.components.formatBadgeCount
-import java.io.File
-import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.util.UUID
 
 /**
  * Unit and source-contract tests for unified PeopleHubScreen, LinkpointBadge,
@@ -149,7 +149,7 @@ class PeopleHubAndBadgesTest {
     fun compactFriendsRowUsesOverflowSheetAndContactsHasImButton() {
         val peopleSrc = File(uiDir(), "ui/PeopleScreens.kt").readText()
         val moreSrc = File(uiDir(), "ui/MoreScreens.kt").readText()
-        assertTrue(peopleSrc.contains("ModalBottomSheet"))
+        assertTrue(peopleSrc.contains("ThemedBottomSheet"))
         assertTrue(peopleSrc.contains("friend_more_"))
         assertTrue(peopleSrc.contains("people_hub_tab_"))
         assertTrue(moreSrc.contains("contact_im_"))

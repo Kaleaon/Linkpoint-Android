@@ -79,10 +79,10 @@ import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
-import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -1306,7 +1306,8 @@ fun ObjectDetailsDialog(
     var feedback by remember(hit) { mutableStateOf<String?>(null) }
     var showBuySheet by remember(hit) { mutableStateOf(false) }
 
-    ThemedAlertDialog(
+    ThemedDialog(
+        title = displayName,
         onDismissRequest = onDismiss,
         confirmButton = {
             ThemedButton(
@@ -1315,95 +1316,93 @@ fun ObjectDetailsDialog(
                 variant = ThemedButtonVariant.TEXT,
             ) { Text(stringResource(R.string.world_build_studio_close)) }
         },
-        title = { Text(displayName) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                ObjectDetailsSummary(
-                    hit = hit,
-                    props = props,
-                    ownerName = ownerName,
-                    creatorName = creatorName,
-                    mediaFace = dialogMediaFace,
-                    mediaImpl = dialogMediaImpl,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ObjectDetailsSummary(
+                hit = hit,
+                props = props,
+                ownerName = ownerName,
+                creatorName = creatorName,
+                mediaFace = dialogMediaFace,
+                mediaImpl = dialogMediaImpl,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedButton(
+                    onClick = {
+                        session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
+                        feedback = "Touched $displayName"
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_touch"),
+                ) { Text(props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch") }
+
+                if (isSeated) {
                     ThemedButton(
                         onClick = {
-                            session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
-                            feedback = "Touched $displayName"
+                            val ok = session.standUp()
+                            feedback = if (ok) "Standing up" else "Stand blocked by RLVa"
                         },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_touch"),
-                    ) { Text(props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch") }
-
-                    if (isSeated) {
-                        ThemedButton(
-                            onClick = {
-                                val ok = session.standUp()
-                                feedback = if (ok) "Standing up" else "Stand blocked by RLVa"
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_stand"),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) { Text(stringResource(R.string.world_world_action_stand)) }
-                    } else if (targetId != null) {
-                        ThemedButton(
-                            onClick = {
-                                val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
-                                val ok = session.sitOn(targetId, sitOffset)
-                                feedback = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_sit"),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) { Text(props?.sitName?.takeIf { it.isNotBlank() } ?: "Sit") }
-                    }
-
-                    if (props?.isForSale == true) {
-                        ThemedButton(
-                            onClick = { showBuySheet = true },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_buy"),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) { Text(stringResource(R.string.world_action_buy_linden, props.salePrice)) }
-                    }
-
-                    if (targetId != null) {
-                        ThemedButton(
-                            onClick = {
-                                host.openPaymentModal(
-                                    PaymentTarget.InWorldObject(
-                                        id = targetId,
-                                        name = displayName,
-                                        localId = obj.localId,
-                                        ownerId = ownerId?.takeIf { it != UUID(0, 0) } ?: obj.ownerId,
-                                    ),
-                                )
-                            },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_pay"),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) { Text(stringResource(R.string.social_people_pay_l)) }
-                    }
-
-                    ThemedButton(
-                        onClick = {
-                            host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
-                            feedback = "3D Beacon set"
-                        },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_beacon"),
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_stand"),
                         variant = ThemedButtonVariant.OUTLINED,
-                    ) { Text(stringResource(R.string.world_world_action_beacon)) }
+                    ) { Text(stringResource(R.string.world_world_action_stand)) }
+                } else if (targetId != null) {
+                    ThemedButton(
+                        onClick = {
+                            val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
+                            val ok = session.sitOn(targetId, sitOffset)
+                            feedback = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_sit"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) { Text(props?.sitName?.takeIf { it.isNotBlank() } ?: "Sit") }
                 }
-                feedback?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.linkpointPoliteStatus(),
-                    )
+
+                if (props?.isForSale == true) {
+                    ThemedButton(
+                        onClick = { showBuySheet = true },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_buy"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) { Text(stringResource(R.string.world_action_buy_linden, props.salePrice)) }
                 }
+
+                if (targetId != null) {
+                    ThemedButton(
+                        onClick = {
+                            host.openPaymentModal(
+                                PaymentTarget.InWorldObject(
+                                    id = targetId,
+                                    name = displayName,
+                                    localId = obj.localId,
+                                    ownerId = ownerId?.takeIf { it != UUID(0, 0) } ?: obj.ownerId,
+                                ),
+                            )
+                        },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_pay"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) { Text(stringResource(R.string.social_people_pay_l)) }
+                }
+
+                ThemedButton(
+                    onClick = {
+                        host.setActiveBeacon(WorldBeacon(displayName, hit.worldPoint, obj.localId))
+                        feedback = "3D Beacon set"
+                    },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_beacon"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) { Text(stringResource(R.string.world_world_action_beacon)) }
             }
-        },
-    )
+            feedback?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.linkpointPoliteStatus(),
+                )
+            }
+        }
+    }
 
     if (showBuySheet && props != null && props.isForSale) {
         ObjectBuySheet(

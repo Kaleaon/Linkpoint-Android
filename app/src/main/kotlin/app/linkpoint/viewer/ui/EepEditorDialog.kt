@@ -52,10 +52,10 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -673,31 +673,15 @@ fun EepEditorDialog(
             GridApplyScope.PARCEL -> parcel?.name?.takeIf { it.isNotBlank() } ?: "Current Parcel"
             GridApplyScope.REGION -> region?.name?.takeIf { it.isNotBlank() } ?: "Current Region"
         }
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = stringResource(
+                if (confirmScope == GridApplyScope.PARCEL) {
+                    R.string.world_eep_editor_confirm_parcel_title
+                } else {
+                    R.string.world_eep_editor_confirm_region_title
+                },
+            ),
             onDismissRequest = { pendingGridApply = null },
-            title = {
-                Text(
-                    stringResource(
-                        if (confirmScope == GridApplyScope.PARCEL) {
-                            R.string.world_eep_editor_confirm_parcel_title
-                        } else {
-                            R.string.world_eep_editor_confirm_region_title
-                        },
-                    ),
-                )
-            },
-            text = {
-                Text(
-                    stringResource(
-                        if (confirmScope == GridApplyScope.PARCEL) {
-                            R.string.world_eep_editor_confirm_parcel_body
-                        } else {
-                            R.string.world_eep_editor_confirm_region_body
-                        },
-                        targetName,
-                    ),
-                )
-            },
             dismissButton = {
                 ThemedButton(
                     onClick = { pendingGridApply = null },
@@ -720,7 +704,18 @@ fun EepEditorDialog(
                     Text(stringResource(R.string.world_eep_editor_confirm_apply))
                 }
             },
-        )
+        ) {
+            Text(
+                stringResource(
+                    if (confirmScope == GridApplyScope.PARCEL) {
+                        R.string.world_eep_editor_confirm_parcel_body
+                    } else {
+                        R.string.world_eep_editor_confirm_region_body
+                    },
+                    targetName,
+                ),
+            )
+        }
     }
 }
 

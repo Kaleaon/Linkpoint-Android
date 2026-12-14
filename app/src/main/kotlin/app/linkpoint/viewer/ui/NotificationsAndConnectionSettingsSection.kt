@@ -59,6 +59,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.voice.VoiceCallNotifications
 
 internal const val SETTINGS_NOTIFICATIONS_PANEL_KEY = "settings_notifications_panel"
 internal const val SETTINGS_CONNECTION_PANEL_KEY = "settings_connection_panel"
@@ -67,8 +68,9 @@ private const val TOTAL_NOTIFICATION_CHANNELS = 5
 
 /**
  * Compact Notification Alerts summary card in Settings showing how many of the five unified
- * background notification categories are active and navigating directly to the
- * Notification Alerts & Tones panel in [SoundScreen].
+ * background notification categories are active, navigating directly to the
+ * Notification Alerts & Tones panel in [SoundScreen], and exposing Incoming Voice Call Alerts
+ * and Floating Chat Bubbles controls.
  */
 @Composable
 internal fun NotificationsSettingsPanel(
@@ -81,6 +83,7 @@ internal fun NotificationsSettingsPanel(
     val lp = LocalLinkpoint.current
     val ctx = LocalContext.current
 
+    val notifyIncomingVoiceCalls by host.notifyIncomingVoiceCalls.collectAsState()
     val notifyPrivateIm by host.notifyPrivateIm.collectAsState()
     val notifyGroupChat by host.notifyGroupChat.collectAsState()
     val notifyInventoryOffers by host.notifyInventoryOffers.collectAsState()
@@ -124,6 +127,20 @@ internal fun NotificationsSettingsPanel(
 
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.NOTIFICATIONS, presetGroup, cs, lp)
 
+    fun openIncomingVoiceCallChannelSettings() {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        if (nm != null) {
+            VoiceCallNotifications.ensureChannels(ctx, nm)
+        }
+        val _ = runCatching {
+            val intent = VoiceCallNotifications.buildIncomingChannelSettingsIntent(ctx.packageName)
+            if (ctx !is Activity) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            ctx.startActivity(intent)
+        }
+    }
+
     fun openAppNotificationSettings() {
         val _ = runCatching {
             val intent = buildAppNotificationSettingsIntent(ctx.packageName)
@@ -143,7 +160,6 @@ internal fun NotificationsSettingsPanel(
                 ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.POST_NOTIFICATIONS)
             } == true,
     )
-
     ThemedToolPanel(
         title = stringResource(R.string.settings_notifications_panel_title),
         subtitle = if (osNotificationsEnabled) {
@@ -249,6 +265,40 @@ internal fun NotificationsSettingsPanel(
             )
             Spacer(Modifier.size(8.dp))
             Text(stringResource(R.string.settings_notifications_open_sound_button))
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_notify_incoming_voice_calls_title),
+                summary = if (notifyIncomingVoiceCalls) {
+                    stringResource(R.string.settings_notify_incoming_voice_calls_summary_on)
+                } else {
+                    stringResource(R.string.settings_notify_incoming_voice_calls_summary_off)
+                },
+                checked = notifyIncomingVoiceCalls,
+                onCheckedChange = { host.setNotifyIncomingVoiceCalls(it) },
+                modifier = Modifier.testTag("settings_notify_incoming_voice_calls_toggle"),
+            )
+            ThemedButton(
+                onClick = ::openIncomingVoiceCallChannelSettings,
+                modifier = Modifier.testTag("settings_notify_incoming_voice_calls_channel_button"),
+                variant = ThemedButtonVariant.TEXT,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Notifications,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.size(6.dp))
+                Text(
+                    stringResource(
+                        R.string.settings_notification_channel_shortcut,
+                        stringResource(R.string.voice_incoming_channel),
+                    ),
+                )
+            }
         }
         ThemedSwitchRow(
             title = stringResource(R.string.settings_notify_chat_bubbles_title),
