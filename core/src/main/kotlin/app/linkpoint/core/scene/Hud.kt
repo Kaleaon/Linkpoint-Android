@@ -74,6 +74,44 @@ object HudLayout {
      */
     const val LAYER_Z_SLAB = 0.015f
 
+    /** Maximum normalized viewport edge padding fraction (35% of viewport width/height per edge). */
+    const val MAX_EDGE_PADDING = 0.35f
+
+    /**
+     * Computes the orthographic screen-space anchor `(anchorViewX, anchorViewY)` (`x ∈ [-aspect, aspect]`,
+     * `y ∈ [-1, 1]`) for an attachment point anchor `(anchorY, anchorZ)`, applying normalized viewport edge
+     * padding fractions (`0f..[MAX_EDGE_PADDING]`):
+     * - [paddingH]: pulls left/right edge-anchored HUDs inward from screen sides.
+     * - [paddingTop]: pushes top-anchored HUDs downward and gently re-centers vertically centered HUDs.
+     * - [paddingBottom]: pushes bottom-anchored HUDs upward and gently re-centers vertically centered HUDs.
+     *
+     * When all paddings are `0f`, reduces identically to `(-anchorY * safeAspect, anchorZ)`.
+     */
+    fun anchorViewPosition(
+        anchorY: Float,
+        anchorZ: Float,
+        aspect: Float = 1f,
+        paddingH: Float = 0f,
+        paddingTop: Float = 0f,
+        paddingBottom: Float = 0f,
+    ): Pair<Float, Float> {
+        val safeAspect = aspect.coerceAtLeast(0.1f)
+        val clampedH = if (paddingH.isFinite()) paddingH.coerceIn(0f, MAX_EDGE_PADDING) else 0f
+        val clampedTop = if (paddingTop.isFinite()) paddingTop.coerceIn(0f, MAX_EDGE_PADDING) else 0f
+        val clampedBottom = if (paddingBottom.isFinite()) paddingBottom.coerceIn(0f, MAX_EDGE_PADDING) else 0f
+        val anchorViewX = when {
+            anchorY > 0f -> (-anchorY + 2f * clampedH) * safeAspect
+            anchorY < 0f -> (-anchorY - 2f * clampedH) * safeAspect
+            else -> 0f
+        }
+        val anchorViewY = when {
+            anchorZ > 0f -> anchorZ - 2f * clampedTop
+            anchorZ < 0f -> anchorZ + 2f * clampedBottom
+            else -> clampedBottom - clampedTop
+        }
+        return anchorViewX to anchorViewY
+    }
+
     /** Bounds of the whole linkset: every prim's eight oriented-box corners, Lumiya's processObjectExtents. */
     fun extents(prims: List<HudPrimPlacement>): HudExtents? {
         var min: Vec3? = null
@@ -106,10 +144,10 @@ object HudLayout {
      * centers the HUD bounds, scales Y/Z by [fitScale], compresses X-depth into a
      * bounded Z-slab of thickness [maxDepth] (preserving intra-HUD depth ordering),
      * maps SL axes `(x, y, z) → (−y, z, −x)`, and applies both the user pan offsets
-     * ([offsetH], [offsetV]) and the attachment point anchor ([anchorY], [anchorZ])
+     * ([offsetH], [offsetV]) and the padded attachment point anchor ([anchorViewPosition])
      * in post-scale orthographic view units:
-     *   viewX = -s * (p.y - extents.centreY) - offsetH - anchorY * safeAspect
-     *   viewY =  s * (p.z - extents.centreZ) + offsetV + anchorZ
+     *   viewX = -s * (p.y - extents.centreY) - offsetH + anchorViewX
+     *   viewY =  s * (p.z - extents.centreZ) + offsetV + anchorViewY
      *   viewZ = -depthScale * (p.x - extents.min.x) + zOffset
      */
     fun fitMatrix(
@@ -123,13 +161,21 @@ object HudLayout {
         aspect: Float = 1f,
         zOffset: Float = 0f,
         maxDepth: Float = LAYER_Z_SLAB,
+        paddingH: Float = 0f,
+        paddingTop: Float = 0f,
+        paddingBottom: Float = 0f,
     ): FloatArray {
         val s = fitScale(extents, userScale)
-        val safeAspect = aspect.coerceAtLeast(0.1f)
         val sizeX = extents.sizeX
         val depthScale = if (maxDepth > 0f && sizeX > maxDepth) maxDepth / sizeX else 1f
-        val anchorViewX = -anchorY * safeAspect
-        val anchorViewY = anchorZ
+        val (anchorViewX, anchorViewY) = anchorViewPosition(
+            anchorY = anchorY,
+            anchorZ = anchorZ,
+            aspect = aspect,
+            paddingH = paddingH,
+            paddingTop = paddingTop,
+            paddingBottom = paddingBottom,
+        )
         // Column-major columns are the images of the basis vectors + origin.
         out[0] = 0f
         out[1] = 0f
@@ -172,13 +218,22 @@ object HudLayout {
         offsetV: Float,
         anchorY: Float = 0f,
         anchorZ: Float = 0f,
+        paddingH: Float = 0f,
+        paddingTop: Float = 0f,
+        paddingBottom: Float = 0f,
     ): Pair<Vec3, Vec3> {
         val s = fitScale(extents, userScale)
         val safeAspect = aspect.coerceAtLeast(0.1f)
         val viewX = ndcX * safeAspect
         val viewY = ndcY
-        val anchorViewX = -anchorY * safeAspect
-        val anchorViewY = anchorZ
+        val (anchorViewX, anchorViewY) = anchorViewPosition(
+            anchorY = anchorY,
+            anchorZ = anchorZ,
+            aspect = safeAspect,
+            paddingH = paddingH,
+            paddingTop = paddingTop,
+            paddingBottom = paddingBottom,
+        )
         val y = extents.centreY - (viewX - anchorViewX + offsetH) / s
         val z = extents.centreZ + (viewY - anchorViewY - offsetV) / s
         return Vec3(extents.min.x - 1f, y, z) to Vec3(1f, 0f, 0f)
