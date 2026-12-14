@@ -240,11 +240,6 @@ class SoundController(
         backend.resetForGridSwitch(newDir = newDir, clearOldDir = false)
     }
 
-    /** Evict idle decoded PCM audio buffers from RAM under OS memory pressure. */
-    fun trimMemory(aggressive: Boolean) {
-        backend.trimMemory(aggressive)
-    }
-
     /** Stop active 3D sounds, unload SoundPool samples, and delete staged Ogg files for the current grid. */
     fun clearStagedSounds() {
         scene.stopAll()
