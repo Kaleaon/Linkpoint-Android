@@ -138,6 +138,7 @@ class ChatLogStore(
      * directories.
      */
     fun clearGrid(gridCacheKey: String, legacyGridKey: String? = null) = synchronized(lock) {
+        if (gridCacheKey.isBlank()) return@synchronized
         val safeCanonical = GridCacheKey.sanitize(gridCacheKey)
         val canonicalDir = File(rootDir, safeCanonical)
         if (canonicalDir.exists() && canonicalDir.parentFile == rootDir) {
@@ -151,7 +152,10 @@ class ChatLogStore(
             }
         }
         rootDir.listFiles()?.forEach { child ->
-            if (child.isDirectory && prefixes.any { child.name.startsWith(it) }) {
+            if (child.isDirectory &&
+                File(child, "transcript.log").isFile &&
+                prefixes.any { child.name.startsWith(it) }
+            ) {
                 child.deleteRecursively()
             }
         }

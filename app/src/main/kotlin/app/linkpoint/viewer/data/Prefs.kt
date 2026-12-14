@@ -153,6 +153,11 @@ class Prefs(
     var localGridShareable: Boolean
         get() = sp.getBoolean("local_grid_shareable", false)
         set(v) = sp.edit { putBoolean("local_grid_shareable", v) }
+
+    /** Last server-synced account maturity rating wire code (`PG`, `M`, `A`), or empty when unknown. */
+    var lastSyncedMaturityRating: String
+        get() = sp.getString(KEY_ACCOUNT_MATURITY_RATING, "") ?: ""
+        set(v) = sp.edit { putString(KEY_ACCOUNT_MATURITY_RATING, v) }
     val localGridAccessCode: String
         get() {
             secrets.get(LOCAL_GRID_ACCESS_CODE).takeIf { it.isNotBlank() }?.let { return it }
@@ -431,6 +436,7 @@ class Prefs(
         private const val MCP_RELAY_TOKEN = "mcp_relay_token"
         const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
         const val KEY_GRAPHICS_AUTO_TIER_APPLIED = "graphics_auto_tier_applied_v1"
+        const val KEY_ACCOUNT_MATURITY_RATING = "account_maturity_rating"
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
         const val KEY_APP_LOCALE_TAGS = "app_locale_tags"
         const val KEY_APP_LOCALE_MIGRATED_TO_PLATFORM = "app_locale_migrated_to_platform"
@@ -518,6 +524,7 @@ class Prefs(
     fun removeCustomGrid(key: String): List<Grid> {
         val rawTrimmed = key.trim()
         val cleanKey = rawTrimmed.lowercase(Locale.US)
+        if (cleanKey.isEmpty()) return loadCustomGrids()
         val existing = loadCustomGrids()
         val removed = existing.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey }
         val updated = existing.filterNot { it.key.trim().lowercase(Locale.US) == cleanKey }
@@ -544,16 +551,16 @@ class Prefs(
             mfaPrefixes.any { storedKey.startsWith(it) } ||
                 pwdPrefixes.any { storedKey.startsWith(it) } ||
                 tosExactKeys.any { storedKey.equals(it, ignoreCase = true) } ||
+                matchesFixedSuffixScopedKey(storedKey, "mute_raw_", scopes) ||
+                matchesFixedSuffixScopedKey(storedKey, "mute_crc_", scopes) ||
+                matchesFixedSuffixScopedKey(storedKey, "notifications_", scopes) ||
+                matchesFixedSuffixScopedKey(storedKey, "cached_favorites_", scopes) ||
+                matchesFixedSuffixScopedKey(storedKey, "avatar_hover_z_", scopes) ||
+                matchesAccountScopedKey(storedKey, "ao_profile_", scopes) ||
+                matchesAccountScopedKey(storedKey, "asset_blacklist_v1_", scopes) ||
                 scopes.any { scope ->
-                    storedKey.startsWith("mute_raw_${scope}_") ||
-                        storedKey.startsWith("mute_crc_${scope}_") ||
-                        storedKey.startsWith("notifications_${scope}_") ||
-                        storedKey.startsWith("cached_favorites_${scope}_") ||
-                        storedKey == "recent_teleports_$scope" ||
-                        storedKey.startsWith("ao_profile_${scope}_") ||
-                        storedKey.startsWith("asset_blacklist_v1_${scope}_") ||
-                        storedKey == "avatar_overrides_v2_$scope" ||
-                        storedKey.startsWith("avatar_hover_z_${scope}_")
+                    storedKey == "recent_teleports_$scope" ||
+                        storedKey == "avatar_overrides_v2_$scope"
                 }
         }
         val currentSavedAccounts = loadSavedAccounts()
@@ -685,7 +692,7 @@ class Prefs(
 
     /** Max avatar render complexity (ARC) before JellyDoll fallback (20k..350k, default 120k). */
     var maxAvatarComplexity: Int
-        get() = sp.getInt("max_avatar_complexity", app.linkpoint.core.scene.AvatarComplexity.DEFAULT_MAX_COMPLEXITY)
+        get() = sp.getInt("max_avatar_complexity", deviceTierDefaults.maxAvatarComplexity)
             .coerceIn(20_000, 350_000)
         set(v) = sp.edit { putInt("max_avatar_complexity", v.coerceIn(20_000, 350_000)) }
 
@@ -701,7 +708,8 @@ class Prefs(
 
     /** Directional Sun/Moon shadow map resolution multiplier (0.5x..1.5x, default 1.0x). */
     var shadowResolutionScale: Float
-        get() = sp.getFloat("shadow_resolution_scale", 1.0f).coerceIn(0.5f, 1.5f)
+        get() = sp.getFloat("shadow_resolution_scale", deviceTierDefaults.shadowResolutionScale)
+            .coerceIn(0.5f, 1.5f)
         set(v) = sp.edit { putFloat("shadow_resolution_scale", v.coerceIn(0.5f, 1.5f)) }
 
     /** 3D viewport draw distance in meters (64..256 m, default 160 m). */
@@ -740,7 +748,7 @@ class Prefs(
     var lodFactor: Float
         get() = sp.getFloat(
             "mesh_lod_factor",
-            app.linkpoint.viewer.world.WorldRenderOptimization.DEFAULT_LOD_FACTOR,
+            deviceTierDefaults.lodFactor,
         ).coerceIn(
             app.linkpoint.viewer.world.WorldRenderOptimization.MIN_LOD_FACTOR,
             app.linkpoint.viewer.world.WorldRenderOptimization.MAX_LOD_FACTOR,
@@ -770,8 +778,8 @@ class Prefs(
 
     /** Decoupled user frame-rate cap (`auto`, `24`, `30`, `45`, `60`; default `auto`). */
     var frameRateCapKey: String
-        get() = sp.getString("frame_rate_cap", app.linkpoint.viewer.world.FrameRateCap.DEFAULT.key)
-            ?: app.linkpoint.viewer.world.FrameRateCap.DEFAULT.key
+        get() = sp.getString("frame_rate_cap", deviceTierDefaults.frameRateCapKey)
+            ?: deviceTierDefaults.frameRateCapKey
         set(v) = sp.edit { putString("frame_rate_cap", app.linkpoint.viewer.world.FrameRateCap.byKey(v).key) }
 
     /** Predictive frustum mipmap preloading: preloads low-res mipmaps before objects enter the viewport. */
@@ -1089,13 +1097,11 @@ class Prefs(
         }
         val keysToRemove = sp.all.keys.filter { storedKey ->
             storedKey == "last_mute_crc" ||
-                scopes.any { scope ->
-                    storedKey.startsWith("mute_raw_${scope}_") ||
-                        storedKey.startsWith("mute_crc_${scope}_") ||
-                        storedKey.startsWith("notifications_${scope}_") ||
-                        storedKey.startsWith("cached_favorites_${scope}_") ||
-                        storedKey == "recent_teleports_$scope"
-                }
+                matchesFixedSuffixScopedKey(storedKey, "mute_raw_", scopes) ||
+                matchesFixedSuffixScopedKey(storedKey, "mute_crc_", scopes) ||
+                matchesFixedSuffixScopedKey(storedKey, "notifications_", scopes) ||
+                matchesFixedSuffixScopedKey(storedKey, "cached_favorites_", scopes) ||
+                scopes.any { scope -> storedKey == "recent_teleports_$scope" }
         }
         if (keysToRemove.isEmpty()) return
         sp.edit {
@@ -1103,6 +1109,33 @@ class Prefs(
                 remove(k)
             }
         }
+    }
+
+    private fun matchesFixedSuffixScopedKey(
+        storedKey: String,
+        prefix: String,
+        scopes: Set<String>,
+    ): Boolean {
+        if (!storedKey.startsWith(prefix)) return false
+        val remainder = storedKey.substring(prefix.length)
+        val sepIdx = remainder.lastIndexOf('_')
+        if (sepIdx <= 0) return false
+        val keyScope = remainder.substring(0, sepIdx)
+        return keyScope in scopes
+    }
+
+    private fun matchesAccountScopedKey(
+        storedKey: String,
+        prefix: String,
+        scopes: Set<String>,
+    ): Boolean {
+        if (!storedKey.startsWith(prefix)) return false
+        val remainder = storedKey.substring(prefix.length)
+        val canonical = ChatLogStore.parseCanonicalAccountScope(remainder)
+        if (canonical != null) {
+            return canonical.first in scopes
+        }
+        return scopes.any { scope -> remainder.startsWith("${scope}_") }
     }
 
     /**

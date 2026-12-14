@@ -578,6 +578,201 @@ class PrefsPerGridCacheTest {
     }
 
     @Test
+    fun removeCustomGridIgnoresBlankKeyAndDoesNotWipeDefaultOrCustomScopes() {
+        val sp = PerGridTestSharedPreferences()
+        val prefs = Prefs(sp)
+        val agentId = UUID.randomUUID()
+
+        val keptGrid = Grid(
+            key = "custom-kept-blank-test",
+            label = "Kept Grid",
+            loginUrl = "http://kept.example:8002/",
+        )
+        prefs.addCustomGrid(keptGrid)
+        sp.data["mute_raw_default_$agentId"] = "1 $agentId DefaultMuted|0\n"
+        sp.data["mute_crc_default_$agentId"] = 11L
+        sp.data["mute_raw_custom_$agentId"] = "1 $agentId CustomMuted|0\n"
+        sp.data["recent_teleports_default"] = "RegionD"
+        sp.data["recent_teleports_custom"] = "RegionC"
+        sp.data["avatar_overrides_v2_default"] = "$agentId=ALWAYS_RENDER"
+        sp.data["avatar_overrides_v2_custom"] = "$agentId=ALWAYS_JELLYDOLL"
+        sp.data["ao_profile_default_alice"] = "{}"
+        sp.data["ao_profile_custom_alice"] = "{}"
+
+        val resultEmpty = prefs.removeCustomGrid("")
+        val resultBlank = prefs.removeCustomGrid("   ")
+
+        assertEquals(listOf(keptGrid), resultEmpty)
+        assertEquals(listOf(keptGrid), resultBlank)
+        assertTrue(sp.contains("mute_raw_default_$agentId"))
+        assertTrue(sp.contains("mute_crc_default_$agentId"))
+        assertTrue(sp.contains("mute_raw_custom_$agentId"))
+        assertTrue(sp.contains("recent_teleports_default"))
+        assertTrue(sp.contains("recent_teleports_custom"))
+        assertTrue(sp.contains("avatar_overrides_v2_default"))
+        assertTrue(sp.contains("avatar_overrides_v2_custom"))
+        assertTrue(sp.contains("ao_profile_default_alice"))
+        assertTrue(sp.contains("ao_profile_custom_alice"))
+    }
+
+    @Test
+    fun removeCustomGridDoesNotWipeOtherGridWithUnderscorePrefixedCanonicalScope() {
+        val sp = PerGridTestSharedPreferences()
+        val prefs = Prefs(sp)
+        val agentId = UUID.randomUUID()
+
+        // Deleting grid with key "foo" must NOT collide with another grid whose canonical
+        // GridCacheKey starts with "foo_" (e.g. "foo_opensim_example_8002-<16hex>").
+        val doomedGrid = Grid(
+            key = "foo",
+            label = "Foo Grid",
+            loginUrl = "http://alpha.example:8002/",
+        )
+        val innocentGrid = Grid(
+            key = "custom-foo-opensim",
+            label = "Foo OpenSim Grid",
+            loginUrl = "http://foo.opensim.example:8002/",
+        )
+        prefs.addCustomGrid(doomedGrid)
+        prefs.addCustomGrid(innocentGrid)
+
+        val doomedScope = GridCacheKey.fromGrid(doomedGrid)
+        val innocentScope = GridCacheKey.fromGrid(innocentGrid)
+        assertTrue("Expected innocent canonical scope to start with foo_", innocentScope.startsWith("foo_"))
+
+        val doomedAcct = prefs.canonicalAccountScope(doomedGrid.key, "Alice Resident")
+        val innocentAcct = prefs.canonicalAccountScope(innocentGrid.key, "Alice Resident")
+        val notif = PersistedNotifications(emptyList(), true)
+
+        // Seed both grids across all scoped key families, plus legacy foo_* AO/blacklist keys.
+        prefs.saveCachedMuteList(agentId, "1 $agentId Doomed|0\n", 1L, doomedScope)
+        prefs.saveCachedMuteList(agentId, "1 $agentId Innocent|0\n", 2L, innocentScope)
+        prefs.saveNotifications(agentId, notif, doomedScope)
+        prefs.saveNotifications(agentId, notif, innocentScope)
+        prefs.saveCachedFavoriteLandmarks(doomedGrid.key, "Alice Resident", listOf(CachedFavoriteLandmark("D", "RegD", 1, 2, 3)))
+        prefs.saveCachedFavoriteLandmarks(innocentGrid.key, "Alice Resident", listOf(CachedFavoriteLandmark("I", "RegI", 4, 5, 6)))
+        prefs.saveRecentTeleportLocations(doomedGrid.key, listOf(TeleportHistoryEntry("RegD", 1L, 1f, 2f, 3f, 100L)))
+        prefs.saveRecentTeleportLocations(innocentGrid.key, listOf(TeleportHistoryEntry("RegI", 2L, 1f, 2f, 3f, 200L)))
+        prefs.saveAoProfile(doomedAcct, AoProfile(enabled = true, activeSetId = "doomed", sets = listOf(AoSet("doomed", "D", emptyMap()))))
+        prefs.saveAoProfile(innocentAcct, AoProfile(enabled = true, activeSetId = "innocent", sets = listOf(AoSet("innocent", "I", emptyMap()))))
+        prefs.saveAssetBlacklist(doomedAcct, listOf(AssetBlacklistEntry(agentId, "D", AssetBlacklistType.OBJECT, "R", 1L)))
+        prefs.saveAssetBlacklist(innocentAcct, listOf(AssetBlacklistEntry(agentId, "I", AssetBlacklistType.OBJECT, "R", 2L)))
+        prefs.saveAvatarOverrides(mapOf(agentId to AvatarRenderOverride.ALWAYS_JELLYDOLL), doomedScope)
+        prefs.saveAvatarOverrides(mapOf(agentId to AvatarRenderOverride.ALWAYS_RENDER), innocentScope)
+        prefs.setAvatarHoverHeight(agentId, 0.4f, doomedScope)
+        prefs.setAvatarHoverHeight(agentId, -0.4f, innocentScope)
+        sp.data["ao_profile_foo_legacy_resident"] = AoCodec.encode(AoProfile(enabled = true, activeSetId = "legacy", sets = emptyList()))
+        sp.data["asset_blacklist_v1_foo_legacy_resident"] = AssetBlacklistCodec.encode(listOf(AssetBlacklistEntry(agentId, "L", AssetBlacklistType.OBJECT, "R", 3L)))
+
+        prefs.removeCustomGrid(doomedGrid.key)
+
+        // Doomed grid canonical and legacy keys removed.
+        assertNull(prefs.loadCachedMuteList(agentId, doomedScope))
+        assertNull(prefs.loadNotifications(agentId, doomedScope))
+        assertTrue(prefs.loadCachedFavoriteLandmarks(doomedGrid.key, "Alice Resident").isEmpty())
+        assertTrue(prefs.loadRecentTeleportLocations(doomedGrid.key).isEmpty())
+        assertFalse(sp.contains("ao_profile_$doomedAcct"))
+        assertFalse(sp.contains("asset_blacklist_v1_$doomedAcct"))
+        assertFalse(sp.contains("ao_profile_foo_legacy_resident"))
+        assertFalse(sp.contains("asset_blacklist_v1_foo_legacy_resident"))
+        assertTrue(prefs.loadAvatarOverrides(doomedScope).isEmpty())
+        assertEquals(0f, prefs.avatarHoverHeight(agentId, doomedScope), 0.0001f)
+
+        // Innocent grid whose canonical scope starts with "foo_" is 100% preserved.
+        assertEquals(2L, prefs.loadCachedMuteList(agentId, innocentScope)?.crc)
+        assertNotNull(prefs.loadNotifications(agentId, innocentScope))
+        assertEquals(1, prefs.loadCachedFavoriteLandmarks(innocentGrid.key, "Alice Resident").size)
+        assertEquals(1, prefs.loadRecentTeleportLocations(innocentGrid.key).size)
+        assertEquals("innocent", prefs.loadAoProfile(innocentAcct).activeSetId)
+        assertEquals(1, prefs.loadAssetBlacklist(innocentAcct).size)
+        assertEquals(mapOf(agentId to AvatarRenderOverride.ALWAYS_RENDER), prefs.loadAvatarOverrides(innocentScope))
+        assertEquals(-0.4f, prefs.avatarHoverHeight(agentId, innocentScope), 0.0001f)
+    }
+
+    @Test
+    fun clearGridSessionCachesDoesNotWipeOtherGridWithUnderscorePrefixedCanonicalScope() {
+        val sp = PerGridTestSharedPreferences()
+        val prefs = Prefs(sp)
+        val agentId = UUID.randomUUID()
+
+        val agniClone = Grid(
+            key = "custom-agni-opensim",
+            label = "Agni OpenSim",
+            loginUrl = "http://agni.opensim.example:8002/",
+        )
+        prefs.addCustomGrid(agniClone)
+
+        val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
+        val cloneScope = GridCacheKey.fromGrid(agniClone)
+        assertTrue("Expected clone canonical scope to start with agni_", cloneScope.startsWith("agni_"))
+
+        val notif = PersistedNotifications(emptyList(), false)
+        prefs.saveCachedMuteList(agentId, "1 $agentId Agni|0\n", 10L, agniScope)
+        prefs.saveCachedMuteList(agentId, "1 $agentId Clone|0\n", 20L, cloneScope)
+        prefs.saveNotifications(agentId, notif, agniScope)
+        prefs.saveNotifications(agentId, notif, cloneScope)
+        prefs.saveCachedFavoriteLandmarks(Grid.AGNI.key, "Bob Resident", listOf(CachedFavoriteLandmark("A", "Ahern", 1, 2, 3)))
+        prefs.saveCachedFavoriteLandmarks(agniClone.key, "Bob Resident", listOf(CachedFavoriteLandmark("C", "CloneReg", 4, 5, 6)))
+        prefs.saveRecentTeleportLocations(Grid.AGNI.key, listOf(TeleportHistoryEntry("Ahern", 1L, 1f, 2f, 3f, 100L)))
+        prefs.saveRecentTeleportLocations(agniClone.key, listOf(TeleportHistoryEntry("CloneReg", 2L, 1f, 2f, 3f, 200L)))
+
+        prefs.clearGridSessionCaches(agniScope)
+
+        // Agni session caches cleared.
+        assertNull(prefs.loadCachedMuteList(agentId, agniScope))
+        assertNull(prefs.loadNotifications(agentId, agniScope))
+        assertTrue(prefs.loadCachedFavoriteLandmarks(Grid.AGNI.key, "Bob Resident").isEmpty())
+        assertTrue(prefs.loadRecentTeleportLocations(Grid.AGNI.key).isEmpty())
+
+        // agni_opensim_example_8002-<16hex> session caches completely untouched.
+        assertEquals(20L, prefs.loadCachedMuteList(agentId, cloneScope)?.crc)
+        assertNotNull(prefs.loadNotifications(agentId, cloneScope))
+        assertEquals(1, prefs.loadCachedFavoriteLandmarks(agniClone.key, "Bob Resident").size)
+        assertEquals(1, prefs.loadRecentTeleportLocations(agniClone.key).size)
+    }
+
+    @Test
+    fun chatLogStoreClearGridPreservesOtherGridCanonicalDirectoryWithMatchingPrefix() {
+        val tempDir = Files.createTempDirectory("chat_log_prefix_collision_test").toFile()
+        try {
+            val store = ChatLogStore(tempDir)
+            val doomedGrid = Grid(
+                key = "foo",
+                label = "Foo Grid",
+                loginUrl = "http://alpha.example:8002/",
+            )
+            val innocentGrid = Grid(
+                key = "custom-foo-opensim",
+                label = "Foo OpenSim",
+                loginUrl = "http://foo.opensim.example:8002/",
+            )
+            val doomedScope = GridCacheKey.fromGrid(doomedGrid)
+            val innocentScope = GridCacheKey.fromGrid(innocentGrid)
+            assertTrue(innocentScope.startsWith("foo_"))
+
+            val doomedAcct = "${doomedScope}_${AccountKey.of(doomedScope, "Alice Resident")}"
+            val innocentAcct = "${innocentScope}_${AccountKey.of(innocentScope, "Alice Resident")}"
+            val rec = ChatLogRecord(1000L, ChatLogStore.CHANNEL_LOCAL, "Local Chat", "Alice", "Hello", true)
+
+            store.append(doomedAcct, rec)
+            store.append(innocentAcct, rec)
+            val legacyFooDir = File(tempDir, ChatLogStore.sanitizeKey("foo_Alice Resident"))
+            legacyFooDir.mkdirs()
+            File(legacyFooDir, "transcript.log").writeText("${ChatLogStore.encodeRecord(rec)}\n", Charsets.UTF_8)
+
+            store.clearGrid(doomedScope, legacyGridKey = "foo")
+
+            assertTrue("Doomed canonical transcripts must be removed", store.loadAll(doomedAcct).isEmpty())
+            assertFalse("Doomed canonical dir must be removed", File(tempDir, doomedScope).exists())
+            assertFalse("Doomed legacy flat transcript dir must be removed", legacyFooDir.exists())
+            assertTrue("Innocent canonical dir starting with foo_ must be preserved", File(tempDir, innocentScope).exists())
+            assertEquals(listOf(rec), store.loadAll(innocentAcct))
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun prefsKeyRegistryExcludesCachedFavoritesAndLastMuteCrcAndAllowlistsAvatarOverridesV2() {
         assertTrue(PrefsKeyRegistry.isExcludedKey("cached_favorites_agni_abcdef"))
         assertNull(PrefsKeyRegistry.resolve("cached_favorites_agni_abcdef"))
@@ -601,6 +796,8 @@ class PrefsPerGridCacheTest {
         assertTrue(viewerHostSrc.contains("prefs.clearGridSessionCaches("))
         assertTrue(viewerHostSrc.contains("prefs.clearAllGridSessionCaches()"))
         assertTrue(viewerHostSrc.contains("chatLogStore.clearGrid("))
+        assertTrue(viewerHostSrc.contains("recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)"))
+        assertTrue(viewerHostSrc.contains("switchActiveGridCacheLocked(Grid.AGNI)"))
     }
 
     private fun PerGridTestSharedPreferences.keysContaining(fragment: String): Boolean = data.keys.any { it.contains(fragment) && it != "custom_grids" && it != "saved_account_profiles" }

@@ -2007,10 +2007,6 @@ class ViewerHost(
                 if (online && !wasOnline) {
                     bugReporter.recordBreadcrumb("network", "Connectivity restored")
                     bugReporter.onConnectivityRestored()
-                    val st = session.state.value
-                    if (st == ConnectionState.CONNECTED || st == ConnectionState.RECONNECTING) {
-                        session.voice.onNetworkHandover()
-                    }
                 } else if (!online && wasOnline) {
                     bugReporter.recordBreadcrumb("network", "Connectivity lost")
                 }
@@ -2713,7 +2709,19 @@ class ViewerHost(
                         IncomingCallAlertMode.BACKGROUND_NOTIFICATION -> {
                             incomingCallRingtone.stop()
                             if (incoming != null) {
-                                val _ = VoiceCallNotifications.showIncomingCall(app, incoming)
+                                val posted = VoiceCallNotifications.showIncomingCall(app, incoming)
+                                if (!posted) {
+                                    bugReporter.recordBreadcrumb(
+                                        "voice",
+                                        "Failed to post incoming call notification for callId=${incoming.callId}",
+                                    )
+                                    val _ = runCatching {
+                                        android.util.Log.w(
+                                            "ViewerHost",
+                                            "Failed to post incoming call notification for callId=${incoming.callId}",
+                                        )
+                                    }
+                                }
                             }
                         }
 
@@ -3063,6 +3071,9 @@ class ViewerHost(
                 switchActiveGridCache(grid)
                 recentTeleportLocations.value = prefs.loadRecentTeleportLocations(grid.key)
                 session.connect(result, grid)
+                session.accountMaturity.value.current?.let { confirmed ->
+                    prefs.lastSyncedMaturityRating = confirmed.code
+                }
                 clearLoginFormDraft()
                 loginUi.value = LoginUi.Idle
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -3367,7 +3378,8 @@ class ViewerHost(
             val activeScope = caches.activeGridKey()
             caches.clearAll()
             prefs.clearGridSessionCaches(activeScope)
-            recentTeleportLocations.value = emptyList()
+            recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
+            cachedFavoritesRevision.value += 1L
             cacheOverview.value = caches.overview()
             withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
         }
@@ -3382,6 +3394,7 @@ class ViewerHost(
             caches.clearAllGrids()
             prefs.clearAllGridSessionCaches()
             recentTeleportLocations.value = emptyList()
+            cachedFavoritesRevision.value += 1L
             cacheOverview.value = caches.overview()
             withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
         }
@@ -3760,6 +3773,32 @@ class ViewerHost(
     fun setDisplayNameFormat(format: app.linkpoint.core.model.DisplayNameFormat) {
         prefs.displayNameFormat = format
         session.setDisplayNameFormat(format)
+    }
+
+    /**
+     * Sync a new account maturity rating with the connected grid and persist the confirmed
+     * server value in [Prefs] for non-authoritative offline display.
+     */
+    suspend fun updateAccountMaturity(
+        target: app.linkpoint.core.model.MaturityRating,
+    ): Result<app.linkpoint.core.model.MaturityRating> = session.updateAccountMaturity(target).onSuccess { confirmed ->
+        prefs.lastSyncedMaturityRating = confirmed.code
+    }
+
+    /**
+     * Raise the account's maturity rating to its server-permitted maximum and automatically
+     * retry the blocked teleport once the simulator confirms the update.
+     */
+    fun raiseAccountMaturityAndRetryTeleport() {
+        val state = session.accountMaturity.value
+        val target = state.maxAllowed ?: return
+        if (!state.canRaise) return
+        scope.launch {
+            val result = updateAccountMaturity(target)
+            if (result.isSuccess) {
+                session.retryTeleport()
+            }
+        }
     }
 
     /** Launch a teleport on [scope] so dismissing a modal (e.g. Picks / Classifieds) does not cancel it. */
@@ -5400,20 +5439,26 @@ class ViewerHost(
 
     fun deleteCustomGrid(key: String) {
         val cleanKey = key.trim().lowercase(Locale.US)
+        if (cleanKey.isEmpty()) return
         val removed = customGrids.value.firstOrNull { it.key.trim().lowercase(Locale.US) == cleanKey }
+        val removedCacheKey = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(cleanKey)
+        val wasActiveGrid = prefs.gridKey.trim().lowercase(Locale.US) == cleanKey ||
+            activeGridCacheKey.value == removedCacheKey ||
+            prefs.activeGridCacheKey == removedCacheKey
         val updated = prefs.removeCustomGrid(key)
         customGrids.value = updated
         savedAccounts.value = prefs.loadSavedAccounts()
         refreshActiveGrid()
         savedPasswordCount.value = prefs.savedPasswordCount()
-        val removedCacheKey = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(cleanKey)
-        if (activeGridCacheKey.value == removedCacheKey) {
+        cachedFavoritesRevision.value += 1L
+        if (wasActiveGrid) {
             avatarOverrides.value = prefs.loadAvatarOverrides()
             recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
         }
         scope.launch(Dispatchers.IO) {
             gridCacheMutex.withLock {
-                val isActiveCache = removedCacheKey == caches.activeGridKey() ||
+                val isActiveCache = wasActiveGrid ||
+                    removedCacheKey == caches.activeGridKey() ||
                     removedCacheKey == activeGridCacheKey.value ||
                     removedCacheKey == prefs.activeGridCacheKey
                 if (isActiveCache) {
