@@ -72,6 +72,7 @@ import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -785,7 +786,10 @@ private fun Messages(
         if (id == null) {
             if (threads.isEmpty() && sortedConferences.isEmpty() && conferenceInvites.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    Empty("No messages yet. Open someone from People to start one.")
+                    LinkpointStateBlock(
+                        message = "No messages yet. Open someone from People to start one.",
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
                 return
             }
@@ -1308,7 +1312,10 @@ private fun ConferenceConversationView(
 
         if (visibleEntries.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                Empty(stringResource(R.string.chat_conference_empty_transcript))
+                LinkpointStateBlock(
+                    message = stringResource(R.string.chat_conference_empty_transcript),
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         } else {
             LazyColumn(
@@ -1572,7 +1579,10 @@ private fun GroupsChat(
         if (gid == null) {
             if (allGroups.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    Empty(stringResource(R.string.chat_group_empty))
+                    LinkpointStateBlock(
+                        message = stringResource(R.string.chat_group_empty),
+                        modifier = Modifier.fillMaxSize(),
+                    )
                 }
                 return
             }
@@ -2123,7 +2133,12 @@ private fun TranscriptList(
     }
 
     if (messages.isEmpty() && pendingLures.isEmpty()) {
-        Box(modifier) { Empty(emptyMessage) }
+        Box(modifier) {
+            LinkpointStateBlock(
+                message = emptyMessage,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         return
     }
     LazyColumn(
@@ -2373,12 +2388,5 @@ private fun Composer(
                 }
             }
         }
-    }
-}
-
-@Composable
-fun Empty(message: String) {
-    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

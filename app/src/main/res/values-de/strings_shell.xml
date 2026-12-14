@@ -57,8 +57,6 @@
     <string name="dest_grid_console_errors_empty">Keine Fehler-Telemetrieeinträge aufgezeichnet.</string>
     <string name="dest_offline_grid_account_title">Lokales Sandbox-Konto</string>
     <string name="dest_offline_grid_account_subtitle">Verbindungsberechtigungen und aktives Netzprofil</string>
-    <string name="dest_offline_grid_account_body">Verbinden Sie sich mit der gebündelten Anmelde-URL für die lokale Region auf diesem Gerät oder über Ihr lokales Wi-Fi-Netzwerk.</string>
-    <string name="dest_offline_grid_account_grid_label">Aktives Netz: %1$s</string>
     <string name="dest_offline_grid_account_login_url">Login URL: %1$s</string>
     <string name="dest_offline_grid_account_not_running">Starten Sie die lokale Region unter Status, um eine Live-Login-URL zu generieren.</string>
     <string name="dest_offline_grid_oar_title">OAR World State</string>
@@ -68,7 +66,6 @@
     <string name="dest_offline_grid_assets_title">Lokale Netzanlagen</string>
     <string name="dest_offline_grid_assets_subtitle">Scene Objects und Textur Pipeline Zusammenfassung</string>
     <string name="dest_offline_grid_assets_scene_count">Geladene Szenenobjekte: %1$d</string>
-    <string name="dest_offline_grid_assets_body">Lokale Sandbox-Assets werden direkt von der Embedded-Region-Laufzeit aus bedient, während der Simulator aktiv ist.</string>
     <string name="dest_offline_grid_cache_title">Lokaler Grid Cache</string>
     <string name="dest_offline_grid_cache_subtitle">Speicherort und Cache-Einstellungen</string>
     <string name="dest_offline_grid_cache_location">Cache-Speicherung: %1$s</string>

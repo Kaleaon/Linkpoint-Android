@@ -59,8 +59,6 @@
     <string name="dest_grid_console_errors_empty">No se registran entradas de telemetría de error.</string>
     <string name="dest_offline_grid_account_title">Cuenta de Sandbox Local</string>
     <string name="dest_offline_grid_account_subtitle">Credenciales de conexión y perfil de red activo</string>
-    <string name="dest_offline_grid_account_body">Conectar usando la URL de inicio de sesión de la región local en este dispositivo o en la red Wi-Fi local.</string>
-    <string name="dest_offline_grid_account_grid_label">Cuadrícula activa: %1$s</string>
     <string name="dest_offline_grid_account_login_url">URL de inicio de sesión: %1$s</string>
     <string name="dest_offline_grid_account_not_running">Comience la región local bajo Status para generar una URL de inicio de sesión en vivo.</string>
     <string name="dest_offline_grid_oar_title">OAR World State</string>
@@ -70,7 +68,6 @@
     <string name="dest_offline_grid_assets_title">Activos locales de agarre</string>
     <string name="dest_offline_grid_assets_subtitle">Objetos de escena y resumen de la textura</string>
     <string name="dest_offline_grid_assets_scene_count">Objetos de escena cargados: %1$d</string>
-    <string name="dest_offline_grid_assets_body">Los activos locales de caja de arena se sirven directamente desde el tiempo de ejecución de la región incrustada mientras que el simulador está activo.</string>
     <string name="dest_offline_grid_cache_title">Local Grid Cache</string>
     <string name="dest_offline_grid_cache_subtitle">Ubicación de almacenamiento y configuración de caché</string>
     <string name="dest_offline_grid_cache_location">Almacenamiento de caché: %1$s</string>

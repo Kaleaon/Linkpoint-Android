@@ -16,6 +16,9 @@
     <string name="chat_group_session_active">グループセッションのアクティブ</string>
     <string name="chat_group_session_starting">グループセッションの開始</string>
     <string name="chat_action_back_cd">バックナンバー</string>
+    <string name="chat_previous_session_divider">前回のセッション</string>
+    <string name="chat_previous_session_full_log">完全なログ</string>
+    <string name="social_presence_and_logs_open_conversation">会話を開く</string>
     <string name="social_chat_local">ローカルエリア</string>
     <string name="social_chat_messages">メッセージ</string>
     <string name="social_chat_groups">グループ</string>
@@ -301,7 +304,11 @@
     <string name="social_info_filter_all">すべて すべて</string>
     <string name="social_info_include_trash">ゴミ箱を含んで下さい</string>
     <string name="social_info_no_matching_destination_folders">マッチング先のフォルダはありません。</string>
+    <string name="social_info_take_box">ボックスを取る</string>
     <string name="social_info_delete_box">ボックスの削除</string>
+    <string name="social_info_delete_box_confirm_title">インワールドのボックスを削除しますか？</string>
+    <string name="social_info_delete_box_confirm_message">リージョンから \"%1$s\" を削除しますか？コピーされたアイテムの受け取りが確認されていません。安全にインベントリへ戻すには「ボックスを取る」を選択してください。</string>
+    <string name="social_info_delete_box_confirm_no_copy_message">警告: \"%1$s\" には受け取り未確認のコピー不可アイテムが含まれています。このボックスを削除するとアイテムが永久に失われる可能性があります。「ボックスを取る」で安全にインベントリへ戻してください。</string>
     <string name="social_info_open_theme_layout_studio">オープンテーマ&amp;レイアウトスタジオ</string>
     <string name="social_chat_lure_from">%1$sから</string>
     <string name="social_info_search_loaded_folders_items">ロードされたフォルダとアイテムを検索…</string>
@@ -312,6 +319,7 @@
     <string name="social_info_landmark_no_destination_asset">このランドマークには、先物IDはありません。</string>
     <string name="social_info_landmark_confirm_teleport">このランドマークへのテレポートを開始することを確認します。</string>
     <string name="social_info_currently_worn_on_layer">現在、%1$sレイヤーで着用</string>
+    <string name="social_info_attached_badge">装着中</string>
     <string name="social_info_updates_wearable_layer_outfit">%1$s ウェアラブルレイヤー &amp; 現在のアウトフィットを更新</string>
     <string name="social_info_wear_on_top_of_layers">既存の %1$s 層の上に摩耗</string>
     <string name="social_info_remove_from_layer">%1$sから削除する</string>
@@ -368,18 +376,6 @@
     <string name="radar_object_focus">フォーカス</string>
     <string name="radar_object_beacon">スタッフ</string>
     <string name="radar_object_unnamed">未名称のオブジェクト</string>
-    <string name="chat_previous_session_divider">前回のセッション</string>
-    <string name="chat_previous_session_full_log">完全なログ</string>
-    <string name="social_presence_and_logs_open_conversation">会話を開く</string>
-    <string name="social_info_take_box">ボックスを取る</string>
-    <string name="social_info_delete_box_confirm_title">インワールドのボックスを削除しますか？</string>
-    <string name="social_info_delete_box_confirm_message">リージョンから \"%1$s\" を削除しますか？コピーされたアイテムの受け取りが確認されていません。安全にインベントリへ戻すには「ボックスを取る」を選択してください。</string>
-    <string name="social_info_delete_box_confirm_no_copy_message">警告: \"%1$s\" には受け取り未確認のコピー不可アイテムが含まれています。このボックスを削除するとアイテムが永久に失われる可能性があります。「ボックスを取る」で安全にインベントリへ戻してください。</string>
-    <string name="social_info_attached_badge">装着中</string>
-    <string name="social_alt_switch_biometric_title">保存済みアカウントのロックを解除</string>
-    <string name="social_alt_switch_biometric_subtitle">%1$s としてサインインするため本人確認を行ってください</string>
-    <string name="social_alt_switch_biometric_cancelled">生体認証によるロック解除がキャンセルされました。アカウント切替を中止しました。</string>
-    <string name="social_alt_switch_biometric_failed">生体認証によるロック解除に失敗しました: %1$s</string>
     <string name="chat_conference_invite_title">カンファレンス招待</string>
     <string name="chat_conference_invite_from">%1$sからの招待</string>
     <string name="chat_conference_join">参加</string>
@@ -390,14 +386,18 @@
     <string name="chat_conference_roster_empty">まだ参加者が表示されていません。</string>
     <string name="chat_conference_empty_transcript">このカンファレンスにはまだメッセージがありません。</string>
     <string name="chat_conference_tap_to_open">タップしてカンファレンスを開く</string>
+    <plurals name="chat_conference_participant_count">
+        <item quantity="other">参加者 %1$d人</item>
+    </plurals>
     <string name="social_conference_select">カンファレンス</string>
     <string name="social_conference_cancel">キャンセル</string>
     <string name="social_conference_selected_hint">2人以上の住人を選択してください</string>
     <string name="social_conference_start">カンファレンスを開始</string>
     <string name="social_conference_start_count">カンファレンスを開始 (%1$d)</string>
-    <plurals name="chat_conference_participant_count">
-        <item quantity="other">参加者 %1$d人</item>
-    </plurals>
+    <string name="social_alt_switch_biometric_title">保存済みアカウントのロックを解除</string>
+    <string name="social_alt_switch_biometric_subtitle">%1$s としてサインインするため本人確認を行ってください</string>
+    <string name="social_alt_switch_biometric_cancelled">生体認証によるロック解除がキャンセルされました。アカウント切替を中止しました。</string>
+    <string name="social_alt_switch_biometric_failed">生体認証によるロック解除に失敗しました: %1$s</string>
     <string name="notif_channel_private_im_name">プライベートIM</string>
     <string name="notif_channel_private_im_desc">Linkpointがバックグラウンドにある間の直接IMおよびスクリプトオブジェクトからのIM</string>
     <string name="notif_channel_group_chat_name">グループチャットと通知</string>

@@ -174,6 +174,9 @@ object Msg {
     /** MeanCollisionAlert: Low 136, Trusted, Zerocoded (message_template.msg). Reports avatar bumps, pushes, and object collisions. */
     val MeanCollisionAlert = low(136)
     val ChatFromSimulator = low(139)
+
+    /** SimStats: Low 140, Trusted, Unencoded (message_template.msg). Periodic simulator FPS, time dilation, and workload metrics. */
+    val SimStats = low(140)
     val RegionHandshake = low(148)
     val RegionHandshakeReply = low(149)
 

@@ -2383,6 +2383,7 @@ class AppearanceBakeCoordinatorTest {
             try {
                 session.connect(buildLogin(sim, initialCofVersion = 10))
                 val _ = session.appearanceBakeCoordinator.regionConfig.awaitState(what = "SSA enabled") { it.isSsaEnabled }
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
 
                 // 1. In-flight COF fetch returns stale version 10; refreshCof must force a fresh fetch for version 12.
                 val inFlightStale = async { session.fetchInventoryFolder(cofId) }

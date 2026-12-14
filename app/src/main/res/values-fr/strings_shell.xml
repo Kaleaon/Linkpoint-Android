@@ -59,8 +59,6 @@
     <string name="dest_grid_console_errors_empty">Aucune erreur d\'entrée de télémétrie enregistrée.</string>
     <string name="dest_offline_grid_account_title">Compte local Sandbox</string>
     <string name="dest_offline_grid_account_subtitle">Identifications de connexion et profil de grille actif</string>
-    <string name="dest_offline_grid_account_body">Connectez-vous en utilisant l\'URL de connexion de la région locale sur cet appareil ou sur votre réseau Wi-Fi local.</string>
-    <string name="dest_offline_grid_account_grid_label">Grille active : %1$s</string>
     <string name="dest_offline_grid_account_login_url">URL de connexion : %1$s</string>
     <string name="dest_offline_grid_account_not_running">Démarrer la région locale sous Statut pour générer une URL de connexion en direct.</string>
     <string name="dest_offline_grid_oar_title">OAR État mondial</string>
@@ -70,7 +68,6 @@
     <string name="dest_offline_grid_assets_title">Ressources du réseau local</string>
     <string name="dest_offline_grid_assets_subtitle">Scène des objets et résumé du pipeline de texture</string>
     <string name="dest_offline_grid_assets_scene_count">Objets de scène chargés : %1$d</string>
-    <string name="dest_offline_grid_assets_body">Les actifs de bacs à sable locaux sont directement desservis par le simulateur pendant que celui-ci est actif.</string>
     <string name="dest_offline_grid_cache_title">Cache de grille locale</string>
     <string name="dest_offline_grid_cache_subtitle">Emplacement du stockage et paramètres du cache</string>
     <string name="dest_offline_grid_cache_location">Stockage des caches: %1$s</string>

@@ -17,6 +17,7 @@ import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 /** A raw received message, before it is decoded into an [Incoming]. */
 class Received(val id: Int, val body: ByteArray)
@@ -54,6 +55,18 @@ class Circuit @JvmOverloads constructor(
     @Volatile private var socket = DatagramSocket().apply { soTimeout = 500 }
     private val sequence = AtomicInteger(0)
     private val pingId = AtomicInteger(0)
+    private val packetsSentCount = AtomicLong(0L)
+    private val packetsResentCount = AtomicLong(0L)
+    private val packetsLostCount = AtomicLong(0L)
+
+    /** Estimated packet loss ratio in `[0f, 1f]` computed from resent and dropped reliable packets. */
+    val packetLossRatio: Float
+        get() {
+            val sent = packetsSentCount.get()
+            if (sent <= 0L) return 0f
+            val dropped = packetsResentCount.get() + packetsLostCount.get()
+            return (dropped.toFloat() / sent.toFloat()).coerceIn(0f, 1f)
+        }
     private class Pending(var bytes: ByteArray, var sentAt: Long, var tries: Int, val id: Int)
     private val pending = ConcurrentHashMap<Int, Pending>()
     private val toAck = java.util.Collections.synchronizedList(ArrayList<Int>())
@@ -184,6 +197,7 @@ class Circuit @JvmOverloads constructor(
             PacketCodec.encode(seq, flags, msg.id, msg.body)
         }
         if (msg.reliable) pending[seq] = Pending(bytes, monotonicClock(), 0, msg.id)
+        packetsSentCount.incrementAndGet()
         transmit(bytes)
     }
 
@@ -350,11 +364,13 @@ class Circuit @JvmOverloads constructor(
             if (now - p.sentAt < resendIntervalMs) continue
             if (p.tries >= maxResends) {
                 pending.remove(seq)
+                packetsLostCount.incrementAndGet()
                 _lost.tryEmit(p.id)
                 continue
             }
             p.tries++
             p.sentAt = now
+            packetsResentCount.incrementAndGet()
             val resentBytes = p.bytes.copyOf().also { it[0] = (it[0].toInt() or PacketFlags.RESENT).toByte() }
             p.bytes = resentBytes
             transmit(resentBytes)

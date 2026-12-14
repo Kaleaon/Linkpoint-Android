@@ -374,6 +374,19 @@ sealed class Incoming {
         val sunPhase: Float,
         val sunAngVelocity: FloatArray,
     ) : Incoming()
+
+    /**
+     * SimStats (Low 140): periodic simulator health metrics (`Region` block + variable `Stat` blocks).
+     * Standard `LLStatID` values include `0` (time dilation), `1` (sim FPS), `2` (physics FPS),
+     * `13` (agents), and `15` (active scripts).
+     */
+    data class SimStats(
+        val regionX: Long,
+        val regionY: Long,
+        val regionFlags: Long,
+        val objectCapacity: Long,
+        val stats: Map<Int, Float>,
+    ) : Incoming()
     data class MapBlocks(val blocks: List<MapBlockInfo>) : Incoming()
     data class MapItems(val flags: Long, val itemType: Int, val items: List<MapItemInfo>) : Incoming()
     data class KickUser(val reason: String) : Incoming()
@@ -3876,6 +3889,31 @@ object Messages {
                 r.vec3(),
             )
 
+            Msg.SimStats -> {
+                val regionX = r.u32()
+                val regionY = r.u32()
+                val regionFlags = r.u32()
+                val objectCapacity = r.u32()
+                val statCount = if (r.remaining > 0) r.u8() else 0
+                val stats = LinkedHashMap<Int, Float>(statCount)
+                repeat(statCount) {
+                    if (r.remaining >= 8) {
+                        val statId = r.u32().toInt()
+                        val statValue = r.f32()
+                        if (statValue.isFinite()) {
+                            stats[statId] = statValue
+                        }
+                    }
+                }
+                Incoming.SimStats(
+                    regionX = regionX,
+                    regionY = regionY,
+                    regionFlags = regionFlags,
+                    objectCapacity = objectCapacity,
+                    stats = stats,
+                )
+            }
+
             Msg.MapBlockReply -> {
                 r.uuid()
                 r.u32()
@@ -5108,5 +5146,27 @@ object Messages {
             return prompt to extracted
         }
         return message.trim() to ""
+    }
+
+    /** Encodes a `SimStats` (Low 140) UDP packet for simulator telemetry or tests. */
+    fun simStats(
+        regionX: Long = 0L,
+        regionY: Long = 0L,
+        regionFlags: Long = 0L,
+        objectCapacity: Long = 15_000L,
+        stats: Map<Int, Float>,
+    ): Outgoing {
+        val entries = stats.entries.take(255)
+        val w = WireWriter()
+            .u32(regionX)
+            .u32(regionY)
+            .u32(regionFlags)
+            .u32(objectCapacity)
+            .u8(entries.size)
+        for ((statId, statValue) in entries) {
+            w.u32(statId.toLong() and 0xFFFF_FFFFL)
+            w.f32(statValue)
+        }
+        return Outgoing(Msg.SimStats, w.toByteArray(), reliable = false)
     }
 }

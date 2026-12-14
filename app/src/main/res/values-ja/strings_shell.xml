@@ -55,8 +55,6 @@
     <string name="dest_grid_console_errors_empty">エラーのテレメトリーエントリが記録されていない。</string>
     <string name="dest_offline_grid_account_title">ローカルサンドボックスアカウント</string>
     <string name="dest_offline_grid_account_subtitle">接続の資格情報とアクティブなグリッドプロファイル</string>
-    <string name="dest_offline_grid_account_body">このデバイスまたはローカルWi-Fiネットワーク上のバンドルされたローカル地域のログインURLを使用して接続します。</string>
-    <string name="dest_offline_grid_account_grid_label">活動的な格子: %1$s</string>
     <string name="dest_offline_grid_account_login_url">ログイン URL: %1$s</string>
     <string name="dest_offline_grid_account_not_running">Status の下のローカル領域を起動して、ライブログイン URL を生成します。</string>
     <string name="dest_offline_grid_oar_title">OAR世界状態</string>
@@ -66,7 +64,6 @@
     <string name="dest_offline_grid_assets_title">ローカルグリッド資産</string>
     <string name="dest_offline_grid_assets_subtitle">シーンオブジェクトとテクスチャパイプラインの概要</string>
     <string name="dest_offline_grid_assets_scene_count">ロードシーンオブジェクト: %1$d</string>
-    <string name="dest_offline_grid_assets_body">ローカルサンドボックスアセットは、シミュレータがアクティブにしながら、埋め込まれた領域のランタイムから直接提供されます。</string>
     <string name="dest_offline_grid_cache_title">ローカルグリッドキャッシュ</string>
     <string name="dest_offline_grid_cache_subtitle">ストレージの場所とキャッシュ設定</string>
     <string name="dest_offline_grid_cache_location">キャッシュストレージ: %1$s</string>

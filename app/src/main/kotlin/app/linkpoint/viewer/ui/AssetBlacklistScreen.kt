@@ -34,6 +34,7 @@ import app.linkpoint.core.scene.AssetBlacklistEntry
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -206,12 +207,13 @@ internal fun AssetBlacklistScreen(
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         if (filtered.isEmpty()) {
-            Empty(
-                if (allRows.isEmpty()) {
+            LinkpointStateBlock(
+                message = if (allRows.isEmpty()) {
                     stringResource(R.string.blacklist_empty)
                 } else {
                     stringResource(R.string.blacklist_empty_filtered)
                 },
+                modifier = Modifier.fillMaxSize(),
             )
         } else {
             LazyColumn(Modifier.weight(1f).fillMaxWidth()) {

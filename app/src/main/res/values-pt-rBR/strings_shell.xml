@@ -59,8 +59,6 @@
     <string name="dest_grid_console_errors_empty">Nenhuma entrada de telemetria de erro registrada.</string>
     <string name="dest_offline_grid_account_title">Conta da Caixa de Areia local.</string>
     <string name="dest_offline_grid_account_subtitle">Credenciais de conexão e perfil de grade ativa.</string>
-    <string name="dest_offline_grid_account_body">Conecte-se usando o URL de login da região local empacotado neste dispositivo ou em sua rede Wi-Fi local.</string>
-    <string name="dest_offline_grid_account_grid_label">Grade ativa: %1$s</string>
     <string name="dest_offline_grid_account_login_url">URL de login: %1$s</string>
     <string name="dest_offline_grid_account_not_running">Comece a região local em Status para gerar uma URL de login ao vivo.</string>
     <string name="dest_offline_grid_oar_title">OAR World State</string>
@@ -70,7 +68,6 @@
     <string name="dest_offline_grid_assets_title">Ativos locais da grade</string>
     <string name="dest_offline_grid_assets_subtitle">Objetos de cena e resumo de tubulação de textura</string>
     <string name="dest_offline_grid_assets_scene_count">Objetos de cena carregados: %1$d</string>
-    <string name="dest_offline_grid_assets_body">Os ativos locais da caixa de areia são servidos diretamente da região incorporada, enquanto o simulador está ativo.</string>
     <string name="dest_offline_grid_cache_title">Cache da Grelha Local</string>
     <string name="dest_offline_grid_cache_subtitle">Local de armazenamento e configurações de cache</string>
     <string name="dest_offline_grid_cache_location">Armazenamento de cache: %1$s</string>

@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Flag
@@ -55,6 +56,8 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.MarkEmailRead
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Radar
@@ -62,6 +65,7 @@ import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -104,11 +108,15 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import app.linkpoint.core.ViewerIdentity
+import app.linkpoint.core.model.AvatarPickSummary
+import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.core.model.DisplayNameFormat
 import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.MuteType
+import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
@@ -148,15 +156,19 @@ import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -262,10 +274,22 @@ private enum class MoreScreen(
         icon = Icons.Filled.Gamepad,
         section = MoreSection.AVATAR_CREATION,
     ),
+    PROFILE(
+        labelRes = R.string.more_profile_label,
+        subtitleRes = R.string.more_profile_subtitle,
+        icon = Icons.Filled.AccountCircle,
+        section = MoreSection.AVATAR_CREATION,
+    ),
     AREA_SEARCH(
         labelRes = R.string.more_area_search_label,
         subtitleRes = R.string.more_area_search_subtitle,
         icon = Icons.Filled.Radar,
+        section = MoreSection.WORLD_SOCIAL,
+    ),
+    NOTICES(
+        labelRes = R.string.more_notices_label,
+        subtitleRes = R.string.more_notices_subtitle,
+        icon = Icons.Filled.Notifications,
         section = MoreSection.WORLD_SOCIAL,
     ),
     PARCEL(
@@ -320,6 +344,12 @@ private enum class MoreScreen(
         labelRes = R.string.more_settings_label,
         subtitleRes = R.string.more_settings_subtitle,
         icon = Icons.Filled.Settings,
+        section = MoreSection.VIEWER_SYSTEM,
+    ),
+    CACHE(
+        labelRes = R.string.more_cache_label,
+        subtitleRes = R.string.more_cache_subtitle,
+        icon = Icons.Filled.Storage,
         section = MoreSection.VIEWER_SYSTEM,
     ),
     DIAGNOSTICS(
@@ -514,7 +544,7 @@ fun MoreScreen(
                         .fillMaxWidth()
                         .then(profileDecor)
                         .clip(profileShape)
-                        .clickable(role = Role.Button) { host.openOwnProfile() }
+                        .clickable(role = Role.Button) { openRoute(MoreScreen.PROFILE) }
                         .testTag("more_item_my_profile"),
                 ) {
                     Row(
@@ -883,6 +913,10 @@ fun MoreScreen(
 
             MoreScreen.CONTROLS -> ControlsSettingsScreen(host)
 
+            MoreScreen.PROFILE -> ProfileScreen(host)
+
+            MoreScreen.NOTICES -> NoticesScreen(host)
+
             MoreScreen.PARCEL -> ParcelAdminScreen(host)
 
             MoreScreen.TRANSACTIONS -> TransactionsScreen(host)
@@ -904,6 +938,8 @@ fun MoreScreen(
                 onOpenDeveloperSettings = { openRoute(MoreScreen.DEVELOPER_SETTINGS, pushCurrent = true) },
                 onOpenSoundNotifications = { openRoute(MoreScreen.SOUND, pushCurrent = true) },
             )
+
+            MoreScreen.CACHE -> CacheScreen(host)
 
             MoreScreen.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
                 host = host,
@@ -965,7 +1001,10 @@ internal fun ContactsScreen(host: ViewerHost) {
             }
 
             contacts.isEmpty() -> {
-                Empty("Save friends from the People tab to keep them here.")
+                LinkpointStateBlock(
+                    message = "Save friends from the People tab to keep them here.",
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
 
             else -> {
@@ -2785,12 +2824,13 @@ internal fun BlockedListScreen(host: ViewerHost) {
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         if (filtered.isEmpty()) {
-            Empty(
-                if (entries.isEmpty()) {
+            LinkpointStateBlock(
+                message = if (entries.isEmpty()) {
                     "Nobody and nothing is blocked."
                 } else {
                     "No blocked entries match the current filter."
                 },
+                modifier = Modifier.fillMaxSize(),
             )
         } else {
             LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
@@ -3209,6 +3249,327 @@ private fun AddBlockDialog(
                     .linkpointFieldError(uuidError)
                     .testTag("block_uuid_input"),
             )
+        }
+    }
+}
+
+/**
+ * Standalone Cache & Storage management screen mapped to canonical route `CACHE`
+ * (`ScreenSubViewRegistry.SCREEN_CACHE`), reusing [storageAndCacheSettingsItems].
+ */
+@Composable
+fun CacheScreen(
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("cache_screen"),
+        contentPadding = PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        storageAndCacheSettingsItems(host)
+    }
+}
+
+/**
+ * Standalone Notices screen mapped to canonical route `NOTICES`
+ * (`ScreenSubViewRegistry.SCREEN_NOTICES`) with `IM` and `System` sub-view filtering.
+ */
+@Composable
+fun NoticesScreen(
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val notifications by host.session.notifications.collectAsState()
+    val groupNotices by host.session.groupNotices.collectAsState()
+    val subViews by host.subViews.activeSubViews.collectAsState()
+    val activeSubView = subViews[ScreenSubViewRegistry.SCREEN_NOTICES] ?: "im"
+
+    val filteredNotifications = remember(notifications, activeSubView) {
+        if (activeSubView == "im") {
+            notifications.filter { it.kind == NotificationKind.OFFER || it.kind == NotificationKind.WEB_LINK }
+        } else {
+            notifications.filter { it.kind == NotificationKind.SIMULATOR_ALERT || it.kind == NotificationKind.SCRIPT_DIALOG || it.kind == NotificationKind.SCRIPT_PERMISSION }
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(12.dp)
+            .testTag("notices_screen"),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        ThemedToolPanel(
+            title = stringResource(R.string.more_notices_label),
+            subtitle = stringResource(R.string.more_notices_subtitle),
+            accentColor = cs.primary,
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 760.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedFlowActionRow(horizontalSpacing = 8.dp, verticalSpacing = 6.dp) {
+                    ThemedChip(
+                        selected = activeSubView == "im",
+                        onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_NOTICES, "im") },
+                        label = { Text("IM") },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("notices_tab_im"),
+                    )
+                    ThemedChip(
+                        selected = activeSubView == "system",
+                        onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_NOTICES, "system") },
+                        label = { Text("System") },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("notices_tab_system"),
+                    )
+                }
+                if (notifications.any { it.status == NotificationStatus.UNREAD }) {
+                    ThemedButton(
+                        onClick = { host.session.markAllNotificationsRead() },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("notices_mark_all_read"),
+                        variant = ThemedButtonVariant.TEXT,
+                    ) {
+                        Icon(Icons.Filled.MarkEmailRead, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.notices_mark_all_read))
+                    }
+                }
+            }
+
+            if (filteredNotifications.isEmpty() && (activeSubView == "im" || groupNotices.isEmpty())) {
+                LinkpointStateBlock(
+                    kind = StateBlockKind.EMPTY,
+                    title = stringResource(R.string.more_notices_label),
+                    message = stringResource(
+                        if (activeSubView == "im") R.string.notices_empty_im else R.string.notices_empty_system,
+                    ),
+                    icon = Icons.Filled.Notifications,
+                    modifier = Modifier.fillMaxWidth().testTag("notices_empty_state"),
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(filteredNotifications, key = { it.id }) { item ->
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = cs.surfaceContainerLow,
+                            border = BorderStroke(1.dp, cs.outlineVariant),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button) { host.session.markNotificationRead(item.id) },
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(
+                                    text = item.title.ifBlank { "—" },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = if (item.status == NotificationStatus.UNREAD) FontWeight.Bold else FontWeight.Medium,
+                                )
+                                if (item.subtitle.isNotBlank()) {
+                                    Text(
+                                        text = item.subtitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.primary,
+                                    )
+                                }
+                                if (item.body.isNotBlank()) {
+                                    Text(
+                                        text = item.body,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cs.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (activeSubView == "system") {
+                        items(groupNotices, key = { "gn_${it.id}" }) { notice ->
+                            Surface(
+                                shape = MaterialTheme.shapes.small,
+                                color = cs.surfaceContainerLow,
+                                border = BorderStroke(1.dp, cs.outlineVariant),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = notice.subject.ifBlank { notice.groupName.ifBlank { "—" } },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = "${notice.groupName.ifBlank { "—" }} · ${notice.senderName.ifBlank { "—" }}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.primary,
+                                    )
+                                    if (notice.body.isNotBlank()) {
+                                        Text(
+                                            text = notice.body,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = cs.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Standalone resident Profile screen mapped to canonical route `PROFILE`
+ * (`ScreenSubViewRegistry.SCREEN_PROFILE`) with `2nd Life` and `Picks` sub-views.
+ */
+@Composable
+fun ProfileScreen(
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val subViews by host.subViews.activeSubViews.collectAsState()
+    val activeSubView = subViews[ScreenSubViewRegistry.SCREEN_PROFILE] ?: "2nd_life"
+    val selfId = host.session.selfId
+    var profile by remember(selfId) { mutableStateOf<AvatarProfile?>(null) }
+    var picks by remember(selfId) { mutableStateOf<List<AvatarPickSummary>>(emptyList()) }
+    var loading by remember(selfId) { mutableStateOf(selfId != null) }
+
+    LaunchedEffect(selfId) {
+        if (selfId == null) {
+            loading = false
+            return@LaunchedEffect
+        }
+        loading = true
+        profile = runCatching { host.session.requestProfile(selfId) }.getOrNull()
+        picks = runCatching { host.session.requestAvatarPicks(selfId) }.getOrDefault(emptyList())
+        loading = false
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(12.dp)
+            .testTag("profile_screen"),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        ThemedToolPanel(
+            title = host.activeAccountLabel(),
+            subtitle = stringResource(R.string.more_profile_subtitle),
+            accentColor = cs.primary,
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 760.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedFlowActionRow(horizontalSpacing = 8.dp, verticalSpacing = 6.dp) {
+                    ThemedChip(
+                        selected = activeSubView == "2nd_life",
+                        onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "2nd_life") },
+                        label = { Text("2nd Life") },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_2nd_life"),
+                    )
+                    ThemedChip(
+                        selected = activeSubView == "picks",
+                        onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_PROFILE, "picks") },
+                        label = { Text("Picks") },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_tab_picks"),
+                    )
+                }
+                ThemedButton(
+                    onClick = { host.openOwnProfile() },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("profile_open_editor_btn"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.profile_open_editor))
+                }
+            }
+
+            if (loading) {
+                SkeletonDetail(modifier = Modifier.fillMaxWidth())
+            } else if (activeSubView == "picks") {
+                if (picks.isEmpty()) {
+                    LinkpointStateBlock(
+                        kind = StateBlockKind.EMPTY,
+                        title = "Picks",
+                        message = stringResource(R.string.profile_picks_empty),
+                        icon = Icons.Filled.AccountCircle,
+                        modifier = Modifier.fillMaxWidth().testTag("profile_picks_empty"),
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(picks, key = { it.pickId }) { pick ->
+                            SafeListItem(
+                                headlineContent = { Text(pick.name.ifBlank { "—" }, fontWeight = FontWeight.Medium) },
+                                supportingContent = {
+                                    Text(
+                                        text = pick.pickId.toString(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                            )
+                            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.4f))
+                        }
+                    }
+                }
+            } else {
+                val p = profile
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = cs.surfaceContainerLow,
+                    border = BorderStroke(1.dp, cs.outlineVariant),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = "Born: ${p?.bornOn?.takeIf { it.isNotBlank() } ?: "—"}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.primary,
+                        )
+                        Text(
+                            text = p?.about?.takeIf { it.isNotBlank() } ?: "—",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cs.onSurface,
+                        )
+                        if (!p?.profileUrl.isNullOrBlank()) {
+                            Text(
+                                text = p.profileUrl,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

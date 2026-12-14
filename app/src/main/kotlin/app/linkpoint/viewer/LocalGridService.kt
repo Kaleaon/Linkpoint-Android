@@ -13,7 +13,13 @@ import android.util.Log
 import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import app.linkpoint.core.sim.LocalGridAccountInfo
+import app.linkpoint.core.sim.LocalGridAccountStore
+import app.linkpoint.core.sim.LocalGridOarCodec
 import app.linkpoint.core.sim.LocalGridServer
+import app.linkpoint.core.sim.LocalScenePrim
+import app.linkpoint.core.sim.OarExportResult
+import app.linkpoint.core.sim.OarImportResult
 import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -27,6 +33,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.security.SecureRandom
@@ -46,11 +54,70 @@ object LocalGridRuntime {
 
     @Volatile private var secret: String? = null
 
+    @Volatile private var activeServer: LocalGridServer? = null
+
     internal fun activeSecret(): String? = secret
 
-    internal fun update(status: LocalGridStatus, secret: String? = null) {
+    internal fun update(status: LocalGridStatus, secret: String? = null, server: LocalGridServer? = null) {
         this.secret = if (status is LocalGridStatus.Hosting) secret else null
+        this.activeServer = if (status is LocalGridStatus.Hosting) server else null
         mutableStatus.value = status
+    }
+
+    fun residentsFile(filesDir: File): File = File(filesDir, "local-grid/residents.properties")
+
+    fun listAccounts(filesDir: File): List<LocalGridAccountInfo> = activeServer?.listAccounts() ?: LocalGridAccountStore.listAccounts(residentsFile(filesDir))
+
+    fun createAccount(
+        filesDir: File,
+        firstName: String,
+        lastName: String,
+        password: String? = null,
+    ): LocalGridAccountInfo {
+        val running = activeServer
+        return if (running != null) {
+            running.createAccount(firstName, lastName, password)
+        } else {
+            LocalGridAccountStore.createAccount(residentsFile(filesDir), firstName, lastName, password)
+        }
+    }
+
+    fun resetPassword(
+        filesDir: File,
+        firstName: String,
+        lastName: String,
+        newPassword: String,
+    ): LocalGridAccountInfo {
+        val running = activeServer
+        return if (running != null) {
+            running.resetPassword(firstName, lastName, newPassword)
+        } else {
+            LocalGridAccountStore.resetPassword(residentsFile(filesDir), firstName, lastName, newPassword)
+        }
+    }
+
+    fun sceneObjects(): List<LocalScenePrim> = activeServer?.sceneObjectsSnapshot().orEmpty()
+
+    fun exportOar(output: OutputStream): OarExportResult {
+        val running = activeServer
+        return if (running != null) {
+            running.exportOar(output)
+        } else {
+            LocalGridOarCodec.exportOar(
+                regionName = LocalGridServer.REGION_NAME,
+                prims = emptyList(),
+                output = output,
+            )
+        }
+    }
+
+    fun importOar(input: InputStream): OarImportResult {
+        val running = activeServer
+        return if (running != null) {
+            running.importOar(input)
+        } else {
+            LocalGridOarCodec.importOar(input)
+        }
     }
 }
 
@@ -139,6 +206,7 @@ open class LocalGridService : Service() {
                 LocalGridRuntime.update(
                     LocalGridStatus.Hosting(grid.endpoint.loginUrl, shareable, inviteCode),
                     secret = serverSecret,
+                    server = grid,
                 )
                 updateNotification(
                     if (shareable) {

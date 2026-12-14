@@ -27,7 +27,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -75,6 +74,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -415,15 +415,14 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                         color = cs.onSurfaceVariant,
                                     )
                                 }
-                                LinearProgressIndicator(
-                                    progress = { primFraction },
+                                ThemedLinearTrack(
+                                    progress = primFraction,
+                                    fillColor = if (primFraction >= 0.90f) cs.error else cs.primary,
                                     modifier =
                                     Modifier
                                         .fillMaxWidth()
                                         .height(8.dp)
                                         .testTag("parcel_prim_usage_meter"),
-                                    color = if (primFraction >= 0.90f) cs.error else cs.primary,
-                                    trackColor = cs.surfaceContainerHighest,
                                 )
                             }
                         }
@@ -1364,11 +1363,10 @@ private fun ParcelObjectsSection(
                     color = cs.onSurfaceVariant,
                 )
             }
-            LinearProgressIndicator(
-                progress = { primFraction },
+            ThemedLinearTrack(
+                progress = primFraction,
+                fillColor = if (primFraction >= 0.90f) cs.error else cs.primary,
                 modifier = Modifier.fillMaxWidth().height(8.dp),
-                color = if (primFraction >= 0.90f) cs.error else cs.primary,
-                trackColor = cs.surfaceContainerHighest,
             )
         }
     }

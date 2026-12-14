@@ -53,6 +53,7 @@ import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
@@ -651,17 +652,16 @@ fun GridSearchScreen(host: ViewerHost) {
             }
 
             if (searchState.searching || loadingLabel != null || joiningGroup) {
-                LinearProgressIndicator(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .linkpointPoliteStatus(
-                            loadingLabel
-                                ?: if (joiningGroup) {
-                                    "Joining group…"
-                                } else {
-                                    "Searching ${tab.label.lowercase()}…"
-                                },
-                        ),
+                val loadingDesc = loadingLabel
+                    ?: if (joiningGroup) {
+                        "Joining group…"
+                    } else {
+                        "Searching ${tab.label.lowercase()}…"
+                    }
+                SkeletonCardList(
+                    count = 3,
+                    contentDescription = loadingDesc,
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
             statusMessage?.let { msg ->

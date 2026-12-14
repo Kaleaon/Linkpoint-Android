@@ -55,8 +55,6 @@
     <string name="dest_grid_console_errors_empty">没有记录出错的遥测条目 。</string>
     <string name="dest_offline_grid_account_title">本地 sandbox 账户</string>
     <string name="dest_offline_grid_account_subtitle">连接证书和活动网格配置</string>
-    <string name="dest_offline_grid_account_body">使用捆绑的本地区域登录 URL 连接到此设备上或您的本地Wi- Fi网络上 。</string>
-    <string name="dest_offline_grid_account_grid_label">活动网格: %1$s</string>
     <string name="dest_offline_grid_account_login_url">登录 URL: %1$s</string>
     <string name="dest_offline_grid_account_not_running">启动 Status 下的本地区域生成实时登录 URL 。</string>
     <string name="dest_offline_grid_oar_title">OAR 世界状况</string>
@@ -66,7 +64,6 @@
     <string name="dest_offline_grid_assets_title">本地网格资产</string>
     <string name="dest_offline_grid_assets_subtitle">场景物体和纹理管道摘要</string>
     <string name="dest_offline_grid_assets_scene_count">已装入场景对象: %1$d</string>
-    <string name="dest_offline_grid_assets_body">本地沙盒资产直接从嵌入区域运行时间提供,而模拟器则在活动.</string>
     <string name="dest_offline_grid_cache_title">本地网格缓存</string>
     <string name="dest_offline_grid_cache_subtitle">存储位置和缓存设置</string>
     <string name="dest_offline_grid_cache_location">快取存储: %1$s</string>

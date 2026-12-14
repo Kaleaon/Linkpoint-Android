@@ -55,8 +55,6 @@
     <string name="dest_grid_console_errors_empty">오류 telemetry 항목이 기록되지 않습니다.</string>
     <string name="dest_offline_grid_account_title">지역 Sandbox 계정</string>
     <string name="dest_offline_grid_account_subtitle">연결 credentials 및 활동 격자 단면도</string>
-    <string name="dest_offline_grid_account_body">이 기기의 번들 로컬 지역 로그인 URL을 사용하여 또는 로컬 Wi-Fi 네트워크에 연결하십시오.</string>
-    <string name="dest_offline_grid_account_grid_label">능동태 격자: %1$s</string>
     <string name="dest_offline_grid_account_login_url">로그인 URL: %1$s</string>
     <string name="dest_offline_grid_account_not_running">상태의 로컬 지역을 시작하면 실시간 로그인 URL을 생성합니다.</string>
     <string name="dest_offline_grid_oar_title">OAR 세계 국가</string>
@@ -66,7 +64,6 @@
     <string name="dest_offline_grid_assets_title">지역 Grid Assets</string>
     <string name="dest_offline_grid_assets_subtitle">장면 객체 및 질감 파이프라인 요약</string>
     <string name="dest_offline_grid_assets_scene_count">적재된 장면 목표: %1$d</string>
-    <string name="dest_offline_grid_assets_body">로컬 샌드박스 자산은 임베디드 지역 런타임에서 직접 제공되며 시뮬레이터가 활성화됩니다.</string>
     <string name="dest_offline_grid_cache_title">로컬 그리드 캐시</string>
     <string name="dest_offline_grid_cache_subtitle">저장 위치 및 캐시 설정</string>
     <string name="dest_offline_grid_cache_location">캐시 저장: %1$s</string>
