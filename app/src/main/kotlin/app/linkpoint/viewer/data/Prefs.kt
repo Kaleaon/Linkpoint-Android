@@ -111,6 +111,12 @@ class Prefs(private val sp: SharedPreferences) {
     var uiSoundsVolume: Float
         get() = sp.getFloat("ui_sounds_volume", 0.7f).coerceIn(0f, 1f)
         set(v) = sp.edit { putFloat("ui_sounds_volume", v.coerceIn(0f, 1f)) }
+    var uiInteractionSoundsOn: Boolean
+        get() = sp.getBoolean("ui_interaction_sounds_on", true)
+        set(v) = sp.edit { putBoolean("ui_interaction_sounds_on", v) }
+    var uiPackAudioThemeEnabled: Boolean
+        get() = sp.getBoolean("ui_pack_audio_theme_enabled", true)
+        set(v) = sp.edit { putBoolean("ui_pack_audio_theme_enabled", v) }
     var earsAtCamera: Boolean
         get() = sp.getBoolean("ears_at_camera", true)
         set(v) = sp.edit { putBoolean("ears_at_camera", v) }

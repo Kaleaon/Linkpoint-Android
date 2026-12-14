@@ -201,8 +201,10 @@ import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.RenderBackendProbe
@@ -627,8 +629,16 @@ fun WorldScreen(
     val toolsMenuTriggerFocusRequester = remember { FocusRequester() }
     val mcpKillChipFocusRequester = remember { FocusRequester() }
     var lastToolTriggerFocus by remember { mutableStateOf<FocusRequester?>(null) }
+    val performUiAudio = rememberUiAudioPerformer()
     var prevActiveTool by remember { mutableStateOf(ActiveWorldTool.NONE) }
     LaunchedEffect(activeTool) {
+        if (activeTool != prevActiveTool) {
+            if (activeTool != ActiveWorldTool.NONE) {
+                performUiAudio(UiInteractionSound.DRAWER_OPEN)
+            } else if (prevActiveTool != ActiveWorldTool.NONE) {
+                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+            }
+        }
         if (activeTool != ActiveWorldTool.NONE) {
             val _ = runCatching { activeDrawerFocusRequester.requestFocus() }
         } else if (prevActiveTool != ActiveWorldTool.NONE && !showSnapshotPreview) {

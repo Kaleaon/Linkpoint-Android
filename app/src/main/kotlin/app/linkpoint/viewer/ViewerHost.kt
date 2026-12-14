@@ -153,6 +153,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.AppearanceDraftController
 import app.linkpoint.viewer.ui.PaymentTarget
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
 import app.linkpoint.viewer.voice.VoiceCallNotifications
@@ -3230,6 +3231,8 @@ class ViewerHost(
         prefs.mediaVolume = n.mediaVolume
         prefs.uiSoundsOn = n.uiSoundsOn
         prefs.uiSoundsVolume = n.uiSoundsVolume
+        prefs.uiInteractionSoundsOn = n.uiInteractionSoundsOn
+        prefs.uiPackAudioThemeEnabled = n.uiPackAudioThemeEnabled
         prefs.earsAtCamera = n.earsAtCamera
         audioSettings.value = n
     }
@@ -3243,10 +3246,14 @@ class ViewerHost(
 
     fun setLayout(key: String) {
         val pack = LayoutPacks.byKey(key)
+        val changed = pack.key != layout.value
         layoutPackController.switchPack(pack.key, palette.value)
         prefs.layoutKey = pack.key
         layout.value = pack.key
         _activeLayoutPack.value = pack
+        if (changed) {
+            uiSounds.playInteraction(UiInteractionSound.LAYOUT_SWITCH, pack.navChrome)
+        }
     }
 
     fun setLayoutPanelVisible(panelId: String, visible: Boolean) {

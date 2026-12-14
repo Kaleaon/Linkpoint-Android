@@ -1262,6 +1262,7 @@ fun MasterAudioMuteButton(
     val cs = MaterialTheme.colorScheme
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
+    val performUiAudio = rememberUiAudioPerformer()
     val colors = AccessibleControlsDefaults.resolveMasterAudioMuteColors(
         muted = muted,
         surface = cs.surface,
@@ -1292,6 +1293,7 @@ fun MasterAudioMuteButton(
                 onValueChange = { nextMuted ->
                     LinkpointHaptics.performToggle(view, !nextMuted, hapticsEnabled)
                     onToggle()
+                    LinkpointUiAudio.performToggle(performUiAudio, !nextMuted)
                 },
             )
             .semantics(mergeDescendants = true) {
@@ -1328,6 +1330,7 @@ fun ThemedSwitchRow(
     val cs = MaterialTheme.colorScheme
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
+    val performUiAudio = rememberUiAudioPerformer()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1340,6 +1343,7 @@ fun ThemedSwitchRow(
                 onValueChange = { next ->
                     LinkpointHaptics.performToggle(view, next, hapticsEnabled)
                     onCheckedChange(next)
+                    LinkpointUiAudio.performToggle(performUiAudio, next)
                 },
             )
             .padding(vertical = 6.dp),
@@ -1392,6 +1396,7 @@ fun ThemedCheckboxRow(
     val cs = MaterialTheme.colorScheme
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
+    val performUiAudio = rememberUiAudioPerformer()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1404,6 +1409,7 @@ fun ThemedCheckboxRow(
                 onValueChange = { next ->
                     LinkpointHaptics.performToggle(view, next, hapticsEnabled)
                     onCheckedChange(next)
+                    LinkpointUiAudio.performToggle(performUiAudio, next)
                 },
             )
             .padding(vertical = 6.dp),
@@ -1449,6 +1455,7 @@ fun ThemedRadioRow(
 ) {
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
+    val performUiAudio = rememberUiAudioPerformer()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1461,6 +1468,7 @@ fun ThemedRadioRow(
                 onClick = {
                     if (!selected) {
                         performHaptic(HapticEffect.SELECTION_TICK)
+                        performUiAudio(UiInteractionSound.SELECTION_TICK)
                     }
                     onClick()
                 },
@@ -1640,6 +1648,7 @@ fun ThemedLabeledSlider(
 ) {
     val cs = MaterialTheme.colorScheme
     val performHaptic = rememberHapticPerformer()
+    val performUiAudio = rememberUiAudioPerformer()
     val hapticTracker = remember(valueRange, steps) {
         SliderHapticTracker(initialValue = value, valueRange = valueRange, steps = steps)
     }
@@ -1685,6 +1694,7 @@ fun ThemedLabeledSlider(
             onValueChange = { next ->
                 if (hapticTracker.onUserValueChange(next, valueRange, steps)) {
                     performHaptic(HapticEffect.SLIDER_STEP)
+                    performUiAudio(UiInteractionSound.SLIDER_DETENT)
                 }
                 onValueChange(next)
             },
