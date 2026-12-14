@@ -69,9 +69,9 @@ class DownloadVerificationTests(unittest.TestCase):
                     "-fsSL",
                     "--connect-timeout", "30",
                     "--speed-limit", "102400",
-                    "--speed-time", "60",
-                    "-m", "600",
-                    "--retry", "2",
+                    "--speed-time", "30",
+                    "-m", "420",
+                    "--retry", "0",
                     "-o", dest + ".part",
                     "https://example.invalid/archive.zip",
                 ],
@@ -191,6 +191,193 @@ class DownloadVerificationTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp:
                 with self.assertRaises(SystemExit):
                     mod.download(mod.DIST, os.path.join(tmp, "opensim.zip"), mod.DIST_SHA256)
+
+    def test_single_url_retries_once_on_curl_error_and_cleans_part(self):
+        payload = b"recovered archive bytes"
+        digest = sha256_bytes(payload)
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = os.path.join(tmp, "archive.zip")
+            attempts = []
+
+            def fake_curl(cmd):
+                attempts.append(cmd[-1])
+                out_path = cmd[cmd.index("-o") + 1]
+                if len(attempts) == 1:
+                    with open(out_path, "wb") as f:
+                        f.write(b"partial-truncated-bytes")
+                    return 28
+                self.assertFalse(os.path.exists(out_path))
+                with open(out_path, "wb") as f:
+                    f.write(payload)
+                return 0
+
+            with mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
+                 mock.patch.object(live.subprocess, "call", side_effect=fake_curl), \
+                 mock.patch.object(live, "log") as mock_log:
+                result = live.download("https://example.invalid/archive.zip", dest, digest)
+
+            self.assertEqual(result, dest)
+            self.assertEqual(len(attempts), 2)
+            with open(dest, "rb") as f:
+                self.assertEqual(f.read(), payload)
+            self.assertFalse(os.path.exists(dest + ".part"))
+            logged = " ".join(" ".join(map(str, call.args)) for call in mock_log.call_args_list)
+            self.assertIn("curl exit 28", logged)
+            self.assertIn("https://example.invalid/archive.zip", logged)
+
+    def test_mirror_fallback_advances_on_curl_failure(self):
+        payload = b"good fallback archive bytes"
+        digest = sha256_bytes(payload)
+        urls = [
+            "https://mirror1.invalid/oar.tgz",
+            "https://origin.invalid/oar.tgz",
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = os.path.join(tmp, "oar.tgz")
+            seen_urls = []
+
+            def fake_curl(cmd):
+                url = cmd[-1]
+                seen_urls.append(url)
+                out_path = cmd[cmd.index("-o") + 1]
+                if url == urls[0]:
+                    with open(out_path, "wb") as f:
+                        f.write(b"partial-mirror1")
+                    return 28
+                self.assertFalse(os.path.exists(out_path))
+                with open(out_path, "wb") as f:
+                    f.write(payload)
+                return 0
+
+            with mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
+                 mock.patch.object(live.subprocess, "call", side_effect=fake_curl), \
+                 mock.patch.object(live, "log") as mock_log:
+                result = live.download(urls, dest, digest)
+
+            self.assertEqual(result, dest)
+            self.assertEqual(seen_urls, urls)
+            with open(dest, "rb") as f:
+                self.assertEqual(f.read(), payload)
+            self.assertFalse(os.path.exists(dest + ".part"))
+            logged = " ".join(" ".join(map(str, call.args)) for call in mock_log.call_args_list)
+            self.assertIn("curl exit 28", logged)
+            self.assertIn(urls[0], logged)
+
+    def test_mirror_sha256_mismatch_cleans_part_and_falls_back(self):
+        good_payload = b"authentic mirror 2 bytes"
+        good_digest = sha256_bytes(good_payload)
+        urls = [
+            "https://mirror-bad.invalid/oar.tgz",
+            "https://mirror-good.invalid/oar.tgz",
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = os.path.join(tmp, "oar.tgz")
+            seen_urls = []
+
+            def fake_curl(cmd):
+                url = cmd[-1]
+                seen_urls.append(url)
+                out_path = cmd[cmd.index("-o") + 1]
+                self.assertFalse(os.path.exists(out_path))
+                with open(out_path, "wb") as f:
+                    f.write(b"corrupted mirror 1 bytes" if url == urls[0] else good_payload)
+                return 0
+
+            with mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
+                 mock.patch.object(live.subprocess, "call", side_effect=fake_curl), \
+                 mock.patch.object(live, "log") as mock_log:
+                result = live.download(urls, dest, good_digest)
+
+            self.assertEqual(result, dest)
+            self.assertEqual(seen_urls, urls)
+            with open(dest, "rb") as f:
+                self.assertEqual(f.read(), good_payload)
+            self.assertFalse(os.path.exists(dest + ".part"))
+            logged = " ".join(" ".join(map(str, call.args)) for call in mock_log.call_args_list)
+            self.assertIn("SHA-256 mismatch", logged)
+            self.assertIn(urls[0], logged)
+
+    def test_total_failure_across_mirrors_exits_nonzero_and_cleans_part(self):
+        expected_digest = sha256_bytes(b"expected oar")
+        urls = [
+            "https://mirror1.invalid/oar.tgz",
+            "https://mirror2.invalid/oar.tgz",
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = os.path.join(tmp, "oar.tgz")
+            seen_urls = []
+
+            def fake_curl(cmd):
+                url = cmd[-1]
+                seen_urls.append(url)
+                out_path = cmd[cmd.index("-o") + 1]
+                with open(out_path, "wb") as f:
+                    f.write(b"junk")
+                return 28 if url == urls[0] else 56
+
+            with mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
+                 mock.patch.object(live.subprocess, "call", side_effect=fake_curl):
+                with self.assertRaises(SystemExit) as ctx:
+                    live.download(urls, dest, expected_digest)
+
+            msg = str(ctx.exception)
+            self.assertEqual(seen_urls, urls)
+            self.assertIn("curl exit 28", msg)
+            self.assertIn("curl exit 56", msg)
+            self.assertIn(urls[0], msg)
+            self.assertIn(urls[1], msg)
+            self.assertFalse(os.path.exists(dest))
+            self.assertFalse(os.path.exists(dest + ".part"))
+
+    def test_big_oar_mirror_urls_parsing_and_fail_closed_custom_url(self):
+        base_env = {
+            k: v for k, v in os.environ.items()
+            if k not in ("OPENSIM_BIG_OAR_URL", "OPENSIM_BIG_OAR_SHA256", "OPENSIM_BIG_OAR_MIRROR_URLS")
+        }
+
+        # Ordered mirrors before DEFAULT_BIG_OAR, ignoring blank tokens and duplicates, verified by DEFAULT_BIG_OAR_SHA256.
+        mirror_env = dict(
+            base_env,
+            OPENSIM_BIG_OAR_MIRROR_URLS=(
+                " , https://mirror1.example/oar.tgz ,\n"
+                "   https://mirror2.example/oar.tgz  \n"
+                "https://mirror1.example/oar.tgz, , "
+                + live.DEFAULT_BIG_OAR
+            ),
+        )
+        with mock.patch.dict(os.environ, mirror_env, clear=True):
+            mod = load_live_module("opensim_live_mirrors")
+            self.assertEqual(
+                mod.BIG_OAR_URLS,
+                (
+                    "https://mirror1.example/oar.tgz",
+                    "https://mirror2.example/oar.tgz",
+                    mod.DEFAULT_BIG_OAR,
+                ),
+            )
+            self.assertEqual(mod.BIG_OAR_SHA256, mod.DEFAULT_BIG_OAR_SHA256)
+
+        # Empty or blank OPENSIM_BIG_OAR_MIRROR_URLS falls back cleanly to DEFAULT_BIG_OAR.
+        blank_env = dict(base_env, OPENSIM_BIG_OAR_MIRROR_URLS="  , \n ,  ")
+        with mock.patch.dict(os.environ, blank_env, clear=True):
+            mod = load_live_module("opensim_live_blank_mirrors")
+            self.assertEqual(mod.BIG_OAR_MIRROR_URLS, ())
+            self.assertEqual(mod.BIG_OAR_URLS, (mod.DEFAULT_BIG_OAR,))
+            self.assertEqual(mod.BIG_OAR_SHA256, mod.DEFAULT_BIG_OAR_SHA256)
+
+        # Custom OPENSIM_BIG_OAR_URL without OPENSIM_BIG_OAR_SHA256 still fails closed even when mirrors are set.
+        custom_no_sha_env = dict(
+            base_env,
+            OPENSIM_BIG_OAR_URL="https://custom.example/other.oar",
+            OPENSIM_BIG_OAR_MIRROR_URLS="https://mirror1.example/oar.tgz",
+        )
+        with mock.patch.dict(os.environ, custom_no_sha_env, clear=True):
+            mod = load_live_module("opensim_live_custom_oar_no_sha")
+            self.assertEqual(mod.BIG_OAR_URLS, ("https://custom.example/other.oar",))
+            self.assertEqual(mod.BIG_OAR_SHA256, "")
+            with tempfile.TemporaryDirectory() as tmp:
+                with self.assertRaises(SystemExit):
+                    mod.prepare_big_oar(cache=tmp)
 
 
 class SafeZipExtractionTests(unittest.TestCase):
