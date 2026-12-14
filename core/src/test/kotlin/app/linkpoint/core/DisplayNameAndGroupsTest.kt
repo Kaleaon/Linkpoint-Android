@@ -419,4 +419,114 @@ class DisplayNameAndGroupsTest {
         assertNotNull(cache.get(idLate))
         assertNotNull(cache.get(idUpdate))
     }
+
+    @Test
+    fun seedFromLegacyNamesBatches50EntriesInOneCallbackAndSkipsFreshCapabilityNames() = runTest {
+        var nowMs = 1_700_000_000_000L
+        val callbacks = mutableListOf<Map<UUID, AvatarName>>()
+        val cache = DisplayNameCache(
+            http = ScriptedHttp { HttpResponse(200, ByteArray(0)) },
+            capabilityUrl = { "https://sim.example/cap/get-display-names" },
+            onFallbackUdp = {},
+            onUpdated = { callbacks += it },
+            clock = { nowMs },
+            delayFn = {},
+            defaultTtlMs = 60_000L,
+        )
+
+        val freshCapId = UUID(0L, 1L)
+        val expiredCapId = UUID(0L, 2L)
+        cache.putConfirmed(
+            AvatarName(
+                agentId = freshCapId,
+                username = "luna.resident",
+                displayName = "Luna ★",
+                legacyFirstName = "Luna",
+                legacyLastName = "Resident",
+                isDisplayNameDefault = false,
+                expiresAtMs = nowMs + 120_000L,
+            ),
+        )
+        cache.putConfirmed(
+            AvatarName(
+                agentId = expiredCapId,
+                username = "old.resident",
+                displayName = "Old Custom",
+                legacyFirstName = "Old",
+                legacyLastName = "Resident",
+                isDisplayNameDefault = false,
+                expiresAtMs = nowMs + 10_000L,
+            ),
+        )
+        nowMs += 15_000L
+        callbacks.clear()
+
+        val batch = (1..50).map { i ->
+            Triple(UUID(0L, i.toLong()), "First$i", "Last$i")
+        }
+        val seeded = cache.seedFromLegacyNames(batch)
+
+        assertEquals("Expected exactly one batched onUpdated callback", 1, callbacks.size)
+        assertEquals("Expected 49 newly seeded entries (1 fresh capability-backed skipped)", 49, seeded.size)
+        assertEquals(seeded, callbacks.single())
+        assertFalse("Fresh capability-backed entry must not be in updated map", freshCapId in seeded)
+        assertEquals("Luna ★", cache.get(freshCapId)?.displayName)
+        assertEquals("First2 Last2", cache.get(expiredCapId)?.displayName)
+        assertEquals("First50 Last50", cache.get(UUID(0L, 50L))?.displayName)
+    }
+
+    @Test
+    fun seedFromLegacyNamesSkipsCallbackWhenAllFreshOrInputEmpty() = runTest {
+        val nowMs = 1_700_000_000_000L
+        val callbacks = mutableListOf<Map<UUID, AvatarName>>()
+        val cache = DisplayNameCache(
+            http = ScriptedHttp { HttpResponse(200, ByteArray(0)) },
+            capabilityUrl = { "https://sim.example/cap/get-display-names" },
+            onFallbackUdp = {},
+            onUpdated = { callbacks += it },
+            clock = { nowMs },
+            delayFn = {},
+        )
+
+        val emptyResult = cache.seedFromLegacyNames(emptyList())
+        assertTrue(emptyResult.isEmpty())
+        assertEquals(0, callbacks.size)
+
+        val id1 = UUID(0L, 101L)
+        val id2 = UUID(0L, 102L)
+        cache.putConfirmed(
+            AvatarName(
+                agentId = id1,
+                username = "alice.resident",
+                displayName = "✦ Alice ✦",
+                legacyFirstName = "Alice",
+                legacyLastName = "Resident",
+                isDisplayNameDefault = false,
+                expiresAtMs = nowMs + 60_000L,
+            ),
+        )
+        cache.putConfirmed(
+            AvatarName(
+                agentId = id2,
+                username = "bob.resident",
+                displayName = "★ Bob ★",
+                legacyFirstName = "Bob",
+                legacyLastName = "Resident",
+                isDisplayNameDefault = false,
+                expiresAtMs = nowMs + 60_000L,
+            ),
+        )
+        callbacks.clear()
+
+        val allFreshResult = cache.seedFromLegacyNames(
+            listOf(
+                Triple(id1, "Alice", "Resident"),
+                Triple(id2, "Bob", "Resident"),
+            ),
+        )
+        assertTrue(allFreshResult.isEmpty())
+        assertEquals("Expected zero onUpdated callbacks when all entries are fresh capability-backed", 0, callbacks.size)
+        assertEquals("✦ Alice ✦", cache.get(id1)?.displayName)
+        assertEquals("★ Bob ★", cache.get(id2)?.displayName)
+    }
 }

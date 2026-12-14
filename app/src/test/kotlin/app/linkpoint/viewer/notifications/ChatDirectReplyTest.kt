@@ -551,4 +551,40 @@ class ChatDirectReplyTest {
         assertTrue(managerSource.contains("RECONNECT_REQUEST_CODE_OFFSET = 300_000"))
         assertTrue(managerSource.contains(".setOnlyAlertOnce(onlyAlertOnce)"))
     }
+
+    @Test
+    fun parseExtrasDoesNotFallBackToUnversionedChannelIdsAndTargetMapsToNotificationChannel() {
+        val peerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+
+        val parsedIm = ChatDirectReply.parseExtras(
+            targetType = ChatDirectReply.TYPE_PRIVATE_IM,
+            peerId = peerId.toString(),
+            sessionId = null,
+            groupId = null,
+            conversationTitle = "Alice",
+            notificationId = 2100,
+            channelId = null,
+            groupKey = null,
+            rawReplyText = "Hello",
+        )
+        assertNotNull(parsedIm)
+        assertEquals("", parsedIm!!.channelId)
+        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, parsedIm.target.toNotificationChannel())
+
+        val parsedGroup = ChatDirectReply.parseExtras(
+            targetType = ChatDirectReply.TYPE_GROUP_CHAT,
+            peerId = null,
+            sessionId = null,
+            groupId = groupId.toString(),
+            conversationTitle = "Builders",
+            notificationId = 2101,
+            channelId = "   ",
+            groupKey = null,
+            rawReplyText = "Hey group",
+        )
+        assertNotNull(parsedGroup)
+        assertEquals("", parsedGroup!!.channelId)
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, parsedGroup.target.toNotificationChannel())
+    }
 }

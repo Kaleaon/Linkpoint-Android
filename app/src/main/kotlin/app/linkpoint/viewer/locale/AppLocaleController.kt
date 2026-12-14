@@ -80,7 +80,12 @@ object AppLocaleController {
                     if (!migratedToPlatform) {
                         markMigrated()
                     }
-                    AppLanguages.normalizeTag(platformTag)
+                    val normalized = AppLanguages.normalizeTag(platformTag)
+                    if (normalized.isNotEmpty() && !platformTag.equals(normalized, ignoreCase = true)) {
+                        // Migrate legacy tags (e.g. pt, zh-Hans) to canonical region-qualified tags.
+                        val _ = writePlatformTag(normalized)
+                    }
+                    normalized
                 }
             }
         }

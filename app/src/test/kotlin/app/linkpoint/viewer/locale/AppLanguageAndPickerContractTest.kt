@@ -30,9 +30,15 @@ class AppLanguageAndPickerContractTest {
         assertEquals("", AppLanguages.normalizeTag("   "))
         assertEquals("en", AppLanguages.normalizeTag("en-US"))
         assertEquals("es", AppLanguages.normalizeTag("es-MX"))
-        assertEquals("pt", AppLanguages.normalizeTag("pt_BR"))
-        assertEquals("zh-Hans", AppLanguages.normalizeTag("zh-CN"))
-        assertEquals("zh-Hans", AppLanguages.normalizeTag("zh-Hans-CN"))
+        assertEquals("it", AppLanguages.normalizeTag("it-IT"))
+        assertEquals("pt-BR", AppLanguages.normalizeTag("pt"))
+        assertEquals("pt-BR", AppLanguages.normalizeTag("pt_BR"))
+        assertEquals("pt-BR", AppLanguages.normalizeTag("pt-BR"))
+        assertEquals("ru", AppLanguages.normalizeTag("ru-RU"))
+        assertEquals("zh-CN", AppLanguages.normalizeTag("zh"))
+        assertEquals("zh-CN", AppLanguages.normalizeTag("zh-CN"))
+        assertEquals("zh-CN", AppLanguages.normalizeTag("zh-Hans"))
+        assertEquals("zh-CN", AppLanguages.normalizeTag("zh-Hans-CN"))
         assertEquals("ar", AppLanguages.normalizeTag("ar-SA"))
         assertEquals("", AppLanguages.normalizeTag("xx-UNKNOWN"))
     }
@@ -44,23 +50,30 @@ class AppLanguageAndPickerContractTest {
             "es" to ("ES" to "Español"),
             "fr" to ("FR" to "Français"),
             "de" to ("DE" to "Deutsch"),
-            "pt" to ("PT" to "Português"),
+            "it" to ("IT" to "Italiano"),
+            "pt-BR" to ("PT" to "Português"),
+            "ru" to ("RU" to "Русский"),
             "ja" to ("JA" to "日本語"),
             "ko" to ("KO" to "한국어"),
-            "zh-Hans" to ("ZH" to "简体中文"),
+            "zh-CN" to ("ZH" to "简体中文"),
             "ar" to ("AR" to "العربية"),
         )
+        assertEquals(11, AppLanguages.ALL.size)
         assertEquals(expectedAutonyms.size, AppLanguages.ALL.size)
         for ((tag, pair) in expectedAutonyms) {
             val lang = AppLanguages.byTag(tag)!!
+            assertEquals(tag, lang.tag)
             assertEquals(pair.first, lang.shortCode)
             assertEquals(pair.second, lang.nativeName)
             assertEquals(pair.first, AppLanguages.pillCode(tag, Locale.US))
         }
         assertTrue(AppLanguages.isRtl("ar", Locale.US))
         assertFalse(AppLanguages.isRtl("en", Locale.US))
+        assertFalse(AppLanguages.isRtl("it", Locale.US))
+        assertFalse(AppLanguages.isRtl("ru", Locale.US))
         assertFalse(AppLanguages.isRtl("ja", Locale.US))
         assertEquals("FR", AppLanguages.pillCode("", Locale.FRANCE))
+        assertEquals("IT", AppLanguages.pillCode("", Locale.ITALY))
     }
 
     @Test
@@ -76,6 +89,22 @@ class AppLanguageAndPickerContractTest {
         val (esSystem, esLangs) = AppLanguages.filter("Spanish", "System default", Locale.US)
         assertFalse(esSystem)
         assertEquals(listOf("es"), esLangs.map { it.tag })
+
+        val (itNativeSystem, itNativeLangs) = AppLanguages.filter("Italiano", "System default", Locale.US)
+        assertFalse(itNativeSystem)
+        assertEquals(listOf("it"), itNativeLangs.map { it.tag })
+
+        val (itEnSystem, itEnLangs) = AppLanguages.filter("Italian", "System default", Locale.US)
+        assertFalse(itEnSystem)
+        assertEquals(listOf("it"), itEnLangs.map { it.tag })
+
+        val (ruNativeSystem, ruNativeLangs) = AppLanguages.filter("Русский", "System default", Locale.US)
+        assertFalse(ruNativeSystem)
+        assertEquals(listOf("ru"), ruNativeLangs.map { it.tag })
+
+        val (ruEnSystem, ruEnLangs) = AppLanguages.filter("Russian", "System default", Locale.US)
+        assertFalse(ruEnSystem)
+        assertEquals(listOf("ru"), ruEnLangs.map { it.tag })
 
         val (arSystem, arLangs) = AppLanguages.filter("العربية", "System default", Locale.US)
         assertFalse(arSystem)
@@ -349,7 +378,7 @@ class AppLanguageAndPickerContractTest {
             sdkInt = 33,
             storedTag = "es",
             migratedToPlatform = migrated,
-            readPlatformTag = { "ja-JP" },
+            readPlatformTag = { "ja" },
             writePlatformTag = { tag ->
                 written += tag
                 true
@@ -360,6 +389,24 @@ class AppLanguageAndPickerContractTest {
         assertEquals("ja", resolved)
         assertTrue(written.isEmpty())
         assertTrue(migrated)
+
+        val legacyWritten = mutableListOf<String>()
+        var legacyMigrated = false
+        val migratedLegacy = AppLocaleController.readInitialTagInternal(
+            sdkInt = 33,
+            storedTag = "es",
+            migratedToPlatform = legacyMigrated,
+            readPlatformTag = { "zh-Hans" },
+            writePlatformTag = { tag ->
+                legacyWritten += tag
+                true
+            },
+            markMigrated = { legacyMigrated = true },
+        )
+
+        assertEquals("zh-CN", migratedLegacy)
+        assertEquals(listOf("zh-CN"), legacyWritten)
+        assertTrue(legacyMigrated)
     }
 
     @Test
@@ -402,14 +449,14 @@ class AppLanguageAndPickerContractTest {
         var markCalls = 0
         val resolved = AppLocaleController.readInitialTagInternal(
             sdkInt = 32,
-            storedTag = "zh-CN",
+            storedTag = "zh-Hans",
             migratedToPlatform = false,
             readPlatformTag = { error("LocaleManager must not be queried below API 33") },
             writePlatformTag = { error("LocaleManager must not be written below API 33") },
             markMigrated = { markCalls++ },
         )
 
-        assertEquals("zh-Hans", resolved)
+        assertEquals("zh-CN", resolved)
         assertEquals(0, markCalls)
     }
 

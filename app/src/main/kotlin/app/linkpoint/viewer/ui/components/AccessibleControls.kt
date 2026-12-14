@@ -61,6 +61,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -1199,15 +1200,32 @@ fun AccessibleModalOverlayHost(
     headerFocusRequester: FocusRequester = remember { FocusRequester() },
     restoreFocusRequester: FocusRequester? = null,
     focusKey: Any? = Unit,
+    playTransitionSound: Boolean = true,
     content: @Composable BoxScope.(headerFocusRequester: FocusRequester) -> Unit,
 ) {
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     val currentCanDismiss by rememberUpdatedState(canDismiss)
+    val performUiAudio = rememberUiAudioPerformer()
+    var openCueEmitted by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (playTransitionSound && !openCueEmitted) {
+            openCueEmitted = true
+            performUiAudio(UiInteractionSound.DRAWER_OPEN)
+        }
+    }
+    var closeCueEmitted by remember { mutableStateOf(false) }
+    val handleDismiss: () -> Unit = {
+        if (playTransitionSound && !closeCueEmitted) {
+            closeCueEmitted = true
+            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+        }
+        currentOnDismiss()
+    }
 
     Dialog(
         onDismissRequest = {
             if (currentCanDismiss) {
-                currentOnDismiss()
+                handleDismiss()
             }
         },
         properties = DialogProperties(
@@ -1230,7 +1248,7 @@ fun AccessibleModalOverlayHost(
                 .accessibleOverlayPane(paneTitle)
                 .onPreviewKeyEvent { keyEvent ->
                     if (shouldDismissOverlayOnKeyEvent(keyEvent.key, keyEvent.type, currentCanDismiss)) {
-                        currentOnDismiss()
+                        handleDismiss()
                         true
                     } else {
                         false
@@ -1245,7 +1263,7 @@ fun AccessibleModalOverlayHost(
                     .pointerInput(Unit) {
                         detectTapGestures {
                             if (currentCanDismiss) {
-                                currentOnDismiss()
+                                handleDismiss()
                             }
                         }
                     }
@@ -1634,14 +1652,21 @@ fun ThemedOverflowActionMenu(
     iconTint: Color = LocalContentColor.current,
     triggerTestTag: String? = null,
     menuTestTag: String? = null,
+    playInteractionSound: Boolean = true,
 ) {
     if (actions.isEmpty()) return
     val cs = MaterialTheme.colorScheme
+    val performUiAudio = rememberUiAudioPerformer()
     var expanded by remember { mutableStateOf(false) }
 
     Box(modifier = modifier) {
         IconButton(
-            onClick = { expanded = true },
+            onClick = {
+                if (playInteractionSound) {
+                    performUiAudio(UiInteractionSound.BUTTON_TAP)
+                }
+                expanded = true
+            },
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .minimumInteractiveComponentSize()
@@ -1687,6 +1712,9 @@ fun ThemedOverflowActionMenu(
                     },
                     enabled = action.enabled,
                     onClick = {
+                        if (playInteractionSound) {
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
+                        }
                         expanded = false
                         action.onClick()
                     },
@@ -1825,14 +1853,21 @@ fun ThemedEntityIconButton(
     tint: Color = LocalContentColor.current,
     iconSize: Dp = 20.dp,
     fallbackEntity: String = "",
+    playInteractionSound: Boolean = true,
 ) {
+    val performUiAudio = rememberUiAudioPerformer()
     val spokenLabel = AccessibleControlsDefaults.formatEntityActionLabel(
         action = actionLabel,
         entity = entityName,
         fallbackEntity = fallbackEntity,
     )
     IconButton(
-        onClick = onClick,
+        onClick = {
+            if (playInteractionSound) {
+                performUiAudio(UiInteractionSound.BUTTON_TAP)
+            }
+            onClick()
+        },
         enabled = enabled,
         modifier = modifier.defaultMinSize(
             minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
@@ -2153,14 +2188,18 @@ fun ThemedHoldActionButton(
     shadowElevation: Dp = 0.dp,
     pointerInputKey: Any? = Unit,
     clickLabel: String = contentDescription,
+    playInteractionSound: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val performUiAudio = rememberUiAudioPerformer()
     val interactionSource = remember { MutableInteractionSource() }
     var keyboardHeld by remember { mutableStateOf(false) }
     var pointerHeld by remember { mutableStateOf(false) }
 
     val currentActive by rememberUpdatedState(active)
     val currentEnabled by rememberUpdatedState(enabled)
+    val currentPlayInteractionSound by rememberUpdatedState(playInteractionSound)
+    val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
     val currentOnHoldStart by rememberUpdatedState(onHoldStart)
     val currentOnHoldEnd by rememberUpdatedState(onHoldEnd)
     val currentOnAccessibleActivate by rememberUpdatedState(onAccessibleActivate)
@@ -2210,6 +2249,9 @@ fun ThemedHoldActionButton(
                             active = keyboardHeld,
                             onHoldStart = {
                                 keyboardHeld = true
+                                if (currentPlayInteractionSound) {
+                                    currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                                }
                                 currentOnHoldStart()
                             },
                             onHoldEnd = {
@@ -2226,6 +2268,9 @@ fun ThemedHoldActionButton(
                         stateDescription = stateDescription,
                         onAccessibleActivate = {
                             if (currentEnabled) {
+                                if (currentPlayInteractionSound) {
+                                    currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                                }
                                 currentOnAccessibleActivate()
                             }
                         },
@@ -2238,6 +2283,9 @@ fun ThemedHoldActionButton(
                         down.consume()
                         if (!currentEnabled) return@awaitEachGesture
                         pointerHeld = true
+                        if (currentPlayInteractionSound) {
+                            currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                        }
                         currentOnHoldStart()
                         try {
                             while (true) {
