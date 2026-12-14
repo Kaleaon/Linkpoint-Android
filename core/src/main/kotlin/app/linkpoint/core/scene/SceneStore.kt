@@ -206,6 +206,39 @@ class SceneStore(
         return out
     }
 
+    /**
+     * Returns worn HUD attachment roots whose root or linked child prims currently appear in
+     * [AvatarAppearanceState.animationSources] for [avatarFullId]. Non-HUD body attachments and
+     * in-world furniture objects are excluded so furniture sit poses are never flagged as HUD AO
+     * conflicts.
+     */
+    fun activeHudAnimationSources(avatarFullId: java.util.UUID?): List<SimObject> {
+        if (avatarFullId == null) return emptyList()
+        val sources = avatarAppearance(avatarFullId)?.animationSources
+        if (sources.isNullOrEmpty()) return emptyList()
+        val avatarObj = findByFullId(avatarFullId) ?: return emptyList()
+        val hudRoots = wornHudCandidates(avatarObj.localId)
+        if (hudRoots.isEmpty()) return emptyList()
+        val hudRootsByFullId = HashMap<java.util.UUID, SimObject>(hudRoots.size * 2)
+        for (root in hudRoots) {
+            root.fullId?.let { hudRootsByFullId[it] = root }
+        }
+        val matched = LinkedHashMap<Long, SimObject>()
+        for (sourceId in sources) {
+            val direct = hudRootsByFullId[sourceId]
+            if (direct != null) {
+                matched[direct.localId] = direct
+                continue
+            }
+            val obj = findByFullId(sourceId) ?: continue
+            val root = attachmentRoot(obj) ?: continue
+            if (root.parentId == avatarObj.localId && AttachmentPoint.isHud(root.attachmentPoint)) {
+                matched[root.localId] = root
+            }
+        }
+        return matched.values.toList()
+    }
+
     /** Non-HUD body attachments (roots and linked child prims) worn by [avatarLocalId] ($O(\text{attachments})$). */
     fun bodyAttachmentsOf(avatarLocalId: Long): List<SimObject> {
         val roots = childrenByParent[avatarLocalId] ?: return emptyList()
