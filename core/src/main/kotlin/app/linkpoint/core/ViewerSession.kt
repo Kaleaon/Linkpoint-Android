@@ -10142,15 +10142,49 @@ class ViewerSession(
         }
     }
 
+    private data class ResolvedWorldObjectTarget(
+        val localId: Long,
+        val obj: SimObject?,
+    )
+
+    /**
+     * Resolve a world object target [localId] to its non-avatar linkset root before sending
+     * `ObjectDelete`, `DeRezObject`, or `ObjectAttach`.
+     *
+     * Rejects avatars and worn attachments (including child prims of worn attachments) with a
+     * [ViewerNotice.Error] and returns `null`. When [localId] is absent from [scene], falls back
+     * to the caller-supplied [localId] to preserve headless/test behavior.
+     */
+    private fun resolveWorldObjectTarget(localId: Long, actionLabel: String): ResolvedWorldObjectTarget? {
+        val obj = scene.get(localId) ?: return ResolvedWorldObjectTarget(localId = localId, obj = null)
+        if (obj.isAvatar) {
+            _notices.tryEmit(ViewerNotice.Error("Cannot $actionLabel an avatar"))
+            return null
+        }
+        if (scene.attachmentRoot(obj) != null) {
+            _notices.tryEmit(ViewerNotice.Error("Cannot $actionLabel a worn attachment; detach it first"))
+            return null
+        }
+        val root = scene.root(obj)
+        if (root?.isAvatar == true) {
+            _notices.tryEmit(ViewerNotice.Error("Cannot $actionLabel an avatar"))
+            return null
+        }
+        val targetObj = root ?: obj
+        return ResolvedWorldObjectTarget(localId = targetObj.localId, obj = targetObj)
+    }
+
     /** Delete an in-world object (ObjectDelete Low 89). */
     fun deleteObject(localId: Long) {
         requireConnected()
-        circuit!!.send(Messages.objectDelete(agentId, sessionId, listOf(localId)))
+        val target = resolveWorldObjectTarget(localId, "delete") ?: return
+        circuit!!.send(Messages.objectDelete(agentId, sessionId, listOf(target.localId)))
     }
 
     /** Take an in-world object into inventory (DeRezObject Low 291, destination 4). */
     fun takeObject(localId: Long) {
         requireConnected()
+        val target = resolveWorldObjectTarget(localId, "take") ?: return
         val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: UUID(0, 0)
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         val txId = UUID.randomUUID()
@@ -10165,7 +10199,7 @@ class ViewerSession(
             Messages.deRezObject(
                 agentId = agentId,
                 sessionId = sessionId,
-                localIds = listOf(localId),
+                localIds = listOf(target.localId),
                 destination = Messages.DEST_TAKE_TO_INVENTORY,
                 destFolderId = objFolder,
                 groupId = activeGroup,
@@ -10177,6 +10211,7 @@ class ViewerSession(
     /** Take a copy of an in-world object into inventory (DeRezObject Low 291, destination 1). */
     fun takeCopyObject(localId: Long) {
         requireConnected()
+        val target = resolveWorldObjectTarget(localId, "take a copy of") ?: return
         val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: UUID(0, 0)
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         val txId = UUID.randomUUID()
@@ -10191,7 +10226,7 @@ class ViewerSession(
             Messages.deRezObject(
                 agentId = agentId,
                 sessionId = sessionId,
-                localIds = listOf(localId),
+                localIds = listOf(target.localId),
                 destination = Messages.DEST_TAKE_COPY,
                 destFolderId = objFolder,
                 groupId = activeGroup,
@@ -10203,12 +10238,13 @@ class ViewerSession(
     /** Return an in-world object to its owner (DeRezObject Low 291, destination 9). */
     fun returnObject(localId: Long) {
         requireConnected()
+        val target = resolveWorldObjectTarget(localId, "return") ?: return
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         circuit!!.send(
             Messages.deRezObject(
                 agentId = agentId,
                 sessionId = sessionId,
-                localIds = listOf(localId),
+                localIds = listOf(target.localId),
                 destination = Messages.DEST_RETURN_TO_OWNER,
                 destFolderId = UUID(0, 0),
                 groupId = activeGroup,
@@ -10219,6 +10255,7 @@ class ViewerSession(
     /** Move an in-world object to Trash (DeRezObject Low 291, destination 6). */
     fun trashObject(localId: Long) {
         requireConnected()
+        val target = resolveWorldObjectTarget(localId, "trash") ?: return
         val trashFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 14 }?.id ?: UUID(0, 0)
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         val txId = UUID.randomUUID()
@@ -10233,7 +10270,7 @@ class ViewerSession(
             Messages.deRezObject(
                 agentId = agentId,
                 sessionId = sessionId,
-                localIds = listOf(localId),
+                localIds = listOf(target.localId),
                 destination = Messages.DEST_TRASH,
                 destFolderId = trashFolder,
                 groupId = activeGroup,
@@ -14678,6 +14715,7 @@ class ViewerSession(
         rotation: Quat = Quat.IDENTITY,
     ): Boolean {
         requireConnected()
+        val target = resolveWorldObjectTarget(localId, "attach") ?: return false
         val basePt = attachmentPt and 0x7F
         val ptName = if (basePt > 0) AttachmentPoints.nameOf(basePt).lowercase() else ""
         val allowed = if (add) {
@@ -14689,7 +14727,8 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error("Attaching objects is restricted by RLVa"))
             return false
         }
-        val worldObj = scene.get(localId)
+        val worldObj = target.obj
+        val targetLocalId = target.localId
         val replacedIds = if (!add && basePt > 0) {
             findDisplacedAttachmentItemIds(basePt, excludeIds = setOfNotNull(worldObj?.attachItemId))
         } else {
@@ -14700,7 +14739,7 @@ class ViewerSession(
             Messages.objectAttach(
                 agentId = agentId,
                 sessionId = sessionId,
-                localIds = listOf(localId),
+                localIds = listOf(targetLocalId),
                 attachmentPt = wirePt,
                 rotationX = rotation.x,
                 rotationY = rotation.y,
@@ -14708,7 +14747,7 @@ class ViewerSession(
             ),
         )
         pendingWorldAttaches += PendingWorldAttach(
-            localId = localId,
+            localId = targetLocalId,
             fullId = worldObj?.fullId,
             requestedAtMs = monotonicClock(),
         )
@@ -14727,7 +14766,7 @@ class ViewerSession(
                 )
             }
         }
-        system("Attaching world object #$localId…")
+        system("Attaching world object #$targetLocalId…")
         return true
     }
 
