@@ -2943,6 +2943,8 @@ class ViewerSession(
         movementDone = done
         circuitJobs = mutableListOf()
         val previousLastSentAlwaysRun = lastSentAlwaysRun
+        val previousCircuitCode = currentCircuitCode
+        val previousSeedCapabilityConsumed = seedCapabilityConsumed
         circuit = fresh
         currentCircuitCode = code
         lastRebindStartedAt = 0L
@@ -2975,7 +2977,7 @@ class ViewerSession(
         }
         circuitJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
             fresh.pingTimeout.collect { missed ->
-                if (_state.value == ConnectionState.CONNECTED && circuit === fresh) {
+                if (done.isCompleted && _state.value == ConnectionState.CONNECTED && circuit === fresh) {
                     errorRecoveryManager?.logTelemetry(
                         "session",
                         "PING_TIMEOUT",
@@ -3010,7 +3012,12 @@ class ViewerSession(
             circuitJobs.forEach { it.cancel() }
             if (movementDone === done) movementDone = null
             // Go back to listening to the old simulator, if there was one.
-            restorePreviousCircuit(previous, previousLastSentAlwaysRun)
+            restorePreviousCircuit(
+                previous = previous,
+                previousLastSentAlwaysRun = previousLastSentAlwaysRun,
+                previousCircuitCode = previousCircuitCode,
+                previousSeedCapabilityConsumed = previousSeedCapabilityConsumed,
+            )
             throw java.io.IOException("The simulator did not complete the handshake in ${timeoutMs / 1000.0} seconds".replace(".0 ", " "))
         } catch (ce: CancellationException) {
             withContext(NonCancellable) {
@@ -3023,7 +3030,12 @@ class ViewerSession(
                     _state.value != ConnectionState.DISCONNECTED &&
                     _state.value != ConnectionState.LOGGING_OUT
                 if (shouldRestorePrevious) {
-                    restorePreviousCircuit(previous, previousLastSentAlwaysRun)
+                    restorePreviousCircuit(
+                        previous = previous,
+                        previousLastSentAlwaysRun = previousLastSentAlwaysRun,
+                        previousCircuitCode = previousCircuitCode,
+                        previousSeedCapabilityConsumed = previousSeedCapabilityConsumed,
+                    )
                 } else {
                     previous?.close()
                     if (circuit === fresh) circuit = null
@@ -3059,10 +3071,13 @@ class ViewerSession(
      * [heightmap], or [chat]. Re-sends `UseCircuitCode`, `AgentUpdate`, and `StartPingCheck`
      * across active circuits and restarts supervised region capabilities.
      */
-    suspend fun rebindActiveTransport(): Boolean = switchLock.withLock {
-        if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) return@withLock false
-        val root = circuit ?: return@withLock false
-        if (!root.rebind()) return@withLock false
+    suspend fun rebindActiveTransport(): Boolean = rebindActiveTransportCircuit() != null
+
+    private suspend fun rebindActiveTransportCircuit(expectedCircuit: Circuit? = null): Circuit? = switchLock.withLock {
+        if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) return@withLock null
+        val root = circuit ?: return@withLock null
+        if (expectedCircuit != null && root !== expectedCircuit) return@withLock null
+        if (!root.rebind()) return@withLock null
         lastRebindStartedAt = monotonicClock()
         val shouldSendResume = synchronized(pauseLock) {
             if (_inForeground.value) {
@@ -3124,12 +3139,19 @@ class ViewerSession(
                 startCaps(seed, preserveEnvironment = true)
             }
         }
-        true
+        root
     }
 
-    private fun restorePreviousCircuit(previous: Circuit?, previousLastSentAlwaysRun: Boolean) {
+    private fun restorePreviousCircuit(
+        previous: Circuit?,
+        previousLastSentAlwaysRun: Boolean,
+        previousCircuitCode: Int,
+        previousSeedCapabilityConsumed: Boolean,
+    ) {
         circuit = previous
         lastSentAlwaysRun = previousLastSentAlwaysRun
+        currentCircuitCode = previousCircuitCode
+        seedCapabilityConsumed = previousSeedCapabilityConsumed
         circuitJobs = if (previous != null) {
             mutableListOf(
                 scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -3195,8 +3217,8 @@ class ViewerSession(
         if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) {
             return TransportRecoveryCycleResult.DISCONNECTED
         }
-        val c = circuit ?: return TransportRecoveryCycleResult.DISCONNECTED
-        if (targetCircuit != null && c !== targetCircuit) {
+        val initialCircuit = circuit ?: return TransportRecoveryCycleResult.DISCONNECTED
+        if (targetCircuit != null && initialCircuit !== targetCircuit) {
             return TransportRecoveryCycleResult.RECOVERED
         }
 
@@ -3242,14 +3264,29 @@ class ViewerSession(
                         "Reconnecting to region simulator (attempt $attempt/2)",
                         mapOf("attempt" to attempt),
                     )
-                    val rebound = rebindActiveTransport()
-                    if (rebound) {
+                    val probed = rebindActiveTransportCircuit(expectedCircuit = targetCircuit)
+                    if (probed == null) {
+                        val live = circuit
+                        if (live == null || _state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
+                            return TransportRecoveryCycleResult.DISCONNECTED
+                        }
+                        if (targetCircuit != null && live !== targetCircuit && !live.isClosed) {
+                            if (_state.value == ConnectionState.RECONNECTING) {
+                                _state.value = ConnectionState.CONNECTED
+                                recovery.clearActiveError()
+                                syncAgentPauseOnConnected()
+                                syncSimulatorAlwaysRun()
+                            }
+                            return TransportRecoveryCycleResult.RECOVERED
+                        }
+                    } else {
                         val deadline = monotonicClock() + reconnectProbeMs
                         while (
                             !transportRecoveryCoordinator.shouldInterruptActiveProbe() &&
                             monotonicClock() < deadline &&
                             _state.value == ConnectionState.RECONNECTING &&
-                            c.lastReceivedOnCurrentSocketAt == 0L
+                            circuit === probed &&
+                            probed.lastReceivedOnCurrentSocketAt == 0L
                         ) {
                             delay(50)
                         }
@@ -3257,17 +3294,35 @@ class ViewerSession(
                     if (transportRecoveryCoordinator.shouldInterruptActiveProbe()) {
                         return TransportRecoveryCycleResult.INTERRUPTED
                     }
-                    if (rebound && c.lastReceivedOnCurrentSocketAt != 0L) {
-                        _state.value = ConnectionState.CONNECTED
-                        recovery.clearActiveError()
-                        syncAgentPauseOnConnected()
-                        syncSimulatorAlwaysRun()
-                        val _ = recovery.logTelemetry(
-                            "session",
-                            "CIRCUIT_TIMEOUT_SUCCESS",
-                            "Reconnected to region simulator",
-                        )
-                        return TransportRecoveryCycleResult.RECOVERED
+                    if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
+                        return TransportRecoveryCycleResult.DISCONNECTED
+                    }
+                    if (probed != null) {
+                        val live = circuit
+                        if (live !== probed) {
+                            if (live == null || live.isClosed) {
+                                return TransportRecoveryCycleResult.DISCONNECTED
+                            }
+                            if (_state.value == ConnectionState.RECONNECTING) {
+                                _state.value = ConnectionState.CONNECTED
+                                recovery.clearActiveError()
+                                syncAgentPauseOnConnected()
+                                syncSimulatorAlwaysRun()
+                            }
+                            return TransportRecoveryCycleResult.RECOVERED
+                        }
+                        if (probed.lastReceivedOnCurrentSocketAt != 0L) {
+                            _state.value = ConnectionState.CONNECTED
+                            recovery.clearActiveError()
+                            syncAgentPauseOnConnected()
+                            syncSimulatorAlwaysRun()
+                            val _ = recovery.logTelemetry(
+                                "session",
+                                "CIRCUIT_TIMEOUT_SUCCESS",
+                                "Reconnected to region simulator",
+                            )
+                            return TransportRecoveryCycleResult.RECOVERED
+                        }
                     }
                     if (_state.value == ConnectionState.CONNECTED) {
                         return TransportRecoveryCycleResult.RECOVERED
@@ -3276,6 +3331,19 @@ class ViewerSession(
                 }
             }
             if (_state.value == ConnectionState.CONNECTED) {
+                return TransportRecoveryCycleResult.RECOVERED
+            }
+            val liveAfterAttempts = circuit
+            if (targetCircuit != null && liveAfterAttempts !== targetCircuit) {
+                if (liveAfterAttempts == null || liveAfterAttempts.isClosed) {
+                    return TransportRecoveryCycleResult.DISCONNECTED
+                }
+                if (_state.value == ConnectionState.RECONNECTING) {
+                    _state.value = ConnectionState.CONNECTED
+                    recovery.clearActiveError()
+                    syncAgentPauseOnConnected()
+                    syncSimulatorAlwaysRun()
+                }
                 return TransportRecoveryCycleResult.RECOVERED
             }
             if (_state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
@@ -3292,22 +3360,28 @@ class ViewerSession(
 
         // HANDOVER or MANUAL trigger: rebind once, probe on the current socket, and if silent
         // enter RECONNECTING for one follow-up probe before escalating to a clean disconnect.
-        if (!rebindActiveTransport()) {
-            return TransportRecoveryCycleResult.DISCONNECTED
-        }
+        val probed = rebindActiveTransportCircuit() ?: return TransportRecoveryCycleResult.DISCONNECTED
         val deadline = monotonicClock() + reconnectProbeMs
         while (
             !transportRecoveryCoordinator.shouldInterruptActiveProbe() &&
             monotonicClock() < deadline &&
             (_state.value == ConnectionState.CONNECTED || _state.value == ConnectionState.RECONNECTING) &&
-            c.lastReceivedOnCurrentSocketAt == 0L
+            circuit === probed &&
+            probed.lastReceivedOnCurrentSocketAt == 0L
         ) {
             delay(50)
         }
         if (transportRecoveryCoordinator.shouldInterruptActiveProbe()) {
             return TransportRecoveryCycleResult.INTERRUPTED
         }
-        if (c.lastReceivedOnCurrentSocketAt != 0L) {
+        if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) {
+            return TransportRecoveryCycleResult.DISCONNECTED
+        }
+        val liveAfterFirstProbe = circuit
+        if (liveAfterFirstProbe !== probed) {
+            if (liveAfterFirstProbe == null || liveAfterFirstProbe.isClosed) {
+                return TransportRecoveryCycleResult.DISCONNECTED
+            }
             if (_state.value == ConnectionState.RECONNECTING) {
                 _state.value = ConnectionState.CONNECTED
                 errorRecoveryManager?.clearActiveError()
@@ -3316,22 +3390,28 @@ class ViewerSession(
             }
             return TransportRecoveryCycleResult.RECOVERED
         }
-        if (_state.value != ConnectionState.CONNECTED && _state.value != ConnectionState.RECONNECTING) {
-            return TransportRecoveryCycleResult.DISCONNECTED
+        if (probed.lastReceivedOnCurrentSocketAt != 0L) {
+            if (_state.value == ConnectionState.RECONNECTING) {
+                _state.value = ConnectionState.CONNECTED
+                errorRecoveryManager?.clearActiveError()
+                syncAgentPauseOnConnected()
+                syncSimulatorAlwaysRun()
+            }
+            return TransportRecoveryCycleResult.RECOVERED
         }
 
         // Simulator did not respond on the rebound socket: enter RECONNECTING, try one quick
         // follow-up probe, and otherwise tear down cleanly for a full login reconnect.
         _state.value = ConnectionState.RECONNECTING
-        val rebound = rebindActiveTransport()
-        if (rebound) {
+        val retryProbed = rebindActiveTransportCircuit()
+        if (retryProbed != null) {
             val retryDeadline = monotonicClock() + reconnectProbeMs
             while (
                 !transportRecoveryCoordinator.shouldInterruptActiveProbe() &&
                 monotonicClock() < retryDeadline &&
-                c.lastReceivedOnCurrentSocketAt == 0L &&
-                _state.value != ConnectionState.DISCONNECTED &&
-                _state.value != ConnectionState.LOGGING_OUT
+                _state.value == ConnectionState.RECONNECTING &&
+                circuit === retryProbed &&
+                retryProbed.lastReceivedOnCurrentSocketAt == 0L
             ) {
                 delay(50)
             }
@@ -3339,11 +3419,32 @@ class ViewerSession(
         if (transportRecoveryCoordinator.shouldInterruptActiveProbe()) {
             return TransportRecoveryCycleResult.INTERRUPTED
         }
-        if (rebound && c.lastReceivedOnCurrentSocketAt != 0L) {
-            _state.value = ConnectionState.CONNECTED
-            errorRecoveryManager?.clearActiveError()
-            syncAgentPauseOnConnected()
-            syncSimulatorAlwaysRun()
+        if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
+            return TransportRecoveryCycleResult.DISCONNECTED
+        }
+        if (retryProbed == null) {
+            return TransportRecoveryCycleResult.DISCONNECTED
+        }
+        val liveAfterRetry = circuit
+        if (liveAfterRetry !== retryProbed) {
+            if (liveAfterRetry == null || liveAfterRetry.isClosed) {
+                return TransportRecoveryCycleResult.DISCONNECTED
+            }
+            if (_state.value == ConnectionState.RECONNECTING) {
+                _state.value = ConnectionState.CONNECTED
+                errorRecoveryManager?.clearActiveError()
+                syncAgentPauseOnConnected()
+                syncSimulatorAlwaysRun()
+            }
+            return TransportRecoveryCycleResult.RECOVERED
+        }
+        if (retryProbed.lastReceivedOnCurrentSocketAt != 0L || _state.value == ConnectionState.CONNECTED) {
+            if (_state.value == ConnectionState.RECONNECTING) {
+                _state.value = ConnectionState.CONNECTED
+                errorRecoveryManager?.clearActiveError()
+                syncAgentPauseOnConnected()
+                syncSimulatorAlwaysRun()
+            }
             return TransportRecoveryCycleResult.RECOVERED
         }
         if (_state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
@@ -23125,9 +23226,10 @@ class ViewerSession(
                 circuitTimeoutSignal.receive()
             }
             val c = circuit ?: continue
+            val handshakeInProgress = movementDone?.isCompleted == false
             val pingTimedOut = (timedOutCircuit === c) || c.isTimedOut
             val silenceExceeded = monotonicClock() - c.lastReceivedAt > silenceTimeoutMs
-            if (_state.value == ConnectionState.CONNECTED && (pingTimedOut || silenceExceeded)) {
+            if (!handshakeInProgress && _state.value == ConnectionState.CONNECTED && (pingTimedOut || silenceExceeded)) {
                 recoverFromUnresponsiveCircuit(c)
                 if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) {
                     return

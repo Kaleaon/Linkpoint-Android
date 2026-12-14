@@ -1424,4 +1424,142 @@ class MobileNetworkRecoveryTest {
             }
         }
     }
+
+    @Test
+    fun handoverRecoveryOverlappingEnterSimulatorKeepsNewRegionConnected(): Unit = runBlocking {
+        FakeSim("OriginHandoverSim", 1000, 1000).use { origin ->
+            FakeSim("DestHandoverSim", 1001, 1000).use { destination ->
+                val sc = scope()
+                val monitor = BasicNetworkMonitor(initialOnline = true)
+                val recovery = ErrorRecoveryManager(monitor, sc)
+                val s =
+                    ViewerSession(
+                        http = noHttp,
+                        scope = sc,
+                        networkMonitor = monitor,
+                        errorRecoveryManager = recovery,
+                        reconnectProbeMs = 350L,
+                        handshakeTimeoutMs = 5_000L,
+                        endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    )
+                val notices = s.notices.recordIn(sc)
+                try {
+                    s.connect(login(origin.socket.localPort, origin.agent))
+                    val _ = s.region.awaitState(timeoutMs = 5_000) { it?.name == "OriginHandoverSim" }
+                    val originCircuit = s.currentCircuit!!
+
+                    // Silence origin so handover recovery enters its probe/RECONNECTING wait window.
+                    origin.silent = true
+                    val handoverJob = sc.launch { s.probeOrReconnectAfterHandover() }
+                    val _ = s.state.awaitState(timeoutMs = 5_000, what = "RECONNECTING state") {
+                        it == ConnectionState.RECONNECTING
+                    }
+
+                    // Overlap a region crossing to a live destination while handover is probing origin.
+                    s.onEvent(
+                        SimEvent(
+                            message = "CrossedRegion",
+                            body =
+                            mapOf(
+                                "RegionData" to
+                                    listOf(
+                                        mapOf(
+                                            "SimIP" to byteArrayOf(127, 0, 0, 1),
+                                            "SimPort" to destination.socket.localPort,
+                                            "SeedCapability" to "",
+                                        ),
+                                    ),
+                            ),
+                        ),
+                    )
+
+                    val _ = s.region.awaitState(timeoutMs = 5_000, what = "DestHandoverSim region") {
+                        it?.name == "DestHandoverSim"
+                    }
+                    withTimeout(5_000) { handoverJob.join() }
+
+                    assertEquals(ConnectionState.CONNECTED, s.state.value)
+                    assertNotEquals("Expected active circuit to swap to destination", originCircuit, s.currentCircuit)
+                    assertEquals(destination.socket.localPort, s.currentCircuit?.remote?.port)
+                    assertTrue(
+                        "Handover overlapping enterSimulator must not emit Disconnected",
+                        notices.value.none { it is ViewerNotice.Disconnected },
+                    )
+
+                    s.sendChat("connected after overlap")
+                    val _ = destination.awaitChat(timeoutMs = 5_000) { it == "connected after overlap" }
+                } finally {
+                    s.logout()
+                    sc.cancel()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun watchdogRecoverySucceedsOnPingAndAckOnlyRepliesWithoutApplicationMessages(): Unit = runBlocking {
+        FakeSim("PingAckOnlySim").use { sim ->
+            val sc = scope()
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val s =
+                ViewerSession(
+                    http = noHttp,
+                    scope = sc,
+                    silenceTimeoutMs = 350L,
+                    watchdogIntervalMs = 60L,
+                    pingIntervalMs = 80L,
+                    pingTimeoutMs = 80L,
+                    maxMissedPings = 2,
+                    reconnectProbeMs = 400L,
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+            val notices = s.notices.recordIn(sc)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                val _ = s.region.awaitState(timeoutMs = 5_000) { it?.name == "PingAckOnlySim" }
+                val activeCircuit = s.currentCircuit!!
+
+                // Trigger watchdog recovery by silencing the simulator until RECONNECTING starts.
+                sim.silent = true
+                val _ = s.state.awaitState(timeoutMs = 5_000, what = "watchdog RECONNECTING") {
+                    it == ConnectionState.RECONNECTING
+                }
+
+                // Count any application-level messages emitted during recovery; FakeSim only replies
+                // with PacketAck and CompletePingCheck to rebind probes (never emitting to messages).
+                val appMessagesDuringRecovery = AtomicInteger(0)
+                val msgJob =
+                    sc.launch(start = CoroutineStart.UNDISPATCHED) {
+                        activeCircuit.messages.collect { appMessagesDuringRecovery.incrementAndGet() }
+                    }
+                try {
+                    sim.silent = false
+                    val _ = s.state.awaitState(timeoutMs = 5_000, what = "restored CONNECTED") {
+                        it == ConnectionState.CONNECTED
+                    }
+                    assertTrue(
+                        "Expected rebound socket to receive ping/ack replies",
+                        activeCircuit.lastReceivedOnCurrentSocketAt != 0L,
+                    )
+                    assertEquals(
+                        "Recovery must succeed without requiring application messages on Circuit.messages",
+                        0,
+                        appMessagesDuringRecovery.get(),
+                    )
+                    assertTrue(
+                        "Expected no Disconnected notice when ping/ack replies restore the circuit",
+                        notices.value.none { it is ViewerNotice.Disconnected },
+                    )
+                } finally {
+                    msgJob.cancel()
+                }
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
 }
