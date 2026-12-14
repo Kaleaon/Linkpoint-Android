@@ -75,7 +75,7 @@ class ForegroundAlertRouterTest {
             scriptPermissions = scriptPermissions,
             paymentNotices = paymentNotices,
             groupNotices = groupNotices,
-            playSound = { effect, senderId, respectDnd, channel ->
+            playSound = { effect, senderId, respectDnd, channel, cooldownBucket ->
                 val allowed = policy?.shouldPlay(
                     effect = effect,
                     settings = settings.value,
@@ -83,6 +83,7 @@ class ForegroundAlertRouterTest {
                     respectDoNotDisturb = respectDnd,
                     senderId = senderId,
                     mutedIds = mutedIds.value,
+                    cooldownBucket = cooldownBucket,
                 ) ?: true
                 if (allowed) {
                     played += SoundCall(effect, senderId, respectDnd)
@@ -522,5 +523,65 @@ class ForegroundAlertRouterTest {
         fixture.chat.value = fixture.chat.value + ChatEntry(5L, ChatKind.LOCAL, senderId, "Aria", "Another event!", timestampMs = now)
         runCurrent()
         assertEquals(3, fixture.played.size)
+    }
+
+    @Test
+    fun `group chat does not block private IM and routine world events do not block keyword or debit alerts`() = runTest {
+        var now = 20_000L
+        val senderId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val taskId = UUID.randomUUID()
+        val policy = UiSoundPolicy(clockMs = { now })
+        val matcher = KeywordAlertMatcher.compile(
+            KeywordAlertConfig(
+                enabled = true,
+                rawKeywords = "alertword",
+                includeAvatarName = false,
+                wholeWordsOnly = true,
+                watchLocalChat = true,
+                watchPrivateIm = true,
+                watchGroupChat = true,
+            ),
+        )
+        val fixture = RouterFixture(
+            scope = this,
+            policy = policy,
+            keywordMatcherProvider = { matcher },
+        )
+        fixture.router.start()
+        runCurrent()
+
+        // Group chat arrives, then Private IM arrives 200ms later (well within 1200ms IM_AND_GROUPS window).
+        fixture.groupChat.value = mapOf(
+            groupId to listOf(GroupChatEntry(1L, groupId, senderId, "Bob", "Group chatter", timestampMs = now)),
+        )
+        runCurrent()
+        now += 200L
+        fixture.chat.value = listOf(
+            ChatEntry(1L, ChatKind.IM, senderId, "Alice", "Private DM", timestampMs = now),
+        )
+        runCurrent()
+        assertEquals(2, fixture.played.size)
+        assertEquals(AlertBackgroundChannel.GROUP_CHAT, fixture.playedChannels[0])
+        assertEquals(AlertBackgroundChannel.PRIVATE_IM, fixture.playedChannels[1])
+
+        // Routine FRIEND_ONLINE plays, then KEYWORD_ALERT and debit ScriptPermissionPrompt arrive 100ms later.
+        assertTrue(policy.shouldPlay(UiSoundEffect.FRIEND_ONLINE, fixture.settings.value))
+        now += 100L
+        fixture.chat.value = fixture.chat.value + ChatEntry(2L, ChatKind.LOCAL, senderId, "Carol", "alertword here", timestampMs = now)
+        fixture.scriptPermissions.value = listOf(
+            ScriptPermissionPrompt(
+                taskId = taskId,
+                itemId = UUID.randomUUID(),
+                objectName = "Vendor",
+                objectOwner = "Owner",
+                questions = ScriptPermissionPrompt.PERM_DEBIT,
+                receivedAt = now,
+            ),
+        )
+        runCurrent()
+        assertEquals(4, fixture.played.size)
+        assertEquals(UiSoundEffect.KEYWORD_ALERT, fixture.played[2].effect)
+        assertEquals(UiSoundEffect.ALERT, fixture.played[3].effect)
     }
 }
