@@ -192,22 +192,38 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result.stderr,
         )
 
-    def test_fails_when_publish_build_exports_artifact_name_output(self) -> None:
-        fixture = self._create_repo_fixture()
-        workflow_path = fixture / ".github/workflows/publish.yml"
-        content = workflow_path.read_text(encoding="utf-8")
-        target = "      version_name: ${{ steps.version.outputs.name }}\n"
-        replacement = (
-            "      version_name: ${{ steps.version.outputs.name }}\n"
-            "      artifact_name: ${{ steps.apk.outputs.artifact_name }}\n"
-        )
-        self.assertIn(target, content)
-        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+    def test_fails_when_publish_build_exports_any_job_output(self) -> None:
+        for output_key, output_expr in (
+            ("artifact_name", "${{ steps.apk.outputs.artifact_name }}"),
+            ("apk_sha256", "${{ steps.apk.outputs.sha256 }}"),
+            ("version_name", "${{ steps.version.outputs.name }}"),
+        ):
+            with self.subTest(output_key=output_key):
+                fixture = self._create_repo_fixture()
+                workflow_path = fixture / ".github/workflows/publish.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                target = (
+                    "    timeout-minutes: 60\n"
+                    "    permissions:\n"
+                    "      contents: read\n"
+                    "    steps:\n"
+                )
+                replacement = (
+                    "    timeout-minutes: 60\n"
+                    "    permissions:\n"
+                    "      contents: read\n"
+                    "    outputs:\n"
+                    f"      {output_key}: {output_expr}\n"
+                    "    steps:\n"
+                )
+                self.assertIn(target, content)
+                workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
 
-        result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("publish.yml (job build)", result.stderr)
-        self.assertIn("must not export artifact_name in outputs", result.stderr)
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("publish.yml (job build)", result.stderr)
+                self.assertIn("must not export job outputs", result.stderr)
+                self.assertIn(output_key, result.stderr)
 
     def test_fails_when_publish_release_download_uses_build_outputs(self) -> None:
         fixture = self._create_repo_fixture()
@@ -230,6 +246,43 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("publish.yml (job release", result.stderr)
         self.assertIn("must not reference needs.build.outputs.", result.stderr)
+
+    def test_fails_when_publish_release_step_references_build_outputs_in_env_run_or_if(self) -> None:
+        cases = (
+            (
+                "env",
+                "          VERSION_CODE: ${{ steps.metadata.outputs.version_code }}\n",
+                "          VERSION_CODE: ${{ needs.build.outputs.version_code }}\n",
+                "env.VERSION_CODE",
+            ),
+            (
+                "run",
+                '            echo "Automatic build of \\`main\\` at ${COMMIT_SHA}."\n',
+                '            echo "Version: ${{ needs.build.outputs.version_name }}"\n',
+                "run must not reference needs.build.outputs.",
+            ),
+            (
+                "if",
+                "      - name: Prepare GitHub Release notes\n"
+                "        if: steps.release-guard.outputs.should_publish == 'true'\n",
+                "      - name: Prepare GitHub Release notes\n"
+                "        if: needs.build.outputs.has_native_symbols == 'true'\n",
+                "if must not reference needs.build.outputs.",
+            ),
+        )
+        for field_name, target, replacement, expected_msg in cases:
+            with self.subTest(field=field_name):
+                fixture = self._create_repo_fixture()
+                workflow_path = fixture / ".github/workflows/publish.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("publish.yml (job release", result.stderr)
+                self.assertIn("must not reference needs.build.outputs.", result.stderr)
+                self.assertIn(expected_msg, result.stderr)
 
     def test_fails_when_publish_upload_and_download_artifact_names_mismatch(self) -> None:
         fixture = self._create_repo_fixture()

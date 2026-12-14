@@ -785,9 +785,11 @@ else
     errors << "publish.yml (job build): must target environment: production-release (got #{raw_env.inspect})"
   end
 
-  build_outputs = build_job["outputs"].is_a?(Hash) ? build_job["outputs"] : {}
-  if build_outputs.key?("artifact_name")
-    errors << "publish.yml (job build): must not export artifact_name in outputs (secret-bearing job outputs risk masking; use a deterministic artifact name instead)"
+  build_outputs = build_job["outputs"]
+  if build_outputs.is_a?(Hash) && !build_outputs.empty?
+    errors << "publish.yml (job build): must not export job outputs (found #{build_outputs.keys.map(&:to_s).sort.inspect}; secret-bearing job outputs risk GitHub Actions masking and must be derived deterministically in jobs.release)"
+  elsif !build_outputs.nil? && !build_outputs.is_a?(Hash)
+    errors << "publish.yml (job build): must not define outputs (got #{build_outputs.inspect})"
   end
 
   build_steps = build_job["steps"].is_a?(Array) ? build_job["steps"] : []
@@ -816,7 +818,44 @@ release_job = publish_wf.is_a?(Hash) ? (publish_wf["jobs"] || {})["release"] : n
 if !release_job.is_a?(Hash)
   errors << "publish.yml: missing release job"
 else
+  if release_job["if"].to_s.include?("needs.build.outputs.")
+    errors << "publish.yml (job release): if must not reference needs.build.outputs. (got #{release_job["if"].inspect})"
+  end
+  if release_job["env"].is_a?(Hash)
+    release_job["env"].each do |env_key, env_val|
+      if env_val.to_s.include?("needs.build.outputs.")
+        errors << "publish.yml (job release, env.#{env_key}): must not reference needs.build.outputs. (got #{env_val.inspect})"
+      end
+    end
+  end
+
   release_steps = release_job["steps"].is_a?(Array) ? release_job["steps"] : []
+  release_steps.each_with_index do |step, idx|
+    next unless step.is_a?(Hash)
+
+    step_label = step["name"] || "step ##{idx + 1}"
+    if step["if"].to_s.include?("needs.build.outputs.")
+      errors << "publish.yml (job release, #{step_label.inspect}): if must not reference needs.build.outputs. (got #{step["if"].inspect})"
+    end
+    if step["run"].to_s.include?("needs.build.outputs.")
+      errors << "publish.yml (job release, #{step_label.inspect}): run must not reference needs.build.outputs."
+    end
+    if step["env"].is_a?(Hash)
+      step["env"].each do |env_key, env_val|
+        if env_val.to_s.include?("needs.build.outputs.")
+          errors << "publish.yml (job release, #{step_label.inspect}, env.#{env_key}): must not reference needs.build.outputs. (got #{env_val.inspect})"
+        end
+      end
+    end
+    if step["with"].is_a?(Hash)
+      step["with"].each do |with_key, with_val|
+        if with_val.to_s.include?("needs.build.outputs.")
+          errors << "publish.yml (job release, #{step_label.inspect}, with.#{with_key}): must not reference needs.build.outputs. (got #{with_val.inspect})"
+        end
+      end
+    end
+  end
+
   download_steps = release_steps.each_with_index.select do |step, _idx|
     step.is_a?(Hash) && step["uses"].to_s.start_with?("actions/download-artifact@")
   end
@@ -829,9 +868,7 @@ else
       download_name = with_cfg["name"].to_s.strip
       if download_name.empty?
         errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact must specify a non-empty name"
-      elsif download_name.include?("needs.build.outputs.")
-        errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact name must not reference needs.build.outputs. (got #{download_name.inspect})"
-      elsif !release_upload_names.empty? && !release_upload_names.include?(download_name)
+      elsif !download_name.include?("needs.build.outputs.") && !release_upload_names.empty? && !release_upload_names.include?(download_name)
         errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact name #{download_name.inspect} must match jobs.build release upload name (#{release_upload_names.map(&:inspect).join(", ")})"
       end
     end
