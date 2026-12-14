@@ -509,6 +509,8 @@ fun WorldScreen(
     LaunchedEffect(renderer, isInPip) { renderer.pictureInPictureMode = isInPip }
     val vsyncMode by host.vsyncMode.collectAsState()
     LaunchedEffect(renderer, vsyncMode) { renderer.vsyncMode = vsyncMode }
+    val frameRateCap by host.frameRateCap.collectAsState()
+    LaunchedEffect(renderer, frameRateCap) { renderer.frameRateCap = frameRateCap }
     val predictivePreloading by host.predictiveTexturePreloading.collectAsState()
     LaunchedEffect(renderer, predictivePreloading) { renderer.predictiveTexturePreloadingEnabled = predictivePreloading }
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()

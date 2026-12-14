@@ -633,6 +633,12 @@ class Prefs(private val sp: SharedPreferences) {
             ?: app.linkpoint.viewer.world.VSyncMode.DEFAULT.key
         set(v) = sp.edit { putString("vsync_mode", app.linkpoint.viewer.world.VSyncMode.byKey(v).key) }
 
+    /** Decoupled user frame-rate cap (`auto`, `24`, `30`, `45`, `60`; default `auto`). */
+    var frameRateCapKey: String
+        get() = sp.getString("frame_rate_cap", app.linkpoint.viewer.world.FrameRateCap.DEFAULT.key)
+            ?: app.linkpoint.viewer.world.FrameRateCap.DEFAULT.key
+        set(v) = sp.edit { putString("frame_rate_cap", app.linkpoint.viewer.world.FrameRateCap.byKey(v).key) }
+
     /** Predictive frustum mipmap preloading: preloads low-res mipmaps before objects enter the viewport. */
     var predictiveTexturePreloading: Boolean
         get() = sp.getBoolean("predictive_texture_preloading", true)
