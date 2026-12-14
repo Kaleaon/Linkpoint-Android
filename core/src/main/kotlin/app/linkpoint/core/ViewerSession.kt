@@ -3090,6 +3090,7 @@ class ViewerSession(
             }
         }
         agentUpdateCoordinator.recordSent(snapshot)
+        http.evictIdleConnections()
         val seed = currentSeedCapability
         val existingCaps = _capabilities.value
         when {
@@ -23625,6 +23626,7 @@ class ViewerSession(
         // Preserve single-use seed semantics and lastEventQueueAck across restarts without
         // refreshing lastEventQueueOkAt or resetting eventQueueRecoveryAttempts.
         eventQueueStartedAt = now
+        http.evictIdleConnections()
         if (hasEventQueueCap) {
             startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
         } else if (needsInitialSeed) {
