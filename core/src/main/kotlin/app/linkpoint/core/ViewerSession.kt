@@ -181,6 +181,86 @@ internal const val OBJECT_METADATA_FLUSH_WINDOW_MS = 75L
 /** Retry interval for re-sending `CompleteAgentMovement` while awaiting `AgentMovementComplete`. */
 internal const val DEFAULT_MOVEMENT_RETRY_INTERVAL_MS = 3_000L
 
+internal const val MAX_OBJECT_PROPERTIES_ENTRIES = 4_096
+internal const val MAX_OBJECT_OWNERS_ENTRIES = 4_096
+internal const val MAX_GROUP_OWNED_OBJECTS_ENTRIES = 4_096
+internal const val MAX_REQUESTED_OBJECT_PROPS_ENTRIES = 8_192
+internal const val MAX_LANDMARK_ASSET_CACHE_ENTRIES = 512
+internal const val MAX_KNOWN_NAMES_ENTRIES = 8_192
+internal const val MAX_REQUESTED_NAMES_ENTRIES = 8_192
+internal const val MAX_GROUP_NAMES_ENTRIES = 2_048
+internal const val MAX_REQUESTED_GROUP_NAMES_ENTRIES = 2_048
+
+/**
+ * Thread-safe access-ordered LRU map with synchronized snapshot export so simulator packet
+ * writers and UI readers never race on `LinkedHashMap` structural updates during `toMap()`.
+ */
+internal class SynchronizedLruMap<K, V>(
+    private val maxEntries: Int,
+) {
+    private val lock = Any()
+    private val map = object : LinkedHashMap<K, V>(minOf(64, maxEntries.coerceAtLeast(16)), 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean = size > maxEntries
+    }
+
+    val size: Int get() = synchronized(lock) { map.size }
+
+    operator fun get(key: K): V? = synchronized(lock) { map[key] }
+
+    operator fun set(key: K, value: V) {
+        synchronized(lock) {
+            val _ = map.put(key, value)
+        }
+    }
+
+    fun put(key: K, value: V): V? = synchronized(lock) { map.put(key, value) }
+
+    fun putAll(from: Map<out K, V>) {
+        synchronized(lock) { map.putAll(from) }
+    }
+
+    fun containsKey(key: K): Boolean = synchronized(lock) { map.containsKey(key) }
+
+    fun compute(key: K, remappingFunction: (K, V?) -> V?): V? = synchronized(lock) { map.compute(key, remappingFunction) }
+
+    fun computeIfPresent(key: K, remappingFunction: (K, V) -> V?): V? = synchronized(lock) { map.computeIfPresent(key, remappingFunction) }
+
+    fun remove(key: K): V? = synchronized(lock) { map.remove(key) }
+
+    fun clear() {
+        synchronized(lock) { map.clear() }
+    }
+
+    fun toMap(): Map<K, V> = synchronized(lock) { LinkedHashMap(map) }
+}
+
+/**
+ * Thread-safe access-ordered LRU set backed by a bounded [LinkedHashMap] with synchronized
+ * snapshot export via [toSet].
+ */
+internal class SynchronizedLruSet<E>(
+    private val maxEntries: Int,
+) {
+    private val lock = Any()
+    private val map = object : LinkedHashMap<E, Boolean>(minOf(64, maxEntries.coerceAtLeast(16)), 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<E, Boolean>?): Boolean = size > maxEntries
+    }
+
+    val size: Int get() = synchronized(lock) { map.size }
+
+    fun add(element: E): Boolean = synchronized(lock) { map.put(element, java.lang.Boolean.TRUE) == null }
+
+    fun remove(element: E): Boolean = synchronized(lock) { map.remove(element) != null }
+
+    operator fun contains(element: E): Boolean = synchronized(lock) { map.containsKey(element) }
+
+    fun clear() {
+        synchronized(lock) { map.clear() }
+    }
+
+    fun toSet(): Set<E> = synchronized(lock) { LinkedHashSet(map.keys) }
+}
+
 /**
  * The simulator's time, from SimulatorViewerTimeMessage (design §6). The space-time counter
  * is the message's only effective payload: the official viewer stores it
@@ -489,7 +569,7 @@ class ViewerSession(
      * refreshed automatically when `Favorites` inventory or `ViewerAsset` capability updates.
      */
     val resolvedFavoriteLandmarks: StateFlow<ResolvedFavoritesSnapshot> = _resolvedFavoriteLandmarks
-    private val landmarkAssetCache = ConcurrentHashMap<UUID, ParsedLandmarkAsset>()
+    private val landmarkAssetCache = SynchronizedLruMap<UUID, ParsedLandmarkAsset>(MAX_LANDMARK_ASSET_CACHE_ENTRIES)
     private val landmarkHttpSemaphore = Semaphore(LANDMARK_FETCH_CONCURRENCY)
     private val inFlightLandmarkFetches = ConcurrentHashMap<UUID, CompletableDeferred<ByteArray>>()
     private var favoriteResolutionJob: Job? = null
@@ -836,9 +916,9 @@ class ViewerSession(
 
     /** Simulator-reported object metadata (`ObjectProperties` / `ObjectPropertiesFamily`), keyed by full UUID. */
     val objectProperties: StateFlow<Map<UUID, ObjectPropertiesInfo>> = _objectProperties
-    private val objectPropertiesBacking = java.util.concurrent.ConcurrentHashMap<UUID, ObjectPropertiesInfo>()
-    private val objectOwnersBacking = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
-    private val groupOwnedObjectsBacking = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
+    private val objectPropertiesBacking = SynchronizedLruMap<UUID, ObjectPropertiesInfo>(MAX_OBJECT_PROPERTIES_ENTRIES)
+    private val objectOwnersBacking = SynchronizedLruMap<UUID, UUID>(MAX_OBJECT_OWNERS_ENTRIES)
+    private val groupOwnedObjectsBacking = SynchronizedLruSet<UUID>(MAX_GROUP_OWNED_OBJECTS_ENTRIES)
     private val pendingOwnerNameRequests = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val pendingGroupNameRequests = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val objectPropertiesDirty = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -848,7 +928,7 @@ class ViewerSession(
     private val objectMetadataFlushScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
     private val objectMetadataFlushLock = Any()
     private var objectMetadataFlushJob: Job? = null
-    private val requestedObjectProps = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+    private val requestedObjectProps = SynchronizedLruSet<Long>(MAX_REQUESTED_OBJECT_PROPS_ENTRIES)
 
     /** Opt-in RLVa (RestrainedLove Viewer API) engine — disabled by default in Settings. */
     val rlva: RlvaEngine = RlvaEngine(enabled = false)
@@ -1939,10 +2019,10 @@ class ViewerSession(
     @Volatile private var circuit: Circuit? = null
     private var jobs = mutableListOf<Job>()
     private var circuitJobs = mutableListOf<Job>()
-    private val names: MutableMap<UUID, String> = java.util.concurrent.ConcurrentHashMap()
-    private val requestedNames: MutableSet<UUID> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-    private val groupNames = java.util.concurrent.ConcurrentHashMap<UUID, String>()
-    private val requestedGroupNames = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
+    private val names = SynchronizedLruMap<UUID, String>(MAX_KNOWN_NAMES_ENTRIES)
+    private val requestedNames = SynchronizedLruSet<UUID>(MAX_REQUESTED_NAMES_ENTRIES)
+    private val groupNames = SynchronizedLruMap<UUID, String>(MAX_GROUP_NAMES_ENTRIES)
+    private val requestedGroupNames = SynchronizedLruSet<UUID>(MAX_REQUESTED_GROUP_NAMES_ENTRIES)
     private val startedGroupSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val groupSessionOrder = LinkedHashSet<UUID>()
 
@@ -2770,6 +2850,8 @@ class ViewerSession(
             scene.clear()
             resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
         }
+        resetObjectMetadataState(clearKnownNames = false)
+        requestedObjectProps.clear()
         heightmap.clear()
         _terrainVersion.value = heightmap.version
         _nearby.value = emptyList()
@@ -21139,7 +21221,7 @@ class ViewerSession(
         }
     }
 
-    private fun resetObjectMetadataState() {
+    private fun resetObjectMetadataState(clearKnownNames: Boolean = true) {
         synchronized(objectMetadataFlushLock) {
             objectMetadataFlushScheduled.set(false)
             objectMetadataFlushJob?.cancel()
@@ -21157,7 +21239,9 @@ class ViewerSession(
         _objectProperties.value = emptyMap()
         _objectOwners.value = emptyMap()
         _groupOwnedObjects.value = emptySet()
-        _knownNames.value = emptyMap()
+        if (clearKnownNames) {
+            _knownNames.value = emptyMap()
+        }
     }
 
     fun refreshBalance() {
