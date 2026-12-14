@@ -14,6 +14,7 @@ import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.input.InputConfig
+import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.FilamentGraphicsApi
@@ -48,6 +49,9 @@ internal class ViewerHostSettingsBackupController(
         host.showFavoritesBar.value = prefs.showFavoritesBar
         host.miniMapState.value = host.miniMapState.value.copy(visible = prefs.miniMapVisible)
         host.session.setDisplayNameFormat(prefs.displayNameFormat)
+        val restoredLanguageTag = AppLocaleController.readStoredTag(prefs)
+        host.appLanguageTag.value = restoredLanguageTag
+        AppLocaleController.applyAppLocaleAndRefresh(host.app, restoredLanguageTag)
 
         // Graphics & Phototools
         val nextBackend = RenderEngineBackend.byKey(prefs.renderEngineBackendKey)
