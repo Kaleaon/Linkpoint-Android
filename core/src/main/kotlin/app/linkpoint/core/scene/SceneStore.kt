@@ -99,6 +99,8 @@ class SceneStore(
     private val attachItemIdToLocalId = ConcurrentHashMap<java.util.UUID, Long>()
     private val avatarIds = ConcurrentHashMap.newKeySet<Long>()
     private val lightIds = ConcurrentHashMap.newKeySet<Long>()
+
+    @PublishedApi internal val reflectionProbeIds = ConcurrentHashMap.newKeySet<Long>()
     private val particleIds = ConcurrentHashMap.newKeySet<Long>()
     private val animeshIds = ConcurrentHashMap.newKeySet<Long>()
     private val soundIds = ConcurrentHashMap.newKeySet<Long>()
@@ -169,6 +171,20 @@ class SceneStore(
 
     /** Live punctual light emitters in the current region ($O(\text{lights})$). */
     fun lightObjects(): List<SimObject> = collectBucket(lightIds)
+
+    /** True when the current region has at least one decoded reflection probe. */
+    val hasReflectionProbes: Boolean get() = reflectionProbeIds.isNotEmpty()
+
+    /** Live reflection probe volumes in the current region ($O(\text{probes})$). */
+    fun reflectionProbeObjects(): List<SimObject> = collectBucket(reflectionProbeIds)
+
+    /** Iterates live reflection probe objects without allocating a snapshot list. */
+    inline fun forEachReflectionProbe(action: (SimObject) -> Unit) {
+        for (id in reflectionProbeIds) {
+            val obj = get(id) ?: continue
+            if (obj.reflectionProbe != null) action(obj)
+        }
+    }
 
     /** Live particle emitters in the current region ($O(\text{emitters})$). */
     fun particleObjects(): List<SimObject> = collectBucket(particleIds)
@@ -342,6 +358,7 @@ class SceneStore(
         attachItemIdToLocalId.clear()
         avatarIds.clear()
         lightIds.clear()
+        reflectionProbeIds.clear()
         particleIds.clear()
         animeshIds.clear()
         soundIds.clear()
@@ -1085,6 +1102,7 @@ class SceneStore(
         }
         if (next.isAvatar) avatarIds += next.localId else avatarIds.remove(next.localId)
         if (next.light != null) lightIds += next.localId else lightIds.remove(next.localId)
+        if (next.reflectionProbe != null) reflectionProbeIds += next.localId else reflectionProbeIds.remove(next.localId)
         if (next.particles != null) particleIds += next.localId else particleIds.remove(next.localId)
         if (next.sound != null) soundIds += next.localId else soundIds.remove(next.localId)
         if (!next.isAvatar && next.hasVisibleHoverText) hoverTextIds += next.localId else hoverTextIds.remove(next.localId)
@@ -1096,6 +1114,7 @@ class SceneStore(
         removed.attachItemId?.let { attachItemIdToLocalId.remove(it, removed.localId) }
         avatarIds.remove(removed.localId)
         lightIds.remove(removed.localId)
+        reflectionProbeIds.remove(removed.localId)
         particleIds.remove(removed.localId)
         animeshIds.remove(removed.localId)
         soundIds.remove(removed.localId)
