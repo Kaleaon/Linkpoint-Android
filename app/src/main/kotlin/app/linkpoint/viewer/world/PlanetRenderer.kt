@@ -329,9 +329,12 @@ class PlanetRenderer(
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        Choreographer.getInstance().removeFrameCallback(this)
         if (destroyed) return
-        swapChain?.let { engine.destroySwapChain(it) }
+        Choreographer.getInstance().removeFrameCallback(this)
+        swapChain?.let {
+            engine.flushAndWait()
+            engine.destroySwapChain(it)
+        }
         swapChain = null
     }
 
