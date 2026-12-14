@@ -1257,6 +1257,203 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
+    fun `resolveRenderResolutionProfile enables FSR 1_0 ULTRA with sharpness on high-quality profiles and falls back to LOW linear when throttled`() {
+        val highUltra = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = true,
+            drawDistanceMeters = GraphicsPreset.ULTRA.drawDistanceMeters,
+            maxDrawnObjects = GraphicsPreset.ULTRA.maxDrawnObjects,
+            batterySaverEnabled = false,
+            thermalTier = ThermalHeadroomTier.NORMAL,
+        )
+        assertTrue(highUltra.enabled)
+        assertTrue(highUltra.highQualityUpscaling)
+        assertEquals(app.linkpoint.core.scene.FilamentQualityLevel.ULTRA, highUltra.upscalingQuality)
+        assertEquals(WorldRenderOptimization.DEFAULT_FSR_SHARPNESS, highUltra.upscalingSharpness, 0.001f)
+
+        val preThrottle = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = true,
+            drawDistanceMeters = GraphicsPreset.HIGH.drawDistanceMeters,
+            maxDrawnObjects = GraphicsPreset.HIGH.maxDrawnObjects,
+            batterySaverEnabled = false,
+            thermalTier = ThermalHeadroomTier.PRE_THROTTLE,
+        )
+        assertTrue(preThrottle.enabled)
+        assertTrue(preThrottle.highQualityUpscaling)
+        assertEquals(app.linkpoint.core.scene.FilamentQualityLevel.ULTRA, preThrottle.upscalingQuality)
+        assertEquals(WorldRenderOptimization.DEFAULT_FSR_SHARPNESS, preThrottle.upscalingSharpness, 0.001f)
+
+        val batterySaver = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = true,
+            drawDistanceMeters = GraphicsPreset.ULTRA.drawDistanceMeters,
+            maxDrawnObjects = GraphicsPreset.ULTRA.maxDrawnObjects,
+            batterySaverEnabled = true,
+        )
+        assertFalse(batterySaver.highQualityUpscaling)
+        assertEquals(app.linkpoint.core.scene.FilamentQualityLevel.LOW, batterySaver.upscalingQuality)
+        assertEquals(0f, batterySaver.upscalingSharpness, 0.001f)
+
+        val severeThermal = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = true,
+            drawDistanceMeters = GraphicsPreset.ULTRA.drawDistanceMeters,
+            maxDrawnObjects = GraphicsPreset.ULTRA.maxDrawnObjects,
+            batterySaverEnabled = false,
+            thermalTier = ThermalHeadroomTier.THROTTLED,
+        )
+        assertFalse(severeThermal.highQualityUpscaling)
+        assertEquals(app.linkpoint.core.scene.FilamentQualityLevel.LOW, severeThermal.upscalingQuality)
+        assertEquals(0f, severeThermal.upscalingSharpness, 0.001f)
+    }
+
+    @Test
+    fun `resolveQualityPostOptions enables TAA upscaling only when TAA and dynamic resolution run together`() {
+        val taaWithDynRes = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.MEDIUM,
+            ssrEnabled = false,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            dynamicResolutionActive = true,
+        )
+        assertTrue(taaWithDynRes.taaEnabled)
+        assertTrue(taaWithDynRes.taaUpscalingEnabled)
+        assertEquals(WorldRenderOptimization.DEFAULT_TAA_UPSCALING_FACTOR, taaWithDynRes.taaUpscalingFactor, 0.001f)
+
+        val taaWithoutDynRes = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.MEDIUM,
+            ssrEnabled = false,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            dynamicResolutionActive = false,
+        )
+        assertTrue(taaWithoutDynRes.taaEnabled)
+        assertFalse(taaWithoutDynRes.taaUpscalingEnabled)
+        assertEquals(WorldRenderOptimization.DISABLED_TAA_UPSCALING_FACTOR, taaWithoutDynRes.taaUpscalingFactor, 0.001f)
+
+        val fxaaWithDynRes = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.FXAA,
+            ssaoQuality = SsaoQuality.LOW,
+            ssrEnabled = false,
+            dynamicSkyIbl = false,
+            postProcessingActive = true,
+            dynamicResolutionActive = true,
+        )
+        assertFalse(fxaaWithDynRes.taaEnabled)
+        assertFalse(fxaaWithDynRes.taaUpscalingEnabled)
+        assertEquals(WorldRenderOptimization.DISABLED_TAA_UPSCALING_FACTOR, fxaaWithDynRes.taaUpscalingFactor, 0.001f)
+
+        val taaThrottled = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            batterySaverEnabled = true,
+            dynamicResolutionActive = true,
+        )
+        assertFalse(taaThrottled.taaEnabled)
+        assertFalse(taaThrottled.taaUpscalingEnabled)
+        assertEquals(WorldRenderOptimization.DISABLED_TAA_UPSCALING_FACTOR, taaThrottled.taaUpscalingFactor, 0.001f)
+    }
+
+    @Test
+    fun `resolveQualityPostOptions activates guard band whenever Bloom, SSAO, or SSR is enabled and disables it when off or throttled`() {
+        val allOff = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.FXAA,
+            ssaoQuality = SsaoQuality.OFF,
+            ssrEnabled = false,
+            dynamicSkyIbl = false,
+            postProcessingActive = true,
+            bloomEnabled = false,
+        )
+        assertFalse(allOff.guardBandEnabled)
+
+        val bloomOnly = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.FXAA,
+            ssaoQuality = SsaoQuality.OFF,
+            ssrEnabled = false,
+            dynamicSkyIbl = false,
+            postProcessingActive = true,
+            bloomEnabled = true,
+        )
+        assertTrue(bloomOnly.guardBandEnabled)
+
+        val ssaoOnly = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.FXAA,
+            ssaoQuality = SsaoQuality.LOW,
+            ssrEnabled = false,
+            dynamicSkyIbl = false,
+            postProcessingActive = true,
+            bloomEnabled = false,
+        )
+        assertTrue(ssaoOnly.guardBandEnabled)
+
+        val ssrOnly = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.FXAA,
+            ssaoQuality = SsaoQuality.OFF,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            bloomEnabled = false,
+        )
+        assertTrue(ssrOnly.guardBandEnabled)
+
+        // Preset tier matrix: Low has all three off -> guard band off; High/Ultra have SSAO/SSR/Bloom -> guard band on.
+        val lowPreset = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = GraphicsPreset.LOW.antiAliasingMode,
+            ssaoQuality = GraphicsPreset.LOW.ssaoQuality,
+            ssrEnabled = GraphicsPreset.LOW.ssrEnabled,
+            dynamicSkyIbl = GraphicsPreset.LOW.dynamicSkyIbl,
+            postProcessingActive = true,
+            bloomEnabled = GraphicsPreset.LOW.glowOn,
+        )
+        assertFalse(lowPreset.guardBandEnabled)
+
+        val highPreset = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = GraphicsPreset.HIGH.antiAliasingMode,
+            ssaoQuality = GraphicsPreset.HIGH.ssaoQuality,
+            ssrEnabled = GraphicsPreset.HIGH.ssrEnabled,
+            dynamicSkyIbl = GraphicsPreset.HIGH.dynamicSkyIbl,
+            postProcessingActive = true,
+            bloomEnabled = GraphicsPreset.HIGH.glowOn,
+        )
+        assertTrue(highPreset.guardBandEnabled)
+
+        val ultraPreset = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = GraphicsPreset.ULTRA.antiAliasingMode,
+            ssaoQuality = GraphicsPreset.ULTRA.ssaoQuality,
+            ssrEnabled = GraphicsPreset.ULTRA.ssrEnabled,
+            dynamicSkyIbl = GraphicsPreset.ULTRA.dynamicSkyIbl,
+            postProcessingActive = true,
+            bloomEnabled = GraphicsPreset.ULTRA.glowOn,
+        )
+        assertTrue(ultraPreset.guardBandEnabled)
+
+        // Battery Saver and severe thermal throttling force guard band off even if Bloom was requested.
+        val batterySaver = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            batterySaverEnabled = true,
+            bloomEnabled = true,
+        )
+        assertFalse(batterySaver.guardBandEnabled)
+
+        val thermalThrottled = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            thermalThrottling = true,
+            bloomEnabled = true,
+        )
+        assertFalse(thermalThrottled.guardBandEnabled)
+    }
+
+    @Test
     fun `WorldRenderer configures Filament AA, SSAO, and SSR options via syncQualityPostOptions`() {
         val candidates = listOf(
             java.io.File("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"),
@@ -1264,11 +1461,15 @@ class WorldRenderOptimizationTest {
         )
         val src = candidates.first { it.isFile }.readText()
         assertTrue("WorldRenderer must define syncQualityPostOptions", src.contains("private fun syncQualityPostOptions()"))
+        assertTrue("WorldRenderer must map FSR 1.0 to View.QualityLevel.ULTRA", src.contains("FilamentQualityLevel.ULTRA -> View.QualityLevel.ULTRA"))
+        assertTrue("WorldRenderer must configure opts.sharpness", src.contains("opts.sharpness = profile.upscalingSharpness"))
         assertTrue("WorldRenderer must configure view.antiAliasing", src.contains("view.antiAliasing ="))
         assertTrue("WorldRenderer must configure view.temporalAntiAliasingOptions", src.contains("view.temporalAntiAliasingOptions ="))
+        assertTrue("WorldRenderer must configure taa.upscaling", src.contains("taa.upscaling ="))
         assertTrue("WorldRenderer must configure view.multiSampleAntiAliasingOptions", src.contains("view.multiSampleAntiAliasingOptions ="))
         assertTrue("WorldRenderer must configure view.ambientOcclusionOptions", src.contains("view.ambientOcclusionOptions ="))
         assertTrue("WorldRenderer must configure view.screenSpaceReflectionsOptions", src.contains("view.screenSpaceReflectionsOptions ="))
+        assertTrue("WorldRenderer must configure view.guardBandOptions", src.contains("view.guardBandOptions ="))
         assertTrue("WorldRenderer syncGlow must keep post-processing active for TAA/SSR", src.contains("|| qualityRequiresPost"))
     }
 
