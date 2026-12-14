@@ -11,19 +11,37 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Effective VRAM budget: the user's setting, clamped to 64..1024 MB and to at
- * most 40% of the Java heap when physical RAM is not supplied (the shared pools
- * are heap-resident; issues #44/#50/#37 OOM/LMK reports came from budgets sized
- * without memory bounds).
+ * Effective VRAM budget: the user's setting, clamped to 64..1024 MB, to at
+ * most 40% of the Java heap, and to a physical-RAM ceiling on 2–6 GB or
+ * low-RAM Android devices (the shared pools are heap-resident and
+ * `android:largeHeap="true"` can otherwise inflate caches on 2–4 GB phones;
+ * issues #44/#50/#37).
  */
-internal fun effectiveVramBudgetMb(requestedMb: Int, maxHeapBytes: Long): Int = RenderMemoryBudget.effectiveVramBudgetMb(
-    requestedMb = requestedMb,
-    memoryProfile = DeviceMemoryProfile(
-        totalPhysicalRamBytes = 0L,
-        isLowRamDevice = false,
-        maxJavaHeapBytes = maxHeapBytes,
-    ),
-)
+internal fun effectiveVramBudgetMb(
+    requestedMb: Int,
+    maxHeapBytes: Long,
+    totalMemBytes: Long = 0L,
+    isLowRamDevice: Boolean = false,
+): Int {
+    val heapCapMb = (maxHeapBytes / (1024L * 1024L) * 2L / 5L).toInt().coerceAtLeast(64)
+    val physicalRamCapMb = when {
+        isLowRamDevice -> 64
+
+        totalMemBytes <= 0L -> 1024
+
+        else -> {
+            val totalRamMb = totalMemBytes / (1024L * 1024L)
+            when {
+                totalRamMb <= 2560L -> 64
+                totalRamMb <= 3584L -> 96
+                totalRamMb <= 4608L -> 128
+                totalRamMb <= 6656L -> 256
+                else -> 1024
+            }
+        }
+    }
+    return requestedMb.coerceIn(64, 1024).coerceAtMost(minOf(heapCapMb, physicalRamCapMb))
+}
 
 /**
  * Physical-RAM-aware effective VRAM budget: uses [DeviceMemoryProfile.totalPhysicalRamBytes]
@@ -174,10 +192,22 @@ class SharedRenderResourcePool(
     maxTexturePoolBytes: Long = DEFAULT_MAX_TEXTURE_POOL_BYTES,
     maxGeometryPoolBytes: Long = DEFAULT_MAX_GEOMETRY_POOL_BYTES,
     maxRiggedGeometryPoolBytes: Long = DEFAULT_MAX_RIGGED_GEOMETRY_POOL_BYTES,
+    totalMemBytes: Long = 0L,
+    isLowRamDevice: Boolean = false,
 ) {
     private val textureLock = Any()
     private val geometryLock = Any()
     private val backendSwapPinDepth = AtomicInteger(0)
+
+    @Volatile private var deviceTotalMemBytes: Long = totalMemBytes.coerceAtLeast(0L)
+
+    @Volatile private var deviceIsLowRam: Boolean = isLowRamDevice
+
+    /** Record physical device RAM metadata so [updateVramBudgetMb] enforces physical RAM caps. */
+    fun configureDeviceMemory(totalMemBytes: Long, isLowRamDevice: Boolean) {
+        deviceTotalMemBytes = totalMemBytes.coerceAtLeast(0L)
+        deviceIsLowRam = isLowRamDevice
+    }
 
     @Volatile var maxTexturePoolBytes: Long = maxTexturePoolBytes.coerceAtLeast(MIN_POOL_BYTES)
         private set
@@ -273,7 +303,29 @@ class SharedRenderResourcePool(
         vramBudgetMb: Int,
         memoryProfile: DeviceMemoryProfile? = null,
     ) {
-        applyBudget(RenderMemoryBudget.forVramBudgetMb(vramBudgetMb, memoryProfile))
+        val effectiveProfile = memoryProfile ?: DeviceMemoryProfile(
+            totalPhysicalRamBytes = deviceTotalMemBytes,
+            isLowRamDevice = deviceIsLowRam,
+        )
+        applyBudget(RenderMemoryBudget.forVramBudgetMb(vramBudgetMb, effectiveProfile))
+    }
+
+    /** Update shared pool budgets using raw physical RAM metadata from `ActivityManager`. */
+    fun updateVramBudgetMb(
+        vramBudgetMb: Int,
+        totalMemBytes: Long,
+        isLowRamDevice: Boolean = deviceIsLowRam,
+    ) {
+        configureDeviceMemory(totalMemBytes, isLowRamDevice)
+        applyBudget(
+            RenderMemoryBudget.forVramBudgetMb(
+                requestedMb = vramBudgetMb,
+                memoryProfile = DeviceMemoryProfile(
+                    totalPhysicalRamBytes = deviceTotalMemBytes,
+                    isLowRamDevice = deviceIsLowRam,
+                ),
+            ),
+        )
     }
 
     /** Retrieve a pooled decoded texture without re-decoding or hitting disk. */

@@ -161,6 +161,7 @@ import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.data.bootstrapFirstLaunchGraphicsPreset
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
@@ -186,11 +187,14 @@ import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.CapturedSnapshot
+import app.linkpoint.viewer.world.DeviceCapabilityProbe
+import app.linkpoint.viewer.world.DeviceCapabilityProfile
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
+import app.linkpoint.viewer.world.PlanetRenderSettings
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
@@ -685,6 +689,7 @@ class ViewerHost(
     }
 
     private var streamingCacheRef: StreamingCacheController? = null
+    private var soundControllerRef: SoundController? = null
     private var parcelAudioRef: ParcelAudioPlayer? = null
 
     val caches: AssetCacheManager = AssetCacheManager(
@@ -695,25 +700,19 @@ class ViewerHost(
             autoPurgeEnabled = prefs.cacheAutoPurgeEnabled,
         ),
         externalBytesProvider = { bucket ->
-            val sc = streamingCacheRef
-            if (sc == null) {
-                0L
-            } else {
-                when (bucket) {
-                    CacheBucket.STREAMING -> sc.streamingBytesUsed()
-                    CacheBucket.DOWNLOADS -> sc.downloadsExtraBytesUsed()
-                    else -> 0L
-                }
+            when (bucket) {
+                CacheBucket.STREAMING -> streamingCacheRef?.streamingBytesUsed() ?: 0L
+                CacheBucket.DOWNLOADS -> streamingCacheRef?.downloadsExtraBytesUsed() ?: 0L
+                CacheBucket.SOUNDS -> soundControllerRef?.stagedBytesUsed() ?: 0L
+                else -> 0L
             }
         },
         externalClearer = { bucket ->
-            val sc = streamingCacheRef
-            if (sc != null) {
-                when (bucket) {
-                    CacheBucket.STREAMING -> sc.clearStreamingCache()
-                    CacheBucket.DOWNLOADS -> sc.clearDownloadsExtraCache()
-                    else -> Unit
-                }
+            when (bucket) {
+                CacheBucket.STREAMING -> streamingCacheRef?.clearStreamingCache()
+                CacheBucket.DOWNLOADS -> streamingCacheRef?.clearDownloadsExtraCache()
+                CacheBucket.SOUNDS -> soundControllerRef?.clearStagedSounds()
+                else -> Unit
             }
         },
         externalReclaimer = { bucket, bytesToFree ->
@@ -929,7 +928,7 @@ class ViewerHost(
         settings = audioSettings,
         soundStageDir = File(caches.rootDirectory(), "sound_stage"),
         powerProfile = session.powerProfile,
-    )
+    ).also { soundControllerRef = it }
 
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
     val parcelAudio = ParcelAudioPlayer(
@@ -1131,6 +1130,7 @@ class ViewerHost(
     fun enterWorld(grid: Grid, displayName: String) {
         require(grid.kind == DestinationKind.LINKPOINT_WORLD) { "not a world destination" }
         prefs.gridKey = grid.key
+        refreshActiveGrid()
         worldSession.value = LocalWorldSession(
             params = PlanetParams(seed = grid.worldSeed, name = grid.label.substringBefore(" (")),
             displayName = displayName.trim().ifEmpty { "Traveller" },
@@ -1191,6 +1191,13 @@ class ViewerHost(
 
     /** Active per-pack [LpLayoutState] managed by [LpLayoutPackSwitcher] and persisted via `mergeSave`. */
     val layoutState: StateFlow<LpLayoutState> = layoutPackController.layoutState
+
+    /** Hardware capability profile probed at startup without opening EGL or Vulkan. */
+    val deviceCapabilityProfile: DeviceCapabilityProfile = DeviceCapabilityProbe.probe(app)
+
+    init {
+        val _ = bootstrapFirstLaunchGraphicsPreset(prefs, recommendedGraphicsPreset)
+    }
 
     /** Dynamic-sky IBL flag (design §6): on by default; Settings → Graphics toggles it. */
     val dynamicSkyIbl = MutableStateFlow(prefs.dynamicSkyIbl)
@@ -1284,6 +1291,19 @@ class ViewerHost(
 
     /** Decoupled user frame-rate cap (Auto, 24, 30, 45, 60 FPS). */
     val frameRateCap: StateFlow<FrameRateCap> = _frameRateCap.asStateFlow()
+
+    /** Build a snapshot of current graphics, power, V-Sync, and backend preferences for Linkpoint Worlds. */
+    fun currentPlanetRenderSettings(): PlanetRenderSettings = PlanetRenderSettings(
+        drawDistanceMeters = drawDistanceMeters.value,
+        maxDrawnObjects = maxDrawnObjects.value,
+        lodFactor = lodFactor.value,
+        dynamicResolutionEnabled = dynamicResolutionEnabled.value,
+        antiAliasingMode = antiAliasingMode.value,
+        batterySaverEnabled = batterySaverEnabled.value,
+        vsyncMode = vsyncMode.value,
+        renderEngineBackend = renderEngineBackend.value,
+        filamentGraphicsApi = filamentGraphicsApi.value,
+    )
 
     /** Predictive frustum mipmap preloading toggle (preloads low-res mipmaps before viewport entry). */
     val predictiveTexturePreloading = MutableStateFlow(prefs.predictiveTexturePreloading)
@@ -1475,6 +1495,7 @@ class ViewerHost(
         state: ConnectionState = session.state.value,
         keepWifi: Boolean = keepWifiOn.value,
         agentPaused: Boolean = session.isAgentPaused.value,
+        voiceContinuityActive: Boolean = session.voice.voiceContinuityActive.value,
     ) {
         val sessionActive = state == ConnectionState.CONNECTED ||
             state == ConnectionState.CONNECTING ||
@@ -1483,6 +1504,7 @@ class ViewerHost(
             keepWifiOn = keepWifi,
             sessionActive = sessionActive,
             agentPaused = agentPaused,
+            voiceContinuityActive = voiceContinuityActive,
         )
     }
 
@@ -1557,7 +1579,13 @@ class ViewerHost(
         )
     }
 
-    private fun activeGridLabel(): String = (retainedGrid ?: Grid.byKey(prefs.gridKey, customGrids.value)).label
+    private fun resolveActiveGrid(): Grid = retainedGrid ?: Grid.byKey(prefs.gridKey, customGrids.value)
+
+    private fun refreshActiveGrid() {
+        _activeGrid.value = resolveActiveGrid()
+    }
+
+    private fun activeGridLabel(): String = activeGrid.value.label
 
     private fun syncForegroundService(
         statusOverride: String? = null,
@@ -1634,6 +1662,11 @@ class ViewerHost(
 
     @Volatile private var retainedGrid: Grid? = null
 
+    private val _activeGrid = MutableStateFlow(Grid.byKey(prefs.gridKey, customGrids.value))
+
+    /** Read-only active grid for the current session (or selected login grid when disconnected). */
+    val activeGrid: StateFlow<Grid> = _activeGrid.asStateFlow()
+
     @Volatile private var retainedName: String = ""
 
     @Volatile private var retainedSecret: String = ""
@@ -1707,6 +1740,10 @@ class ViewerHost(
 
     /** Session-scoped texture, geometry, and pre-packed vertex/index pool preserved across backend swaps. */
     val sharedRenderPool = SharedRenderResourcePool().also { pool ->
+        pool.configureDeviceMemory(
+            totalMemBytes = deviceCapabilityProfile.totalRamBytes,
+            isLowRamDevice = deviceCapabilityProfile.isLowRamDevice,
+        )
         val budget = RenderMemoryBudget.forVramBudgetMb(prefs.vramBudgetMb, deviceMemoryProfile)
         pool.applyBudget(budget)
         meshes.updateCacheLimits(
@@ -1910,6 +1947,10 @@ class ViewerHost(
             uiSounds.release()
             notificationTonePreview.release()
         }
+        val _ = scope.launch(Dispatchers.IO) {
+            val activeStagedPath = (pendingInboundUpload.value as? PendingInboundUpload.StagedImage)?.filePath
+            val _ = InboundShareStager.cleanupStaleFiles(app.cacheDir, keepFilePath = activeStagedPath)
+        }
         McpRuntime.policyController = mcpPolicy
         McpRuntime.sessionBridge = mcpBridge
         McpRuntime.isSessionConnected = { session.state.value == ConnectionState.CONNECTED }
@@ -1985,6 +2026,24 @@ class ViewerHost(
                 wasOnline = online
             }
         }
+        val dozeExitCoordinator = DozeExitRecoveryCoordinator(
+            scope = scope,
+            connectionStateProvider = { session.state.value },
+            wakeAutoReconnect = { autoReconnectController.wakeScheduledBackoff() },
+            withWakeLock = { reason, timeoutMs, block ->
+                powerAndWifiLocks.withWakeLock(reason, timeoutMs) {
+                    block()
+                }
+            },
+            probeSession = { session.probeOrReconnectAfterHandover() },
+            onDozeExitBreadcrumb = { st ->
+                bugReporter.recordBreadcrumb(
+                    "power",
+                    "Doze exit detected (state=${st.name}); waking reconnect and probing circuit",
+                )
+            },
+        )
+        connectivityObserver.onDozeExit = { dozeExitCoordinator.onDozeExited() }
         NetworkHandoverCoordinator(
             scope = scope,
             networkMonitor = networkMonitor,
@@ -2040,6 +2099,11 @@ class ViewerHost(
         scope.launch {
             session.isAgentPaused.collect { paused ->
                 syncPowerWifiLock(agentPaused = paused)
+            }
+        }
+        scope.launch {
+            session.voice.voiceContinuityActive.collect { active ->
+                syncPowerWifiLock(voiceContinuityActive = active)
             }
         }
         scope.launch {
@@ -2907,6 +2971,7 @@ class ViewerHost(
         lastDisconnectWasKick = false
         autoReconnectController.resetIfExhausted()
         retainedGrid = grid
+        refreshActiveGrid()
         retainedName = name
         retainedSecret = if (isLocalGrid) "" else password
         retainedRemember = remember
@@ -2971,6 +3036,7 @@ class ViewerHost(
                     prefs.clearMfaHash(grid.key, name)
                 }
                 prefs.gridKey = grid.key
+                refreshActiveGrid()
                 prefs.remember = remember
                 prefs.savePasswordEnabled = savePassword
                 prefs.startLocation = start
@@ -3195,6 +3261,7 @@ class ViewerHost(
         sounds.clear()
         session.settingsAssets.clear()
         sharedRenderPool.clear()
+        activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = true)
         streamingCache.clearMemoryCache()
         if (clearStagedSoundFiles) {
             soundController.clearStagedSounds()
@@ -3262,6 +3329,7 @@ class ViewerHost(
                 CacheBucket.TEXTURES -> {
                     textures.clear()
                     sharedRenderPool.clear()
+                    activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false)
                 }
 
                 CacheBucket.MESHES_ASSETS -> {
@@ -3269,6 +3337,7 @@ class ViewerHost(
                     sculpts.clear()
                     animations.clear()
                     sharedRenderPool.clear()
+                    activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = false, flushGeometry = true)
                 }
 
                 CacheBucket.GLTF_ASSETS -> {
@@ -3766,7 +3835,10 @@ class ViewerHost(
                 get() = this@ViewerHost.customGrids.value
 
             override fun onDisconnectedTeleport(destination: SlurlDestination, resolvedGridKey: String?) {
-                resolvedGridKey?.let { prefs.gridKey = it }
+                resolvedGridKey?.let {
+                    prefs.gridKey = it
+                    refreshActiveGrid()
+                }
                 prefs.startLocation = destination.toStartLocationUri()
                 pendingLoginDestination.value = destination
             }
@@ -4114,6 +4186,8 @@ class ViewerHost(
 
     fun confirmPendingTeleport() {
         val dest = pendingTeleportPrompt.value ?: return
+        if (session.state.value != ConnectionState.CONNECTED) return
+        if (rlvaEnabled.value && !session.rlva.canTeleportLocation()) return
         pendingTeleportPrompt.value = null
         scope.launch {
             val _ = runCatching {
@@ -5225,6 +5299,10 @@ class ViewerHost(
         antiAliasingMode = antiAliasingMode.value,
         ssaoQuality = ssaoQuality.value,
         ssrEnabled = ssrEnabled.value,
+        keepWorldSceneInBackground = keepWorldSceneInBackground.value,
+        predictiveTexturePreloading = predictiveTexturePreloading.value,
+        auroraGodRaysEnabled = auroraSettings.value.godRaysEnabled,
+        auroraSkyEnabled = auroraSettings.value.skyAuroraEnabled,
     )
 
     fun applyGraphicsSnapshot(snapshot: GraphicsQualitySnapshot) {
@@ -5245,6 +5323,10 @@ class ViewerHost(
         setAntiAliasingMode(s.antiAliasingMode)
         setSsaoQuality(s.ssaoQuality)
         setSsrEnabled(s.ssrEnabled)
+        setKeepWorldSceneInBackground(s.keepWorldSceneInBackground)
+        setPredictiveTexturePreloading(s.predictiveTexturePreloading)
+        setAuroraGodRaysEnabled(s.auroraGodRaysEnabled)
+        setAuroraSkyEnabled(s.auroraSkyEnabled)
     }
 
     fun applyGraphicsPreset(preset: GraphicsPreset) {
@@ -5309,6 +5391,7 @@ class ViewerHost(
         val updated = prefs.addCustomGrid(grid)
         customGrids.value = updated
         prefs.gridKey = grid.key
+        refreshActiveGrid()
         grid
     }
 
@@ -5316,6 +5399,7 @@ class ViewerHost(
         val removed = customGrids.value.firstOrNull { it.key == key.trim().lowercase() }
         val updated = prefs.removeCustomGrid(key)
         customGrids.value = updated
+        refreshActiveGrid()
         savedPasswordCount.value = prefs.savedPasswordCount()
         val removedCacheKey = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(key)
         scope.launch(Dispatchers.IO) {
@@ -5540,6 +5624,7 @@ class ViewerHost(
 
         // Grids & Navigation
         customGrids.value = prefs.loadCustomGrids()
+        refreshActiveGrid()
         savedAccounts.value = prefs.loadSavedAccounts()
         autoReconnect.value = prefs.autoReconnect
         keepWifiOn.value = prefs.keepWifiOn
@@ -6369,6 +6454,7 @@ class ViewerHost(
                 }
             }
             prefs.gridKey = profile.gridKey
+            refreshActiveGrid()
             prefs.rememberedName = profile.residentName
             prefs.startLocation = profile.startLocation
             prefs.remember = true

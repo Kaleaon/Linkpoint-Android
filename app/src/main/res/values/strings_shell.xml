@@ -593,4 +593,15 @@
     <string name="qr_scan_confirm_apply">Fill Details</string>
     <string name="qr_places_share_current_cd">Show QR code for current location</string>
     <string name="qr_places_share_item_cd">Show QR code for %1$s</string>
+    <string name="more_destinations_label">Destinations</string>
+    <string name="more_destinations_subtitle">Curated grid destination guide</string>
+    <string name="dest_guide_empty_title">No Destination Guide</string>
+    <string name="dest_guide_empty_body">%1$s does not publish a Destination Guide URL. Use Grid Search or Teleport to explore regions.</string>
+    <string name="dest_guide_open_grid_search">Grid Search</string>
+    <string name="dest_guide_open_teleport">Teleport</string>
+    <string name="shell_root_teleport_open_map">Open on Map</string>
+    <string name="shell_root_teleport_save_recent">Save to Recent</string>
+    <string name="shell_root_teleport_saved_recent">Saved</string>
+    <string name="shell_root_teleport_blocked_disconnected">Teleport unavailable while disconnected or reconnecting.</string>
+    <string name="shell_root_teleport_blocked_rlva">Teleport blocked by active RLVa location restrictions.</string>
 </resources>

@@ -91,6 +91,7 @@ import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.MultiHudState
 import app.linkpoint.viewer.world.NativeTextureCompressor
 import app.linkpoint.viewer.world.PendingBudgetSignal
+import app.linkpoint.viewer.world.PendingGpuCacheFlushSignal
 import app.linkpoint.viewer.world.PendingTrimSignal
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderEngineBackend
@@ -194,6 +195,7 @@ class GlesWorldRenderer(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pendingTrim = PendingTrimSignal()
     private val pendingBudget = PendingBudgetSignal()
+    private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()
     private val trimDispatcher = RenderThreadTrimDispatcher(
         pendingTrim = pendingTrim,
         mainHandler = mainHandler,
@@ -609,6 +611,10 @@ class GlesWorldRenderer(
         val budget = RenderMemoryBudget.forVramBudgetMb(mb, deviceMemoryProfile)
         lastResolvedBudget = budget
         pendingBudget.request(budget)
+        sharedPool.configureDeviceMemory(
+            totalMemBytes = deviceMemoryProfile.totalPhysicalRamBytes,
+            isLowRamDevice = deviceMemoryProfile.isLowRamDevice,
+        )
         sharedPool.applyBudget(budget)
     }
 
@@ -906,6 +912,7 @@ class GlesWorldRenderer(
     }
 
     private fun handleContextLost(recoverySurface: Surface?) {
+        pendingGpuCacheFlush.clear()
         drawn.clear()
         dynamicDrawnIndex.clear()
         readyAttachmentsVersion++
@@ -1068,6 +1075,7 @@ class GlesWorldRenderer(
         }
         drainPendingTrim()
         drainPendingBudget()
+        drainPendingGpuCacheFlush()
         val selfId = session.selfId
         val selfAv = selfId?.let { session.scene.findByFullId(it)?.takeIf { o -> o.isAvatar } }
         ownLocalId = selfAv?.localId
@@ -3539,6 +3547,11 @@ class GlesWorldRenderer(
         trimDispatcher.requestTrim(tier)
     }
 
+    override fun invalidateGpuCaches(flushTextures: Boolean, flushGeometry: Boolean) {
+        if (destroyed) return
+        pendingGpuCacheFlush.request(flushTextures = flushTextures, flushGeometry = flushGeometry)
+    }
+
     private fun drainPendingTrimWhenStopped() {
         if (destroyed || !pendingTrim.isPending) return
         if (!glInitialized) {
@@ -3587,6 +3600,35 @@ class GlesWorldRenderer(
         primCache.sweepPending(activeBuffers) { it.destroy() }
         meshCache.sweepPending(activeBuffers) { it.destroy() }
         sculptCache.sweepPending(activeBuffers) { it.destroy() }
+    }
+
+    private fun drainPendingGpuCacheFlush() {
+        val request = pendingGpuCacheFlush.consume() ?: return
+        if (request.flushTextures) {
+            predictivePreloadCoordinator.clearWarmQueue()
+            textures?.flushCachedTextures()
+        }
+        if (request.flushGeometry) {
+            val it = drawn.entries.iterator()
+            while (it.hasNext()) {
+                val entry = it.next()
+                val d = entry.value
+                if (d.geometryKind == "LLMesh" || d.geometryKind == "Sculpt") {
+                    d.destroy()
+                    it.remove()
+                    dynamicDrawnIndex.remove(entry.key)
+                    readyAttachmentsVersion++
+                }
+            }
+            meshCache.evictAll()
+            sculptCache.evictAll()
+            val activeBuffers = collectActiveMeshBuffers()
+            meshCache.sweepPending(activeBuffers) { it.destroy() }
+            sculptCache.sweepPending(activeBuffers) { it.destroy() }
+            pickingSupport.clearSculptFaceCache()
+        }
+        retainedDrawCache.invalidate()
+        forceSync = true
     }
 
     private fun evictInactiveCachesOnRegionChange() {

@@ -110,6 +110,7 @@ string:group_post_notice_body
 string:group_role_description_label
 string:hud_layout_padding_preset_compact
 string:inventory_filter_animations
+string:more_destinations_label
 string:parcel_prim_usage_label
 string:qr_summary_destination
 string:settings_controller_mapping_dia_actions
@@ -129,6 +130,7 @@ string:world_build_studio_pbr_alpha_opaque
 string:world_build_studio_pbr_tex_normal_short
 string:world_build_studio_position_section
 string:world_build_studio_rotation
+string:world_places_tab_destinations
 string:world_tools_photo
 string:world_world_menu
 string:world_world_objs_fps_mb
@@ -145,6 +147,7 @@ plurals:notif_conversations_count[other]
 string:chat_link_clipboard_link_label
 string:commerce_grid_search_region_chip
 string:commerce_grid_search_teleport
+string:dest_guide_open_teleport
 string:dest_teleport_go
 string:dest_teleport_title
 string:frame_rate_cap_auto
