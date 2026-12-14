@@ -11,19 +11,23 @@ import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LegacyMaterialCodec
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.ResolvedAlphaKind
+import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureEntry
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicInteger
+import app.linkpoint.core.scene.TextureSlot
+import app.linkpoint.core.scene.TextureTransform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 class LegacyMaterialAndAlphaResolverTest {
 
@@ -311,5 +315,135 @@ class LegacyMaterialAndAlphaResolverTest {
             legacyAlphaMode = null,
         )
         assertTrue(hiddenPrim.isHidden)
+    }
+
+    // ---- LegacyMaterial Blinn-Phong channel decoding, fingerprint, and dielectric PBR conversion ----
+
+    @Test
+    fun `LegacyMaterialCodec decodes NormMap, SpecMap, SpecColor, SpecExp, EnvIntensity, and UV transforms`() {
+        val matId = UUID.fromString("aaaaaaaa-1111-2222-3333-444444444444")
+        val normUuid = UUID.fromString("11111111-aaaa-bbbb-cccc-222222222222")
+        val specUuid = UUID.fromString("33333333-dddd-eeee-ffff-444444444444")
+
+        val payload = buildZippedRenderMaterialsXml(
+            listOf(
+                matId to mapOf(
+                    "DiffuseAlphaMode" to 3,
+                    "AlphaMaskCutoff" to 0,
+                    "NormMap" to normUuid,
+                    "NormOffsetX" to 2500,
+                    "NormOffsetY" to -5000,
+                    "NormRepeatX" to 20000,
+                    "NormRepeatY" to 15000,
+                    "NormRotation" to 15708,
+                    "SpecMap" to specUuid,
+                    "SpecOffsetX" to -1000,
+                    "SpecOffsetY" to 3000,
+                    "SpecRepeatX" to 30000,
+                    "SpecRepeatY" to 5000,
+                    "SpecRotation" to -7854,
+                    "SpecColor" to listOf(255, 128, 64, 200),
+                    "SpecExp" to 180,
+                    "EnvIntensity" to 96,
+                ),
+            ),
+        )
+        val decoded = LegacyMaterialCodec.decodeResponse(payload)[matId]
+        assertNotNull(decoded)
+        decoded!!
+
+        assertEquals(LegacyAlphaMode.EMISSIVE, decoded.diffuseAlphaMode)
+        assertTrue(decoded.isEmissiveMask)
+        assertEquals(normUuid, decoded.normMap)
+        assertEquals(TextureTransform(0.25f, -0.5f, 2.0f, 1.5f, 1.5708f), decoded.normTransform)
+        assertEquals(specUuid, decoded.specMap)
+        assertEquals(TextureTransform(-0.1f, 0.3f, 3.0f, 0.5f, -0.7854f), decoded.specTransform)
+        assertEquals(1.0f, decoded.specColorR, 1e-4f)
+        assertEquals(128f / 255f, decoded.specColorG, 1e-4f)
+        assertEquals(64f / 255f, decoded.specColorB, 1e-4f)
+        assertEquals(200f / 255f, decoded.specColorA, 1e-4f)
+        assertEquals(180, decoded.specExp)
+        assertEquals(96, decoded.envIntensity)
+
+        // Null UUIDs normalize to null.
+        val nullMaps = LegacyMaterialCodec.decodeMaterialMap(
+            mapOf(
+                "NormMap" to FaceAppearance.NULL_ID,
+                "SpecMap" to FaceAppearance.NULL_ID.toString(),
+                "SpecColor" to listOf(0.5, 0.25, 0.75, 1.0),
+                "NormOffsetX" to 0.5,
+                "NormRepeatX" to 2.0,
+            ),
+        )
+        assertNull(nullMaps.normMap)
+        assertNull(nullMaps.specMap)
+        assertEquals(0.5f, nullMaps.normTransform.offsetU, 1e-6f)
+        assertEquals(2.0f, nullMaps.normTransform.scaleU, 1e-6f)
+        assertEquals(0.5f, nullMaps.specColorR, 1e-6f)
+        assertEquals(0.25f, nullMaps.specColorG, 1e-6f)
+        assertEquals(0.75f, nullMaps.specColorB, 1e-6f)
+    }
+
+    @Test
+    fun `LegacyMaterial fingerprint is stable, non-zero, and sensitive to every decoded channel`() {
+        val base = LegacyMaterial()
+        assertNotEquals(0, base.fingerprint())
+        assertEquals(base.fingerprint(), LegacyMaterial().fingerprint())
+
+        val normUuid = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val specUuid = UUID.fromString("22222222-2222-2222-2222-222222222222")
+        val variants = listOf(
+            base.copy(diffuseAlphaMode = LegacyAlphaMode.EMISSIVE),
+            base.copy(alphaMaskCutoff = 128),
+            base.copy(normMap = normUuid),
+            base.copy(normTransform = TextureTransform(offsetU = 0.2f)),
+            base.copy(specMap = specUuid),
+            base.copy(specTransform = TextureTransform(scaleV = 2.0f)),
+            base.copy(specColorR = 0.5f),
+            base.copy(specExp = 200),
+            base.copy(envIntensity = 120),
+        )
+        for (variant in variants) {
+            assertNotEquals("Fingerprint must change for $variant", base.fingerprint(), variant.fingerprint())
+            assertNotEquals(0, variant.fingerprint())
+        }
+    }
+
+    @Test
+    fun `LegacyMaterial toDielectricPbr maps NormMap, bounds roughness, keeps metallic 0, and preserves EMISSIVE`() {
+        val normUuid = UUID.fromString("55555555-6666-7777-8888-999999999999")
+        val normXform = TextureTransform(offsetU = 0.1f, offsetV = -0.2f, scaleU = 2f, scaleV = 3f, rotation = 0.5f)
+
+        val matte = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.EMISSIVE,
+            normMap = normUuid,
+            normTransform = normXform,
+            specExp = 0,
+            envIntensity = 0,
+        )
+        val glossy = matte.copy(specExp = 200, envIntensity = 0)
+        val envGlossy = matte.copy(specExp = 128, envIntensity = 200)
+        val maxGlossy = matte.copy(specExp = 255, envIntensity = 255)
+
+        val pbrMatte = matte.toDielectricPbr()
+        val pbrGlossy = glossy.toDielectricPbr()
+        val pbrEnvGlossy = envGlossy.toDielectricPbr()
+        val pbrMax = maxGlossy.toDielectricPbr()
+
+        for (pbr in listOf(pbrMatte, pbrGlossy, pbrEnvGlossy, pbrMax)) {
+            assertEquals("Legacy material must always be dielectric", 0.0f, pbr.metallic, 0f)
+            assertTrue("Roughness must be in [0, 1]", pbr.roughness in 0.0f..1.0f)
+            assertEquals(normUuid, pbr.textures[TextureSlot.NORMAL])
+            assertEquals(normXform, pbr.transforms[TextureSlot.NORMAL])
+            assertEquals("EMISSIVE keeps face opaque in PBR alphaMode", AlphaMode.OPAQUE, pbr.alphaMode)
+        }
+        assertTrue("Higher SpecExp must lower roughness", pbrGlossy.roughness < pbrMatte.roughness)
+        assertTrue("Higher EnvIntensity must lower roughness", pbrEnvGlossy.roughness < pbrMatte.roughness)
+        assertTrue("Max glossiness must respect mobile roughness floor", pbrMax.roughness >= LegacyMaterial.MIN_DIELECTRIC_ROUGHNESS)
+
+        // ResolvedPbr.resolve(null, null) stays at glTF 2.0 spec default metallic = 1.0f.
+        val gltfDefault = ResolvedPbr.resolve(null, null)
+        assertEquals(1.0f, gltfDefault.metallic, 0f)
+        assertEquals(1.0f, gltfDefault.roughness, 0f)
     }
 }
