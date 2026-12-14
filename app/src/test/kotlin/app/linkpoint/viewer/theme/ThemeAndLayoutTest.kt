@@ -650,6 +650,32 @@ class ThemeAndLayoutTest {
     }
 
     @Test
+    fun everyPaletteByLayoutCombinationMaintainsPairwiseStatusSeparation() {
+        for (palette in Palettes.ALL) {
+            val rawPri = Color(palette.c.getValue("pri"))
+            val rawOk = Color(palette.c.getValue("ok"))
+            val rawWarn = Color(palette.c.getValue("warn"))
+            val rawErr = Color(palette.c.getValue("err"))
+
+            assertStatusPairDistinct("${palette.key} raw error vs primary", rawErr, rawPri, minHueDegrees = 15.0f)
+            assertStatusPairDistinct("${palette.key} raw ok vs warn", rawOk, rawWarn, minHueDegrees = 12.0f)
+            assertStatusPairDistinct("${palette.key} raw warn vs error", rawWarn, rawErr, minHueDegrees = 12.0f)
+            assertStatusPairDistinct("${palette.key} raw ok vs error", rawOk, rawErr, minHueDegrees = 15.0f)
+
+            for (layout in LayoutPacks.ALL) {
+                val tag = "${palette.key} × ${layout.key}"
+                val scheme = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout)
+
+                assertStatusPairDistinct("$tag resolved error vs primary", scheme.error, scheme.primary, minHueDegrees = 15.0f)
+                assertStatusPairDistinct("$tag resolved ok vs warn", extra.ok, extra.warn, minHueDegrees = 12.0f)
+                assertStatusPairDistinct("$tag resolved warn vs error", extra.warn, scheme.error, minHueDegrees = 12.0f)
+                assertStatusPairDistinct("$tag resolved ok vs error", extra.ok, scheme.error, minHueDegrees = 15.0f)
+            }
+        }
+    }
+
+    @Test
     fun sharpLayoutPacksCollapseAllSemanticAndHelperShapesToZeroDp() {
         val sampleSize = Size(200f, 100f)
         val density = Density(1f)
@@ -711,6 +737,29 @@ class ThemeAndLayoutTest {
         assertTrue(
             "$label drifted by ${"%.2f".format(diff)}° (raw=${"%.1f".format(rawHue)}°, clamped=${"%.1f".format(clampedHue)}°)",
             diff <= 15.0f,
+        )
+    }
+
+    private fun assertStatusPairDistinct(
+        label: String,
+        a: Color,
+        b: Color,
+        minHueDegrees: Float,
+        minContrastRatio: Double = 1.5,
+    ) {
+        val ratio = ColorContrast.contrastRatio(a, b)
+        val hueA = hueDegrees(a)
+        val hueB = hueDegrees(b)
+        val hueDelta = if (hueA != null && hueB != null) {
+            abs(hueA - hueB).let { if (it > 180f) 360f - it else it }
+        } else {
+            null
+        }
+        val passes = ratio >= minContrastRatio || (hueDelta != null && hueDelta >= minHueDegrees)
+        assertTrue(
+            "$label failed separation (hueDelta=${hueDelta?.let { "%.1f°".format(it) } ?: "achromatic"}, " +
+                "contrast=${"%.2f".format(ratio)}:1; require >= ${"%.0f".format(minHueDegrees)}° or >= $minContrastRatio:1)",
+            passes,
         )
     }
 

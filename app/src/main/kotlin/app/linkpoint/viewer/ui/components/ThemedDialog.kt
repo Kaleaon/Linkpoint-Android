@@ -26,6 +26,12 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -244,6 +250,7 @@ fun ThemedDialog(
     scrollableBody: Boolean = true,
     equalWidthButtons: Boolean = false,
     properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
+    playTransitionSound: Boolean = true,
     dismissButton: (@Composable RowScope.() -> Unit)? = null,
     confirmButton: (@Composable RowScope.() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -252,6 +259,22 @@ fun ThemedDialog(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val resolvedLook = LocalLinkpointLook.current
+    val performUiAudio = rememberUiAudioPerformer()
+    var openCueEmitted by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (playTransitionSound && !openCueEmitted) {
+            openCueEmitted = true
+            performUiAudio(UiInteractionSound.DRAWER_OPEN)
+        }
+    }
+    var closeCueEmitted by remember { mutableStateOf(false) }
+    val handleDismiss: () -> Unit = {
+        if (playTransitionSound && !closeCueEmitted) {
+            closeCueEmitted = true
+            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+        }
+        onDismissRequest()
+    }
     val tokens = modalChromeTokens(
         pack = pack,
         accentColor = accentColor,
@@ -264,7 +287,7 @@ fun ThemedDialog(
     val resolvedCloseCd = closeContentDescription ?: "Close $title"
 
     Dialog(
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = handleDismiss,
         properties = properties,
     ) {
         val baseModifier = modifier
@@ -322,7 +345,7 @@ fun ThemedDialog(
                     PanelLeadingDecoration(
                         badge = style.leadingBadge,
                         accentColor = accentColor,
-                        onClose = if (showCloseButton) onDismissRequest else null,
+                        onClose = if (showCloseButton) handleDismiss else null,
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -345,12 +368,13 @@ fun ThemedDialog(
                     }
                     if (showCloseButton) {
                         ToolPanelCloseButton(
-                            onClose = onDismissRequest,
+                            onClose = handleDismiss,
                             contentDescription = resolvedCloseCd,
                             closeStyle = style.closeStyle,
                             tint = style.closeIconTint,
                             iconSize = style.closeIconSize,
                             closeTestTag = closeTestTag,
+                            playInteractionSound = !playTransitionSound,
                         )
                     }
                 }

@@ -446,6 +446,7 @@ fun ThemedChip(
     enabled: Boolean = true,
     leadingIcon: (@Composable () -> Unit)? = null,
     shape: Shape? = null,
+    playInteractionSound: Boolean = true,
 ) {
     val look = LocalLinkpointLook.current
     val performUiAudio = rememberUiAudioPerformer()
@@ -460,7 +461,9 @@ fun ThemedChip(
             FilterChip(
                 selected = selected,
                 onClick = {
-                    performUiAudio(UiInteractionSound.SELECTION_TICK)
+                    if (playInteractionSound) {
+                        performUiAudio(UiInteractionSound.SELECTION_TICK)
+                    }
                     onClick()
                 },
                 label = label,
@@ -489,7 +492,9 @@ fun ThemedChip(
         } else {
             AssistChip(
                 onClick = {
-                    performUiAudio(UiInteractionSound.BUTTON_TAP)
+                    if (playInteractionSound) {
+                        performUiAudio(UiInteractionSound.BUTTON_TAP)
+                    }
                     onClick()
                 },
                 label = label,
@@ -575,6 +580,7 @@ fun ThemedCard(
     shadowElevation: Dp? = null,
     accentBarColor: Color? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    playInteractionSound: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -728,10 +734,16 @@ fun ThemedCard(
     }
 
     if (onClick != null) {
+        val performUiAudio = rememberUiAudioPerformer()
         val interactionSource = remember { MutableInteractionSource() }
         CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
             Surface(
-                onClick = onClick,
+                onClick = {
+                    if (playInteractionSound) {
+                        performUiAudio(UiInteractionSound.BUTTON_TAP)
+                    }
+                    onClick()
+                },
                 modifier = modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .linkpointFocusRingIndicator(interactionSource)
