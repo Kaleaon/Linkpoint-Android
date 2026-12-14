@@ -287,7 +287,7 @@ object LookResolver {
         CardStyle.RULE, CardStyle.QUIET ->
             if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
 
-        CardStyle.SOFT -> if (layout.cornerSmall >= 10.dp) {
+        CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED -> if (layout.cornerSmall >= 10.dp) {
             RoundedCornerShape(999.dp)
         } else {
             RoundedCornerShape(layout.cornerSmall.coerceAtLeast(6.dp))
