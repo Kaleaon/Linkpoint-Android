@@ -84,7 +84,7 @@ class InventoryRepository(
         itemId: String,
         targetFolderId: String,
         newName: String = "",
-    ): String = withFallback(
+    ): String? = withFallback(
         aisCall = { it.copyItem(itemId, targetFolderId, newName) },
         udpCall = { udpDataSource.copyItem(itemId, targetFolderId, newName).also { onUdpFolderMutated?.invoke(targetFolderId) } },
     )
