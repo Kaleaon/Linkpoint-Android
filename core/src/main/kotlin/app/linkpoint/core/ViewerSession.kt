@@ -800,6 +800,8 @@ class ViewerSession(
 
     /** Pending LSL llRequestPermissions prompts (ScriptQuestion Low 188). */
     val scriptPermissions: StateFlow<List<ScriptPermissionPrompt>> = _scriptPermissions
+    private val scriptControlsLock = Any()
+    private val scriptControlTracker = ScriptControlTracker()
     private val _scriptControls = MutableStateFlow(ScriptControlState.NONE)
 
     /** Active script-captured avatar controls from simulator `ScriptControlChange` (Low 193). */
@@ -4573,26 +4575,15 @@ class ViewerSession(
             }
 
             is Incoming.ScriptControlChange -> {
-                _scriptControls.update { current ->
-                    var captured = current.capturedMask
-                    var passOn = current.passOnMask
+                synchronized(scriptControlsLock) {
                     for (entry in m.entries) {
-                        if (entry.takeControls) {
-                            captured = captured or entry.controls
-                            passOn = if (entry.passToAgent) {
-                                passOn or entry.controls
-                            } else {
-                                passOn and entry.controls.inv()
-                            }
-                        } else {
-                            captured = captured and entry.controls.inv()
-                            passOn = passOn and entry.controls.inv()
-                        }
+                        scriptControlTracker.apply(
+                            takeControls = entry.takeControls,
+                            controls = entry.controls,
+                            passToAgent = entry.passToAgent,
+                        )
                     }
-                    ScriptControlState(
-                        capturedMask = captured,
-                        passOnMask = passOn and captured,
-                    )
+                    _scriptControls.value = scriptControlTracker.toState()
                 }
             }
 
@@ -15254,7 +15245,10 @@ class ViewerSession(
     }
 
     private fun clearScriptControlState() {
-        _scriptControls.value = ScriptControlState.NONE
+        synchronized(scriptControlsLock) {
+            scriptControlTracker.reset()
+            _scriptControls.value = ScriptControlState.NONE
+        }
         primaryFireHeld = false
         primaryFireMouselook = false
         pendingFireUpFlags = 0L
