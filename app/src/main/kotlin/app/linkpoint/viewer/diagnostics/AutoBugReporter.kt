@@ -120,6 +120,14 @@ class AutoBugReporter(
     val uploadEndpoint = MutableStateFlow(prefs.bugUploadEndpoint)
     val hasConfiguredAppKey: Boolean get() = appKey.isNotBlank()
 
+    /** Resyncs bug-reporting preference flows immediately after settings import or reset. */
+    fun reloadPreferences() {
+        autoCaptureEnabled.value = prefs.bugAutoCaptureEnabled
+        autoUploadEnabled.value = prefs.bugAutoUploadEnabled
+        autoSaveToDownloadsEnabled.value = prefs.bugAutoSaveDownloadsEnabled
+        uploadEndpoint.value = prefs.bugUploadEndpoint
+    }
+
     /** Optional binary Downloads exporter hook for Robolectric / JVM tests. */
     @Volatile var binaryDownloadsExporter: ((Context?, String, ByteArray, String) -> BugReportSaveResult)? = null
 
