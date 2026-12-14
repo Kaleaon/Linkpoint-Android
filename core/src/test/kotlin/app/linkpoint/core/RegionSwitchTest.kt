@@ -40,7 +40,6 @@ import org.junit.Test
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
-import java.util.concurrent.ConcurrentLinkedQueue
 
 /**
  * Teleport and region crossing against two loopback simulators. The viewer learns about both through the
@@ -49,11 +48,11 @@ import java.util.concurrent.ConcurrentLinkedQueue
 class RegionSwitchTest {
     private val loopback = byteArrayOf(127, 0, 0, 1)
 
-    /** Seed capabilities and event queues for any number of fake simulators, keyed by a name. */
+    /** Seed capabilities and Channel-backed event queues for any number of fake simulators, keyed by a name. */
     private class Caps {
-        val queues = java.util.concurrent.ConcurrentHashMap<String, ConcurrentLinkedQueue<Map<String, Any?>>>()
+        private val queues = ScriptedEventQueues()
 
-        fun queue(sim: String) = queues.computeIfAbsent(sim) { ConcurrentLinkedQueue() }
+        fun queue(sim: String): ScriptedEventQueue = queues.queue(sim)
 
         fun seed(sim: String) = "http://caps.test/$sim/seed"
 
@@ -67,13 +66,7 @@ class RegionSwitchTest {
                 }
 
                 url.endsWith("/eq") -> {
-                    val events = generateSequence { queue(sim).poll() }.toList()
-                    if (events.isEmpty()) {
-                        delay(30)
-                        HttpResponse(499, ByteArray(0))
-                    } else {
-                        HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to events)).toByteArray())
-                    }
+                    queue(sim).pollResponse()
                 }
 
                 else -> {
@@ -105,18 +98,6 @@ class RegionSwitchTest {
         raw = emptyMap(),
     )
 
-    private suspend fun <T> eventually(
-        timeoutMs: Long = 8000,
-        f: () -> T?,
-    ): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
-    }
-
     private fun simEvent(
         name: String,
         key: String,
@@ -146,14 +127,13 @@ class RegionSwitchTest {
                         eventQueueMinHeldPollMs = 0L,
                         arrivalGraceMs = 0L,
                     )
-                val notices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
-                scope.launch { s.notices.collect { notices += it } }
+                val notices = s.notices.recordIn(scope)
                 s.connect(login(origin, caps.seed("origin")))
-                eventually { s.region.value?.takeIf { it.name == "Origin" } }
+                val _ = s.region.awaitStateValue(what = "Origin region") { it?.takeIf { r -> r.name == "Origin" } }
                 val firstCircuit = s.currentCircuit
 
                 s.teleport("elsewhere") // lookup is case-insensitive
-                eventually { origin.teleportRequests.firstOrNull() }
+                val _ = origin.awaitTeleportRequest()
                 assertEquals(listOf((2000L * 256 shl 32) or (2001L * 256)), origin.teleportRequests.toList())
 
                 // A TeleportFinish without a usable Info block must not break the session.
@@ -165,13 +145,11 @@ class RegionSwitchTest {
                 )
                 caps.queue("origin").add(simEvent("TeleportFinish", "Info", target, caps.seed("target")))
 
-                val region = eventually { s.region.value?.takeIf { it.name == "Elsewhere" } }
+                val region = s.region.awaitStateValue(what = "Elsewhere region") { it?.takeIf { r -> r.name == "Elsewhere" } }
                 assertEquals(
                     (2000L * 256 shl 32) or (2001L * 256),
-                    eventually {
-                        s.region.value
-                            ?.handle
-                            ?.takeIf { it != 0L }
+                    s.region.awaitStateValue(what = "Elsewhere handle") {
+                        it?.handle?.takeIf { h -> h != 0L }
                     },
                 )
                 assertEquals(ConnectionState.CONNECTED, s.state.value)
@@ -179,14 +157,14 @@ class RegionSwitchTest {
                 assertTrue(target.received.contains(Msg.UseCircuitCode))
                 assertTrue(target.received.contains(Msg.CompleteAgentMovement))
                 assertNotSame(firstCircuit, s.currentCircuit)
-                eventually { s.capabilities.value["EventQueueGet"]?.takeIf { it == caps.eq("target") } }
-                eventually { s.scene.get(5) } // objects streamed by the new region are kept
-                assertTrue(notices.any { it is ViewerNotice.Teleport })
-                assertTrue("no error notices expected: $notices", notices.none { it is ViewerNotice.Error })
+                val _ = s.capabilities.awaitStateValue(what = "target EventQueueGet") { it["EventQueueGet"]?.takeIf { eq -> eq == caps.eq("target") } }
+                val _ = s.scene.awaitObject(5) // objects streamed by the new region are kept
+                val _ = notices.awaitState(what = "Teleport notice") { list -> list.any { it is ViewerNotice.Teleport } }
+                assertTrue("no error notices expected: ${notices.value}", notices.value.none { it is ViewerNotice.Error })
 
                 // Chat now goes to the new simulator, not the old one.
                 s.sendChat("after the jump")
-                eventually { target.chatSeen.firstOrNull { it == "after the jump" } }
+                val _ = target.awaitChat { it == "after the jump" }
                 assertTrue(origin.chatSeen.isEmpty())
                 s.logout()
                 scope.cancel()
@@ -236,25 +214,23 @@ class RegionSwitchTest {
                         eventQueueMinHeldPollMs = 0L,
                     )
                 s.connect(login(west, caps.seed("west")))
-                eventually { s.region.value?.takeIf { it.name == "West" } }
-                eventually { s.scene.get(5) }
+                val _ = s.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
+                val _ = s.scene.awaitObject(5)
 
                 caps.queue("west").add(simEvent("CrossedRegion", "RegionData", east, caps.seed("east")))
 
-                eventually { s.region.value?.takeIf { it.name == "East" } }
+                val _ = s.region.awaitStateValue(what = "East region") { it?.takeIf { r -> r.name == "East" } }
                 assertEquals(ConnectionState.CONNECTED, s.state.value)
                 assertEquals(
                     (1001L * 256 shl 32) or (1001L * 256),
-                    eventually {
-                        s.region.value
-                            ?.handle
-                            ?.takeIf { it != 0L }
+                    s.region.awaitStateValue(what = "East handle") {
+                        it?.handle?.takeIf { h -> h != 0L }
                     },
                 )
                 assertTrue(east.received.contains(Msg.UseCircuitCode))
-                eventually { s.capabilities.value["EventQueueGet"]?.takeIf { it == caps.eq("east") } }
+                val _ = s.capabilities.awaitStateValue(what = "east EventQueueGet") { it["EventQueueGet"]?.takeIf { eq -> eq == caps.eq("east") } }
                 s.sendChat("crossed")
-                eventually { east.chatSeen.firstOrNull { it == "crossed" } }
+                val _ = east.awaitChat { it == "crossed" }
                 assertTrue(west.chatSeen.isEmpty())
                 s.logout()
                 scope.cancel()
@@ -314,15 +290,13 @@ class RegionSwitchTest {
                         arrivalGraceMs = 0L,
                     )
                 s.connect(login(origin, caps.seed("origin")))
-                eventually { s.region.value?.takeIf { it.name == "Origin" } }
+                val _ = s.region.awaitStateValue(what = "Origin region") { it?.takeIf { r -> r.name == "Origin" } }
 
                 val lureId = UUID.randomUUID()
                 lureIm(origin, lureId)
                 val offer =
-                    eventually {
-                        s.offers.value
-                            .filterIsInstance<PendingOffer.Lure>()
-                            .firstOrNull()
+                    s.offers.awaitStateValue(what = "Lure offer") { list ->
+                        list.filterIsInstance<PendingOffer.Lure>().firstOrNull()
                     }
                 assertEquals(lureId, offer.id)
                 assertEquals("Join me at the beach", offer.text)
@@ -336,11 +310,11 @@ class RegionSwitchTest {
 
                 s.acceptOffer(offer)
                 assertTrue("accepted offer is removed", s.offers.value.isEmpty())
-                eventually { origin.lureRequests.firstOrNull() }
+                val _ = origin.awaitState(what = "lure request") { it.lureRequests.firstOrNull() }
                 assertEquals(listOf(lureId), origin.lureRequests.toList())
 
                 caps.queue("origin").add(simEvent("TeleportFinish", "Info", beach, caps.seed("beach")))
-                eventually { s.region.value?.takeIf { it.name == "Beach" } }
+                val _ = s.region.awaitStateValue(what = "Beach region") { it?.takeIf { r -> r.name == "Beach" } }
                 assertEquals(ConnectionState.CONNECTED, s.state.value)
                 s.logout()
                 scope.cancel()
@@ -360,7 +334,7 @@ class RegionSwitchTest {
                 )
             s.connect(login(origin, caps.seed("origin")))
             lureIm(origin, UUID.randomUUID())
-            val offer = eventually { s.offers.value.firstOrNull() }
+            val offer = s.offers.awaitStateValue(what = "pending offer") { it.firstOrNull() }
             s.declineOffer(offer)
             assertTrue(s.offers.value.isEmpty())
             delay(50)
@@ -385,20 +359,18 @@ class RegionSwitchTest {
                         arrivalGraceMs = 0L,
                     )
                 s.connect(login(away, caps.seed("away")))
-                eventually { s.region.value?.takeIf { it.name == "Away" } }
+                val _ = s.region.awaitStateValue(what = "Away region") { it?.takeIf { r -> r.name == "Away" } }
 
                 s.teleportHome()
-                eventually { away.landmarkRequests.firstOrNull() }
+                val _ = away.awaitState(what = "landmark request") { it.landmarkRequests.firstOrNull() }
                 assertEquals(listOf(UUID(0, 0)), away.landmarkRequests.toList())
 
                 caps.queue("away").add(simEvent("TeleportFinish", "Info", home, caps.seed("home")))
-                eventually { s.region.value?.takeIf { it.name == "Home" } }
+                val _ = s.region.awaitStateValue(what = "Home region") { it?.takeIf { r -> r.name == "Home" } }
                 assertEquals(
                     (500L * 256 shl 32) or (501L * 256),
-                    eventually {
-                        s.region.value
-                            ?.handle
-                            ?.takeIf { it != 0L }
+                    s.region.awaitStateValue(what = "Home handle") {
+                        it?.handle?.takeIf { h -> h != 0L }
                     },
                 )
                 s.logout()
@@ -417,10 +389,9 @@ class RegionSwitchTest {
                     scope,
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
-            val notices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
-            scope.launch(start = CoroutineStart.UNDISPATCHED) { s.notices.collect { notices += it } }
+            val notices = s.notices.recordIn(scope)
             s.connect(login(origin, caps.seed("origin")))
-            eventually { s.region.value?.takeIf { it.name == "Origin" } }
+            val _ = s.region.awaitStateValue(what = "Origin region") { it?.takeIf { r -> r.name == "Origin" } }
             origin.inject(
                 Outgoing(
                     Msg.TeleportFailed,
@@ -432,7 +403,7 @@ class RegionSwitchTest {
                     true,
                 ),
             )
-            val err = eventually { notices.filterIsInstance<ViewerNotice.Error>().firstOrNull() }
+            val err = notices.awaitStateValue(what = "TeleportFailed error notice") { list -> list.filterIsInstance<ViewerNotice.Error>().firstOrNull() }
             assertTrue(err.toString(), err.toString().contains("Region is full"))
             assertEquals(ConnectionState.CONNECTED, s.state.value)
             assertEquals("Origin", s.region.value?.name)
@@ -477,15 +448,14 @@ class RegionSwitchTest {
                         eventQueueMinHeldPollMs = 0L,
                     )
                 s.connect(login(west, caps.seed("west")))
-                eventually { s.region.value?.takeIf { it.name == "West" } }
+                val _ = s.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
                 assertTrue("no circuit to the neighbour before it is announced", east.received.isEmpty())
 
                 // The grid announces the neighbour (twice, as grids do): we open exactly one child circuit.
                 caps.queue("west").add(enableSimulator(east))
                 caps.queue("west").add(enableSimulator(east))
-                eventually { east.received.firstOrNull { it == Msg.UseCircuitCode } }
-                eventually { if (caps.queue("west").isEmpty()) true else null }
-                delay(50)
+                val _ = east.awaitPacket(Msg.UseCircuitCode)
+                delay(300)
                 assertEquals(1, east.circuitCodeCount)
                 assertFalse(
                     "a child circuit is not a region entry",
@@ -494,12 +464,12 @@ class RegionSwitchTest {
                 assertEquals("still in the west", "West", s.region.value?.name)
 
                 caps.queue("west").add(simEvent("CrossedRegion", "RegionData", east, caps.seed("east")))
-                eventually { s.region.value?.takeIf { it.name == "East" } }
+                val _ = s.region.awaitStateValue(what = "East region") { it?.takeIf { r -> r.name == "East" } }
                 assertEquals("the crossing reused the child circuit", 1, east.circuitCodeCount)
                 assertTrue(east.received.contains(Msg.CompleteAgentMovement))
                 assertEquals(ConnectionState.CONNECTED, s.state.value)
                 s.sendChat("over the line")
-                eventually { east.chatSeen.firstOrNull { it == "over the line" } }
+                val _ = east.awaitChat { it == "over the line" }
                 s.logout()
                 scope.cancel()
             }
@@ -522,7 +492,7 @@ class RegionSwitchTest {
                     )
                 s.connect(login(west, caps.seed("west")))
                 caps.queue("west").add(enableSimulator(east))
-                eventually { east.received.firstOrNull { it == Msg.UseCircuitCode } }
+                val _ = east.awaitPacket(Msg.UseCircuitCode)
                 s.logout()
                 val before = east.received.size
                 delay(250) // a leaked child circuit would keep acking/pinging
@@ -559,7 +529,7 @@ class RegionSwitchTest {
                 // Advance past the arrival grace period so only the silent neighbour holds back teleport.
                 nowMs.addAndGet(3_000L)
                 caps.queue("west").add(enableSimulator(east))
-                eventually { east.received.firstOrNull { it == Msg.UseCircuitCode } }
+                val _ = east.awaitPacket(Msg.UseCircuitCode)
 
                 s.teleportHome()
                 withTimeout(3_000) { waitingOnNeighbour.await() }
@@ -571,7 +541,7 @@ class RegionSwitchTest {
                 // Advance virtual clock past the 3 s neighbour-settle cap and release the settle loop.
                 nowMs.addAndGet(3_000L)
                 releaseNeighbourWait.complete(Unit)
-                eventually { west.landmarkRequests.firstOrNull() }
+                val _ = west.awaitState(what = "west landmark request") { it.landmarkRequests.firstOrNull() }
                 s.logout()
                 scope.cancel()
             }
@@ -608,12 +578,12 @@ class RegionSwitchTest {
                 s.connect(login(west, caps.seed("west")))
                 nowMs.addAndGet(3_000L) // past the arrival grace period, so only the neighbour matters
                 caps.queue("west").add(enableSimulator(east))
-                eventually { east.received.firstOrNull { it == Msg.UseCircuitCode } }
+                val _ = east.awaitPacket(Msg.UseCircuitCode)
                 delay(150) // allow the neighbour's RegionHandshake greeting to be processed
                 // Virtual clock stays frozen at openedAt: if the neighbour had not answered, the settle
                 // loop would never reach maxWaitMs. Reaching landmarkRequests proves it went out promptly.
                 s.teleportHome()
-                eventually { west.landmarkRequests.firstOrNull() }
+                val _ = west.awaitState(what = "west landmark request") { it.landmarkRequests.firstOrNull() }
                 assertEquals(
                     "Neighbour already answered so settle loop should not wait on silent poll",
                     0,
@@ -654,7 +624,7 @@ class RegionSwitchTest {
                 west.landmarkRequests.isEmpty(),
             )
             releaseGrace.complete(Unit)
-            eventually { west.landmarkRequests.firstOrNull() }
+            val _ = west.awaitState(what = "west landmark request") { it.landmarkRequests.firstOrNull() }
             s.logout()
             scope.cancel()
         }
@@ -678,23 +648,22 @@ class RegionSwitchTest {
                         arrivalGraceMs = 0L,
                         teleportRetryDelayMs = 50L,
                     )
-                val notices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
-                scope.launch(start = CoroutineStart.UNDISPATCHED) { s.notices.collect { notices += it } }
+                val notices = s.notices.recordIn(scope)
                 s.connect(login(away, caps.seed("away")))
-                eventually { s.region.value?.takeIf { it.name == "Away" } }
+                val _ = s.region.awaitStateValue(what = "Away region") { it?.takeIf { r -> r.name == "Away" } }
 
                 s.teleportHome()
-                eventually(12_000) { away.landmarkRequests.firstOrNull() }
+                val _ = away.awaitState(timeoutMs = 12_000, what = "first landmark request") { it.landmarkRequests.firstOrNull() }
                 caps.queue("away").add(simEvent("TeleportFinish", "Info", home, caps.seed("home")))
 
                 // The first arrival fails; the viewer asks for the teleport again by itself.
-                eventually(12_000) { away.landmarkRequests.takeIf { it.size >= 2 } }
+                val _ = away.awaitState(timeoutMs = 12_000, what = "retry landmark request") { it.landmarkRequests.takeIf { l -> l.size >= 2 } }
                 assertEquals("still in the old region, still connected", "Away", s.region.value?.name)
                 assertEquals(ConnectionState.CONNECTED, s.state.value)
                 assertTrue(
-                    notices.filterIsInstance<ViewerNotice.Teleport>().any { it.text.contains("trying again") },
+                    notices.value.filterIsInstance<ViewerNotice.Teleport>().any { it.text.contains("trying again") },
                 )
-                assertTrue("a retried teleport is not an error yet", notices.none { it is ViewerNotice.Error })
+                assertTrue("a retried teleport is not an error yet", notices.value.none { it is ViewerNotice.Error })
                 // OpenSim reports the abandoned first attempt as failed right after the re-request: that is not the new teleport failing.
                 away.inject(
                     Outgoing(
@@ -709,8 +678,8 @@ class RegionSwitchTest {
                 )
                 delay(100)
                 assertTrue(
-                    "a stale failure must not be shown as an error: $notices",
-                    notices.none { it is ViewerNotice.Error },
+                    "a stale failure must not be shown as an error: ${notices.value}",
+                    notices.value.none { it is ViewerNotice.Error },
                 )
                 // Once the new attempt has started, a failure IS the retry failing and must be reported.
                 away.inject(Outgoing(Msg.TeleportStart, WireWriter().u32(0).toByteArray(), true))
@@ -725,12 +694,11 @@ class RegionSwitchTest {
                         true,
                     ),
                 )
-                val genuine = eventually { notices.filterIsInstance<ViewerNotice.Error>().firstOrNull() }
+                val genuine = notices.awaitStateValue(what = "genuine error notice") { list -> list.filterIsInstance<ViewerNotice.Error>().firstOrNull() }
                 assertTrue(genuine.text, genuine.text.contains("Region is full"))
-                notices.clear()
 
                 caps.queue("away").add(simEvent("TeleportFinish", "Info", home, caps.seed("home")))
-                eventually { s.region.value?.takeIf { it.name == "Home" } }
+                val _ = s.region.awaitStateValue(what = "Home region") { it?.takeIf { r -> r.name == "Home" } }
                 assertEquals(2, away.landmarkRequests.size)
                 s.logout()
                 scope.cancel()
@@ -755,16 +723,15 @@ class RegionSwitchTest {
                         arrivalGraceMs = 0L,
                         teleportRetryDelayMs = 50L,
                     )
-                val notices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
-                scope.launch(start = CoroutineStart.UNDISPATCHED) { s.notices.collect { notices += it } }
+                val notices = s.notices.recordIn(scope)
                 s.connect(login(away, caps.seed("away")))
-                eventually { s.region.value?.takeIf { it.name == "Away" } }
+                val _ = s.region.awaitStateValue(what = "Away region") { it?.takeIf { r -> r.name == "Away" } }
                 s.teleportHome()
-                eventually(12_000) { away.landmarkRequests.firstOrNull() }
+                val _ = away.awaitState(timeoutMs = 12_000, what = "first landmark request") { it.landmarkRequests.firstOrNull() }
                 caps.queue("away").add(simEvent("TeleportFinish", "Info", home, caps.seed("home")))
-                eventually(12_000) { away.landmarkRequests.takeIf { it.size >= 2 } }
+                val _ = away.awaitState(timeoutMs = 12_000, what = "retry landmark request") { it.landmarkRequests.takeIf { l -> l.size >= 2 } }
                 caps.queue("away").add(simEvent("TeleportFinish", "Info", home, caps.seed("home")))
-                val err = eventually(12_000) { notices.filterIsInstance<ViewerNotice.Error>().firstOrNull() }
+                val err = notices.awaitStateValue(timeoutMs = 12_000, what = "Teleport failed notice") { list -> list.filterIsInstance<ViewerNotice.Error>().firstOrNull() }
                 assertTrue(err.text, err.text.startsWith("Teleport failed:"))
                 delay(200)
                 assertEquals("no third request", 2, away.landmarkRequests.size)
@@ -800,7 +767,7 @@ class RegionSwitchTest {
                 )
                 try {
                     s.connect(login(west, caps.seed("west")))
-                    eventually { s.region.value?.takeIf { it.name == "West" } }
+                    val _ = s.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
 
                     // Fly with active AutoPilot and a stand-up latch before EventQueue crossing.
                     s.setAgentPositionForTest(Vec3(250f, 128f, 60f))
@@ -811,13 +778,13 @@ class RegionSwitchTest {
                     assertTrue(s.autoPilot.value is AutoPilotState.WalkingTo)
 
                     caps.queue("west").add(simEvent("CrossedRegion", "RegionData", east, caps.seed("east")))
-                    eventually { s.region.value?.takeIf { it.name == "East" } }
+                    val _ = s.region.awaitStateValue(what = "East region") { it?.takeIf { r -> r.name == "East" } }
 
                     assertTrue("EventQueue CrossedRegion must preserve isFlying", s.isFlying.value)
                     assertTrue("EventQueue CrossedRegion must preserve locomotion.isFlying", s.locomotion.value.isFlying)
                     assertEquals("CrossedRegion must cancel active AutoPilot", AutoPilotState.Idle, s.autoPilot.value)
-                    val eastFlags = eventually {
-                        east.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { f ->
+                    val eastFlags = east.awaitState(what = "East FLY AgentUpdate") { sim ->
+                        sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { f ->
                             (f and AgentControl.FLY) != 0L && (f and AgentControl.STAND_UP) == 0L
                         }
                     }
@@ -838,12 +805,12 @@ class RegionSwitchTest {
                         .vec3(1f, 0f, 0f)
                     west.agentUpdates.clear()
                     east.inject(Outgoing(Msg.CrossedRegion, udpCross.toByteArray(), reliable = true))
-                    eventually { s.region.value?.takeIf { it.name == "West" } }
+                    val _ = s.region.awaitStateValue(what = "West region after UDP cross") { it?.takeIf { r -> r.name == "West" } }
 
                     assertTrue("UDP CrossedRegion must preserve isFlying", s.isFlying.value)
                     assertTrue("UDP CrossedRegion must preserve locomotion.isFlying", s.locomotion.value.isFlying)
-                    val westFlags = eventually {
-                        west.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { (it and AgentControl.FLY) != 0L }
+                    val westFlags = west.awaitState(what = "West FLY AgentUpdate") { sim ->
+                        sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { (it and AgentControl.FLY) != 0L }
                     }
                     assertTrue((westFlags and AgentControl.FLY) != 0L)
                 } finally {
@@ -868,7 +835,7 @@ class RegionSwitchTest {
                 )
                 try {
                     s.connect(login(origin, caps.seed("origin")))
-                    eventually { s.region.value?.takeIf { it.name == "Origin" } }
+                    val _ = s.region.awaitStateValue(what = "Origin region") { it?.takeIf { r -> r.name == "Origin" } }
                     s.setAgentPositionForTest(Vec3(128f, 128f, 30f))
 
                     // Phase 1: Seated with custom sitCamera -> remote teleport clears seated state and sitCamera.
@@ -883,7 +850,7 @@ class RegionSwitchTest {
                         .vec3(0f, 0f, 0.5f)
                         .bool(false)
                     origin.inject(Outgoing(Msg.AvatarSitResponse, sitResp.toByteArray(), reliable = true))
-                    eventually { s.sitCamera.value }
+                    val _ = s.sitCamera.awaitStateValue(what = "sitCamera") { it }
                     s.scene.putForTest(
                         SimObject(
                             localId = 42L,
@@ -895,10 +862,10 @@ class RegionSwitchTest {
                             rotation = Quat.IDENTITY,
                         ),
                     )
-                    eventually { if (s.isSeated.value) true else null }
+                    val _ = s.isSeated.awaitState(what = "isSeated") { it }
 
                     caps.queue("origin").add(simEvent("TeleportFinish", "Info", dest, caps.seed("dest")))
-                    eventually { s.region.value?.takeIf { it.name == "Destination" } }
+                    val _ = s.region.awaitStateValue(what = "Destination region") { it?.takeIf { r -> r.name == "Destination" } }
 
                     assertFalse(s.isSeated.value)
                     assertFalse(s.isGroundSitting.value)
@@ -916,14 +883,14 @@ class RegionSwitchTest {
 
                     origin.agentUpdates.clear()
                     caps.queue("dest").add(simEvent("TeleportFinish", "Info", origin, caps.seed("origin")))
-                    eventually { s.region.value?.takeIf { it.name == "Origin" } }
+                    val _ = s.region.awaitStateValue(what = "Origin region return") { it?.takeIf { r -> r.name == "Origin" } }
 
                     assertEquals(AutoPilotState.Idle, s.autoPilot.value)
                     assertFalse(s.isFlying.value)
                     assertFalse(s.locomotion.value.isFlying)
 
-                    val originFlags = eventually {
-                        origin.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { f ->
+                    val originFlags = origin.awaitState(what = "Origin cleared flags AgentUpdate") { sim ->
+                        sim.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { f ->
                             (f and AgentControl.FLY) == 0L &&
                                 (f and AgentControl.AT_POS) == 0L &&
                                 (f and AgentControl.STAND_UP) == 0L &&
@@ -951,7 +918,7 @@ class RegionSwitchTest {
                 )
                 try {
                     s.connect(login(origin, caps.seed("origin")))
-                    eventually { s.region.value?.takeIf { it.name == "Origin" } }
+                    val _ = s.region.awaitStateValue(what = "Origin region") { it?.takeIf { r -> r.name == "Origin" } }
 
                     // Phase 1: Manual flying movement with transient sprint and primary fire (AutoPilot stays Idle).
                     s.setFlying(true)
@@ -968,8 +935,8 @@ class RegionSwitchTest {
                     assertEquals(AutoPilotState.Idle, s.autoPilot.value)
                     assertFalse(s.alwaysRun.value)
                     assertTrue(s.locomotion.value.isRunning)
-                    eventually { alwaysRunFlags(origin).takeIf { it == listOf(true) } }
-                    eventually {
+                    val _ = origin.awaitState(what = "SetAlwaysRun(true) on origin") { alwaysRunFlags(origin).takeIf { it == listOf(true) } }
+                    val _ = origin.awaitState(what = "flying sprint primaryFire AgentUpdate") {
                         origin.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { f ->
                             (f and AgentControl.AT_POS) != 0L &&
                                 (f and AgentControl.FLY) != 0L &&
@@ -980,7 +947,7 @@ class RegionSwitchTest {
                     dest.agentUpdates.clear()
                     dest.packets.clear()
                     caps.queue("origin").add(simEvent("TeleportFinish", "Info", dest, caps.seed("dest")))
-                    eventually { s.region.value?.takeIf { it.name == "Destination" } }
+                    val _ = s.region.awaitStateValue(what = "Destination region") { it?.takeIf { r -> r.name == "Destination" } }
 
                     assertFalse(s.isFlying.value)
                     assertFalse(s.locomotion.value.isFlying)
@@ -991,15 +958,15 @@ class RegionSwitchTest {
                     assertFalse(s.locomotion.value.isRunning)
                     assertFalse(s.alwaysRun.value)
 
-                    val destFlags = eventually {
+                    val destFlags = dest.awaitState(what = "zeroed AgentUpdate on dest") {
                         dest.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { it == 0L }
                     }
                     assertEquals(0L, destFlags)
-                    eventually { alwaysRunFlags(dest).takeIf { it == listOf(false) } }
+                    val _ = dest.awaitState(what = "SetAlwaysRun(false) on dest") { alwaysRunFlags(dest).takeIf { it == listOf(false) } }
 
                     // A new transient sprint in the destination region must still emit SetAlwaysRun(true).
                     s.setMovement(forward = 1, strafe = 0, fast = true)
-                    eventually { alwaysRunFlags(dest).takeIf { it == listOf(false, true) } }
+                    val _ = dest.awaitState(what = "SetAlwaysRun(true) on dest") { alwaysRunFlags(dest).takeIf { it == listOf(false, true) } }
 
                     // Phase 2: Persistent alwaysRun stays enabled across TeleportFinish without emitting SetAlwaysRun(false).
                     s.setAlwaysRun(true)
@@ -1007,12 +974,12 @@ class RegionSwitchTest {
                     origin.agentUpdates.clear()
                     origin.packets.clear()
                     caps.queue("dest").add(simEvent("TeleportFinish", "Info", origin, caps.seed("origin")))
-                    eventually { s.region.value?.takeIf { it.name == "Origin" } }
+                    val _ = s.region.awaitStateValue(what = "Origin region on return") { it?.takeIf { r -> r.name == "Origin" } }
 
                     assertEquals(0, s.locomotion.value.forward)
                     assertFalse(s.locomotion.value.isRunning)
                     assertTrue("TeleportFinish must preserve persistent alwaysRun", s.alwaysRun.value)
-                    val returnFlags = eventually {
+                    val returnFlags = origin.awaitState(what = "zeroed AgentUpdate on return") {
                         origin.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { it == 0L }
                     }
                     assertEquals(0L, returnFlags)
@@ -1038,7 +1005,7 @@ class RegionSwitchTest {
                 )
                 try {
                     s.connect(login(west, caps.seed("west")))
-                    eventually { s.region.value?.takeIf { it.name == "West" } }
+                    val _ = s.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
 
                     s.setFlying(true)
                     s.setMovement(
@@ -1051,8 +1018,8 @@ class RegionSwitchTest {
                         primaryFire = true,
                     )
                     assertEquals(AutoPilotState.Idle, s.autoPilot.value)
-                    eventually { alwaysRunFlags(west).takeIf { it == listOf(true) } }
-                    eventually {
+                    val _ = west.awaitState(what = "SetAlwaysRun(true) on west") { alwaysRunFlags(west).takeIf { it == listOf(true) } }
+                    val _ = west.awaitState(what = "flying sprint AgentUpdate on west") {
                         west.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { f ->
                             (f and AgentControl.FLY) != 0L &&
                                 (f and AgentControl.AT_POS) != 0L &&
@@ -1063,7 +1030,7 @@ class RegionSwitchTest {
                     east.agentUpdates.clear()
                     east.packets.clear()
                     caps.queue("west").add(simEvent("CrossedRegion", "RegionData", east, caps.seed("east")))
-                    eventually { s.region.value?.takeIf { it.name == "East" } }
+                    val _ = s.region.awaitStateValue(what = "East region") { it?.takeIf { r -> r.name == "East" } }
 
                     assertTrue("CrossedRegion must preserve isFlying", s.isFlying.value)
                     assertTrue("CrossedRegion must preserve locomotion.isFlying", s.locomotion.value.isFlying)
@@ -1074,11 +1041,13 @@ class RegionSwitchTest {
                     assertFalse(s.locomotion.value.isRunning)
                     assertFalse(s.alwaysRun.value)
 
-                    val eastFlags = eventually {
+                    val eastFlags = east.awaitState(what = "FLY-only AgentUpdate on east") {
                         east.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { it == AgentControl.FLY }
                     }
                     assertEquals(AgentControl.FLY, eastFlags)
-                    val eastAlwaysRun = eventually { alwaysRunFlags(east).takeIf { it == listOf(false) } }
+                    val eastAlwaysRun = east.awaitState(what = "SetAlwaysRun(false) on east") {
+                        alwaysRunFlags(east).takeIf { it == listOf(false) }
+                    }
                     assertEquals(listOf(false), eastAlwaysRun)
                 } finally {
                     s.logout()

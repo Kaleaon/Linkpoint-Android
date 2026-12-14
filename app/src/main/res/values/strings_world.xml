@@ -292,7 +292,6 @@
     <string name="world_phototools_saved_camera_presets">Saved Camera Presets</string>
     <string name="world_poser_save_pose_name">Save Pose Name</string>
     <string name="world_poser_save">Save</string>
-    <string name="world_quick_prefs_hover_height">Hover Height · %1$s</string>
     <string name="world_quick_prefs_reset_0_00m">Reset 0.00m</string>
     <string name="world_sound_stream_status">Stream status: %1$s</string>
     <string name="world_sound_custom_stream_url_override_optional">Custom stream URL override (optional)</string>
@@ -370,6 +369,13 @@
     <string name="world_world_chat_bar_local_chat">Local Chat</string>
     <string name="world_world_chat_bar_full_chat">Full Chat</string>
     <string name="world_world_chat_bar_no_nearby_chat_yet">No nearby chat yet.</string>
+    <string name="world_world_chat_bar_dictate_start">Dictate local chat</string>
+    <string name="world_world_chat_bar_dictate_stop">Stop voice dictation</string>
+    <string name="world_world_chat_bar_dictate_state_listening">Listening</string>
+    <string name="world_world_chat_bar_dictate_state_idle">Idle</string>
+    <string name="world_world_chat_bar_dictate_listening">Listening for local chat…</string>
+    <string name="world_world_chat_bar_dictate_listening_voice_muted">Listening… Spatial voice temporarily muted</string>
+    <string name="world_world_chat_bar_dictate_permission_denied">Microphone permission is required for voice dictation.</string>
     <string name="world_chat_history_show_cd">Show recent local chat</string>
     <string name="world_chat_history_hide_cd">Hide recent local chat</string>
     <plurals name="world_chat_history_show_unread_cd">
@@ -409,6 +415,12 @@
     <string name="world_confirm_delete_object_title">Delete In-World Object?</string>
     <string name="world_confirm_delete_object_message">Deletes \"%1$s\" from the region and sends it to Trash if you have permission. This action runs on the simulator.</string>
     <string name="world_confirm_delete_action">Delete</string>
+    <string name="world_confirm_return_object_title">Return Object to Owner?</string>
+    <string name="world_confirm_return_object_message">Returns \"%1$s\" from the region to its owner\'s Lost and Found folder. This action runs on the simulator.</string>
+    <string name="world_confirm_return_action">Return</string>
+    <string name="world_confirm_derender_perm_title">Permanently Derender?</string>
+    <string name="world_confirm_derender_perm_message">Permanently hides \"%1$s\" from your 3D view and adds it to your local Asset Blacklist until you remove it.</string>
+    <string name="world_confirm_derender_perm_action">Derender (Perm)</string>
     <string name="world_ao_confirm_delete_set_title">Delete AO Set?</string>
     <string name="world_ao_confirm_delete_set_message">Permanently deletes the \"%1$s\" Animation Overrider set and its slot assignments.</string>
     <string name="world_poser_confirm_delete_preset_title">Delete Pose Preset?</string>
@@ -535,6 +547,13 @@
     <string name="world_phototools_quality_ssr_summary">Boosts reflections for snapshots (requires Dynamic Sky IBL)</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA, and SSR are paused while Battery Saver is active.</string>
     <string name="world_phototools_quality_gles_note">Filament PBR is required for SSAO, TAA/MSAA, and SSR overrides.</string>
+    <string name="world_quick_prefs_audio_section">Audio &amp; Chimes</string>
+    <string name="world_quick_prefs_audio_master_mute">Mute All</string>
+    <string name="world_quick_prefs_audio_chat">Chat</string>
+    <string name="world_quick_prefs_audio_im_groups">IM &amp; Groups</string>
+    <string name="world_quick_prefs_audio_offers">Offers</string>
+    <string name="world_quick_prefs_audio_world">World</string>
+    <string name="world_quick_prefs_audio_camera">Camera</string>
     <string name="world_tools_avatar_health">Avatar Health</string>
     <string name="world_avatar_health_title">Avatar Health</string>
     <string name="world_avatar_health_close_cd">Close Avatar Health</string>
@@ -588,7 +607,6 @@
     <string name="sound_ui_pack_theme_title">Layout-pack acoustic themes</string>
     <string name="sound_ui_pack_theme_summary">Match cue timbre to the active layout pack (%1$s · %2$s).</string>
     <string name="sound_ui_pack_theme_summary_neutral">Using the neutral acoustic profile across all layout packs.</string>
-    <string name="sound_preview_cues_label">Preview cues</string>
     <string name="sound_preview_tab_drawer_cue">Tab &amp; Drawer Cue</string>
     <string name="sound_preview_pack_switch_cue">Pack Switch Cue</string>
     <string name="sound_audio_profile_retro_console">Retro Console</string>

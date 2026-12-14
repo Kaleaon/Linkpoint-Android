@@ -5,7 +5,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.StatFs
 import android.os.SystemClock
-import androidx.core.content.ContextCompat
+import app.linkpoint.core.TransportRecoveryTrigger
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.AssetCacheManager
@@ -57,6 +57,8 @@ import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
+import app.linkpoint.core.model.PaymentDirection
+import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -128,7 +130,9 @@ import app.linkpoint.viewer.audio.LocalUiSounds
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.audio.SoundController
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.audio.UiSoundPolicy
 import app.linkpoint.viewer.data.AvatarOverrideCodec
+import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogRecord
@@ -181,6 +185,7 @@ import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -834,6 +839,7 @@ class ViewerHost(
         context = app,
         scope = scope,
         settings = audioSettings,
+        cacheDir = File(app.cacheDir, "ui_sounds"),
         isAppInForeground = { appInForeground.value },
         isVoiceActive = {
             val vs = session.voice.state.value
@@ -841,11 +847,33 @@ class ViewerHost(
         },
     )
 
+    /** Category-routed sound policy enforcing category mutes, DND, muted senders, and cooldowns. */
+    val uiSoundPolicy = UiSoundPolicy()
+
+    /** Plays [effect] if allowed by [uiSoundPolicy] for the current audio settings and session state. */
+    fun playUiSound(
+        effect: UiSoundEffect,
+        senderId: UUID? = null,
+        respectDoNotDisturb: Boolean = true,
+    ) {
+        if (uiSoundPolicy.shouldPlay(
+                effect = effect,
+                settings = audioSettings.value,
+                doNotDisturb = session.doNotDisturb.value,
+                respectDoNotDisturb = respectDoNotDisturb,
+                senderId = senderId,
+                mutedIds = session.mutedIds.value,
+            )
+        ) {
+            uiSounds.play(effect)
+        }
+    }
+
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
     val notificationPresentation = NotificationPresentationCoordinator(
         scope = scope,
         isDoNotDisturb = { session.doNotDisturb.value },
-        onPlayAlertSound = { uiSounds.play(UiSoundEffect.ALERT) },
+        onPlayAlertSound = { playUiSound(UiSoundEffect.ALERT) },
         onMarkNotificationRead = { session.markNotificationRead(it) },
     )
 
@@ -906,6 +934,13 @@ class ViewerHost(
     private var loginJob: kotlinx.coroutines.Job? = null
 
     @Volatile private var lastKnownRegionName: String? = null
+
+    @Volatile private var activeSessionGridKey: String = prefs.gridKey
+
+    @Volatile private var activeSessionResidentName: String = prefs.rememberedName
+
+    /** Monotonic revision bumped whenever per-account cached favorites are updated or cleared. */
+    val cachedFavoritesRevision = MutableStateFlow(0L)
 
     @Volatile private var userInitiatedLogout: Boolean = false
 
@@ -1073,8 +1108,24 @@ class ViewerHost(
     val notifyPrivateIm = MutableStateFlow(prefs.notifyPrivateIm)
     val notifyGroupChat = MutableStateFlow(prefs.notifyGroupChat)
     val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
+    val notifyInventoryOffers = MutableStateFlow(prefs.notifyInventoryOffers)
     val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
     val notifyChatBubbles = MutableStateFlow(prefs.notifyChatBubbles)
+
+    /** Optional auto-send after voice dictation completes in WorldChatBar (default off). */
+    val autoSendDictatedChat = MutableStateFlow(prefs.autoSendDictatedChat)
+
+    val notificationToneUris = MutableStateFlow(
+        BackgroundNotificationChannel.entries.associateWith { ch ->
+            prefs.notificationToneUri(ch.channelId)
+        },
+    )
+
+    val notificationChannelRevisions = MutableStateFlow(
+        BackgroundNotificationChannel.entries.associateWith { ch ->
+            prefs.notificationChannelRevision(ch.channelId)
+        },
+    )
 
     /** Hold a Wi-Fi lock while connected (`keep_wifi_on`, default on). */
     val keepWifiOn = MutableStateFlow(prefs.keepWifiOn)
@@ -1100,7 +1151,14 @@ class ViewerHost(
         notifyPrivateIm = notifyPrivateIm,
         notifyGroupChat = notifyGroupChat,
         notifyLocalChat = notifyLocalChat,
+        notifyInventoryOffers = notifyInventoryOffers,
         notifyWorldAlerts = notifyWorldAlerts,
+        channelConfigProvider = { channel ->
+            BackgroundNotificationChannelConfig(
+                revision = notificationChannelRevisions.value[channel] ?: prefs.notificationChannelRevision(channel.channelId),
+                toneUri = notificationToneUris.value[channel],
+            )
+        },
         notifyChatBubbles = notifyChatBubbles,
     )
 
@@ -1266,7 +1324,7 @@ class ViewerHost(
                 }
             }
         scope.launch(Dispatchers.Main) {
-            runCatching { ContextCompat.startForegroundService(app, intent) }
+            runCatching { app.startForegroundService(intent) }
                 .onFailure { t ->
                     bugReporter.recordBreadcrumb("service", "Foreground service sync skipped: ${t.message ?: t::class.simpleName}")
                 }
@@ -1333,6 +1391,7 @@ class ViewerHost(
 
     /** Optional one-shot LazyColumn item key for [SettingsScreen] to scroll to on open. */
     val openSettingsTargetKey = MutableStateFlow<String?>(null)
+    val openSoundTargetKey = MutableStateFlow<String?>(null)
 
     /** Developer Mode switch gating the floating 3D Render Diagnostics Inspector on WorldScreen. */
     val developerModeEnabled = MutableStateFlow(prefs.developerModeEnabled)
@@ -1410,6 +1469,9 @@ class ViewerHost(
     /** Set when the resident opens a group chat from Groups; the chat screen switches to Groups and starts the session. */
     val groupTarget = MutableStateFlow<Pair<UUID, String>?>(null)
 
+    /** Set when the resident starts or opens an ad-hoc conference; ChatScreen opens it in Messages. */
+    val conferenceTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+
     /** One-shot request to open ChatScreen on a specific sub-tab (`0` = Local, `1` = Messages, `2` = Groups). */
     val chatTabTarget = MutableStateFlow<Pair<Long, Int>?>(null)
 
@@ -1463,7 +1525,7 @@ class ViewerHost(
         ).normalized(),
     )
 
-    /** Live avatar quick hover-height offset in meters (`-0.50..+0.50`). */
+    /** Live avatar quick hover-height offset in meters (`-2.00..+2.00`). */
     val localHoverHeight = MutableStateFlow(0f)
     private var hoverSyncJob: kotlinx.coroutines.Job? = null
 
@@ -1537,6 +1599,9 @@ class ViewerHost(
     val latestWorldStats = MutableStateFlow(WorldStats())
 
     init {
+        val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
+            uiSounds.release()
+        }
         McpRuntime.policyController = mcpPolicy
         McpRuntime.sessionBridge = mcpBridge
         McpRuntime.isSessionConnected = { session.state.value == ConnectionState.CONNECTED }
@@ -1564,7 +1629,14 @@ class ViewerHost(
                 requestAnim = { animations.request(it) },
             ),
         )
-        worldInput.refreshConnectedGamepads()
+        try {
+            worldInput.refreshConnectedGamepads()
+        } catch (t: Throwable) {
+            val _ = bugReporter.captureException(
+                throwable = t,
+                title = "Gamepad input init failed",
+            )
+        }
         connectivityObserver.refreshNow()
         bugReporter.networkOnlineProvider = { networkMonitor.isOnline.value }
         bugReporter.contextProvider = {
@@ -1610,7 +1682,7 @@ class ViewerHost(
                 } else if (st == ConnectionState.RECONNECTING) {
                     bugReporter.recordBreadcrumb(
                         "network",
-                        "Network restored while reconnecting (gen=$gen); rebinding transport",
+                        "Network restored while reconnecting (gen=$gen); probing transport",
                     )
                 }
             },
@@ -1620,9 +1692,7 @@ class ViewerHost(
                 }
             },
             probeOrReconnect = { session.probeOrReconnectAfterHandover() },
-            rebindTransport = {
-                val _ = session.rebindActiveTransport()
-            },
+            rebindTransport = { session.probeOrReconnectAfterHandover() },
             onVoiceHandover = { session.voice.onNetworkHandover() },
             onParcelAudioReconnect = {
                 withContext(Dispatchers.Main) {
@@ -1630,7 +1700,14 @@ class ViewerHost(
                 }
             },
         ).start()
-        backgroundNotifications.start()
+        try {
+            backgroundNotifications.start()
+        } catch (t: Throwable) {
+            val _ = bugReporter.captureException(
+                throwable = t,
+                title = "Background notification init failed",
+            )
+        }
         startGroupNoticeChatLogging()
         bindForegroundLifecycle(scope, appInForeground, session)
         scope.launch {
@@ -1695,11 +1772,19 @@ class ViewerHost(
                     appearanceDraft.bindSelfId(selfId, session.scene.avatarAppearance(selfId))
                     if (selfId != null) {
                         val savedHover = prefs.avatarHoverHeight(selfId)
-                        localHoverHeight.value = savedHover
-                        session.setLocalHoverHeight(
-                            zMeters = savedHover,
-                            syncToGrid = kotlin.math.abs(savedHover) > 0.005f,
-                        )
+                        if (kotlin.math.abs(savedHover) > 0.005f) {
+                            localHoverHeight.value = savedHover
+                            session.setLocalHoverHeight(
+                                zMeters = savedHover,
+                                syncToGrid = true,
+                            )
+                        } else {
+                            val serverHover = session.scene.avatarAppearance(selfId)?.hoverHeight?.z
+                                ?.takeIf { it.isFinite() }
+                                ?.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT)
+                                ?: 0f
+                            localHoverHeight.value = if (kotlin.math.abs(serverHover) < 0.004f) 0f else serverHover
+                        }
                     }
                     aoProfile.value = prefs.loadAoProfile(activeAccountKey())
                     assetBlacklistStore.loadPermanent(
@@ -1776,6 +1861,7 @@ class ViewerHost(
                     paymentTarget.value = null
                     abuseReportTarget.value = null
                     groupTarget.value = null
+                    conferenceTarget.value = null
                     groupNoticeTarget.value = null
                     peopleHubTab.value = null
                     notificationDrawerOpen.value = false
@@ -1783,6 +1869,7 @@ class ViewerHost(
                     assetBlacklistStore.clearTemporary()
                     pendingMapRegionQuery.value = null
                     notificationPresentation.reset()
+                    uiSoundPolicy.resetCooldowns()
                     backgroundNotifications.cancelAllBackgroundNotifications()
                     VoiceCallNotifications.dismissIncomingCall(app)
                     subViews.reset()
@@ -1800,6 +1887,17 @@ class ViewerHost(
                         scheduleAutoReconnect()
                     }
                     wasConnected = false
+                }
+            }
+        }
+        // Synchronize UI hover sliders to authoritative server AvatarAppearance.hoverHeight.z
+        // whenever no local hover override is pending.
+        scope.launch {
+            session.authoritativeSelfHoverHeight.collect { update ->
+                val (_, serverHoverZ) = update ?: return@collect
+                if (!session.hasPendingHoverHeightOverride) {
+                    val clamped = serverHoverZ.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT)
+                    localHoverHeight.value = if (kotlin.math.abs(clamped) < 0.004f) 0f else clamped
                 }
             }
         }
@@ -1849,27 +1947,128 @@ class ViewerHost(
                 notificationPresentation.onLiveNotification(record)
             }
         }
-        // Play UI sound cues for unmuted incoming 1-to-1 IMs (respecting Do Not Disturb).
+        // Play category-routed UI sound cues for unmuted incoming local chat, object IMs, and 1-to-1 IMs.
         scope.launch {
-            var lastSoundedImId = Long.MIN_VALUE
+            var lastSoundedChatId = Long.MIN_VALUE
+            var firstEmission = true
             session.chat.collect { entries ->
                 if (entries.isEmpty()) {
-                    lastSoundedImId = Long.MIN_VALUE
+                    lastSoundedChatId = Long.MIN_VALUE
+                    firstEmission = session.state.value == ConnectionState.DISCONNECTED
                     return@collect
                 }
-                val muted = session.mutedIds.value
-                val dnd = session.doNotDisturb.value
-                var shouldPlay = false
+                if (firstEmission) {
+                    firstEmission = false
+                    lastSoundedChatId =
+                        entries.filterNot { it.isHistorical }.maxOfOrNull { it.id } ?: Long.MIN_VALUE
+                    return@collect
+                }
                 for (e in entries) {
                     if (e.isHistorical) continue
-                    if (e.id <= lastSoundedImId) continue
-                    lastSoundedImId = e.id
-                    if (e.kind == ChatKind.IM && !e.outgoing && !dnd && (e.fromId == null || e.fromId !in muted)) {
-                        shouldPlay = true
+                    if (e.id <= lastSoundedChatId) continue
+                    lastSoundedChatId = e.id
+                    if (e.outgoing) continue
+                    when (e.kind) {
+                        ChatKind.IM -> playUiSound(UiSoundEffect.IM_RECEIVED, senderId = e.fromId)
+                        ChatKind.LOCAL, ChatKind.OBJECT_IM -> playUiSound(UiSoundEffect.CHAT_MESSAGE, senderId = e.fromId)
+                        ChatKind.SYSTEM -> Unit
                     }
                 }
-                if (shouldPlay) {
-                    uiSounds.play(UiSoundEffect.IM_RECEIVED)
+            }
+        }
+        // Play IM_RECEIVED chime for unmuted incoming group chat messages after initial state replay.
+        scope.launch {
+            val lastSoundedGroupIds = HashMap<UUID, Long>()
+            var firstEmission = true
+            session.groupChat.collect { byGroup ->
+                if (byGroup.isEmpty()) {
+                    lastSoundedGroupIds.clear()
+                    firstEmission = session.state.value == ConnectionState.DISCONNECTED
+                    return@collect
+                }
+                if (firstEmission) {
+                    firstEmission = false
+                    for ((gid, list) in byGroup) {
+                        list.filterNot { it.isHistorical }.maxOfOrNull { it.id }?.let { maxId ->
+                            lastSoundedGroupIds[gid] = maxId
+                        }
+                    }
+                    return@collect
+                }
+                for ((gid, list) in byGroup) {
+                    var lastId = lastSoundedGroupIds[gid] ?: Long.MIN_VALUE
+                    for (entry in list) {
+                        if (entry.isHistorical) continue
+                        if (entry.id <= lastId) continue
+                        lastId = entry.id
+                        if (!entry.outgoing) {
+                            playUiSound(UiSoundEffect.IM_RECEIVED, senderId = entry.fromId)
+                        }
+                    }
+                    if (lastId != Long.MIN_VALUE) lastSoundedGroupIds[gid] = lastId
+                }
+            }
+        }
+        // Play OFFER_RECEIVED chime for newly arrived PendingOffer items after initial state replay.
+        scope.launch {
+            val seenOfferIds = HashSet<UUID>()
+            var firstEmission = true
+            session.offers.collect { offers ->
+                if (offers.isEmpty()) {
+                    seenOfferIds.clear()
+                    firstEmission = session.state.value == ConnectionState.DISCONNECTED
+                    return@collect
+                }
+                if (firstEmission) {
+                    firstEmission = false
+                    for (offer in offers) {
+                        val _ = seenOfferIds.add(offer.id)
+                    }
+                    return@collect
+                }
+                for (offer in offers) {
+                    if (seenOfferIds.add(offer.id)) {
+                        playUiSound(UiSoundEffect.OFFER_RECEIVED, senderId = offer.fromAgentId)
+                    }
+                }
+            }
+        }
+        // Play PAYMENT chime for incoming L$ receipts and confirmed outgoing L$ payments.
+        scope.launch {
+            val seenReceivedIds = HashSet<Long>()
+            val seenConfirmedIds = HashSet<Long>()
+            var firstEmission = true
+            session.paymentNotices.collect { notices ->
+                if (notices.isEmpty()) {
+                    seenReceivedIds.clear()
+                    seenConfirmedIds.clear()
+                    firstEmission = session.state.value == ConnectionState.DISCONNECTED
+                    return@collect
+                }
+                if (firstEmission) {
+                    firstEmission = false
+                    for (notice in notices) {
+                        if (notice.status == PaymentStatus.RECEIVED) {
+                            val _ = seenReceivedIds.add(notice.id)
+                        } else if (notice.status == PaymentStatus.CONFIRMED) {
+                            val _ = seenConfirmedIds.add(notice.id)
+                        }
+                    }
+                    return@collect
+                }
+                for (notice in notices) {
+                    when (notice.status) {
+                        PaymentStatus.RECEIVED -> if (seenReceivedIds.add(notice.id)) {
+                            val senderId = if (notice.direction == PaymentDirection.INCOMING) notice.targetId else null
+                            playUiSound(UiSoundEffect.PAYMENT, senderId = senderId)
+                        }
+
+                        PaymentStatus.CONFIRMED -> if (seenConfirmedIds.add(notice.id)) {
+                            playUiSound(UiSoundEffect.PAYMENT, respectDoNotDisturb = false)
+                        }
+
+                        PaymentStatus.SENT, PaymentStatus.FAILED -> Unit
+                    }
                 }
             }
         }
@@ -1891,13 +2090,12 @@ class ViewerHost(
                     return@collect
                 }
                 val muted = session.mutedIds.value
-                val dnd = session.doNotDisturb.value
-                val cameOnline = !dnd && friends.any { f ->
+                val newlyOnlineFriend = friends.firstOrNull { f ->
                     f.online == true && prevOnline[f.id] != true && f.id !in muted
                 }
                 prevOnline = friends.associate { it.id to it.online }
-                if (cameOnline) {
-                    uiSounds.play(UiSoundEffect.FRIEND_ONLINE)
+                if (newlyOnlineFriend != null) {
+                    playUiSound(UiSoundEffect.FRIEND_ONLINE, senderId = newlyOnlineFriend.id)
                 }
             }
         }
@@ -2015,6 +2213,27 @@ class ViewerHost(
             }
         }
         scope.launch {
+            session.resolvedFavoriteLandmarks.collect { snapshot ->
+                if (!snapshot.loaded) return@collect
+                val gridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey }
+                val residentName = activeSessionResidentName.trim()
+                    .ifEmpty { session.selfName?.trim().orEmpty() }
+                    .ifEmpty { prefs.rememberedName.trim() }
+                if (gridKey.isEmpty() || residentName.isEmpty()) return@collect
+                val cached = snapshot.items.map { lm ->
+                    CachedFavoriteLandmark(
+                        name = lm.name,
+                        regionName = lm.regionName,
+                        x = lm.x,
+                        y = lm.y,
+                        z = lm.z,
+                    )
+                }
+                prefs.saveCachedFavoriteLandmarks(gridKey, residentName, cached)
+                cachedFavoritesRevision.value += 1L
+            }
+        }
+        scope.launch {
             session.notices.collect { notice ->
                 when (notice) {
                     is ViewerNotice.Error -> {
@@ -2023,7 +2242,7 @@ class ViewerHost(
                         if (isHandoverCircuitNoise) {
                             bugReporter.recordBreadcrumb("session", "Suppressed transient rebind error: ${notice.text}")
                         } else {
-                            uiSounds.play(UiSoundEffect.ALERT)
+                            playUiSound(UiSoundEffect.ALERT)
                             bugReporter.captureEvent(
                                 severity = BugReportSeverity.NON_FATAL_ERROR,
                                 title = "Session error: ${notice.text.take(80)}",
@@ -2049,7 +2268,7 @@ class ViewerHost(
                     }
 
                     is ViewerNotice.Teleport -> {
-                        uiSounds.play(UiSoundEffect.TELEPORT)
+                        playUiSound(UiSoundEffect.TELEPORT, respectDoNotDisturb = false)
                         bugReporter.recordBreadcrumb("teleport", "Teleport notice: ${notice.text}")
                     }
                 }
@@ -2185,7 +2404,7 @@ class ViewerHost(
                     connectionState = state,
                     regionName = region?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName,
                     onlineFriendsCount = friends.count { it.online == true },
-                    unreadImCount = unread.imTotal,
+                    unreadImCount = unread.messagesTotal,
                 )
             }
             val controlsFlow = kotlinx.coroutines.flow.combine(
@@ -2226,7 +2445,16 @@ class ViewerHost(
             ) { accounts, landmarks ->
                 accounts to landmarks
             }.collect { (accounts, landmarks) ->
-                LauncherShortcutPublisher.publish(app, accounts, landmarks)
+                try {
+                    LauncherShortcutPublisher.publish(app, accounts, landmarks)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    val _ = bugReporter.captureException(
+                        throwable = t,
+                        title = "Launcher shortcut sync failed",
+                    )
+                }
             }
         }
     }
@@ -2418,6 +2646,8 @@ class ViewerHost(
                     )
                 }
                 savedPasswordCount.value = prefs.savedPasswordCount()
+                activeSessionGridKey = grid.key
+                activeSessionResidentName = name.trim().ifEmpty { "${result.firstName} ${result.lastName}".trim() }
                 switchActiveGridCache(grid)
                 recentTeleportLocations.value = prefs.loadRecentTeleportLocations(grid.key)
                 session.connect(result, grid)
@@ -2487,19 +2717,13 @@ class ViewerHost(
         lastDisconnectNotice.value = null
     }
 
-    /** Manually retries pending recovery tasks and rebinds active transport if reconnecting. */
+    /** Manually retries pending recovery tasks and requests coordinated transport recovery if active. */
     fun retryActiveRecovery() {
         scope.launch {
             errorRecoveryManager.clearActiveError()
             errorRecoveryManager.processRetryQueue()
             if (session.state.value == ConnectionState.RECONNECTING || session.state.value == ConnectionState.CONNECTED) {
-                errorRecoveryManager.enqueueRetry(
-                    category = "network",
-                    code = "TRANSPORT_REBIND",
-                    description = "Reconnecting to region simulator",
-                ) {
-                    session.rebindActiveTransport()
-                }
+                session.requestTransportRecovery(TransportRecoveryTrigger.MANUAL)
             }
         }
     }
@@ -2855,9 +3079,14 @@ class ViewerHost(
             deepLink = deepLink,
             knownName = session::knownName,
             knownGroupName = { gid -> session.groups.value.firstOrNull { it.id == gid }?.name },
+            knownConferenceName = { sid -> session.conferenceSessions.value[sid]?.title },
             openPrivateIm = { targetId, label ->
                 imTarget.value = targetId to label
                 backgroundNotifications.clearPrivateIm(targetId)
+            },
+            openConferenceChat = { sessionId, label ->
+                conferenceTarget.value = sessionId to label
+                backgroundNotifications.clearConferenceChat(sessionId)
             },
             openGroupChat = { groupId, label, showNotices ->
                 if (showNotices) {
@@ -2938,6 +3167,7 @@ class ViewerHost(
                             )
                         }
                     }
+                    playUiSound(UiSoundEffect.GROUP_NOTICE, senderId = notice.groupId)
                     backgroundNotifications.onIncomingGroupNotice(notice)
                 }
             }
@@ -2955,6 +3185,7 @@ class ViewerHost(
         profileTarget.value = null
         abuseReportTarget.value = null
         groupTarget.value = null
+        conferenceTarget.value = null
         groupNoticeTarget.value = null
         peopleHubTab.value = null
         pendingTeleportPrompt.value = null
@@ -3419,6 +3650,11 @@ class ViewerHost(
         prefs.mediaVolume = n.mediaVolume
         prefs.uiSoundsOn = n.uiSoundsOn
         prefs.uiSoundsVolume = n.uiSoundsVolume
+        prefs.uiSoundsChatOn = n.chatSoundsOn
+        prefs.uiSoundsImAndGroupsOn = n.imAndGroupSoundsOn
+        prefs.uiSoundsInventoryAndCommerceOn = n.inventoryAndCommerceSoundsOn
+        prefs.uiSoundsWorldEventsOn = n.worldEventSoundsOn
+        prefs.uiSoundsCameraAndUiOn = n.cameraAndUiSoundsOn
         prefs.uiInteractionSoundsOn = n.uiInteractionSoundsOn
         prefs.uiPackAudioThemeEnabled = n.uiPackAudioThemeEnabled
         prefs.earsAtCamera = n.earsAtCamera
@@ -3770,6 +4006,10 @@ class ViewerHost(
         prefs.notifyLocalChat = on
         notifyLocalChat.value = on
     }
+    fun setNotifyInventoryOffers(on: Boolean) {
+        prefs.notifyInventoryOffers = on
+        notifyInventoryOffers.value = on
+    }
     fun setNotifyWorldAlerts(on: Boolean) {
         prefs.notifyWorldAlerts = on
         notifyWorldAlerts.value = on
@@ -3777,6 +4017,34 @@ class ViewerHost(
     fun setNotifyChatBubbles(on: Boolean) {
         prefs.notifyChatBubbles = on
         notifyChatBubbles.value = on
+    }
+    fun setAutoSendDictatedChat(on: Boolean) {
+        prefs.autoSendDictatedChat = on
+        autoSendDictatedChat.value = on
+    }
+
+    /**
+     * Persists [toneUri] for [channel], increments its Android notification channel revision
+     * counter, deletes the prior channel ID, and registers the new versioned channel with the
+     * selected sound URI so API 26+ devices immediately play the new tone.
+     */
+    fun setNotificationTone(channel: BackgroundNotificationChannel, toneUri: String?) {
+        val cleanUri = toneUri?.trim()?.takeIf { it.isNotEmpty() }
+        val previousRevision = (
+            notificationChannelRevisions.value[channel]
+                ?: prefs.notificationChannelRevision(channel.channelId)
+            ).coerceAtLeast(1)
+        val nextRevision = previousRevision + 1
+        prefs.setNotificationToneUri(channel.channelId, cleanUri)
+        prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
+        notificationToneUris.update { it + (channel to cleanUri) }
+        notificationChannelRevisions.update { it + (channel to nextRevision) }
+        backgroundNotifications.rotateChannelTone(
+            channel = channel,
+            previousRevision = previousRevision,
+            newRevision = nextRevision,
+            toneUri = cleanUri,
+        )
     }
 
     fun setAuroraGodRaysEnabled(enabled: Boolean) {
@@ -3984,7 +4252,7 @@ class ViewerHost(
             .putExtra(McpBridgeService.EXTRA_PORT, mcpPort.value)
         if (enabled) {
             try {
-                ContextCompat.startForegroundService(app, intent)
+                app.startForegroundService(intent)
             } catch (e: Exception) {
                 prefs.mcpEnabled = false
                 McpRuntime.updateStatus(
@@ -4214,7 +4482,7 @@ class ViewerHost(
             .putExtra(LocalGridService.EXTRA_ENABLED, true)
             .putExtra(LocalGridService.EXTRA_SHAREABLE, shareable)
         try {
-            ContextCompat.startForegroundService(app, intent)
+            app.startForegroundService(intent)
         } catch (e: Exception) {
             prefs.localGridEnabled = false
             LocalGridRuntime.update(
@@ -4251,7 +4519,7 @@ class ViewerHost(
     }
 
     fun setLocalHoverHeight(zMeters: Float, syncImmediately: Boolean = false) {
-        val raw = zMeters.coerceIn(-0.5f, 0.5f)
+        val raw = if (zMeters.isFinite()) zMeters.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT) else 0f
         val clamped = if (kotlin.math.abs(raw) < 0.004f) 0f else raw
         localHoverHeight.value = clamped
         session.selfId?.let { prefs.setAvatarHoverHeight(it, clamped) }
@@ -4607,6 +4875,7 @@ class ViewerHost(
         thumbstickPlacement.value = prefs.thumbstickPlacement
         quickTouchEnabled.value = prefs.quickTouchEnabled
         hapticFeedbackEnabled.value = prefs.hapticFeedbackEnabled
+        autoSendDictatedChat.value = prefs.autoSendDictatedChat
         hideSelfInMouselook.value = prefs.hideSelfInMouselook
         audioSettings.value = AudioSettings.load(prefs)
         session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
@@ -4624,6 +4893,7 @@ class ViewerHost(
         notifyPrivateIm.value = prefs.notifyPrivateIm
         notifyGroupChat.value = prefs.notifyGroupChat
         notifyLocalChat.value = prefs.notifyLocalChat
+        notifyInventoryOffers.value = prefs.notifyInventoryOffers
         notifyWorldAlerts.value = prefs.notifyWorldAlerts
         rlvaEnabled.value = prefs.rlvaEnabled
         rlvaOwnerVerificationMode.value = prefs.rlvaOwnerVerificationMode
@@ -5339,6 +5609,7 @@ class ViewerHost(
             savedPasswordCount.value = prefs.savedPasswordCount()
         }
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
+        cachedFavoritesRevision.value += 1L
     }
 
     /**
@@ -5570,6 +5841,7 @@ class ViewerHost(
                             boxName,
                             "Copied $copied item${if (copied == 1) "" else "s"} into \"$boxName\" and returned the box to Inventory.",
                         )
+                        playUiSound(UiSoundEffect.INVENTORY_UNPACKED, respectDoNotDisturb = false)
                     } else {
                         val hasNoCopyContents = resolvedContents.any { (it.ownerMask and InventoryItem.PERM_COPY) == 0L }
                         unpackProgress.value = UnpackProgressState.Unconfirmed(
@@ -5697,6 +5969,7 @@ class ViewerHost(
                     boxName,
                     "Copied ${contents.size} item${if (contents.size == 1) "" else "s"} into \"$boxName\".",
                 )
+                playUiSound(UiSoundEffect.INVENTORY_UNPACKED, respectDoNotDisturb = false)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -5740,6 +6013,7 @@ class ViewerHost(
                 "Accepted from $from ($itemCount item(s)); delivery not yet confirmed — check your inventory."
             },
         )
+        playUiSound(UiSoundEffect.INVENTORY_UNPACKED, respectDoNotDisturb = false)
         val status = if (confirmed) "confirmed" else "pending"
         bugReporter.recordBreadcrumb(
             "inventory",
@@ -5815,6 +6089,8 @@ internal fun applyNotificationDeepLink(
     openLocalChat: () -> Unit,
     openChatTab: (tabMode: Int) -> Unit,
     openWorldAlerts: () -> Unit,
+    knownConferenceName: (UUID) -> String? = { null },
+    openConferenceChat: (sessionId: UUID, label: String) -> Unit = { _, _ -> openChatTab(1) },
 ) {
     when (deepLink.destination) {
         NotificationDestination.PRIVATE_IM -> {
@@ -5824,6 +6100,18 @@ internal fun applyNotificationDeepLink(
                     ?: knownName(targetId)
                     ?: "Resident"
                 openPrivateIm(targetId, label)
+            } else {
+                openChatTab(1)
+            }
+        }
+
+        NotificationDestination.CONFERENCE_CHAT -> {
+            val confId = deepLink.targetId
+            if (confId != null) {
+                val label = deepLink.displayName?.takeIf { it.isNotBlank() }
+                    ?: knownConferenceName(confId)
+                    ?: "Conference"
+                openConferenceChat(confId, label)
             } else {
                 openChatTab(1)
             }

@@ -1,13 +1,13 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.net.Messages
-import java.io.File
-import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.util.UUID
 
 /**
  * Regression guardrails for full self and resident profiles (Firestorm / Official Viewer parity):
@@ -204,6 +204,13 @@ class ProfileIntegrationTest {
         assertTrue("GridSearchScreen must open classified details", searchSrc.contains("requestClassifiedDetail("))
         assertTrue("GridSearchScreen must allow teleporting to classifieds", searchSrc.contains("grid_search_classified_teleport"))
         assertTrue("GridSearchScreen must allow opening classified creator profile", searchSrc.contains("grid_search_classified_creator_profile"))
+        assertTrue("GridSearchScreen must support Land Sales tab", searchSrc.contains("GridSearchTab.LAND_SALES"))
+        assertTrue("GridSearchScreen must expose inline filter drawer", searchSrc.contains("grid_search_filter_drawer"))
+        assertTrue("GridSearchScreen must expose pagination controls", searchSrc.contains("grid_search_pagination"))
+        assertTrue("GridSearchScreen place dialog must expose Show on Map", searchSrc.contains("grid_search_place_show_on_map"))
+        assertTrue("GridSearchScreen event dialog must expose Show on Map", searchSrc.contains("grid_search_event_show_on_map"))
+        assertTrue("GridSearchScreen classified dialog must expose Show on Map", searchSrc.contains("grid_search_classified_show_on_map"))
+        assertTrue("GridSearchScreen must call host.openLocationOnMap", searchSrc.contains("host.openLocationOnMap("))
         assertTrue("GridSearchScreen result buttons must meet 48dp minimum height", !searchSrc.contains("minHeight = 40.dp"))
     }
 }

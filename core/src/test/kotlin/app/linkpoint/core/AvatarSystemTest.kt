@@ -19,7 +19,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -2527,15 +2526,6 @@ class AvatarSystemTest {
         )
     }
 
-    private suspend fun <T> eventually(timeoutMs: Long = 5_000L, f: () -> T?): T {
-        val deadline = System.nanoTime() + timeoutMs * 1_000_000L
-        while (System.nanoTime() < deadline) {
-            f()?.let { return it }
-            delay(20)
-        }
-        throw AssertionError("Condition not met within ${timeoutMs}ms")
-    }
-
     @Test
     fun materialFetcherCompletionVersionIncrementsAfterSuccessfulFetch() = runBlocking {
         val baseUuid = AvatarTextureSlots.BOM_HEAD
@@ -2558,14 +2548,16 @@ class AvatarSystemTest {
             val matId2 = UUID.randomUUID()
             val d1 = fetcher.request(matId1)!!
             val _ = d1.await().getOrThrow()
-            // Wait briefly for invokeOnCompletion callback to run if dispatched concurrently.
-            val v1 = eventually { fetcher.completionVersion.takeIf { it >= 1L } }
+            scope.awaitIdle(what = "MaterialFetcher first completion")
+            val v1 = fetcher.completionVersion
+            assertTrue("completionVersion should be >= 1 after first fetch, got $v1", v1 >= 1L)
             assertNotNull(fetcher.peek(matId1))
             assertEquals(baseUuid, fetcher.peek(matId1)?.textures?.get(TextureSlot.BASE_COLOR))
 
             val d2 = fetcher.request(matId2)!!
             val _ = d2.await().getOrThrow()
-            val v2 = eventually { fetcher.completionVersion.takeIf { it > v1 } }
+            scope.awaitIdle(what = "MaterialFetcher second completion")
+            val v2 = fetcher.completionVersion
             assertTrue("completionVersion must increase monotonically", v2 > v1)
             assertNotNull(fetcher.peek(matId2))
 

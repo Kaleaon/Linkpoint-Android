@@ -37,10 +37,15 @@ import javax.xml.parsers.DocumentBuilderFactory
 class BackgroundNotificationManagerTest {
 
     private class RecordingPoster : BackgroundNotificationPoster {
+        data class PostedConversation(
+            val snapshot: UnreadConversationSnapshot,
+            val onlyAlertOnce: Boolean,
+        )
+
         var channelsRegisteredCount = 0
         val postedConversations = LinkedHashMap<Int, UnreadConversationSnapshot>()
         val conversationPostHistory = ArrayList<UnreadConversationSnapshot>()
-        val conversationSilentFlags = ArrayList<Boolean>()
+        val conversationPostRecords = ArrayList<PostedConversation>()
         var latestSummary: UnreadSummarySnapshot? = null
         val cancelledIds = ArrayList<Int>()
 
@@ -48,10 +53,10 @@ class BackgroundNotificationManagerTest {
             channelsRegisteredCount++
         }
 
-        override fun postConversation(snapshot: UnreadConversationSnapshot, silent: Boolean) {
+        override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
             postedConversations[snapshot.notificationId] = snapshot
             conversationPostHistory += snapshot
-            conversationSilentFlags += silent
+            conversationPostRecords += PostedConversation(snapshot, onlyAlertOnce)
         }
 
         override fun postSummary(snapshot: UnreadSummarySnapshot) {
@@ -73,9 +78,13 @@ class BackgroundNotificationManagerTest {
         notifyPrivateIm: MutableStateFlow<Boolean> = MutableStateFlow(true),
         notifyGroupChat: MutableStateFlow<Boolean> = MutableStateFlow(true),
         notifyLocalChat: MutableStateFlow<Boolean> = MutableStateFlow(false),
+        notifyInventoryOffers: MutableStateFlow<Boolean> = MutableStateFlow(true),
         notifyWorldAlerts: MutableStateFlow<Boolean> = MutableStateFlow(true),
         groupChatFlow: MutableStateFlow<Map<UUID, List<GroupChatEntry>>>? = null,
         groupNoticesFlow: MutableStateFlow<List<GroupNotice>>? = null,
+        offersFlow: MutableStateFlow<List<PendingOffer>>? = null,
+        clock: () -> Long = { 1_700_000_000_000L },
+        alertCooldownMs: Long = BackgroundNotificationManager.DEFAULT_ALERT_COOLDOWN_MS,
     ): Triple<BackgroundNotificationManager, RecordingPoster, ViewerSession> {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val session = ViewerSession(UrlConnectionHttp(), scope)
@@ -89,9 +98,12 @@ class BackgroundNotificationManagerTest {
             notifyLocalChat = notifyLocalChat,
             notifyWorldAlerts = notifyWorldAlerts,
             poster = poster,
-            clock = { 1_700_000_000_000L },
+            clock = clock,
             groupChatFlow = groupChatFlow ?: session.groupChat,
             groupNoticesFlow = groupNoticesFlow ?: session.groupNotices,
+            notifyInventoryOffers = notifyInventoryOffers,
+            offersFlow = offersFlow ?: session.offers,
+            alertCooldownMs = alertCooldownMs,
         )
         return Triple(manager, poster, session)
     }
@@ -103,22 +115,27 @@ class BackgroundNotificationManagerTest {
     }
 
     @Test
-    fun `channel definitions expose four distinct channels separate from connection`() {
+    fun `channel definitions expose five distinct channels separate from connection`() {
         val channels = BackgroundNotificationChannel.entries
-        assertEquals(4, channels.size)
+        assertEquals(5, channels.size)
         assertEquals(
-            setOf("private_im", "group_chat", "local_chat", "world_alerts"),
+            setOf("private_im", "group_chat", "local_chat", "inventory_offers", "world_alerts"),
             channels.map { it.channelId }.toSet(),
         )
         assertFalse(channels.any { it.channelId == "connection" || it.channelId == "messages" })
-        assertEquals(4, channels.map { it.displayName }.toSet().size)
-        assertEquals(4, channels.map { it.description }.toSet().size)
+        assertEquals(5, channels.map { it.displayName }.toSet().size)
+        assertEquals(5, channels.map { it.description }.toSet().size)
         assertTrue(channels.all { it.showBadge })
 
         assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.PRIVATE_IM.importance)
         assertEquals(NotificationManager.IMPORTANCE_DEFAULT, BackgroundNotificationChannel.GROUP_CHAT.importance)
         assertEquals(NotificationManager.IMPORTANCE_DEFAULT, BackgroundNotificationChannel.LOCAL_CHAT.importance)
+        assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.INVENTORY_OFFERS.importance)
         assertEquals(NotificationManager.IMPORTANCE_HIGH, BackgroundNotificationChannel.WORLD_ALERTS.importance)
+
+        assertEquals("private_im_v1", BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(0))
+        assertEquals("private_im_v1", BackgroundNotificationChannel.PRIVATE_IM.versionedChannelId(1))
+        assertEquals("inventory_offers_v3", BackgroundNotificationChannel.INVENTORY_OFFERS.versionedChannelId(3))
     }
 
     @Test
@@ -561,7 +578,7 @@ class BackgroundNotificationManagerTest {
     }
 
     @Test
-    fun `registerBackgroundChannels creates only the four canonical channels and deletes retired legacy channels`() {
+    fun `registerBackgroundChannels creates only the five canonical channels and deletes retired legacy channels`() {
         val createdIds = mutableListOf<String>()
         val deletedIds = mutableListOf<String>()
 
@@ -571,7 +588,7 @@ class BackgroundNotificationManagerTest {
         )
 
         assertEquals(
-            listOf("private_im", "group_chat", "local_chat", "world_alerts"),
+            listOf("private_im", "group_chat", "local_chat", "inventory_offers", "world_alerts"),
             createdIds,
         )
         assertEquals(
@@ -954,14 +971,23 @@ class BackgroundNotificationManagerTest {
     }
 
     @Test
-    fun `channel registration deletes legacy duplicate channels before creating the four canonical channels`() {
+    fun `channel registration deletes legacy duplicate channels before creating the five versioned channels`() {
         val events = mutableListOf<String>()
         registerChannelsAndDeleteLegacy(
             deleteChannel = { id ->
                 events += "delete:$id"
                 if (id == "groupChat") throw IllegalStateException("Simulated OEM failure")
             },
-            createChannel = { ch -> events += "create:${ch.channelId}" },
+            createChannel = { _, versionedId, toneUri ->
+                events += "create:$versionedId:${toneUri ?: "default"}"
+            },
+            configProvider = { ch ->
+                if (ch == BackgroundNotificationChannel.PRIVATE_IM) {
+                    BackgroundNotificationChannelConfig(revision = 2, toneUri = "content://media/internal/audio/media/42")
+                } else {
+                    BackgroundNotificationChannelConfig(revision = 1, toneUri = null)
+                }
+            },
         )
 
         assertEquals(
@@ -969,13 +995,141 @@ class BackgroundNotificationManagerTest {
                 "delete:localChat",
                 "delete:groupChat",
                 "delete:privateIM",
-                "create:private_im",
-                "create:group_chat",
-                "create:local_chat",
-                "create:world_alerts",
+                "delete:private_im",
+                "delete:group_chat",
+                "delete:local_chat",
+                "delete:inventory_offers",
+                "delete:world_alerts",
+                "create:private_im_v2:content://media/internal/audio/media/42",
+                "create:group_chat_v1:default",
+                "create:local_chat_v1:default",
+                "create:inventory_offers_v1:default",
+                "create:world_alerts_v1:default",
             ),
             events,
         )
+    }
+
+    @Test
+    fun `rotateVersionedChannel deletes prior channel ID and registers incremented versioned channel with new tone`() {
+        val events = mutableListOf<String>()
+        val createdId = rotateVersionedChannel(
+            channel = BackgroundNotificationChannel.PRIVATE_IM,
+            previousRevision = 1,
+            nextRevision = 2,
+            toneUri = "content://media/internal/audio/media/99",
+            deleteChannel = { oldId -> events += "delete:$oldId" },
+            createChannel = { _, newId, uri -> events += "create:$newId:${uri ?: "default"}" },
+        )
+        assertEquals("private_im_v2", createdId)
+        assertEquals(
+            listOf(
+                "delete:private_im_v1",
+                "create:private_im_v2:content://media/internal/audio/media/99",
+            ),
+            events,
+        )
+
+        // OEM delete failure must not block registering the new versioned channel
+        val oemEvents = mutableListOf<String>()
+        val createdAfterFailure = rotateVersionedChannel(
+            channel = BackgroundNotificationChannel.INVENTORY_OFFERS,
+            previousRevision = 2,
+            nextRevision = 3,
+            toneUri = null,
+            deleteChannel = { oldId ->
+                oemEvents += "delete:$oldId"
+                throw IllegalStateException("Simulated OEM delete error")
+            },
+            createChannel = { _, newId, uri -> oemEvents += "create:$newId:${uri ?: "default"}" },
+        )
+        assertEquals("inventory_offers_v3", createdAfterFailure)
+        assertEquals(
+            listOf(
+                "delete:inventory_offers_v2",
+                "create:inventory_offers_v3:default",
+            ),
+            oemEvents,
+        )
+    }
+
+    @Test
+    fun `observeOffers routes InventoryOffer to INVENTORY_OFFERS while lures and friend requests remain on WORLD_ALERTS`() {
+        val offersFlow = MutableStateFlow<List<PendingOffer>>(emptyList())
+        val notifyInv = MutableStateFlow(true)
+        val notifyWorld = MutableStateFlow(true)
+        val (manager, poster, session) = createTestFixture(
+            notifyInventoryOffers = notifyInv,
+            notifyWorldAlerts = notifyWorld,
+            offersFlow = offersFlow,
+        )
+        manager.start()
+
+        val invOffer = PendingOffer.InventoryOffer(
+            id = UUID.randomUUID(),
+            fromName = "Builder Bob",
+            text = "Wooden Crate",
+            fromId = UUID.randomUUID(),
+            assetType = 6,
+            objectId = UUID.randomUUID(),
+        )
+        val lureOffer = PendingOffer.Lure(
+            id = UUID.randomUUID(),
+            fromName = "Alice",
+            text = "Come visit!",
+        )
+        val friendOffer = PendingOffer.Friend(
+            id = UUID.randomUUID(),
+            fromName = "Carol",
+            text = "Add me?",
+        )
+
+        offersFlow.value = listOf(invOffer, lureOffer, friendOffer)
+
+        val invCard = poster.postedConversations[NotificationIdAllocator.INVENTORY_OFFERS_NOTIFICATION_ID]
+        assertNotNull("InventoryOffer must post on dedicated INVENTORY_OFFERS card", invCard)
+        assertEquals(BackgroundNotificationChannel.INVENTORY_OFFERS, invCard!!.channel)
+        assertEquals(1, invCard.totalUnreadCount)
+        assertTrue(invCard.latestLine.contains("Wooden Crate"))
+
+        val worldCard = poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID]
+        assertNotNull("Lure and Friend offers must remain on WORLD_ALERTS card", worldCard)
+        assertEquals(BackgroundNotificationChannel.WORLD_ALERTS, worldCard!!.channel)
+        assertEquals(2, worldCard.totalUnreadCount)
+
+        // Disabling notifyInventoryOffers suppresses new inventory offers without affecting world alerts
+        notifyInv.value = false
+        val suppressedInvOffer = PendingOffer.InventoryOffer(
+            id = UUID.randomUUID(),
+            fromName = "Shopkeeper",
+            text = "Free Landmark",
+            fromId = UUID.randomUUID(),
+            assetType = 3,
+            objectId = UUID.randomUUID(),
+        )
+        offersFlow.value = listOf(invOffer, lureOffer, friendOffer, suppressedInvOffer)
+        assertEquals(1, poster.postedConversations[NotificationIdAllocator.INVENTORY_OFFERS_NOTIFICATION_ID]!!.totalUnreadCount)
+
+        // Do Not Disturb also suppresses inventory offers
+        notifyInv.value = true
+        session.setDoNotDisturb(true)
+        val dndInvOffer = PendingOffer.InventoryOffer(
+            id = UUID.randomUUID(),
+            fromName = "Merchant",
+            text = "DND Box",
+            fromId = UUID.randomUUID(),
+            assetType = 6,
+            objectId = UUID.randomUUID(),
+        )
+        offersFlow.value = listOf(invOffer, lureOffer, friendOffer, suppressedInvOffer, dndInvOffer)
+        assertEquals(1, poster.postedConversations[NotificationIdAllocator.INVENTORY_OFFERS_NOTIFICATION_ID]!!.totalUnreadCount)
+
+        // Resolving invOffer cancels the INVENTORY_OFFERS notification cleanly while WORLD_ALERTS remains
+        session.setDoNotDisturb(false)
+        offersFlow.value = listOf(lureOffer, friendOffer)
+        assertNull(poster.postedConversations[NotificationIdAllocator.INVENTORY_OFFERS_NOTIFICATION_ID])
+        assertTrue(poster.cancelledIds.contains(NotificationIdAllocator.INVENTORY_OFFERS_NOTIFICATION_ID))
+        assertNotNull(poster.postedConversations[NotificationIdAllocator.WORLD_ALERTS_NOTIFICATION_ID])
     }
 
     @Test
@@ -998,6 +1152,185 @@ class BackgroundNotificationManagerTest {
         assertTrue(viewerHost.contains("backgroundNotifications.onIncomingGroupNotice(notice)"))
         assertTrue(viewerHost.contains("backgroundNotifications.cancelAllBackgroundNotifications()"))
         assertFalse(viewerHost.contains("viewer.notifications"))
+    }
+
+    @Test
+    fun `burst cooldown silences rapid updates in same conversation and re-alerts after expiry`() {
+        var nowMs = 10_000L
+        val (manager, poster, _) = createTestFixture(
+            clock = { nowMs },
+            alertCooldownMs = 5_000L,
+        )
+        val residentA = UUID.randomUUID()
+
+        manager.onIncomingChatEntry(
+            ChatEntry(1L, ChatKind.IM, residentA, "Alice", "First", sessionId = residentA, timestampMs = nowMs),
+        )
+        nowMs = 12_000L
+        manager.onIncomingChatEntry(
+            ChatEntry(2L, ChatKind.IM, residentA, "Alice", "Second", sessionId = residentA, timestampMs = nowMs),
+        )
+        nowMs = 14_999L
+        manager.onIncomingChatEntry(
+            ChatEntry(3L, ChatKind.IM, residentA, "Alice", "Third", sessionId = residentA, timestampMs = nowMs),
+        )
+        nowMs = 15_000L
+        manager.onIncomingChatEntry(
+            ChatEntry(4L, ChatKind.IM, residentA, "Alice", "Fourth after cooldown", sessionId = residentA, timestampMs = nowMs),
+        )
+        nowMs = 16_000L
+        manager.onIncomingChatEntry(
+            ChatEntry(5L, ChatKind.IM, residentA, "Alice", "Fifth within new window", sessionId = residentA, timestampMs = nowMs),
+        )
+
+        assertEquals(
+            listOf(false, true, true, false, true),
+            poster.conversationPostRecords.map { it.onlyAlertOnce },
+        )
+    }
+
+    @Test
+    fun `burst cooldown tracks conversations independently across IM, group, local, and world alerts`() {
+        var nowMs = 20_000L
+        val (manager, poster, _) = createTestFixture(
+            notifyLocalChat = MutableStateFlow(true),
+            clock = { nowMs },
+            alertCooldownMs = 5_000L,
+        )
+        val residentA = UUID.randomUUID()
+        val residentB = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+
+        manager.onIncomingChatEntry(
+            ChatEntry(1L, ChatKind.IM, residentA, "Alice", "Hi", sessionId = residentA, timestampMs = nowMs),
+        )
+        nowMs = 21_000L
+        manager.onIncomingChatEntry(
+            ChatEntry(2L, ChatKind.IM, residentB, "Bob", "Hello", sessionId = residentB, timestampMs = nowMs),
+        )
+        nowMs = 22_000L
+        manager.onIncomingGroupMessage(
+            groupId = groupId,
+            groupName = "Builders",
+            entry = GroupChatEntry(3L, groupId, residentA, "Alice", "Group hi", false, nowMs),
+        )
+        nowMs = 22_500L
+        manager.onIncomingGroupNotice(
+            GroupNotice(
+                id = UUID.randomUUID(),
+                groupId = groupId,
+                groupName = "Builders",
+                senderName = "Officer",
+                subject = "Notice",
+                body = "Same group within cooldown",
+                timestampMs = nowMs,
+            ),
+        )
+        nowMs = 23_000L
+        manager.onIncomingChatEntry(
+            ChatEntry(4L, ChatKind.LOCAL, residentA, "Alice", "Nearby", timestampMs = nowMs),
+        )
+        nowMs = 23_500L
+        manager.onNewWorldAlert("offer:1", "Teleport offer", nowMs)
+        nowMs = 24_000L
+        manager.onNewWorldAlert("offer:2", "Second teleport offer", nowMs)
+
+        assertEquals(
+            listOf(
+                false, // Alice IM (first)
+                false, // Bob IM (independent conversation)
+                false, // Builders group chat (independent conversation)
+                true, // Builders group notice (same group within cooldown)
+                false, // Local chat (independent conversation)
+                false, // World alerts (first)
+                true, // World alerts (second within cooldown)
+            ),
+            poster.conversationPostRecords.map { it.onlyAlertOnce },
+        )
+    }
+
+    @Test
+    fun `world alert resolution posts silently when alerts remain and resets cooldown when last alert clears`() {
+        var nowMs = 30_000L
+        val (manager, poster, _) = createTestFixture(
+            clock = { nowMs },
+            alertCooldownMs = 5_000L,
+        )
+
+        manager.onNewWorldAlert("offer:a", "First alert", nowMs)
+        nowMs = 31_000L
+        manager.onNewWorldAlert("offer:b", "Second alert", nowMs)
+
+        // Resolving first alert keeps second visible, posting silently.
+        nowMs = 32_000L
+        manager.onWorldAlertResolved("offer:a")
+
+        // Resolving second alert cancels notification and clears cooldown.
+        nowMs = 32_500L
+        manager.onWorldAlertResolved("offer:b")
+
+        // New alert arriving immediately after full cancellation alerts audibly.
+        nowMs = 33_000L
+        manager.onNewWorldAlert("offer:c", "Third alert after clear", nowMs)
+
+        assertEquals(
+            listOf(
+                false, // offer:a
+                true, // offer:b within cooldown
+                true, // resolution update keeping offer:b visible
+                false, // offer:c after cooldown reset on cancellation
+            ),
+            poster.conversationPostRecords.map { it.onlyAlertOnce },
+        )
+    }
+
+    @Test
+    fun `clearing conversation, foregrounding, and backward clock jumps reset burst cooldown`() {
+        var nowMs = 40_000L
+        val (manager, poster, _) = createTestFixture(
+            clock = { nowMs },
+            alertCooldownMs = 5_000L,
+        )
+        val residentA = UUID.randomUUID()
+
+        manager.onIncomingChatEntry(
+            ChatEntry(1L, ChatKind.IM, residentA, "Alice", "First", sessionId = residentA, timestampMs = nowMs),
+        )
+        // Clear conversation -> next message within 5s still alerts audibly.
+        manager.clearPrivateIm(residentA)
+        nowMs = 41_000L
+        manager.onIncomingChatEntry(
+            ChatEntry(2L, ChatKind.IM, residentA, "Alice", "After clear", sessionId = residentA, timestampMs = nowMs),
+        )
+
+        // Cancel all background notifications -> next message within 5s still alerts audibly.
+        manager.cancelAllBackgroundNotifications()
+        nowMs = 42_000L
+        manager.onIncomingChatEntry(
+            ChatEntry(3L, ChatKind.IM, residentA, "Alice", "After cancelAll", sessionId = residentA, timestampMs = nowMs),
+        )
+
+        // Backward clock jump (nowMs < lastAlertMs) is treated as expired, never blocking alerts.
+        nowMs = 10_000L
+        manager.onIncomingChatEntry(
+            ChatEntry(4L, ChatKind.IM, residentA, "Alice", "After clock jump back", sessionId = residentA, timestampMs = nowMs),
+        )
+        nowMs = 11_000L
+        manager.onIncomingChatEntry(
+            ChatEntry(5L, ChatKind.IM, residentA, "Alice", "Within cooldown after jump", sessionId = residentA, timestampMs = nowMs),
+        )
+
+        assertEquals(
+            listOf(false, false, false, false, true),
+            poster.conversationPostRecords.map { it.onlyAlertOnce },
+        )
+    }
+
+    @Test
+    fun `AndroidBackgroundNotificationPoster postConversation wires setOnlyAlertOnce`() {
+        val source = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt").readText()
+        assertTrue(source.contains("fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean = false)"))
+        assertTrue(source.contains(".setOnlyAlertOnce(onlyAlertOnce)"))
     }
 
     @Test
@@ -1186,7 +1519,7 @@ class BackgroundNotificationManagerTest {
         assertEquals("Alice", card.messages.single().senderName)
         assertEquals(listOf("Alice: Welcome to the build!"), card.inboxLines)
         assertEquals("Alice: Welcome to the build!", card.latestLine)
-        assertEquals(listOf(false), poster.conversationSilentFlags)
+        assertEquals(listOf(false), poster.conversationPostRecords.map { it.onlyAlertOnce })
     }
 
     @Test

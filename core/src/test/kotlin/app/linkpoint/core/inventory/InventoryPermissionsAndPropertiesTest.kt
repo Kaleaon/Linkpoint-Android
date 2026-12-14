@@ -2,6 +2,7 @@ package app.linkpoint.core.inventory
 
 import app.linkpoint.core.FakeSim
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.awaitState
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
@@ -40,15 +41,6 @@ class InventoryPermissionsAndPropertiesTest {
     private val itemId = UUID.fromString("10000000-0000-4000-8000-000000000001")
     private val noTransferItemId = UUID.fromString("10000000-0000-4000-8000-000000000002")
     private val recipientId = UUID.fromString("20000000-0000-4000-8000-000000000099")
-
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, check: () -> T?): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            check()?.let { return it }
-            delay(20)
-        }
-        throw AssertionError("Timed out waiting for condition")
-    }
 
     @Test
     fun inventoryItemPermissionBitmaskHelpersDecodeOwnerBaseNextOwnerGroupAndEveryone() {
@@ -378,13 +370,15 @@ class InventoryPermissionsAndPropertiesTest {
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
             session.connect(login)
-            eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 capability") {
+                it["FetchInventoryDescendents2"] != null
+            }
             session.fetchInventoryFolder(userFolderId)
 
             // Share transferable item
             val offerSessionId = session.shareInventoryItem(itemId, recipientId, "Bob Resident")
             assertTrue("Offer session ID must be a fresh UUID", offerSessionId != itemId && offerSessionId != Messages.NULL_UUID)
-            val offerBody = eventually {
+            val offerBody = sim.awaitState(what = "ImprovedInstantMessage inventory offer") {
                 sim.packets.firstOrNull { (msgId, pktBody) ->
                     if (msgId != Msg.ImprovedInstantMessage) return@firstOrNull false
                     val r = WireReader(pktBody)
@@ -588,12 +582,13 @@ class InventoryPermissionsAndPropertiesTest {
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
             session.connect(login)
-            eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 capability") {
+                it["FetchInventoryDescendents2"] != null
+            }
 
             session.startInventoryCrawl(batchSize = 8, maxConcurrentBatches = 2, batchDelayMs = 10L)
-            eventually(timeoutMs = 6000) {
-                val p = session.inventoryCrawlProgress.value
-                if (!p.isCrawling && p.loadedFolders >= skeleton.size) p else null
+            val _ = session.inventoryCrawlProgress.awaitState(timeoutMs = 6_000L, what = "inventory crawl complete") { p ->
+                !p.isCrawling && p.loadedFolders >= skeleton.size
             }
 
             assertTrue("All batches must be <= 8 folders", batchSizes.all { it in 1..8 })

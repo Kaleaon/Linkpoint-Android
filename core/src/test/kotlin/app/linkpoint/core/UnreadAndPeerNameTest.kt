@@ -7,7 +7,6 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireWriter
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,6 +17,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 /**
  * Verifies reactive unread counters, read-reset methods, muted/self-echo suppression,
@@ -45,15 +45,6 @@ class UnreadAndPeerNameTest {
         mfaHash = null,
         raw = emptyMap(),
     )
-
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
-    }
 
     private fun injectLocalChat(sim: FakeSim, from: UUID, fromName: String, text: String) {
         val body = WireWriter()
@@ -117,17 +108,17 @@ class UnreadAndPeerNameTest {
             s.connect(login(sim))
 
             // Wait for FakeSim's initial welcome message, then clear baseline unread count
-            eventually { s.chat.value.firstOrNull { it.text == "welcome" } }
+            val _ = s.chat.awaitState(what = "welcome chat") { it.any { c -> c.text == "welcome" } }
             s.markLocalChatRead()
             assertEquals(0, s.unreadLocalChat.value)
 
             val other = UUID.randomUUID()
             injectLocalChat(sim, other, "Maya Lin", "hello nearby")
-            eventually { s.unreadLocalChat.value.takeIf { it == 1 } }
+            val _ = s.unreadLocalChat.awaitState(what = "unread local chat == 1") { it == 1 }
 
             // Self-echo must not increment unread counter
             injectLocalChat(sim, sim.agent, "Test Resident", "echo from self")
-            eventually { s.chat.value.firstOrNull { it.text == "echo from self" } }
+            val _ = s.chat.awaitState(what = "echo from self chat") { it.any { c -> c.text == "echo from self" } }
             assertEquals(1, s.unreadLocalChat.value)
 
             s.markLocalChatRead()
@@ -144,7 +135,7 @@ class UnreadAndPeerNameTest {
             val sc = scope()
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
-            eventually { s.chat.value.firstOrNull { it.text == "welcome" } }
+            val _ = s.chat.awaitState(what = "welcome chat") { it.any { c -> c.text == "welcome" } }
 
             val alice = UUID.randomUUID()
             val aliceSession = Messages.imSessionId(sim.agent, alice)
@@ -154,7 +145,7 @@ class UnreadAndPeerNameTest {
 
             injectIm(sim, alice, "Alice Vance", dialog = 0, text = "hey there", sessionId = aliceSession)
             injectIm(sim, mutedSpammer, "Spammer", dialog = 0, text = "buy lindens", sessionId = spammerSession)
-            eventually { s.unreadImCounts.value[aliceSession]?.takeIf { it == 1 } }
+            val _ = s.unreadImCounts.awaitState(what = "alice unread IM == 1") { it[aliceSession] == 1 }
             delay(150)
 
             assertFalse("Muted sender must not create unread count", spammerSession in s.unreadImCounts.value)
@@ -163,7 +154,7 @@ class UnreadAndPeerNameTest {
             assertEquals(0, s.unreadImCounts.value[aliceSession] ?: 0)
 
             injectIm(sim, alice, "Alice Vance", dialog = 0, text = "second ping", sessionId = aliceSession)
-            eventually { s.unreadImCounts.value[aliceSession]?.takeIf { it == 1 } }
+            val _ = s.unreadImCounts.awaitState(what = "alice second unread IM == 1") { it[aliceSession] == 1 }
             s.markAllImsRead()
             assertTrue(s.unreadImCounts.value.isEmpty())
 
@@ -178,7 +169,7 @@ class UnreadAndPeerNameTest {
             val sc = scope()
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
-            eventually { s.chat.value.firstOrNull { it.text == "welcome" } }
+            val _ = s.chat.awaitState(what = "welcome chat") { it.any { c -> c.text == "welcome" } }
 
             val groupId = UUID.randomUUID()
             val sender = UUID.randomUUID()
@@ -194,7 +185,7 @@ class UnreadAndPeerNameTest {
                 fromGroup = true,
                 binaryBucket = "Linkpoint Builders\u0000".toByteArray(),
             )
-            eventually { s.unreadGroupCounts.value[groupId]?.takeIf { it == 1 } }
+            val _ = s.unreadGroupCounts.awaitState(what = "group unread == 1") { it[groupId] == 1 }
             s.markGroupChatRead(groupId)
             assertEquals(0, s.unreadGroupCounts.value[groupId] ?: 0)
 
@@ -214,7 +205,8 @@ class UnreadAndPeerNameTest {
                 fromGroup = true,
                 binaryBucket = bucket,
             )
-            eventually { s.unreadNoticeCount.value.takeIf { it == 1 } }
+            val _ = s.unreadNoticeCount.awaitState(what = "unread notice count == 1") { it == 1 }
+            val _ = s.unreadGroupNoticeCounts.awaitState(what = "group notice unread == 1") { it[groupId] == 1 }
             assertEquals(1, s.unreadGroupNoticeCounts.value[groupId])
 
             s.markGroupNoticesRead(groupId)
@@ -232,7 +224,7 @@ class UnreadAndPeerNameTest {
             val sc = scope()
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim))
-            eventually { s.chat.value.firstOrNull { it.text == "welcome" } }
+            val _ = s.chat.awaitState(what = "welcome chat") { it.any { c -> c.text == "welcome" } }
 
             val recipient = UUID.randomUUID()
             s.sendInstantMessage(recipient, "hi with explicit name", peerName = "Elena Vance")
@@ -250,8 +242,8 @@ class UnreadAndPeerNameTest {
             assertEquals(null, beforeBackfill.peerName)
 
             injectUuidNameReply(sim, unknownPeer, "Marcus", "Sterling")
-            val backfilled = eventually {
-                s.chat.value.lastOrNull { it.kind == ChatKind.IM && it.fromId == unknownPeer && it.peerName == "Marcus Sterling" }
+            val backfilled = s.chat.awaitStateValue(what = "backfilled peerName") {
+                it.lastOrNull { c -> c.kind == ChatKind.IM && c.fromId == unknownPeer && c.peerName == "Marcus Sterling" }
             }
             assertEquals("Marcus Sterling", backfilled.peerName)
 

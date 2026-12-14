@@ -28,15 +28,6 @@ class ObjectPropertiesFamilyCoalescingTest {
 
     private val noopHttp = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
 
-    private suspend fun <T> eventually(timeoutMs: Long = 5_000, what: String, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(20)
-        }
-        throw AssertionError("timed out waiting for $what")
-    }
-
     private fun fakeLogin(sim: FakeSim): LoginResult = LoginResult(
         agentId = sim.agent.toString(),
         sessionId = UUID.randomUUID().toString(),
@@ -162,14 +153,14 @@ class ObjectPropertiesFamilyCoalescingTest {
                 assertEquals(groupId, session.objectOwners.value[groupObjId])
 
                 // 19 distinct owners must be batched into a single UUIDNameRequest packet (chunked by 50).
-                val nameReqPackets = eventually(what = "batched UUIDNameRequest") {
-                    val count = sim.received.count { it == Msg.UUIDNameRequest } - baselineNameReqCount
+                val nameReqPackets = sim.awaitState(what = "batched UUIDNameRequest") { f ->
+                    val count = f.received.count { it == Msg.UUIDNameRequest } - baselineNameReqCount
                     if (count >= 1) count else null
                 }
                 assertEquals("19 distinct owners should be sent in 1 batched UUIDNameRequest", 1, nameReqPackets)
 
-                val groupReqPackets = eventually(what = "batched UUIDGroupNameRequest") {
-                    val count = sim.received.count { it == Msg.UUIDGroupNameRequest } - baselineGroupNameReqCount
+                val groupReqPackets = sim.awaitState(what = "batched UUIDGroupNameRequest") { f ->
+                    val count = f.received.count { it == Msg.UUIDGroupNameRequest } - baselineGroupNameReqCount
                     if (count >= 1) count else null
                 }
                 assertEquals("1 group owner should be sent in 1 UUIDGroupNameRequest", 1, groupReqPackets)
@@ -210,20 +201,13 @@ class ObjectPropertiesFamilyCoalescingTest {
                 }
 
                 // Wait for the automatic 75 ms coalescing window to publish all 120 replies.
-                eventually(what = "automatic coalesced metadata flush") {
-                    if (session.objectProperties.value.size == 120 &&
-                        session.objectOwners.value.size == 120 &&
-                        session.knownNames.value.containsKey(replies.last().objectId)
-                    ) {
-                        true
-                    } else {
-                        null
-                    }
-                }
+                val _ = session.objectProperties.awaitState(what = "120 objectProperties") { it.size == 120 }
+                val _ = session.objectOwners.awaitState(what = "120 objectOwners") { it.size == 120 }
+                val _ = session.knownNames.awaitState(what = "last knownName") { it.containsKey(replies.last().objectId) }
 
                 // 120 distinct owners chunked by 50 -> 3 UDP packets (not 120).
-                val sentNameRequests = eventually(what = "batched UUIDNameRequest packets") {
-                    val count = sim.received.count { it == Msg.UUIDNameRequest } - baselineNameReqCount
+                val sentNameRequests = sim.awaitState(what = "batched UUIDNameRequest packets") { f ->
+                    val count = f.received.count { it == Msg.UUIDNameRequest } - baselineNameReqCount
                     if (count >= 3) count else null
                 }
                 assertEquals("120 owners should batch into 3 UUIDNameRequest packets (50+50+20)", 3, sentNameRequests)
@@ -309,10 +293,12 @@ class ObjectPropertiesFamilyCoalescingTest {
 
         val samplesMs = List(9) { runSinglePass() }.sorted()
         val medianMs = samplesMs[samplesMs.size / 2]
-        println("ObjectPropertiesFamily 1,500-reply benchmark median: %.3f ms (samples: %s)".format(
-            medianMs,
-            samplesMs.joinToString(", ") { "%.3f".format(it) },
-        ))
+        println(
+            "ObjectPropertiesFamily 1,500-reply benchmark median: %.3f ms (samples: %s)".format(
+                medianMs,
+                samplesMs.joinToString(", ") { "%.3f".format(it) },
+            ),
+        )
         assertTrue(
             "Expected 1,500 ObjectPropertiesFamily replies median < 15.0 ms, was %.3f ms".format(medianMs),
             medianMs < 15.0,

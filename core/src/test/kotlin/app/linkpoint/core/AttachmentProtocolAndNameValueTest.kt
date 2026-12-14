@@ -4,6 +4,7 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -22,11 +23,6 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetAddress
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -39,6 +35,11 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 class AttachmentProtocolAndNameValueTest {
 
@@ -278,7 +279,10 @@ class AttachmentProtocolAndNameValueTest {
                 assertEquals(agentId, r.uuid())
                 val pt = r.u8()
                 assertTrue("0x80 stacking bit must be preserved", (pt and Messages.ATTACHMENT_ADD_FLAG) != 0)
-                r.u32(); r.u32(); r.u32(); r.u32()
+                r.u32()
+                r.u32()
+                r.u32()
+                r.u32()
                 val name = r.str1()
                 r.str1()
                 decodedItems += Triple(itemId, pt, name)
@@ -310,7 +314,9 @@ class AttachmentProtocolAndNameValueTest {
                 // Explicit add = false clears 0x80 (replace mode)
                 assertTrue(session.attachInventoryItem(hud2, attachmentPt = AttachmentPoint.HUD_TOP_RIGHT, add = false))
 
-                waitUntil { sim.singleRezzed.size >= 2 && sim.linkedItems.size >= 2 }
+                sim.activitySignal.awaitCondition(what = "2 single rezzed and 2 COF links") {
+                    sim.singleRezzed.size >= 2 && sim.linkedItems.size >= 2
+                }
 
                 assertEquals(hud1.id to (AttachmentPoint.HUD_TOP_RIGHT or 0x80), sim.singleRezzed[0])
                 assertEquals(hud2.id to AttachmentPoint.HUD_TOP_RIGHT, sim.singleRezzed[1])
@@ -341,7 +347,9 @@ class AttachmentProtocolAndNameValueTest {
 
                 val count = session.wearFolderOutfitItems(folderId)
                 assertEquals(3, count)
-                waitUntil { sim.multiRezzedBatches.isNotEmpty() }
+                sim.activitySignal.awaitCondition(what = "multi-rez batch") {
+                    sim.multiRezzedBatches.isNotEmpty()
+                }
 
                 assertTrue("Folder wear must batch via RezMultipleAttachmentsFromInv, not single", sim.singleRezzed.isEmpty())
                 assertEquals(1, sim.multiRezzedBatches.size)
@@ -404,7 +412,9 @@ class AttachmentProtocolAndNameValueTest {
 
                 // Attach a rezzed world object -> sends ObjectAttach (Low 112) with 0x80
                 assertTrue(session.attachWorldObject(localId = 9001L, attachmentPt = 5, add = true, rotation = Quat.IDENTITY))
-                waitUntil { sim.objectAttaches.isNotEmpty() }
+                sim.activitySignal.awaitCondition(what = "ObjectAttach") {
+                    sim.objectAttaches.isNotEmpty()
+                }
                 assertEquals(Pair(5 or 0x80, listOf(9001L)), sim.objectAttaches[0])
 
                 // Enable RLVa @detach:chest=n -> blocks detaching the Chest attachment
@@ -418,9 +428,472 @@ class AttachmentProtocolAndNameValueTest {
                 // Lift RLVa lock -> detaching child prim resolves to root localId (200L) and removes COF link
                 session.rlva.processCommand(collar, "Collar", "@clear")
                 assertTrue(session.detachSceneObject(attachChildLocalId))
-                waitUntil { sim.objectDetaches.isNotEmpty() && sim.removedItems.isNotEmpty() }
+                sim.activitySignal.awaitCondition(what = "ObjectDetach and RemoveInventoryItem") {
+                    sim.objectDetaches.isNotEmpty() && sim.removedItems.isNotEmpty()
+                }
                 assertEquals(listOf(attachRootLocalId), sim.objectDetaches[0])
                 assertTrue(cofLinkId in sim.removedItems)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun detachWornObjectEnforcesRlvaAliasesAndCleansUpTrackingLocksAndCof() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val hudItemId = UUID.randomUUID()
+        val hudCofLinkId = UUID.randomUUID()
+        val hudFullId = UUID.randomUUID()
+
+        AttachmentFakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                val hudItem = InventoryItem(hudItemId, rootId, "Combat HUD", 6, 6, "", UUID.randomUUID())
+                val hudCofLink = InventoryItem(
+                    id = hudCofLinkId,
+                    parentId = cofId,
+                    name = "Combat HUD",
+                    assetType = ViewerSession.AT_LINK,
+                    invType = 6,
+                    description = "",
+                    assetId = hudItemId,
+                )
+                setInventoryItems(session, mapOf(rootId to listOf(hudItem), cofId to listOf(hudCofLink)))
+
+                // Seed local avatar and HUD root on HUD Top Right (32) with fallback tracking and RLVa lock.
+                val avatarLocalId = 100L
+                val hudLocalId = 205L
+                session.scene.putForTest(SimObject(localId = avatarLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = hudLocalId,
+                        fullId = hudFullId,
+                        parentId = avatarLocalId,
+                        attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+                        attachItemId = hudItemId,
+                    ),
+                )
+                assertTrue(session.attachInventoryItemResult(hudItem, attachmentPt = AttachmentPoint.HUD_TOP_RIGHT, add = true).isSuccess)
+                sim.activitySignal.awaitCondition(what = "1 single rezzed") { sim.singleRezzed.size == 1 }
+                assertTrue(hudItemId in session.wornAttachmentIds.value)
+                assertEquals("hud top right", session.resolveAttachmentPointName(hudItemId))
+
+                session.setRlvaEnabled(true)
+                val collar = UUID.randomUUID()
+                // Global @detach=n must block detachWornObject("Top Right").
+                session.rlva.processCommand(collar, "Collar", "@detach=n")
+                assertFalse(session.detachWornObject(hudLocalId, "Top Right"))
+                assertTrue(sim.objectDetaches.isEmpty())
+
+                // Canonical @detach:hud top right=n must block display label "Top Right".
+                session.rlva.processCommand(collar, "Collar", "@clear")
+                session.rlva.processCommand(collar, "Collar", "@detach:hud top right=n")
+                assertFalse(session.detachWornObject(hudLocalId, "Top Right"))
+                assertTrue(sim.objectDetaches.isEmpty())
+
+                // Lift @detach lock, add an RLVa lock owned by the HUD itself (@fly=n), and detach via World HUD menu.
+                session.rlva.processCommand(collar, "Collar", "@clear")
+                session.rlva.processCommand(hudFullId, "Combat HUD", "@fly=n")
+                assertFalse(session.rlva.canFly())
+
+                assertTrue(session.detachWornObject(hudLocalId, "Top Right"))
+                sim.activitySignal.awaitCondition(what = "ObjectDetach and HUD COF removal") {
+                    sim.objectDetaches.isNotEmpty() && hudCofLinkId in sim.removedItems
+                }
+                assertEquals(listOf(hudLocalId), sim.objectDetaches[0])
+                assertFalse("HUD must be removed from wornAttachmentIds", hudItemId in session.wornAttachmentIds.value)
+                assertTrue("HUD RLVa lock must be released on detach", session.rlva.canFly())
+
+                // Subsequent simulator KillObject must clear scene object without duplicate COF deletion.
+                val killBody = WireWriter().u8(1).u32(hudLocalId).toByteArray()
+                sim.inject(Outgoing(Msg.KillObject, killBody, true))
+                session.scene.awaitSceneValue(what = "HUD killed") {
+                    if (it.get(hudLocalId) == null) Unit else null
+                }
+                assertNull("Fallback attachment point must be cleared", session.resolveAttachmentPointName(hudItemId))
+                assertEquals(
+                    "Optimistic detach + simulator KillObject must not double-delete COF link",
+                    1,
+                    sim.removedItems.count { it == hudCofLinkId },
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun attachInventoryItemReplaceCleansUpExplicitAndDefaultPointDisplacedAttachments() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val oldExplicitId = UUID.randomUUID()
+        val oldExplicitLinkId = UUID.randomUUID()
+        val newExplicitId = UUID.randomUUID()
+        val oldDefaultId = UUID.randomUUID()
+        val oldDefaultLinkId = UUID.randomUUID()
+        val newDefaultId = UUID.randomUUID()
+
+        AttachmentFakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                val oldExplicit = InventoryItem(oldExplicitId, rootId, "Old Chest Armor", 6, 6, "", UUID.randomUUID())
+                val newExplicit = InventoryItem(newExplicitId, rootId, "New Chest Armor", 6, 6, "", UUID.randomUUID())
+                val oldDefault = InventoryItem(oldDefaultId, rootId, "Old Default Hat", 6, 6, "", UUID.randomUUID())
+                val newDefault = InventoryItem(newDefaultId, rootId, "New Default Hat", 6, 6, "", UUID.randomUUID())
+                val oldExplicitLink = InventoryItem(oldExplicitLinkId, cofId, oldExplicit.name, ViewerSession.AT_LINK, 6, "", oldExplicitId)
+                val oldDefaultLink = InventoryItem(oldDefaultLinkId, cofId, oldDefault.name, ViewerSession.AT_LINK, 6, "", oldDefaultId)
+                setInventoryItems(
+                    session,
+                    mapOf(
+                        rootId to listOf(oldExplicit, newExplicit, oldDefault, newDefault),
+                        cofId to listOf(oldExplicitLink, oldDefaultLink),
+                    ),
+                )
+
+                val avatarLocalId = 100L
+                val oldExplicitLocalId = 301L
+                val oldDefaultLocalId = 302L
+                session.scene.putForTest(SimObject(localId = avatarLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = oldExplicitLocalId,
+                        fullId = UUID.randomUUID(),
+                        parentId = avatarLocalId,
+                        attachmentPoint = 1, // Chest
+                        attachItemId = oldExplicitId,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = oldDefaultLocalId,
+                        fullId = UUID.randomUUID(),
+                        parentId = avatarLocalId,
+                        attachmentPoint = 2, // Skull
+                        attachItemId = oldDefaultId,
+                    ),
+                )
+
+                // 1) Explicit-point replace (Chest = 1, add = false):
+                // RLVa @detach:chest=n blocks replace, then clearing lock allows replace and deletes oldExplicitLinkId in COF.
+                session.setRlvaEnabled(true)
+                val collar = UUID.randomUUID()
+                session.rlva.processCommand(collar, "Collar", "@detach:chest=n")
+                assertTrue(
+                    session.attachInventoryItemResult(newExplicit, attachmentPt = 1, add = false) is OutfitActionResult.BlockedByRlva,
+                )
+                session.rlva.processCommand(collar, "Collar", "@clear")
+
+                assertTrue(session.attachInventoryItemResult(newExplicit, attachmentPt = 1, add = false).isSuccess)
+                sim.activitySignal.awaitCondition(what = "explicit replace COF update") {
+                    oldExplicitLinkId in sim.removedItems &&
+                        sim.linkedItems.any { it.first == cofId && it.second == newExplicitId }
+                }
+                assertFalse(oldExplicitId in session.wornAttachmentIds.value)
+                assertTrue(newExplicitId in session.wornAttachmentIds.value)
+
+                // Simulator KillObject for oldExplicit must not double-delete oldExplicitLinkId.
+                sim.inject(Outgoing(Msg.KillObject, WireWriter().u8(1).u32(oldExplicitLocalId).toByteArray(), true))
+                session.scene.awaitSceneValue(what = "oldExplicit killed") {
+                    if (it.get(oldExplicitLocalId) == null) Unit else null
+                }
+                assertNull(session.resolveAttachmentPointName(oldExplicitId))
+                assertEquals(1, sim.removedItems.count { it == oldExplicitLinkId })
+
+                // 2) Default-point replace (attachmentPt = 0, add = false):
+                // Simulator kills oldDefault on Skull (2) and sends ObjectUpdate for newDefault on Skull (2).
+                assertTrue(session.attachInventoryItemResult(newDefault, attachmentPt = 0, add = false).isSuccess)
+                sim.activitySignal.awaitCondition(what = "newDefault COF link") {
+                    sim.linkedItems.any { it.first == cofId && it.second == newDefaultId }
+                }
+                sim.inject(Outgoing(Msg.KillObject, WireWriter().u8(1).u32(oldDefaultLocalId).toByteArray(), true))
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        buildFullObjectUpdateBody(
+                            localId = 303L,
+                            state = stateByteForPoint(2), // Skull
+                            fullId = UUID.randomUUID(),
+                            parentId = avatarLocalId,
+                            nameValues = "AttachItemID STRING RW SV $newDefaultId",
+                        ),
+                        true,
+                    ),
+                )
+                sim.activitySignal.awaitCondition(what = "oldDefault COF removal") {
+                    oldDefaultLinkId in sim.removedItems
+                }
+                session.scene.awaitSceneValue(what = "newDefault on skull") {
+                    if (session.resolveAttachmentPointName(newDefaultId) == "skull") Unit else null
+                }
+                assertFalse(oldDefaultId in session.wornAttachmentIds.value)
+                assertNull(session.resolveAttachmentPointName(oldDefaultId))
+                assertTrue(newDefaultId in session.wornAttachmentIds.value)
+                assertEquals(
+                    "Confirmed ObjectUpdate must not duplicate COF link for inventory attach",
+                    1,
+                    sim.linkedItems.count { it.first == cofId && it.second == newDefaultId },
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun attachWorldObjectReconcilesTrackingAndCofOnConfirmedObjectUpdate() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val worldAttachItemId = UUID.randomUUID()
+        val otherAvatarAttachItemId = UUID.randomUUID()
+        val worldObjFullId = UUID.randomUUID()
+
+        AttachmentFakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                setInventoryItems(session, mapOf(cofId to emptyList()))
+
+                val avatarLocalId = 100L
+                val otherAvatarLocalId = 999L
+                val worldObjLocalId = 4501L
+                session.scene.putForTest(SimObject(localId = avatarLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                session.scene.putForTest(SimObject(localId = otherAvatarLocalId, fullId = UUID.randomUUID(), pcode = PCode.AVATAR))
+                session.scene.putForTest(SimObject(localId = worldObjLocalId, fullId = worldObjFullId, parentId = 0L))
+
+                assertTrue(session.attachWorldObject(localId = worldObjLocalId, attachmentPt = 6, add = true))
+                sim.activitySignal.awaitCondition(what = "ObjectAttach") { sim.objectAttaches.isNotEmpty() }
+
+                // Attachment update for ANOTHER avatar must be ignored.
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        buildFullObjectUpdateBody(
+                            localId = 8888L,
+                            state = stateByteForPoint(6),
+                            fullId = UUID.randomUUID(),
+                            parentId = otherAvatarLocalId,
+                            nameValues = "AttachItemID STRING RW SV $otherAvatarAttachItemId",
+                        ),
+                        true,
+                    ),
+                )
+                // Confirmed ObjectUpdate for our own avatar attaching worldObjLocalId.
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        buildFullObjectUpdateBody(
+                            localId = worldObjLocalId,
+                            state = stateByteForPoint(6), // Right Hand
+                            fullId = worldObjFullId,
+                            parentId = avatarLocalId,
+                            nameValues = "AttachItemID STRING RW SV $worldAttachItemId",
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.wornAttachmentIds.awaitState(what = "worldAttachItemId worn") {
+                    worldAttachItemId in it
+                }
+                sim.activitySignal.awaitCondition(what = "worldAttachItemId COF link") {
+                    sim.linkedItems.any { it.first == cofId && it.second == worldAttachItemId }
+                }
+                assertEquals("right hand", session.resolveAttachmentPointName(worldAttachItemId))
+                assertFalse("Other avatar's attachment must not enter wornAttachmentIds", otherAvatarAttachItemId in session.wornAttachmentIds.value)
+                assertFalse(
+                    "Other avatar's attachment must not be linked in COF",
+                    sim.linkedItems.any { it.second == otherAvatarAttachItemId },
+                )
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun scriptedKillObjectClearsTrackingRlvaAndCofDuringNormalGameplay() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val scriptedItemId = UUID.randomUUID()
+        val scriptedLinkId = UUID.randomUUID()
+        val scriptedFullId = UUID.randomUUID()
+        val otherAvatarItemId = UUID.randomUUID()
+
+        AttachmentFakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                val scriptedItem = InventoryItem(scriptedItemId, rootId, "Self-Detaching Collar", 6, 6, "", UUID.randomUUID())
+                val scriptedLink = InventoryItem(scriptedLinkId, cofId, scriptedItem.name, ViewerSession.AT_LINK, 6, "", scriptedItemId)
+                val otherLink = InventoryItem(UUID.randomUUID(), cofId, "Unrelated", ViewerSession.AT_LINK, 6, "", otherAvatarItemId)
+                setInventoryItems(
+                    session,
+                    mapOf(
+                        rootId to listOf(scriptedItem),
+                        cofId to listOf(scriptedLink, otherLink),
+                    ),
+                )
+
+                val avatarLocalId = 100L
+                val otherAvatarLocalId = 999L
+                val scriptedLocalId = 501L
+                val otherAttachLocalId = 502L
+                session.scene.putForTest(SimObject(localId = avatarLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                session.scene.putForTest(SimObject(localId = otherAvatarLocalId, fullId = UUID.randomUUID(), pcode = PCode.AVATAR))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = scriptedLocalId,
+                        fullId = scriptedFullId,
+                        parentId = avatarLocalId,
+                        attachmentPoint = 39, // Neck
+                        attachItemId = scriptedItemId,
+                    ),
+                )
+                session.scene.putForTest(
+                    SimObject(
+                        localId = otherAttachLocalId,
+                        fullId = UUID.randomUUID(),
+                        parentId = otherAvatarLocalId,
+                        attachmentPoint = 39,
+                        attachItemId = otherAvatarItemId,
+                    ),
+                )
+
+                // Populate fallback tracker and wornAttachmentIds via ObjectUpdate.
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        buildFullObjectUpdateBody(
+                            localId = scriptedLocalId,
+                            state = stateByteForPoint(39),
+                            fullId = scriptedFullId,
+                            parentId = avatarLocalId,
+                            nameValues = "AttachItemID STRING RW SV $scriptedItemId",
+                        ),
+                        true,
+                    ),
+                )
+                // Also test fallback entry cleanup by attaching first or waiting for ObjectUpdate to record it.
+                // Since ObjectUpdate replaced the same localId/point/attachItemId, ensure wornAttachmentIds is seeded directly too:
+                assertTrue(session.attachInventoryItemResult(scriptedItem, attachmentPt = 39, add = true).isSuccess)
+                val _ = session.wornAttachmentIds.awaitState(what = "scriptedItemId worn") {
+                    scriptedItemId in it
+                }
+
+                session.setRlvaEnabled(true)
+                session.rlva.processCommand(scriptedFullId, "Self-Detaching Collar", "@fly=n")
+                assertFalse(session.rlva.canFly())
+
+                // KillObject for other avatar's attachment must NOT touch our COF.
+                sim.inject(Outgoing(Msg.KillObject, WireWriter().u8(1).u32(otherAttachLocalId).toByteArray(), true))
+                session.scene.awaitSceneValue(what = "otherAttachLocalId killed") {
+                    if (it.get(otherAttachLocalId) == null) Unit else null
+                }
+                assertFalse(otherLink.id in sim.removedItems)
+
+                // KillObject for our own worn attachment clears wornAttachmentIds, fallbackPointIds, RLVa, and COF.
+                sim.inject(Outgoing(Msg.KillObject, WireWriter().u8(1).u32(scriptedLocalId).toByteArray(), true))
+                sim.activitySignal.awaitCondition(what = "scriptedLinkId COF removal") {
+                    scriptedLinkId in sim.removedItems
+                }
+                val _ = session.wornAttachmentIds.awaitState(what = "scriptedItemId unworn") {
+                    scriptedItemId !in it
+                }
+                assertNull("Fallback point must be cleared on KillObject", session.resolveAttachmentPointName(scriptedItemId))
+                assertTrue("RLVa restriction from killed attachment must be released", session.rlva.canFly())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun killObjectAndSceneClearDuringTeleportOrLogoutPreserveCofLinks() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val wornItemId = UUID.randomUUID()
+        val cofLinkId = UUID.randomUUID()
+
+        AttachmentFakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                val cofLink = InventoryItem(cofLinkId, cofId, "Persistent HUD", ViewerSession.AT_LINK, 6, "", wornItemId)
+                setInventoryItems(session, mapOf(cofId to listOf(cofLink)))
+
+                val avatarLocalId = 100L
+                val attachLocalId = 601L
+                session.scene.putForTest(SimObject(localId = avatarLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = attachLocalId,
+                        fullId = UUID.randomUUID(),
+                        parentId = avatarLocalId,
+                        attachmentPoint = AttachmentPoint.HUD_CENTER,
+                        attachItemId = wornItemId,
+                    ),
+                )
+
+                // Simulate active teleport stage (teleportProtocolStage != IDLE).
+                val stageField = ViewerSession::class.java.getDeclaredField("teleportProtocolStage")
+                stageField.isAccessible = true
+                val stageValues = stageField.type.enumConstants.orEmpty().map { it as Enum<*> }
+                val awaitingStart = stageValues.first { it.name == "AWAITING_TELEPORT_START" }
+                stageField.set(session, awaitingStart)
+
+                // KillObject during active teleport must NOT delete COF link.
+                sim.inject(Outgoing(Msg.KillObject, WireWriter().u8(1).u32(attachLocalId).toByteArray(), true))
+                session.scene.awaitSceneValue(what = "attachLocalId killed") {
+                    if (it.get(attachLocalId) == null) Unit else null
+                }
+                delay(150)
+                assertTrue("KillObject during teleport must not delete COF links", sim.removedItems.isEmpty())
+                assertTrue(session.inventory.value.items[cofId].orEmpty().any { it.id == cofLinkId })
+
+                // Restore IDLE stage and re-add attachment, then verify SceneStore.clear() never deletes COF links.
+                val idleStage = stageValues.first { it.name == "IDLE" }
+                stageField.set(session, idleStage)
+                session.scene.putForTest(
+                    SimObject(
+                        localId = attachLocalId,
+                        fullId = UUID.randomUUID(),
+                        parentId = avatarLocalId,
+                        attachmentPoint = AttachmentPoint.HUD_CENTER,
+                        attachItemId = wornItemId,
+                    ),
+                )
+                session.scene.clear()
+                delay(150)
+                assertTrue("SceneStore.clear() must not delete COF links", sim.removedItems.isEmpty())
+                assertTrue(session.inventory.value.items[cofId].orEmpty().any { it.id == cofLinkId })
+
+                // Logout must also leave COF links intact even if KillObject arrives while logging out.
+                session.scene.putForTest(SimObject(localId = avatarLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                session.scene.putForTest(
+                    SimObject(
+                        localId = attachLocalId,
+                        fullId = UUID.randomUUID(),
+                        parentId = avatarLocalId,
+                        attachmentPoint = AttachmentPoint.HUD_CENTER,
+                        attachItemId = wornItemId,
+                    ),
+                )
+                session.logout()
+                delay(150)
+                assertTrue("Logout must leave COF links intact", sim.removedItems.isEmpty())
             } finally {
                 session.logout()
                 scope.cancel()
@@ -514,6 +987,8 @@ class AttachmentProtocolAndNameValueTest {
         val objectDetaches = CopyOnWriteArrayList<List<Long>>()
         val linkedItems = CopyOnWriteArrayList<Triple<UUID, UUID, Int>>()
         val removedItems = CopyOnWriteArrayList<UUID>()
+        val activitySignal = TestSignal()
+
         @Volatile var running = true
         private var seq = 0
         private var client: java.net.SocketAddress? = null
@@ -548,17 +1023,21 @@ class AttachmentProtocolAndNameValueTest {
                             zero = true,
                         )
                     }
+
                     Msg.RezSingleAttachmentFromInv -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val itemId = r.uuid()
                         r.uuid() // OwnerID
                         val pt = r.u8()
                         singleRezzed += itemId to pt
                     }
+
                     Msg.RezMultipleAttachmentsFromInv -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         r.uuid() // CompoundMsgID
                         r.u8() // TotalObjects
                         r.bool() // FirstDetachAll
@@ -567,33 +1046,45 @@ class AttachmentProtocolAndNameValueTest {
                             val itemId = r.uuid()
                             r.uuid() // OwnerID
                             val pt = r.u8()
-                            r.u32(); r.u32(); r.u32(); r.u32()
-                            r.str1(); r.str1()
+                            r.u32()
+                            r.u32()
+                            r.u32()
+                            r.u32()
+                            r.str1()
+                            r.str1()
                             itemId to pt
                         }
                         multiRezzedBatches += batch
                     }
+
                     Msg.ObjectAttach -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val pt = r.u8()
                         val count = r.u8()
                         val ids = List(count) {
                             val id = r.u32()
-                            r.f32(); r.f32(); r.f32()
+                            r.f32()
+                            r.f32()
+                            r.f32()
                             id
                         }
                         objectAttaches += pt to ids
                     }
+
                     Msg.ObjectDetach -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val count = r.u8()
                         objectDetaches += List(count) { r.u32() }
                     }
+
                     Msg.LinkInventoryItem -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val callbackId = r.u32()
                         val folderId = r.uuid()
                         val transactionId = r.uuid()
@@ -642,12 +1133,15 @@ class AttachmentProtocolAndNameValueTest {
                             ),
                         )
                     }
+
                     Msg.RemoveInventoryItem -> {
                         val r = WireReader(p.body)
-                        r.uuid(); r.uuid()
+                        r.uuid()
+                        r.uuid()
                         val count = r.u8()
                         repeat(count) { removedItems += r.uuid() }
                     }
+
                     Msg.LogoutRequest -> {
                         send(
                             Outgoing(
@@ -658,8 +1152,14 @@ class AttachmentProtocolAndNameValueTest {
                         )
                     }
                 }
+                activitySignal.signal()
             }
-        }.apply { isDaemon = true; start() }
+        }.apply {
+            isDaemon = true
+            start()
+        }
+
+        fun inject(m: Outgoing) = send(m)
 
         private fun send(m: Outgoing, zero: Boolean = false) {
             val c = client ?: return
@@ -699,8 +1199,7 @@ class AttachmentProtocolAndNameValueTest {
     )
 
     private fun noopHttp(): Http = object : Http {
-        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-            HttpResponse(404, ByteArray(0))
+        override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
         override suspend fun post(
             url: String,
@@ -722,14 +1221,5 @@ class AttachmentProtocolAndNameValueTest {
             items = cur.items + items,
             loaded = cur.loaded + items.keys,
         )
-    }
-
-    private suspend fun waitUntil(timeoutMs: Long = 3_000, predicate: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            if (predicate()) return
-            delay(15)
-        }
-        assertTrue("Timed out waiting for condition", predicate())
     }
 }
