@@ -25,7 +25,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
@@ -47,15 +46,6 @@ class UdpAssetUploadAndWearableSaveTest {
     private val cofId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000003")
     private val shapeItemId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000001")
     private val oldShapeAssetId = UUID.fromString("cccccccc-0000-4000-8000-000000000001")
-
-    private suspend fun <T> eventually(timeoutMs: Long = 5_000L, check: () -> T?): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            check()?.let { return it }
-            delay(15)
-        }
-        throw AssertionError("Condition was not satisfied within ${timeoutMs}ms")
-    }
 
     private fun buildLogin(sim: FakeSim, secureSessionId: UUID = UUID.randomUUID()) = LoginResult(
         agentId = sim.agent.toString(),
@@ -214,9 +204,13 @@ class UdpAssetUploadAndWearableSaveTest {
     fun uploaderHandlesMultiPacketXferWithRetransmissionAndBigPackets() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val sent = CopyOnWriteArrayList<Outgoing>()
+        val sentSignal = TestSignal()
         val uploader = UdpAssetUploader(
             scope = scope,
-            sendPacket = { sent += it },
+            sendPacket = {
+                sent += it
+                sentSignal.signal()
+            },
             uploadTimeoutMs = 5_000L,
             xferRetryIntervalMs = 40L,
             xferMaxRetries = 4,
@@ -232,7 +226,10 @@ class UdpAssetUploadAndWearableSaveTest {
             }
 
             // 1. Expect empty-body AssetUploadRequest for >1000-byte payload.
-            val req = eventually { sent.firstOrNull { it.id == Msg.AssetUploadRequest } }
+            sentSignal.awaitCondition(what = "AssetUploadRequest sent") {
+                sent.any { it.id == Msg.AssetUploadRequest }
+            }
+            val req = sent.first { it.id == Msg.AssetUploadRequest }
             val rr = WireReader(req.body)
             assertEquals(txId, rr.uuid())
             assertEquals(13, rr.u8())
@@ -257,12 +254,11 @@ class UdpAssetUploadAndWearableSaveTest {
             )
 
             // Wait for packet 0 and allow one retransmission before confirming.
-            eventually {
-                val pkt0Count = sent.count {
+            sentSignal.awaitCondition(what = "packet 0 + 1 retransmission") {
+                sent.count {
                     it.id == Msg.SendXferPacket &&
                         (Messages.parse(Msg.SendXferPacket, it.body) as Incoming.SendXferPacket).packetNum == 0
-                }
-                if (pkt0Count >= 2) pkt0Count else null
+                } >= 2
             }
 
             val reassembled = ByteArrayOutputStream()
@@ -278,28 +274,36 @@ class UdpAssetUploadAndWearableSaveTest {
 
             assertTrue(uploader.onConfirmXferPacket(Incoming.ConfirmXferPacket(xferId, 0L)))
 
-            val pkt1 = eventually {
-                sent.mapNotNull {
-                    if (it.id == Msg.SendXferPacket) {
-                        Messages.parse(Msg.SendXferPacket, it.body) as Incoming.SendXferPacket
-                    } else {
-                        null
-                    }
-                }.firstOrNull { it.packetNum == 1 }
+            sentSignal.awaitCondition(what = "SendXferPacket #1") {
+                sent.any {
+                    it.id == Msg.SendXferPacket &&
+                        (Messages.parse(Msg.SendXferPacket, it.body) as Incoming.SendXferPacket).packetNum == 1
+                }
             }
+            val pkt1 = sent.mapNotNull {
+                if (it.id == Msg.SendXferPacket) {
+                    Messages.parse(Msg.SendXferPacket, it.body) as Incoming.SendXferPacket
+                } else {
+                    null
+                }
+            }.first { it.packetNum == 1 }
             assertFalse(pkt1.isLastPacket)
             reassembled.write(pkt1.data)
             assertTrue(uploader.onConfirmXferPacket(Incoming.ConfirmXferPacket(xferId, 1L)))
 
-            val pkt2 = eventually {
-                sent.mapNotNull {
-                    if (it.id == Msg.SendXferPacket) {
-                        Messages.parse(Msg.SendXferPacket, it.body) as Incoming.SendXferPacket
-                    } else {
-                        null
-                    }
-                }.firstOrNull { it.packetNum == 2 }
+            sentSignal.awaitCondition(what = "SendXferPacket #2") {
+                sent.any {
+                    it.id == Msg.SendXferPacket &&
+                        (Messages.parse(Msg.SendXferPacket, it.body) as Incoming.SendXferPacket).packetNum == 2
+                }
             }
+            val pkt2 = sent.mapNotNull {
+                if (it.id == Msg.SendXferPacket) {
+                    Messages.parse(Msg.SendXferPacket, it.body) as Incoming.SendXferPacket
+                } else {
+                    null
+                }
+            }.first { it.packetNum == 2 }
             assertTrue(pkt2.isLastPacket)
             reassembled.write(pkt2.data)
             assertTrue(uploader.onConfirmXferPacket(Incoming.ConfirmXferPacket(xferId, 2L)))
@@ -322,7 +326,14 @@ class UdpAssetUploadAndWearableSaveTest {
     fun uploaderCorrelatesConcurrentUploadsByDerivedAssetIdOutOfOrder() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val sent = CopyOnWriteArrayList<Outgoing>()
-        val uploader = UdpAssetUploader(scope = scope, sendPacket = { sent += it })
+        val sentSignal = TestSignal()
+        val uploader = UdpAssetUploader(
+            scope = scope,
+            sendPacket = {
+                sent += it
+                sentSignal.signal()
+            },
+        )
         try {
             val secureId = UUID.randomUUID()
             val tx1 = UUID.randomUUID()
@@ -332,7 +343,7 @@ class UdpAssetUploadAndWearableSaveTest {
 
             val d1 = async { uploader.upload(13, "shape-1".toByteArray(), secureId, tx1) }
             val d2 = async { uploader.upload(5, "shirt-2".toByteArray(), secureId, tx2) }
-            eventually { if (sent.size >= 2) true else null }
+            sentSignal.awaitCondition(what = "2 concurrent upload requests") { sent.size >= 2 }
 
             // Complete upload #2 BEFORE upload #1 to verify correlation by asset ID, not FIFO.
             assertTrue(uploader.onAssetUploadComplete(Incoming.AssetUploadComplete(asset2, 5, true)))
@@ -362,10 +373,14 @@ class UdpAssetUploadAndWearableSaveTest {
             try {
                 val secureId = UUID.randomUUID()
                 session.connect(buildLogin(sim, secureId))
-                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 capability") {
+                    it["FetchInventoryDescendents2"] != null
+                }
                 session.fetchInventoryFolder(bodyPartsId)
                 injectWornShape(sim)
-                eventually { session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId?.takeIf { it == oldShapeAssetId } }
+                val _ = session.wornWearables.awaitState(what = "worn shape with oldShapeAssetId") {
+                    it[WearableType.SHAPE]?.firstOrNull()?.assetId == oldShapeAssetId
+                }
 
                 // Build a wearable whose serialized payload exceeds 1000 bytes (triggers Xfer).
                 val largeParams = LinkedHashMap<Int, Float>().apply {
@@ -387,7 +402,9 @@ class UdpAssetUploadAndWearableSaveTest {
                 var expectedTxId: UUID? = null
                 var expectedAssetId: UUID? = null
                 val responder = scope.launch {
-                    val req = eventually { sim.packets.firstOrNull { it.first == Msg.AssetUploadRequest } }
+                    val req = sim.awaitState(what = "AssetUploadRequest packet") { f ->
+                        f.packets.firstOrNull { it.first == Msg.AssetUploadRequest }
+                    }
                     val rr = WireReader(req.second)
                     val txId = rr.uuid()
                     val assetType = rr.u8()
@@ -415,8 +432,8 @@ class UdpAssetUploadAndWearableSaveTest {
 
                     var nextPkt = 0
                     while (true) {
-                        val pkt = eventually {
-                            sim.packets.asSequence()
+                        val pkt = sim.awaitState(what = "SendXferPacket #$nextPkt") { f ->
+                            f.packets.asSequence()
                                 .filter { it.first == Msg.SendXferPacket }
                                 .map { Messages.parse(Msg.SendXferPacket, it.second) as Incoming.SendXferPacket }
                                 .firstOrNull { it.xferId == xferId && it.packetNum == nextPkt }
@@ -434,8 +451,8 @@ class UdpAssetUploadAndWearableSaveTest {
                     val complete = WireWriter().uuid(derivedAsset).u8(assetType).bool(true).toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, complete, true))
 
-                    val updatePkt = eventually { sim.packets.firstOrNull { it.first == Msg.UpdateInventoryItem } }
-                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updatePkt.second, derivedAsset))
+                    val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, derivedAsset))
                 }
 
                 val savedAssetId = session.saveWearableInPlace(WearableType.SHAPE, largeWearable)
@@ -445,7 +462,9 @@ class UdpAssetUploadAndWearableSaveTest {
                 assertArrayEquals(largeWearable.serializeBytes(), reassembled.toByteArray())
 
                 // Verify UpdateInventoryItem carried the exact confirmed transactionId and preserved shapeItemId.
-                val updatePkt = eventually { sim.packets.firstOrNull { it.first == Msg.UpdateInventoryItem } }
+                val updatePkt = sim.awaitState(what = "UpdateInventoryItem packet") { f ->
+                    f.packets.firstOrNull { it.first == Msg.UpdateInventoryItem }
+                }
                 val ur = WireReader(updatePkt.second)
                 ur.uuid() // AgentID
                 ur.uuid() // SessionID
@@ -456,8 +475,8 @@ class UdpAssetUploadAndWearableSaveTest {
 
                 assertEquals(expectedAssetId, session.inventory.value.findItem(shapeItemId)?.assetId)
                 assertEquals(expectedAssetId, session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId)
-                eventually { sim.received.firstOrNull { it == Msg.AgentIsNowWearing } }
-                eventually { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
+                val _ = sim.awaitPacket(Msg.AgentIsNowWearing)
+                val _ = sim.awaitPacket(Msg.AgentSetAppearance)
             } finally {
                 session.logout()
                 scope.cancel()
@@ -480,10 +499,14 @@ class UdpAssetUploadAndWearableSaveTest {
             try {
                 val secureId = UUID.randomUUID()
                 session.connect(buildLogin(sim, secureId))
-                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 capability") {
+                    it["FetchInventoryDescendents2"] != null
+                }
                 session.fetchInventoryFolder(bodyPartsId)
                 injectWornShape(sim)
-                eventually { session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId?.takeIf { it == oldShapeAssetId } }
+                val _ = session.wornWearables.awaitState(what = "worn shape with oldShapeAssetId") {
+                    it[WearableType.SHAPE]?.firstOrNull()?.assetId == oldShapeAssetId
+                }
 
                 val smallWearable = LLWearable.createDefault(WearableType.SHAPE, "Small Shape")
 
@@ -501,8 +524,8 @@ class UdpAssetUploadAndWearableSaveTest {
                 // 2. Simulator rejection (success = false) -> must throw IOException and NOT send UpdateInventoryItem.
                 val beforeRejectCount = sim.packets.count { it.first == Msg.AssetUploadRequest }
                 val rejectResponder = scope.launch {
-                    val req = eventually {
-                        sim.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(beforeRejectCount)
+                    val req = sim.awaitState(what = "AssetUploadRequest for rejection") { f ->
+                        f.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(beforeRejectCount)
                     }
                     val rr = WireReader(req.second)
                     val txId = rr.uuid()
@@ -528,8 +551,8 @@ class UdpAssetUploadAndWearableSaveTest {
                 val largeWearable = smallWearable.copy(parameters = largeParams)
                 val beforeAbortCount = sim.packets.count { it.first == Msg.AssetUploadRequest }
                 val abortResponder = scope.launch {
-                    val req = eventually {
-                        sim.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(beforeAbortCount)
+                    val req = sim.awaitState(what = "AssetUploadRequest for abort") { f ->
+                        f.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(beforeAbortCount)
                     }
                     val rr = WireReader(req.second)
                     val txId = rr.uuid()
@@ -547,7 +570,7 @@ class UdpAssetUploadAndWearableSaveTest {
                             vFileType = assetType,
                         ),
                     )
-                    eventually { sim.packets.firstOrNull { it.first == Msg.SendXferPacket } }
+                    val _ = sim.awaitPacket(Msg.SendXferPacket)
                     sim.inject(Messages.abortXfer(xferId, -1))
                 }
                 try {
@@ -581,13 +604,17 @@ class UdpAssetUploadAndWearableSaveTest {
                 assertFalse(session.canSaveWearableInPlace(WearableType.SHAPE))
 
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 capability") {
+                    it["FetchInventoryDescendents2"] != null
+                }
                 // Connected, nothing worn -> false
                 assertFalse(session.canSaveWearableInPlace(WearableType.SHAPE))
 
                 session.fetchInventoryFolder(bodyPartsId)
                 injectWornShape(sim)
-                eventually { session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.itemId?.takeIf { it == shapeItemId } }
+                val _ = session.wornWearables.awaitState(what = "worn shape with shapeItemId") {
+                    it[WearableType.SHAPE]?.firstOrNull()?.itemId == shapeItemId
+                }
 
                 // No UpdateWearableAgentInventory or UpdateAgentInventory cap, yet modifiable worn item -> true!
                 assertTrue(session.capabilities.value["UpdateWearableAgentInventory"] == null)
@@ -633,16 +660,22 @@ class UdpAssetUploadAndWearableSaveTest {
             try {
                 val secureId = UUID.randomUUID()
                 session.connect(buildLogin(sim, secureId))
-                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 capability") {
+                    it["FetchInventoryDescendents2"] != null
+                }
                 assertTrue("Must be non-SSA grid", session.capabilities.value["UpdateAvatarAppearance"] == null)
                 session.fetchInventoryFolder(bodyPartsId)
                 injectWornShape(sim)
-                eventually { session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId?.takeIf { it == oldShapeAssetId } }
+                val _ = session.wornWearables.awaitState(what = "worn shape with oldShapeAssetId") {
+                    it[WearableType.SHAPE]?.firstOrNull()?.assetId == oldShapeAssetId
+                }
 
                 // 1. Non-SSA saveAsNew = false: must upload via UDP + UpdateInventoryItem BEFORE AgentSetAppearance.
                 var inPlaceDerivedAsset: UUID? = null
                 val responder = scope.launch {
-                    val req = eventually { sim.packets.firstOrNull { it.first == Msg.AssetUploadRequest } }
+                    val req = sim.awaitState(what = "AssetUploadRequest packet") { f ->
+                        f.packets.firstOrNull { it.first == Msg.AssetUploadRequest }
+                    }
                     val rr = WireReader(req.second)
                     val txId = rr.uuid()
                     val assetType = rr.u8()
@@ -651,8 +684,8 @@ class UdpAssetUploadAndWearableSaveTest {
                     val reply = WireWriter().uuid(derived).u8(assetType).bool(true).toByteArray()
                     sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
 
-                    val updatePkt = eventually { sim.packets.firstOrNull { it.first == Msg.UpdateInventoryItem } }
-                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updatePkt.second, derived))
+                    val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, derived))
                 }
 
                 val okInPlace = session.saveAndSyncShape(VisualParams.defaultParams(), saveAsNew = false)
@@ -661,7 +694,7 @@ class UdpAssetUploadAndWearableSaveTest {
                 assertEquals(inPlaceDerivedAsset, session.inventory.value.findItem(shapeItemId)?.assetId)
                 assertEquals(inPlaceDerivedAsset, session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId)
 
-                eventually { sim.received.firstOrNull { it == Msg.AgentSetAppearance } }
+                val _ = sim.awaitPacket(Msg.AgentSetAppearance)
                 val uploadIdx = sim.received.indexOfFirst { it == Msg.AssetUploadRequest }
                 val updateIdx = sim.received.indexOfFirst { it == Msg.UpdateInventoryItem }
                 val setAppIdx = sim.received.indexOfFirst { it == Msg.AgentSetAppearance }
@@ -679,8 +712,8 @@ class UdpAssetUploadAndWearableSaveTest {
                 assertTrue("NewFileAgentInventory upload must have completed", newFileUploaded)
                 assertEquals(newCapItemId, session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.itemId)
                 assertEquals(newCapAssetId, session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId)
-                eventually {
-                    if (sim.received.count { it == Msg.AgentSetAppearance } > setAppCountBefore) true else null
+                val _ = sim.awaitState(what = "second AgentSetAppearance") { f ->
+                    if (f.received.count { it == Msg.AgentSetAppearance } > setAppCountBefore) true else null
                 }
             } finally {
                 session.logout()
@@ -786,7 +819,7 @@ class UdpAssetUploadAndWearableSaveTest {
             try {
                 val secureId = UUID.randomUUID()
                 session.connect(buildLogin(sim, secureId))
-                eventually { session.capabilities.value["FetchInventory2"] }
+                val _ = session.capabilities.awaitState(what = "FetchInventory2 capability") { it["FetchInventory2"] != null }
 
                 // Inject worn shape + shirt WITHOUT loading their parent folders.
                 val wearablesBody = WireWriter()
@@ -802,7 +835,9 @@ class UdpAssetUploadAndWearableSaveTest {
                     .u8(WearableType.SHIRT.code)
                     .toByteArray()
                 sim.inject(Outgoing(Msg.AgentWearablesUpdate, wearablesBody, true))
-                eventually { session.wornWearables.value[WearableType.SHIRT]?.firstOrNull()?.itemId?.takeIf { it == shirtItemId } }
+                val _ = session.wornWearables.awaitState(what = "worn shirt") {
+                    it[WearableType.SHIRT]?.firstOrNull()?.itemId == shirtItemId
+                }
 
                 // Unloaded items must fail closed before hydration.
                 assertFalse(session.canModifyWornShape())
@@ -813,15 +848,15 @@ class UdpAssetUploadAndWearableSaveTest {
                 // 1. Save unloaded modifiable shirt in place -> hydrates via FetchInventory2 and preserves metadata.
                 var shirtDerivedAsset: UUID? = null
                 val shirtResponder = scope.launch {
-                    val req = eventually { sim.packets.firstOrNull { it.first == Msg.AssetUploadRequest } }
-                    val rr = WireReader(req.second)
+                    val reqBody = sim.awaitPacket(Msg.AssetUploadRequest)
+                    val rr = WireReader(reqBody)
                     val txId = rr.uuid()
                     val assetType = rr.u8()
                     val derived = UdpAssetUploader.deriveAssetId(txId, secureId)
                     shirtDerivedAsset = derived
                     sim.inject(Outgoing(Msg.AssetUploadComplete, WireWriter().uuid(derived).u8(assetType).bool(true).toByteArray(), true))
-                    val updatePkt = eventually { sim.packets.firstOrNull { it.first == Msg.UpdateInventoryItem } }
-                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updatePkt.second, derived))
+                    val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, derived))
                 }
 
                 val savedShirtAsset = session.saveWearableInPlace(
@@ -853,16 +888,16 @@ class UdpAssetUploadAndWearableSaveTest {
                 val uploadsBeforeShape = sim.packets.count { it.first == Msg.AssetUploadRequest }
                 val updatesBeforeShape = sim.packets.count { it.first == Msg.UpdateInventoryItem }
                 val shapeResponder = scope.launch {
-                    val req = eventually {
-                        sim.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(uploadsBeforeShape)
+                    val req = sim.awaitState(what = "shape AssetUploadRequest") { f ->
+                        f.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(uploadsBeforeShape)
                     }
                     val rr = WireReader(req.second)
                     val txId = rr.uuid()
                     val assetType = rr.u8()
                     val derived = UdpAssetUploader.deriveAssetId(txId, secureId)
                     sim.inject(Outgoing(Msg.AssetUploadComplete, WireWriter().uuid(derived).u8(assetType).bool(true).toByteArray(), true))
-                    val updatePkt = eventually {
-                        sim.packets.filter { it.first == Msg.UpdateInventoryItem }.getOrNull(updatesBeforeShape)
+                    val updatePkt = sim.awaitState(what = "shape UpdateInventoryItem") { f ->
+                        f.packets.filter { it.first == Msg.UpdateInventoryItem }.getOrNull(updatesBeforeShape)
                     }
                     sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updatePkt.second, derived))
                 }
@@ -963,7 +998,7 @@ class UdpAssetUploadAndWearableSaveTest {
             try {
                 val secureId = UUID.randomUUID()
                 session.connect(buildLogin(sim, secureId))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 capability") { it["InventoryAPIv3"] != null }
 
                 val wearablesBody = WireWriter()
                     .uuid(sim.agent)
@@ -975,7 +1010,9 @@ class UdpAssetUploadAndWearableSaveTest {
                     .u8(WearableType.SHIRT.code)
                     .toByteArray()
                 sim.inject(Outgoing(Msg.AgentWearablesUpdate, wearablesBody, true))
-                eventually { session.wornWearables.value[WearableType.SHIRT]?.firstOrNull()?.itemId?.takeIf { it == shirtItemId } }
+                val _ = session.wornWearables.awaitState(what = "worn shirt") {
+                    it[WearableType.SHIRT]?.firstOrNull()?.itemId == shirtItemId
+                }
 
                 assertFalse(session.canModifyWearable(WearableType.SHIRT))
                 // fetchWornWearable hydrates metadata even if ViewerAsset cap is absent.
@@ -984,14 +1021,14 @@ class UdpAssetUploadAndWearableSaveTest {
                 assertTrue(aisGetUrls.any { it.endsWith("/item/$shirtItemId") })
 
                 val responder = scope.launch {
-                    val req = eventually { sim.packets.firstOrNull { it.first == Msg.AssetUploadRequest } }
-                    val rr = WireReader(req.second)
+                    val reqBody = sim.awaitPacket(Msg.AssetUploadRequest)
+                    val rr = WireReader(reqBody)
                     val txId = rr.uuid()
                     val assetType = rr.u8()
                     val derived = UdpAssetUploader.deriveAssetId(txId, secureId)
                     sim.inject(Outgoing(Msg.AssetUploadComplete, WireWriter().uuid(derived).u8(assetType).bool(true).toByteArray(), true))
-                    val updatePkt = eventually { sim.packets.firstOrNull { it.first == Msg.UpdateInventoryItem } }
-                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updatePkt.second, derived))
+                    val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+                    sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, derived))
                 }
 
                 val _ = session.saveWearableInPlace(
@@ -1082,7 +1119,7 @@ class UdpAssetUploadAndWearableSaveTest {
             )
             try {
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["FetchInventory2"] }
+                val _ = session.capabilities.awaitState(what = "FetchInventory2 capability") { it["FetchInventory2"] != null }
                 val wearablesBody = WireWriter()
                     .uuid(sim.agent)
                     .uuid(UUID.randomUUID())
@@ -1096,7 +1133,9 @@ class UdpAssetUploadAndWearableSaveTest {
                     .u8(WearableType.SHIRT.code)
                     .toByteArray()
                 sim.inject(Outgoing(Msg.AgentWearablesUpdate, wearablesBody, true))
-                eventually { session.wornWearables.value[WearableType.SHIRT]?.firstOrNull()?.itemId?.takeIf { it == shirtItemId } }
+                val _ = session.wornWearables.awaitState(what = "worn shirt") {
+                    it[WearableType.SHIRT]?.firstOrNull()?.itemId == shirtItemId
+                }
 
                 assertFalse(session.canModifyWornShape())
                 assertFalse(session.canModifyWearable(WearableType.SHIRT))
@@ -1136,13 +1175,17 @@ class UdpAssetUploadAndWearableSaveTest {
             )
             try {
                 session.connect(buildLogin(sim))
-                eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 capability") {
+                    it["FetchInventoryDescendents2"] != null
+                }
                 assertTrue(session.capabilities.value["FetchInventory2"] == null)
                 assertTrue(session.capabilities.value["InventoryAPIv3"] == null)
 
                 // Inject worn shape without fetching Body Parts folder.
                 injectWornShape(sim)
-                eventually { session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.itemId?.takeIf { it == shapeItemId } }
+                val _ = session.wornWearables.awaitState(what = "worn shape") {
+                    it[WearableType.SHAPE]?.firstOrNull()?.itemId == shapeItemId
+                }
 
                 assertFalse(session.canModifyWornShape())
                 assertFalse(session.canModifyWearable(WearableType.SHAPE))
@@ -1259,17 +1302,19 @@ class UdpAssetUploadAndWearableSaveTest {
             try {
                 val secureId = UUID.randomUUID()
                 session.connect(buildLogin(sim, secureId))
-                eventually { session.capabilities.value["FetchInventory2"] }
+                val _ = session.capabilities.awaitState(what = "FetchInventory2 capability") { it["FetchInventory2"] != null }
                 session.fetchInventoryFolder(bodyPartsId)
                 injectWornShape(sim)
-                eventually { session.wornWearables.value[WearableType.SHAPE]?.firstOrNull()?.assetId?.takeIf { it == oldShapeAssetId } }
+                val _ = session.wornWearables.awaitState(what = "worn shape asset") {
+                    it[WearableType.SHAPE]?.firstOrNull()?.assetId == oldShapeAssetId
+                }
 
                 val smallShape = LLWearable.createDefault(WearableType.SHAPE, "Everyday Shape")
 
                 // 1. Simulator does NOT send UpdateCreateInventoryItem and FetchInventory2 still shows old assetId -> must fail.
                 val unconfirmedResponder = scope.launch {
-                    val req = eventually { sim.packets.firstOrNull { it.first == Msg.AssetUploadRequest } }
-                    val rr = WireReader(req.second)
+                    val reqBody = sim.awaitPacket(Msg.AssetUploadRequest)
+                    val rr = WireReader(reqBody)
                     val txId = rr.uuid()
                     val assetType = rr.u8()
                     val derived = UdpAssetUploader.deriveAssetId(txId, secureId)
@@ -1289,8 +1334,8 @@ class UdpAssetUploadAndWearableSaveTest {
                 val uploadsBeforeFallback = sim.packets.count { it.first == Msg.AssetUploadRequest }
                 var expectedFallbackAsset: UUID? = null
                 val fallbackResponder = scope.launch {
-                    val req = eventually {
-                        sim.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(uploadsBeforeFallback)
+                    val req = sim.awaitState(what = "fallback AssetUploadRequest") { f ->
+                        f.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(uploadsBeforeFallback)
                     }
                     val rr = WireReader(req.second)
                     val txId = rr.uuid()

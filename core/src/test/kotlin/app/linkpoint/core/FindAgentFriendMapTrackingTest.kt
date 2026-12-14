@@ -19,7 +19,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,15 +51,6 @@ class FindAgentFriendMapTrackingTest {
         mfaHash = null,
         raw = emptyMap(),
     )
-
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
-    }
 
     @Test
     fun findAgentRequestWireEncodingMatchesMessageTemplate() {
@@ -194,7 +184,9 @@ class FindAgentFriendMapTrackingTest {
             )
 
             // Wait for friend name resolution from FakeSim
-            eventually { session.friends.value.firstOrNull { it.id == friendId } }
+            val _ = session.friends.awaitStateValue(what = "friend entry") { friends ->
+                friends.firstOrNull { it.id == friendId }
+            }
 
             session.findFriendOnMap(friendId)
             val searching = session.trackedFriendLocation.value
@@ -202,8 +194,8 @@ class FindAgentFriendMapTrackingTest {
             assertEquals(friendId, searching!!.friendId)
             assertEquals(TrackedFriendLocation.Status.SEARCHING, searching.status)
 
-            val sentPacket = eventually { sim.packets.firstOrNull { it.first == Msg.FindAgent } }
-            val sentParsed = Messages.parse(sentPacket.first, sentPacket.second) as Incoming.FindAgent
+            val sentBody = sim.awaitPacket(Msg.FindAgent)
+            val sentParsed = Messages.parse(Msg.FindAgent, sentBody) as Incoming.FindAgent
             assertEquals(sim.agent, sentParsed.hunterId)
             assertEquals(friendId, sentParsed.preyId)
 
@@ -223,8 +215,8 @@ class FindAgentFriendMapTrackingTest {
                 ),
             )
 
-            val located = eventually {
-                session.trackedFriendLocation.value?.takeIf { it.status == TrackedFriendLocation.Status.LOCATED }
+            val located = session.trackedFriendLocation.awaitStateValue(what = "located friend") {
+                it?.takeIf { loc -> loc.status == TrackedFriendLocation.Status.LOCATED }
             }
             assertEquals(friendId, located.friendId)
             assertEquals(1002, located.gridX)
@@ -249,8 +241,8 @@ class FindAgentFriendMapTrackingTest {
                 ),
             )
 
-            val unavailable = eventually {
-                session.trackedFriendLocation.value?.takeIf { it.status == TrackedFriendLocation.Status.UNAVAILABLE }
+            val unavailable = session.trackedFriendLocation.awaitStateValue(what = "unavailable friend") {
+                it?.takeIf { loc -> loc.status == TrackedFriendLocation.Status.UNAVAILABLE }
             }
             assertEquals(friendId, unavailable.friendId)
             assertEquals(0L, unavailable.regionHandle)

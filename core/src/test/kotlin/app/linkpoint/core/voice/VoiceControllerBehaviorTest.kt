@@ -1,13 +1,14 @@
 package app.linkpoint.core.voice
 
 import app.linkpoint.core.FakeHttp
+import app.linkpoint.core.TestSignal
+import app.linkpoint.core.awaitState
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,9 +30,11 @@ class VoiceControllerBehaviorTest {
         override var listener: VoiceDataChannelListener? = null
         override var isOpen: Boolean = false
         val sent = CopyOnWriteArrayList<String>()
+        val sentSignal = TestSignal()
         override fun send(text: String): Boolean {
             if (!isOpen) return false
             sent += text
+            sentSignal.signal()
             return true
         }
         override fun close() {
@@ -136,14 +139,6 @@ class VoiceControllerBehaviorTest {
 
     private fun newScope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    private suspend fun waitUntil(timeoutMs: Long = 1_500L, predicate: () -> Boolean) {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (!predicate() && System.currentTimeMillis() < deadline) {
-            delay(10)
-        }
-        assertTrue("Condition was not met within ${timeoutMs}ms", predicate())
-    }
-
     @Test
     fun holdToTalkAndTogglePttTransitionsControlMicrophone() = runBlocking {
         val sc = newScope()
@@ -216,7 +211,7 @@ class VoiceControllerBehaviorTest {
 
             // Self joins and begins transmitting via Toggle PTT.
             peer.channel.incoming("""{"$selfId":{"j":{"p":true}}}""")
-            waitUntil { selfId in controller.participants.value }
+            val _ = controller.participants.awaitState(timeoutMs = 1_500L, what = "self joined") { selfId in it }
             controller.toggleUserPttState()
             assertTrue(controller.pttActive.value)
             assertFalse(controller.microphoneMuted.value)
@@ -224,14 +219,15 @@ class VoiceControllerBehaviorTest {
 
             // Moderator mutes local user on spatial channel -> cuts mic & resets PTT to false.
             peer.channel.incoming("""{"m":{"$selfId":true}}""")
-            waitUntil { !controller.pttActive.value && controller.microphoneMuted.value }
+            val _ = controller.pttActive.awaitState(timeoutMs = 1_500L, what = "ptt reset") { !it }
+            val _ = controller.microphoneMuted.awaitState(timeoutMs = 1_500L, what = "mic muted") { it }
             assertFalse(controller.pttActive.value)
             assertTrue(controller.microphoneMuted.value)
             assertEquals(false, peer.micEnabled)
 
             // Moderator lifts mute -> mic MUST stay muted until resident engages PTT again.
             peer.channel.incoming("""{"m":{"$selfId":false}}""")
-            waitUntil { controller.participants.value[selfId]?.muted == false }
+            val _ = controller.participants.awaitState(timeoutMs = 1_500L, what = "moderator mute lifted") { it[selfId]?.muted == false }
             assertFalse(controller.pttActive.value)
             assertTrue(controller.microphoneMuted.value)
             assertEquals(false, peer.micEnabled)
@@ -273,14 +269,18 @@ class VoiceControllerBehaviorTest {
             // When speakerA joins (or leaves and rejoins), saved volume is automatically re-applied.
             peer.channel.sent.clear()
             peer.channel.incoming("""{"$speakerA":{"j":{"p":true}}}""")
-            waitUntil { peer.channel.sent.any { it == SlData.gainFrame(speakerA, 0.75f, initialJoin = true) } }
+            peer.channel.sentSignal.awaitCondition(timeoutMs = 1_500L, what = "speakerA initial gain frame") {
+                peer.channel.sent.any { it == SlData.gainFrame(speakerA, 0.75f, initialJoin = true) }
+            }
 
             // SpeakerA leaves and rejoins -> saved volume is re-applied again.
             peer.channel.incoming("""{"$speakerA":{"l":true}}""")
-            waitUntil { speakerA !in controller.participants.value }
+            val _ = controller.participants.awaitState(timeoutMs = 1_500L, what = "speakerA left") { speakerA !in it }
             peer.channel.sent.clear()
             peer.channel.incoming("""{"$speakerA":{"j":{"p":true}}}""")
-            waitUntil { peer.channel.sent.any { it == SlData.gainFrame(speakerA, 0.75f, initialJoin = true) } }
+            peer.channel.sentSignal.awaitCondition(timeoutMs = 1_500L, what = "speakerA rejoin gain frame") {
+                peer.channel.sent.any { it == SlData.gainFrame(speakerA, 0.75f, initialJoin = true) }
+            }
         } finally {
             sc.cancel()
         }
@@ -338,7 +338,8 @@ class VoiceControllerBehaviorTest {
 
             // External AUDIOFOCUS_LOSS suspends mic -> UI mute state reflects suspended mic.
             peer.simulateFocusSuspended(true)
-            waitUntil { controller.audioFocusSuspended.value && controller.microphoneMuted.value }
+            val _ = controller.audioFocusSuspended.awaitState(timeoutMs = 1_500L, what = "focus suspended") { it }
+            val _ = controller.microphoneMuted.awaitState(timeoutMs = 1_500L, what = "mic muted on focus loss") { it }
             assertTrue(controller.audioFocusSuspended.value)
             assertTrue(controller.microphoneMuted.value)
             assertEquals(false, peer.micEnabled)
@@ -353,7 +354,8 @@ class VoiceControllerBehaviorTest {
             // Once Android grants focus, tapping unmute recovers mic without rejoining.
             peer.reacquireSucceeds = true
             controller.setMicrophoneMuted(false)
-            waitUntil { !controller.audioFocusSuspended.value && !controller.microphoneMuted.value }
+            val _ = controller.audioFocusSuspended.awaitState(timeoutMs = 1_500L, what = "focus restored") { !it }
+            val _ = controller.microphoneMuted.awaitState(timeoutMs = 1_500L, what = "mic unmuted") { !it }
             assertFalse(controller.audioFocusSuspended.value)
             assertFalse(controller.microphoneMuted.value)
             assertEquals(true, peer.micEnabled)
@@ -365,12 +367,16 @@ class VoiceControllerBehaviorTest {
             assertFalse(controller.microphoneMuted.value)
 
             peer.simulateFocusSuspended(true)
-            waitUntil { controller.audioFocusSuspended.value && !controller.pttActive.value && controller.microphoneMuted.value }
+            val _ = controller.audioFocusSuspended.awaitState(timeoutMs = 1_500L, what = "ptt focus suspended") { it }
+            val _ = controller.pttActive.awaitState(timeoutMs = 1_500L, what = "ptt cleared on focus loss") { !it }
+            val _ = controller.microphoneMuted.awaitState(timeoutMs = 1_500L, what = "mic muted on ptt focus loss") { it }
             assertFalse(controller.pttActive.value)
             assertTrue(controller.microphoneMuted.value)
 
             controller.setUserPttState(true)
-            waitUntil { !controller.audioFocusSuspended.value && controller.pttActive.value && !controller.microphoneMuted.value }
+            val _ = controller.audioFocusSuspended.awaitState(timeoutMs = 1_500L, what = "ptt focus restored") { !it }
+            val _ = controller.pttActive.awaitState(timeoutMs = 1_500L, what = "ptt active") { it }
+            val _ = controller.microphoneMuted.awaitState(timeoutMs = 1_500L, what = "mic unmuted on ptt") { !it }
             assertTrue(controller.pttActive.value)
             assertFalse(controller.microphoneMuted.value)
             assertEquals(true, peer.micEnabled)
@@ -393,7 +399,7 @@ class VoiceControllerBehaviorTest {
             val peer = engine.peers.last()
             peer.channel.open()
             peer.channel.incoming("""{"$selfId":{"j":{"p":true}}}""")
-            waitUntil { selfId in controller.participants.value }
+            val _ = controller.participants.awaitState(timeoutMs = 1_500L, what = "self joined") { selfId in it }
 
             // User manually mutes mic.
             controller.setMicrophoneMuted(true)
@@ -402,22 +408,23 @@ class VoiceControllerBehaviorTest {
 
             // Transient focus loss + gain must NOT unmute manually muted user.
             peer.simulateFocusSuspended(true)
-            waitUntil { controller.audioFocusSuspended.value }
+            val _ = controller.audioFocusSuspended.awaitState(timeoutMs = 1_500L, what = "focus suspended") { it }
             peer.simulateFocusSuspended(false)
-            waitUntil { !controller.audioFocusSuspended.value }
+            val _ = controller.audioFocusSuspended.awaitState(timeoutMs = 1_500L, what = "focus restored") { !it }
             assertTrue(controller.microphoneMuted.value)
 
             // User unmutes, then moderator mutes user.
             controller.setMicrophoneMuted(false)
             assertFalse(controller.microphoneMuted.value)
             peer.channel.incoming("""{"m":{"$selfId":true}}""")
-            waitUntil { controller.moderatorMuted.value && controller.microphoneMuted.value }
+            val _ = controller.moderatorMuted.awaitState(timeoutMs = 1_500L, what = "moderator muted") { it }
+            val _ = controller.microphoneMuted.awaitState(timeoutMs = 1_500L, what = "mic muted by moderator") { it }
 
             // Focus loss + gain must NOT unmute moderator-muted user.
             peer.simulateFocusSuspended(true)
-            waitUntil { controller.audioFocusSuspended.value }
+            val _ = controller.audioFocusSuspended.awaitState(timeoutMs = 1_500L, what = "focus suspended") { it }
             peer.simulateFocusSuspended(false)
-            waitUntil { !controller.audioFocusSuspended.value }
+            val _ = controller.audioFocusSuspended.awaitState(timeoutMs = 1_500L, what = "focus restored") { !it }
             assertTrue(controller.moderatorMuted.value)
             assertTrue(controller.microphoneMuted.value)
         } finally {

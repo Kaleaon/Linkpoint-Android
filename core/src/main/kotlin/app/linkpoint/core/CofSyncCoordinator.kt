@@ -81,6 +81,28 @@ internal class CofSyncCoordinator(
     }
 
     /**
+     * Remove COF `AT_LINK_FOLDER` base-outfit entries targeting any folder ID in [deletedFolderIds].
+     * Fetches COF first if unloaded before scanning COF entries.
+     */
+    suspend fun removeFolderLinksMatching(
+        deletedFolderIds: Set<UUID>,
+    ): Boolean = withOptionalLock {
+        if (deletedFolderIds.isEmpty()) return@withOptionalLock true
+        val cofId = currentCofId() ?: return@withOptionalLock true
+        if (!ensureCofLoadedLocked(cofId, notifyOnFailure = true)) return@withOptionalLock false
+        val matchingIds =
+            inventoryFlow.value.items[cofId]
+                .orEmpty()
+                .filter { entry ->
+                    entry.assetType == ViewerSession.AT_LINK_FOLDER &&
+                        entry.assetId != null &&
+                        entry.assetId in deletedFolderIds
+                }.map { it.id }
+        if (matchingIds.isEmpty()) return@withOptionalLock true
+        removeLinksByIdsLocked(cofId, matchingIds)
+    }
+
+    /**
      * Atomically load an unloaded COF, delete links for [replacedItemIds],
      * create new `AT_LINK` entries for [itemsToLink], and optionally replace the
      * `AT_LINK_FOLDER` base-outfit marker.
