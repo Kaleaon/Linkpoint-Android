@@ -5,6 +5,8 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.mock.ObjectPackets
 import app.linkpoint.core.mock.ObjectSpec
+import app.linkpoint.core.net.Circuit
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
@@ -26,6 +28,7 @@ import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.KeyframeAnim
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.MeshFace
+import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
@@ -41,16 +44,26 @@ import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -875,5 +888,308 @@ class ViewerParityTest {
         assertEquals(0xD8.toByte(), injected[1])
         assertEquals(0xFF.toByte(), injected[2])
         assertEquals(0xE1.toByte(), injected[3])
+    }
+
+    @Test
+    fun concurrentMediaMapMutationsRemainThreadSafe(): Unit = runBlocking {
+        FakeSim("MediaSim", 1000, 1001).use { sim ->
+            val http = FakeHttp { url, body ->
+                when {
+                    url.endsWith("/seed") -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "EventQueueGet" to "http://caps.test/eq",
+                                "ObjectMedia" to "http://caps.test/media",
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    url.endsWith("/media") -> {
+                        val req = Llsd.parseXml(body) as? Map<*, *>
+                        val version = req?.get("media_version") as? String ?: "x-mv:0000000001/${UUID(0, 1)}"
+                        val resp = mapOf(
+                            "media_version" to version,
+                            "object_media_data" to listOf(
+                                mapOf(
+                                    "home_url" to "https://example.com/media",
+                                    "current_url" to "https://example.com/media",
+                                    "auto_play" to true,
+                                    "width_pixels" to 64,
+                                    "height_pixels" to 64,
+                                ),
+                            ),
+                        )
+                        HttpResponse(200, Llsd.toXml(resp).toByteArray())
+                    }
+
+                    url.endsWith("/eq") -> {
+                        Thread.sleep(30)
+                        HttpResponse(499, ByteArray(0))
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val login = LoginResult(
+                    agentId = sim.agent.toString(),
+                    sessionId = UUID.randomUUID().toString(),
+                    secureSessionId = "",
+                    circuitCode = 91,
+                    simIp = "127.0.0.1",
+                    simPort = sim.socket.localPort,
+                    seedCapability = "http://caps.test/seed",
+                    firstName = "Test",
+                    lastName = "Resident",
+                    regionX = sim.gridX * 256,
+                    regionY = sim.gridY * 256,
+                    message = "",
+                    buddies = emptyList(),
+                    inventoryRootId = null,
+                    mfaHash = null,
+                    raw = emptyMap(),
+                )
+                session.connect(login)
+                waitUntil { session.capabilities.value["ObjectMedia"] }
+
+                val mediaObjectIds = (1..8).map { idx ->
+                    val id = UUID(10L, idx.toLong())
+                    sim.inject(
+                        Outgoing(
+                            Msg.ObjectUpdate,
+                            ObjectPackets.full(
+                                ObjectSpec(
+                                    localId = 500L + idx,
+                                    fullId = id,
+                                    position = Vec3(128f, 128f, 25f),
+                                    mediaVersion = "x-mv:0000000001/$id",
+                                ),
+                            ),
+                            reliable = true,
+                        ),
+                    )
+                    id
+                }
+                waitUntil { if (mediaObjectIds.all { session.mediaImplFor(it, 0) != null }) true else null }
+
+                val frame = ObjectMediaPlayback.MediaFrame(
+                    textureWidth = 4,
+                    textureHeight = 4,
+                    dirtyX = 0,
+                    dirtyY = 0,
+                    dirtyWidth = 4,
+                    dirtyHeight = 4,
+                    rgba = ByteArray(4 * 4 * 4),
+                )
+
+                val workers = (0 until 6).map { worker ->
+                    async(Dispatchers.Default) {
+                        repeat(60) { iter ->
+                            val id = mediaObjectIds[(worker + iter) % mediaObjectIds.size]
+                            when (iter % 6) {
+                                0 -> session.playObjectMedia(id, 0)
+
+                                1 -> {
+                                    val _ = session.submitMediaFrame(id, 0, frame)
+                                }
+
+                                2 -> session.markMediaTextureCreated(id, 0)
+
+                                3 -> session.seekObjectMedia(id, 0, iter.toFloat())
+
+                                4 -> session.navigateObjectMedia(id, 0, "https://example.com/v$iter", "text/html")
+
+                                else -> {
+                                    val _ = session.mediaImplsSnapshot()
+                                    val _ = session.drainMediaFrames()
+                                }
+                            }
+                            if (worker == 0 && iter % 10 == 0) {
+                                val nextSeq = (iter / 10) + 2
+                                val ver = "x-mv:${nextSeq.toString().padStart(10, '0')}/$id"
+                                sim.inject(
+                                    Outgoing(
+                                        Msg.ObjectUpdate,
+                                        ObjectPackets.full(
+                                            ObjectSpec(
+                                                localId = 500L + ((worker + iter) % mediaObjectIds.size) + 1,
+                                                fullId = id,
+                                                position = Vec3(128f, 128f, 25f),
+                                                mediaVersion = ver,
+                                            ),
+                                        ),
+                                        reliable = true,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+                workers.awaitAll()
+                assertTrue(session.mediaImplsSnapshot().isNotEmpty())
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun concurrentEnableChildWithImmediatePacketsCreatesOnlyOneActiveCircuit(): Unit = runBlocking {
+        FakeSim("RootSim", 1000, 1001).use { rootSim ->
+            FakeSim("NeighborSim", 1001, 1001).use { neighborSim ->
+                val createdCircuits = CopyOnWriteArrayList<Circuit>()
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                try {
+                    val session = ViewerSession(
+                        http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },
+                        scope = scope,
+                        circuitFactory = { s, h, p ->
+                            Circuit(
+                                scope = s,
+                                remote = InetSocketAddress(InetAddress.getByName(h), p),
+                                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                            ).also { createdCircuits += it }
+                        },
+                        endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    )
+                    val login = LoginResult(
+                        agentId = rootSim.agent.toString(),
+                        sessionId = UUID.randomUUID().toString(),
+                        secureSessionId = "",
+                        circuitCode = 92,
+                        simIp = "127.0.0.1",
+                        simPort = rootSim.socket.localPort,
+                        seedCapability = "",
+                        firstName = "Test",
+                        lastName = "Resident",
+                        regionX = rootSim.gridX * 256,
+                        regionY = rootSim.gridY * 256,
+                        message = "",
+                        buddies = emptyList(),
+                        inventoryRootId = null,
+                        mfaHash = null,
+                        raw = emptyMap(),
+                    )
+                    session.connect(login)
+                    waitUntil { session.region.value?.takeIf { it.name == "RootSim" } }
+
+                    val startGate = CountDownLatch(1)
+                    val callers = (1..8).map {
+                        async(Dispatchers.Default) {
+                            assertTrue(startGate.await(5, TimeUnit.SECONDS))
+                            session.enableChild("127.0.0.1", neighborSim.socket.localPort, circuitCode = 92)
+                        }
+                    }
+                    startGate.countDown()
+                    callers.awaitAll()
+
+                    waitUntil {
+                        neighborSim.packets.firstOrNull { it.first == Msg.UseCircuitCode }
+                    }
+                    neighborSim.inject(
+                        Outgoing(
+                            Msg.RegionHandshake,
+                            WireWriter().u32(0).u8(13).str1("NeighborSim").uuid(UUID.randomUUID()).bool(false).f32(20f).f32(1f).uuid(UUID.randomUUID())
+                                .also { w ->
+                                    repeat(4) { w.uuid(UUID(0, 0)) }
+                                    repeat(4) { w.uuid(UUID(9, it.toLong())) }
+                                    repeat(4) { w.f32(10f + it) }
+                                    repeat(4) { w.f32(40f) }
+                                }.toByteArray(),
+                            reliable = true,
+                        ),
+                    )
+                    waitUntil {
+                        neighborSim.packets.firstOrNull { it.first == Msg.RegionHandshakeReply }
+                    }
+                    val neighborCircuits = createdCircuits.filter { it.remote.port == neighborSim.socket.localPort }
+                    assertTrue(neighborCircuits.isNotEmpty())
+                    val openNeighborCircuits = neighborCircuits.filter { !it.isClosed && !it.isSocketClosed }
+                    assertEquals("Exactly one child circuit must remain open for a given neighbour key", 1, openNeighborCircuits.size)
+                    val duplicateCircuits = neighborCircuits.filter { it !== openNeighborCircuits.single() }
+                    assertTrue(duplicateCircuits.all { it.isClosed && it.isSocketClosed })
+
+                    session.logout()
+                } finally {
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun enterSimulatorCancellationClosesBothFreshAndPreviousCircuits(): Unit = runBlocking {
+        FakeSim("OriginSim", 1000, 1001).use { originSim ->
+            DatagramSocket(0, InetAddress.getByName("127.0.0.1")).use { silentDest ->
+                val createdCircuits = CopyOnWriteArrayList<Circuit>()
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                try {
+                    val session = ViewerSession(
+                        http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },
+                        scope = scope,
+                        circuitFactory = { s, h, p ->
+                            Circuit(
+                                scope = s,
+                                remote = InetSocketAddress(InetAddress.getByName(h), p),
+                                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                            ).also { createdCircuits += it }
+                        },
+                        endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    )
+                    val login = LoginResult(
+                        agentId = originSim.agent.toString(),
+                        sessionId = UUID.randomUUID().toString(),
+                        secureSessionId = "",
+                        circuitCode = 93,
+                        simIp = "127.0.0.1",
+                        simPort = originSim.socket.localPort,
+                        seedCapability = "",
+                        firstName = "Test",
+                        lastName = "Resident",
+                        regionX = originSim.gridX * 256,
+                        regionY = originSim.gridY * 256,
+                        message = "",
+                        buddies = emptyList(),
+                        inventoryRootId = null,
+                        mfaHash = null,
+                        raw = emptyMap(),
+                    )
+                    session.connect(login)
+                    waitUntil { session.region.value?.takeIf { it.name == "OriginSim" } }
+                    assertEquals(1, createdCircuits.size)
+                    val previousCircuit = createdCircuits[0]
+                    assertFalse(previousCircuit.isClosed)
+
+                    // Cancel only the enterSimulator coroutine while session scope stays active.
+                    val switchJob = scope.launch {
+                        session.enterSimulator(
+                            ip = "127.0.0.1",
+                            port = silentDest.localPort,
+                            seedCapability = "",
+                            timeoutMs = 15_000L,
+                            circuitCode = 93,
+                            startCapabilities = false,
+                        )
+                    }
+                    waitUntil { createdCircuits.getOrNull(1) }
+                    val freshCircuit = createdCircuits[1]
+
+                    switchJob.cancelAndJoin()
+
+                    assertTrue("Fresh circuit must be closed when enterSimulator is cancelled", freshCircuit.isClosed)
+                    assertTrue("Fresh socket must be closed when enterSimulator is cancelled", freshCircuit.isSocketClosed)
+                    assertTrue("Previous circuit must be closed when enterSimulator is cancelled", previousCircuit.isClosed)
+                    assertTrue("Previous socket must be closed when enterSimulator is cancelled", previousCircuit.isSocketClosed)
+
+                    session.logout()
+                } finally {
+                    scope.cancel()
+                }
+            }
+        }
     }
 }
