@@ -13,6 +13,7 @@ import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.core.net.ChatType
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.ImDialog
 import app.linkpoint.core.net.Incoming
@@ -20,6 +21,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.SimEvent
+import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1094,5 +1096,165 @@ class NotificationCenterAndLoadUrlTest {
             session.logout()
             sc.cancel()
         }
+    }
+
+    private fun decodeChatFromViewerPackets(sim: FakeSim): List<Triple<String, Int, Int>> = sim.packets
+        .filter { it.first == Msg.ChatFromViewer }
+        .map { (_, body) ->
+            val r = WireReader(body)
+            r.uuid() // AgentID
+            r.uuid() // SessionID
+            val text = r.str2()
+            val chatType = r.u8()
+            val channel = r.s32()
+            Triple(text, chatType, channel)
+        }
+
+    @Test
+    fun outgoingLocalChatTypingSendsDeduplicatedPacketsRespectsRlvaAndResetsOnDisconnect() = runBlocking {
+        assertEquals(0, ChatType.WHISPER)
+        assertEquals(1, ChatType.NORMAL)
+        assertEquals(2, ChatType.SHOUT)
+        assertEquals(4, ChatType.START_TYPING)
+        assertEquals(5, ChatType.STOP_TYPING)
+
+        val sc = scope()
+        val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        // Disconnected calls must safely no-op without throwing.
+        s.setLocalChatTyping(true)
+        s.setLocalChatTyping(false)
+
+        FakeSim().use { sim ->
+            s.connect(login(sim))
+
+            // Start typing -> one START_TYPING packet; repeated true is deduplicated.
+            s.setLocalChatTyping(true)
+            s.setLocalChatTyping(true)
+            eventually { decodeChatFromViewerPackets(sim).takeIf { it.size == 1 } }
+            delay(100)
+            assertEquals(listOf(Triple("", ChatType.START_TYPING, 0)), decodeChatFromViewerPackets(sim))
+
+            // Stop typing -> one STOP_TYPING packet; repeated false is deduplicated.
+            s.setLocalChatTyping(false)
+            s.setLocalChatTyping(false)
+            eventually { decodeChatFromViewerPackets(sim).takeIf { it.size == 2 } }
+            delay(100)
+            assertEquals(
+                listOf(
+                    Triple("", ChatType.START_TYPING, 0),
+                    Triple("", ChatType.STOP_TYPING, 0),
+                ),
+                decodeChatFromViewerPackets(sim),
+            )
+
+            // Sending local chat clears active local typing state with STOP_TYPING before chat.
+            s.setLocalChatTyping(true)
+            eventually { decodeChatFromViewerPackets(sim).takeIf { it.size == 3 } }
+            s.sendChat("hello world", chatType = ChatType.WHISPER, channel = 0)
+            eventually { decodeChatFromViewerPackets(sim).takeIf { it.size == 5 } }
+            assertEquals(Triple("", ChatType.STOP_TYPING, 0), decodeChatFromViewerPackets(sim)[3])
+            assertEquals(Triple("hello world", ChatType.WHISPER, 0), decodeChatFromViewerPackets(sim)[4])
+
+            // RLVa @sendchat=n blocks outgoing local typing packets without throwing.
+            s.setRlvaEnabled(true)
+            val rlvaObj = UUID.randomUUID()
+            sim.inject(
+                Outgoing(
+                    Msg.ChatFromSimulator,
+                    WireWriter()
+                        .str1("RLV Relay")
+                        .uuid(rlvaObj)
+                        .uuid(sim.agent)
+                        .u8(2) // object
+                        .u8(8) // owner say
+                        .u8(1)
+                        .vec3(0f, 0f, 0f)
+                        .str2("@sendchat=n")
+                        .toByteArray(),
+                    reliable = true,
+                ),
+            )
+            eventually { if (!s.rlva.canSendChat(0)) true else null }
+            val countBeforeRlva = decodeChatFromViewerPackets(sim).size
+            s.setLocalChatTyping(true)
+            s.setLocalChatTyping(false)
+            delay(120)
+            assertEquals(countBeforeRlva, decodeChatFromViewerPackets(sim).size)
+
+            // Disable RLVa, start typing, then disconnect and reconnect to verify state resets.
+            s.setRlvaEnabled(false)
+            s.setLocalChatTyping(true)
+            eventually { decodeChatFromViewerPackets(sim).takeIf { it.size == countBeforeRlva + 1 } }
+            s.logout()
+        }
+
+        FakeSim().use { sim2 ->
+            s.connect(login(sim2))
+            s.setLocalChatTyping(true)
+            eventually { decodeChatFromViewerPackets(sim2).takeIf { it.size == 1 } }
+            assertEquals(Triple("", ChatType.START_TYPING, 0), decodeChatFromViewerPackets(sim2).single())
+            s.logout()
+        }
+        sc.cancel()
+    }
+
+    @Test
+    fun outgoingImTypingSendsDeduplicatedPacketsClearsOnSendAndResetsOnDisconnect() = runBlocking {
+        val sc = scope()
+        val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val pal = UUID.randomUUID()
+        // Disconnected calls must safely no-op without throwing.
+        s.setImTyping(pal, true)
+        s.setImTyping(pal, false)
+
+        FakeSim().use { sim ->
+            s.connect(login(sim))
+
+            // Self / null target must be ignored.
+            s.setImTyping(Messages.NULL_UUID, true)
+            s.setImTyping(sim.agent, true)
+
+            // Start typing -> one TYPING_START; repeated true is deduplicated.
+            s.setImTyping(pal, true)
+            s.setImTyping(pal, true)
+            eventually { sim.imsSent.takeIf { it.size == 1 } }
+            delay(100)
+            assertEquals(listOf(Triple(ImDialog.TYPING_START, pal, "")), sim.imsSent.toList())
+
+            // Stop typing -> one TYPING_STOP; repeated false is deduplicated.
+            s.setImTyping(pal, false)
+            s.setImTyping(pal, false)
+            eventually { sim.imsSent.takeIf { it.size == 2 } }
+            delay(100)
+            assertEquals(
+                listOf(
+                    Triple(ImDialog.TYPING_START, pal, ""),
+                    Triple(ImDialog.TYPING_STOP, pal, ""),
+                ),
+                sim.imsSent.toList(),
+            )
+
+            // Sending an IM clears typing state with TYPING_STOP before the message.
+            s.setImTyping(pal, true)
+            eventually { sim.imsSent.takeIf { it.size == 3 } }
+            s.sendInstantMessage(pal, "hi there")
+            eventually { sim.imsSent.takeIf { it.size == 5 } }
+            assertEquals(Triple(ImDialog.TYPING_STOP, pal, ""), sim.imsSent[3])
+            assertEquals(Triple(0, pal, "hi there"), sim.imsSent[4])
+
+            // Start typing again and disconnect to verify reset on reconnect.
+            s.setImTyping(pal, true)
+            eventually { sim.imsSent.takeIf { it.size == 6 } }
+            s.logout()
+        }
+
+        FakeSim().use { sim2 ->
+            s.connect(login(sim2))
+            s.setImTyping(pal, true)
+            eventually { sim2.imsSent.takeIf { it.size == 1 } }
+            assertEquals(Triple(ImDialog.TYPING_START, pal, ""), sim2.imsSent.single())
+            s.logout()
+        }
+        sc.cancel()
     }
 }

@@ -72,7 +72,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -109,6 +108,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
@@ -267,6 +267,7 @@ fun ScriptCautionModal(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = cs.onErrorContainer,
+                            modifier = Modifier.linkpointHeading(),
                         )
                         Text(
                             text = stringResource(R.string.shell_notification_center_owner, objectLabel, ownerLabel),
@@ -885,6 +886,7 @@ fun NotificationCenterDrawer(
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
+                        modifier = Modifier.linkpointHeading(),
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (onOpenNotificationSettings != null) {
@@ -1092,8 +1094,10 @@ private fun NotificationCard(
     val isCautionCard = item.kind == NotificationKind.SCRIPT_PERMISSION && item.requiresCaution
     val cardBg = when {
         isCautionCard && item.isActive -> cs.errorContainer.copy(alpha = 0.45f)
+        !item.isActive -> cs.surfaceContainerLow
         else -> cs.surfaceContainerHigh
     }
+    val cardBorderWidth = if (item.isActive) 1.dp else 0.5.dp
     val cardBorder = when {
         isCautionCard && item.isActive -> cs.error
         item.status == NotificationStatus.UNREAD -> cs.primary.copy(alpha = 0.4f)
@@ -1133,10 +1137,9 @@ private fun NotificationCard(
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = cardBg,
-        border = BorderStroke(1.dp, cardBorder),
+        border = BorderStroke(cardBorderWidth, cardBorder),
         modifier = Modifier
             .fillMaxWidth()
-            .alpha(if (item.isActive) 1f else 0.65f)
             .clip(MaterialTheme.shapes.medium)
             .then(
                 if (isUnread) {
@@ -1220,7 +1223,7 @@ private fun NotificationCard(
                                 host.handleViewerUri(uri, sourceLabel = item.title.ifBlank { "Group Notice" })
                             },
                             style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurface,
+                            color = if (!item.isActive) cs.onSurfaceVariant else cs.onSurface,
                             resolveAgentName = { host.session.knownName(it) },
                             resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
                         )
@@ -1228,7 +1231,11 @@ private fun NotificationCard(
                         Text(
                             text = item.body,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = if (isCautionCard && item.isActive) cs.onErrorContainer else cs.onSurface,
+                            color = when {
+                                isCautionCard && item.isActive -> cs.onErrorContainer
+                                !item.isActive -> cs.onSurfaceVariant
+                                else -> cs.onSurface
+                            },
                         )
                     }
                 }
