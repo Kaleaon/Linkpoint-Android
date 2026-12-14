@@ -606,6 +606,132 @@ class SessionRobustnessTest {
             assertEquals(5, seedFetches.get())
             assertTrue(s.capabilities.value.isEmpty())
             assertNull("seed-gone must not raise the active-error/bug-report path", recovery.activeError.value)
+            val errorNotices = notices.value.filterIsInstance<ViewerNotice.Error>()
+            assertTrue(
+                "seed-gone probing must only emit transientRecovery notices, got: $errorNotices",
+                errorNotices.all { it.transientRecovery },
+            )
+            sc.cancel()
+        }
+    }
+
+    @Test fun transientSeed404RecoveringOnSecondProbeKeepsSessionAndMarksNoticeTransient() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val seedFetches =
+                java.util.concurrent.atomic
+                    .AtomicInteger(0)
+            val http =
+                FakeHttp { url, _ ->
+                    when {
+                        url.endsWith("/seed") -> {
+                            if (seedFetches.incrementAndGet() == 1) {
+                                HttpResponse(404, ByteArray(0))
+                            } else {
+                                HttpResponse(
+                                    200,
+                                    Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                                )
+                            }
+                        }
+
+                        url.endsWith("/eq") -> {
+                            awaitCancellation()
+                        }
+
+                        else -> {
+                            HttpResponse(404, ByteArray(0))
+                        }
+                    }
+                }
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val s =
+                ViewerSession(
+                    http,
+                    sc,
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    eventQueueBaseBackoffMs = 5L,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
+            val notices = s.notices.recordIn(sc)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+                val eqUrl = s.capabilities.awaitStateValue(timeoutMs = 8_000) { it["EventQueueGet"] }
+                assertEquals("http://caps.test/eq", eqUrl)
+                assertEquals(2, seedFetches.get())
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+                assertNull("recovered seed probe must not raise activeError", recovery.activeError.value)
+                val errorNotices = notices.value.filterIsInstance<ViewerNotice.Error>()
+                assertTrue(
+                    "transient seed probe recovery must not emit reportable ViewerNotice.Error: $errorNotices",
+                    errorNotices.all { it.transientRecovery },
+                )
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test fun consumedSingleUseSeedReturning404DoesNotReProbeOrEmitProbeLoop() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val seedFetches =
+                java.util.concurrent.atomic
+                    .AtomicInteger(0)
+            val http =
+                FakeHttp { url, _ ->
+                    when {
+                        url.endsWith("/seed") -> {
+                            if (seedFetches.incrementAndGet() == 1) {
+                                HttpResponse(
+                                    200,
+                                    Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray(),
+                                )
+                            } else {
+                                // Second Life Agni: single-use seed returns 404 after consumption.
+                                HttpResponse(404, ByteArray(0))
+                            }
+                        }
+
+                        url.endsWith("/eq") -> {
+                            HttpResponse(404, ByteArray(0))
+                        }
+
+                        else -> {
+                            HttpResponse(404, ByteArray(0))
+                        }
+                    }
+                }
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val s =
+                ViewerSession(
+                    http,
+                    sc,
+                    networkMonitor = monitor,
+                    errorRecoveryManager = recovery,
+                    eventQueueBaseBackoffMs = 5L,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
+            val notices = s.notices.recordIn(sc)
+            s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
+            val disconnected =
+                notices.awaitStateValue(timeoutMs = 8_000) { it.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull() }
+            assertTrue(disconnected.reason, disconnected.reason.contains("capabilities expired"))
+            val _ = s.state.awaitState(timeoutMs = 8_000) { it == ConnectionState.DISCONNECTED }
+            assertEquals("Consumed single-use seed must not be re-probed after 404", 2, seedFetches.get())
+            assertTrue(
+                "Consumed single-use seed 404 must not enter seedGoneProbes loop",
+                recovery.telemetryLogs.value.none { it.message.contains("Seed capability is gone (probe") },
+            )
+            assertTrue(
+                "Consumed single-use seed disconnect must not emit ViewerNotice.Error",
+                notices.value.none { it is ViewerNotice.Error },
+            )
+            assertNull("Consumed single-use seed disconnect must not raise activeError", recovery.activeError.value)
             sc.cancel()
         }
     }
