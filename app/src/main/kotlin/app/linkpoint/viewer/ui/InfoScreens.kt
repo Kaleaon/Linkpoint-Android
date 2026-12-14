@@ -1399,7 +1399,10 @@ fun InventoryScreen(host: ViewerHost) {
             },
             onRezItem = { item ->
                 activeSheetTarget = null
-                host.session.rezInventoryItem(item)
+                val result = host.session.rezInventoryItemResult(item)
+                outfitNotice = InventoryActionLogic.formatOutfitActionResult(result) { ok ->
+                    ok.detail?.takeIf { it.isNotBlank() } ?: "Rezzed ${item.name} in world."
+                }
             },
             onAddAnimationToAo = { item ->
                 activeSheetTarget = null
