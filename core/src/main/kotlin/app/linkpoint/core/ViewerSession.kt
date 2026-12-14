@@ -562,6 +562,7 @@ class ViewerSession(
 
     @Volatile private var wearablesSyncedFromServer = false
     private val wearablesRequestSent = AtomicBoolean(false)
+    private val pendingInitialWearablesAppearanceSync = AtomicBoolean(false)
     private val lastAppliedSelfCofVersion = java.util.concurrent.atomic.AtomicInteger(Int.MIN_VALUE)
     private val wornAttachmentTracker = WornAttachmentTracker()
 
@@ -2118,6 +2119,7 @@ class ViewerSession(
         clearOfferProvenance()
         wearablesSyncedFromServer = false
         wearablesRequestSent.set(false)
+        pendingInitialWearablesAppearanceSync.set(false)
         _wornWearables.value = emptyMap()
         wearableSerial.set(1L)
         attachedItemIds.clear()
@@ -2229,6 +2231,8 @@ class ViewerSession(
             requestMuteListFromServer()
             if (!wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
                 circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+            } else if (pendingInitialWearablesAppearanceSync.compareAndSet(true, false)) {
+                appearanceBakeCoordinator.requestLegacySyncIfNotSsa()
             }
             jobs += scope.launch { agentUpdateLoop() }
             jobs += scope.launch { watchdog() }
@@ -4264,7 +4268,7 @@ class ViewerSession(
                 seedCurrentRegionMapBlock()
                 movementDone?.complete(Unit)
                 sendAgentUpdate()
-                if (!wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
+                if (_state.value == ConnectionState.CONNECTED && !wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
                     circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
                 }
                 completeTeleportSession(_region.value?.name)
@@ -4700,8 +4704,18 @@ class ViewerSession(
                         }
                     }
                     _wornWearables.value = updated.mapValues { (_, list) -> list.toList() }
-                    if (circuit != null && _state.value == ConnectionState.CONNECTED) {
-                        appearanceBakeCoordinator.requestLegacySyncIfNotSsa()
+                    if (circuit != null) {
+                        if (_state.value == ConnectionState.CONNECTED) {
+                            pendingInitialWearablesAppearanceSync.set(false)
+                            appearanceBakeCoordinator.requestLegacySyncIfNotSsa()
+                        } else if (_state.value == ConnectionState.CONNECTING) {
+                            pendingInitialWearablesAppearanceSync.set(true)
+                            if (_state.value == ConnectionState.CONNECTED &&
+                                pendingInitialWearablesAppearanceSync.compareAndSet(true, false)
+                            ) {
+                                appearanceBakeCoordinator.requestLegacySyncIfNotSsa()
+                            }
+                        }
                     }
                 }
             }
@@ -21623,6 +21637,7 @@ class ViewerSession(
         muteListSyncedFromServer = false
         wearablesSyncedFromServer = false
         wearablesRequestSent.set(false)
+        pendingInitialWearablesAppearanceSync.set(false)
         _wornWearables.value = emptyMap()
         _appearanceSyncState.value = AppearanceSyncState.Idle
         _appearanceEditingDirty.value = false
