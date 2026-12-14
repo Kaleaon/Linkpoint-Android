@@ -557,7 +557,7 @@ class Prefs(
 
     /** Max avatar render complexity (ARC) before JellyDoll fallback (20k..350k, default 120k). */
     var maxAvatarComplexity: Int
-        get() = sp.getInt("max_avatar_complexity", app.linkpoint.core.scene.AvatarComplexity.DEFAULT_MAX_COMPLEXITY)
+        get() = sp.getInt("max_avatar_complexity", deviceTierDefaults.maxAvatarComplexity)
             .coerceIn(20_000, 350_000)
         set(v) = sp.edit { putInt("max_avatar_complexity", v.coerceIn(20_000, 350_000)) }
 
@@ -573,7 +573,8 @@ class Prefs(
 
     /** Directional Sun/Moon shadow map resolution multiplier (0.5x..1.5x, default 1.0x). */
     var shadowResolutionScale: Float
-        get() = sp.getFloat("shadow_resolution_scale", 1.0f).coerceIn(0.5f, 1.5f)
+        get() = sp.getFloat("shadow_resolution_scale", deviceTierDefaults.shadowResolutionScale)
+            .coerceIn(0.5f, 1.5f)
         set(v) = sp.edit { putFloat("shadow_resolution_scale", v.coerceIn(0.5f, 1.5f)) }
 
     /** 3D viewport draw distance in meters (64..256 m, default 160 m). */
@@ -612,7 +613,7 @@ class Prefs(
     var lodFactor: Float
         get() = sp.getFloat(
             "mesh_lod_factor",
-            app.linkpoint.viewer.world.WorldRenderOptimization.DEFAULT_LOD_FACTOR,
+            deviceTierDefaults.lodFactor,
         ).coerceIn(
             app.linkpoint.viewer.world.WorldRenderOptimization.MIN_LOD_FACTOR,
             app.linkpoint.viewer.world.WorldRenderOptimization.MAX_LOD_FACTOR,
@@ -642,8 +643,8 @@ class Prefs(
 
     /** Decoupled user frame-rate cap (`auto`, `24`, `30`, `45`, `60`; default `auto`). */
     var frameRateCapKey: String
-        get() = sp.getString("frame_rate_cap", app.linkpoint.viewer.world.FrameRateCap.DEFAULT.key)
-            ?: app.linkpoint.viewer.world.FrameRateCap.DEFAULT.key
+        get() = sp.getString("frame_rate_cap", deviceTierDefaults.frameRateCapKey)
+            ?: deviceTierDefaults.frameRateCapKey
         set(v) = sp.edit { putString("frame_rate_cap", app.linkpoint.viewer.world.FrameRateCap.byKey(v).key) }
 
     /** Predictive frustum mipmap preloading: preloads low-res mipmaps before objects enter the viewport. */

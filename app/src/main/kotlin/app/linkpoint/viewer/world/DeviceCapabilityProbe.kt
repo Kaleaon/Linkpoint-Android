@@ -37,6 +37,12 @@ object DeviceCapabilityProbe {
         } else {
             0
         }
+        val (glesMajor, glesMinor) = runCatching {
+            RenderBackendProbe.detectDeviceGlEsVersion(context)
+        }.getOrDefault(0 to 0)
+        val vulkanCapability = runCatching {
+            RenderBackendProbe.detectDeviceVulkanCapability(context, allowEglProbe = false)
+        }.getOrNull()
         return DeviceHardwareProfile(
             isLowRamDevice = isLowRamDevice,
             totalRamBytes = totalRamBytes,
@@ -44,6 +50,12 @@ object DeviceCapabilityProbe {
             largeMemoryClassMb = largeMemoryClassMb,
             maxHeapBytes = maxHeapBytes,
             mediaPerformanceClass = mediaPerformanceClass,
+            glesMajor = glesMajor.coerceAtLeast(0),
+            glesMinor = glesMinor.coerceAtLeast(0),
+            vulkanSupported = vulkanCapability?.supported == true,
+            vulkanMajor = (vulkanCapability?.major ?: 0).coerceAtLeast(0),
+            vulkanMinor = (vulkanCapability?.minor ?: 0).coerceAtLeast(0),
+            gpuRenderer = vulkanCapability?.gpuRenderer.orEmpty(),
         )
     }
 
