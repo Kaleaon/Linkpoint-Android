@@ -41,6 +41,7 @@ class WorldToolHostSplitTest {
             ActiveWorldTool.VOICE_MIXER,
             ActiveWorldTool.RLVA_AUDIT,
             ActiveWorldTool.LOVENSE_CONTROL,
+            ActiveWorldTool.AVATAR_HEALTH,
         )
 
         assertEquals(WorldToolPresentationMode.NONE, ActiveWorldTool.NONE.presentationMode)
@@ -120,7 +121,7 @@ class WorldToolHostSplitTest {
             "TOOLS_MENU must use ThemedToolPanel with embeddedInSheet = true",
             modalBlock.contains("ThemedToolPanel(") && modalBlock.contains("embeddedInSheet = true"),
         )
-        for (tool in listOf("TOOLS_MENU", "VOICE_MIXER", "RLVA_AUDIT", "LOVENSE_CONTROL")) {
+        for (tool in listOf("TOOLS_MENU", "VOICE_MIXER", "RLVA_AUDIT", "LOVENSE_CONTROL", "AVATAR_HEALTH")) {
             assertTrue("Modal host must route ActiveWorldTool.$tool", modalBlock.contains("ActiveWorldTool.$tool"))
         }
         for (dockedTool in listOf("QUICK_PREFS", "AO")) {

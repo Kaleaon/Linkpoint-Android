@@ -22,6 +22,7 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -998,7 +999,7 @@ class InventoryMutationsSessionTest {
                 eventually { session.capabilities.value["InventoryAPIv3"] }
 
                 val observedVersions = CopyOnWriteArrayList<Int>()
-                val collectJob = scope.launch {
+                val collectJob = scope.launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
                     session.inventory.collect { st ->
                         st.folders[serverFolderId]?.version?.let { ver ->
                             if (observedVersions.lastOrNull() != ver) {
@@ -1016,10 +1017,19 @@ class InventoryMutationsSessionTest {
                         session.inventory.value.folders[serverFolderId]?.version,
                     )
                     assertEquals(2, chunkIndex)
-                    // Confirm no redundant version oscillations occurred after reaching merged version 9.
-                    assertTrue(
-                        "Observed versions should end at merged version 9 without redundant state churn: $observedVersions",
-                        observedVersions.isEmpty() || observedVersions.last() == 9,
+                    // Ensure the collector has observed the final merged version without timing races.
+                    val settledVersions = eventually {
+                        observedVersions.takeIf { it.lastOrNull() == 9 }
+                    }
+                    assertEquals(
+                        "Observed versions should progress monotonically without oscillations: $settledVersions",
+                        settledVersions.sorted(),
+                        settledVersions,
+                    )
+                    assertEquals(
+                        "Observed versions should end at merged version 9 without redundant state churn: $settledVersions",
+                        9,
+                        settledVersions.last(),
                     )
                 } finally {
                     collectJob.cancel()
