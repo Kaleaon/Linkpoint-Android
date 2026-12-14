@@ -629,4 +629,22 @@
     <string name="shell_root_teleport_saved_recent">تم الحفظ</string>
     <string name="shell_root_teleport_blocked_disconnected">الانتقال غير متاح أثناء قطع الاتصال أو إعادة الاتصال.</string>
     <string name="shell_root_teleport_blocked_rlva">الانتقال محظور بسبب قيود RLVa النشطة على الموقع.</string>
+    <string name="more_help_grid_status_label">المساعدة وحالة الشبكة</string>
+    <string name="more_help_grid_status_subtitle">حالة الشبكة المباشرة وروابط الدعم ومعلومات النظام</string>
+    <string name="shell_help_live_grid_status_title">حالة الشبكة المباشرة</string>
+    <string name="shell_help_active_incidents_title">إشعارات وحوادث الشبكة النشطة</string>
+    <string name="shell_help_support_links_title">روابط الدعم والشبكة</string>
+    <string name="shell_help_link_status_page">صفحة حالة الشبكة</string>
+    <string name="shell_help_link_terms">شروط الخدمة</string>
+    <string name="shell_help_link_splash">صفحة الترحيب</string>
+    <string name="shell_help_link_destinations">دليل الوجهات</string>
+    <string name="shell_help_no_support_links">لا تنشر هذه الشبكة روابط دعم خارجية.</string>
+    <string name="shell_help_about_system_info_title">حول ومعلومات النظام</string>
+    <string name="shell_help_no_region">لا توجد منطقة</string>
+    <string name="shell_help_grid_label">الشبكة: %1$s</string>
+    <string name="shell_help_android_os">Android: %1$s (API %2$d)</string>
+    <string name="shell_help_copy_system_info">نسخ معلومات النظام</string>
+    <string name="shell_help_system_info_copied">تم نسخ معلومات النظام إلى الحافظة.</string>
+    <string name="shell_help_open_diagnostics">فتح التشخيص وتقارير الأخطاء</string>
+    <string name="shell_help_capabilities_count">القدرات المحمّلة: %1$d</string>
 </resources>

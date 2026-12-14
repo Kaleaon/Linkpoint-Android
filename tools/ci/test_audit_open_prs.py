@@ -87,7 +87,7 @@ class RulesetConfigTest(unittest.TestCase):
     def test_loads_required_checks_and_merge_method_from_repo_ruleset(self) -> None:
         checks, merge_method = audit.load_ruleset_config(RULESET_PATH)
         self.assertEqual(set(checks), set(audit.DEFAULT_REQUIRED_CHECKS))
-        self.assertEqual(len(checks), 5)
+        self.assertEqual(len(checks), 3)
         self.assertIn(merge_method, ("MERGE", "SQUASH"))
 
 
@@ -163,29 +163,33 @@ class ClassificationTest(unittest.TestCase):
         )
 
     def test_failing_required_check_blocks_auto_merge(self) -> None:
-        checks = list(make_passing_checks())
-        checks[1] = {
-            "__typename": "CheckRun",
-            "name": "verify / Android App Unit Tests & Lint",
-            "status": "COMPLETED",
-            "conclusion": "FAILURE",
-            "startedAt": "2026-12-14T10:00:00Z",
-            "completedAt": "2026-12-14T10:20:00Z",
-        }
+        checks = [
+            {
+                "__typename": "CheckRun",
+                "name": "verify / Verify Gate",
+                "status": "COMPLETED",
+                "conclusion": "FAILURE",
+                "startedAt": "2026-12-14T10:00:00Z",
+                "completedAt": "2026-12-14T10:20:00Z",
+            }
+            if c["name"] == "verify / Verify Gate"
+            else c
+            for c in make_passing_checks()
+        ]
         pr = make_pr(check_contexts=tuple(checks))
         decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
 
         self.assertEqual(decision.classification, "waiting")
         self.assertFalse(decision.should_enable_auto_merge)
         self.assertEqual(
-            decision.failing_checks, ("verify / Android App Unit Tests & Lint",)
+            decision.failing_checks, ("verify / Verify Gate",)
         )
 
     def test_pending_or_missing_required_check_blocks_auto_merge(self) -> None:
         checks = list(make_passing_checks())
         checks[0] = {
             "__typename": "CheckRun",
-            "name": "verify / Core & MockGrid JVM Tests",
+            "name": "verify / Sensitive Path Gate",
             "status": "IN_PROGRESS",
             "conclusion": None,
             "startedAt": "2026-12-14T10:30:00Z",
@@ -200,7 +204,7 @@ class ClassificationTest(unittest.TestCase):
         self.assertFalse(decision.should_enable_auto_merge)
         self.assertEqual(
             set(decision.pending_checks),
-            {"verify / Core & MockGrid JVM Tests", "OpenSim Live Gate"},
+            {"verify / Sensitive Path Gate", "OpenSim Live Gate"},
         )
 
     def test_latest_rerun_passing_overrides_earlier_failure(self) -> None:
@@ -208,7 +212,7 @@ class ClassificationTest(unittest.TestCase):
         checks.append(
             {
                 "__typename": "CheckRun",
-                "name": "verify / Core & MockGrid JVM Tests",
+                "name": "verify / Verify Gate",
                 "status": "COMPLETED",
                 "conclusion": "FAILURE",
                 "startedAt": "2026-12-14T09:00:00Z",
