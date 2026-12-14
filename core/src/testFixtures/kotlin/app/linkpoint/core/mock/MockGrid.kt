@@ -97,6 +97,9 @@ class MockGrid(
     /** When true, ignore incoming `SIT_ON_GROUND` flags (simulating unconfirmed ground-sit). */
     @Volatile var ignoreSitOnGround: Boolean = false
 
+    /** When true, do not immediately send a parented `ObjectUpdate` upon receiving `AgentSit`. */
+    @Volatile var deferAgentSitParenting: Boolean = false
+
     /** Optional hook to customize the `AvatarSitResponse` sent for `AgentRequestSit` (return null to suppress response). */
     @Volatile var sitResponseProvider: ((UUID, Vec3) -> Incoming.AvatarSitResponse?)? = null
 
@@ -129,6 +132,8 @@ class MockGrid(
         val position: Vec3,
         val uv: Vec3,
         val st: Vec3,
+        val normal: Vec3 = Vec3.ZERO,
+        val binormal: Vec3 = Vec3.ZERO,
         val isUpdate: Boolean = false,
         val objectId: UUID? = null,
         val timeSinceLastMs: Long = 0L,
@@ -668,10 +673,12 @@ class MockGrid(
                         r.vec3() // GrabOffset
                         val count = r.u8()
                         if (count > 0) {
-                            val face = r.s32()
-                            val pos = r.vec3()
                             val uv = r.vec3()
                             val st = r.vec3()
+                            val face = r.s32()
+                            val pos = r.vec3()
+                            val normal = r.vec3()
+                            val binormal = r.vec3()
                             touchesReceived += RecordedTouch(
                                 isDeGrab = false,
                                 localId = localId,
@@ -679,6 +686,8 @@ class MockGrid(
                                 position = Vec3(pos[0], pos[1], pos[2]),
                                 uv = Vec3(uv[0], uv[1], uv[2]),
                                 st = Vec3(st[0], st[1], st[2]),
+                                normal = Vec3(normal[0], normal[1], normal[2]),
+                                binormal = Vec3(binormal[0], binormal[1], binormal[2]),
                             )
                         }
                     }
@@ -693,10 +702,12 @@ class MockGrid(
                         val timeSinceLast = r.u32()
                         val count = r.u8()
                         if (count > 0) {
-                            val face = r.s32()
-                            val pos = r.vec3()
                             val uv = r.vec3()
                             val st = r.vec3()
+                            val face = r.s32()
+                            val pos = r.vec3()
+                            val normal = r.vec3()
+                            val binormal = r.vec3()
                             touchesReceived += RecordedTouch(
                                 isDeGrab = false,
                                 localId = 0L,
@@ -704,6 +715,8 @@ class MockGrid(
                                 position = Vec3(pos[0], pos[1], pos[2]),
                                 uv = Vec3(uv[0], uv[1], uv[2]),
                                 st = Vec3(st[0], st[1], st[2]),
+                                normal = Vec3(normal[0], normal[1], normal[2]),
+                                binormal = Vec3(binormal[0], binormal[1], binormal[2]),
                                 isUpdate = true,
                                 objectId = objectId,
                                 timeSinceLastMs = timeSinceLast,
@@ -718,10 +731,12 @@ class MockGrid(
                         val localId = r.u32()
                         val count = r.u8()
                         if (count > 0) {
-                            val face = r.s32()
-                            val pos = r.vec3()
                             val uv = r.vec3()
                             val st = r.vec3()
+                            val face = r.s32()
+                            val pos = r.vec3()
+                            val normal = r.vec3()
+                            val binormal = r.vec3()
                             touchesReceived += RecordedTouch(
                                 isDeGrab = true,
                                 localId = localId,
@@ -729,6 +744,8 @@ class MockGrid(
                                 position = Vec3(pos[0], pos[1], pos[2]),
                                 uv = Vec3(uv[0], uv[1], uv[2]),
                                 st = Vec3(st[0], st[1], st[2]),
+                                normal = Vec3(normal[0], normal[1], normal[2]),
+                                binormal = Vec3(binormal[0], binormal[1], binormal[2]),
                             )
                         }
                     }
@@ -893,21 +910,9 @@ class MockGrid(
                         agentSitCount.incrementAndGet()
                         val target = pendingSitTargetId
                         val parentLocalId = if (target != null && target.mostSignificantBits == 0x1234L) target.leastSignificantBits else 1L
-                        seatedOnLocalId = parentLocalId
-                        send(
-                            Msg.ObjectUpdate,
-                            ObjectPackets.full(
-                                ObjectSpec(
-                                    localId = 40,
-                                    fullId = agent,
-                                    parent = parentLocalId,
-                                    pcode = PCode.AVATAR,
-                                    position = Vec3(0f, 0f, 0.55f),
-                                    rotation = Quat.IDENTITY,
-                                    scale = Vec3(0.45f, 0.6f, 1.9f),
-                                ),
-                            ),
-                        )
+                        if (!deferAgentSitParenting) {
+                            sendAvatarParentUpdate(parentLocalId)
+                        }
                     }
 
                     Msg.AgentUpdate -> {
@@ -986,6 +991,25 @@ class MockGrid(
                 _activityVersion.update { it + 1L }
             }
         }
+    }
+
+    /** Push an `ObjectUpdate` for the connected agent with the given [parentLocalId]. */
+    fun sendAvatarParentUpdate(parentLocalId: Long) {
+        seatedOnLocalId = parentLocalId
+        send(
+            Msg.ObjectUpdate,
+            ObjectPackets.full(
+                ObjectSpec(
+                    localId = 40,
+                    fullId = agent,
+                    parent = parentLocalId,
+                    pcode = PCode.AVATAR,
+                    position = Vec3(0f, 0f, 0.55f),
+                    rotation = Quat.IDENTITY,
+                    scale = Vec3(0.45f, 0.6f, 1.9f),
+                ),
+            ),
+        )
     }
 
     /** Push an `AvatarAnimation` packet for the connected agent. */

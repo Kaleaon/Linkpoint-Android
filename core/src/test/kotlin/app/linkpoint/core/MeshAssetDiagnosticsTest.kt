@@ -17,7 +17,6 @@ import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,6 +24,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class MeshAssetDiagnosticsTest {
 
@@ -69,9 +69,12 @@ class MeshAssetDiagnosticsTest {
             0f, 0f, -1f,
         )
         val uvs = floatArrayOf(
-            0f, 0f,
-            1f, 0f,
-            0f, 1f,
+            0f,
+            0f,
+            1f,
+            0f,
+            0f,
+            1f,
         )
         val indices = intArrayOf(0, 1, 2)
         val badFace = MeshFace(0, positions, reversedNormals, uvs, indices)
@@ -104,9 +107,12 @@ class MeshAssetDiagnosticsTest {
         )
         // Inverted UV triangle: (0,0) -> (0,1) -> (1,0) has negative 2D signed cross product (-1)
         val invertedUvs = floatArrayOf(
-            0f, 0f,
-            0f, 1f,
-            1f, 0f,
+            0f,
+            0f,
+            0f,
+            1f,
+            1f,
+            0f,
         )
         val indices = intArrayOf(0, 1, 2)
         val face = MeshFace(0, positions, normals, invertedUvs, indices)
@@ -194,12 +200,9 @@ class MeshAssetDiagnosticsTest {
             ),
         )
         val dummyHttp = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
-            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
-            override suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
+            override suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = app.linkpoint.core.net.HttpResponse(404, ByteArray(0))
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val meshFetcher = MeshFetcher(dummyHttp, scope, { null })

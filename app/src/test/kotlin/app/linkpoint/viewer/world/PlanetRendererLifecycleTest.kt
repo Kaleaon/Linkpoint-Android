@@ -30,7 +30,7 @@ class PlanetRendererLifecycleTest {
     fun `planetScreen onRelease removes SurfaceHolder callback and clears tag before destroy`() {
         val src = readAppKotlinFile("ui/PlanetScreen.kt")
         val onReleaseStart = src.indexOf("onRelease = {")
-        val modifierAfter = src.indexOf("modifier = Modifier.fillMaxSize().testTag(\"planet_surface\")", onReleaseStart)
+        val modifierAfter = src.indexOf("modifier = Modifier", onReleaseStart)
         assertTrue("onRelease block located in PlanetScreen.kt", onReleaseStart in 0 until modifierAfter)
 
         val onReleaseBody = src.substring(onReleaseStart, modifierAfter)

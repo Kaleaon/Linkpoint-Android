@@ -41,6 +41,8 @@ class SharedHudCoordinatorTest {
         val position: Vec3,
         val uv: Vec3,
         val st: Vec3,
+        val normal: Vec3 = Vec3.ZERO,
+        val binormal: Vec3 = Vec3.ZERO,
     )
 
     private fun quadMeshFace(faceIndex: Int): MeshFace = MeshFace(
@@ -118,7 +120,7 @@ class SharedHudCoordinatorTest {
         val coordinator = SharedHudPassCoordinator(
             scene = scene,
             knownName = { null },
-            touchObject = { _, _, _, _, _ -> },
+            touchObject = { _, _, _, _, _, _, _ -> },
             requestMesh = {},
             peekMesh = { id, lod ->
                 if (id == meshId) LlMesh.Decoded(lod = lod, faces = listOf(sparseFace), hasSkin = false, skin = null) else null
@@ -148,9 +150,11 @@ class SharedHudCoordinatorTest {
         )
         assertNotNull("Expected center ray to pick sparse face 3", hit)
         assertEquals(3, hit!!.pick.faceIndex)
-        val expectedSt = HudLayout.stCoords(hit.pick.uv.x, hit.pick.uv.y, face3Appearance)
-        assertEquals(expectedSt.x, hit.pick.st.x, 1e-4f)
-        assertEquals(expectedSt.y, hit.pick.st.y, 1e-4f)
+        val expectedUv = HudLayout.stCoords(hit.pick.st.x, hit.pick.st.y, face3Appearance)
+        assertEquals(expectedUv.x, hit.pick.uv.x, 1e-4f)
+        assertEquals(expectedUv.y, hit.pick.uv.y, 1e-4f)
+        assertEquals(-1f, hit.pick.normal.x, 1e-4f)
+        assertEquals(1f, hit.pick.binormal.z, 1e-4f)
     }
 
     // ---- 2. Geometry signature inside fingerprint ----
@@ -162,7 +166,7 @@ class SharedHudCoordinatorTest {
         val coordinator = SharedHudPassCoordinator(
             scene = scene,
             knownName = { null },
-            touchObject = { _, _, _, _, _ -> },
+            touchObject = { _, _, _, _, _, _, _ -> },
             requestMesh = {},
             peekMesh = { _, _ -> null },
             hasMeshFailure = { false },
@@ -197,7 +201,7 @@ class SharedHudCoordinatorTest {
         val coordinator = SharedHudPassCoordinator(
             scene = scene,
             knownName = { null },
-            touchObject = { _, _, _, _, _ -> },
+            touchObject = { _, _, _, _, _, _, _ -> },
             requestMesh = {},
             peekMesh = { _, _ -> null },
             hasMeshFailure = { it == failedMeshId },
@@ -233,7 +237,7 @@ class SharedHudCoordinatorTest {
         val coordinator = SharedHudPassCoordinator(
             scene = scene,
             knownName = { null },
-            touchObject = { _, _, _, _, _ -> },
+            touchObject = { _, _, _, _, _, _, _ -> },
             requestMesh = {},
             peekMesh = { id, lod ->
                 if (id == meshId) {
@@ -312,8 +316,8 @@ class SharedHudCoordinatorTest {
         val coordinator = SharedHudPassCoordinator(
             scene = scene,
             knownName = names::get,
-            touchObject = { localId, faceIndex, position, uv, st ->
-                touches += RecordedTouch("tap", localId, faceIndex, position, uv, st)
+            touchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
+                touches += RecordedTouch("tap", localId, faceIndex, position, uv, st, normal, binormal)
             },
             requestMesh = {},
             peekMesh = { _, _ -> null },
@@ -386,10 +390,12 @@ class SharedHudCoordinatorTest {
         assertEquals(1, touches.size)
         assertEquals(202L, touches[0].localId)
         assertEquals(0, touches[0].faceIndex)
-        assertEquals(Vec3(0.5f, 0.5f, 0f), touches[0].uv)
-        val expectedFallbackSt = HudLayout.stCoords(0.5f, 0.5f, face0)
-        assertEquals(expectedFallbackSt.x, touches[0].st.x, 1e-4f)
-        assertEquals(expectedFallbackSt.y, touches[0].st.y, 1e-4f)
+        assertEquals(Vec3(0.5f, 0.5f, 0f), touches[0].st)
+        val expectedFallbackUv = HudLayout.stCoords(0.5f, 0.5f, face0)
+        assertEquals(expectedFallbackUv.x, touches[0].uv.x, 1e-4f)
+        assertEquals(expectedFallbackUv.y, touches[0].uv.y, 1e-4f)
+        assertEquals(Vec3.ZERO, touches[0].normal)
+        assertEquals(Vec3.ZERO, touches[0].binormal)
 
         coordinator.clearSnapshots()
     }
@@ -422,9 +428,9 @@ class SharedHudCoordinatorTest {
                 tapResult
             },
             activateVirtualPrim = { _, _, _, _, _ -> false },
-            beginTouchObject = { _, _, _, _, _ -> true },
-            updateTouchObject = { _, _, _, _, _ -> },
-            endTouchObject = { _, _, _, _, _ -> },
+            beginTouchObject = { _, _, _, _, _, _, _ -> true },
+            updateTouchObject = { _, _, _, _, _, _, _ -> },
+            endTouchObject = { _, _, _, _, _, _, _ -> },
         )
 
         // 1. No visible HUDs -> returns null (fall through to 3D world picking)
@@ -502,15 +508,15 @@ class SharedHudCoordinatorTest {
             pickHud = { _, _, _, _, _ -> repickResult },
             onTap = { _, _, _, _ -> true },
             activateVirtualPrim = { localId, _, _, _, _ -> localId == 401L },
-            beginTouchObject = { localId, faceIndex, position, uv, st ->
-                touches += RecordedTouch("begin", localId, faceIndex, position, uv, st)
+            beginTouchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
+                touches += RecordedTouch("begin", localId, faceIndex, position, uv, st, normal, binormal)
                 true
             },
-            updateTouchObject = { localId, faceIndex, position, uv, st ->
-                touches += RecordedTouch("update", localId, faceIndex, position, uv, st)
+            updateTouchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
+                touches += RecordedTouch("update", localId, faceIndex, position, uv, st, normal, binormal)
             },
-            endTouchObject = { localId, faceIndex, position, uv, st ->
-                touches += RecordedTouch("end", localId, faceIndex, position, uv, st)
+            endTouchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
+                touches += RecordedTouch("end", localId, faceIndex, position, uv, st, normal, binormal)
             },
         )
 
@@ -562,9 +568,9 @@ class SharedHudCoordinatorTest {
             pickHud = { _, _, _, _, _ -> null },
             onTap = { _, _, _, _ -> false },
             activateVirtualPrim = { _, _, _, _, _ -> false },
-            beginTouchObject = { _, _, _, _, _ -> false },
-            updateTouchObject = { _, _, _, _, _ -> },
-            endTouchObject = { _, _, _, _, _ -> },
+            beginTouchObject = { _, _, _, _, _, _, _ -> false },
+            updateTouchObject = { _, _, _, _, _, _, _ -> },
+            endTouchObject = { _, _, _, _, _, _, _ -> },
         )
 
         val compactExtents = HudLayout.extents(
@@ -660,7 +666,7 @@ class SharedHudCoordinatorTest {
         val coordinator = SharedHudPassCoordinator(
             scene = scene,
             knownName = { null },
-            touchObject = { _, _, _, _, _ -> },
+            touchObject = { _, _, _, _, _, _, _ -> },
             requestMesh = {},
             peekMesh = { _, _ -> null },
             hasMeshFailure = { false },
@@ -752,15 +758,15 @@ class SharedHudCoordinatorTest {
             pickHud = { _, _, _, _, _ -> repickResult },
             onTap = { _, _, _, _ -> true },
             activateVirtualPrim = { _, _, _, _, _ -> false },
-            beginTouchObject = { localId, faceIndex, position, uv, st ->
-                touches += RecordedTouch("begin", localId, faceIndex, position, uv, st)
+            beginTouchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
+                touches += RecordedTouch("begin", localId, faceIndex, position, uv, st, normal, binormal)
                 true
             },
-            updateTouchObject = { localId, faceIndex, position, uv, st ->
-                touches += RecordedTouch("update", localId, faceIndex, position, uv, st)
+            updateTouchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
+                touches += RecordedTouch("update", localId, faceIndex, position, uv, st, normal, binormal)
             },
-            endTouchObject = { localId, faceIndex, position, uv, st ->
-                touches += RecordedTouch("end", localId, faceIndex, position, uv, st)
+            endTouchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
+                touches += RecordedTouch("end", localId, faceIndex, position, uv, st, normal, binormal)
             },
         )
 
@@ -870,15 +876,15 @@ class SharedHudCoordinatorTest {
             pickHud = { _, _, _, _, _ -> grabHit },
             onTap = { _, _, _, _ -> true },
             activateVirtualPrim = { _, _, _, _, _ -> false },
-            beginTouchObject = { localId, faceIndex, position, uv, st ->
-                touches += RecordedTouch("begin", localId, faceIndex, position, uv, st)
+            beginTouchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
+                touches += RecordedTouch("begin", localId, faceIndex, position, uv, st, normal, binormal)
                 true
             },
-            updateTouchObject = { localId, faceIndex, position, uv, st ->
-                touches += RecordedTouch("update", localId, faceIndex, position, uv, st)
+            updateTouchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
+                touches += RecordedTouch("update", localId, faceIndex, position, uv, st, normal, binormal)
             },
-            endTouchObject = { localId, faceIndex, position, uv, st ->
-                touches += RecordedTouch("end", localId, faceIndex, position, uv, st)
+            endTouchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
+                touches += RecordedTouch("end", localId, faceIndex, position, uv, st, normal, binormal)
             },
         )
 
@@ -953,11 +959,11 @@ class SharedHudCoordinatorTest {
             pickHud = { _, _, _, _, _ -> grabHit },
             onTap = { _, _, _, _ -> true },
             activateVirtualPrim = { _, _, _, _, _ -> false },
-            beginTouchObject = { _, _, _, _, _ ->
+            beginTouchObject = { _, _, _, _, _, _, _ ->
                 throw IllegalStateException("Not connected to Second Life")
             },
-            updateTouchObject = { _, _, _, _, _ -> },
-            endTouchObject = { _, _, _, _, _ -> },
+            updateTouchObject = { _, _, _, _, _, _, _ -> },
+            endTouchObject = { _, _, _, _, _, _, _ -> },
         )
 
         controls.updateWornHuds(ownAvatarId)
