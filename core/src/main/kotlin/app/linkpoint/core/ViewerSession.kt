@@ -675,10 +675,19 @@ class ViewerSession(
     private val pendingWorldAttaches = java.util.concurrent.CopyOnWriteArrayList<PendingWorldAttach>()
     private val pendingOptimisticCofAdds = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val recentOptimisticCofRemovals = java.util.concurrent.ConcurrentHashMap<UUID, Long>()
+    private val outfitFolderResolver = OutfitFolderResolver(
+        inventoryProvider = { _inventory.value },
+        fetchFoldersBatch = { folderIds ->
+            val _ = fetchInventoryFoldersBatch(folderIds, requireAllRequested = false)
+        },
+        ensureLinkTargetsLoaded = { items -> ensureLinkTargetsLoaded(items) },
+        resolveWearableSlot = { item, state -> resolveWearableSlot(item, state) },
+    )
     private val cofCoordinator = CofSyncCoordinator(
         currentCofId = ::currentOutfitFolderId,
         inventoryFlow = _inventory,
         fetchFolder = ::fetchInventoryFolder,
+        refreshFolder = { folderId -> fetchInventoryFolder(folderId, force = true) },
         repositoryProvider = { inventoryRepository() },
         onSyncFailure = { message, cause ->
             val detail = cause?.message?.takeIf { it.isNotBlank() }?.let { "$message: $it" } ?: message
@@ -686,7 +695,10 @@ class ViewerSession(
             _notices.tryEmit(ViewerNotice.Error(message))
         },
         onUpdatedCategoryVersions = ::applyInventoryFolderVersions,
-        canFetchCof = { !_capabilities.value["FetchInventoryDescendents2"].isNullOrBlank() },
+        canFetchCof = {
+            _state.value == ConnectionState.CONNECTED &&
+                (!_capabilities.value["FetchInventoryDescendents2"].isNullOrBlank() || circuit != null)
+        },
         onLocalInventoryIdsCreated = { ids -> recordLocalInventoryIds(*ids.toTypedArray()) },
         updateInventory = { transform -> updateInventoryState { st, _ -> transform(st) } },
         onItemsAddedToFolder = { folderId, itemIds ->
@@ -1651,6 +1663,7 @@ class ViewerSession(
             scope = scope,
             capabilities = { _capabilities.value },
             isOnline = { networkMonitor?.isOnline?.value ?: errorRecoveryManager?.isOnline?.value ?: true },
+            powerProfile = powerProfile,
         )
 
     private val _activeVoiceChannelLabel = MutableStateFlow<String?>(null)
@@ -2450,12 +2463,24 @@ class ViewerSession(
      * us to open a circuit to each (UseCircuitCode) so that a region crossing or teleport can hand our agent over;
      * without them OpenSim answers a crossing with "agent update failed".
      */
-    private class Child(val circuit: Circuit, @Volatile var job: Job? = null, val openedAt: Long, val circuitCode: Int, @Volatile var handshake: Received?) {
+    private class Child(
+        val circuit: Circuit,
+        @Volatile var job: Job? = null,
+        val openedAt: Long,
+        val circuitCode: Int,
+        @Volatile var handshake: Received?,
+        val handle: Long? = null,
+    ) {
         /** True once the neighbour has sent us anything: its side of the child agent exists. */
         @Volatile var heard = false
     }
+    private data class PendingChild(val circuitCode: Int, val handle: Long? = null)
     private val children = java.util.concurrent.ConcurrentHashMap<String, Child>()
-    private val pendingChildren = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val pendingChildren = java.util.concurrent.ConcurrentHashMap<String, PendingChild>()
+    internal val childCircuitCount: Int get() = children.size
+    internal val pendingChildCount: Int get() = pendingChildren.size
+    internal fun hasChildCircuit(ip: String, port: Int): Boolean = children.containsKey("$ip:$port")
+    internal fun hasPendingChild(ip: String, port: Int): Boolean = pendingChildren.containsKey("$ip:$port")
 
     private data class PendingInventoryCreation(
         val callbackId: Long,
@@ -2799,13 +2824,13 @@ class ViewerSession(
     @Volatile private var teleportAskedAt = 0L
     private val teleportInFlight get() = teleportAskedAt != 0L && monotonicClock() - teleportAskedAt < 60_000
 
-    internal fun enableChild(ip: String, port: Int, circuitCode: Int = login!!.circuitCode) {
+    internal fun enableChild(ip: String, port: Int, circuitCode: Int = login!!.circuitCode, handle: Long? = null) {
         if (_state.value == ConnectionState.DISCONNECTED) return
         endpointPolicy.resolveAndValidate(ip)
         // Opening a child circuit while a teleport is under way makes OpenSim race our UseCircuitCode against the
         // teleport's agent update (it throws and the teleport fails); we will be told about the neighbours again on arrival.
         if (teleportInFlight) {
-            pendingChildren["$ip:$port"] = circuitCode
+            pendingChildren["$ip:$port"] = PendingChild(circuitCode, handle)
             return
         }
         pendingChildren.remove("$ip:$port")
@@ -2813,7 +2838,7 @@ class ViewerSession(
         val root = circuit?.remote
         if (children.containsKey(key) || (root != null && root.address.hostAddress == ip && root.port == port)) return
         val c = createCircuit(scope, ip, port)
-        val child = Child(circuit = c, job = null, openedAt = monotonicClock(), circuitCode = circuitCode, handshake = null)
+        val child = Child(circuit = c, job = null, openedAt = monotonicClock(), circuitCode = circuitCode, handshake = null, handle = handle)
         if (children.putIfAbsent(key, child) != null) {
             c.close()
             return
@@ -2839,14 +2864,61 @@ class ViewerSession(
         c.send(Messages.useCircuitCode(circuitCode, sessionId, agentId))
     }
 
+    internal fun disableChild(ip: String, port: Int) {
+        val key = "$ip:$port"
+        pendingChildren.remove(key)
+        children.remove(key)?.let { child ->
+            child.job?.cancel()
+            child.circuit.close()
+        }
+    }
+
+    internal fun disableChildByHandle(handle: Long) {
+        for ((key, pending) in pendingChildren.entries.toList()) {
+            if (pending.handle == handle) {
+                pendingChildren.remove(key)
+            }
+        }
+        for ((key, child) in children.entries.toList()) {
+            if (child.handle == handle) {
+                children.remove(key)?.let { removed ->
+                    removed.job?.cancel()
+                    removed.circuit.close()
+                }
+            }
+        }
+    }
+
+    private fun parseSimulatorIp(raw: Any?): String? = when (raw) {
+        is ByteArray -> raw.takeIf { it.size == 4 }?.joinToString(".") { (it.toInt() and 0xFF).toString() }
+        is String -> raw.takeIf { it.isNotBlank() }
+        else -> null
+    }
+
+    private fun parseRegionHandle(raw: Any?): Long? = when (raw) {
+        is Number -> raw.toLong()
+
+        is ByteArray -> if (raw.size == 8) {
+            var value = 0L
+            for (b in raw) {
+                value = (value shl 8) or (b.toLong() and 0xFFL)
+            }
+            value
+        } else {
+            null
+        }
+
+        else -> null
+    }
+
     private fun processPendingChildren() {
         if (teleportInFlight) return
         val pending = pendingChildren.toMap()
-        for ((key, code) in pending) {
+        for ((key, entry) in pending) {
             val ip = key.substringBeforeLast(":")
             val portStr = key.substringAfterLast(":")
             val port = portStr.toIntOrNull() ?: continue
-            enableChild(ip, port, code)
+            enableChild(ip, port, entry.circuitCode, entry.handle)
         }
     }
 
@@ -4265,10 +4337,33 @@ class ViewerSession(
             "EnableSimulator" -> {
                 for (info in e.body["SimulatorInfo"].asLlsdList().orEmpty()) {
                     val m = info.asLlsdMap() ?: continue
-                    val ip = (m["IP"] as? ByteArray)?.takeIf { it.size == 4 }?.joinToString(".") { (it.toInt() and 0xFF).toString() } ?: continue
+                    val ip = parseSimulatorIp(m["IP"]) ?: continue
                     val port = (m["Port"] as? Number)?.toInt() ?: continue
                     val code = (m["CircuitCode"] as? Number)?.toInt() ?: login!!.circuitCode
-                    if (_state.value != ConnectionState.DISCONNECTED) enableChild(ip, port, code)
+                    val handle = parseRegionHandle(m["Handle"])
+                    if (_state.value != ConnectionState.DISCONNECTED) enableChild(ip, port, code, handle)
+                }
+            }
+
+            "DisableSimulator" -> {
+                fun disableFromMap(m: Map<String, Any?>) {
+                    val ip = parseSimulatorIp(m["IP"] ?: m["SimIP"])
+                    val port = ((m["Port"] ?: m["SimPort"]) as? Number)?.toInt()
+                    if (ip != null && port != null) {
+                        disableChild(ip, port)
+                    }
+                    val handle = parseRegionHandle(m["Handle"])
+                    if (handle != null) {
+                        disableChildByHandle(handle)
+                    }
+                }
+                val simInfos = e.body["SimulatorInfo"].asLlsdList()
+                if (!simInfos.isNullOrEmpty()) {
+                    for (info in simInfos) {
+                        info.asLlsdMap()?.let(::disableFromMap)
+                    }
+                } else {
+                    disableFromMap(e.body)
                 }
             }
 
@@ -6737,6 +6832,13 @@ class ViewerSession(
         }
     }
 
+    private data class PendingGestureActivation(
+        val originalItem: InventoryItem,
+        val itemId: UUID,
+        val assetId: UUID,
+        val name: String,
+    )
+
     fun activateGesture(item: InventoryItem) {
         requireConnected()
         val inv = _inventory.value
@@ -6759,10 +6861,82 @@ class ViewerSession(
         system("Activated gesture \"${resolved.name}\"")
     }
 
+    /**
+     * Activate multiple gestures in batched `ActivateGestures` packets (chunked at 255 entries),
+     * skipping trashed or unresolved targets, updating [_activeGestures], and loading their assets
+     * asynchronously. Returns the subset of [items] that were activated.
+     */
+    fun activateGesturesBatch(items: Collection<InventoryItem>): List<InventoryItem> {
+        if (items.isEmpty()) return emptyList()
+        requireConnected()
+        val inv = _inventory.value
+        val seenIds = HashSet<UUID>()
+        val validEntries = ArrayList<PendingGestureActivation>(items.size)
+        for (item in items) {
+            val resolved = inv.resolveItem(item)
+            if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) continue
+            if (resolved.assetType == AT_LINK) continue
+            val assetId = resolved.assetId?.takeUnless { it == Messages.NULL_UUID } ?: continue
+            if (!seenIds.add(resolved.id)) continue
+            validEntries.add(
+                PendingGestureActivation(
+                    originalItem = item,
+                    itemId = resolved.id,
+                    assetId = assetId,
+                    name = resolved.name,
+                ),
+            )
+        }
+        if (validEntries.isEmpty()) return emptyList()
+
+        for (chunk in validEntries.chunked(GESTURE_BATCH_SIZE)) {
+            circuit!!.send(Messages.activateGestures(agentId, sessionId, chunk.map { it.itemId to it.assetId }))
+        }
+
+        _activeGestures.update { list ->
+            val existingIds = list.mapTo(HashSet(list.size)) { it.itemId }
+            val additions = validEntries
+                .filter { existingIds.add(it.itemId) }
+                .map { ActiveGesture(itemId = it.itemId, assetId = it.assetId, name = it.name) }
+            if (additions.isEmpty()) list else list + additions
+        }
+
+        val toLoad = validEntries.filter { entry ->
+            _activeGestures.value.none { it.itemId == entry.itemId && it.loaded }
+        }
+        if (toLoad.isNotEmpty()) {
+            scope.launch {
+                for (entry in toLoad) {
+                    val _ = loadGestureAsset(entry.itemId, entry.assetId, entry.name)
+                }
+            }
+        }
+        return validEntries.map { it.originalItem }
+    }
+
     fun deactivateGesture(itemId: UUID) {
         requireConnected()
         circuit!!.send(Messages.deactivateGestures(agentId, sessionId, listOf(itemId)))
         _activeGestures.update { list -> list.filterNot { it.itemId == itemId } }
+    }
+
+    /**
+     * Deactivate multiple gestures in batched `DeactivateGestures` packets (chunked at 255 entries)
+     * and remove them from [_activeGestures].
+     */
+    fun deactivateGesturesBatch(itemIds: Collection<UUID>) {
+        val uniqueIds = itemIds
+            .asSequence()
+            .filter { it != Messages.NULL_UUID }
+            .distinct()
+            .toList()
+        if (uniqueIds.isEmpty()) return
+        requireConnected()
+        for (chunk in uniqueIds.chunked(GESTURE_BATCH_SIZE)) {
+            circuit!!.send(Messages.deactivateGestures(agentId, sessionId, chunk))
+        }
+        val removedSet = uniqueIds.toSet()
+        _activeGestures.update { list -> list.filterNot { it.itemId in removedSet } }
     }
 
     fun playGesture(gesture: ActiveGesture) {
@@ -12093,50 +12267,22 @@ class ViewerSession(
             }
         }
 
-        val initialInv = _inventory.value
-        val unloadedLinkTargets = initialInv.items[folderId].orEmpty()
-            .asSequence()
-            .filter { it.assetType == AT_LINK }
-            .mapNotNull { it.assetId }
-            .filter { it != Messages.NULL_UUID && initialInv.findItem(it) == null }
-            .distinct()
-            .toList()
-        if (unloadedLinkTargets.isNotEmpty()) {
-            try {
-                fetchInventoryItems(unloadedLinkTargets)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // Best-effort prefetch; unresolved links are guarded below.
-            }
-        }
-
-        val preInv = _inventory.value
-        val linksToFetch = ArrayList<InventoryItem>()
-        linksToFetch.addAll(preInv.items[folderId].orEmpty().filter { it.assetType == AT_LINK })
+        val resolvedContents = outfitFolderResolver.resolve(folderId)
         if (replace && cofId != null) {
-            linksToFetch.addAll(preInv.items[cofId].orEmpty().filter { it.assetType == AT_LINK })
-        }
-        if (linksToFetch.isNotEmpty()) {
-            ensureLinkTargetsLoaded(linksToFetch)
+            val cofLinks = _inventory.value.items[cofId].orEmpty().filter { it.assetType == AT_LINK }
+            if (cofLinks.isNotEmpty()) {
+                ensureLinkTargetsLoaded(cofLinks)
+            }
         }
 
         val inv = _inventory.value
-        val folderItems = inv.items[folderId].orEmpty()
-        val wearableItems = mutableListOf<Pair<WearableType, InventoryItem>>()
-        val attachmentItems = mutableListOf<InventoryItem>()
-        for (item in folderItems) {
-            val slot = resolveWearableSlot(item, inv)
-            val effType = inv.effectiveAssetType(item)
-            when {
-                slot != null -> wearableItems += slot to item
-                effType == 6 || effType == 49 -> attachmentItems += item
-            }
-        }
-        if (folderItems.isEmpty()) {
+        val wearableItems = resolvedContents.wearableItems
+        val attachmentItems = resolvedContents.attachmentItems
+        val gestureItems = resolvedContents.gestureItems
+        if (resolvedContents.rawItemCount == 0) {
             return OutfitActionResult.Failed("Outfit folder is empty")
         }
-        if (wearableItems.isEmpty() && attachmentItems.isEmpty()) {
+        if (wearableItems.isEmpty() && attachmentItems.isEmpty() && gestureItems.isEmpty()) {
             return OutfitActionResult.Failed("Outfit folder contains no wearable items")
         }
         if (wearableItems.isNotEmpty() && !wearablesSyncedFromServer) {
@@ -12261,15 +12407,38 @@ class ViewerSession(
             attachmentItems
         }
 
-        val totalValidated = appliedWearableItems.size + validatedAttachmentItems.size
+        val validatedGestureItems = mutableListOf<InventoryItem>()
+        var unresolvedGestures = 0
+        for (item in gestureItems) {
+            val resolved = inv.resolveItem(item)
+            if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) {
+                unresolvedGestures++
+                continue
+            }
+            if (resolved.assetType == AT_LINK) {
+                unresolvedGestures++
+                continue
+            }
+            val assetId = resolved.assetId?.takeUnless { it == Messages.NULL_UUID }
+            if (assetId == null) {
+                unresolvedGestures++
+                continue
+            }
+            validatedGestureItems += item
+        }
+
+        val totalUnresolved = unresolvedWearables + unresolvedGestures
+        val totalValidated = appliedWearableItems.size + validatedAttachmentItems.size + validatedGestureItems.size
         if (totalValidated == 0) {
-            if (unresolvedWearables > 0) {
+            if (totalUnresolved > 0) {
                 _notices.tryEmit(
                     ViewerNotice.Error(
-                        "Skipped $unresolvedWearables broken outfit link${if (unresolvedWearables == 1) "" else "s"}",
+                        "Skipped $totalUnresolved broken outfit link${if (totalUnresolved == 1) "" else "s"}",
                     ),
                 )
-                requestAgentWearables()
+                if (unresolvedWearables > 0) {
+                    requestAgentWearables()
+                }
             }
             if (rlvaBlockedCount > 0) {
                 val msg = "Outfit changes are restricted by RLVa"
@@ -12277,7 +12446,7 @@ class ViewerSession(
                 return OutfitActionResult.BlockedByRlva(msg)
             }
             val msg = when {
-                unresolvedWearables > 0 -> "Outfit folder has no valid wearable items"
+                totalUnresolved > 0 -> "Outfit folder has no valid wearable items"
                 limitExceeded -> "Cannot wear more than ${WearableType.MAX_WORN_WEARABLES} wearables at once"
                 else -> "Outfit folder contains no wearable items"
             }
@@ -12287,10 +12456,10 @@ class ViewerSession(
             return OutfitActionResult.Failed(msg)
         }
 
-        if (unresolvedWearables > 0) {
+        if (totalUnresolved > 0) {
             _notices.tryEmit(
                 ViewerNotice.Error(
-                    "Skipped $unresolvedWearables broken outfit link${if (unresolvedWearables == 1) "" else "s"}",
+                    "Skipped $totalUnresolved broken outfit link${if (totalUnresolved == 1) "" else "s"}",
                 ),
             )
         }
@@ -12303,12 +12472,14 @@ class ViewerSession(
 
         val incomingTargetIds = (
             appliedWearableItems.map { inv.linkTargetId(it) } +
-                validatedAttachmentItems.map { inv.linkTargetId(it) }
+                validatedAttachmentItems.map { inv.linkTargetId(it) } +
+                validatedGestureItems.map { inv.linkTargetId(it) }
             ).toSet()
         val staleLinkIds = mutableListOf<UUID>()
         if (replace) {
             val attachmentsToDetach = LinkedHashSet<UUID>()
             val cofAttachmentLinkIdsByTarget = LinkedHashMap<UUID, MutableList<UUID>>()
+            val gesturesToDeactivate = LinkedHashSet<UUID>()
             if (cofId != null) {
                 val existingCof = inv.items[cofId].orEmpty()
                 for (cofEntry in existingCof) {
@@ -12338,6 +12509,13 @@ class ViewerSession(
                                 attachmentsToDetach += cofTargetId
                                 cofAttachmentLinkIdsByTarget.getOrPut(cofTargetId) { mutableListOf() }.add(cofEntry.id)
                             }
+                        }
+
+                        cofEffType == AT_GESTURE -> {
+                            if (cofTargetId != Messages.NULL_UUID) {
+                                gesturesToDeactivate += cofTargetId
+                            }
+                            staleLinkIds += cofEntry.id
                         }
                     }
                 }
@@ -12370,6 +12548,9 @@ class ViewerSession(
                 if (detachResult.isSuccess) {
                     cofAttachmentLinkIdsByTarget[detachTargetId]?.let { staleLinkIds.addAll(it) }
                 }
+            }
+            if (gesturesToDeactivate.isNotEmpty()) {
+                deactivateGesturesBatch(gesturesToDeactivate)
             }
         }
 
@@ -12409,7 +12590,13 @@ class ViewerSession(
             }
         }
 
-        val totalApplied = appliedWearableItems.size + appliedAttachmentItems.size
+        val appliedGestureItems = if (validatedGestureItems.isNotEmpty()) {
+            activateGesturesBatch(validatedGestureItems)
+        } else {
+            emptyList()
+        }
+
+        val totalApplied = appliedWearableItems.size + appliedAttachmentItems.size + appliedGestureItems.size
 
         val folder = _inventory.value.folders[folderId]
         appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
@@ -12417,7 +12604,7 @@ class ViewerSession(
                 val _ = cofCoordinator.removeLinksByIds(cofId, staleLinkIds)
             }
             val _ = cofCoordinator.syncAddItems(
-                itemsToLink = appliedWearableItems + appliedAttachmentItems,
+                itemsToLink = appliedWearableItems + appliedAttachmentItems + appliedGestureItems,
                 replacedItemIds = removedWearableIds,
                 baseOutfitFolder = if (replace) folder else null,
             )
@@ -17532,20 +17719,11 @@ class ViewerSession(
         // the existing outfit folder.
         if (diff.missingTargetIds.isNotEmpty()) {
             val missingRequests = diff.missingTargetIds.mapNotNull { desiredLinksByTarget[it] }
-            val createResult =
-                try {
-                    repo.createLinksWithVersions(targetFolderId.toString(), missingRequests)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    val msg = e.message?.takeIf { it.isNotBlank() } ?: "Could not update outfit links."
-                    _notices.tryEmit(ViewerNotice.Error(msg))
-                    return OutfitActionResult.Failed(msg)
-                }
-            applyCategoryVersions(parseCategoryVersionUuids(createResult.categoryVersions))
-            if (createResult.value.size < missingRequests.size || createResult.value.any { it.isNullOrBlank() }) {
+            val linkOutcome = createInventoryLinksBatched(targetFolderId, missingRequests)
+            if (linkOutcome.failedCount > 0) {
                 updateInventoryState { st, _ -> st.copy(loaded = st.loaded - targetFolderId) }
-                val msg = "Could not create all outfit links; existing links were preserved."
+                val msg = linkOutcome.firstError?.message?.takeIf { it.isNotBlank() }
+                    ?: "Could not create all outfit links; existing links were preserved."
                 _notices.tryEmit(ViewerNotice.Error(msg))
                 return OutfitActionResult.Failed(msg)
             }
@@ -22922,8 +23100,12 @@ class ViewerSession(
         const val FT_LANDMARK = 3
         const val FT_FAVORITES = 23
         const val FT_CURRENT_OUTFIT = 46
+        const val AT_GESTURE = 21
         const val AT_LINK = 24
         const val AT_LINK_FOLDER = 25
+
+        /** Maximum entries per `ActivateGestures` / `DeactivateGestures` UDP packet. */
+        internal const val GESTURE_BATCH_SIZE = 255
 
         /** Maximum concurrent landmark resolution / `ViewerAsset` landmark HTTP fetches. */
         internal const val LANDMARK_FETCH_CONCURRENCY = 6

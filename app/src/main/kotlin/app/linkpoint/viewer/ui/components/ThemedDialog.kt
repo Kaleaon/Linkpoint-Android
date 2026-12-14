@@ -1,17 +1,13 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -21,7 +17,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -39,7 +34,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -92,21 +86,7 @@ internal fun modalChromeTokens(
     extra: LinkpointColors? = null,
     resolvedLook: ResolvedLook? = null,
 ): ModalChromeTokens {
-    val resolved = resolvedLook ?: LookResolver.resolve(
-        layout = pack,
-        colorScheme = colorScheme,
-        extra = extra ?: LinkpointColors(
-            ok = colorScheme.primary,
-            warn = colorScheme.tertiary,
-            info = colorScheme.secondary,
-            sky1 = colorScheme.primary,
-            sky2 = colorScheme.secondary,
-            ground = colorScheme.surface,
-            ground2 = colorScheme.background,
-            badge = colorScheme.primary,
-            onBadge = colorScheme.onPrimary,
-        ),
-    )
+    val resolved = resolveLookOrDefault(pack, colorScheme, extra, resolvedLook)
     val style = panelChromeStyle(
         pack = pack,
         accentColor = accentColor,
@@ -297,24 +277,12 @@ fun ThemedDialog(
             .imePadding()
             .semantics { paneTitle = title }
 
-        val decoratedModifier = when (pack.navChrome) {
-            NavChrome.LIQUID_GLASS -> baseModifier.themedLiquidGlass(
-                cornerRadius = pack.cornerLarge,
-                alpha = 0.88f,
-                refractionStrength = 0.95f,
-            )
-
-            NavChrome.PIP_BOY -> baseModifier.pipBoyCornerBrackets(color = accentColor)
-
-            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> baseModifier.bevel3DFrame(raised = true, thickness = 2.dp)
-
-            NavChrome.FRUTIGER_AERO -> baseModifier.frutigerAeroGloss(
-                cornerRadius = 14.dp,
-                tint = cs.surfaceContainerHigh,
-            )
-
-            else -> baseModifier
-        }
+        val decoratedModifier = baseModifier.themedChromeSurfaceDecoration(
+            pack = pack,
+            accentColor = accentColor,
+            colorScheme = cs,
+            glassAlpha = 0.88f,
+        )
 
         val dialogColumn: @Composable (Modifier) -> Unit = { colModifier ->
             Column(
@@ -322,73 +290,18 @@ fun ThemedDialog(
                     if (style.outerPadding > 0.dp) Modifier.padding(style.outerPadding) else Modifier,
                 ),
             ) {
-                if (style.topStripHeight > 0.dp) {
-                    Box(Modifier.fillMaxWidth().height(style.topStripHeight).background(accentColor))
-                }
-                val headerBgModifier = when {
-                    style.useMacAquaPinstripeHeader -> Modifier.macAquaPinstripe()
-                    style.headerBackground != Color.Transparent -> Modifier.background(style.headerBackground)
-                    else -> Modifier
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(headerBgModifier)
-                        .padding(style.headerPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = if (style.headerSpacing > 0.dp) {
-                        Arrangement.spacedBy(style.headerSpacing)
-                    } else {
-                        Arrangement.Start
-                    },
-                ) {
-                    PanelLeadingDecoration(
-                        badge = style.leadingBadge,
-                        accentColor = accentColor,
-                        onClose = if (showCloseButton) handleDismiss else null,
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = style.formatTitle(title),
-                            style = style.titleStyle,
-                            color = style.titleColor,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.semantics { heading() },
-                        )
-                        if (!subtitle.isNullOrBlank() && style.subtitlePlacement == PanelSubtitlePlacement.IN_HEADER) {
-                            Text(
-                                text = style.formatSubtitle(subtitle),
-                                style = style.subtitleStyle,
-                                color = style.subtitleColor,
-                                maxLines = if (style.subtitleSingleLine) 1 else Int.MAX_VALUE,
-                                overflow = if (style.subtitleSingleLine) TextOverflow.Ellipsis else TextOverflow.Clip,
-                            )
-                        }
-                    }
-                    if (showCloseButton) {
-                        ToolPanelCloseButton(
-                            onClose = handleDismiss,
-                            contentDescription = resolvedCloseCd,
-                            closeStyle = style.closeStyle,
-                            tint = style.closeIconTint,
-                            iconSize = style.closeIconSize,
-                            closeTestTag = closeTestTag,
-                            playInteractionSound = !playTransitionSound,
-                        )
-                    }
-                }
-
-                PanelDividerRule(style)
-
-                if (!subtitle.isNullOrBlank() && style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER) {
-                    Text(
-                        text = style.formatSubtitle(subtitle),
-                        style = style.subtitleStyle,
-                        color = style.subtitleColor,
-                        modifier = Modifier.padding(style.subtitleBelowPadding),
-                    )
-                }
+                PanelChromeHeader(
+                    title = title,
+                    style = style,
+                    accentColor = accentColor,
+                    titleModifier = Modifier.semantics { heading() },
+                    subtitle = subtitle,
+                    onClose = if (showCloseButton) handleDismiss else null,
+                    closeTestTag = closeTestTag,
+                    closeContentDescription = resolvedCloseCd,
+                    playCloseSound = !playTransitionSound,
+                    showDividerAndBelowSubtitle = true,
+                )
 
                 Column(
                     modifier = Modifier
@@ -441,14 +354,11 @@ fun ThemedDialog(
             tonalElevation = if (style.elevatedChrome) 6.dp else 0.dp,
             shadowElevation = if (style.elevatedChrome) 12.dp else 4.dp,
         ) {
-            if (style.spine != PanelSpineStyle.NONE) {
-                Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                    PanelSpineDecoration(spine = style.spine, accentColor = accentColor)
-                    dialogColumn(Modifier.weight(1f))
-                }
-            } else {
-                dialogColumn(Modifier.fillMaxWidth())
-            }
+            PanelSpineContainer(
+                spine = style.spine,
+                accentColor = accentColor,
+                content = dialogColumn,
+            )
         }
     }
 }

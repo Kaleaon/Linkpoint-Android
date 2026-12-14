@@ -683,6 +683,12 @@
     <string name="planet_fly_state_off">步行中</string>
     <string name="planet_hold_state_held">按住</string>
     <string name="planet_hold_state_released">已松开</string>
+
+    <string name="world_places_tab_destinations">目的地</string>
+    <string name="world_places_destinations_hint">点击任意 SLurl 链接即可传送</string>
+    <string name="world_places_destinations_open_fullscreen">全屏打开</string>
+    <string name="world_places_destinations_reload">重新加载</string>
+    <string name="world_places_destinations_reload_cd">重新加载目的地指南</string>
     <string name="teleport_maturity_account_summary">账号分级：%1$s · 最高可用 %2$s</string>
     <string name="teleport_maturity_account_current_only">账号分级：%1$s</string>
     <string name="teleport_maturity_raise_and_retry">提高分级并重试</string>

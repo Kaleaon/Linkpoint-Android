@@ -694,6 +694,12 @@
     <string name="planet_fly_state_off">A piedi</string>
     <string name="planet_hold_state_held">Premuto</string>
     <string name="planet_hold_state_released">Rilasciato</string>
+
+    <string name="world_places_tab_destinations">Destinazioni</string>
+    <string name="world_places_destinations_hint">Tocca un link SLurl per teletrasportarti</string>
+    <string name="world_places_destinations_open_fullscreen">Apri a schermo intero</string>
+    <string name="world_places_destinations_reload">Ricarica</string>
+    <string name="world_places_destinations_reload_cd">Ricarica guida destinazioni</string>
     <string name="teleport_maturity_account_summary">Classificazione account: %1$s · Idoneo fino a %2$s</string>
     <string name="teleport_maturity_account_current_only">Classificazione account: %1$s</string>
     <string name="teleport_maturity_raise_and_retry">Aumenta classificazione e riprova</string>
