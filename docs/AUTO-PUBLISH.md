@@ -26,10 +26,7 @@ Server-side protection for `refs/heads/main` is defined declaratively in `.githu
 - **Pull requests required** before merging to `main`.
 - **Strict up-to-date branch checks** (`strict_required_status_checks_policy: true`) so PRs must include the latest `main` commit before merging.
 - **Required status checks** (all from GitHub Actions, each triggered on both `pull_request` and `merge_group` so GitHub Merge Queue validates every queued batch on `refs/heads/main`):
-  - `verify / Core & MockGrid JVM Tests` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml`)
-  - `verify / Android App Unit Tests & Lint` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml`)
-  - `verify / Android App Debug & Release APKs` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml`)
-  - `verify / Android App Instrumentation & JNI Tests` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml`)
+  - `verify / Verify Gate` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml` — always runs and passes when `preflight` succeeds and every enabled downstream job succeeds while every disabled downstream job is `skipped`)
   - `OpenSim Live Gate` (`.github/workflows/opensim-live.yml` — always runs and passes when `opensim-live` skips UI-only or docs-only PRs)
 - **GitHub Merge Queue** (`merge_queue` rule with `grouping_strategy: "ALLGREEN"`, `merge_method: "MERGE"`, and `check_response_timeout_minutes: 75`) so concurrent PR merges are serialized and re-verified against the latest `main`.
 
