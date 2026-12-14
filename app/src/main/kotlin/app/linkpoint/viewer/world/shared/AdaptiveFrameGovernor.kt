@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.FilamentPowerLoadPolicy
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.ThermalPressure
 
@@ -16,6 +19,7 @@ import app.linkpoint.viewer.world.ThermalPressure
 class AdaptiveFrameGovernor(
     private val stepDownThresholdFrames: Int = DEFAULT_STEP_DOWN_FRAMES,
     private val stepUpThresholdFrames: Int = DEFAULT_STEP_UP_FRAMES,
+    private val deviceTier: DeviceTier = DeviceTier.STANDARD,
 ) {
     enum class BudgetTier(val level: Int, val label: String) {
         FULL(0, "Full"),
@@ -44,22 +48,45 @@ class AdaptiveFrameGovernor(
         val sunCascadeReduction: Int,
         val allowSpotShadows: Boolean,
         val allowWaterRefraction: Boolean,
-    )
+        val allowOptionalPostFx: Boolean = tier != BudgetTier.CONSERVE,
+        val allowDynamicIblRebuilds: Boolean = tier != BudgetTier.CONSERVE,
+    ) {
+        /**
+         * Combine this governor snapshot's budget tier with live Battery Saver, thermal throttling,
+         * and GPU load step-down signals into the shared [FilamentPowerLoadPolicy].
+         */
+        fun toFilamentPowerLoadPolicy(
+            batterySaverEnabled: Boolean = false,
+            thermalThrottling: Boolean = false,
+            gpuOverloaded: Boolean = false,
+        ): FilamentPowerLoadPolicy = FilamentRenderPolicy.resolvePowerLoadPolicy(
+            batterySaverEnabled = batterySaverEnabled,
+            gpuOverloaded = gpuOverloaded,
+            thermalThrottling = thermalThrottling,
+            conserveMode = tier == BudgetTier.CONSERVE,
+        )
+    }
 
-    private var currentTier: BudgetTier = BudgetTier.FULL
+    private val initialTier: BudgetTier = if (deviceTier == DeviceTier.CONSTRAINED) {
+        BudgetTier.BALANCED
+    } else {
+        BudgetTier.FULL
+    }
+
+    private var currentTier: BudgetTier = initialTier
     private var emaFrameMs: Float = 16.0f
     private var overloadedFrames: Int = 0
     private var healthyFrames: Int = 0
 
-    @Volatile var currentSnapshot: BudgetSnapshot = snapshotFor(BudgetTier.FULL, 16.0f, 16.67f)
+    @Volatile var currentSnapshot: BudgetSnapshot = snapshotFor(initialTier, 16.0f, 16.67f)
         private set
 
     fun reset() {
-        currentTier = BudgetTier.FULL
+        currentTier = initialTier
         emaFrameMs = 16.0f
         overloadedFrames = 0
         healthyFrames = 0
-        currentSnapshot = snapshotFor(BudgetTier.FULL, 16.0f, 16.67f)
+        currentSnapshot = snapshotFor(initialTier, 16.0f, 16.67f)
     }
 
     /**
@@ -91,7 +118,9 @@ class AdaptiveFrameGovernor(
             return snap
         }
 
-        val maxAllowedTier = if (thermalPressure == ThermalPressure.ELEVATED) {
+        val maxAllowedTier = if (
+            deviceTier == DeviceTier.CONSTRAINED || thermalPressure == ThermalPressure.ELEVATED
+        ) {
             BudgetTier.BALANCED
         } else {
             BudgetTier.FULL
@@ -161,6 +190,8 @@ class AdaptiveFrameGovernor(
             sunCascadeReduction = 0,
             allowSpotShadows = true,
             allowWaterRefraction = true,
+            allowOptionalPostFx = true,
+            allowDynamicIblRebuilds = true,
         )
 
         BudgetTier.BALANCED -> BudgetSnapshot(
@@ -184,6 +215,8 @@ class AdaptiveFrameGovernor(
             sunCascadeReduction = 1,
             allowSpotShadows = false,
             allowWaterRefraction = false,
+            allowOptionalPostFx = true,
+            allowDynamicIblRebuilds = true,
         )
 
         BudgetTier.CONSERVE -> BudgetSnapshot(
@@ -207,6 +240,8 @@ class AdaptiveFrameGovernor(
             sunCascadeReduction = 2,
             allowSpotShadows = false,
             allowWaterRefraction = false,
+            allowOptionalPostFx = false,
+            allowDynamicIblRebuilds = false,
         )
     }
 

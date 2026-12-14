@@ -1,25 +1,29 @@
 name: Ruleset Drift Check
 
-# Periodically verifies live GitHub Repository Rulesets against the declarative
-# definitions in `.github/rulesets/main-protection.json` and
-# `.github/rulesets/shared-branches-protection.json`, alerting if `refs/heads/main`
-# has zero active rulesets or if live rules drift from the repository config.
+# Read-only server-side drift detection for refs/heads/main branch protection.
+# Validates declarative rulesets in `.github/rulesets/` offline, then queries
+# GET /repos/<owner>/<repo>/rules/branches/main using the default read-only
+# GITHUB_TOKEN (permissions: contents: read) and compares effective rules
+# against `.github/rulesets/main-protection.json`.
 
 on:
   schedule:
     - cron: '0 */6 * * *'
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ruleset-drift-check-${{ github.workflow }}
+  group: ruleset-drift-check-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  verify-rulesets:
-    name: Verify Live Branch Rulesets
+  verify-main-ruleset:
+    name: Verify Effective Main Branch Ruleset
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -31,26 +35,26 @@ jobs:
       - name: Verify declarative ruleset definitions
         run: ./tools/ci/apply_main_ruleset.sh --dry-run
 
-      - name: Verify live GitHub rulesets against repository config
+      - name: Verify effective branch rules on main
         env:
-          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           LOG_FILE="${RUNNER_TEMP}/ruleset-drift-check.log"
-          if ./tools/ci/apply_main_ruleset.sh --verify --repo "${GITHUB_REPOSITORY}" 2>&1 | tee "${LOG_FILE}"; then
+          if ./tools/ci/apply_main_ruleset.sh --repo "${GITHUB_REPOSITORY}" --verify-effective 2>&1 | tee "${LOG_FILE}"; then
             {
               echo "### Ruleset Drift Check Passed"
               echo ""
-              echo "All declarative rulesets in \`.github/rulesets/\` are active and aligned on \`${GITHUB_REPOSITORY}\`."
+              echo "Effective branch rules on \`${GITHUB_REPOSITORY}\` (\`main\`) are aligned with \`.github/rulesets/main-protection.json\`."
             } >> "${GITHUB_STEP_SUMMARY}"
             exit 0
           fi
 
-          echo "::error title=Branch ruleset drift detected::Live GitHub rulesets on ${GITHUB_REPOSITORY} do not match .github/rulesets/main-protection.json (or refs/heads/main has zero active rulesets). Run ./tools/ci/apply_main_ruleset.sh with repository admin credentials to restore enforcement."
+          echo "::error title=Branch ruleset drift detected::Effective branch rules on ${GITHUB_REPOSITORY} (main) do not match .github/rulesets/main-protection.json (or refs/heads/main has zero active rulesets). Run ./tools/ci/apply_main_ruleset.sh with repository admin credentials to restore enforcement."
           {
             echo "### Ruleset Drift Check Failed"
             echo ""
-            echo "Live GitHub rulesets on \`${GITHUB_REPOSITORY}\` are missing or out of sync with \`.github/rulesets/\`."
+            echo "Effective branch rules on \`${GITHUB_REPOSITORY}\` (\`main\`) are missing or out of sync with \`.github/rulesets/main-protection.json\`."
             echo ""
             echo "#### Verification output"
             echo '```text'
@@ -58,9 +62,10 @@ jobs:
             echo '```'
             echo ""
             echo "#### Remediation"
-            echo "Run the following command with repository administrator credentials:"
+            echo "Run the following commands with repository administrator credentials:"
             echo '```sh'
             echo "./tools/ci/apply_main_ruleset.sh --repo ${GITHUB_REPOSITORY}"
+            echo "./tools/ci/apply_main_ruleset.sh --repo ${GITHUB_REPOSITORY} --verify"
             echo '```'
           } >> "${GITHUB_STEP_SUMMARY}"
           exit 1

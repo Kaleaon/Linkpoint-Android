@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import android.annotation.SuppressLint
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -882,11 +883,13 @@ fun ThemedToolPanel(
     }
 }
 
+@SuppressLint("ModifierParameter")
 @Composable
 internal fun PanelChromeHeader(
     title: String,
     style: PanelChromeStyle,
     accentColor: Color,
+    modifier: Modifier = Modifier,
     titleModifier: Modifier = Modifier,
     subtitle: String? = null,
     onClose: (() -> Unit)? = null,
@@ -905,7 +908,7 @@ internal fun PanelChromeHeader(
         else -> Modifier
     }
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .then(headerBgModifier)
             .padding(style.headerPadding),

@@ -8,6 +8,7 @@ import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
+import app.linkpoint.core.scene.PredictiveTextureUsageHint
 import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
@@ -199,6 +200,16 @@ class GpuTextures(
             coordinator.budgetBytes = value
         }
 
+    /** Update GPU texture budget and immediately evict non-active textures on the Filament render thread. */
+    fun applyBudgetBytes(newBudgetBytes: Long) {
+        coordinator.applyBudgetBytes(newBudgetBytes)
+    }
+
+    /** Enforce the current [budgetBytes] by immediately evicting non-active textures on the Filament render thread. */
+    fun enforceBudget() {
+        coordinator.enforceBudget()
+    }
+
     /**
      * Lazy on-demand collector of texture UUIDs currently bound to active scene surfaces.
      * Invoked only when an upload exceeds [budgetBytes] or during a foreground [trimMemory] pass.
@@ -307,6 +318,12 @@ class GpuTextures(
         resident: Boolean,
     ) = coordinator.markResidentFullForTest(id, resident)
 
+    /** Record a predictive prefetch usage hint so ready prefetches warm in the matching color space. */
+    fun recordPrefetchHint(
+        id: UUID,
+        usageHint: PredictiveTextureUsageHint,
+    ) = coordinator.recordPrefetchHint(id, usageHint)
+
     /**
      * Proactively upload an already-decoded predictive preview mipmap onto the GPU when spare
      * per-frame count & byte upload budget remains, so the texture is ready before viewport entry.
@@ -316,6 +333,15 @@ class GpuTextures(
         colorSpace: TextureColorSpace = TextureColorSpace.SRGB,
         allowCompactRgb565: Boolean = true,
     ): Boolean = coordinator.warmPreviewMip(id, colorSpace, allowCompactRgb565)
+
+    /**
+     * Proactively upload an already-decoded predictive preview mipmap using its propagated
+     * [PredictiveTextureUsageHint] so color and data maps warm in their target color space.
+     */
+    fun warmPreviewMip(
+        id: UUID,
+        usageHint: PredictiveTextureUsageHint,
+    ): Boolean = coordinator.warmPreviewMip(id, usageHint)
 
     /**
      * The uploaded texture, or null while downloading/decoding or failed.

@@ -101,8 +101,11 @@ class LocalUiSoundsTest {
 
     private class FakeUiCustomTonePlayer(
         private val throwOnPrepare: Exception? = null,
+        private val throwOnStart: Exception? = null,
+        private val onPrepare: ((FakeUiCustomTonePlayer, String) -> Unit)? = null,
     ) : UiCustomTonePlayer {
         var preparedUri: String? = null
+        var startCount: Int = 0
         var leftVolume: Float = -1f
         var rightVolume: Float = -1f
         var stopCount: Int = 0
@@ -123,9 +126,15 @@ class LocalUiSoundsTest {
             errorListener = listener
         }
 
-        override fun prepareAndStart(uri: String) {
-            throwOnPrepare?.let { throw it }
+        override fun prepare(uri: String) {
             preparedUri = uri
+            onPrepare?.invoke(this, uri)
+            throwOnPrepare?.let { throw it }
+        }
+
+        override fun start() {
+            throwOnStart?.let { throw it }
+            startCount++
         }
 
         override fun stop() {
@@ -154,24 +163,37 @@ class LocalUiSoundsTest {
         AppAudioFocusCoordinator.FocusBridge {
         var focusRequestCount = 0
         var focusAbandonCount = 0
+        private val activeUiChimeTokens = LinkedHashSet<Long>()
 
         override fun getAudioMode(): Int = currentAudioMode
         override fun getRingerMode(): Int = currentRingerMode
         override fun getCurrentInterruptionFilter(): Int = interruptionFilter
         override fun isSoundEffectsEnabled(): Boolean = soundEffectsOn
-        override fun requestVoiceFocus(onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        override fun abandonVoiceFocus() = Unit
-        override fun requestRingtoneFocus(onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        override fun abandonRingtoneFocus() = Unit
-        override fun requestMediaFocus(onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        override fun abandonMediaFocus() = Unit
-        override fun requestUiChimeFocus(): Int {
+        override fun requestVoiceFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        override fun abandonVoiceFocus(token: Long) = Unit
+        override fun requestRingtoneFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        override fun abandonRingtoneFocus(token: Long) = Unit
+        override fun requestMediaFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        override fun abandonMediaFocus(token: Long) = Unit
+        override fun requestUiChimeFocus(token: Long): Int {
             focusRequestCount++
+            val _ = activeUiChimeTokens.add(token)
             return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         }
 
-        override fun abandonUiChimeFocus() {
-            focusAbandonCount++
+        override fun abandonUiChimeFocus(token: Long) {
+            if (activeUiChimeTokens.remove(token)) {
+                focusAbandonCount++
+            }
         }
     }
 
@@ -595,7 +617,11 @@ class LocalUiSoundsTest {
         sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.PIP_BOY)
         scope.advanceUntilIdle()
         assertEquals(1, pool.loadedPaths.size)
-        assertTrue(pool.loadedPaths.single().endsWith("interaction_retro_console_button_tap.wav"))
+        assertTrue(
+            pool.loadedPaths.single().endsWith(
+                "interaction_retro_console_button_tap_v${LocalUiSounds.SYNTH_CACHE_VERSION}.wav",
+            ),
+        )
         assertEquals(0, sounds.interactionCueCacheSize())
         assertEquals(1, pool.playCalls.size)
         assertEquals(0.8f, pool.playCalls.last().leftVolume, 0.001f)
@@ -793,9 +819,16 @@ class LocalUiSoundsTest {
         val scope = TestScope(dispatcher)
         val settings = MutableStateFlow(AudioSettings())
 
-        // Seed cacheDir with a stale .tmp file and a legacy 2-channel stereo WAV.
+        // Seed cacheDir with a stale .tmp file, an unversioned valid mono WAV, an outdated
+        // versioned WAV, and a legacy 2-channel stereo WAV.
         val staleTmp = File(dir, "im_received.wav.12345.tmp").apply { writeBytes(byteArrayOf(1, 2, 3)) }
-        val legacyStereoWav = File(dir, "alert.wav").apply {
+        val unversionedMonoWav = File(dir, "chat_message.wav").apply {
+            writeBytes(LocalUiSounds.encodeMonoWav(shortArrayOf(100, -100, 200, -200)))
+        }
+        val outdatedVersionWav = File(dir, "teleport_v0.wav").apply {
+            writeBytes(LocalUiSounds.encodeMonoWav(shortArrayOf(100, -100, 200, -200)))
+        }
+        val legacyStereoWav = File(dir, "alert_v${LocalUiSounds.SYNTH_CACHE_VERSION}.wav").apply {
             val monoWav = LocalUiSounds.encodeMonoWav(shortArrayOf(100, -100, 200, -200))
             // Patch channel count at offset 22 to 2 (stereo) and blockAlign/byteRate accordingly.
             val buf = ByteBuffer.wrap(monoWav).order(ByteOrder.LITTLE_ENDIAN)
@@ -804,6 +837,8 @@ class LocalUiSoundsTest {
             buf.putShort(32, 4.toShort())
             writeBytes(monoWav)
         }
+        assertTrue(LocalUiSounds.isValidMonoWavFile(unversionedMonoWav))
+        assertTrue(LocalUiSounds.isValidMonoWavFile(outdatedVersionWav))
         assertFalse(LocalUiSounds.isValidMonoWavFile(legacyStereoWav))
 
         // First instance prunes stale files and writes valid mono WAV for IM_RECEIVED.
@@ -825,8 +860,10 @@ class LocalUiSoundsTest {
         scope.advanceUntilIdle()
         assertEquals(1, synthCount1.get())
         assertFalse("Stale .tmp file must be pruned", staleTmp.exists())
+        assertFalse("Unversioned WAV must be pruned", unversionedMonoWav.exists())
+        assertFalse("Outdated versioned WAV must be pruned", outdatedVersionWav.exists())
         assertFalse("Legacy stereo WAV must be pruned", legacyStereoWav.exists())
-        val cachedMonoWav = File(dir, "im_received.wav")
+        val cachedMonoWav = File(dir, "im_received_v${LocalUiSounds.SYNTH_CACHE_VERSION}.wav")
         assertTrue(LocalUiSounds.isValidMonoWavFile(cachedMonoWav))
         val originalBytes = cachedMonoWav.readBytes()
         sounds1.release()
@@ -1206,6 +1243,139 @@ class LocalUiSoundsTest {
         testScope.advanceUntilIdle()
         assertEquals(1, createdPlayers[1].releaseCount)
         assertEquals(2, pool.playCalls.size)
+        assertFalse(coordinator.isFocusHeld)
+        assertEquals(0, coordinator.activeLeases)
+        sounds.release()
+    }
+
+    @Test
+    fun `early onError during prepare releases once, skips start, and runs procedural fallback`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.75f))
+        val bridge = FakeSystemAudioBridge()
+        val coordinator = UiAudioPolicyCoordinator(
+            policyGate = SystemAudioPolicyGate(bridge),
+            audioFocusCoordinator = AppAudioFocusCoordinator(bridge),
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val createdPlayers = CopyOnWriteArrayList<FakeUiCustomTonePlayer>()
+
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            policyCoordinator = coordinator,
+            poolFactory = { pool },
+            clockMs = { 1_000L },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            notificationToneProvider = { "content://media/external/broken_tone" },
+            customTonePlayerFactory = {
+                FakeUiCustomTonePlayer(
+                    onPrepare = { player, _ -> player.simulateError() },
+                ).also { createdPlayers += it }
+            },
+        )
+
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+        testScope.advanceUntilIdle()
+
+        assertEquals(1, createdPlayers.size)
+        assertEquals("start() must not be called after early onError", 0, createdPlayers[0].startCount)
+        assertEquals("Player must be released exactly once", 1, createdPlayers[0].releaseCount)
+        assertEquals("Procedural fallback must play once", 1, pool.playCalls.size)
+        assertFalse(coordinator.isFocusHeld)
+        assertEquals(0, coordinator.activeLeases)
+        sounds.release()
+    }
+
+    @Test
+    fun `backgrounding during prepare aborts before start and releases player and focus without fallback`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.75f))
+        val bridge = FakeSystemAudioBridge()
+        val coordinator = UiAudioPolicyCoordinator(
+            policyGate = SystemAudioPolicyGate(bridge),
+            audioFocusCoordinator = AppAudioFocusCoordinator(bridge),
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val createdPlayers = CopyOnWriteArrayList<FakeUiCustomTonePlayer>()
+        lateinit var sounds: LocalUiSounds
+
+        sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            policyCoordinator = coordinator,
+            poolFactory = { pool },
+            clockMs = { 1_000L },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            notificationToneProvider = { "content://media/external/slow_tone" },
+            customTonePlayerFactory = {
+                FakeUiCustomTonePlayer(
+                    onPrepare = { _, _ -> sounds.onAppBackgrounded() },
+                ).also { createdPlayers += it }
+            },
+        )
+
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+        testScope.advanceUntilIdle()
+
+        assertEquals(1, createdPlayers.size)
+        assertEquals("start() must not be called after backgrounding during prepare()", 0, createdPlayers[0].startCount)
+        assertEquals("Player must be released exactly once", 1, createdPlayers[0].releaseCount)
+        assertEquals("No procedural fallback should play after backgrounding", 0, pool.playCalls.size)
+        assertFalse(coordinator.isFocusHeld)
+        assertEquals(0, coordinator.activeLeases)
+        sounds.release()
+    }
+
+    @Test
+    fun `exception from start clears active tone, releases once, and runs procedural fallback`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.75f))
+        val bridge = FakeSystemAudioBridge()
+        val coordinator = UiAudioPolicyCoordinator(
+            policyGate = SystemAudioPolicyGate(bridge),
+            audioFocusCoordinator = AppAudioFocusCoordinator(bridge),
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val createdPlayers = CopyOnWriteArrayList<FakeUiCustomTonePlayer>()
+
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            policyCoordinator = coordinator,
+            poolFactory = { pool },
+            clockMs = { 1_000L },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            notificationToneProvider = { "content://media/external/start_fail_tone" },
+            customTonePlayerFactory = {
+                FakeUiCustomTonePlayer(
+                    throwOnStart = IllegalStateException("AudioTrack init failed"),
+                ).also { createdPlayers += it }
+            },
+        )
+
+        assertTrue(sounds.play(UiSoundEffect.ALERT))
+        testScope.advanceUntilIdle()
+
+        assertEquals(1, createdPlayers.size)
+        assertEquals(0, createdPlayers[0].startCount)
+        assertEquals(1, createdPlayers[0].releaseCount)
+        assertEquals(1, pool.playCalls.size)
         assertFalse(coordinator.isFocusHeld)
         assertEquals(0, coordinator.activeLeases)
         sounds.release()

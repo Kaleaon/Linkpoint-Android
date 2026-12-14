@@ -874,6 +874,47 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("python3 is required to validate XML files", result.stderr)
 
+    def test_fails_when_pre_commit_or_agents_md_omits_required_local_checks(self) -> None:
+        required_checks = (
+            "python3 -m unittest discover -s tools/ci",
+            "python3 -m unittest discover -s tools/opensim",
+            ":app:compileDebugAndroidTestKotlin",
+        )
+        for rel_path in (".githooks/pre-commit", "AGENTS.md"):
+            for check in required_checks:
+                with self.subTest(file=rel_path, check=check):
+                    fixture = self._create_repo_fixture()
+                    target_path = fixture / rel_path
+                    content = target_path.read_text(encoding="utf-8")
+                    self.assertIn(check, content)
+                    target_path.write_text(content.replace(check, "REMOVED_CHECK"), encoding="utf-8")
+
+                    result = self._run_guardrails(fixture)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(
+                        f'{rel_path}: missing required local check "{check}"',
+                        result.stderr,
+                    )
+
+    def test_fails_when_pre_commit_uses_gnu_grep_p(self) -> None:
+        for forbidden_line in (
+            "if grep -qUaP '\\xef\\xbf\\xbd\\xef\\xbf\\xbd' foo; then exit 1; fi",
+            "if grep -Pqa 'foo' bar; then exit 1; fi",
+            "if grep --perl-regexp 'foo' bar; then exit 1; fi",
+        ):
+            with self.subTest(line=forbidden_line):
+                fixture = self._create_repo_fixture()
+                hook_path = fixture / ".githooks/pre-commit"
+                content = hook_path.read_text(encoding="utf-8")
+                hook_path.write_text(content + f"\n{forbidden_line}\n", encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    ".githooks/pre-commit: must not use non-portable GNU grep -P / --perl-regexp flags",
+                    result.stderr,
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

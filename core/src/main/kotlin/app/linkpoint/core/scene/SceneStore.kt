@@ -94,9 +94,14 @@ class SceneStore(
         }
     }
 
+    private data class AttachItemKey(
+        val parentLocalId: Long,
+        val attachItemId: java.util.UUID,
+    )
+
     private val objects = ConcurrentHashMap<Long, SimObject>()
     private val fullIdToLocalId = ConcurrentHashMap<java.util.UUID, Long>()
-    private val attachItemIdToLocalId = ConcurrentHashMap<java.util.UUID, Long>()
+    private val attachItemToLocalId = ConcurrentHashMap<AttachItemKey, Long>()
     private val avatarIds = ConcurrentHashMap.newKeySet<Long>()
     private val lightIds = ConcurrentHashMap.newKeySet<Long>()
 
@@ -160,10 +165,27 @@ class SceneStore(
         return objects[localId]?.takeIf { it.fullId == id }
     }
 
-    /** The attached object carrying this inventory [itemId] (`NameValue` `AttachItemID`), in O(1). */
-    fun findByAttachItemId(itemId: java.util.UUID): SimObject? {
-        val localId = attachItemIdToLocalId[itemId] ?: return null
-        return objects[localId]?.takeIf { it.attachItemId == itemId }
+    /**
+     * The attached object carrying this inventory [itemId] (`NameValue` `AttachItemID`).
+     * When [ownerLocalId] is provided, the lookup is O(1) and scoped to that avatar so
+     * attachments worn by other avatars with the same inventory UUID never collide.
+     */
+    fun findByAttachItemId(
+        itemId: java.util.UUID,
+        ownerLocalId: Long? = null,
+    ): SimObject? {
+        if (ownerLocalId != null) {
+            val localId = attachItemToLocalId[AttachItemKey(ownerLocalId, itemId)] ?: return null
+            return objects[localId]?.takeIf { it.attachItemId == itemId && it.parentId == ownerLocalId }
+        }
+        for ((key, localId) in attachItemToLocalId) {
+            if (key.attachItemId != itemId) continue
+            val obj = objects[localId]
+            if (obj != null && obj.attachItemId == itemId && obj.parentId == key.parentLocalId) {
+                return obj
+            }
+        }
+        return null
     }
 
     /** Live avatars in the current region ($O(\text{avatars})$). */
@@ -204,6 +226,39 @@ class SceneStore(
             if (AttachmentPoint.isHud(child.attachmentPoint)) out += child
         }
         return out
+    }
+
+    /**
+     * Returns worn HUD attachment roots whose root or linked child prims currently appear in
+     * [AvatarAppearanceState.animationSources] for [avatarFullId]. Non-HUD body attachments and
+     * in-world furniture objects are excluded so furniture sit poses are never flagged as HUD AO
+     * conflicts.
+     */
+    fun activeHudAnimationSources(avatarFullId: java.util.UUID?): List<SimObject> {
+        if (avatarFullId == null) return emptyList()
+        val sources = avatarAppearance(avatarFullId)?.animationSources
+        if (sources.isNullOrEmpty()) return emptyList()
+        val avatarObj = findByFullId(avatarFullId) ?: return emptyList()
+        val hudRoots = wornHudCandidates(avatarObj.localId)
+        if (hudRoots.isEmpty()) return emptyList()
+        val hudRootsByFullId = HashMap<java.util.UUID, SimObject>(hudRoots.size * 2)
+        for (root in hudRoots) {
+            root.fullId?.let { hudRootsByFullId[it] = root }
+        }
+        val matched = LinkedHashMap<Long, SimObject>()
+        for (sourceId in sources) {
+            val direct = hudRootsByFullId[sourceId]
+            if (direct != null) {
+                matched[direct.localId] = direct
+                continue
+            }
+            val obj = findByFullId(sourceId) ?: continue
+            val root = attachmentRoot(obj) ?: continue
+            if (root.parentId == avatarObj.localId && AttachmentPoint.isHud(root.attachmentPoint)) {
+                matched[root.localId] = root
+            }
+        }
+        return matched.values.toList()
     }
 
     /** Non-HUD body attachments (roots and linked child prims) worn by [avatarLocalId] ($O(\text{attachments})$). */
@@ -355,7 +410,7 @@ class SceneStore(
     fun clear() {
         objects.clear()
         fullIdToLocalId.clear()
-        attachItemIdToLocalId.clear()
+        attachItemToLocalId.clear()
         avatarIds.clear()
         lightIds.clear()
         reflectionProbeIds.clear()
@@ -430,6 +485,7 @@ class SceneStore(
         hoverHeight: Vec3,
         authoritative: Boolean = true,
         enforceMonotonicCofVersion: Boolean = false,
+        attachments: List<Pair<java.util.UUID, Int>>? = null,
     ): Boolean {
         val parsedTe = runCatching { TextureEntry.parse(textureEntryBytes) }.getOrNull()
         var applied = false
@@ -460,6 +516,7 @@ class SceneStore(
                 appearanceVersion = appearanceVersion,
                 cofVersion = cofVersion,
                 hoverHeight = hoverHeight,
+                attachments = attachments?.toList() ?: (prev?.attachments ?: emptyList()),
                 revision = nextRev,
                 serverVisualParamsReceived = hasServerParams,
                 authoritativeTexturesReceived = hasAuthTextures,
@@ -624,8 +681,7 @@ class SceneStore(
                     val baseIncoming = if (
                         c.obj.attachItemId == null &&
                         prev?.attachItemId != null &&
-                        prev.parentId == c.obj.parentId &&
-                        prev.attachmentPoint == c.obj.attachmentPoint
+                        prev.parentId == c.obj.parentId
                     ) {
                         c.obj.copy(attachItemId = prev.attachItemId, motionTimestampNanos = now)
                     } else {
@@ -651,7 +707,11 @@ class SceneStore(
                         prevAttachItemId != null &&
                         prev.parentId != 0L &&
                         prev.attachmentPoint > 0 &&
-                        (incoming.attachItemId != prevAttachItemId || incoming.parentId != prev.parentId)
+                        (
+                            incoming.attachmentPoint == 0 ||
+                                incoming.attachItemId != prevAttachItemId ||
+                                incoming.parentId != prev.parentId
+                            )
                     ) {
                         enqueueAttachmentLifecycleEvent(
                             AttachmentLifecycleEvent.Detached(
@@ -775,29 +835,14 @@ class SceneStore(
                     overrides.remove(c.localId)
                     if (removed != null) {
                         structuralChanged = true
-                        onObjectRemoved(removed)
-                        dirtyMediaLocalIds.remove(removed.localId)
-                        dirtyWaterLocalIds.remove(removed.localId)
-                        removed.fullId?.let { fullId ->
-                            pendingMedia.remove(fullId)
-                            killedFullIds.add(fullId)
+                        if (removeObjectAndDescendants(removed)) {
+                            appearanceChanged = true
                         }
-                        val removedAttachItemId = removed.attachItemId
-                        if (removedAttachItemId != null && removed.parentId != 0L && removed.attachmentPoint > 0) {
-                            enqueueAttachmentLifecycleEvent(
-                                AttachmentLifecycleEvent.Detached(
-                                    localId = removed.localId,
-                                    fullId = removed.fullId,
-                                    parentId = removed.parentId,
-                                    attachmentPoint = removed.attachmentPoint,
-                                    attachItemId = removedAttachItemId,
-                                ),
-                            )
-                        }
-                        if (removed.isAvatar && removed.fullId != null) {
-                            if (avatarStates.remove(removed.fullId) != null) {
-                                appearanceChanged = true
-                            }
+                    } else {
+                        // Clean up any orphaned child entries if the root was already removed.
+                        if (removeOrphanedDescendants(c.localId)) {
+                            structuralChanged = true
+                            appearanceChanged = true
                         }
                     }
                 }
@@ -1100,14 +1145,16 @@ class SceneStore(
                 if (next.fullId != oldUuid) fullIdToLocalId.remove(oldUuid, prev.localId)
             }
             prev.attachItemId?.let { oldAttachId ->
-                if (next.attachItemId != oldAttachId) attachItemIdToLocalId.remove(oldAttachId, prev.localId)
+                if (next.attachItemId != oldAttachId || next.parentId != prev.parentId) {
+                    attachItemToLocalId.remove(AttachItemKey(prev.parentId, oldAttachId), prev.localId)
+                }
             }
             if (prev.parentId != 0L && prev.parentId != next.parentId) {
                 removeChildLink(prev.parentId, prev.localId)
             }
         }
         next.fullId?.let { fullIdToLocalId[it] = next.localId }
-        next.attachItemId?.let { attachItemIdToLocalId[it] = next.localId }
+        next.attachItemId?.let { attachItemToLocalId[AttachItemKey(next.parentId, it)] = next.localId }
         if (next.parentId != 0L) {
             childrenByParent.computeIfAbsent(next.parentId) { ConcurrentHashMap.newKeySet() }.add(next.localId)
         }
@@ -1120,22 +1167,21 @@ class SceneStore(
         reindexSingleAndDescendants(next)
     }
 
-    private fun onObjectRemoved(removed: SimObject) {
-        removed.fullId?.let { fullIdToLocalId.remove(it, removed.localId) }
-        removed.attachItemId?.let { attachItemIdToLocalId.remove(it, removed.localId) }
-        avatarIds.remove(removed.localId)
-        lightIds.remove(removed.localId)
-        reflectionProbeIds.remove(removed.localId)
-        particleIds.remove(removed.localId)
-        animeshIds.remove(removed.localId)
-        soundIds.remove(removed.localId)
-        hoverTextIds.remove(removed.localId)
+    private fun removeObjectAndDescendants(removed: SimObject): Boolean {
+        var appearanceChanged = cleanUpRemovedObject(removed)
         if (removed.parentId != 0L) {
             removeChildLink(removed.parentId, removed.localId)
         }
-        worldSpatialIndex.remove(removed.localId)
-        val initialChildren = childrenByParent.remove(removed.localId)?.toList().orEmpty()
-        if (initialChildren.isEmpty()) return
+        if (removeOrphanedDescendants(removed.localId)) {
+            appearanceChanged = true
+        }
+        return appearanceChanged
+    }
+
+    private fun removeOrphanedDescendants(rootLocalId: Long): Boolean {
+        val initialChildren = childrenByParent.remove(rootLocalId)?.toList().orEmpty()
+        if (initialChildren.isEmpty()) return false
+        var appearanceChanged = false
         val visited = HashSet<Long>()
         var frontier = initialChildren
         var depth = 0
@@ -1143,12 +1189,64 @@ class SceneStore(
             val next = ArrayList<Long>()
             for (cid in frontier) {
                 if (!visited.add(cid)) continue
-                worldSpatialIndex.remove(cid)
+                val childObj = objects.remove(cid)
+                motionStates.remove(cid)
+                activeMovingIds.remove(cid)
+                overrides.remove(cid)
+                dirtyMediaLocalIds.remove(cid)
+                dirtyWaterLocalIds.remove(cid)
+                avatarIds.remove(cid)
+                lightIds.remove(cid)
+                reflectionProbeIds.remove(cid)
+                particleIds.remove(cid)
                 animeshIds.remove(cid)
-                childrenByParent[cid]?.let { next.addAll(it) }
+                soundIds.remove(cid)
+                hoverTextIds.remove(cid)
+                worldSpatialIndex.remove(cid)
+                if (childObj != null) {
+                    if (cleanUpRemovedObject(childObj)) {
+                        appearanceChanged = true
+                    }
+                }
+                childrenByParent.remove(cid)?.let { next.addAll(it) }
             }
             frontier = next
         }
+        return appearanceChanged
+    }
+
+    private fun cleanUpRemovedObject(removed: SimObject): Boolean {
+        removed.fullId?.let { fullId ->
+            fullIdToLocalId.remove(fullId, removed.localId)
+            pendingMedia.remove(fullId)
+            killedFullIds.add(fullId)
+        }
+        removed.attachItemId?.let { attachId ->
+            attachItemToLocalId.remove(AttachItemKey(removed.parentId, attachId), removed.localId)
+        }
+        avatarIds.remove(removed.localId)
+        lightIds.remove(removed.localId)
+        reflectionProbeIds.remove(removed.localId)
+        particleIds.remove(removed.localId)
+        animeshIds.remove(removed.localId)
+        soundIds.remove(removed.localId)
+        hoverTextIds.remove(removed.localId)
+        dirtyMediaLocalIds.remove(removed.localId)
+        dirtyWaterLocalIds.remove(removed.localId)
+        worldSpatialIndex.remove(removed.localId)
+        val removedAttachItemId = removed.attachItemId
+        if (removedAttachItemId != null && removed.parentId != 0L && removed.attachmentPoint > 0) {
+            enqueueAttachmentLifecycleEvent(
+                AttachmentLifecycleEvent.Detached(
+                    localId = removed.localId,
+                    fullId = removed.fullId,
+                    parentId = removed.parentId,
+                    attachmentPoint = removed.attachmentPoint,
+                    attachItemId = removedAttachItemId,
+                ),
+            )
+        }
+        return removed.isAvatar && removed.fullId != null && avatarStates.remove(removed.fullId) != null
     }
 
     private fun reindexSingleAndDescendants(rootObj: SimObject) {
