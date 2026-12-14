@@ -648,4 +648,9 @@
     <string name="world_planet_leave">退出</string>
     <string name="world_planet_leave_confirm_title">ワールドを退出しますか？</string>
     <string name="world_planet_leave_confirm_message">%1$s を退出してログイン画面に戻りますか？</string>
+    <string name="teleport_maturity_account_summary">アカウントのレーティング: %1$s · 上限 %2$s</string>
+    <string name="teleport_maturity_account_current_only">アカウントのレーティング: %1$s</string>
+    <string name="teleport_maturity_raise_and_retry">レーティングを上げて再試行</string>
+    <string name="teleport_maturity_raising">レーティングを更新中…</string>
+    <string name="teleport_maturity_settings">レーティング設定</string>
 </resources>

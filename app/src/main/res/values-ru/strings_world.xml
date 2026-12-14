@@ -678,4 +678,9 @@
     <string name="teleport_error_payment_info_required">Для посещения этого места требуются сохранённые платёжные данные.</string>
     <string name="teleport_error_in_progress">Другая телепортация уже выполняется.</string>
     <string name="teleport_error_cancelled">Телепортация отменена.</string>
+    <string name="teleport_maturity_account_summary">Рейтинг аккаунта: %1$s · Доступно до %2$s</string>
+    <string name="teleport_maturity_account_current_only">Рейтинг аккаунта: %1$s</string>
+    <string name="teleport_maturity_raise_and_retry">Повысить рейтинг и повторить</string>
+    <string name="teleport_maturity_raising">Обновление рейтинга…</string>
+    <string name="teleport_maturity_settings">Настройки рейтинга</string>
 </resources>

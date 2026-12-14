@@ -527,4 +527,20 @@
     <string name="settings_security_biometric_account_title">Desbloqueio biométrico de contas salvas</string>
     <string name="settings_security_biometric_account_summary_on">Ativo — exige confirmação por digital, rosto ou credencial do dispositivo antes de preencher ou entrar em contas salvas</string>
     <string name="settings_security_biometric_account_summary_off">Desativado — contas salvas são preenchidas e alternadas sem confirmação biométrica</string>
+    <string name="settings_maturity_title">Classificação da conta</string>
+    <string name="settings_maturity_subtitle_current_max">%1$s · Elegível até %2$s</string>
+    <string name="settings_maturity_subtitle_current_only">Ativa: %1$s</string>
+    <string name="settings_maturity_subtitle_unavailable">Indisponível neste grid</string>
+    <string name="settings_maturity_option_general">Geral</string>
+    <string name="settings_maturity_option_moderate">Moderado</string>
+    <string name="settings_maturity_option_adult">Adulto</string>
+    <string name="settings_maturity_desc_general">Apenas regiões, terrenos e resultados de busca com classificação Geral.</string>
+    <string name="settings_maturity_desc_moderate">Regiões, eventos e resultados de busca Geral e Moderado.</string>
+    <string name="settings_maturity_desc_adult">Regiões e resultados de busca Geral, Moderado e Adulto.</string>
+    <string name="settings_maturity_ineligible">Indisponível para esta conta (elegível até %1$s).</string>
+    <string name="settings_maturity_syncing">Sincronizando a classificação da conta com o grid…</string>
+    <string name="settings_maturity_synced">Classificação da conta sincronizada para %1$s.</string>
+    <string name="settings_maturity_sync_failed">Não foi possível atualizar a classificação da conta: %1$s</string>
+    <string name="settings_maturity_notice_disconnected">Conecte-se a um grid para ver ou atualizar a classificação de maturidade sincronizada com o servidor.</string>
+    <string name="settings_maturity_notice_unsupported">Este grid não anunciou controles de preferência de maturidade. Alterações de classificação não estão disponíveis aqui.</string>
 </resources>

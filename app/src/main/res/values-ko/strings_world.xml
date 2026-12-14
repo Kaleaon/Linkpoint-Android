@@ -648,4 +648,9 @@
     <string name="world_planet_leave">나가기</string>
     <string name="world_planet_leave_confirm_title">월드를 나가시겠습니까?</string>
     <string name="world_planet_leave_confirm_message">%1$s에서 나가고 로그인 화면으로 돌아가시겠습니까?</string>
+    <string name="teleport_maturity_account_summary">계정 등급: %1$s · 최대 %2$s 허용</string>
+    <string name="teleport_maturity_account_current_only">계정 등급: %1$s</string>
+    <string name="teleport_maturity_raise_and_retry">등급 올리고 다시 시도</string>
+    <string name="teleport_maturity_raising">등급 업데이트 중…</string>
+    <string name="teleport_maturity_settings">등급 설정</string>
 </resources>

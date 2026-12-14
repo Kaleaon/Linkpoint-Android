@@ -496,6 +496,11 @@ class ViewerSession(
 
     /** Active resident name formatting preference reflected in [knownNames]. */
     val displayNameFormat: StateFlow<DisplayNameFormat> = _displayNameFormat
+    private val _accountMaturity = MutableStateFlow(AccountMaturityState())
+
+    /** Server-synced account maturity state initialized from login and updated via capabilities. */
+    val accountMaturity: StateFlow<AccountMaturityState> = _accountMaturity
+    private val maturityUpdateMutex = kotlinx.coroutines.sync.Mutex()
     private val _avatarNames = MutableStateFlow<Map<UUID, AvatarName>>(emptyMap())
 
     /** Full structured [AvatarName] entries from `GetDisplayNames`, `DisplayNameUpdate`, or legacy UDP fallback. */
@@ -2234,6 +2239,17 @@ class ViewerSession(
         lastTeleportProgressMessage = ""
         try {
             login = result
+            val initialMax = result.agentAccessMax
+            val initialCurrent = when {
+                result.agentAccess != null && initialMax != null && result.agentAccess.level > initialMax.level -> initialMax
+                else -> result.agentAccess
+            }
+            _accountMaturity.value = AccountMaturityState(
+                current = initialCurrent,
+                maxAllowed = initialMax,
+                serverBacked = initialCurrent != null || initialMax != null,
+                canUpdate = false,
+            )
             agentId = UUID.fromString(result.agentId)
             sessionId = UUID.fromString(result.sessionId)
             secureSessionId = runCatching { UUID.fromString(result.secureSessionId) }.getOrDefault(Messages.NULL_UUID)
@@ -10200,7 +10216,16 @@ class ViewerSession(
     ) {
         _gridCapabilityProfile.value = profile
         _capabilities.value = profile.capabilities
+        refreshAccountMaturityCapability(profile.capabilities)
         configureRegionAppearanceSsa(profile.capabilities, inlineFeatures)
+    }
+
+    private fun refreshAccountMaturityCapability(caps: Map<String, String>) {
+        val hasCap = !caps["UpdateAgentInformation"].isNullOrBlank() || !caps["AgentPreferences"].isNullOrBlank()
+        val prev = _accountMaturity.value
+        _accountMaturity.value = prev.copy(
+            canUpdate = hasCap && prev.maxAllowed != null,
+        )
     }
 
     private fun configureRegionAppearanceSsa(
@@ -13480,6 +13505,93 @@ class ViewerSession(
                 // Best-effort AgentPreferences sync; local scene hover offset remains active.
             }
         }
+    }
+
+    /**
+     * Update the resident's server-synced account maturity preference (`access_prefs.max`)
+     * via `UpdateAgentInformation`, falling back to `AgentPreferences` when absent or rejected.
+     *
+     * Never submits a rating above `agent_access_max`, always applies the server-confirmed
+     * `access_prefs.max` value on HTTP 2xx, and rolls back with a user-facing error on failure.
+     */
+    suspend fun updateAccountMaturity(target: MaturityRating): Result<MaturityRating> = maturityUpdateMutex.withLock {
+        val previous = _accountMaturity.value
+        if (_state.value != ConnectionState.CONNECTED) {
+            val msg = "Connect to a grid before changing account maturity."
+            _accountMaturity.value = previous.copy(updating = false, lastError = msg)
+            return@withLock Result.failure(IllegalStateException(msg))
+        }
+        val maxAllowed = previous.maxAllowed
+        if (maxAllowed == null) {
+            val msg = "This grid does not report an account maturity limit."
+            _accountMaturity.value = previous.copy(updating = false, lastError = msg)
+            return@withLock Result.failure(IllegalStateException(msg))
+        }
+        if (target.level > maxAllowed.level) {
+            val msg = "Requested rating (${target.label}) exceeds account eligibility (${maxAllowed.label})."
+            _accountMaturity.value = previous.copy(updating = false, lastError = msg)
+            return@withLock Result.failure(IllegalArgumentException(msg))
+        }
+        val primaryUrl = _capabilities.value["UpdateAgentInformation"]?.takeIf { it.isNotBlank() }
+        val fallbackUrl = _capabilities.value["AgentPreferences"]?.takeIf { it.isNotBlank() }
+        val endpoints = listOfNotNull(primaryUrl, fallbackUrl).distinct()
+        if (endpoints.isEmpty()) {
+            val msg = "This grid does not advertise maturity preference updates."
+            _accountMaturity.value = previous.copy(updating = false, lastError = msg)
+            return@withLock Result.failure(IllegalStateException(msg))
+        }
+
+        _accountMaturity.value = previous.copy(updating = true, lastError = null)
+        val payload = Llsd.toXml(
+            mapOf("access_prefs" to mapOf("max" to target.code)),
+        ).toByteArray(Charsets.UTF_8)
+
+        var lastFailureMessage = "Failed to update account maturity."
+        for (endpoint in endpoints) {
+            try {
+                val resp = withContext(Dispatchers.IO) {
+                    http.post(
+                        url = endpoint,
+                        body = payload,
+                        contentType = "application/llsd+xml",
+                        headers = mapOf("Accept" to "application/llsd+xml"),
+                        timeoutMs = 15_000,
+                    )
+                }
+                if (resp.ok) {
+                    val responseMap = runCatching {
+                        Llsd.parseXml(resp.body.toString(Charsets.UTF_8)).asLlsdMap()
+                    }.getOrNull()
+                    val accessPrefs = responseMap?.get("access_prefs")?.asLlsdMap()
+                    val confirmedRaw = accessPrefs?.get("max")?.toString()
+                        ?: responseMap?.get("max")?.toString()
+                    val parsedConfirmed = MaturityRating.fromWire(confirmedRaw) ?: target
+                    val confirmed = if (parsedConfirmed.level > maxAllowed.level) maxAllowed else parsedConfirmed
+                    _accountMaturity.value = previous.copy(
+                        current = confirmed,
+                        maxAllowed = maxAllowed,
+                        serverBacked = true,
+                        canUpdate = true,
+                        updating = false,
+                        lastError = null,
+                        lastConfirmedAtMs = clock(),
+                    )
+                    return@withLock Result.success(confirmed)
+                }
+                lastFailureMessage = "Maturity update rejected (HTTP ${resp.status})."
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                _accountMaturity.value = previous.copy(updating = false)
+                throw e
+            } catch (e: Exception) {
+                lastFailureMessage = e.message?.takeIf { it.isNotBlank() } ?: "Failed to update account maturity."
+            }
+        }
+
+        _accountMaturity.value = previous.copy(
+            updating = false,
+            lastError = lastFailureMessage,
+        )
+        Result.failure(java.io.IOException(lastFailureMessage))
     }
 
     /** Fetch & decode a Second Life notecard asset (`AssetType = 7`) via `ViewerAsset`. */
@@ -21767,6 +21879,7 @@ class ViewerSession(
         // Capability URLs belong to the dead sim session; never let a later
         // login (or a still-running fetch) reuse them before fresh caps arrive.
         _capabilities.value = emptyMap()
+        _accountMaturity.value = AccountMaturityState()
         resetInventoryRepository()
         pendingUdpFolderFetches.values.forEach { it.deferred.cancel() }
         pendingUdpFolderFetches.clear()

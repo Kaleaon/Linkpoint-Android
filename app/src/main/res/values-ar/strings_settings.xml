@@ -548,4 +548,20 @@
     <string name="settings_security_biometric_account_title">فتح الحسابات المحفوظة بالقياسات الحيوية</string>
     <string name="settings_security_biometric_account_summary_on">مفعّل — يلزم التأكيد بالبصمة أو الوجه أو بيانات اعتماد الجهاز قبل الملء التلقائي أو تسجيل الدخول إلى الحسابات المحفوظة</string>
     <string name="settings_security_biometric_account_summary_off">متوقف — يتم ملء الحسابات المحفوظة والتبديل بينها دون تأكيد بالقياسات الحيوية</string>
+    <string name="settings_maturity_title">تصنيف نضج الحساب</string>
+    <string name="settings_maturity_subtitle_current_max">%1$s · مؤهل حتى %2$s</string>
+    <string name="settings_maturity_subtitle_current_only">النشط: %1$s</string>
+    <string name="settings_maturity_subtitle_unavailable">غير متاح على هذه الشبكة</string>
+    <string name="settings_maturity_option_general">عام</string>
+    <string name="settings_maturity_option_moderate">متوسط</string>
+    <string name="settings_maturity_option_adult">للبالغين</string>
+    <string name="settings_maturity_desc_general">المناطق وقطع الأراضي ونتائج البحث المصنفة عام فقط.</string>
+    <string name="settings_maturity_desc_moderate">المناطق والفعاليات ونتائج البحث المصنفة عام ومتوسط.</string>
+    <string name="settings_maturity_desc_adult">المناطق ونتائج البحث المصنفة عام ومتوسط وللبالغين.</string>
+    <string name="settings_maturity_ineligible">غير متاح لهذا الحساب (مؤهل حتى %1$s).</string>
+    <string name="settings_maturity_syncing">جارٍ مزامنة تصنيف نضج الحساب مع الشبكة…</string>
+    <string name="settings_maturity_synced">تمت مزامنة تصنيف نضج الحساب إلى %1$s.</string>
+    <string name="settings_maturity_sync_failed">تعذّر تحديث تصنيف نضج الحساب: %1$s</string>
+    <string name="settings_maturity_notice_disconnected">اتصل بشبكة لعرض تصنيف نضج حسابك المتزامن مع الخادم أو تحديثه.</string>
+    <string name="settings_maturity_notice_unsupported">لم تعلن هذه الشبكة عن عناصر تحكم لتفضيلات النضج. تغيير التصنيف غير متاح هنا.</string>
 </resources>

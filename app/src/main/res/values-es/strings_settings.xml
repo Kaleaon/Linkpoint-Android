@@ -527,4 +527,20 @@
     <string name="settings_security_biometric_account_title">Desbloqueo biométrico de cuentas guardadas</string>
     <string name="settings_security_biometric_account_summary_on">Activo — se requiere huella, rostro o credencial del dispositivo antes de autocompletar o iniciar sesión en cuentas guardadas</string>
     <string name="settings_security_biometric_account_summary_off">Desactivado — las cuentas guardadas se autocompletan y cambian sin confirmación biométrica</string>
+    <string name="settings_maturity_title">Madurez de la cuenta</string>
+    <string name="settings_maturity_subtitle_current_max">%1$s · Elegible hasta %2$s</string>
+    <string name="settings_maturity_subtitle_current_only">Activa: %1$s</string>
+    <string name="settings_maturity_subtitle_unavailable">No disponible en este grid</string>
+    <string name="settings_maturity_option_general">General</string>
+    <string name="settings_maturity_option_moderate">Moderado</string>
+    <string name="settings_maturity_option_adult">Adulto</string>
+    <string name="settings_maturity_desc_general">Solo regiones, parcelas y resultados de búsqueda con clasificación General.</string>
+    <string name="settings_maturity_desc_moderate">Regiones, eventos y resultados de búsqueda General y Moderado.</string>
+    <string name="settings_maturity_desc_adult">Regiones y resultados de búsqueda General, Moderado y Adulto.</string>
+    <string name="settings_maturity_ineligible">No disponible para esta cuenta (elegible hasta %1$s).</string>
+    <string name="settings_maturity_syncing">Sincronizando la madurez de la cuenta con el grid…</string>
+    <string name="settings_maturity_synced">Madurez de la cuenta sincronizada a %1$s.</string>
+    <string name="settings_maturity_sync_failed">No se pudo actualizar la madurez de la cuenta: %1$s</string>
+    <string name="settings_maturity_notice_disconnected">Conéctate a un grid para ver o actualizar la clasificación de madurez sincronizada con el servidor.</string>
+    <string name="settings_maturity_notice_unsupported">Este grid no anunció controles de preferencia de madurez. No es posible cambiar la clasificación aquí.</string>
 </resources>

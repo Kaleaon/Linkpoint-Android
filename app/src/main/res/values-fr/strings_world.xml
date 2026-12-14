@@ -670,4 +670,9 @@
     <string name="world_planet_leave">Quitter</string>
     <string name="world_planet_leave_confirm_title">Quitter le monde ?</string>
     <string name="world_planet_leave_confirm_message">Quitter %1$s et revenir à l\'écran de connexion ?</string>
+    <string name="teleport_maturity_account_summary">Maturité du compte : %1$s · Éligible jusqu’à %2$s</string>
+    <string name="teleport_maturity_account_current_only">Maturité du compte : %1$s</string>
+    <string name="teleport_maturity_raise_and_retry">Augmenter le niveau et réessayer</string>
+    <string name="teleport_maturity_raising">Mise à jour du niveau…</string>
+    <string name="teleport_maturity_settings">Paramètres de maturité</string>
 </resources>

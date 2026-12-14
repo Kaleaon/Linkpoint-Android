@@ -670,4 +670,9 @@
     <string name="world_planet_leave">Sair</string>
     <string name="world_planet_leave_confirm_title">Sair do mundo?</string>
     <string name="world_planet_leave_confirm_message">Sair de %1$s e voltar para a tela de login?</string>
+    <string name="teleport_maturity_account_summary">Classificação da conta: %1$s · Elegível até %2$s</string>
+    <string name="teleport_maturity_account_current_only">Classificação da conta: %1$s</string>
+    <string name="teleport_maturity_raise_and_retry">Aumentar classificação e tentar novamente</string>
+    <string name="teleport_maturity_raising">Atualizando classificação…</string>
+    <string name="teleport_maturity_settings">Configurações de maturidade</string>
 </resources>

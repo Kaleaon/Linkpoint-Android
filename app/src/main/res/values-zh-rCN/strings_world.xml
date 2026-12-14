@@ -648,4 +648,9 @@
     <string name="world_planet_leave">离开</string>
     <string name="world_planet_leave_confirm_title">离开世界？</string>
     <string name="world_planet_leave_confirm_message">要离开 %1$s 并返回登录界面吗？</string>
+    <string name="teleport_maturity_account_summary">账号分级：%1$s · 最高可用 %2$s</string>
+    <string name="teleport_maturity_account_current_only">账号分级：%1$s</string>
+    <string name="teleport_maturity_raise_and_retry">提高分级并重试</string>
+    <string name="teleport_maturity_raising">正在更新分级…</string>
+    <string name="teleport_maturity_settings">分级设置</string>
 </resources>
