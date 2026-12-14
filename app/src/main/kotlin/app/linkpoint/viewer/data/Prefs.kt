@@ -29,6 +29,11 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getString("layout", "polished") ?: "polished"
         set(v) = sp.edit { putString("layout", v) }
 
+    /** Persisted BCP-47 language tags for per-app locale wrapping on API 26–32 (empty = system default). */
+    var appLocaleTags: String
+        get() = sp.getString(KEY_APP_LOCALE_TAGS, "") ?: ""
+        set(v) = sp.edit { putString(KEY_APP_LOCALE_TAGS, v) }
+
     /** Optional CRT scanline & subtle phosphor vignette overlay when Pip-Boy layout is active. */
     var crtEffectsEnabled: Boolean
         get() = sp.getBoolean("crt_effects_enabled", true)
@@ -348,6 +353,7 @@ class Prefs(private val sp: SharedPreferences) {
         private const val MCP_BEARER_TOKEN = "mcp_bearer_token"
         private const val MCP_RELAY_TOKEN = "mcp_relay_token"
         const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
+        const val KEY_APP_LOCALE_TAGS = "app_locale_tags"
         const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"
         const val KEY_BIOMETRIC_PAYMENT_THRESHOLD = "biometric_payment_threshold_linden"
         const val KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK = "biometric_saved_account_unlock_enabled"

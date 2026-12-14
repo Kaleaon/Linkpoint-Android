@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.app.Application
 import android.content.ComponentCallbacks2
+import android.content.res.Configuration
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
@@ -72,6 +73,9 @@ class LinkpointApp : Application() {
         private set
 
     @Volatile
+    private var lastObservedLocaleTag: String? = null
+
+    @Volatile
     var isFilamentInitialized: Boolean = false
         private set
 
@@ -138,6 +142,16 @@ class LinkpointApp : Application() {
                 throwable = t,
                 title = "Coil image loader init failed",
             )
+        }
+        lastObservedLocaleTag = LocalizedContextProvider.activeLocaleTag(this)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val currentTag = LocalizedContextProvider.activeLocaleTag(this)
+        if (currentTag != lastObservedLocaleTag) {
+            lastObservedLocaleTag = currentTag
+            LocaleRefreshCoordinator.refresh(this)
         }
     }
 

@@ -72,6 +72,7 @@
     <string name="inventory_share_failed">Impossible de partager l\'élément.</string>
     <string name="inventory_properties_title">Propriétés de l\'article</string>
     <string name="inventory_properties_creator">Créateur</string>
+    <string name="inventory_properties_copied_uuid">%1$s copié dans le presse-papiers.</string>
     <string name="inventory_properties_owner">Propriétaire</string>
     <string name="inventory_properties_acquired">Acquis</string>
     <string name="inventory_properties_description">Désignation des marchandises</string>

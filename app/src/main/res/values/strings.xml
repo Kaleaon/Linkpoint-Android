@@ -80,6 +80,7 @@
     <string name="inventory_share_failed">Could not share item.</string>
     <string name="inventory_properties_title">Item Properties</string>
     <string name="inventory_properties_creator">Creator</string>
+    <string name="inventory_properties_copied_uuid">Copied %1$s to clipboard.</string>
     <string name="inventory_properties_owner">Owner</string>
     <string name="inventory_properties_acquired">Acquired</string>
     <string name="inventory_properties_description">Description</string>

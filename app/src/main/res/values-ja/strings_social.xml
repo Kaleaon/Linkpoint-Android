@@ -398,4 +398,51 @@
     <plurals name="chat_conference_participant_count">
         <item quantity="other">参加者 %1$d人</item>
     </plurals>
+    <string name="notif_channel_private_im_name">プライベートIM</string>
+    <string name="notif_channel_private_im_desc">Linkpointがバックグラウンドにある間の直接IMおよびスクリプトオブジェクトからのIM</string>
+    <string name="notif_channel_group_chat_name">グループチャットと通知</string>
+    <string name="notif_channel_group_chat_desc">Linkpointがバックグラウンドにある間のグループチャットとグループ通知</string>
+    <string name="notif_channel_local_chat_name">ローカルチャット</string>
+    <string name="notif_channel_local_chat_desc">Linkpointがバックグラウンドにある間の周辺のローカルチャット</string>
+    <string name="notif_channel_inventory_offers_name">インベントリ提供</string>
+    <string name="notif_channel_inventory_offers_desc">Linkpointがバックグラウンドにある間に届くアイテム、オブジェクト、ランドマークの提供</string>
+    <string name="notif_channel_world_alerts_name">ワールドアラート</string>
+    <string name="notif_channel_world_alerts_desc">Linkpointがバックグラウンドにある間のテレポート招待、フレンド申請、グループ招待、スクリプトダイアログ、シミュレーター通知</string>
+    <string name="notif_fallback_resident">住人</string>
+    <string name="notif_fallback_scripted_object">スクリプトオブジェクト</string>
+    <string name="notif_fallback_nearby">周辺</string>
+    <string name="notif_fallback_group">グループ</string>
+    <string name="notif_fallback_member">メンバー</string>
+    <string name="notif_fallback_conference">カンファレンス</string>
+    <string name="notif_group_notice_subject">[通知] %1$s</string>
+    <string name="notif_group_notice_empty">[グループ通知]</string>
+    <string name="notif_offer_lure_fallback">テレポートを招待しました</string>
+    <string name="notif_offer_lure">%1$s からのテレポート招待：%2$s</string>
+    <string name="notif_offer_teleport_request_fallback">テレポートをリクエストしました</string>
+    <string name="notif_offer_teleport_request">%1$s からのテレポートリクエスト：%2$s</string>
+    <string name="notif_offer_friend">%1$s からのフレンド申請</string>
+    <string name="notif_offer_inventory_item_fallback">アイテム</string>
+    <string name="notif_offer_inventory">%2$s からの%1$s：%3$s</string>
+    <string name="notif_offer_group_invite">%2$s からグループ %1$s への招待</string>
+    <string name="notif_offer_conference_invite">%2$s からカンファレンス %1$s への招待</string>
+    <string name="notif_dialog_message_fallback">スクリプトメニューが応答を待機しています</string>
+    <string name="notif_permission_fallback">スクリプト権限</string>
+    <string name="notif_permission_debit">L$ 引き落とし警告 (%1$s)：%2$s</string>
+    <string name="notif_permission_request">権限リクエスト (%1$s)：%2$s</string>
+    <string name="notif_world_alert_fallback">ワールドアラート</string>
+    <plurals name="notif_unread_notifications_count">
+        <item quantity="other">未読の通知 %1$d 件</item>
+    </plurals>
+    <plurals name="notif_conversations_count">
+        <item quantity="other">%1$d 件の会話</item>
+    </plurals>
+    <plurals name="notif_pending_alerts_count">
+        <item quantity="other">保留中のアラート %1$d 件</item>
+    </plurals>
+    <plurals name="notif_pending_offers_count">
+        <item quantity="other">保留中の提供 %1$d 件</item>
+    </plurals>
+    <plurals name="notif_unread_messages_count">
+        <item quantity="other">未読メッセージ %1$d 件</item>
+    </plurals>
 </resources>

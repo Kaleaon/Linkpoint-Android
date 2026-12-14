@@ -409,4 +409,56 @@
         <item quantity="one">%1$d Teilnehmer</item>
         <item quantity="other">%1$d Teilnehmer</item>
     </plurals>
+    <string name="notif_channel_private_im_name">Private IMs</string>
+    <string name="notif_channel_private_im_desc">Direkte Sofortnachrichten und Skriptobjekt-IMs, während Linkpoint im Hintergrund läuft</string>
+    <string name="notif_channel_group_chat_name">Gruppenchat &amp; Hinweise</string>
+    <string name="notif_channel_group_chat_desc">Eingehende Gruppenchat-Nachrichten und Gruppenhinweise, während Linkpoint im Hintergrund läuft</string>
+    <string name="notif_channel_local_chat_name">Lokaler Chat</string>
+    <string name="notif_channel_local_chat_desc">Nahe lokale Chatnachrichten, während Linkpoint im Hintergrund läuft</string>
+    <string name="notif_channel_inventory_offers_name">Inventarangebote</string>
+    <string name="notif_channel_inventory_offers_desc">Eingehende Inventargegenstände, Objekte und Landmarken, während Linkpoint im Hintergrund läuft</string>
+    <string name="notif_channel_world_alerts_name">Weltwarnungen</string>
+    <string name="notif_channel_world_alerts_desc">Teleport-Einladungen, Freundschaftsanfragen, Gruppeneinladungen, Skriptdialoge und Simulatorwarnungen im Hintergrund</string>
+    <string name="notif_fallback_resident">Bewohner</string>
+    <string name="notif_fallback_scripted_object">Skriptobjekt</string>
+    <string name="notif_fallback_nearby">In der Nähe</string>
+    <string name="notif_fallback_group">Gruppe</string>
+    <string name="notif_fallback_member">Mitglied</string>
+    <string name="notif_fallback_conference">Konferenz</string>
+    <string name="notif_group_notice_subject">[Hinweis] %1$s</string>
+    <string name="notif_group_notice_empty">[Gruppenhinweis]</string>
+    <string name="notif_offer_lure_fallback">Hat einen Teleport angeboten</string>
+    <string name="notif_offer_lure">Teleport-Einladung von %1$s: %2$s</string>
+    <string name="notif_offer_teleport_request_fallback">Hat einen Teleport angefordert</string>
+    <string name="notif_offer_teleport_request">Teleport-Anfrage von %1$s: %2$s</string>
+    <string name="notif_offer_friend">Freundschaftsanfrage von %1$s</string>
+    <string name="notif_offer_inventory_item_fallback">Gegenstand</string>
+    <string name="notif_offer_inventory">%1$s von %2$s: %3$s</string>
+    <string name="notif_offer_group_invite">Gruppeneinladung zu %1$s von %2$s</string>
+    <string name="notif_offer_conference_invite">Konferenzeinladung zu %1$s von %2$s</string>
+    <string name="notif_dialog_message_fallback">Skriptmenü wartet auf Antwort</string>
+    <string name="notif_permission_fallback">Skriptberechtigung</string>
+    <string name="notif_permission_debit">L$-Abbuchungswarnung (%1$s): %2$s</string>
+    <string name="notif_permission_request">Berechtigungsanfrage (%1$s): %2$s</string>
+    <string name="notif_world_alert_fallback">Weltwarnung</string>
+    <plurals name="notif_unread_notifications_count">
+        <item quantity="one">%1$d ungelesene Benachrichtigung</item>
+        <item quantity="other">%1$d ungelesene Benachrichtigungen</item>
+    </plurals>
+    <plurals name="notif_conversations_count">
+        <item quantity="one">%1$d Unterhaltung</item>
+        <item quantity="other">%1$d Unterhaltungen</item>
+    </plurals>
+    <plurals name="notif_pending_alerts_count">
+        <item quantity="one">%1$d ausstehende Warnung</item>
+        <item quantity="other">%1$d ausstehende Warnungen</item>
+    </plurals>
+    <plurals name="notif_pending_offers_count">
+        <item quantity="one">%1$d ausstehendes Angebot</item>
+        <item quantity="other">%1$d ausstehende Angebote</item>
+    </plurals>
+    <plurals name="notif_unread_messages_count">
+        <item quantity="one">%1$d ungelesene Nachricht</item>
+        <item quantity="other">%1$d ungelesene Nachrichten</item>
+    </plurals>
 </resources>
