@@ -125,13 +125,22 @@ fragment {
     }
 
     void material(inout MaterialInputs material) {
-        prepareMaterial(material);
         // Texture-entry transform: rotate about the face centre, repeat, then offset
         // (identical to prim.mat, so a face looks the same whichever path serves it).
         vec2 uv = getUV0() - vec2(0.5);
         float cs = cos(materialParams.uRotation);
         float sn = sin(materialParams.uRotation);
         uv = vec2(uv.x * cs - uv.y * sn, uv.x * sn + uv.y * cs) * materialParams.uUvXform.xy + vec2(0.5) + materialParams.uUvXform.zw;
+        // Normal map (design §6, step 5; pinned pbropaqueF.glsl:85 — decode
+        // * 2.0 - 1.0, tangent space). Assigned before prepareMaterial so
+        // Filament transforms material.normal into world space for shading.
+        // Without the map material.normal stays at the geometric normal, which
+        // is what the viewer's flat-normal fallback decodes to.
+        if (materialParams.uUseNormalMap > 0.5) {
+            vec2 nuv = khrUv(uv, materialParams.uKhrNormalXform, materialParams.uKhrNormalRotation);
+            material.normal = normalize(texture(materialParams_uNormalMap, nuv).rgb * 2.0 - 1.0);
+        }
+        prepareMaterial(material);
         // Material KHR_texture_transform, applied after the TE transform (design §6,
         // step 4; pinned textureUtilV.glsl — TE matrix first, KHR second). Identity
         // when no material texture supplies one.
@@ -183,15 +192,7 @@ fragment {
         // material.emissive, so the fragment exceeds 1.0 and the Filament
         // bloom threshold fires. Zero glow adds nothing.
         emissive += c.rgb * materialParams.uGlow;
-        material.emissive = vec4(emissive, 1.0);
-        // Normal map (design §6, step 5; pinned pbropaqueF.glsl:85 — decode
-        // * 2.0 - 1.0, tangent space). Without the map material.normal stays at
-        // the geometric normal, which is what the viewer's flat-normal fallback
-        // decodes to.
-        if (materialParams.uUseNormalMap > 0.5) {
-            vec2 nuv = khrUv(uv, materialParams.uKhrNormalXform, materialParams.uKhrNormalRotation);
-            material.normal = normalize(texture(materialParams_uNormalMap, nuv).rgb * 2.0 - 1.0);
-        }
+        material.emissive = vec4(emissive, 0.0);
         // Spot-light projector postLighting term (design §6, E-3 material
         // pass, session 246; pinned spotLightF.glsl + deferredUtil.glsl at
         // cf58687). The viewer runs one deferred pass per spot; the trunk is

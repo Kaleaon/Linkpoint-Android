@@ -46,12 +46,16 @@ fragment {
     }
 
     void material(inout MaterialInputs material) {
-        prepareMaterial(material);
         // Texture-entry transform after Filament's flipUV: rotate around center, repeat, offset.
         vec2 uv = getUV0() - vec2(0.5);
         float cs = cos(materialParams.uvRotation);
         float sn = sin(materialParams.uvRotation);
         uv = vec2(uv.x * cs - uv.y * sn, uv.x * sn + uv.y * cs) * materialParams.uvTransform.xy + vec2(0.5) + materialParams.uvTransform.zw;
+        if (materialParams.useNormalMap > 0.5) {
+            vec2 nuv = khrUv(uv, materialParams.uKhrNormalXform, materialParams.uKhrNormalRotation);
+            material.normal = normalize(texture(materialParams_normalMap, nuv).rgb * 2.0 - 1.0);
+        }
+        prepareMaterial(material);
         vec2 baseUv = khrUv(uv, materialParams.uKhrXform, materialParams.uKhrRotation);
         vec4 tex = texture(materialParams_baseColorMap, baseUv);
         vec4 base = materialParams.useBaseColorMap > 0.5 ? tex : vec4(1.0);
@@ -75,10 +79,6 @@ fragment {
             emissive *= texture(materialParams_emissiveMap, euv).rgb;
         }
         emissive += c.rgb * c.a * materialParams.glowStrength;
-        material.emissive = vec4(emissive, 1.0);
-        if (materialParams.useNormalMap > 0.5) {
-            vec2 nuv = khrUv(uv, materialParams.uKhrNormalXform, materialParams.uKhrNormalRotation);
-            material.normal = normalize(texture(materialParams_normalMap, nuv).rgb * 2.0 - 1.0);
-        }
+        material.emissive = vec4(emissive, 0.0);
     }
 }
