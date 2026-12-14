@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ClipData
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.HorizontalDivider
@@ -42,11 +44,14 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +61,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -67,8 +73,13 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import app.linkpoint.viewer.ui.qr.QrPairingSheet
+import app.linkpoint.viewer.ui.qr.QrSummaryRow
+import kotlinx.coroutines.launch
 
 internal enum class PlacesTab {
     FAVORITES,
@@ -291,6 +302,11 @@ fun PlacesDrawer(
     var selectedTab by rememberSaveable { mutableStateOf(PlacesTab.FAVORITES) }
     var landmarkFilter by rememberSaveable { mutableStateOf("") }
     var statusMessage by remember { mutableStateOf<String?>(null) }
+    var qrLocationToShare by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    val currentRegion by host.session.region.collectAsState()
+    val currentPos by host.session.agentPosition.collectAsState()
 
     LaunchedEffect(isConnected) {
         if (isConnected) {
@@ -306,6 +322,7 @@ fun PlacesDrawer(
     }
 
     val placesTitle = stringResource(R.string.world_map_places)
+    val performUiAudio = rememberUiAudioPerformer()
 
     AccessibleModalOverlayHost(
         paneTitle = placesTitle,
@@ -335,9 +352,37 @@ fun PlacesDrawer(
                     title = placesTitle,
                     subtitle = "${favorites.size} ${stringResource(R.string.world_places_tab_favorites)} · ${allLandmarks.size} ${stringResource(R.string.world_places_tab_landmarks)}",
                     accentColor = cs.primary,
-                    onClose = onDismiss,
+                    onClose = {
+                        performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                        onDismiss()
+                    },
                     closeTestTag = "places_drawer_close",
                     closeContentDescription = "Close Places",
+                    headerActions = {
+                        val regionName = currentRegion?.name?.takeIf { it.isNotBlank() }
+                        if (regionName != null) {
+                            IconButton(
+                                onClick = {
+                                    val sx = currentPos?.x?.toInt() ?: 128
+                                    val sy = currentPos?.y?.toInt() ?: 128
+                                    val sz = currentPos?.z?.toInt() ?: 30
+                                    val slurl = PairingPayloadCodec.encodeSlurl(regionName, sx, sy, sz)
+                                    if (slurl != null) {
+                                        qrLocationToShare = "$regionName ($sx, $sy, $sz)" to slurl
+                                    }
+                                },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("places_share_current_qr"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.QrCode2,
+                                    contentDescription = stringResource(R.string.qr_places_share_current_cd),
+                                    tint = cs.primary,
+                                )
+                            }
+                        }
+                    },
                     scrollableBody = false,
                     embeddedInSheet = true,
                     modifier = Modifier.fillMaxSize(),
@@ -553,6 +598,15 @@ fun PlacesDrawer(
                                             onPreviewOnMap = {
                                                 host.previewRegionOnMap(entry.regionName)
                                             },
+                                            onShowQr = {
+                                                val sx = entry.x.toInt()
+                                                val sy = entry.y.toInt()
+                                                val sz = entry.z.toInt()
+                                                val slurl = PairingPayloadCodec.encodeSlurl(entry.regionName, sx, sy, sz)
+                                                if (slurl != null) {
+                                                    qrLocationToShare = "${entry.regionName} ($sx, $sy, $sz)" to slurl
+                                                }
+                                            },
                                         )
                                     }
                                 }
@@ -573,6 +627,27 @@ fun PlacesDrawer(
                 }
             }
         }
+    }
+
+    qrLocationToShare?.let { (displayLabel, slurl) ->
+        QrPairingSheet(
+            title = stringResource(R.string.qr_sheet_title_slurl),
+            qrPayload = slurl,
+            summaryRows = listOf(
+                QrSummaryRow(stringResource(R.string.qr_summary_destination), displayLabel),
+                QrSummaryRow(stringResource(R.string.qr_summary_slurl), slurl),
+            ),
+            isSensitive = false,
+            copyActionLabel = stringResource(R.string.qr_copy_slurl),
+            onCopyClick = {
+                scope.launch {
+                    clipboard.setClipEntry(
+                        ClipData.newPlainText("SLurl", slurl).toClipEntry(),
+                    )
+                }
+            },
+            onDismiss = { qrLocationToShare = null },
+        )
     }
 }
 
@@ -686,6 +761,7 @@ private fun PlacesHistoryRow(
     canTeleport: Boolean,
     onTeleport: () -> Unit,
     onPreviewOnMap: () -> Unit,
+    onShowQr: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     Surface(
@@ -725,6 +801,18 @@ private fun PlacesHistoryRow(
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
+                )
+            }
+            IconButton(
+                onClick = onShowQr,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("places_history_qr_${entry.regionName}_${entry.timestampMs}"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.QrCode2,
+                    contentDescription = stringResource(R.string.qr_places_share_item_cd, entry.regionName),
+                    tint = cs.primary,
                 )
             }
             IconButton(
