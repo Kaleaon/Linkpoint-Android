@@ -1235,6 +1235,13 @@ class WorldRenderer(
     /** Reset active HUD scale and pan offsets to default anchored fit. */
     override fun resetHudLayout() = hudControls.resetHudLayout()
 
+    override fun setGlobalHudLayout(
+        globalScale: Float,
+        paddingH: Float,
+        paddingTop: Float,
+        paddingBottom: Float,
+    ) = hudControls.setGlobalHudLayout(globalScale, paddingH, paddingTop, paddingBottom)
+
     /** Restore multi-HUD visibility and per-HUD layout offsets/scale across an in-place engine swap. */
     override fun restoreHudLayout(
         displayedHudId: Long?,
