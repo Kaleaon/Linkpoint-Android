@@ -25,14 +25,26 @@ import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
 
-enum class UiSoundEffect {
-    IM_RECEIVED,
-    CHAT_MESSAGE,
-    TELEPORT,
-    SNAPSHOT_SHUTTER,
-    FRIEND_ONLINE,
-    ALERT,
-    STEREO_TEST,
+enum class UiSoundCategory {
+    CHAT,
+    IM_AND_GROUPS,
+    INVENTORY_AND_COMMERCE,
+    WORLD_EVENTS,
+    CAMERA_AND_UI,
+}
+
+enum class UiSoundEffect(val category: UiSoundCategory) {
+    IM_RECEIVED(UiSoundCategory.IM_AND_GROUPS),
+    CHAT_MESSAGE(UiSoundCategory.CHAT),
+    GROUP_NOTICE(UiSoundCategory.IM_AND_GROUPS),
+    OFFER_RECEIVED(UiSoundCategory.INVENTORY_AND_COMMERCE),
+    PAYMENT(UiSoundCategory.INVENTORY_AND_COMMERCE),
+    INVENTORY_UNPACKED(UiSoundCategory.INVENTORY_AND_COMMERCE),
+    TELEPORT(UiSoundCategory.WORLD_EVENTS),
+    SNAPSHOT_SHUTTER(UiSoundCategory.CAMERA_AND_UI),
+    FRIEND_ONLINE(UiSoundCategory.WORLD_EVENTS),
+    ALERT(UiSoundCategory.WORLD_EVENTS),
+    STEREO_TEST(UiSoundCategory.CAMERA_AND_UI),
 }
 
 /**
@@ -70,8 +82,9 @@ internal class UiInteractionRateLimiter(
  * Pure-Kotlin procedural local UI & viewer feedback sound engine.
  *
  * Synthesizes crisp 44.1 kHz 16-bit stereo PCM cues without requiring bundled audio assets,
- * caching pack-aware UI interaction cues and dispatching them through a reusable low-latency
- * [AudioTrack] pool so taps never allocate a new [AudioTrack], while gating playback through
+ * respecting [AudioSettings.effectiveCategoryVolume], caching pack-aware UI interaction cues and
+ * dispatching them through a reusable low-latency [AudioTrack] pool so taps never allocate a new
+ * [AudioTrack], while gating playback through
  * [UiAudioPolicyCoordinator] for volume, foreground state, voice/call suppression, OS ringer/DND
  * preferences, and transient audio focus.
  */
@@ -120,26 +133,46 @@ class LocalUiSounds internal constructor(
         effect: UiSoundEffect,
         userInitiated: Boolean = false,
     ) {
-        val vol = settings.value.effectiveUiVolume
+        val vol = if (userInitiated) {
+            settings.value.effectiveUiVolume
+        } else {
+            settings.value.effectiveCategoryVolume(effect.category)
+        }
+        playWithVolume(effect, vol, userInitiated)
+    }
+
+    /**
+     * Auditions a cue from Sound settings using [AudioSettings.effectiveUiVolume] so residents can
+     * preview a chime even while its category is temporarily muted.
+     */
+    fun playPreview(effect: UiSoundEffect) {
+        play(effect, userInitiated = true)
+    }
+
+    private fun playWithVolume(
+        effect: UiSoundEffect,
+        volume: Float,
+        userInitiated: Boolean,
+    ) {
         val coordinator = policyCoordinator
         if (coordinator != null) {
-            if (!coordinator.canPlay(effect, vol, userInitiated)) return
-        } else if (vol <= UiAudioPolicyCoordinator.MIN_VOLUME) {
+            if (!coordinator.canPlay(effect, volume, userInitiated)) return
+        } else if (volume <= UiAudioPolicyCoordinator.MIN_VOLUME) {
             return
         }
         val sink = eventSink
         if (sink != null) {
-            sink(effect, vol)
+            sink(effect, volume)
             return
         }
         val job = scope.launch(dispatcher) {
             val lease = if (coordinator != null) {
-                coordinator.acquireFocusLease(effect, vol, userInitiated) ?: return@launch
+                coordinator.acquireFocusLease(effect, volume, userInitiated) ?: return@launch
             } else {
                 null
             }
             try {
-                val pcm = synthesize(effect, vol)
+                val pcm = synthesize(effect, volume)
                 pcmPlayer(pcm)
             } catch (ce: CancellationException) {
                 throw ce
@@ -284,11 +317,15 @@ class LocalUiSounds internal constructor(
         return created
     }
 
-    private fun synthesize(effect: UiSoundEffect, volume: Float): ShortArray {
+    internal fun synthesize(effect: UiSoundEffect, volume: Float): ShortArray {
         val gain = (volume * 0.45f).coerceIn(0f, 0.7f)
         return when (effect) {
             UiSoundEffect.IM_RECEIVED -> twoToneChime(587.33, 880.0, 0.11, 0.18, gain)
             UiSoundEffect.CHAT_MESSAGE -> singleTone(740.0, 0.045, gain * 0.55f, decay = 48.0)
+            UiSoundEffect.GROUP_NOTICE -> twoToneChime(659.25, 987.77, 0.10, 0.16, gain * 0.85f)
+            UiSoundEffect.OFFER_RECEIVED -> chordSweep(doubleArrayOf(523.25, 659.25, 783.99), 0.28, gain * 0.85f)
+            UiSoundEffect.PAYMENT -> twoToneChime(1046.50, 1567.98, 0.065, 0.14, gain * 0.8f)
+            UiSoundEffect.INVENTORY_UNPACKED -> chordSweep(doubleArrayOf(440.0, 554.37, 659.25, 880.0), 0.34, gain * 0.8f)
             UiSoundEffect.TELEPORT -> chordSweep(doubleArrayOf(392.0, 493.88, 587.33, 783.99), 0.42, gain * 0.75f)
             UiSoundEffect.SNAPSHOT_SHUTTER -> shutterClick(gain)
             UiSoundEffect.FRIEND_ONLINE -> twoToneChime(523.25, 659.25, 0.09, 0.14, gain * 0.8f)

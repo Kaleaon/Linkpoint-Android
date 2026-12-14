@@ -1287,11 +1287,15 @@ internal suspend fun runPhototools2dSnapshot(
     statusCapturing: String,
     statusSaved: (String) -> String,
     statusFailed: String,
+    onShutterSound: () -> Unit = {},
 ) {
     onCapturingChanged(true)
     onStatus(statusCapturing)
     try {
         val saved = saveSnapshot(format, resolution)
+        if (saved != null) {
+            onShutterSound()
+        }
         onHaptic(if (saved != null) HapticEffect.CONFIRM else HapticEffect.REJECT)
         onStatus(if (saved != null) statusSaved(saved) else statusFailed)
     } catch (e: CancellationException) {

@@ -241,7 +241,7 @@ internal fun BrutalistShell(
                     val scrollableBar = isScrollable
                     NavDestination.COMPACT_ITEMS.forEach { dest ->
                         val active = state.selectedDestination.compactSelection() == dest
-                        val itemModifier = adaptiveItemModifier(selected = active)
+                        val itemModifier = Modifier.adaptiveItemModifier(selected = active)
                         Surface(
                             shape = RectangleShape,
                             color = if (active) cs.primary else cs.surface,
@@ -411,7 +411,7 @@ internal fun SkeuomorphShell(
                         val scrollableBar = isScrollable
                         NavDestination.COMPACT_ITEMS.forEach { dest ->
                             val active = state.selectedDestination.compactSelection() == dest
-                            val itemModifier = adaptiveItemModifier(selected = active)
+                            val itemModifier = Modifier.adaptiveItemModifier(selected = active)
                             val tabShape = MaterialTheme.shapes.small
                             Surface(
                                 shape = tabShape,

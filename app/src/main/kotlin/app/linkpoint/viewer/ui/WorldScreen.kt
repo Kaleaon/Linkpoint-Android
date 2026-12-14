@@ -188,6 +188,7 @@ import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.input.InputAxesState
@@ -1692,6 +1693,7 @@ fun WorldScreen(
                 statusCapturing = ctx.getString(R.string.phototools_status_capturing_2d),
                 statusSaved = { saved -> ctx.getString(R.string.phototools_status_saved_2d, saved) },
                 statusFailed = ctx.getString(R.string.phototools_status_snapshot_failed),
+                onShutterSound = { host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false) },
             )
         }
     }
@@ -1712,6 +1714,7 @@ fun WorldScreen(
                 }
                 val bmp = SnapshotCapture.captureSurfaceBitmap(sv)
                 if (bmp != null) {
+                    host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
                     snapshotPreviewBitmap = bmp
                     showSnapshotPreview = true
                     activeTool = ActiveWorldTool.NONE
@@ -1750,6 +1753,7 @@ fun WorldScreen(
                 }
                 val bmp = SnapshotCapture.captureSurfaceBitmap(sv)
                 if (bmp != null) {
+                    host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
                     snapshotPreviewBitmap = bmp
                 } else {
                     performHaptic(HapticEffect.REJECT)
@@ -1794,6 +1798,9 @@ fun WorldScreen(
                 if (captured.size == 6) {
                     captureStatus = "Stitching 360° equirectangular JPEG…"
                     val saved = SnapshotCapture.stitchAndSave360Panorama(ctx, captured.toTypedArray())
+                    if (saved != null) {
+                        host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
+                    }
                     performHaptic(if (saved != null) HapticEffect.CONFIRM else HapticEffect.REJECT)
                     captureStatus = if (saved != null) "Saved 360° $saved" else "360° stitch failed"
                 } else {
