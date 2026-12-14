@@ -882,16 +882,16 @@ class ViewerHost(
         senderId: UUID? = null,
         respectDoNotDisturb: Boolean = true,
     ) {
-        if (uiSoundPolicy.shouldPlay(
+        if (uiSoundPolicy.canPlay(
                 effect = effect,
                 settings = audioSettings.value,
                 doNotDisturb = session.doNotDisturb.value,
                 respectDoNotDisturb = respectDoNotDisturb,
                 senderId = senderId,
                 mutedIds = session.mutedIds.value,
-            )
+            ) && uiSounds.play(effect)
         ) {
-            uiSounds.play(effect)
+            uiSoundPolicy.recordPlayed(effect.category)
         }
     }
 
