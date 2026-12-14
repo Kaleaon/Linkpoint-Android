@@ -102,20 +102,19 @@ class AppLanguageAndPickerContractTest {
     fun manifestAndLocaleConfigDeclareAllSupportedLanguages() {
         val manifest = readAppFile("src/main/AndroidManifest.xml")
         assertTrue(
-            "AndroidManifest.xml must declare android:localeConfig",
-            manifest.contains("android:localeConfig=\"@xml/locales_config\""),
-        )
-        assertTrue(
             "AndroidManifest.xml must keep android:supportsRtl=\"true\"",
             manifest.contains("android:supportsRtl=\"true\""),
         )
-        val localeConfig = readAppFile("src/main/res/xml/locales_config.xml")
-        for (lang in AppLanguages.ALL) {
-            assertTrue(
-                "locales_config.xml must declare ${lang.tag}",
-                localeConfig.contains("android:name=\"${lang.tag}\""),
-            )
-        }
+        val buildGradle = readAppFile("build.gradle.kts")
+        assertTrue(
+            "app/build.gradle.kts must enable AGP generateLocaleConfig = true",
+            buildGradle.contains("generateLocaleConfig = true"),
+        )
+        val resourcesProps = readAppFile("src/main/res/resources.properties")
+        assertTrue(
+            "resources.properties must declare unqualifiedResLocale=en",
+            resourcesProps.contains("unqualifiedResLocale=en"),
+        )
     }
 
     @Test

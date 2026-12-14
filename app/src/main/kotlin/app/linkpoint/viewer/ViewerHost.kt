@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.StatFs
 import android.os.SystemClock
+import app.linkpoint.core.TransportRecoveryTrigger
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.AssetCacheManager
@@ -131,6 +132,7 @@ import app.linkpoint.viewer.audio.SoundController
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
 import app.linkpoint.viewer.data.AvatarOverrideCodec
+import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogRecord
@@ -415,15 +417,25 @@ class ScreenSubViewRegistry(
 
         /**
          * Subset of [CSUB] keys whose active screens read `host.subViews.activeSubViews` and rely
-         * on shell-hosted or split-cockpit-hosted sub-view navigation. Screens with self-managed
-         * local tabs or single-list layouts are excluded so inert or duplicate bars are not shown.
+         * on shell-hosted or split-cockpit-hosted sub-view navigation. Self-managed overlays and
+         * non-shell-hosted keys (`WORLD`, `BUILD`, `PROFILE`, `NOTICES`, `CACHE`) are excluded.
          */
         val LIVE_SHELL_SCREENS: Set<String> = linkedSetOf(
             SCREEN_CHAT,
             SCREEN_PEOPLE,
             SCREEN_RADAR,
+            SCREEN_GROUPS,
             SCREEN_MAP,
+            SCREEN_INVENTORY,
             SCREEN_OUTFITS,
+            SCREEN_OBJECTS,
+            SCREEN_PARCEL,
+            SCREEN_TRANSACTIONS,
+            SCREEN_MUTE_LIST,
+            SCREEN_SEARCH,
+            SCREEN_TELEPORT,
+            SCREEN_SETTINGS,
+            SCREEN_DIAGNOSTICS,
             SCREEN_OFFLINE_GRID,
             SCREEN_GRID_CONSOLE,
         )
@@ -459,6 +471,7 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "all", label = "All", shortLabel = "ALL", code = "01"),
                 SubViewEntry(id = "recent", label = "Recent", shortLabel = "RECENT", code = "02"),
                 SubViewEntry(id = "worn", label = "Worn", shortLabel = "WORN", code = "03"),
+                SubViewEntry(id = "inbox", label = "Inbox", shortLabel = "INBOX", code = "04"),
             ),
             SCREEN_PROFILE to listOf(
                 SubViewEntry(id = "2nd_life", label = "2nd Life", shortLabel = "2ND LIFE", code = "01"),
@@ -497,16 +510,21 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "inspect", label = "Inspect", shortLabel = "INSPECT", code = "02"),
             ),
             SCREEN_PARCEL to listOf(
-                SubViewEntry(id = "general", label = "General", shortLabel = "GENERAL", code = "01"),
-                SubViewEntry(id = "media", label = "Media", shortLabel = "MEDIA", code = "02"),
+                SubViewEntry(id = "general", label = "General", shortLabel = "GEN", code = "01"),
+                SubViewEntry(id = "permissions", label = "Permissions", shortLabel = "PERM", code = "02"),
+                SubViewEntry(id = "objects", label = "Objects", shortLabel = "OBJ", code = "03"),
+                SubViewEntry(id = "access", label = "Access", shortLabel = "ACC", code = "04"),
+                SubViewEntry(id = "terraform", label = "Terraform", shortLabel = "LAND", code = "05"),
+                SubViewEntry(id = "estate", label = "Estate", shortLabel = "EST", code = "06"),
             ),
             SCREEN_TRANSACTIONS to listOf(
                 SubViewEntry(id = "all", label = "All", shortLabel = "ALL", code = "01"),
                 SubViewEntry(id = "payments", label = "Payments", shortLabel = "PAYMENTS", code = "02"),
             ),
             SCREEN_MUTE_LIST to listOf(
-                SubViewEntry(id = "avatars", label = "Avatars", shortLabel = "AVATARS", code = "01"),
-                SubViewEntry(id = "objects", label = "Objects", shortLabel = "OBJECTS", code = "02"),
+                SubViewEntry(id = "all", label = "All", shortLabel = "ALL", code = "01"),
+                SubViewEntry(id = "residents", label = "Residents", shortLabel = "RES", code = "02"),
+                SubViewEntry(id = "objects", label = "Objects", shortLabel = "OBJ", code = "03"),
             ),
             SCREEN_OFFLINE_GRID to listOf(
                 SubViewEntry(id = "status", label = "Status", shortLabel = "STATUS", code = "01"),
@@ -520,9 +538,12 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "errors", label = "Errors", shortLabel = "ERRORS", code = "02"),
             ),
             SCREEN_SEARCH to listOf(
-                SubViewEntry(id = "friends", label = "Friends", shortLabel = "FRIENDS", code = "01"),
-                SubViewEntry(id = "nearby", label = "Nearby", shortLabel = "NEARBY", code = "02"),
-                SubViewEntry(id = "search", label = "Search", shortLabel = "SEARCH", code = "03"),
+                SubViewEntry(id = "places", label = "Places", shortLabel = "PLC", code = "01"),
+                SubViewEntry(id = "land_sales", label = "Land Sales", shortLabel = "LAND", code = "02"),
+                SubViewEntry(id = "events", label = "Events", shortLabel = "EVT", code = "03"),
+                SubViewEntry(id = "groups", label = "Groups", shortLabel = "GRP", code = "04"),
+                SubViewEntry(id = "people", label = "People", shortLabel = "PPL", code = "05"),
+                SubViewEntry(id = "classifieds", label = "Classifieds", shortLabel = "ADS", code = "06"),
             ),
             SCREEN_BUILD to listOf(
                 SubViewEntry(id = "create", label = "Create", shortLabel = "NEW", code = "01"),
@@ -839,6 +860,7 @@ class ViewerHost(
         context = app,
         scope = scope,
         settings = audioSettings,
+        cacheDir = File(app.cacheDir, "ui_sounds"),
         isAppInForeground = { appInForeground.value },
         isVoiceActive = {
             val vs = session.voice.state.value
@@ -933,6 +955,13 @@ class ViewerHost(
     private var loginJob: kotlinx.coroutines.Job? = null
 
     @Volatile private var lastKnownRegionName: String? = null
+
+    @Volatile private var activeSessionGridKey: String = prefs.gridKey
+
+    @Volatile private var activeSessionResidentName: String = prefs.rememberedName
+
+    /** Monotonic revision bumped whenever per-account cached favorites are updated or cleared. */
+    val cachedFavoritesRevision = MutableStateFlow(0L)
 
     @Volatile private var userInitiatedLogout: Boolean = false
 
@@ -1107,6 +1136,9 @@ class ViewerHost(
     val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
     val notifyChatBubbles = MutableStateFlow(prefs.notifyChatBubbles)
 
+    /** Optional auto-send after voice dictation completes in WorldChatBar (default off). */
+    val autoSendDictatedChat = MutableStateFlow(prefs.autoSendDictatedChat)
+
     val notificationToneUris = MutableStateFlow(
         BackgroundNotificationChannel.entries.associateWith { ch ->
             prefs.notificationToneUri(ch.channelId)
@@ -1118,6 +1150,25 @@ class ViewerHost(
             prefs.notificationChannelRevision(ch.channelId)
         },
     )
+
+    private val _notificationPermissionVersion = MutableStateFlow(0)
+
+    /** Increments whenever an in-app POST_NOTIFICATIONS prompt completes so Settings refreshes immediately. */
+    val notificationPermissionVersion: StateFlow<Int> = _notificationPermissionVersion.asStateFlow()
+
+    fun hasRequestedNotificationPermission(): Boolean = prefs.notificationPermissionRequested
+
+    fun markNotificationPermissionRequested() {
+        prefs.notificationPermissionRequested = true
+    }
+
+    fun onNotificationPermissionResult(granted: Boolean) {
+        prefs.notificationPermissionRequested = true
+        _notificationPermissionVersion.value += 1
+        if (granted) {
+            backgroundNotifications.ensureChannelsRegistered()
+        }
+    }
 
     /** Hold a Wi-Fi lock while connected (`keep_wifi_on`, default on). */
     val keepWifiOn = MutableStateFlow(prefs.keepWifiOn)
@@ -1461,6 +1512,9 @@ class ViewerHost(
     /** Set when the resident opens a group chat from Groups; the chat screen switches to Groups and starts the session. */
     val groupTarget = MutableStateFlow<Pair<UUID, String>?>(null)
 
+    /** Set when the resident starts or opens an ad-hoc conference; ChatScreen opens it in Messages. */
+    val conferenceTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+
     /** One-shot request to open ChatScreen on a specific sub-tab (`0` = Local, `1` = Messages, `2` = Groups). */
     val chatTabTarget = MutableStateFlow<Pair<Long, Int>?>(null)
 
@@ -1514,7 +1568,7 @@ class ViewerHost(
         ).normalized(),
     )
 
-    /** Live avatar quick hover-height offset in meters (`-0.50..+0.50`). */
+    /** Live avatar quick hover-height offset in meters (`-2.00..+2.00`). */
     val localHoverHeight = MutableStateFlow(0f)
     private var hoverSyncJob: kotlinx.coroutines.Job? = null
 
@@ -1588,6 +1642,9 @@ class ViewerHost(
     val latestWorldStats = MutableStateFlow(WorldStats())
 
     init {
+        val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
+            uiSounds.release()
+        }
         McpRuntime.policyController = mcpPolicy
         McpRuntime.sessionBridge = mcpBridge
         McpRuntime.isSessionConnected = { session.state.value == ConnectionState.CONNECTED }
@@ -1668,7 +1725,7 @@ class ViewerHost(
                 } else if (st == ConnectionState.RECONNECTING) {
                     bugReporter.recordBreadcrumb(
                         "network",
-                        "Network restored while reconnecting (gen=$gen); rebinding transport",
+                        "Network restored while reconnecting (gen=$gen); probing transport",
                     )
                 }
             },
@@ -1678,9 +1735,7 @@ class ViewerHost(
                 }
             },
             probeOrReconnect = { session.probeOrReconnectAfterHandover() },
-            rebindTransport = {
-                val _ = session.rebindActiveTransport()
-            },
+            rebindTransport = { session.probeOrReconnectAfterHandover() },
             onVoiceHandover = { session.voice.onNetworkHandover() },
             onParcelAudioReconnect = {
                 withContext(Dispatchers.Main) {
@@ -1760,11 +1815,19 @@ class ViewerHost(
                     appearanceDraft.bindSelfId(selfId, session.scene.avatarAppearance(selfId))
                     if (selfId != null) {
                         val savedHover = prefs.avatarHoverHeight(selfId)
-                        localHoverHeight.value = savedHover
-                        session.setLocalHoverHeight(
-                            zMeters = savedHover,
-                            syncToGrid = kotlin.math.abs(savedHover) > 0.005f,
-                        )
+                        if (kotlin.math.abs(savedHover) > 0.005f) {
+                            localHoverHeight.value = savedHover
+                            session.setLocalHoverHeight(
+                                zMeters = savedHover,
+                                syncToGrid = true,
+                            )
+                        } else {
+                            val serverHover = session.scene.avatarAppearance(selfId)?.hoverHeight?.z
+                                ?.takeIf { it.isFinite() }
+                                ?.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT)
+                                ?: 0f
+                            localHoverHeight.value = if (kotlin.math.abs(serverHover) < 0.004f) 0f else serverHover
+                        }
                     }
                     aoProfile.value = prefs.loadAoProfile(activeAccountKey())
                     assetBlacklistStore.loadPermanent(
@@ -1841,6 +1904,7 @@ class ViewerHost(
                     paymentTarget.value = null
                     abuseReportTarget.value = null
                     groupTarget.value = null
+                    conferenceTarget.value = null
                     groupNoticeTarget.value = null
                     peopleHubTab.value = null
                     notificationDrawerOpen.value = false
@@ -1866,6 +1930,17 @@ class ViewerHost(
                         scheduleAutoReconnect()
                     }
                     wasConnected = false
+                }
+            }
+        }
+        // Synchronize UI hover sliders to authoritative server AvatarAppearance.hoverHeight.z
+        // whenever no local hover override is pending.
+        scope.launch {
+            session.authoritativeSelfHoverHeight.collect { update ->
+                val (_, serverHoverZ) = update ?: return@collect
+                if (!session.hasPendingHoverHeightOverride) {
+                    val clamped = serverHoverZ.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT)
+                    localHoverHeight.value = if (kotlin.math.abs(clamped) < 0.004f) 0f else clamped
                 }
             }
         }
@@ -2181,6 +2256,27 @@ class ViewerHost(
             }
         }
         scope.launch {
+            session.resolvedFavoriteLandmarks.collect { snapshot ->
+                if (!snapshot.loaded) return@collect
+                val gridKey = activeSessionGridKey.trim().ifEmpty { prefs.gridKey }
+                val residentName = activeSessionResidentName.trim()
+                    .ifEmpty { session.selfName?.trim().orEmpty() }
+                    .ifEmpty { prefs.rememberedName.trim() }
+                if (gridKey.isEmpty() || residentName.isEmpty()) return@collect
+                val cached = snapshot.items.map { lm ->
+                    CachedFavoriteLandmark(
+                        name = lm.name,
+                        regionName = lm.regionName,
+                        x = lm.x,
+                        y = lm.y,
+                        z = lm.z,
+                    )
+                }
+                prefs.saveCachedFavoriteLandmarks(gridKey, residentName, cached)
+                cachedFavoritesRevision.value += 1L
+            }
+        }
+        scope.launch {
             session.notices.collect { notice ->
                 when (notice) {
                     is ViewerNotice.Error -> {
@@ -2326,15 +2422,30 @@ class ViewerHost(
                 }
             }
         }
-        // Post or dismiss high-priority incoming WebRTC voice call notifications (Accept / Reject).
+        // Post or dismiss high-priority incoming WebRTC voice call notifications (Accept / Reject),
+        // respecting Do Not Disturb so enabling DND suppresses new rings and dismisses active ones.
         scope.launch {
-            session.voice.incomingCall.collect { incoming ->
+            kotlinx.coroutines.flow.combine(
+                session.voice.incomingCall,
+                session.doNotDisturb,
+            ) { incoming, dnd ->
+                incoming to dnd
+            }.collect { (incoming, dnd) ->
                 withContext(Dispatchers.Main) {
-                    if (incoming != null) {
-                        VoiceCallNotifications.showIncomingCall(app, incoming)
+                    if (incoming != null && shouldShowIncomingVoiceCallNotification(incoming, dnd)) {
+                        val _ = VoiceCallNotifications.showIncomingCall(app, incoming)
                     } else {
                         VoiceCallNotifications.dismissIncomingCall(app)
                     }
+                }
+            }
+        }
+        // Collect voice lifecycle events even when VoiceUi is closed so timed-out incoming calls
+        // are always persisted in Notification Center and surface a missed-call notification.
+        scope.launch {
+            session.voice.events.collect { event ->
+                if (event is app.linkpoint.core.voice.VoiceEvent.IncomingCallTimedOut) {
+                    handleIncomingVoiceCallTimedOut(event.call)
                 }
             }
         }
@@ -2351,7 +2462,7 @@ class ViewerHost(
                     connectionState = state,
                     regionName = region?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName,
                     onlineFriendsCount = friends.count { it.online == true },
-                    unreadImCount = unread.imTotal,
+                    unreadImCount = unread.messagesTotal,
                 )
             }
             val controlsFlow = kotlinx.coroutines.flow.combine(
@@ -2474,6 +2585,39 @@ class ViewerHost(
         requestAppNavigation(tab = "WORLD", worldTool = "VOICE_MIXER")
     }
 
+    internal suspend fun handleIncomingVoiceCallTimedOut(call: app.linkpoint.core.voice.IncomingVoiceCall) {
+        val _ = session.recordMissedVoiceCall(call)
+        withContext(Dispatchers.Main) {
+            VoiceCallNotifications.dismissIncomingCall(app)
+            if (shouldPostMissedVoiceCallNotification(session.doNotDisturb.value)) {
+                val _ = VoiceCallNotifications.showMissedCall(app, call)
+            }
+        }
+    }
+
+    /** Initiates a return P2P or group voice call from a missed-call card or notification. */
+    fun callBackMissedVoiceCall(
+        sessionId: UUID,
+        label: String,
+        isGroupCall: Boolean,
+        targetAgentId: UUID? = null,
+        notificationId: String? = null,
+    ) {
+        notificationId?.let { session.markNotificationRead(it) }
+        VoiceCallNotifications.dismissMissedCall(app, sessionId.toString())
+        openVoiceCallUi()
+        scope.launch {
+            val _ = runCatching {
+                session.startVoiceCall(
+                    sessionId = sessionId,
+                    label = label,
+                    isGroupCall = isGroupCall,
+                    targetAgentId = targetAgentId,
+                )
+            }
+        }
+    }
+
     fun setVoicePttEnabled(enabled: Boolean) {
         prefs.voicePttEnabled = enabled
         session.voice.setPttEnabled(enabled)
@@ -2593,6 +2737,8 @@ class ViewerHost(
                     )
                 }
                 savedPasswordCount.value = prefs.savedPasswordCount()
+                activeSessionGridKey = grid.key
+                activeSessionResidentName = name.trim().ifEmpty { "${result.firstName} ${result.lastName}".trim() }
                 switchActiveGridCache(grid)
                 recentTeleportLocations.value = prefs.loadRecentTeleportLocations(grid.key)
                 session.connect(result, grid)
@@ -2662,19 +2808,13 @@ class ViewerHost(
         lastDisconnectNotice.value = null
     }
 
-    /** Manually retries pending recovery tasks and rebinds active transport if reconnecting. */
+    /** Manually retries pending recovery tasks and requests coordinated transport recovery if active. */
     fun retryActiveRecovery() {
         scope.launch {
             errorRecoveryManager.clearActiveError()
             errorRecoveryManager.processRetryQueue()
             if (session.state.value == ConnectionState.RECONNECTING || session.state.value == ConnectionState.CONNECTED) {
-                errorRecoveryManager.enqueueRetry(
-                    category = "network",
-                    code = "TRANSPORT_REBIND",
-                    description = "Reconnecting to region simulator",
-                ) {
-                    session.rebindActiveTransport()
-                }
+                session.requestTransportRecovery(TransportRecoveryTrigger.MANUAL)
             }
         }
     }
@@ -3030,9 +3170,14 @@ class ViewerHost(
             deepLink = deepLink,
             knownName = session::knownName,
             knownGroupName = { gid -> session.groups.value.firstOrNull { it.id == gid }?.name },
+            knownConferenceName = { sid -> session.conferenceSessions.value[sid]?.title },
             openPrivateIm = { targetId, label ->
                 imTarget.value = targetId to label
                 backgroundNotifications.clearPrivateIm(targetId)
+            },
+            openConferenceChat = { sessionId, label ->
+                conferenceTarget.value = sessionId to label
+                backgroundNotifications.clearConferenceChat(sessionId)
             },
             openGroupChat = { groupId, label, showNotices ->
                 if (showNotices) {
@@ -3131,6 +3276,7 @@ class ViewerHost(
         profileTarget.value = null
         abuseReportTarget.value = null
         groupTarget.value = null
+        conferenceTarget.value = null
         groupNoticeTarget.value = null
         peopleHubTab.value = null
         pendingTeleportPrompt.value = null
@@ -3970,6 +4116,10 @@ class ViewerHost(
         prefs.notifyChatBubbles = on
         notifyChatBubbles.value = on
     }
+    fun setAutoSendDictatedChat(on: Boolean) {
+        prefs.autoSendDictatedChat = on
+        autoSendDictatedChat.value = on
+    }
 
     /**
      * Persists [toneUri] for [channel], increments its Android notification channel revision
@@ -4467,7 +4617,7 @@ class ViewerHost(
     }
 
     fun setLocalHoverHeight(zMeters: Float, syncImmediately: Boolean = false) {
-        val raw = zMeters.coerceIn(-0.5f, 0.5f)
+        val raw = if (zMeters.isFinite()) zMeters.coerceIn(ViewerSession.MIN_HOVER_HEIGHT, ViewerSession.MAX_HOVER_HEIGHT) else 0f
         val clamped = if (kotlin.math.abs(raw) < 0.004f) 0f else raw
         localHoverHeight.value = clamped
         session.selfId?.let { prefs.setAvatarHoverHeight(it, clamped) }
@@ -4823,6 +4973,7 @@ class ViewerHost(
         thumbstickPlacement.value = prefs.thumbstickPlacement
         quickTouchEnabled.value = prefs.quickTouchEnabled
         hapticFeedbackEnabled.value = prefs.hapticFeedbackEnabled
+        autoSendDictatedChat.value = prefs.autoSendDictatedChat
         hideSelfInMouselook.value = prefs.hideSelfInMouselook
         audioSettings.value = AudioSettings.load(prefs)
         session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
@@ -5556,6 +5707,7 @@ class ViewerHost(
             savedPasswordCount.value = prefs.savedPasswordCount()
         }
         savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
+        cachedFavoritesRevision.value += 1L
     }
 
     /**
@@ -6035,6 +6187,8 @@ internal fun applyNotificationDeepLink(
     openLocalChat: () -> Unit,
     openChatTab: (tabMode: Int) -> Unit,
     openWorldAlerts: () -> Unit,
+    knownConferenceName: (UUID) -> String? = { null },
+    openConferenceChat: (sessionId: UUID, label: String) -> Unit = { _, _ -> openChatTab(1) },
 ) {
     when (deepLink.destination) {
         NotificationDestination.PRIVATE_IM -> {
@@ -6044,6 +6198,18 @@ internal fun applyNotificationDeepLink(
                     ?: knownName(targetId)
                     ?: "Resident"
                 openPrivateIm(targetId, label)
+            } else {
+                openChatTab(1)
+            }
+        }
+
+        NotificationDestination.CONFERENCE_CHAT -> {
+            val confId = deepLink.targetId
+            if (confId != null) {
+                val label = deepLink.displayName?.takeIf { it.isNotBlank() }
+                    ?: knownConferenceName(confId)
+                    ?: "Conference"
+                openConferenceChat(confId, label)
             } else {
                 openChatTab(1)
             }
@@ -6124,6 +6290,15 @@ internal suspend fun awaitReconnectAttempt(
     onTimeoutCleanup()
     return ReconnectAttemptResult.RETRY
 }
+
+/** Returns true only when an incoming voice call is ringing and Do Not Disturb is off. */
+internal fun shouldShowIncomingVoiceCallNotification(
+    incoming: app.linkpoint.core.voice.IncomingVoiceCall?,
+    doNotDisturb: Boolean,
+): Boolean = incoming != null && !doNotDisturb
+
+/** Returns true when a missed voice call may post an Android notification (DND off). */
+internal fun shouldPostMissedVoiceCallNotification(doNotDisturb: Boolean): Boolean = !doNotDisturb
 
 internal fun upsertSavedLookPreset(
     existing: List<SavedLookPreset>,

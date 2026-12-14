@@ -18,16 +18,21 @@ import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwitchAccount
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -66,6 +71,7 @@ import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.net.AutoReconnectState
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
@@ -77,6 +83,7 @@ import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.PendingShortcutAction
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
@@ -116,6 +123,7 @@ import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 private enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT }
 private enum class CompactLoginPane { SIGN_IN, SPLASH }
@@ -263,6 +271,126 @@ internal object LoginRecoveryUiLogic {
     fun shouldShowHelpInError(ui: LoginUi, grid: Grid): Boolean = ui is LoginUi.Failed && helpUrl(grid) != null
 }
 
+internal enum class StartSelectionKind {
+    LAST,
+    HOME,
+    FAVORITE,
+    RECENT,
+    CUSTOM,
+}
+
+internal data class LoginStartOption(
+    val title: String,
+    val subtitle: String,
+    val startUri: String,
+    val destination: SlurlDestination,
+)
+
+/**
+ * Pure formatting and state-mapping helpers for the `Start at` login dropdown, covering
+ * per-account cached favorites, per-grid recent teleports, and custom SLurl fallback.
+ */
+internal object LoginStartSelectorLogic {
+    const val MAX_DROPDOWN_RECENT_LOCATIONS = 10
+
+    fun favoriteToOption(landmark: CachedFavoriteLandmark): LoginStartOption? {
+        val name = landmark.name.trim()
+        val region = landmark.regionName.trim()
+        if (name.isEmpty() || region.isEmpty()) return null
+        val x = landmark.x.coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
+        val y = landmark.y.coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
+        val z = landmark.z.coerceIn(SlurlParser.MIN_Z, SlurlParser.MAX_Z)
+        val dest = SlurlDestination(region = region, x = x, y = y, z = z)
+        val uri = runCatching { dest.toStartLocationUri() }.getOrNull() ?: return null
+        return LoginStartOption(
+            title = name,
+            subtitle = dest.toDisplayLabel(),
+            startUri = uri,
+            destination = dest,
+        )
+    }
+
+    fun recentToOption(entry: TeleportHistoryEntry): LoginStartOption? {
+        val region = entry.regionName.trim()
+        if (region.isEmpty()) return null
+        val x = entry.x.roundToInt().coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
+        val y = entry.y.roundToInt().coerceIn(SlurlParser.MIN_XY, SlurlParser.MAX_XY)
+        val z = entry.z.roundToInt().coerceIn(SlurlParser.MIN_Z, SlurlParser.MAX_Z)
+        val dest = SlurlDestination(region = region, x = x, y = y, z = z)
+        val uri = runCatching { dest.toStartLocationUri() }.getOrNull() ?: return null
+        return LoginStartOption(
+            title = region,
+            subtitle = dest.toDisplayLabel(),
+            startUri = uri,
+            destination = dest,
+        )
+    }
+
+    fun buildFavoriteOptions(landmarks: List<CachedFavoriteLandmark>): List<LoginStartOption> = landmarks.mapNotNull(::favoriteToOption)
+
+    fun buildRecentOptions(
+        entries: List<TeleportHistoryEntry>,
+        maxEntries: Int = MAX_DROPDOWN_RECENT_LOCATIONS,
+    ): List<LoginStartOption> = entries
+        .asSequence()
+        .mapNotNull(::recentToOption)
+        .distinctBy { it.startUri.lowercase() }
+        .take(maxEntries)
+        .toList()
+
+    fun normalizedUriOrNull(start: String): String? {
+        if (!start.trim().startsWith("uri:", ignoreCase = true)) return null
+        return runCatching { LoginClient.normalizeStart(start) }.getOrNull()
+    }
+
+    fun matchFavorite(start: String, favorites: List<LoginStartOption>): LoginStartOption? {
+        val normalized = normalizedUriOrNull(start) ?: return null
+        return favorites.firstOrNull { it.startUri.equals(normalized, ignoreCase = true) }
+    }
+
+    fun matchRecent(start: String, recents: List<LoginStartOption>): LoginStartOption? {
+        val normalized = normalizedUriOrNull(start) ?: return null
+        return recents.firstOrNull { it.startUri.equals(normalized, ignoreCase = true) }
+    }
+
+    fun resolveSelectionKind(
+        start: String,
+        customStartMode: Boolean,
+        selectedFavoriteName: String?,
+        favorites: List<LoginStartOption>,
+        recents: List<LoginStartOption>,
+    ): StartSelectionKind = when {
+        customStartMode -> StartSelectionKind.CUSTOM
+        start == "home" -> StartSelectionKind.HOME
+        !start.startsWith("uri:", ignoreCase = true) -> StartSelectionKind.LAST
+        !selectedFavoriteName.isNullOrBlank() || matchFavorite(start, favorites) != null -> StartSelectionKind.FAVORITE
+        matchRecent(start, recents) != null -> StartSelectionKind.RECENT
+        else -> StartSelectionKind.CUSTOM
+    }
+
+    fun resolveStartLabel(
+        start: String,
+        customStartMode: Boolean,
+        selectedDest: SlurlDestination?,
+        selectedFavoriteName: String?,
+        favorites: List<LoginStartOption>,
+        recents: List<LoginStartOption>,
+    ): String {
+        if (customStartMode) {
+            return selectedDest?.toDisplayLabel() ?: "Custom region or SLurl"
+        }
+        if (start == "home") return "Home"
+        if (start.startsWith("uri:", ignoreCase = true)) {
+            if (!selectedFavoriteName.isNullOrBlank()) return selectedFavoriteName
+            matchFavorite(start, favorites)?.let { return it.title }
+            matchRecent(start, recents)?.let { return it.subtitle }
+            selectedDest?.let { return it.toDisplayLabel() }
+            return "Region: " + start.removePrefix("uri:").replace("&", " ")
+        }
+        return selectedDest?.toDisplayLabel() ?: "Last location"
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun LoginScreen(host: ViewerHost) {
@@ -282,6 +410,8 @@ fun LoginScreen(host: ViewerHost) {
 
     val customGrids by host.customGrids.collectAsState()
     val savedAccounts by host.savedAccounts.collectAsState()
+    val cachedFavoritesRevision by host.cachedFavoritesRevision.collectAsState()
+    val hostRecentTeleports by host.recentTeleportLocations.collectAsState()
     val biometricAccountUnlockEnabled by host.biometricSavedAccountUnlockEnabled.collectAsState()
     val context = LocalContext.current
     val presetGrids = remember { Grid.ALL }
@@ -307,12 +437,27 @@ fun LoginScreen(host: ViewerHost) {
     var passwordVisible by remember { mutableStateOf(false) }
     var passwordEditedManually by remember { mutableStateOf(false) }
     var start by rememberSaveable { mutableStateOf(prefs.startLocation) }
+    val favoriteOptions = remember(gridKey, name, cachedFavoritesRevision, savedAccounts) {
+        LoginStartSelectorLogic.buildFavoriteOptions(prefs.loadCachedFavoriteLandmarks(gridKey, name))
+    }
+    val recentOptions = remember(gridKey, hostRecentTeleports) {
+        LoginStartSelectorLogic.buildRecentOptions(prefs.loadRecentTeleportLocations(gridKey))
+    }
+    var selectedFavoriteName by rememberSaveable {
+        mutableStateOf(
+            LoginStartSelectorLogic.matchFavorite(prefs.startLocation, favoriteOptions)?.title,
+        )
+    }
     var customStartMode by rememberSaveable {
-        mutableStateOf(prefs.startLocation.startsWith("uri:", ignoreCase = true))
+        mutableStateOf(
+            prefs.startLocation.startsWith("uri:", ignoreCase = true) &&
+                LoginStartSelectorLogic.matchFavorite(prefs.startLocation, favoriteOptions) == null &&
+                LoginStartSelectorLogic.matchRecent(prefs.startLocation, recentOptions) == null,
+        )
     }
     var customStartInput by rememberSaveable {
         mutableStateOf(
-            if (prefs.startLocation.startsWith("uri:", ignoreCase = true)) {
+            if (customStartMode && prefs.startLocation.startsWith("uri:", ignoreCase = true)) {
                 SlurlParser.parse(prefs.startLocation)?.toCoordinatePath()
                     ?: prefs.startLocation.removePrefix("uri:").replace('&', '/')
             } else {
@@ -370,6 +515,7 @@ fun LoginScreen(host: ViewerHost) {
         val dest = pendingLoginDest ?: return@LaunchedEffect
         SlurlParser.resolveGridKey(dest.gridHost, customGrids)?.let { gridKey = it }
         selectedDest = dest
+        selectedFavoriteName = null
         customStartMode = true
         customStartInput = dest.toCoordinatePath()
         start = dest.toStartLocationUri()
@@ -476,6 +622,18 @@ fun LoginScreen(host: ViewerHost) {
         }
         if (accountChanged) {
             mfa = ""
+            if (!customStartMode && start.startsWith("uri:", ignoreCase = true)) {
+                val matchedFav = LoginStartSelectorLogic.matchFavorite(start, favoriteOptions)
+                if (matchedFav != null) {
+                    selectedFavoriteName = matchedFav.title
+                } else {
+                    selectedFavoriteName = null
+                    if (LoginStartSelectorLogic.matchRecent(start, recentOptions) == null) {
+                        start = "last"
+                        selectedDest = null
+                    }
+                }
+            }
             biometricUnlockError = null
             host.clearLoginPrompt()
         }
@@ -1255,14 +1413,29 @@ fun LoginScreen(host: ViewerHost) {
                                         passwordEditedManually = false
                                         biometricUnlockError = null
                                         start = account.startLocation
-                                        customStartMode = account.startLocation.startsWith("uri:", ignoreCase = true)
-                                        if (customStartMode) {
+                                        if (account.startLocation.startsWith("uri:", ignoreCase = true)) {
+                                            val accountFavs = LoginStartSelectorLogic.buildFavoriteOptions(
+                                                prefs.loadCachedFavoriteLandmarks(account.gridKey, account.residentName),
+                                            )
+                                            val accountRecents = LoginStartSelectorLogic.buildRecentOptions(
+                                                prefs.loadRecentTeleportLocations(account.gridKey),
+                                            )
+                                            val matchedFav = LoginStartSelectorLogic.matchFavorite(account.startLocation, accountFavs)
+                                            val matchedRecent = LoginStartSelectorLogic.matchRecent(account.startLocation, accountRecents)
                                             val parsed = SlurlParser.parse(account.startLocation)
-                                            selectedDest = parsed
-                                            customStartInput = parsed?.toCoordinatePath()
-                                                ?: account.startLocation.removePrefix("uri:").replace('&', '/')
+                                            selectedDest = matchedFav?.destination ?: matchedRecent?.destination ?: parsed
+                                            selectedFavoriteName = matchedFav?.title
+                                            customStartMode = matchedFav == null && matchedRecent == null
+                                            customStartInput = if (customStartMode) {
+                                                parsed?.toCoordinatePath()
+                                                    ?: account.startLocation.removePrefix("uri:").replace('&', '/')
+                                            } else {
+                                                ""
+                                            }
                                         } else {
+                                            customStartMode = false
                                             selectedDest = null
+                                            selectedFavoriteName = null
                                             customStartInput = ""
                                         }
                                         val accountKey = "${account.gridKey}|${account.residentName}"
@@ -1306,6 +1479,11 @@ fun LoginScreen(host: ViewerHost) {
                         DropdownMenuItem(
                             text = { Text(g.label) },
                             onClick = {
+                                if (gridKey != g.key && !customStartMode && start.startsWith("uri:", ignoreCase = true)) {
+                                    start = "last"
+                                    selectedDest = null
+                                    selectedFavoriteName = null
+                                }
                                 gridKey = g.key
                                 prefs.gridKey = g.key
                                 menu = false
@@ -1339,7 +1517,8 @@ fun LoginScreen(host: ViewerHost) {
                                             if (gridKey == g.key) {
                                                 gridKey = Grid.AGNI.key
                                                 selectedDest = null
-                                                if (start.startsWith("uri:")) start = "last"
+                                                selectedFavoriteName = null
+                                                if (start.startsWith("uri:", ignoreCase = true)) start = "last"
                                             }
                                         },
                                         modifier = Modifier.size(48.dp).testTag("login_delete_grid_${g.key}"),
@@ -1353,6 +1532,11 @@ fun LoginScreen(host: ViewerHost) {
                                     }
                                 },
                                 onClick = {
+                                    if (gridKey != g.key && !customStartMode && start.startsWith("uri:", ignoreCase = true)) {
+                                        start = "last"
+                                        selectedDest = null
+                                        selectedFavoriteName = null
+                                    }
                                     gridKey = g.key
                                     prefs.gridKey = g.key
                                     menu = false
@@ -1570,19 +1754,32 @@ fun LoginScreen(host: ViewerHost) {
                             .testTag("login_mfa_input"),
                     )
                 }
-                val startLabel = when {
-                    customStartMode && selectedDest != null -> selectedDest!!.toDisplayLabel()
-
-                    customStartMode -> stringResource(R.string.shell_login_start_custom_label)
-
-                    selectedDest != null -> selectedDest!!.toDisplayLabel()
-
-                    start == "home" -> stringResource(R.string.shell_login_home)
-
-                    start.startsWith("uri:", ignoreCase = true) ->
-                        stringResource(R.string.shell_login_start_region_prefix, start.removePrefix("uri:").replace("&", " "))
-
-                    else -> stringResource(R.string.shell_login_last_location)
+                val startLabel = LoginStartSelectorLogic.resolveStartLabel(
+                    start = start,
+                    customStartMode = customStartMode,
+                    selectedDest = selectedDest,
+                    selectedFavoriteName = selectedFavoriteName,
+                    favorites = favoriteOptions,
+                    recents = recentOptions,
+                )
+                val startSelectionKind = LoginStartSelectorLogic.resolveSelectionKind(
+                    start = start,
+                    customStartMode = customStartMode,
+                    selectedFavoriteName = selectedFavoriteName,
+                    favorites = favoriteOptions,
+                    recents = recentOptions,
+                )
+                val normalizedCurrentStartUri = LoginStartSelectorLogic.normalizedUriOrNull(start)
+                val startLeadingIcon = when (startSelectionKind) {
+                    StartSelectionKind.LAST -> Icons.Filled.History
+                    StartSelectionKind.HOME -> Icons.Filled.Home
+                    StartSelectionKind.FAVORITE -> Icons.Filled.Star
+                    StartSelectionKind.RECENT -> Icons.Filled.Schedule
+                    StartSelectionKind.CUSTOM -> Icons.Filled.Explore
+                }
+                val startLeadingTint = when (startSelectionKind) {
+                    StartSelectionKind.FAVORITE, StartSelectionKind.CUSTOM -> cs.primary
+                    else -> cs.onSurfaceVariant
                 }
                 ExposedDropdownMenuBox(expanded = startMenu, onExpandedChange = { startMenu = it }) {
                     ThemedTextField(
@@ -1590,6 +1787,14 @@ fun LoginScreen(host: ViewerHost) {
                         onValueChange = {},
                         readOnly = true,
                         label = { Text(stringResource(R.string.shell_login_start_at)) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = startLeadingIcon,
+                                contentDescription = null,
+                                tint = startLeadingTint,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(startMenu) },
                         modifier = Modifier
                             .menuAnchor(MenuAnchorType.PrimaryNotEditable)
@@ -1597,28 +1802,234 @@ fun LoginScreen(host: ViewerHost) {
                             .testTag("login_start_selector"),
                     )
                     ExposedDropdownMenu(expanded = startMenu, onDismissRequest = { startMenu = false }) {
+                        val isLastSelected = startSelectionKind == StartSelectionKind.LAST
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.shell_login_last_location)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.History,
+                                    contentDescription = null,
+                                    tint = if (isLastSelected) cs.primary else cs.onSurfaceVariant,
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.shell_login_last_location),
+                                    color = if (isLastSelected) cs.primary else cs.onSurface,
+                                )
+                            },
+                            trailingIcon = if (isLastSelected) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                        tint = cs.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                             onClick = {
                                 customStartMode = false
                                 selectedDest = null
+                                selectedFavoriteName = null
                                 start = "last"
                                 startMenu = false
                             },
+                            modifier = Modifier
+                                .background(if (isLastSelected) cs.primaryContainer.copy(alpha = 0.15f) else Color.Transparent)
+                                .testTag("login_start_option_last"),
                         )
+                        val isHomeSelected = startSelectionKind == StartSelectionKind.HOME
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.shell_login_home)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.Home,
+                                    contentDescription = null,
+                                    tint = if (isHomeSelected) cs.primary else cs.onSurfaceVariant,
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.shell_login_home),
+                                    color = if (isHomeSelected) cs.primary else cs.onSurface,
+                                )
+                            },
+                            trailingIcon = if (isHomeSelected) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                        tint = cs.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                             onClick = {
                                 customStartMode = false
                                 selectedDest = null
+                                selectedFavoriteName = null
                                 start = "home"
                                 startMenu = false
                             },
+                            modifier = Modifier
+                                .background(if (isHomeSelected) cs.primaryContainer.copy(alpha = 0.15f) else Color.Transparent)
+                                .testTag("login_start_option_home"),
                         )
+                        if (favoriteOptions.isNotEmpty()) {
+                            HorizontalDivider(color = cs.outlineVariant)
+                            Text(
+                                text = stringResource(R.string.shell_login_start_favorites).uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier
+                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                                    .testTag("login_start_section_favorites"),
+                            )
+                            favoriteOptions.forEachIndexed { index, fav ->
+                                val isSelected = !customStartMode &&
+                                    normalizedCurrentStartUri != null &&
+                                    fav.startUri.equals(normalizedCurrentStartUri, ignoreCase = true) &&
+                                    (selectedFavoriteName == null || selectedFavoriteName == fav.title)
+                                DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.Star,
+                                            contentDescription = null,
+                                            tint = if (isSelected) cs.primary else cs.tertiary,
+                                        )
+                                    },
+                                    text = {
+                                        Column {
+                                            Text(
+                                                text = fav.title,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                                                color = if (isSelected) cs.primary else cs.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = fav.subtitle,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (isSelected) cs.primary.copy(alpha = 0.8f) else cs.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    },
+                                    trailingIcon = if (isSelected) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Filled.Check,
+                                                contentDescription = null,
+                                                tint = cs.primary,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        customStartMode = false
+                                        selectedDest = fav.destination
+                                        selectedFavoriteName = fav.title
+                                        start = fav.startUri
+                                        startMenu = false
+                                    },
+                                    modifier = Modifier
+                                        .background(if (isSelected) cs.primaryContainer.copy(alpha = 0.15f) else Color.Transparent)
+                                        .testTag("login_start_favorite_$index"),
+                                )
+                            }
+                        }
+                        if (recentOptions.isNotEmpty()) {
+                            HorizontalDivider(color = cs.outlineVariant)
+                            Text(
+                                text = stringResource(R.string.shell_login_start_recent_locations).uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier
+                                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                                    .testTag("login_start_section_recent"),
+                            )
+                            recentOptions.forEachIndexed { index, recent ->
+                                val isSelected = !customStartMode &&
+                                    selectedFavoriteName == null &&
+                                    normalizedCurrentStartUri != null &&
+                                    recent.startUri.equals(normalizedCurrentStartUri, ignoreCase = true)
+                                DropdownMenuItem(
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.Schedule,
+                                            contentDescription = null,
+                                            tint = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                                        )
+                                    },
+                                    text = {
+                                        Column {
+                                            Text(
+                                                text = recent.title,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                                                color = if (isSelected) cs.primary else cs.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = recent.subtitle,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (isSelected) cs.primary.copy(alpha = 0.8f) else cs.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    },
+                                    trailingIcon = if (isSelected) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Filled.Check,
+                                                contentDescription = null,
+                                                tint = cs.primary,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        customStartMode = false
+                                        selectedDest = recent.destination
+                                        selectedFavoriteName = null
+                                        start = recent.startUri
+                                        startMenu = false
+                                    },
+                                    modifier = Modifier
+                                        .background(if (isSelected) cs.primaryContainer.copy(alpha = 0.15f) else Color.Transparent)
+                                        .testTag("login_start_recent_$index"),
+                                )
+                            }
+                        }
+                        HorizontalDivider(color = cs.outlineVariant)
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.shell_login_custom_region_or_slurl)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.Explore,
+                                    contentDescription = null,
+                                    tint = cs.primary,
+                                )
+                            },
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.shell_login_custom_region_or_slurl),
+                                    color = cs.primary,
+                                )
+                            },
                             onClick = {
                                 customStartMode = true
+                                selectedFavoriteName = null
                                 val parsed = SlurlParser.parse(customStartInput)
                                 selectedDest = parsed
                                 if (parsed != null) {
@@ -1627,6 +2038,7 @@ fun LoginScreen(host: ViewerHost) {
                                 }
                                 startMenu = false
                             },
+                            modifier = Modifier.testTag("login_start_option_custom"),
                         )
                     }
                 }

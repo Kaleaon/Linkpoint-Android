@@ -8,6 +8,7 @@ import app.linkpoint.core.model.AvatarPickSummary
 import app.linkpoint.core.model.DirClassifiedResult
 import app.linkpoint.core.model.DirEventResult
 import app.linkpoint.core.model.DirGroupResult
+import app.linkpoint.core.model.DirLandResult
 import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.model.DirPlaceResult
 import app.linkpoint.core.model.EstateCovenantInfo
@@ -50,6 +51,7 @@ object ImDialog {
     const val TASK_INVENTORY_OFFERED = 9
     const val TASK_INVENTORY_ACCEPTED = 10
     const val TASK_INVENTORY_DECLINED = 11
+    const val SESSION_CONFERENCE_START = 14
     const val SESSION_GROUP_START = 15
     const val SESSION_INVITE = 16
     const val SESSION_SEND = 17
@@ -383,11 +385,12 @@ sealed class Incoming {
      * LLSD Notation); anything else gets a once-only warning at the dispatch site.
      */
     data class GenericStreaming(val method: Int, val data: ByteArray) : Incoming()
-    data class DirPlacesReply(val queryId: UUID, val results: List<DirPlaceResult>) : Incoming()
-    data class DirPeopleReply(val queryId: UUID, val results: List<DirPeopleResult>) : Incoming()
-    data class DirEventsReply(val queryId: UUID, val results: List<DirEventResult>) : Incoming()
-    data class DirGroupsReply(val queryId: UUID, val results: List<DirGroupResult>) : Incoming()
-    data class DirClassifiedReply(val queryId: UUID, val results: List<DirClassifiedResult>) : Incoming()
+    data class DirPlacesReply(val queryId: UUID, val results: List<DirPlaceResult>, val hasMore: Boolean = false) : Incoming()
+    data class DirLandReply(val queryId: UUID, val results: List<DirLandResult>, val hasMore: Boolean = false) : Incoming()
+    data class DirPeopleReply(val queryId: UUID, val results: List<DirPeopleResult>, val hasMore: Boolean = false) : Incoming()
+    data class DirEventsReply(val queryId: UUID, val results: List<DirEventResult>, val hasMore: Boolean = false) : Incoming()
+    data class DirGroupsReply(val queryId: UUID, val results: List<DirGroupResult>, val hasMore: Boolean = false) : Incoming()
+    data class DirClassifiedReply(val queryId: UUID, val results: List<DirClassifiedResult>, val hasMore: Boolean = false) : Incoming()
     data class ParcelAccessListReply(val localId: Int, val flags: Long, val entries: List<ParcelAccessEntry>) : Incoming()
     data class ParcelObjectOwnersReply(val owners: List<ParcelObjectOwner>) : Incoming()
 
@@ -806,6 +809,43 @@ object Messages {
 
     /** Encode a 16-byte big-endian UUID for `ImprovedInstantMessage` binary buckets (e.g. target inventory folder). */
     fun uuidBytes(id: UUID): ByteArray = WireWriter().uuid(id).toByteArray()
+
+    /**
+     * Encode packed 16-byte big-endian resident UUIDs for `IM_SESSION_CONFERENCE_START` (`dialog = 14`)
+     * binary buckets. Filters out [NULL_UUID] and deduplicates while preserving iteration order.
+     */
+    fun conferenceBucket(residentIds: Collection<UUID>): ByteArray {
+        val uniqueIds = LinkedHashSet<UUID>(residentIds.size)
+        for (id in residentIds) {
+            if (id != NULL_UUID) uniqueIds.add(id)
+        }
+        if (uniqueIds.isEmpty()) return ByteArray(0)
+        val writer = WireWriter()
+        for (id in uniqueIds) {
+            writer.uuid(id)
+        }
+        return writer.toByteArray()
+    }
+
+    /**
+     * Extract a printable UTF-8 session title from an incoming `IM_SESSION_INVITE` binary bucket
+     * when present, falling back to `"<sender>'s Conference"`.
+     */
+    fun parseConferenceInviteTitle(bucket: ByteArray, fallbackSender: String): String {
+        val fallback = "${fallbackSender.ifBlank { "Resident" }}'s Conference"
+        if (bucket.isEmpty()) return fallback
+        val nulIdx = bucket.indexOf(0.toByte())
+        val slice = if (nulIdx >= 0) bucket.copyOfRange(0, nulIdx) else bucket
+        if (slice.isEmpty()) return fallback
+        // Ignore raw binary UUID payloads (exact multiples of 16 bytes containing non-printable bytes).
+        val hasControl = slice.any { b ->
+            val u = b.toInt() and 0xFF
+            u < 0x20 && u != 0x09
+        }
+        if (hasControl) return fallback
+        val decoded = slice.toString(Charsets.UTF_8).trim()
+        return decoded.takeIf { it.isNotEmpty() && !it.contains('\uFFFD') } ?: fallback
+    }
 
     data class ParsedInventoryOfferBucket(val assetType: Int, val objectId: UUID?)
     data class ParsedGroupInvitationBucket(val membershipFee: Int, val roleId: UUID?, val useOfflineCap: Boolean)
@@ -2157,6 +2197,34 @@ object Messages {
         true,
     )
 
+    /**
+     * Land Sales directory search (`DirLandQuery`, Low 48, NotTrusted, Zerocoded in `message_template.msg`).
+     * Encodes `AgentData` (`AgentID`, `SessionID`) and `QueryData` (`QueryID`, `QueryFlags`,
+     * `SearchType`, `Price`, `Area`, `QueryStart`).
+     */
+    fun dirLandQuery(
+        agentId: UUID,
+        sessionId: UUID,
+        queryId: UUID,
+        queryFlags: Long = 0x03018000L,
+        searchType: Long = 0xFFFFFFFFL,
+        price: Int = 0,
+        area: Int = 0,
+        queryStart: Int = 0,
+    ) = Outgoing(
+        Msg.DirLandQuery,
+        agentData(agentId, sessionId)
+            .uuid(queryId)
+            .u32(queryFlags)
+            .u32(searchType)
+            .s32(price)
+            .s32(area)
+            .s32(queryStart)
+            .toByteArray(),
+        reliable = true,
+        zeroCoded = true,
+    )
+
     // ---- Land / Parcel Management & Terraform ----
 
     fun parcelPropertiesUpdate(
@@ -2837,6 +2905,7 @@ object Messages {
         visualParams: ByteArray,
         textureEntry: ByteArray = ByteArray(0),
         wearableData: List<Pair<Int, UUID>> = emptyList(),
+        hoverZ: Float = 0f,
     ): Outgoing {
         val candidateSize = size ?: VisualParams.computeAvatarSize(visualParams)
         val resolvedSize = if (
@@ -2848,6 +2917,7 @@ object Messages {
         } else {
             DEFAULT_AVATAR_BOUNDING_SIZE
         }
+        val safeHoverZ = if (hoverZ.isFinite()) hoverZ.coerceIn(-2.0f, 2.0f) else 0f
         val wearableList = wearableData.take(255)
         val count = visualParams.size.coerceAtMost(255)
         val w = agentData(agentId, sessionId)
@@ -2862,6 +2932,7 @@ object Messages {
         for (i in 0 until count) {
             w.u8(visualParams[i].toInt() and 0xFF)
         }
+        w.vec3(0f, 0f, safeHoverZ)
         return Outgoing(Msg.AgentSetAppearance, w.toByteArray(), true, zeroCoded = true)
     }
 
@@ -3966,6 +4037,7 @@ object Messages {
                 }
                 val n = r.u8()
                 val out = ArrayList<DirPlaceResult>(n)
+                var hasMore = false
                 repeat(n) {
                     val pid = r.uuid()
                     val name = r.str1()
@@ -3974,9 +4046,33 @@ object Messages {
                     val dwell = r.f32()
                     if (pid != NULL_UUID && name.isNotBlank()) {
                         out += DirPlaceResult(pid, name, forSale, auction, dwell)
+                    } else if (pid == NULL_UUID && out.isNotEmpty()) {
+                        hasMore = true
                     }
                 }
-                Incoming.DirPlacesReply(qid, out)
+                Incoming.DirPlacesReply(qid, out, hasMore)
+            }
+
+            Msg.DirLandReply -> {
+                r.uuid() // AgentID
+                val qid = r.uuid()
+                val n = r.u8()
+                val out = ArrayList<DirLandResult>(n)
+                var hasMore = false
+                repeat(n) {
+                    val pid = r.uuid()
+                    val name = r.str1()
+                    val auction = r.bool()
+                    val forSale = r.bool()
+                    val salePrice = r.s32()
+                    val actualArea = r.s32()
+                    if (pid != NULL_UUID && name.isNotBlank()) {
+                        out += DirLandResult(pid, name, auction, forSale, salePrice, actualArea)
+                    } else if (pid == NULL_UUID && out.isNotEmpty()) {
+                        hasMore = true
+                    }
+                }
+                Incoming.DirLandReply(qid, out, hasMore)
             }
 
             Msg.DirPeopleReply -> {
@@ -3984,6 +4080,7 @@ object Messages {
                 val qid = r.uuid()
                 val n = r.u8()
                 val out = ArrayList<DirPeopleResult>(n)
+                var hasMore = false
                 repeat(n) {
                     val aid = r.uuid()
                     val first = r.str1()
@@ -3991,9 +4088,13 @@ object Messages {
                     r.str1() // Group
                     val online = r.bool()
                     r.s32() // Reputation
-                    if (aid != NULL_UUID) out += DirPeopleResult(aid, first, last, online)
+                    if (aid != NULL_UUID) {
+                        out += DirPeopleResult(aid, first, last, online)
+                    } else if (out.isNotEmpty()) {
+                        hasMore = true
+                    }
                 }
-                Incoming.DirPeopleReply(qid, out)
+                Incoming.DirPeopleReply(qid, out, hasMore)
             }
 
             Msg.DirEventsReply -> {
@@ -4001,6 +4102,7 @@ object Messages {
                 val qid = r.uuid()
                 val n = r.u8()
                 val out = ArrayList<DirEventResult>(n)
+                var hasMore = false
                 repeat(n) {
                     val owner = r.uuid()
                     val name = r.str1()
@@ -4008,9 +4110,13 @@ object Messages {
                     val date = r.str1()
                     val unixTime = r.u32()
                     val flags = r.u32()
-                    if (name.isNotBlank()) out += DirEventResult(owner, name, eventId, date, unixTime, flags)
+                    if (name.isNotBlank()) {
+                        out += DirEventResult(owner, name, eventId, date, unixTime, flags)
+                    } else if (owner == NULL_UUID && eventId == 0L && out.isNotEmpty()) {
+                        hasMore = true
+                    }
                 }
-                Incoming.DirEventsReply(qid, out)
+                Incoming.DirEventsReply(qid, out, hasMore)
             }
 
             Msg.DirGroupsReply -> {
@@ -4018,14 +4124,19 @@ object Messages {
                 val qid = r.uuid()
                 val n = r.u8()
                 val out = ArrayList<DirGroupResult>(n)
+                var hasMore = false
                 repeat(n) {
                     val gid = r.uuid()
                     val gname = r.str1()
                     val members = r.s32()
                     val order = r.f32()
-                    if (gid != NULL_UUID && gname.isNotBlank()) out += DirGroupResult(gid, gname, members, order)
+                    if (gid != NULL_UUID && gname.isNotBlank()) {
+                        out += DirGroupResult(gid, gname, members, order)
+                    } else if (gid == NULL_UUID && out.isNotEmpty()) {
+                        hasMore = true
+                    }
                 }
-                Incoming.DirGroupsReply(qid, out)
+                Incoming.DirGroupsReply(qid, out, hasMore)
             }
 
             Msg.DirClassifiedReply -> {
@@ -4033,6 +4144,7 @@ object Messages {
                 val qid = r.uuid()
                 val n = r.u8()
                 val out = ArrayList<DirClassifiedResult>(n)
+                var hasMore = false
                 repeat(n) {
                     val cid = r.uuid()
                     val name = r.str1()
@@ -4040,9 +4152,13 @@ object Messages {
                     val created = r.u32()
                     val expires = r.u32()
                     val price = r.s32()
-                    if (cid != NULL_UUID && name.isNotBlank()) out += DirClassifiedResult(cid, name, created, expires, price)
+                    if (cid != NULL_UUID && name.isNotBlank()) {
+                        out += DirClassifiedResult(cid, name, created, expires, price)
+                    } else if (cid == NULL_UUID && out.isNotEmpty()) {
+                        hasMore = true
+                    }
                 }
-                Incoming.DirClassifiedReply(qid, out)
+                Incoming.DirClassifiedReply(qid, out, hasMore)
             }
 
             Msg.ParcelAccessListReply -> {
