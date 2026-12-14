@@ -240,6 +240,76 @@ class UiSoundPolicyTest {
         assertFalse(reloaded.cameraAndUiSoundsOn)
     }
 
+    @Test
+    fun keywordAlertBypassesWorldEventsMuteWhileHonoringGlobalUiDndAndMutedSenders() {
+        var now = 10_000L
+        val policy = UiSoundPolicy(clockMs = { now })
+        val mutedSender = UUID.randomUUID()
+
+        val worldMuted = AudioSettings(uiSoundsOn = true, worldEventSoundsOn = false)
+        assertFalse(policy.canPlay(UiSoundEffect.FRIEND_ONLINE, worldMuted))
+        assertFalse(policy.canPlay(UiSoundEffect.ALERT, worldMuted))
+        assertTrue(policy.canPlay(UiSoundEffect.KEYWORD_ALERT, worldMuted))
+        assertTrue(policy.shouldPlay(UiSoundEffect.KEYWORD_ALERT, worldMuted))
+
+        now += 1_000L
+        assertFalse(policy.canPlay(UiSoundEffect.KEYWORD_ALERT, AudioSettings(uiSoundsOn = false, worldEventSoundsOn = true)))
+        assertFalse(policy.canPlay(UiSoundEffect.KEYWORD_ALERT, worldMuted, doNotDisturb = true, respectDoNotDisturb = true))
+        assertFalse(
+            policy.canPlay(
+                UiSoundEffect.KEYWORD_ALERT,
+                worldMuted,
+                senderId = mutedSender,
+                mutedIds = setOf(mutedSender),
+            ),
+        )
+    }
+
+    @Test
+    fun isolatedCooldownBucketsPreventRoutineEventsFromSuppressingHighPriorityAlerts() {
+        var now = 10_000L
+        val policy = UiSoundPolicy(clockMs = { now })
+        val settings = AudioSettings()
+
+        // FRIEND_ONLINE or TELEPORT within 500ms does not block KEYWORD_ALERT, ALERT, or DEBIT_ALERT.
+        assertTrue(policy.shouldPlay(UiSoundEffect.FRIEND_ONLINE, settings))
+        now += 100L
+        assertFalse(policy.canPlay(UiSoundEffect.TELEPORT, settings))
+        assertTrue(policy.shouldPlay(UiSoundEffect.KEYWORD_ALERT, settings))
+        assertTrue(policy.shouldPlay(UiSoundEffect.ALERT, settings))
+        assertTrue(
+            policy.shouldPlay(
+                UiSoundEffect.ALERT,
+                settings,
+                cooldownBucket = UiSoundCooldownBucket.DEBIT_ALERT,
+            ),
+        )
+
+        // Group chat (IM_AND_GROUPS) within 1200ms does not block Private IM (PRIVATE_IM).
+        assertTrue(
+            policy.shouldPlay(
+                UiSoundEffect.IM_RECEIVED,
+                settings,
+                cooldownBucket = UiSoundCooldownBucket.IM_AND_GROUPS,
+            ),
+        )
+        now += 200L
+        assertFalse(
+            policy.canPlay(
+                UiSoundEffect.IM_RECEIVED,
+                settings,
+                cooldownBucket = UiSoundCooldownBucket.IM_AND_GROUPS,
+            ),
+        )
+        assertTrue(
+            policy.shouldPlay(
+                UiSoundEffect.IM_RECEIVED,
+                settings,
+                cooldownBucket = UiSoundCooldownBucket.PRIVATE_IM,
+            ),
+        )
+    }
+
     private class InMemorySharedPreferences : SharedPreferences {
         private val data = LinkedHashMap<String, Any?>()
 
