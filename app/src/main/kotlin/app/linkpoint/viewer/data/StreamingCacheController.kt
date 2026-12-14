@@ -15,12 +15,12 @@ import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.viewer.net.ParcelMediaHttpGuard
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
-import coil3.disk.DiskCache as CoilDiskCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
-import java.io.File
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
+import java.io.File
+import coil3.disk.DiskCache as CoilDiskCache
 
 /**
  * Owns Android-native persistent caches for:
@@ -42,7 +42,7 @@ class StreamingCacheController(
     initialDownloadsEnabled: Boolean = true,
 ) {
     private val lock = Any()
-    private val dbProvider = StandaloneDatabaseProvider(context.applicationContext)
+    private val dbProvider by lazy { StandaloneDatabaseProvider(context.applicationContext) }
 
     private var rootDir: File = initialRootDir
     private var streamingLimitBytes: Long = initialStreamingLimitBytes.coerceAtLeast(0L)
@@ -53,6 +53,10 @@ class StreamingCacheController(
     private var simpleCache: SimpleCache? = null
     private var simpleCacheLimit: Long = -1L
     private var simpleCacheDir: File? = null
+    private var cachedStreamingFallbackBytes: Long? = null
+
+    @Volatile
+    internal var directorySizeScanner: (File) -> Long = ::directorySizeBytes
 
     private var okHttpCache: Cache? = null
     private var coilDiskCache: CoilDiskCache? = null
@@ -91,6 +95,7 @@ class StreamingCacheController(
             downloadsLimitBytes = newDownloadsLimitBytes.coerceAtLeast(0L)
             streamingEnabled = newStreamingEnabled
             downloadsEnabled = newDownloadsEnabled
+            cachedStreamingFallbackBytes = null
 
             if (streamingChanged) {
                 releaseSimpleCacheLocked(deleteDir = false)
@@ -168,19 +173,22 @@ class StreamingCacheController(
     }
 
     fun streamingBytesUsed(): Long = synchronized(lock) {
-        simpleCache?.cacheSpace ?: directorySizeBytes(File(rootDir, STREAMING_DIR))
+        simpleCache?.cacheSpace ?: cachedStreamingFallbackBytes ?: directorySizeScanner(File(rootDir, STREAMING_DIR)).also {
+            cachedStreamingFallbackBytes = it
+        }
     }
 
     fun downloadsExtraBytesUsed(): Long = synchronized(lock) {
-        val httpBytes = runCatching { okHttpCache?.size() ?: directorySizeBytes(File(rootDir, HTTP_CACHE_DIR)) }
-            .getOrDefault(directorySizeBytes(File(rootDir, HTTP_CACHE_DIR)))
-        val coilBytes = runCatching { coilDiskCache?.size ?: directorySizeBytes(File(rootDir, COIL_CACHE_DIR)) }
-            .getOrDefault(directorySizeBytes(File(rootDir, COIL_CACHE_DIR)))
+        val httpBytes = runCatching { okHttpCache?.size() ?: directorySizeScanner(File(rootDir, HTTP_CACHE_DIR)) }
+            .getOrElse { directorySizeScanner(File(rootDir, HTTP_CACHE_DIR)) }
+        val coilBytes = runCatching { coilDiskCache?.size ?: directorySizeScanner(File(rootDir, COIL_CACHE_DIR)) }
+            .getOrElse { directorySizeScanner(File(rootDir, COIL_CACHE_DIR)) }
         httpBytes + coilBytes
     }
 
     fun clearStreamingCache() {
         synchronized(lock) {
+            cachedStreamingFallbackBytes = null
             releaseSimpleCacheLocked(deleteDir = true)
             DiskByteCache.deleteDirectoryContents(File(rootDir, STREAMING_DIR))
         }
@@ -208,6 +216,7 @@ class StreamingCacheController(
     }
 
     private fun ensureSimpleCacheLocked(): SimpleCache? {
+        cachedStreamingFallbackBytes = null
         val targetDir = File(rootDir, STREAMING_DIR).apply { mkdirs() }
         val existing = simpleCache
         if (existing != null && simpleCacheDir?.absolutePath == targetDir.absolutePath && simpleCacheLimit == streamingLimitBytes) {
