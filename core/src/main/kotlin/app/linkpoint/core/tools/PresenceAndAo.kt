@@ -491,7 +491,13 @@ object ZhaoAoNotecardParser {
             "ground sitting" to AoSlot.GROUND_SIT,
             "ground sit" to AoSlot.GROUND_SIT,
             "jumping" to AoSlot.JUMP,
+            "falling" to AoSlot.FALL,
+            "falling down" to AoSlot.FALL,
+            "fall" to AoSlot.FALL,
             "crouching" to AoSlot.CROUCH,
+            "crouch walking" to AoSlot.CROUCH_WALK,
+            "crouch walk" to AoSlot.CROUCH_WALK,
+            "crouchwalking" to AoSlot.CROUCH_WALK,
             "turning left" to AoSlot.TURN_LEFT,
             "turning right" to AoSlot.TURN_RIGHT,
         )

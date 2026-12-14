@@ -16,8 +16,10 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.content.ContextCompat
 import app.linkpoint.core.voice.IncomingVoiceCall
+import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.VoiceCallAcceptActivity
 import java.util.UUID
 
 /**
@@ -57,27 +59,28 @@ object VoiceCallNotifications {
     private const val REQUEST_CODE_HANG_UP = 4105
     private const val REQUEST_CODE_CALL_BACK_BASE = 4200
 
-    fun openVoiceUiPendingIntent(context: Context): PendingIntent {
-        val intent = Intent(context, MainActivity::class.java).apply {
-            action = ACTION_OPEN_VOICE_UI
-            putExtra(EXTRA_OPEN_VOICE_UI, true)
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        return PendingIntent.getActivity(
-            context,
-            REQUEST_CODE_OPEN_VOICE_UI,
-            intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
+    fun openVoiceUiIntent(context: Context): Intent = Intent(context, MainActivity::class.java).apply {
+        action = ACTION_OPEN_VOICE_UI
+        putExtra(EXTRA_OPEN_VOICE_UI, true)
+        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
     }
+
+    fun openVoiceUiPendingIntent(context: Context): PendingIntent = PendingIntent.getActivity(
+        context,
+        REQUEST_CODE_OPEN_VOICE_UI,
+        openVoiceUiIntent(context),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
     fun acceptIncomingCallPendingIntent(
         context: Context,
-        callId: String? = null,
+        callId: String,
     ): PendingIntent {
-        val intent = Intent(context, MainActivity::class.java).apply {
+        val normalizedCallId = callId.trim()
+        require(normalizedCallId.isNotEmpty()) { "callId must not be blank" }
+        val intent = Intent(context, VoiceCallAcceptActivity::class.java).apply {
             action = ACTION_ACCEPT_INCOMING_CALL
-            if (callId != null) putExtra(EXTRA_CALL_ID, callId)
+            putExtra(EXTRA_CALL_ID, normalizedCallId)
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         return PendingIntent.getActivity(
@@ -118,6 +121,7 @@ object VoiceCallNotifications {
     }
 
     fun ensureChannels(context: Context, nm: NotificationManager) {
+        val localized = LocalizedContextProvider.wrap(context)
         val ringtoneAudioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -125,7 +129,7 @@ object VoiceCallNotifications {
         val ringtoneUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
         val incoming = NotificationChannel(
             CHANNEL_INCOMING_CALL,
-            context.getString(R.string.voice_incoming_channel),
+            localized.getString(R.string.voice_incoming_channel),
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
             setSound(ringtoneUri, ringtoneAudioAttributes)
@@ -134,7 +138,7 @@ object VoiceCallNotifications {
         }
         val active = NotificationChannel(
             CHANNEL_ACTIVE_CALL,
-            context.getString(R.string.voice_active_channel),
+            localized.getString(R.string.voice_active_channel),
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
             setSound(null, null)
@@ -143,7 +147,7 @@ object VoiceCallNotifications {
         }
         val missed = NotificationChannel(
             CHANNEL_MISSED_CALL,
-            context.getString(R.string.voice_missed_channel),
+            localized.getString(R.string.voice_missed_channel),
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
@@ -163,24 +167,14 @@ object VoiceCallNotifications {
         ) == PackageManager.PERMISSION_GRANTED
 
     fun buildIncomingCallNotification(context: Context, call: IncomingVoiceCall): Notification {
-        val displayTitle = when {
-            call.isGroupCall && call.sessionName.isNotBlank() -> call.sessionName
-            call.callerName.isNotBlank() && call.callerName != "—" -> call.callerName
-            call.sessionName.isNotBlank() -> call.sessionName
-            else -> context.getString(R.string.voice_incoming_call_title)
-        }
-        val subtitle = if (call.isGroupCall) {
-            val caller = call.callerName.takeIf { it.isNotBlank() && it != "—" }
-            if (caller != null) {
-                "${context.getString(R.string.voice_incoming_group_call_title)} · $caller"
-            } else {
-                context.getString(R.string.voice_incoming_group_call_title)
-            }
-        } else {
-            context.getString(R.string.voice_incoming_call_title)
-        }
+        val localized = LocalizedContextProvider.wrap(context)
+        val text = formatIncomingCallNotificationText(
+            call = call,
+            incomingCallTitle = localized.getString(R.string.voice_incoming_call_title),
+            incomingGroupCallTitle = localized.getString(R.string.voice_incoming_group_call_title),
+        )
         val caller = Person.Builder()
-            .setName(displayTitle)
+            .setName(text.title)
             .setImportant(true)
             .build()
         val acceptPending = acceptIncomingCallPendingIntent(
@@ -192,9 +186,9 @@ object VoiceCallNotifications {
             action = ACTION_REJECT_INCOMING_CALL,
             callId = call.callId,
         )
-        val notification = NotificationCompat.Builder(context, CHANNEL_INCOMING_CALL)
-            .setContentTitle(displayTitle)
-            .setContentText(subtitle)
+        val notification = NotificationCompat.Builder(localized, CHANNEL_INCOMING_CALL)
+            .setContentTitle(text.title)
+            .setContentText(text.subtitle)
             .setSmallIcon(android.R.drawable.sym_action_call)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -251,24 +245,15 @@ object VoiceCallNotifications {
 
     /** Builds a dismissible, non-ongoing missed-call notification with a Call Back action. */
     fun buildMissedCallNotification(context: Context, call: IncomingVoiceCall): Notification {
-        val displayTitle = when {
-            call.isGroupCall && call.sessionName.isNotBlank() -> call.sessionName
-            call.callerName.isNotBlank() && call.callerName != "—" -> call.callerName
-            call.sessionName.isNotBlank() -> call.sessionName
-            else -> context.getString(R.string.voice_missed_call_title)
-        }
-        val title = context.getString(
-            if (call.isGroupCall) R.string.voice_missed_group_call_title else R.string.voice_missed_call_title,
+        val localized = LocalizedContextProvider.wrap(context)
+        val text = formatMissedCallNotificationText(
+            call = call,
+            missedCallTitle = localized.getString(R.string.voice_missed_call_title),
+            missedGroupCallTitle = localized.getString(R.string.voice_missed_group_call_title),
         )
-        val contentText = if (call.isGroupCall) {
-            val caller = call.callerName.takeIf { it.isNotBlank() && it != "—" }
-            if (caller != null) "$displayTitle · $caller" else displayTitle
-        } else {
-            displayTitle
-        }
-        return NotificationCompat.Builder(context, CHANNEL_MISSED_CALL)
-            .setContentTitle(title)
-            .setContentText(contentText)
+        return NotificationCompat.Builder(localized, CHANNEL_MISSED_CALL)
+            .setContentTitle(text.title)
+            .setContentText(text.subtitle)
             .setSmallIcon(android.R.drawable.sym_call_missed)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -278,10 +263,60 @@ object VoiceCallNotifications {
             .setContentIntent(openVoiceUiPendingIntent(context))
             .addAction(
                 android.R.drawable.ic_menu_call,
-                context.getString(R.string.voice_action_call_back),
+                localized.getString(R.string.voice_action_call_back),
                 callBackMissedCallPendingIntent(context, call),
             )
             .build()
+    }
+
+    internal data class VoiceCallNotificationText(
+        val title: String,
+        val subtitle: String,
+    )
+
+    internal fun formatIncomingCallNotificationText(
+        call: IncomingVoiceCall,
+        incomingCallTitle: String,
+        incomingGroupCallTitle: String,
+    ): VoiceCallNotificationText {
+        val displayTitle = when {
+            call.isGroupCall && call.sessionName.isNotBlank() -> call.sessionName
+            call.callerName.isNotBlank() && call.callerName != "—" -> call.callerName
+            call.sessionName.isNotBlank() -> call.sessionName
+            else -> incomingCallTitle
+        }
+        val subtitle = if (call.isGroupCall) {
+            val caller = call.callerName.takeIf { it.isNotBlank() && it != "—" }
+            if (caller != null) {
+                "$incomingGroupCallTitle · $caller"
+            } else {
+                incomingGroupCallTitle
+            }
+        } else {
+            incomingCallTitle
+        }
+        return VoiceCallNotificationText(title = displayTitle, subtitle = subtitle)
+    }
+
+    internal fun formatMissedCallNotificationText(
+        call: IncomingVoiceCall,
+        missedCallTitle: String,
+        missedGroupCallTitle: String,
+    ): VoiceCallNotificationText {
+        val displayTitle = when {
+            call.isGroupCall && call.sessionName.isNotBlank() -> call.sessionName
+            call.callerName.isNotBlank() && call.callerName != "—" -> call.callerName
+            call.sessionName.isNotBlank() -> call.sessionName
+            else -> missedCallTitle
+        }
+        val title = if (call.isGroupCall) missedGroupCallTitle else missedCallTitle
+        val contentText = if (call.isGroupCall) {
+            val caller = call.callerName.takeIf { it.isNotBlank() && it != "—" }
+            if (caller != null) "$displayTitle · $caller" else displayTitle
+        } else {
+            displayTitle
+        }
+        return VoiceCallNotificationText(title = title, subtitle = contentText)
     }
 
     /** Posts a dismissible missed-call notification when OS notifications are permitted. */
@@ -338,7 +373,7 @@ internal data class MissedVoiceCallCallbackRequest(
  * Hang Up flows can be verified deterministically in JVM unit tests.
  */
 internal class VoiceCallActionDispatcher(
-    private val onAccept: (callId: String?) -> Unit,
+    private val onAccept: (callId: String) -> Unit,
     private val onReject: (callId: String?) -> Unit,
     private val onToggleMute: () -> Unit,
     private val onHangUp: () -> Unit,
@@ -346,8 +381,9 @@ internal class VoiceCallActionDispatcher(
 ) {
     fun dispatch(action: String?, callId: String?): Boolean = when (action) {
         VoiceCallNotifications.ACTION_ACCEPT_INCOMING_CALL -> {
+            val normalizedCallId = callId?.trim()?.takeIf { it.isNotEmpty() } ?: return false
             onDismissIncomingNotification()
-            onAccept(callId)
+            onAccept(normalizedCallId)
             true
         }
 

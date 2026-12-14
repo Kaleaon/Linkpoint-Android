@@ -10,6 +10,7 @@ import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureOps
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
+import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.world.NativeBufferPool
 import app.linkpoint.viewer.world.NativeTextureCompressor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
@@ -151,6 +152,13 @@ internal class GlesTextureCache(
     val mediaTextureBytesUsed: Long get() = coordinator.mediaTextureBytesUsed
     val previewMipCount: Int get() = coordinator.previewMipCount
     val upgradedOnGpuCount: Int get() = coordinator.upgradedOnGpuCount
+
+    fun trimMemory(
+        tier: MemoryTrimTier,
+        protectActiveFrame: Boolean = true,
+    ) {
+        coordinator.trimMemory(tier, protectActiveFrame = protectActiveFrame)
+    }
 
     fun initFallbacks() {
         if (whiteTextureId == 0) {

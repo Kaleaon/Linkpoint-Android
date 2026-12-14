@@ -404,6 +404,8 @@
     <string name="shortcut_teleport_home_long">传送回家</string>
     <string name="shortcut_upload_texture_short">上传贴图</string>
     <string name="shortcut_upload_texture_long">上传贴图</string>
+    <string name="shortcut_switch_account_long">切换到 %1$s（%2$s）</string>
+    <string name="shortcut_teleport_landmark_long">传送至 %1$s</string>
     <string name="inbound_share_banner_from_app">来自 %1$s 的分享 · 已准备好 JPEG2000 (.j2c)</string>
     <string name="inbound_share_banner_generic">分享的图片 · 已准备好 JPEG2000 (.j2c)</string>
     <string name="inbound_share_text_banner">分享的文本 · 已准备好记事卡 (.txt)</string>
@@ -627,7 +629,6 @@
     <string name="transactions_buy_lindex_error">无法打开 LindeX 计费页面。</string>
     <string name="transactions_no_matches">没有符合当前筛选条件的交易。</string>
     <string name="diagnostics_live_telemetry_title">实时模拟器遥测</string>
-    <string name="diagnostics_live_telemetry_subtitle">实时 UDP SimStats 与电路健康状态 (1 Hz)</string>
     <string name="diagnostics_sim_fps_label">模拟器 FPS</string>
     <string name="diagnostics_time_dilation_label">时间膨胀</string>
     <string name="diagnostics_ping_rtt_label">Ping RTT</string>
@@ -660,4 +661,11 @@
     <string name="notices_mark_all_read">全部标为已读</string>
     <string name="profile_open_editor">打开完整资料编辑器</string>
     <string name="profile_picks_empty">尚未加载该居民的精选地点。</string>
+    <string name="frame_rate_cap_title">帧率上限</string>
+    <string name="frame_rate_cap_summary">独立于省电模式限制视口 FPS，不降低渲染分辨率或视觉效果。更低的功耗限制仍优先适用。</string>
+    <string name="frame_rate_cap_auto">自动</string>
+    <string name="frame_rate_cap_24">24 FPS</string>
+    <string name="frame_rate_cap_30">30 FPS</string>
+    <string name="frame_rate_cap_45">45 FPS</string>
+    <string name="frame_rate_cap_60">60 FPS</string>
 </resources>
