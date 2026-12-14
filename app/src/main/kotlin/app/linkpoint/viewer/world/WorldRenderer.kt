@@ -3693,7 +3693,7 @@ class WorldRenderer(
             app.color[3]
         }
         if (hud && isInvisibleTex) {
-            return materials.face(INVISIBLE_APPEARANCE, null, blend = true, lighting) to "prim_blend"
+            return materials.face(INVISIBLE_APPEARANCE, null, blend = true, lighting, outputLinear = false) to "prim_blend"
         }
         val resolvedAlpha = AlphaResolver.resolve(
             hud = hud,
@@ -3715,14 +3715,24 @@ class WorldRenderer(
             hud = hud,
             allowLitBlend = allowLitBlend,
         )
-        // Non-PBR rigged bodies/clothing and BoM faces default to matte skin/fabric PBR,
-        // and non-PBR static prims default to matte dielectric LEGACY_PRIM_PBR (metallic=0),
-        // never ResolvedPbr.sDefault (metallic=1.0), which makes faces look chrome.
-        val effectivePbr = resolved ?: if (isBom || (!hud && f.isGpuSkinned)) AVATAR_SKIN_PBR else LEGACY_PRIM_PBR
+        // Non-PBR faces convert legacy RenderMaterials into dielectric PBR (metallic = 0),
+        // or fall back to matte AVATAR_SKIN_PBR / LEGACY_PRIM_PBR — never glTF sDefault (metallic = 1.0).
+        val effectivePbr = resolveEffectiveFacePbr(
+            pbr = resolved,
+            legacyMaterial = legacyMat,
+            isBom = isBom,
+            isGpuSkinned = f.isGpuSkinned,
+            hud = hud,
+        )
+        val emissiveMask = resolveDiffuseAlphaEmissiveMask(
+            pbr = resolved,
+            legacyMaterial = legacyMat,
+            hud = hud,
+        )
         val isolationKey = materialIsolationKeyForFace(o, f.faceIndex, hud)
         val khr = resolved?.textures?.get(TextureSlot.BASE_COLOR)
             ?.let { resolved.transforms[TextureSlot.BASE_COLOR] }
-        val normalKhr = normalTex?.let { resolved?.transforms?.get(TextureSlot.NORMAL) }
+        val normalKhr = normalTex?.let { effectivePbr.transforms[TextureSlot.NORMAL] }
         val mrKhr = mrTex?.let { resolved?.transforms?.get(TextureSlot.METALLIC_ROUGHNESS) }
         val emissiveKhr = emissiveTex?.let { resolved?.transforms?.get(TextureSlot.EMISSIVE) }
         val doubleSided = !hud && effectivePbr.doubleSided
@@ -3737,6 +3747,7 @@ class WorldRenderer(
                     mrTex?.texture, mrKhr,
                     emissiveTex?.texture, emissiveKhr,
                     cutoff = resolvedAlpha.alphaCutoff,
+                    emissiveMask = emissiveMask,
                     isolationKey = isolationKey,
                 ) to "prim_lit_mask"
 
@@ -3746,6 +3757,7 @@ class WorldRenderer(
                     normalTex?.texture, normalKhr,
                     mrTex?.texture, mrKhr,
                     emissiveTex?.texture, emissiveKhr,
+                    emissiveMask = emissiveMask,
                     isolationKey = isolationKey,
                 ) to "prim_lit"
 
@@ -3755,6 +3767,7 @@ class WorldRenderer(
                     normalTex?.texture, normalKhr,
                     mrTex?.texture, mrKhr,
                     emissiveTex?.texture, emissiveKhr,
+                    emissiveMask = emissiveMask,
                     isolationKey = isolationKey,
                 ) to "prim_lit_blend"
 
@@ -3766,6 +3779,7 @@ class WorldRenderer(
                     lighting,
                     doubleSided = doubleSided,
                     isolationKey = isolationKey,
+                    outputLinear = !hud,
                 ) to "prim_blend"
 
             WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE ->
@@ -3776,6 +3790,7 @@ class WorldRenderer(
                     lighting,
                     doubleSided = doubleSided,
                     isolationKey = isolationKey,
+                    outputLinear = !hud,
                 ) to "prim"
         }
     }
@@ -3936,7 +3951,7 @@ class WorldRenderer(
                 shaderLabel = "hidden"
             } else {
                 val effectiveId = rawEffectiveId?.takeUnless { invisible }
-                val normalId = effectiveSlotTexture(pbr, TextureSlot.NORMAL, null)
+                val normalId = resolveEffectiveNormalTextureId(pbr, legacyMat, null)
                 val mrId = effectiveSlotTexture(pbr, TextureSlot.METALLIC_ROUGHNESS, null)
                 val emissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, null)
                 val allowLitBlend = isLitBlendAllowed()
@@ -4623,7 +4638,7 @@ class WorldRenderer(
             val faceTexId = if (app?.hasTexture == true) app.textureId else null
             val mediaId = o.mediaTextureIds.getOrNull(f.faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
             val rawEffectiveId = effectiveBaseColorTexture(pbr, faceTexId, mediaId)
-            val rawNormalId = effectiveSlotTexture(pbr, TextureSlot.NORMAL, mediaId)
+            val rawNormalId = resolveEffectiveNormalTextureId(pbr, legacyMat, mediaId)
             val rawMrId = effectiveSlotTexture(pbr, TextureSlot.METALLIC_ROUGHNESS, mediaId)
             val rawEmissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, mediaId)
 
@@ -4674,7 +4689,7 @@ class WorldRenderer(
 
             if (staticHidden || hudInvisible) {
                 val hiddenMi = if (hud) {
-                    materials.face(INVISIBLE_APPEARANCE, null, blend = true, lighting)
+                    materials.face(INVISIBLE_APPEARANCE, null, blend = true, lighting, outputLinear = false)
                 } else {
                     materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
                 }
@@ -6456,22 +6471,57 @@ class WorldRenderer(
         val AVATAR_UPPER_FALLBACK = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(0.30f, 0.44f, 0.58f, 1f), 1f, 1f, 0f)
         val AVATAR_LOWER_FALLBACK = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(0.22f, 0.26f, 0.34f, 1f), 1f, 1f, 0f)
         val AVATAR_EYES_FALLBACK = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(0.92f, 0.93f, 0.95f, 1f), 1f, 1f, 0f)
-        val AVATAR_SKIN_PBR = ResolvedPbr(
-            baseColor = floatArrayOf(1f, 1f, 1f, 1f),
-            metallic = 0.0f,
-            roughness = 0.78f,
-            emissive = floatArrayOf(0f, 0f, 0f),
-            alphaMode = AlphaMode.OPAQUE,
-            alphaCutoff = 0.5f,
-            doubleSided = false,
-            textures = emptyMap(),
-            transforms = emptyMap(),
-        )
+        val AVATAR_SKIN_PBR = LitMaterial.AVATAR_SKIN_PBR
         val LEGACY_PRIM_PBR = LitMaterial.LEGACY_PRIM_PBR
     }
 }
 
 internal fun effectiveWorldLodFactor(lodFactor: Float, lodScaleMultiplier: Float): Float = (lodFactor * lodScaleMultiplier).coerceAtLeast(0.25f)
+
+/**
+ * Resolve the effective [ResolvedPbr] passed to Filament's lit material builders for one face.
+ *
+ * Strict precedence:
+ * 1. Explicit glTF 2.0 PBR material or `0x4175` override ([pbr]).
+ * 2. Legacy Blinn-Phong `RenderMaterials` ([legacyMaterial]) converted to dielectric PBR (`metallic = 0.0f`).
+ * 3. Matte dielectric fallback: [WorldRenderer.AVATAR_SKIN_PBR] for BoM / GPU-skinned faces,
+ *    or [WorldRenderer.LEGACY_PRIM_PBR] for static non-PBR prims/meshes.
+ */
+internal fun resolveEffectiveFacePbr(
+    pbr: ResolvedPbr?,
+    legacyMaterial: LegacyMaterial?,
+    isBom: Boolean = false,
+    isGpuSkinned: Boolean = false,
+    hud: Boolean = false,
+): ResolvedPbr {
+    if (pbr != null) return pbr
+    if (!hud && legacyMaterial != null) return legacyMaterial.toDielectricPbr()
+    return if (isBom || (!hud && isGpuSkinned)) LitMaterial.AVATAR_SKIN_PBR else LitMaterial.LEGACY_PRIM_PBR
+}
+
+/**
+ * Resolve the normal map texture UUID for one face with strict glTF PBR precedence over legacy
+ * `RenderMaterials` `NormMap`.
+ */
+internal fun resolveEffectiveNormalTextureId(
+    pbr: ResolvedPbr?,
+    legacyMaterial: LegacyMaterial?,
+    mediaTextureId: UUID? = null,
+): UUID? = if (pbr != null) {
+    effectiveSlotTexture(pbr, TextureSlot.NORMAL, mediaTextureId)
+} else {
+    legacyMaterial?.normMap
+}
+
+/**
+ * True when a non-HUD, non-glTF-PBR face uses `PRIM_ALPHA_MODE_EMISSIVE`, routing diffuse texture
+ * alpha into `material.emissive` via `uEmissiveMask`.
+ */
+internal fun resolveDiffuseAlphaEmissiveMask(
+    pbr: ResolvedPbr?,
+    legacyMaterial: LegacyMaterial?,
+    hud: Boolean = false,
+): Boolean = !hud && pbr == null && legacyMaterial?.isEmissiveMask == true
 
 internal fun resolveWorldMeshLod(
     distance: Float,

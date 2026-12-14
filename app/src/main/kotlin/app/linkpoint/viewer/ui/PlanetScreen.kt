@@ -391,36 +391,38 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
                             inputController.setStrafeRight(held)
                         }
                     }
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val jumpLabel = stringResource(if (fly) R.string.world_world_up else R.string.world_world_jump)
                             if (fly) {
-                                HoldPad("↑", "Ascend while flying", "planet_jump") { held ->
+                                HoldPad(jumpLabel, jumpLabel, "planet_jump") { held ->
                                     inputController.setAscend(held)
                                 }
                             } else {
                                 ThemedButton(
                                     onClick = { inputController.triggerJump() },
                                     modifier = Modifier.size(width = 76.dp, height = 56.dp).testTag("planet_jump"),
-                                ) { Text("Jump") }
+                                ) { Text(jumpLabel) }
                             }
-                            ThemedButton(
-                                onClick = {
-                                    val nextFly = !fly
-                                    fly = nextFly
-                                    inputController.setFly(nextFly)
-                                },
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier = Modifier.size(width = 76.dp, height = 56.dp).testTag("planet_fly"),
-                            ) { Text(if (fly) "Fly ✓" else "Fly") }
-                        }
-                        if (fly) {
-                            HoldPad("↓", "Descend while flying", "planet_descend") { held ->
-                                inputController.setDescend(held)
+                            if (fly) {
+                                val descendLabel = stringResource(R.string.world_world_down)
+                                HoldPad(descendLabel, descendLabel, "planet_descend") { held ->
+                                    inputController.setDescend(held)
+                                }
                             }
                         }
+                        ThemedButton(
+                            onClick = {
+                                val nextFly = !fly
+                                fly = nextFly
+                                inputController.setFly(nextFly)
+                            },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier.size(width = 76.dp, height = 56.dp).testTag("planet_fly"),
+                        ) { Text(if (fly) "Fly ✓" else "Fly") }
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         HoldPad("▲", "Move forward", "planet_forward") { held ->

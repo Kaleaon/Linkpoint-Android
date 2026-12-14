@@ -190,6 +190,22 @@ object LitMaterial {
         transforms = emptyMap(),
     )
 
+    /**
+     * Matte dielectric fallback for non-PBR BoM / GPU-skinned avatar skin and clothing faces
+     * (`metallic = 0.0f`, slightly smoother than raw prims).
+     */
+    val AVATAR_SKIN_PBR = ResolvedPbr(
+        baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+        metallic = 0.0f,
+        roughness = 0.78f,
+        emissive = floatArrayOf(0f, 0f, 0f),
+        alphaMode = AlphaMode.OPAQUE,
+        alphaCutoff = 0.5f,
+        doubleSided = false,
+        textures = emptyMap(),
+        transforms = emptyMap(),
+    )
+
     /** Which material serves a face: unlit hand-rolled, opaque lit, masked lit, or transparent lit blend. */
     enum class LitVariant { UNLIT, OPAQUE, MASKED, BLEND }
 
@@ -1099,9 +1115,17 @@ class Materials(
         light: Lighting,
         doubleSided: Boolean = false,
         isolationKey: Long = 0L,
+        outputLinear: Boolean = true,
     ): MaterialInstance {
         val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val key = UnlitMaterialKey.of(app, safeTextureNativeObject(validTex), blend, doubleSided, isolationKey)
+        val key = UnlitMaterialKey.of(
+            app = app,
+            textureNative = safeTextureNativeObject(validTex),
+            blend = blend,
+            doubleSided = doubleSided,
+            outputLinear = outputLinear,
+            isolationKey = isolationKey,
+        )
         return instances.getOrPut(key) {
             (if (blend) primBlend else prim).createInstance().also { mi ->
                 mi.setParameter("uColor", app.color[0], app.color[1], app.color[2], app.color[3])
@@ -1110,6 +1134,7 @@ class Materials(
                 mi.setParameter("uUseTexture", if (validTex != null) 1f else 0f)
                 mi.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
                 mi.setParameter("uRotation", app.rotation)
+                mi.setParameter("uOutputLinear", if (outputLinear) 1f else 0f)
                 mi.setParameter("uTexture", validTex ?: white, sampler)
                 mi.setDoubleSided(doubleSided)
                 trackTextureBinding(validTex, mi, CacheKind.UNLIT, key, "uTexture", "uUseTexture")
@@ -1170,6 +1195,7 @@ class Materials(
         mrKhr: TextureTransform? = null,
         emissiveTexture: Texture? = null,
         emissiveKhr: TextureTransform? = null,
+        emissiveMask: Boolean = false,
         isolationKey: Long = 0L,
     ): MaterialInstance {
         val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
@@ -1192,11 +1218,12 @@ class Materials(
             khrMr = km,
             emissiveNative = safeTextureNativeObject(validEmissive),
             khrEmissive = ke,
+            emissiveMask = emissiveMask,
             isolationKey = isolationKey,
         )
         return litInstances.getOrPut(key) {
             primLit.createInstance().also { mi ->
-                applyLitParams(mi, CacheKind.LIT, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive)
+                applyLitParams(mi, CacheKind.LIT, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive, emissiveMask)
                 mi.setParameter("uGlow", app.glow)
                 applyCachedLitGlobals(mi, includeFog = false)
             }
@@ -1226,6 +1253,7 @@ class Materials(
         emissiveTexture: Texture? = null,
         emissiveKhr: TextureTransform? = null,
         cutoff: Float = 0.5f,
+        emissiveMask: Boolean = false,
         isolationKey: Long = 0L,
     ): MaterialInstance {
         val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
@@ -1249,11 +1277,12 @@ class Materials(
             emissiveNative = safeTextureNativeObject(validEmissive),
             khrEmissive = ke,
             cutoff = cutoff,
+            emissiveMask = emissiveMask,
             isolationKey = isolationKey,
         )
         return litMaskedInstances.getOrPut(key) {
             primLitMask.createInstance().also { mi ->
-                applyLitParams(mi, CacheKind.LIT_MASKED, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive)
+                applyLitParams(mi, CacheKind.LIT_MASKED, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive, emissiveMask)
                 mi.setParameter("uGlow", app.glow)
                 mi.setMaskThreshold(cutoff)
                 applyCachedLitGlobals(mi, includeFog = true)
@@ -1278,6 +1307,7 @@ class Materials(
         mrKhr: TextureTransform? = null,
         emissiveTexture: Texture? = null,
         emissiveKhr: TextureTransform? = null,
+        emissiveMask: Boolean = false,
         isolationKey: Long = 0L,
     ): MaterialInstance {
         val resolved = pbr ?: LitMaterial.LEGACY_PRIM_PBR
@@ -1300,11 +1330,12 @@ class Materials(
             khrMr = km,
             emissiveNative = safeTextureNativeObject(validEmissive),
             khrEmissive = ke,
+            emissiveMask = emissiveMask,
             isolationKey = isolationKey,
         )
         return litBlendInstances.getOrPut(key) {
             primLitBlend.createInstance().also { mi ->
-                applyLitParams(mi, CacheKind.LIT_BLEND, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive)
+                applyLitParams(mi, CacheKind.LIT_BLEND, key, app, validTex, resolved, k, kn, km, ke, validNormal, validMr, validEmissive, emissiveMask)
                 mi.setParameter("uGlow", app.glow)
                 applyCachedLitGlobals(mi, includeFog = true)
             }
@@ -1337,12 +1368,14 @@ class Materials(
         normalTexture: Texture?,
         mrTexture: Texture?,
         emissiveTexture: Texture?,
+        emissiveMask: Boolean,
     ) {
         val uColor = LitMaterial.resolveLitColor(app, resolved)
         mi.setParameter("uColor", uColor[0], uColor[1], uColor[2], uColor[3])
         mi.setParameter("uRoughness", resolved.roughness)
         mi.setParameter("uMetallic", resolved.metallic)
         mi.setParameter("uEmissive", resolved.emissive[0], resolved.emissive[1], resolved.emissive[2])
+        mi.setParameter("uEmissiveMask", if (emissiveMask) 1f else 0f)
         mi.setParameter("uUseTexture", if (texture != null) 1f else 0f)
         mi.setParameter("uUvXform", app.repeatU, app.repeatV, app.offsetU, app.offsetV)
         mi.setParameter("uRotation", app.rotation)

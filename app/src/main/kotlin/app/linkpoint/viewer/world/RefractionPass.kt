@@ -43,6 +43,7 @@ class RefractionPass(
     private var renderTarget: RenderTarget? = null
     private var targetWidth = 0
     private var targetHeight = 0
+    private var resolvedColorFormat: Texture.InternalFormat? = null
 
     /** The colour texture the pass renders into, or null before the first resize. */
     val texture: Texture? get() = colorTexture
@@ -60,25 +61,29 @@ class RefractionPass(
         // explicit form of the default — it survives any later main-View
         // layer changes.
         view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, false)
-        // Post-processing OFF: this View renders into a half-res offscreen
-        // target that water.mat samples raw. Filament's default is post ON
-        // (View.h: "Enabled by default"), and the default tone-mapping
-        // operator is ACES_LEGACY (ColorGrading.h) — leaving it on would
-        // grade the sample (+ FXAA on the half-res target) while the
-        // directly-visible scene never gets that grade (the main View runs
-        // post OFF, LINEAR = no tone mapping when glow is on), so the
-        // refracted scene and the direct scene would disagree. View.h
-        // sanctions disabling it "when using custom render targets (see
-        // RenderTarget)". Setting LINEAR instead would be the wrong fix:
-        // it leaves FXAA/dithering/gamma-encoding running on the target.
-        // Same trunk convention as the main View (WorldRenderer.kt:549)
-        // and the HUD view (HudRenderer.kt:88): materials already output
-        // display-ready colour.
+        // Post-processing OFF (linear scene-referred offscreen HDR contract):
+        // this View renders linear scene-referred radiance directly into a
+        // half-res R11F_G11F_B10F target (falling back to RGBA8 on unsupported
+        // GPUs) without tone mapping, sRGB OETF, dithering, or FXAA. water.mat
+        // samples uRefractionMap directly in linear space and composites it
+        // with linear fog, sky reflections, and GGX specular before the main
+        // View applies ColorGrading, tone mapping, and OETF once per frame.
         view.isPostProcessingEnabled = false
         // Shadows OFF: the half-res refraction target only supplies behind-water
         // colour samples for water.mat; leaving shadowing enabled re-runs Filament's
         // full directional CSM shadow-map passes on every frame for zero visual benefit.
         view.isShadowingEnabled = false
+    }
+
+    private fun selectColorFormat(): Texture.InternalFormat {
+        resolvedColorFormat?.let { return it }
+        val format = if (Texture.isTextureFormatSupported(engine, Texture.InternalFormat.R11F_G11F_B10F)) {
+            Texture.InternalFormat.R11F_G11F_B10F
+        } else {
+            Texture.InternalFormat.RGBA8
+        }
+        resolvedColorFormat = format
+        return format
     }
 
     /**
@@ -96,7 +101,7 @@ class RefractionPass(
         val color = Texture.Builder()
             .width(w).height(h).levels(1)
             .sampler(Texture.Sampler.SAMPLER_2D)
-            .format(Texture.InternalFormat.RGBA8)
+            .format(selectColorFormat())
             .usage(Texture.Usage.COLOR_ATTACHMENT or Texture.Usage.SAMPLEABLE)
             .build(engine)
         val depth = Texture.Builder()

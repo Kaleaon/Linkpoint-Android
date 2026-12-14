@@ -38,8 +38,8 @@ data class MoveInput(
     val yawRate: Double = 0.0, // rad/s, + = turn left
     val pitchRate: Double = 0.0, // rad/s, + = look up
     val jump: Boolean = false,
-    val descend: Boolean = false,
     val fly: Boolean = false,
+    val descend: Boolean = false,
 ) {
     companion object {
         val NONE = MoveInput()
@@ -175,9 +175,11 @@ class LocalWorldSession(
             val newGroundR = params.radius + heightAt(newDir)
             if (pos.length() <= newGroundR) {
                 pos = newDir * newGroundR
-                if (radialVel <= 0.0 && !input.fly) {
+                if (radialVel <= 0.0) {
                     radialVel = 0.0
-                    grounded = true
+                    if (!input.fly) {
+                        grounded = true
+                    }
                 }
             }
         }

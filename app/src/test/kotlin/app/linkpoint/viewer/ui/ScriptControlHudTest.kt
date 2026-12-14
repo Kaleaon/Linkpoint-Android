@@ -247,4 +247,105 @@ class ScriptControlHudTest {
                 holdButtonBody.contains("change.consume()"),
         )
     }
+
+    @Test
+    fun localTurnGatingBlocksOnlyCapturedNonPassOnDirections() {
+        val none = ScriptControlState.NONE
+        val blockLeftOnly = ScriptControlState(capturedMask = AgentControl.YAW_POS, passOnMask = 0L)
+        val blockRightOnly = ScriptControlState(capturedMask = AgentControl.YAW_NEG, passOnMask = 0L)
+        val blockBoth = ScriptControlState(capturedMask = AgentControl.YAW_POS or AgentControl.YAW_NEG, passOnMask = 0L)
+        val passOnBoth = ScriptControlState(
+            capturedMask = AgentControl.YAW_POS or AgentControl.YAW_NEG,
+            passOnMask = AgentControl.YAW_POS or AgentControl.YAW_NEG,
+        )
+        val blockLeftPassRight = ScriptControlState(
+            capturedMask = AgentControl.YAW_POS or AgentControl.YAW_NEG,
+            passOnMask = AgentControl.YAW_NEG,
+        )
+
+        // Unblocked by default and for zero turn.
+        assertFalse(isLocalTurnBlocked(0, blockBoth))
+        assertFalse(isLocalTurnBlocked(1, none))
+        assertFalse(isLocalTurnBlocked(-1, none))
+        assertEquals(0.75f, resolveLocalTurnRate(0.75f, none), 1e-4f)
+        assertEquals(-0.75f, resolveLocalTurnRate(-0.75f, none), 1e-4f)
+        assertEquals(0f, resolveLocalTurnRate(0f, blockBoth), 1e-4f)
+
+        // Blocking YAW_POS only suppresses left (> 0) turns, leaving right (< 0) intact.
+        assertTrue(isLocalTurnBlocked(1, blockLeftOnly))
+        assertFalse(isLocalTurnBlocked(-1, blockLeftOnly))
+        assertEquals(0f, resolveLocalTurnRate(0.8f, blockLeftOnly), 1e-4f)
+        assertEquals(-0.8f, resolveLocalTurnRate(-0.8f, blockLeftOnly), 1e-4f)
+
+        // Blocking YAW_NEG only suppresses right (< 0) turns, leaving left (> 0) intact.
+        assertFalse(isLocalTurnBlocked(1, blockRightOnly))
+        assertTrue(isLocalTurnBlocked(-1, blockRightOnly))
+        assertEquals(0.6f, resolveLocalTurnRate(0.6f, blockRightOnly), 1e-4f)
+        assertEquals(0f, resolveLocalTurnRate(-0.6f, blockRightOnly), 1e-4f)
+
+        // Blocking both suppresses both directions.
+        assertTrue(isLocalTurnBlocked(1, blockBoth))
+        assertTrue(isLocalTurnBlocked(-1, blockBoth))
+        assertEquals(0f, resolveLocalTurnRate(1f, blockBoth), 1e-4f)
+        assertEquals(0f, resolveLocalTurnRate(-1f, blockBoth), 1e-4f)
+
+        // PassToAgent = true leaves local turns unblocked.
+        assertFalse(isLocalTurnBlocked(1, passOnBoth))
+        assertFalse(isLocalTurnBlocked(-1, passOnBoth))
+        assertEquals(0.9f, resolveLocalTurnRate(0.9f, passOnBoth), 1e-4f)
+        assertEquals(-0.9f, resolveLocalTurnRate(-0.9f, passOnBoth), 1e-4f)
+
+        // Mixed capture: left blocked, right pass-on.
+        assertTrue(isLocalTurnBlocked(1, blockLeftPassRight))
+        assertFalse(isLocalTurnBlocked(-1, blockLeftPassRight))
+        assertEquals(0f, resolveLocalTurnRate(0.5f, blockLeftPassRight), 1e-4f)
+        assertEquals(-0.5f, resolveLocalTurnRate(-0.5f, blockLeftPassRight), 1e-4f)
+    }
+
+    @Test
+    fun decoupledYawResyncsWhenStepTurnIsBlockedByScriptControls() {
+        val blockLeft = ScriptControlState(capturedMask = AgentControl.YAW_POS, passOnMask = 0L)
+        val accumulator = DecoupledYawAccumulator(initialYaw = 0.25f)
+
+        val localTurnRate = resolveLocalTurnRate(activeTurnRate = 1f, scriptControls = blockLeft)
+        val stepTurn = 1
+        val decoupledTurnActive = kotlin.math.abs(localTurnRate) > ANALOG_TURN_THRESHOLD ||
+            (stepTurn != 0 && !isLocalTurnBlocked(stepTurn, blockLeft))
+        assertFalse(decoupledTurnActive)
+
+        val yaw = accumulator.step(
+            sessionBodyYaw = 0.25f,
+            coupled = false,
+            activeTurnRate = localTurnRate,
+            turnSpeedRadPerSec = 2f,
+            dt = 0.016f,
+            decoupledTurnActive = decoupledTurnActive,
+        )
+        assertEquals(0.25f, yaw, 1e-4f)
+    }
+
+    @Test
+    fun worldScreenGatesLocalTurningOnScriptControlBlocks() {
+        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+
+        val pulseTurnBody = world.substringAfter("fun pulseTurnStep(")
+            .substringBefore("fun pulseVerticalStep(")
+        assertTrue(
+            "pulseTurnStep must guard local orbit/decoupled yaw with isLocalTurnBlocked while preserving stepTurn",
+            pulseTurnBody.contains("if (orbitStepRad != 0f && !isLocalTurnBlocked(dir, host.session.scriptControls.value))") &&
+                pulseTurnBody.contains("stepTurn = dir"),
+        )
+
+        val continuousTurnBody = world.substringAfter("val activeTurnRate = when {")
+            .substringBefore("val activeZoomRate = resolveActiveZoomRate(")
+        assertTrue(
+            "Continuous turn loop must resolve localTurnRate via resolveLocalTurnRate before cameraRig.orbit and decoupledYawState.step",
+            continuousTurnBody.contains("val currentScriptControls = host.session.scriptControls.value") &&
+                continuousTurnBody.contains("val localTurnRate = resolveLocalTurnRate(activeTurnRate, currentScriptControls)") &&
+                continuousTurnBody.contains("if (abs(localTurnRate) > ANALOG_TURN_THRESHOLD && activeCamMode.couplesAvatarHeading)") &&
+                continuousTurnBody.contains("renderer.cameraRig.orbit(deltaYaw = localTurnRate * cfg.turnSpeedRadPerSec * dt, deltaPitch = 0f)") &&
+                continuousTurnBody.contains("activeTurnRate = localTurnRate,") &&
+                continuousTurnBody.contains("!isLocalTurnBlocked(stepTurn, currentScriptControls)"),
+        )
+    }
 }

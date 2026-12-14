@@ -21945,7 +21945,9 @@ class ViewerSession(
         }
 
         controlFlags = f
-        bodyYaw = yaw
+        if (!turnBlocked) {
+            bodyYaw = yaw
+        }
         val seated = _isSeated.value
         val groundSitting = _isGroundSitting.value
         val clearPosture = effectiveFly || seated || groundSitting
