@@ -533,9 +533,9 @@ class SharedWorldHelpersTest {
         pickHud = { _, _, _, _, _ -> null },
         onTap = onTap,
         activateVirtualPrim = { _, _, _, _, _ -> false },
-        beginTouchObject = { _, _, _, _, _ -> true },
-        updateTouchObject = { _, _, _, _, _ -> },
-        endTouchObject = { _, _, _, _, _ -> },
+        beginTouchObject = { _, _, _, _, _, _, _ -> true },
+        updateTouchObject = { _, _, _, _, _, _, _ -> },
+        endTouchObject = { _, _, _, _, _, _, _ -> },
     )
 
     private fun sampleDiagnosticObject(localId: Long, pos: Vec3, scale: Vec3 = Vec3(1f, 1f, 1f)): SceneObjectDiagnostics = SceneObjectDiagnostics(

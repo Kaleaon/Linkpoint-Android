@@ -129,6 +129,8 @@ class MockGrid(
         val position: Vec3,
         val uv: Vec3,
         val st: Vec3,
+        val normal: Vec3 = Vec3.ZERO,
+        val binormal: Vec3 = Vec3.ZERO,
         val isUpdate: Boolean = false,
         val objectId: UUID? = null,
         val timeSinceLastMs: Long = 0L,
@@ -668,10 +670,12 @@ class MockGrid(
                         r.vec3() // GrabOffset
                         val count = r.u8()
                         if (count > 0) {
-                            val face = r.s32()
-                            val pos = r.vec3()
                             val uv = r.vec3()
                             val st = r.vec3()
+                            val face = r.s32()
+                            val pos = r.vec3()
+                            val normal = r.vec3()
+                            val binormal = r.vec3()
                             touchesReceived += RecordedTouch(
                                 isDeGrab = false,
                                 localId = localId,
@@ -679,6 +683,8 @@ class MockGrid(
                                 position = Vec3(pos[0], pos[1], pos[2]),
                                 uv = Vec3(uv[0], uv[1], uv[2]),
                                 st = Vec3(st[0], st[1], st[2]),
+                                normal = Vec3(normal[0], normal[1], normal[2]),
+                                binormal = Vec3(binormal[0], binormal[1], binormal[2]),
                             )
                         }
                     }
@@ -693,10 +699,12 @@ class MockGrid(
                         val timeSinceLast = r.u32()
                         val count = r.u8()
                         if (count > 0) {
-                            val face = r.s32()
-                            val pos = r.vec3()
                             val uv = r.vec3()
                             val st = r.vec3()
+                            val face = r.s32()
+                            val pos = r.vec3()
+                            val normal = r.vec3()
+                            val binormal = r.vec3()
                             touchesReceived += RecordedTouch(
                                 isDeGrab = false,
                                 localId = 0L,
@@ -704,6 +712,8 @@ class MockGrid(
                                 position = Vec3(pos[0], pos[1], pos[2]),
                                 uv = Vec3(uv[0], uv[1], uv[2]),
                                 st = Vec3(st[0], st[1], st[2]),
+                                normal = Vec3(normal[0], normal[1], normal[2]),
+                                binormal = Vec3(binormal[0], binormal[1], binormal[2]),
                                 isUpdate = true,
                                 objectId = objectId,
                                 timeSinceLastMs = timeSinceLast,
@@ -718,10 +728,12 @@ class MockGrid(
                         val localId = r.u32()
                         val count = r.u8()
                         if (count > 0) {
-                            val face = r.s32()
-                            val pos = r.vec3()
                             val uv = r.vec3()
                             val st = r.vec3()
+                            val face = r.s32()
+                            val pos = r.vec3()
+                            val normal = r.vec3()
+                            val binormal = r.vec3()
                             touchesReceived += RecordedTouch(
                                 isDeGrab = true,
                                 localId = localId,
@@ -729,6 +741,8 @@ class MockGrid(
                                 position = Vec3(pos[0], pos[1], pos[2]),
                                 uv = Vec3(uv[0], uv[1], uv[2]),
                                 st = Vec3(st[0], st[1], st[2]),
+                                normal = Vec3(normal[0], normal[1], normal[2]),
+                                binormal = Vec3(binormal[0], binormal[1], binormal[2]),
                             )
                         }
                     }

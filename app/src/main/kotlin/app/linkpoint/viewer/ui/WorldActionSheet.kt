@@ -557,7 +557,7 @@ fun WorldActionSheet(
                             if (touchBlockedByRlva) {
                                 statusMsg = "Touch blocked by RLVa (max %.1f m)".format(maxTouchDist)
                             } else if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                                    session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
+                                    session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st, hit.normal, hit.binormal)
                                 }
                             ) {
                                 statusMsg = "Touched face ${hit.faceIndex}"
@@ -1332,7 +1332,7 @@ fun ObjectDetailsDialog(
             ) {
                 ThemedButton(
                     onClick = {
-                        session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st)
+                        session.touchObject(obj.localId, hit.faceIndex, hit.worldPoint, hit.uv, hit.st, hit.normal, hit.binormal)
                         feedback = "Touched $displayName"
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_touch"),

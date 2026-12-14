@@ -342,7 +342,15 @@ fun AreaSearchPanel(
                     ) {
                         ThemedButton(
                             onClick = {
-                                session.touchObject(obj.localId, inspectHit.faceIndex, inspectHit.worldPoint, inspectHit.uv, inspectHit.st)
+                                session.touchObject(
+                                    obj.localId,
+                                    inspectHit.faceIndex,
+                                    inspectHit.worldPoint,
+                                    inspectHit.uv,
+                                    inspectHit.st,
+                                    inspectHit.normal,
+                                    inspectHit.binormal,
+                                )
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         ) {
