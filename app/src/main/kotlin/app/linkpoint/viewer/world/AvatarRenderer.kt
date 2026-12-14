@@ -49,6 +49,8 @@ internal class AvatarRenderer(
         animeshSkins: Map<Long, LlMesh.MeshSkin>,
     ) = coordinator.updateJointOverrides(avatarSkins, animeshSkins)
 
+    fun resetAvatarSkeleton(ownAvatarId: UUID? = null) = coordinator.requestSelfSkeletonReset(ownAvatarId)
+
     fun updatePoses(
         scene: SceneStore,
         dt: Float,

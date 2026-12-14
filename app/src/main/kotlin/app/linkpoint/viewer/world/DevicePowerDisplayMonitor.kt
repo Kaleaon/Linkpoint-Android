@@ -258,7 +258,7 @@ class DevicePowerDisplayMonitor(
         }
 
         val osPowerSave = runCatching { powerManager?.isPowerSaveMode == true }.getOrDefault(false)
-        val thermalThrottling = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val osThermalThrottling = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             runCatching {
                 (powerManager?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE) >=
                     PowerManager.THERMAL_STATUS_MODERATE
@@ -267,6 +267,8 @@ class DevicePowerDisplayMonitor(
             false
         }
         val thermalHeadroom = thermalHeadroomPoller.poll()
+        val thermalThrottling = osThermalThrottling ||
+            (thermalHeadroom != null && thermalHeadroom >= DevicePowerState.THERMAL_HEADROOM_CRITICAL_THRESHOLD)
         val isWideColorGamut = runCatching { display?.isWideColorGamut == true }.getOrDefault(false)
 
         return DisplayPowerTelemetry(

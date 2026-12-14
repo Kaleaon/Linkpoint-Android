@@ -86,6 +86,8 @@ class BoundedRenderCachesTest {
         override var antiAliasingMode: AntiAliasingMode = AntiAliasingMode.DEFAULT
         override var ssaoQuality: SsaoQuality = SsaoQuality.DEFAULT
         override var ssrEnabled: Boolean = false
+        override var bounceLightLevel: Int = 0
+        override var adaptiveExposureEnabled: Boolean = false
         override var gpuSkinningEnabled: Boolean = true
         override var stereoPreviewEnabled: Boolean = false
         override var stereoHeadTrackingPaused: Boolean = false
@@ -129,6 +131,7 @@ class BoundedRenderCachesTest {
         override fun setAvatarComplexitySettings(maxArc: Int, overrides: Map<UUID, AvatarRenderOverride>) = Unit
         override fun setAssetBlacklist(snapshot: AssetBlacklistSnapshot) = Unit
         override fun avatarComplexityOf(avatarId: UUID): AvatarComplexityReport? = null
+        override fun resetAvatarSkeleton(ownAvatarId: UUID?) = Unit
         override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) = Unit
         override fun resetRenderDebugFilter(preserveMouselookPref: Boolean) = Unit
         override fun selectHud(id: Long?) = Unit

@@ -64,13 +64,13 @@ import app.linkpoint.core.scene.ColladaToGltfOptions
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import java.util.Locale
 import java.util.UUID
 
 /** Record of a completed upload in the current studio session. */
@@ -674,8 +674,7 @@ internal fun NonMeshAssetInspectionCard(
                                 .border(1.dp, cs.outline, CircleShape),
                         )
                         Text(
-                            text = String.format(
-                                Locale.US,
+                            text = LocaleFormatters.format(
                                 "Base Color RGBA(%.2f, %.2f, %.2f, %.2f)",
                                 bc.getOrElse(0) { 1f },
                                 bc.getOrElse(1) { 1f },
@@ -687,7 +686,7 @@ internal fun NonMeshAssetInspectionCard(
                     }
                     TelemetryStatRow(
                         "Metallic / Roughness",
-                        String.format(Locale.US, "%.2f / %.2f", inspection.parsed.metallicFactor, inspection.parsed.roughnessFactor),
+                        LocaleFormatters.format("%.2f / %.2f", inspection.parsed.metallicFactor, inspection.parsed.roughnessFactor),
                     )
                     TelemetryStatRow("Alpha Mode", inspection.parsed.alphaMode.name)
                     TelemetryStatRow("Payload Size", AssetUploadLogic.formatByteSize(inspection.byteSize))
@@ -960,11 +959,11 @@ internal fun ServerFeeQuoteTray(
 
             if (quote != null && quote.landImpact != null) {
                 val li = quote.landImpact
-                val dl = quote.downloadCost?.let { String.format(Locale.US, "%.1f", it) }
+                val dl = quote.downloadCost?.let { LocaleFormatters.formatDecimal(it, decimals = 1) }
                     ?: AssetUploadLogic.UNKNOWN_PLACEHOLDER
-                val ph = quote.physicsCost?.let { String.format(Locale.US, "%.1f", it) }
+                val ph = quote.physicsCost?.let { LocaleFormatters.formatDecimal(it, decimals = 1) }
                     ?: AssetUploadLogic.UNKNOWN_PLACEHOLDER
-                val sv = quote.serverCost?.let { String.format(Locale.US, "%.1f", it) }
+                val sv = quote.serverCost?.let { LocaleFormatters.formatDecimal(it, decimals = 1) }
                     ?: AssetUploadLogic.UNKNOWN_PLACEHOLDER
                 Text(
                     text = stringResource(R.string.commerce_upload_land_impact_breakdown, li.toString(), dl, ph, sv),
