@@ -44,6 +44,20 @@ class InventoryRefreshUiTest {
     }
 
     @Test
+    fun inventoryFolderEffectsKeyOnLoadedMembershipToRefreshStaleOpenFolders() {
+        val infoSrc = readAppSource("app/linkpoint/viewer/ui/InfoScreens.kt")
+
+        assertTrue(
+            "Inventory browser LaunchedEffect must key on current in inv.loaded",
+            infoSrc.contains("LaunchedEffect(current, current in inv.loaded, inventoryLoadAttempt, forceRefreshNonce)"),
+        )
+        assertTrue(
+            "Inbox/Worn tab LaunchedEffect must key on inv.loaded membership",
+            infoSrc.contains("LaunchedEffect(filterState.tab, inv.folders, tabTargetFolderId != null && tabTargetFolderId in inv.loaded)"),
+        )
+    }
+
+    @Test
     fun forceRefreshingLoadedFolderUpdatesDisplayedItemsAndCounts() {
         val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
         val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000006")

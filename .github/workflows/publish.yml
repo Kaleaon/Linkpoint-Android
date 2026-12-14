@@ -22,10 +22,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: publish-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
-
 jobs:
   check-changes:
     name: Check for Release-Worthy Changes
@@ -97,6 +93,9 @@ jobs:
   verify:
     needs: [check-changes]
     if: needs.check-changes.outputs.should_publish == 'true'
+    concurrency:
+      group: publish-build-${{ github.ref }}
+      cancel-in-progress: true
     permissions:
       contents: read
     uses: ./.github/workflows/reusable-verify.yml
@@ -108,6 +107,9 @@ jobs:
     name: Build Release APK
     needs: [verify]
     if: github.ref == 'refs/heads/main'
+    concurrency:
+      group: publish-build-${{ github.ref }}
+      cancel-in-progress: true
     environment: production-release
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -170,6 +172,19 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        with:
+          gradle-home-cache-excludes: caches/build-cache-1
+
+      - name: Restore and cache shared Gradle build cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-release
+          restore-keys: |
+            gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-app
+            gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-core
+            gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-
+            gradle-build-cache-v1-${{ runner.os }}-
 
       - name: Decode release signing keystore
         id: release-keystore
@@ -338,6 +353,9 @@ jobs:
     name: Attest & Publish GitHub Release
     needs: [verify, build]
     if: github.ref == 'refs/heads/main'
+    concurrency:
+      group: publish-release-main
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

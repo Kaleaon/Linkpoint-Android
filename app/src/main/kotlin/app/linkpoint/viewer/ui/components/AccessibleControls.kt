@@ -257,6 +257,14 @@ object AccessibleControlsDefaults {
     }
 
     /**
+     * Exposes programmatic TalkBack heading semantics (`SemanticsProperties.Heading`) without
+     * clearing descendant semantics (WCAG 2.2 SC 1.3.1, SC 2.4.6, Technique G130).
+     */
+    fun buildHeadingSemantics(): SemanticsPropertyReceiver.() -> Unit = {
+        heading()
+    }
+
+    /**
      * Exposes Android Autofill [ContentType] metadata (WCAG 2.2 SC 1.3.5 Identify Input Purpose).
      */
     fun buildAutofillSemantics(
@@ -1090,6 +1098,18 @@ fun Modifier.linkpointFocusableHeader(
     .focusRequester(focusRequester)
     .linkpointFocusable(shape = shape, enabled = enabled)
     .semantics { heading() }
+
+/**
+ * Marks a visual title or section header as a programmatic TalkBack heading
+ * (`SemanticsProperties.Heading`) without clearing descendant semantics
+ * (WCAG 2.2 SC 1.3.1, SC 2.4.6, SC 2.4.10).
+ */
+fun Modifier.linkpointHeading(
+    mergeDescendants: Boolean = false,
+): Modifier = semantics(
+    mergeDescendants = mergeDescendants,
+    properties = AccessibleControlsDefaults.buildHeadingSemantics(),
+)
 
 /**
  * Attaches Android Autofill [ContentType] semantics to a form input (WCAG 2.2 SC 1.3.5).
