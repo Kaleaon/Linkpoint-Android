@@ -147,4 +147,90 @@ class TaskInventoryUnpackTest {
         assertTrue(worldActionSrc.contains("world_action_unpack"))
         assertTrue(worldActionSrc.contains("host.unpackRezzedObject("))
     }
+
+    @Test
+    fun selectRezzedBoxCandidateMatchesNullOwnerObjectOnceObjectPropertiesConfirmSelfOwner() {
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val otherId = UUID.fromString("22222222-2222-4222-8222-222222222222")
+        val rezzedFullId = UUID.fromString("44444444-4444-4444-8444-444444444444")
+        val rezTarget = Vec3(128f, 128f, 30f)
+
+        // Full ObjectUpdate packets leave SimObject.ownerId == null until ObjectProperties arrives.
+        val newlyRezzed = SimObject(
+            localId = 200L,
+            fullId = rezzedFullId,
+            ownerId = null,
+            position = rezTarget,
+        )
+
+        // Before ObjectProperties arrives, ownership is unverified so selector must not match.
+        assertNull(
+            selectRezzedBoxCandidate(
+                candidates = listOf(newlyRezzed),
+                selfId = selfId,
+                boxName = "Outfit Box",
+                objectProperties = emptyMap(),
+                rezTarget = rezTarget,
+            ),
+        )
+
+        // If ObjectProperties reports another resident as owner, selector must still reject it.
+        assertNull(
+            selectRezzedBoxCandidate(
+                candidates = listOf(newlyRezzed),
+                selfId = selfId,
+                boxName = "Outfit Box",
+                objectProperties = mapOf(
+                    rezzedFullId to ObjectPropertiesInfo(
+                        objectId = rezzedFullId,
+                        name = "Outfit Box",
+                        ownerId = otherId,
+                    ),
+                ),
+                rezTarget = rezTarget,
+            ),
+        )
+
+        // Once ObjectProperties confirms ownerId == selfId, selector matches the box.
+        val matched = selectRezzedBoxCandidate(
+            candidates = listOf(newlyRezzed),
+            selfId = selfId,
+            boxName = "Outfit Box",
+            objectProperties = mapOf(
+                rezzedFullId to ObjectPropertiesInfo(
+                    objectId = rezzedFullId,
+                    name = "Outfit Box",
+                    ownerId = selfId,
+                ),
+            ),
+            rezTarget = rezTarget,
+        )
+        assertEquals(200L, matched?.localId)
+    }
+
+    @Test
+    fun unpackLoopsExitEarlyInspectNullOwnerOnceAndGuardUnconfirmedBoxDeletion() {
+        val hostSrc = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
+        val unpackBoxBody = hostSrc.substringAfter("fun unpackBoxItem(").substringBefore("fun unpackRezzedObject(")
+        val unpackRezzedBody = hostSrc.substringAfter("fun unpackRezzedObject(").substringBefore("fun copyTaskItemToInventory(")
+
+        assertFalse("unpackBoxItem must not use return@repeat", unpackBoxBody.contains("return@repeat"))
+        assertFalse("unpackRezzedObject must not use return@repeat", unpackRezzedBody.contains("return@repeat"))
+        assertTrue("unpackBoxItem must inspect null-owner candidates", unpackBoxBody.contains("obj.ownerId == null"))
+        assertTrue("unpackBoxItem must deduplicate inspectObject calls", unpackBoxBody.contains("inspectedLocalIds"))
+        assertTrue("unpackBoxItem must populate hasNoCopyContents", unpackBoxBody.contains("hasNoCopyContents"))
+        assertTrue(
+            "unpackRezzedObject must target receivedItemsOrObjectsFolderId",
+            unpackRezzedBody.contains("session.receivedItemsOrObjectsFolderId()"),
+        )
+        assertTrue("ViewerHost must expose takeUnpackedBox", hostSrc.contains("fun takeUnpackedBox("))
+
+        val shoppingUiSrc = readAppSource("app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt")
+        assertTrue(shoppingUiSrc.contains("inventory_unpack_banner_take_box"))
+        assertTrue(shoppingUiSrc.contains("host.takeUnpackedBox("))
+        assertTrue(shoppingUiSrc.contains("inventory_unpack_banner_delete_box"))
+        assertTrue(shoppingUiSrc.contains("ConfirmDestructiveDialog("))
+        assertTrue(shoppingUiSrc.contains("hasNoCopyContents"))
+        assertTrue(shoppingUiSrc.contains("host.deleteUnpackedBox("))
+    }
 }

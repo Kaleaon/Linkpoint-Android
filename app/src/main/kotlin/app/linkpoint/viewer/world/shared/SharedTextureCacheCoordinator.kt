@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world.shared
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TextureLruTracker
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
@@ -51,11 +52,7 @@ class SharedTextureCacheCoordinator<T : Any>(
 ) {
     private val textures = HashMap<UUID, T>()
     private val residentFullIds = ConcurrentHashMap.newKeySet<UUID>()
-    private val lastUsed = HashMap<UUID, Long>()
-    private val bytes = HashMap<UUID, Long>()
-    private val usedThisFrame = HashSet<UUID>()
-    private var frame = 0L
-    private var bytesUsed = 0L
+    private val lru = TextureLruTracker()
     private val uploadBudget = TextureUploadBudget(
         maxUploadsPerFrame = maxUploadsPerFrame,
         maxPreloadUploadsPerFrame = maxPreloadUploadsPerFrame,
@@ -76,7 +73,7 @@ class SharedTextureCacheCoordinator<T : Any>(
     private val mediaLastUsed = HashMap<UUID, Long>()
     private var mediaBytesUsed = 0L
 
-    val textureBytesUsed: Long get() = bytesUsed
+    val textureBytesUsed: Long get() = lru.bytesUsed
     val mediaTextureBytesUsed: Long get() = mediaBytesUsed
     val previewMipCount: Int get() = textures.values.count { backend.isPreviewMip(it) }
     var upgradedOnGpuCount: Int = 0
@@ -95,8 +92,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         } else {
             uploadBudget.beginFrame(nowNanos = nowNs)
         }
-        usedThisFrame.clear()
-        frame++
+        lru.beginFrame()
     }
 
     fun canAcceptForegroundUpload(): Boolean = !uploadBudget.deferredThisFrame &&
@@ -197,8 +193,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         val isPrefetchTier = req.priorityTier >= PriorityTextureLoadQueue.TIER_PREVIEW_MIP
         val existing = textures[id]
         if (existing != null) {
-            lastUsed[id] = frame
-            usedThisFrame += id
+            lru.recordTouch(id)
             if (!backend.isPreviewMip(existing)) return false
             if (!backend.supportsFormat(entry.data.pixelFormat)) {
                 purgeIncompatibleAndReRequest(id, highPriority = req.highPriority, targetMaxDimension = req.targetMaxDimension)
@@ -278,8 +273,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         }
         val existing = textures[id]
         if (existing != null) {
-            lastUsed[id] = frame
-            usedThisFrame += id
+            lru.recordTouch(id)
             if (!backend.isPreviewMip(existing)) return existing
             var current = existing
             val pooled = sharedPool?.peekTexture(id)
@@ -395,10 +389,7 @@ class SharedTextureCacheCoordinator<T : Any>(
     private fun recordResident(id: UUID, uploaded: T, byteSize: Long, markUsedThisFrame: Boolean) {
         textures[id] = uploaded
         if (!backend.isPreviewMip(uploaded)) residentFullIds.add(id)
-        lastUsed[id] = frame
-        if (markUsedThisFrame) usedThisFrame += id
-        bytes[id] = byteSize
-        bytesUsed += byteSize
+        lru.recordInsert(id, byteSize, markUsedThisFrame = markUsedThisFrame)
     }
 
     private fun promoteFromPreview(id: UUID, existing: T, fullData: TextureData, entry: SharedTextureEntry?): T {
@@ -414,13 +405,12 @@ class SharedTextureCacheCoordinator<T : Any>(
         val upgraded = backend.upload(id, fullData, entry)
         if (!backend.isValid(upgraded)) return existing
         uploadBudget.recordUpload(newBytes)
-        val oldBytes = bytes[id] ?: 0L
+        val oldBytes = lru.bytesOf(id)
         evictFor((newBytes - oldBytes).coerceAtLeast(0L))
         backend.destroyPromotedPreview(id, existing, upgraded)
         textures[id] = upgraded
         if (!backend.isPreviewMip(upgraded)) residentFullIds.add(id)
-        bytes[id] = newBytes
-        bytesUsed = (bytesUsed - oldBytes + newBytes).coerceAtLeast(0L)
+        lru.recordResize(id, newBytes)
         upgradedOnGpuCount++
         return upgraded
     }
@@ -461,12 +451,9 @@ class SharedTextureCacheCoordinator<T : Any>(
     }
 
     private fun evictFor(incomingBytes: Long) {
-        val entries = textures.keys.map { TextureEviction.Entry(it, bytes[it] ?: 0L, lastUsed[it] ?: 0L) }
-        for (victim in TextureEviction.selectVictims(entries, incomingBytes, budgetBytes, usedThisFrame)) {
+        lru.evictFor(incomingBytes, budgetBytes) { victim ->
             textures.remove(victim)?.let { backend.destroyEvictedTexture(victim, it) }
             if (!mediaTextures.containsKey(victim)) residentFullIds.remove(victim)
-            bytesUsed -= bytes.remove(victim) ?: 0L
-            lastUsed.remove(victim)
         }
     }
 
@@ -475,10 +462,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         for (t in textures.values) backend.destroyOnTeardown(t)
         textures.clear()
         residentFullIds.clear()
-        lastUsed.clear()
-        bytes.clear()
-        usedThisFrame.clear()
-        bytesUsed = 0L
+        lru.clear()
         for (t in mediaTextures.values) backend.destroyOnTeardown(t)
         mediaTextures.clear()
         mediaSizes.clear()

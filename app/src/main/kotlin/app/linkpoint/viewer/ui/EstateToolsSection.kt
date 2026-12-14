@@ -23,6 +23,7 @@ import app.linkpoint.core.model.ParcelPurchaseValidationResult
 import app.linkpoint.core.model.ParcelPurchaseValidator
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -319,7 +320,7 @@ fun EstateToolsSection(
             else -> "Restart Region?" to "Schedule a simulator restart in 120 seconds for all residents in this region?"
         }
         val confirmEnabled = isConnected && (act != "BUY_PASS" || passValidation is ParcelPurchaseValidationResult.Valid)
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { confirmAction = null },
             title = { Text(title) },
             text = {
