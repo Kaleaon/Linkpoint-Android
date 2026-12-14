@@ -667,4 +667,9 @@
     <string name="teleport_error_payment_info_required">La destinazione richiede un metodo di pagamento registrato.</string>
     <string name="teleport_error_in_progress">Un altro teletrasporto è già in corso.</string>
     <string name="teleport_error_cancelled">Teletrasporto annullato.</string>
+    <string name="world_places_tab_destinations">Destinazioni</string>
+    <string name="world_places_destinations_hint">Tocca un link SLurl per teletrasportarti</string>
+    <string name="world_places_destinations_open_fullscreen">Apri a schermo intero</string>
+    <string name="world_places_destinations_reload">Ricarica</string>
+    <string name="world_places_destinations_reload_cd">Ricarica guida destinazioni</string>
 </resources>

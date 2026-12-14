@@ -1096,6 +1096,7 @@ class ViewerHost(
     fun enterWorld(grid: Grid, displayName: String) {
         require(grid.kind == DestinationKind.LINKPOINT_WORLD) { "not a world destination" }
         prefs.gridKey = grid.key
+        refreshActiveGrid()
         worldSession.value = LocalWorldSession(
             params = PlanetParams(seed = grid.worldSeed, name = grid.label.substringBefore(" (")),
             displayName = displayName.trim().ifEmpty { "Traveller" },
@@ -1439,7 +1440,13 @@ class ViewerHost(
         )
     }
 
-    private fun activeGridLabel(): String = (retainedGrid ?: Grid.byKey(prefs.gridKey, customGrids.value)).label
+    private fun resolveActiveGrid(): Grid = retainedGrid ?: Grid.byKey(prefs.gridKey, customGrids.value)
+
+    private fun refreshActiveGrid() {
+        _activeGrid.value = resolveActiveGrid()
+    }
+
+    private fun activeGridLabel(): String = activeGrid.value.label
 
     private fun syncForegroundService(
         statusOverride: String? = null,
@@ -1515,6 +1522,11 @@ class ViewerHost(
     @Volatile private var userWantsConnected = false
 
     @Volatile private var retainedGrid: Grid? = null
+
+    private val _activeGrid = MutableStateFlow(Grid.byKey(prefs.gridKey, customGrids.value))
+
+    /** Read-only active grid for the current session (or selected login grid when disconnected). */
+    val activeGrid: StateFlow<Grid> = _activeGrid.asStateFlow()
 
     @Volatile private var retainedName: String = ""
 
@@ -2747,6 +2759,7 @@ class ViewerHost(
         lastDisconnectWasKick = false
         autoReconnectController.resetIfExhausted()
         retainedGrid = grid
+        refreshActiveGrid()
         retainedName = name
         retainedSecret = if (isLocalGrid) "" else password
         retainedRemember = remember
@@ -2807,6 +2820,7 @@ class ViewerHost(
                     prefs.clearMfaHash(grid.key, name)
                 }
                 prefs.gridKey = grid.key
+                refreshActiveGrid()
                 prefs.remember = remember
                 prefs.savePasswordEnabled = savePassword
                 prefs.startLocation = start
@@ -3557,7 +3571,10 @@ class ViewerHost(
                 get() = this@ViewerHost.customGrids.value
 
             override fun onDisconnectedTeleport(destination: SlurlDestination, resolvedGridKey: String?) {
-                resolvedGridKey?.let { prefs.gridKey = it }
+                resolvedGridKey?.let {
+                    prefs.gridKey = it
+                    refreshActiveGrid()
+                }
                 prefs.startLocation = destination.toStartLocationUri()
                 pendingLoginDestination.value = destination
             }
@@ -3814,6 +3831,8 @@ class ViewerHost(
 
     fun confirmPendingTeleport() {
         val dest = pendingTeleportPrompt.value ?: return
+        if (session.state.value != ConnectionState.CONNECTED) return
+        if (rlvaEnabled.value && !session.rlva.canTeleportLocation()) return
         pendingTeleportPrompt.value = null
         scope.launch {
             val _ = runCatching {
@@ -4963,6 +4982,7 @@ class ViewerHost(
         val updated = prefs.addCustomGrid(grid)
         customGrids.value = updated
         prefs.gridKey = grid.key
+        refreshActiveGrid()
         grid
     }
 
@@ -4970,6 +4990,7 @@ class ViewerHost(
         val removed = customGrids.value.firstOrNull { it.key == key.trim().lowercase() }
         val updated = prefs.removeCustomGrid(key)
         customGrids.value = updated
+        refreshActiveGrid()
         savedPasswordCount.value = prefs.savedPasswordCount()
         val removedCacheKey = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(key)
         scope.launch(Dispatchers.IO) {
@@ -5186,6 +5207,7 @@ class ViewerHost(
 
         // Grids & Navigation
         customGrids.value = prefs.loadCustomGrids()
+        refreshActiveGrid()
         savedAccounts.value = prefs.loadSavedAccounts()
         autoReconnect.value = prefs.autoReconnect
         keepWifiOn.value = prefs.keepWifiOn
@@ -6011,6 +6033,7 @@ class ViewerHost(
                 }
             }
             prefs.gridKey = profile.gridKey
+            refreshActiveGrid()
             prefs.rememberedName = profile.residentName
             prefs.startLocation = profile.startLocation
             prefs.remember = true

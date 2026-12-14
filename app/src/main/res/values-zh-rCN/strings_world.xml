@@ -648,4 +648,9 @@
     <string name="world_planet_leave">离开</string>
     <string name="world_planet_leave_confirm_title">离开世界？</string>
     <string name="world_planet_leave_confirm_message">要离开 %1$s 并返回登录界面吗？</string>
+    <string name="world_places_tab_destinations">目的地</string>
+    <string name="world_places_destinations_hint">点击任意 SLurl 链接即可传送</string>
+    <string name="world_places_destinations_open_fullscreen">全屏打开</string>
+    <string name="world_places_destinations_reload">重新加载</string>
+    <string name="world_places_destinations_reload_cd">重新加载目的地指南</string>
 </resources>

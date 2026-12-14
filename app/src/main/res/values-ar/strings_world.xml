@@ -703,4 +703,9 @@
     <string name="world_planet_leave">مغادرة</string>
     <string name="world_planet_leave_confirm_title">مغادرة العالم؟</string>
     <string name="world_planet_leave_confirm_message">هل تريد مغادرة %1$s والعودة إلى شاشة تسجيل الدخول؟</string>
+    <string name="world_places_tab_destinations">الوجهات</string>
+    <string name="world_places_destinations_hint">اضغط على أي رابط SLurl للانتقال داخل العالم</string>
+    <string name="world_places_destinations_open_fullscreen">فتح بملء الشاشة</string>
+    <string name="world_places_destinations_reload">إعادة التحميل</string>
+    <string name="world_places_destinations_reload_cd">إعادة تحميل دليل الوجهات</string>
 </resources>

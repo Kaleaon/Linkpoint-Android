@@ -648,4 +648,9 @@
     <string name="world_planet_leave">나가기</string>
     <string name="world_planet_leave_confirm_title">월드를 나가시겠습니까?</string>
     <string name="world_planet_leave_confirm_message">%1$s에서 나가고 로그인 화면으로 돌아가시겠습니까?</string>
+    <string name="world_places_tab_destinations">목적지</string>
+    <string name="world_places_destinations_hint">SLurl 링크를 탭하여 월드 내로 텔레포트</string>
+    <string name="world_places_destinations_open_fullscreen">전체 화면으로 열기</string>
+    <string name="world_places_destinations_reload">새로고침</string>
+    <string name="world_places_destinations_reload_cd">목적지 가이드 새로고침</string>
 </resources>

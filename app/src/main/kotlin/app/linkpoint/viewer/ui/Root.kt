@@ -1628,6 +1628,19 @@ private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
     val pending by host.pendingTeleportPrompt.collectAsState()
     val dest = pending ?: return
     val cs = MaterialTheme.colorScheme
+    val sessionState by host.session.state.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
+    val canTeleportLocation = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canTeleportLocation()
+    }
+    val canTeleport = PlacesUiLogic.canExecuteLocationTeleport(
+        connectionState = sessionState,
+        rlvaEnabled = rlvaEnabled,
+        canTeleportLocation = canTeleportLocation,
+    )
+    var savedToRecent by remember(dest) { mutableStateOf(false) }
 
     Dialog(onDismissRequest = host::dismissPendingTeleport) {
         ThemedToolPanel(
@@ -1662,6 +1675,67 @@ private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
             )
+            if (!isConnected) {
+                Text(
+                    text = stringResource(R.string.shell_root_teleport_blocked_disconnected),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.error,
+                    modifier = Modifier.testTag("external_teleport_blocked_reason"),
+                )
+            } else if (!canTeleportLocation) {
+                Text(
+                    text = stringResource(R.string.shell_root_teleport_blocked_rlva),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.error,
+                    modifier = Modifier.testTag("external_teleport_blocked_reason"),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedButton(
+                    onClick = {
+                        host.dismissPendingTeleport()
+                        host.openLocationOnMap(dest)
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("external_teleport_open_map"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(
+                        text = stringResource(R.string.shell_root_teleport_open_map),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ThemedButton(
+                    onClick = {
+                        host.saveLandmarkDestination(dest)
+                        savedToRecent = true
+                    },
+                    enabled = !savedToRecent,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("external_teleport_save_recent"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (savedToRecent) {
+                                R.string.shell_root_teleport_saved_recent
+                            } else {
+                                R.string.shell_root_teleport_save_recent
+                            },
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
@@ -1675,6 +1749,7 @@ private fun ExternalTeleportConfirmDialog(host: ViewerHost) {
                 }
                 ThemedButton(
                     onClick = host::confirmPendingTeleport,
+                    enabled = canTeleport,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("external_teleport_confirm"),
                 ) {
                     Text(stringResource(R.string.shell_root_teleport))

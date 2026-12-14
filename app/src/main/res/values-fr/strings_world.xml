@@ -670,4 +670,9 @@
     <string name="world_planet_leave">Quitter</string>
     <string name="world_planet_leave_confirm_title">Quitter le monde ?</string>
     <string name="world_planet_leave_confirm_message">Quitter %1$s et revenir à l\'écran de connexion ?</string>
+    <string name="world_places_tab_destinations">Destinations</string>
+    <string name="world_places_destinations_hint">Touchez un lien SLurl pour vous téléporter</string>
+    <string name="world_places_destinations_open_fullscreen">Ouvrir en plein écran</string>
+    <string name="world_places_destinations_reload">Recharger</string>
+    <string name="world_places_destinations_reload_cd">Recharger le guide des destinations</string>
 </resources>

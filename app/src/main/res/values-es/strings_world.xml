@@ -670,4 +670,9 @@
     <string name="world_planet_leave">Salir</string>
     <string name="world_planet_leave_confirm_title">¿Salir del mundo?</string>
     <string name="world_planet_leave_confirm_message">¿Salir de %1$s y volver a la pantalla de inicio de sesión?</string>
+    <string name="world_places_tab_destinations">Destinos</string>
+    <string name="world_places_destinations_hint">Toca cualquier enlace SLurl para teletransportarte</string>
+    <string name="world_places_destinations_open_fullscreen">Abrir en pantalla completa</string>
+    <string name="world_places_destinations_reload">Recargar</string>
+    <string name="world_places_destinations_reload_cd">Recargar guía de destinos</string>
 </resources>

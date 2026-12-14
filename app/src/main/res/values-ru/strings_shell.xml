@@ -601,4 +601,15 @@
     <string name="qr_scan_confirm_apply">Заполнить данные</string>
     <string name="qr_places_share_current_cd">Показать QR-код для текущего места</string>
     <string name="qr_places_share_item_cd">Показать QR-код для %1$s</string>
+    <string name="more_destinations_label">Путеводитель</string>
+    <string name="more_destinations_subtitle">Подборка интересных мест грида</string>
+    <string name="dest_guide_empty_title">Нет путеводителя</string>
+    <string name="dest_guide_empty_body">%1$s не публикует URL путеводителя. Используйте Поиск по гриду или Телепорт для исследования регионов.</string>
+    <string name="dest_guide_open_grid_search">Поиск по гриду</string>
+    <string name="dest_guide_open_teleport">Телепорт</string>
+    <string name="shell_root_teleport_open_map">Открыть на карте</string>
+    <string name="shell_root_teleport_save_recent">Сохранить в историю</string>
+    <string name="shell_root_teleport_saved_recent">Сохранено</string>
+    <string name="shell_root_teleport_blocked_disconnected">Телепортация недоступна при отключении или переподключении.</string>
+    <string name="shell_root_teleport_blocked_rlva">Телепортация заблокирована активными ограничениями RLVa.</string>
 </resources>
