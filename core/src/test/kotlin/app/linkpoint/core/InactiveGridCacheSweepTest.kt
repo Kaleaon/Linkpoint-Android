@@ -317,10 +317,10 @@ class InactiveGridCacheSweepTest {
         // Seed Aditi (currently inactive) with oldest priority-0 download (fits within downloads bucket limit),
         // streaming atomic dir, and textures so it is visited first by purgeInactiveGrids.
         val aditiDir = manager.gridDirectory(aditiKey)
-        val aditiDl = writeFile(File(aditiDir, "${CacheBucket.DOWNLOADS.dirName}/dl.dat"), 5_000, now - 100_000L)
+        val aditiDl = writeFile(File(aditiDir, "${CacheBucket.DOWNLOADS.dirName}/dl.dat"), 2_000, now - 100_000L)
         val aditiStreamDir = File(aditiDir, CacheBucket.STREAMING.dirName)
         val aditiStreamFile = writeFile(File(aditiStreamDir, "seg.exo"), 20_000, now - 90_000L)
-        val aditiTex = writeFile(File(aditiDir, "${CacheBucket.TEXTURES.dirName}/tex.dat"), 15_000, now - 80_000L)
+        val aditiTex = writeFile(File(aditiDir, "${CacheBucket.TEXTURES.dirName}/tex.dat"), 18_000, now - 80_000L)
 
         // Seed OSgrid (also inactive) with enough downloads to satisfy the high-water overflow (40 KB)
         // once Aditi becomes active and is skipped.

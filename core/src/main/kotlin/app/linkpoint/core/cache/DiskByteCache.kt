@@ -595,6 +595,7 @@ class AssetCacheManager(
     private val externalBytesProvider: (CacheBucket) -> Long = { 0L },
     private val externalEntryCountProvider: (CacheBucket) -> Int = { 0 },
     private val externalClearer: (CacheBucket) -> Unit = {},
+    private val externalReclaimer: (CacheBucket, Long) -> PurgeResult = { _, _ -> PurgeResult() },
     private val freeSpaceProvider: (File) -> Long = { dir ->
         var probe: File? = dir
         while (probe != null && !probe.exists()) probe = probe.parentFile
@@ -698,7 +699,7 @@ class AssetCacheManager(
     )
     val downloads = DiskByteCache(
         initialDir = File(rootDir, CacheBucket.DOWNLOADS.dirName),
-        initialMaxBytes = bucketLimitBytesLocked(CacheBucket.DOWNLOADS),
+        initialMaxBytes = downloadsDiskLimitBytesLocked(),
         initialEnabled = bucketEnabled[CacheBucket.DOWNLOADS] != false,
         eagerScan = eagerScan,
     )
@@ -1034,7 +1035,7 @@ class AssetCacheManager(
         var reclaimed = PurgeResult()
         var reason = PurgeReason.NONE
 
-        // 1. Stale age sweep: evict untouched assets older than maxAssetAgeMs across inactive grids and active buckets.
+        // 1. Stale age sweep: evict untouched assets older than maxAssetAgeMs (inactive grids first, then active buckets).
         if (currentPolicy.maxAssetAgeMs > 0L) {
             val cutoff = nowMs - currentPolicy.maxAssetAgeMs
             if (cutoff > 0L) {
@@ -1055,22 +1056,22 @@ class AssetCacheManager(
         if (currentPolicy.minFreeDiskBytes > 0L && liveFreeDisk < currentPolicy.minFreeDiskBytes) {
             val safetyHeadroom = (currentPolicy.minFreeDiskBytes / 6L).coerceAtMost(128L * BYTES_PER_MIB)
             val bytesNeeded = (currentPolicy.minFreeDiskBytes + safetyHeadroom - liveFreeDisk).coerceAtLeast(0L)
-            val freedForDisk = purgeInactiveThenActiveBuckets(bytesNeeded)
+            val freedForDisk = reclaimBytesTiered(bytesNeeded)
             reclaimed += freedForDisk
             if (freedForDisk.filesRemoved > 0) {
                 reason = PurgeReason.LOW_DISK_SPACE
             }
         }
 
-        // 3. Cache budget high-water mark: when total usage reaches highWaterRatio (or forceSweep),
-        //    trim oldest assets (inactive grids first) down to lowWaterRatio so subsequent avatar bursts never stall.
+        // 3. Global multi-grid cache budget high-water mark: when total usage across all grids reaches
+        //    highWaterRatio (or forceSweep), trim oldest assets down to lowWaterRatio using the 3-tier pipeline.
         val currentTotalLimit = synchronized(lock) { totalLimitBytes }
         val totalUsedNow = allGridsTotalBytesUsed()
         val highWaterBytes = (currentTotalLimit.toDouble() * currentPolicy.highWaterRatio.toDouble()).roundToLong()
         val lowWaterBytes = (currentTotalLimit.toDouble() * currentPolicy.lowWaterRatio.toDouble()).roundToLong()
         if (currentTotalLimit > 0L && (totalUsedNow > highWaterBytes || (forceSweep && totalUsedNow > lowWaterBytes))) {
             val overflow = (totalUsedNow - lowWaterBytes).coerceAtLeast(0L)
-            val freedForBudget = purgeInactiveThenActiveBuckets(overflow)
+            val freedForBudget = reclaimBytesTiered(overflow)
             reclaimed += freedForBudget
             if (freedForBudget.filesRemoved > 0 && reason != PurgeReason.LOW_DISK_SPACE) {
                 reason = if (forceSweep && totalUsedNow <= highWaterBytes) {
@@ -1101,23 +1102,59 @@ class AssetCacheManager(
         )
     }
 
-    /** Enforces each bucket's allocated share of [totalLimitBytes] and trims overflow across all grids (inactive first). */
-    fun enforceGlobalBudget(): Unit = synchronized(purgeLock) {
-        val currentTotalLimit = synchronized(lock) {
-            recomputeLimitsLocked()
-            totalLimitBytes
+    /** Enforces each bucket's allocated share of [totalLimitBytes] and trims global multi-grid overflow. */
+    fun enforceGlobalBudget() {
+        synchronized(purgeLock) {
+            val currentTotalLimit = synchronized(lock) {
+                recomputeLimitsLocked()
+                totalLimitBytes
+            }
+            val overflow = (allGridsTotalBytesUsed() - currentTotalLimit).coerceAtLeast(0L)
+            if (overflow <= 0L) return
+            val _ = reclaimBytesTiered(overflow)
         }
-        val overflow = (allGridsTotalBytesUsed() - currentTotalLimit).coerceAtLeast(0L)
-        if (overflow <= 0L) return
-        val _ = purgeInactiveThenActiveBuckets(overflow)
     }
 
-    private fun purgeInactiveThenActiveBuckets(bytesToFree: Long): PurgeResult {
+    private fun reclaimBytesTiered(bytesToFree: Long): PurgeResult {
         if (bytesToFree <= 0L) return PurgeResult()
-        val inactiveReclaimed = purgeInactiveGrids(bytesToFree)
-        val remaining = (bytesToFree - inactiveReclaimed.bytesFreed).coerceAtLeast(0L)
-        if (remaining <= 0L) return inactiveReclaimed
-        return inactiveReclaimed + purgeOldestAcrossBuckets(remaining)
+        var remaining = bytesToFree
+        var total = PurgeResult()
+
+        // Tier 1: Reclaim oldest assets from inactive grids in (CacheBucket.purgePriority, lastModified) order
+        // (treating auxiliary journaled dirs as atomic units) before touching the active grid.
+        val tier1 = purgeInactiveGrids(remaining)
+        total += tier1
+        remaining = (remaining - tier1.bytesFreed).coerceAtLeast(0L)
+
+        // Tier 2: Reclaim from active-grid external caches (downloads_http, downloads_coil, streaming)
+        // in CacheBucket.purgePriority order.
+        if (remaining > 0L) {
+            val tier2 = reclaimExternalBuckets(remaining)
+            total += tier2
+            remaining = (remaining - tier2.bytesFreed).coerceAtLeast(0L)
+        }
+
+        // Tier 3: Reclaim from active-grid managed DiskByteCache buckets only when Tier 1 and Tier 2
+        // cannot satisfy the target byte reduction.
+        if (remaining > 0L) {
+            total += purgeOldestAcrossBuckets(remaining)
+        }
+        return total
+    }
+
+    private fun reclaimExternalBuckets(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        var remaining = bytesToFree
+        var total = PurgeResult()
+        for (bucket in CacheBucket.entries.sortedBy { it.purgePriority }) {
+            if (remaining <= 0L) break
+            val res = runCatching { externalReclaimer(bucket, remaining) }.getOrDefault(PurgeResult())
+            if (res.filesRemoved > 0 || res.bytesFreed > 0L) {
+                total += res
+                remaining = (remaining - res.bytesFreed).coerceAtLeast(0L)
+            }
+        }
+        return total
     }
 
     private fun purgeStaleInactiveGrids(cutoffEpochMs: Long): PurgeResult {
@@ -1387,7 +1424,18 @@ class AssetCacheManager(
         textures.setMaxBytes(bucketLimitBytesLocked(CacheBucket.TEXTURES))
         meshesAssets.setMaxBytes(bucketLimitBytesLocked(CacheBucket.MESHES_ASSETS))
         gltfAssets.setMaxBytes(bucketLimitBytesLocked(CacheBucket.GLTF_ASSETS))
-        downloads.setMaxBytes(bucketLimitBytesLocked(CacheBucket.DOWNLOADS))
+        downloads.setMaxBytes(downloadsDiskLimitBytesLocked())
+    }
+
+    /**
+     * Reserve non-overlapping thirds of [CacheBucket.DOWNLOADS] for [downloads], `downloads_http`,
+     * and `downloads_coil` so their combined cap equals 100% of the DOWNLOADS bucket budget.
+     */
+    private fun downloadsDiskLimitBytesLocked(): Long {
+        val totalDownloads = bucketLimitBytesLocked(CacheBucket.DOWNLOADS)
+        if (totalDownloads <= 0L) return 0L
+        val externalShare = totalDownloads / 3L
+        return (totalDownloads - (externalShare * 2L)).coerceAtLeast(0L)
     }
 
     private fun bucketLimitBytesLocked(bucket: CacheBucket): Long {
