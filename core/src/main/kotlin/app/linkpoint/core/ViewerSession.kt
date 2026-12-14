@@ -587,12 +587,46 @@ class ViewerSession(
     /** Reactive list of non-Trash landmark items across loaded inventory folders (preferring `Landmarks`, `typeDefault == 3`). */
     val allLandmarks: StateFlow<List<InventoryItem>> = _allLandmarks
 
+    private val landmarkPublishLock = Any()
+    private var lastPublishedLandmarkState: InventoryState? = null
+    private var lastPublishedLandmarkIndex: InventoryLandmarkIndex? = null
+    private var lastPublishedFoldersRef: Map<UUID, InventoryFolder>? = null
+    private var lastPublishedFavoritesFolderId: UUID? = null
+    private var lastPublishedTrashFolderId: UUID? = null
+
     init {
         scope.launch(Dispatchers.Unconfined) {
-            _inventory.collect { inv ->
-                _favoriteLandmarks.value = extractFavoriteLandmarks(inv)
-                _allLandmarks.value = extractAllLandmarks(inv)
+            _inventory.collect {
+                // Updates originating from updateInventoryState() publish derived landmarks
+                // immediately after releasing inventoryLock so lock hold time never includes
+                // landmark extraction or downstream StateFlow emission.
+                if (!Thread.holdsLock(inventoryLock)) {
+                    publishDerivedLandmarks()
+                }
             }
+        }
+    }
+
+    private fun publishDerivedLandmarks() {
+        synchronized(landmarkPublishLock) {
+            val effective = _inventory.value
+            if (effective === lastPublishedLandmarkState) return
+            val nextIndex = effective.landmarkIndex
+            val sameFoldersRef = effective.folders === lastPublishedFoldersRef
+            val nextFavId = if (sameFoldersRef) lastPublishedFavoritesFolderId else effective.favoritesFolderId()
+            val nextTrashId = if (sameFoldersRef) lastPublishedTrashFolderId else effective.trashFolderId()
+            val indexUnchanged = lastPublishedLandmarkIndex != null &&
+                nextIndex === lastPublishedLandmarkIndex &&
+                nextFavId == lastPublishedFavoritesFolderId &&
+                nextTrashId == lastPublishedTrashFolderId
+            lastPublishedLandmarkState = effective
+            lastPublishedFoldersRef = effective.folders
+            lastPublishedFavoritesFolderId = nextFavId
+            lastPublishedTrashFolderId = nextTrashId
+            if (indexUnchanged) return
+            lastPublishedLandmarkIndex = nextIndex
+            _favoriteLandmarks.value = extractFavoriteLandmarks(effective)
+            _allLandmarks.value = extractAllLandmarks(effective)
         }
     }
     private val _inventoryDeliveries = MutableSharedFlow<InventoryDeliveryEvent>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -607,14 +641,27 @@ class ViewerSession(
         folderIndexMaintained: Boolean = false,
         transform: (InventoryState, HashMap<UUID, UUID>) -> InventoryState,
     ) {
+        var changed = false
         synchronized(inventoryLock) {
             val prev = _inventory.value
-            val next = transform(prev, itemParentIndex)
-            if (!folderIndexMaintained && next.folders !== prev.folders) {
-                folderIndexDirty = true
-                folderSkeletonVersion++
+            val transformed = transform(prev, itemParentIndex)
+            if (transformed !== prev) {
+                val next = if (transformed.items === prev.items && transformed.landmarkIndexIfInitialized() == null) {
+                    val prevIndex = prev.landmarkIndexIfInitialized()
+                    if (prevIndex != null) transformed.withLandmarkIndex(prevIndex) else transformed
+                } else {
+                    transformed
+                }
+                if (!folderIndexMaintained && next.folders !== prev.folders) {
+                    folderIndexDirty = true
+                    folderSkeletonVersion++
+                }
+                _inventory.value = next
+                changed = true
             }
-            _inventory.value = next
+        }
+        if (changed) {
+            publishDerivedLandmarks()
         }
     }
 
@@ -6140,15 +6187,21 @@ class ViewerSession(
             null
         }
         updateInventoryState { st, index ->
-            val existing = st.items[folderId].orEmpty()
+            val updatedFolderItems = st.items[folderId].orEmpty() + syntheticItem
             index[syntheticItem.id] = folderId
-            var nextItems = st.items + (folderId to (existing + syntheticItem))
+            val updatedFolders = LinkedHashMap<UUID, List<InventoryItem>>(2)
+            updatedFolders[folderId] = updatedFolderItems
+            var nextItems = st.items + (folderId to updatedFolderItems)
             if (favFolderId != null && favItem != null) {
-                val existingFav = nextItems[favFolderId].orEmpty()
+                val updatedFavItems = nextItems[favFolderId].orEmpty() + favItem
                 index[favItem.id] = favFolderId
-                nextItems = nextItems + (favFolderId to (existingFav + favItem))
+                updatedFolders[favFolderId] = updatedFavItems
+                nextItems = nextItems + (favFolderId to updatedFavItems)
             }
-            st.copy(items = nextItems)
+            st.copyWithFolderItemsDelta(
+                items = nextItems,
+                updatedFolders = updatedFolders,
+            )
         }
         circuit!!.send(
             Messages.createInventoryItem(
@@ -19933,20 +19986,28 @@ class ViewerSession(
         if (fetched.isNotEmpty()) {
             updateInventoryState { st, index ->
                 val nextItems = LinkedHashMap<UUID, List<InventoryItem>>(st.items)
+                val updatedFolders = LinkedHashMap<UUID, List<InventoryItem>>()
                 for (item in fetched) {
                     if (item.id == Messages.NULL_UUID) continue
                     val priorFolder = index[item.id]
                     if (priorFolder != null && priorFolder != item.parentId) {
                         nextItems[priorFolder]?.let { priorList ->
-                            nextItems[priorFolder] = priorList.filterNot { it.id == item.id }
+                            val filtered = priorList.filterNot { it.id == item.id }
+                            nextItems[priorFolder] = filtered
+                            updatedFolders[priorFolder] = filtered
                         }
                     }
                     val existing = nextItems[item.parentId].orEmpty()
-                    nextItems[item.parentId] = (existing.filterNot { it.id == item.id } + item)
+                    val updatedList = (existing.filterNot { it.id == item.id } + item)
                         .sortedBy { it.name.lowercase() }
+                    nextItems[item.parentId] = updatedList
+                    updatedFolders[item.parentId] = updatedList
                     index[item.id] = item.parentId
                 }
-                st.copy(items = nextItems)
+                st.copyWithFolderItemsDelta(
+                    items = nextItems,
+                    updatedFolders = updatedFolders,
+                )
             }
         }
         return fetched
@@ -20661,10 +20722,12 @@ class ViewerSession(
                 }
             }
 
-            st.copy(
+            st.copyWithFolderItemsDelta(
                 folders = nextFolders,
                 items = nextItems,
                 loaded = nextLoaded,
+                removedFolderIds = removedFolders,
+                updatedFolders = combinedNewItems,
             )
         }
         val cofId = currentOutfitFolderId()
@@ -21112,9 +21175,10 @@ class ViewerSession(
             } else {
                 st.items
             }
-            st.copy(
+            st.copyWithFolderItemsDelta(
                 folders = nextFolders,
                 items = nextItems,
+                updatedFolders = mutableLists,
             )
         }
         _inventoryDeliveries.tryEmit(
@@ -23427,47 +23491,14 @@ class ViewerSession(
          * Extract landmark items from the `Favorites` system folder (`typeDefault == 23`),
          * preserving `AT_LINK` landmarks and sorting alphabetically.
          */
-        fun extractFavoriteLandmarks(inv: InventoryState): List<InventoryItem> {
-            val favFolderId = inv.folders.values.firstOrNull { it.typeDefault == FT_FAVORITES }?.id
-                ?: return emptyList()
-            return inv.items[favFolderId].orEmpty()
-                .filter { inv.effectiveAssetType(it) == FT_LANDMARK }
-                .sortedBy { it.name.lowercase() }
-        }
+        fun extractFavoriteLandmarks(inv: InventoryState): List<InventoryItem> = inv.extractFavoriteLandmarks()
 
         /**
          * Extract all non-Trash landmarks across loaded inventory folders, preferring entries
          * outside `Favorites` (`typeDefault == 23`) to avoid duplicating pinned copies while
          * still including landmarks that only live inside `Favorites`.
          */
-        fun extractAllLandmarks(inv: InventoryState): List<InventoryItem> {
-            val trashId = inv.trashFolderId()
-            val favId = inv.folders.values.firstOrNull { it.typeDefault == FT_FAVORITES }?.id
-            val primary = ArrayList<InventoryItem>()
-            val seenAssetIds = HashSet<UUID>()
-            val seenNameDesc = HashSet<Pair<String, String>>()
-            for ((folderId, items) in inv.items) {
-                if (folderId == trashId || folderId == favId) continue
-                for (item in items) {
-                    if (inv.effectiveAssetType(item) != FT_LANDMARK) continue
-                    primary += item
-                    inv.resolveItem(item).assetId?.let { seenAssetIds += it }
-                    seenNameDesc += item.name.lowercase() to item.description.lowercase()
-                }
-            }
-            if (favId != null) {
-                for (item in inv.items[favId].orEmpty()) {
-                    if (inv.effectiveAssetType(item) != FT_LANDMARK) continue
-                    val resolvedAsset = inv.resolveItem(item).assetId
-                    val alreadyPresent = (resolvedAsset != null && resolvedAsset in seenAssetIds) ||
-                        (item.name.lowercase() to item.description.lowercase()) in seenNameDesc
-                    if (!alreadyPresent) {
-                        primary += item
-                    }
-                }
-            }
-            return primary.sortedBy { it.name.lowercase() }
-        }
+        fun extractAllLandmarks(inv: InventoryState): List<InventoryItem> = inv.extractAllLandmarks()
 
         /** Sort region search matches: exact match first, prefix match second, then alphabetical. */
         fun sortRegionSearchResults(blocks: Collection<MapBlockInfo>, query: String): List<MapBlockInfo> {
