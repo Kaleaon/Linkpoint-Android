@@ -2895,6 +2895,7 @@ private fun LcarsSplitFrameShell(
                                         alternate = cs.scrim,
                                         minRatio = ColorContrast.WCAG_AA_TEXT,
                                     )
+                                val performSubViewAudio = rememberUiAudioPerformer()
                                 Column(
                                     modifier =
                                     Modifier
@@ -2923,7 +2924,12 @@ private fun LcarsSplitFrameShell(
                                                 ).background(segBg)
                                                 .selectable(
                                                     selected = isSubActive,
-                                                    onClick = { host.subViews.select(subViewKey, entry.id) },
+                                                    onClick = {
+                                                        if (!isSubActive) {
+                                                            performSubViewAudio(UiInteractionSound.TAB_SWITCH)
+                                                        }
+                                                        host.subViews.select(subViewKey, entry.id)
+                                                    },
                                                     role = Role.Tab,
                                                 ).padding(horizontal = 6.dp, vertical = 4.dp)
                                                 .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}"),

@@ -710,6 +710,13 @@ fun WorldScreen(
     var camControlsExpanded by remember { mutableStateOf(false) }
     var prevCamControlsExpanded by remember { mutableStateOf(false) }
     LaunchedEffect(camControlsExpanded) {
+        if (camControlsExpanded != prevCamControlsExpanded) {
+            if (camControlsExpanded) {
+                performUiAudio(UiInteractionSound.DRAWER_OPEN)
+            } else {
+                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+            }
+        }
         if (camControlsExpanded) {
             val _ = runCatching { activeDrawerFocusRequester.requestFocus() }
         } else if (prevCamControlsExpanded && activeTool == ActiveWorldTool.NONE && !showSnapshotPreview) {
@@ -2106,6 +2113,7 @@ fun WorldScreen(
                                 icon = Icons.Filled.Tune,
                                 checked = activeTool == ActiveWorldTool.QUICK_PREFS,
                                 accent = cs.primary,
+                                playInteractionSound = false,
                                 onClick = {
                                     selectedPick = null
                                     camControlsExpanded = false
@@ -2122,6 +2130,7 @@ fun WorldScreen(
                                 icon = Icons.Filled.Apps,
                                 checked = secondaryToolActive,
                                 accent = cs.tertiary,
+                                playInteractionSound = false,
                                 onClick = {
                                     selectedPick = null
                                     camControlsExpanded = false
@@ -3316,6 +3325,7 @@ fun WorldScreen(
                         val renderCamChip: @Composable () -> Unit = {
                             ThemedChip(
                                 selected = camControlsExpanded || abs(localHoverHeight) > 0.004f,
+                                playInteractionSound = false,
                                 onClick = {
                                     performHaptic(HapticEffect.CHIP_TAP)
                                     setCameraControlsExpanded(!camControlsExpanded)
@@ -3794,6 +3804,7 @@ fun WorldScreen(
                                                     subtitle = camModeLabel,
                                                     accentColor = cs.primary,
                                                     onClose = { camControlsExpanded = false },
+                                                    playCloseSound = false,
                                                     closeTestTag = "world_cam_sheet_close",
                                                     closeContentDescription = stringResource(R.string.world_cam_sheet_close_cd),
                                                     showBody = !dockedPeekCollapsed,

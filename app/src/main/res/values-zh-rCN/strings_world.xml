@@ -587,7 +587,8 @@
     <string name="world_confirm_derender_perm_message">从您的 3D 视图中永久隐藏“%1$s”，并将其加入本地资产黑名单，直到您将其移除。</string>
     <string name="world_confirm_derender_perm_action">取消渲染（永久）</string>
     <string name="world_quick_prefs_audio_section">音频与提示音</string>
-    <string name="world_quick_prefs_audio_master_mute">全部静音</string>
+    <string name="world_quick_prefs_audio_master_mute">静音世界音频</string>
+    <string name="world_quick_prefs_audio_ui_chimes">界面提示音</string>
     <string name="world_quick_prefs_audio_chat">聊天</string>
     <string name="world_quick_prefs_audio_im_groups">IM 与群组</string>
     <string name="world_quick_prefs_audio_offers">赠送</string>

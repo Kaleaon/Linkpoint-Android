@@ -642,7 +642,8 @@
     <string name="world_confirm_derender_perm_message">يُخفي \"%1$s\" نهائيًا من العرض ثلاثي الأبعاد ويضيفه إلى قائمة الحظر المحلية للأصول حتى تزيله.</string>
     <string name="world_confirm_derender_perm_action">إخفاء (دائم)</string>
     <string name="world_quick_prefs_audio_section">الصوت والنغمات</string>
-    <string name="world_quick_prefs_audio_master_mute">كتم الكل</string>
+    <string name="world_quick_prefs_audio_master_mute">كتم صوت العالم</string>
+    <string name="world_quick_prefs_audio_ui_chimes">نغمات الواجهة</string>
     <string name="world_quick_prefs_audio_chat">الدردشة</string>
     <string name="world_quick_prefs_audio_im_groups">الرسائل والمجموعات</string>
     <string name="world_quick_prefs_audio_offers">العروض</string>

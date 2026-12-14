@@ -195,6 +195,12 @@ fun QuickPrefsDrawer(
                 onCheckedChange = { muted -> host.setAudio { it.copy(masterMuted = muted) } },
                 modifier = Modifier.testTag("quick_prefs_audio_master_mute"),
             )
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_quick_prefs_audio_ui_chimes),
+                checked = audioCfg.uiSoundsOn,
+                onCheckedChange = { enabled -> host.setAudio { it.copy(uiSoundsOn = enabled) } },
+                modifier = Modifier.testTag("quick_prefs_audio_ui_chimes"),
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -211,7 +217,7 @@ fun QuickPrefsDrawer(
                 for ((category, labelRes, tagSuffix) in quickAudioCategories) {
                     val enabled = audioCfg.isCategoryEnabled(category)
                     ThemedChip(
-                        selected = enabled && !audioCfg.masterMuted && audioCfg.uiSoundsOn,
+                        selected = enabled && audioCfg.uiSoundsOn,
                         onClick = { host.setAudio { it.withCategoryEnabled(category, !enabled) } },
                         label = { Text(stringResource(labelRes)) },
                         modifier = Modifier
