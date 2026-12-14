@@ -487,7 +487,6 @@
     <string name="sound_ui_category_camera_title">Kamera &amp; UI</string>
     <string name="sound_ui_category_camera_summary">Auslösergeräusche für 2D- und 360°-Schnappschüsse</string>
     <string name="sound_ui_preview_section">Signale testen</string>
-    <string name="sound_ui_preview_stereo">Stereo-Test L→R</string>
     <string name="sound_ui_preview_chat">Lokaler Chat</string>
     <string name="sound_ui_preview_im">IM-Ton</string>
     <string name="sound_ui_preview_offer">Angebot</string>
@@ -503,4 +502,17 @@
     <string name="settings_language_selected_cd">Ausgewählt</string>
     <string name="settings_language_no_results">Keine Sprachen stimmen mit \"%1$s\" überein.</string>
     <string name="settings_language_change_action">Sprache ändern</string>
+    <string name="settings_auto_send_dictated_chat_summary_off">Aus — diktierter Text bleibt zum Prüfen in der Chatleiste</string>
+    <string name="settings_auto_send_dictated_chat_summary_on">Aktiv — Spracheingabe in der 3D-Chatleiste wird direkt nach der Erkennung gesendet</string>
+    <string name="settings_auto_send_dictated_chat_title">Diktierte Nachrichten automatisch senden</string>
+    <string name="settings_notifications_allow_button">Benachrichtigungen erlauben</string>
+    <string name="settings_notifications_blocked_body">Hintergrund-IMs, Weltwarnungen und eingehende Sprachanrufe können erst angezeigt werden, wenn Benachrichtigungen für Linkpoint aktiviert sind.</string>
+    <string name="settings_notifications_blocked_title">Android-Benachrichtigungen sind deaktiviert</string>
+    <string name="settings_notifications_open_settings_button">Android-Einstellungen öffnen</string>
+    <string name="settings_notifications_panel_subtitle_blocked">In Android-Einstellungen blockiert</string>
+    <plurals name="settings_outfits_appearance_layers_active_count">
+        <item quantity="one">%1$d aktiv</item>
+        <item quantity="other">%1$d aktiv</item>
+    </plurals>
+    <string name="settings_outfits_appearance_layers_header">Ebenen</string>
 </resources>

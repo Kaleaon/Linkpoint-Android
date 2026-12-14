@@ -251,7 +251,6 @@
     <string name="world_phototools_saved_camera_presets">المصورات المنقذة</string>
     <string name="world_poser_save_pose_name">احفظ اسم الفصيلة</string>
     <string name="world_poser_save">حفظ</string>
-    <string name="world_quick_prefs_hover_height">Hover Height ; %1$s</string>
     <string name="world_quick_prefs_reset_0_00m">Reset 0.00m</string>
     <string name="world_sound_stream_status">Stream status: %1$s</string>
     <string name="world_sound_custom_stream_url_override_optional">تجاوز مسار التقلبات العتيقة (اختياري)</string>
@@ -649,4 +648,19 @@
     <string name="world_quick_prefs_audio_offers">العروض</string>
     <string name="world_quick_prefs_audio_world">العالم</string>
     <string name="world_quick_prefs_audio_camera">الكاميرا</string>
+    <string name="world_sound_mute_world_audio">كتم صوت العالم</string>
+    <string name="world_sound_stereo_test">اختبار ستيريو يسار→يمين</string>
+    <string name="world_sound_unmute_world_audio">إلغاء كتم صوت العالم</string>
+    <string name="world_sound_world_audio_master">الصوت الرئيسي للعالم</string>
+    <string name="world_sound_world_audio_muted">تم كتم صوت العالم</string>
+    <string name="world_sound_world_master_note">يكتم الصوت ثلاثي الأبعاد وموسيقى ووسائط الأرض. تبقى نغمات الواجهة مستقلة.</string>
+    <string name="world_sound_world_master_percent">الصوت الرئيسي %1$d%%</string>
+    <string name="world_sound_world_master_volume">مستوى الصوت الرئيسي للعالم</string>
+    <string name="world_world_chat_bar_dictate_listening">جارٍ الاستماع للدردشة المحلية…</string>
+    <string name="world_world_chat_bar_dictate_listening_voice_muted">جارٍ الاستماع… تم كتم الصوت المكاني مؤقتًا</string>
+    <string name="world_world_chat_bar_dictate_permission_denied">إذن الميكروفون مطلوب للإملاء الصوتي.</string>
+    <string name="world_world_chat_bar_dictate_start">إملاء الدردشة المحلية</string>
+    <string name="world_world_chat_bar_dictate_state_idle">خامل</string>
+    <string name="world_world_chat_bar_dictate_state_listening">يستمع</string>
+    <string name="world_world_chat_bar_dictate_stop">إيقاف الإملاء الصوتي</string>
 </resources>

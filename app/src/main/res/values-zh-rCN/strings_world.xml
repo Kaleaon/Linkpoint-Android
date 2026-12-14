@@ -241,7 +241,6 @@
     <string name="world_phototools_saved_camera_presets">已保存相机预设</string>
     <string name="world_poser_save_pose_name">保存 Pose 名称</string>
     <string name="world_poser_save">保存</string>
-    <string name="world_quick_prefs_hover_height">- %1$s号车身高度</string>
     <string name="world_quick_prefs_reset_0_00m">重置 0. 0m 重置 :</string>
     <string name="world_sound_stream_status">流状态: %1$s</string>
     <string name="world_sound_custom_stream_url_override_optional">自定义流 URL 覆盖( 可选)</string>
@@ -594,4 +593,19 @@
     <string name="world_quick_prefs_audio_offers">赠送</string>
     <string name="world_quick_prefs_audio_world">世界</string>
     <string name="world_quick_prefs_audio_camera">相机</string>
+    <string name="world_sound_mute_world_audio">静音世界音频</string>
+    <string name="world_sound_stereo_test">立体声左→右测试</string>
+    <string name="world_sound_unmute_world_audio">取消静音世界音频</string>
+    <string name="world_sound_world_audio_master">世界音频主音量</string>
+    <string name="world_sound_world_audio_muted">世界音频已静音</string>
+    <string name="world_sound_world_master_note">静音 3D 音效、地块音乐和地块媒体。界面提示音保持独立。</string>
+    <string name="world_sound_world_master_percent">世界主音量 %1$d%%</string>
+    <string name="world_sound_world_master_volume">世界主音量</string>
+    <string name="world_world_chat_bar_dictate_listening">正在聆听本地聊天…</string>
+    <string name="world_world_chat_bar_dictate_listening_voice_muted">正在聆听…空间语音已临时静音</string>
+    <string name="world_world_chat_bar_dictate_permission_denied">语音听写需要麦克风权限。</string>
+    <string name="world_world_chat_bar_dictate_start">听写本地聊天</string>
+    <string name="world_world_chat_bar_dictate_state_idle">空闲</string>
+    <string name="world_world_chat_bar_dictate_state_listening">聆听中</string>
+    <string name="world_world_chat_bar_dictate_stop">停止语音听写</string>
 </resources>

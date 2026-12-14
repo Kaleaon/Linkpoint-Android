@@ -153,4 +153,9 @@
     <string name="commerce_notecard_discard_body">Vos modifications apportées à \"%1$s\" n\'ont pas encore été enregistrées. Fermer maintenant les supprimera.</string>
     <string name="commerce_inventory_properties_discard_title">Ignorer les modifications non enregistrées ?</string>
     <string name="commerce_inventory_properties_discard_body">Vos modifications de propriétés pour \"%1$s\" n\'ont pas encore été enregistrées. Fermer maintenant les supprimera.</string>
+    <string name="commerce_grid_search_filters">Filtres</string>
+    <string name="commerce_grid_search_filters_count">Filtres (%1$d)</string>
+    <string name="commerce_grid_search_max_price">Prix max. (L$)</string>
+    <string name="commerce_grid_search_min_area">Surface min. (m²)</string>
+    <string name="commerce_grid_search_show_on_map">Afficher sur la carte</string>
 </resources>

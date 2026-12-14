@@ -511,7 +511,6 @@
     <string name="sound_ui_category_camera_title">الكاميرا والواجهة</string>
     <string name="sound_ui_category_camera_summary">أصوات الغالق للقطات 2D و360°</string>
     <string name="sound_ui_preview_section">معاينة الإشارات</string>
-    <string name="sound_ui_preview_stereo">اختبار ستيريو يسار→يمين</string>
     <string name="sound_ui_preview_chat">الدردشة المحلية</string>
     <string name="sound_ui_preview_im">نغمة رسالة خاصة</string>
     <string name="sound_ui_preview_offer">عرض</string>
@@ -527,4 +526,21 @@
     <string name="settings_language_selected_cd">محدد</string>
     <string name="settings_language_no_results">لا توجد لغات تطابق \"%1$s\".</string>
     <string name="settings_language_change_action">تغيير اللغة</string>
+    <string name="settings_auto_send_dictated_chat_summary_off">متوقف — يبقى النص المُملَى في شريط الدردشة لمراجعته قبل الإرسال</string>
+    <string name="settings_auto_send_dictated_chat_summary_on">مفعّل — يُرسَل الإملاء الصوتي في شريط الدردشة فور انتهاء التعرّف</string>
+    <string name="settings_auto_send_dictated_chat_title">إرسال الرسائل المُملَاة تلقائيًا</string>
+    <string name="settings_notifications_allow_button">السماح بالإشعارات</string>
+    <string name="settings_notifications_blocked_body">لا يمكن ظهور الرسائل الفورية بالخلفية وتنبيهات العالم والمكالمات الصوتية الواردة حتى تفعيل الإشعارات لـ Linkpoint.</string>
+    <string name="settings_notifications_blocked_title">إشعارات Android متوقفة</string>
+    <string name="settings_notifications_open_settings_button">فتح إعدادات Android</string>
+    <string name="settings_notifications_panel_subtitle_blocked">محظورة في إعدادات Android</string>
+    <plurals name="settings_outfits_appearance_layers_active_count">
+        <item quantity="zero">%1$d نشط</item>
+        <item quantity="one">واحد نشط (%1$d)</item>
+        <item quantity="two">اثنان نشطان (%1$d)</item>
+        <item quantity="few">%1$d نشطة</item>
+        <item quantity="many">%1$d نشطًا</item>
+        <item quantity="other">%1$d نشط</item>
+    </plurals>
+    <string name="settings_outfits_appearance_layers_header">الطبقات</string>
 </resources>

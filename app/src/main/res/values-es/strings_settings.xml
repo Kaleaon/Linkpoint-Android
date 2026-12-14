@@ -493,7 +493,6 @@
     <string name="sound_ui_category_camera_title">Cámara e interfaz</string>
     <string name="sound_ui_category_camera_summary">Sonidos del obturador en capturas 2D y 360°</string>
     <string name="sound_ui_preview_section">Probar señales</string>
-    <string name="sound_ui_preview_stereo">Prueba estéreo I→D</string>
     <string name="sound_ui_preview_chat">Chat local</string>
     <string name="sound_ui_preview_im">Tono de MI</string>
     <string name="sound_ui_preview_offer">Oferta</string>
@@ -509,4 +508,18 @@
     <string name="settings_language_selected_cd">Seleccionado</string>
     <string name="settings_language_no_results">Ningún idioma coincide con \"%1$s\".</string>
     <string name="settings_language_change_action">Cambiar idioma</string>
+    <string name="settings_auto_send_dictated_chat_summary_off">Desactivado — el texto dictado queda en la barra de chat para revisarlo antes de enviar</string>
+    <string name="settings_auto_send_dictated_chat_summary_on">Activado — el dictado por voz en la barra de chat 3D se envía al terminar el reconocimiento</string>
+    <string name="settings_auto_send_dictated_chat_title">Enviar automáticamente mensajes dictados</string>
+    <string name="settings_notifications_allow_button">Permitir notificaciones</string>
+    <string name="settings_notifications_blocked_body">Los MI en segundo plano, alertas del mundo y llamadas de voz entrantes no pueden mostrarse hasta que habilites las notificaciones para Linkpoint.</string>
+    <string name="settings_notifications_blocked_title">Las notificaciones de Android están desactivadas</string>
+    <string name="settings_notifications_open_settings_button">Abrir ajustes de Android</string>
+    <string name="settings_notifications_panel_subtitle_blocked">Bloqueadas en ajustes de Android</string>
+    <plurals name="settings_outfits_appearance_layers_active_count">
+        <item quantity="one">%1$d activa</item>
+        <item quantity="many">%1$d activas</item>
+        <item quantity="other">%1$d activas</item>
+    </plurals>
+    <string name="settings_outfits_appearance_layers_header">Capas</string>
 </resources>

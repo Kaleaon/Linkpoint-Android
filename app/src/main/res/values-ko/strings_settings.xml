@@ -481,7 +481,6 @@
     <string name="sound_ui_category_camera_title">카메라 및 UI</string>
     <string name="sound_ui_category_camera_summary">2D 및 360° 스냅샷 셔터음</string>
     <string name="sound_ui_preview_section">신호음 미리 듣기</string>
-    <string name="sound_ui_preview_stereo">스테레오 L→R 테스트</string>
     <string name="sound_ui_preview_chat">로컬 채팅</string>
     <string name="sound_ui_preview_im">IM 차임</string>
     <string name="sound_ui_preview_offer">제안</string>
@@ -497,4 +496,16 @@
     <string name="settings_language_selected_cd">선택됨</string>
     <string name="settings_language_no_results">\"%1$s\"와 일치하는 언어가 없습니다.</string>
     <string name="settings_language_change_action">언어 변경</string>
+    <string name="settings_auto_send_dictated_chat_summary_off">꺼짐 — 받아쓴 텍스트가 전송 전 확인할 수 있도록 채팅창에 유지됩니다</string>
+    <string name="settings_auto_send_dictated_chat_summary_on">켜짐 — 3D 채팅창의 음성 받아쓰기가 인식이 끝나면 즉시 전송됩니다</string>
+    <string name="settings_auto_send_dictated_chat_title">받아쓴 메시지 자동 전송</string>
+    <string name="settings_notifications_allow_button">알림 허용</string>
+    <string name="settings_notifications_blocked_body">Linkpoint 알림을 활성화하기 전까지 백그라운드 IM, 월드 알림 및 수신 음성 통화가 표시되지 않습니다.</string>
+    <string name="settings_notifications_blocked_title">Android 알림이 꺼져 있습니다</string>
+    <string name="settings_notifications_open_settings_button">Android 설정 열기</string>
+    <string name="settings_notifications_panel_subtitle_blocked">Android 설정에서 차단됨</string>
+    <plurals name="settings_outfits_appearance_layers_active_count">
+        <item quantity="other">%1$d개 활성</item>
+    </plurals>
+    <string name="settings_outfits_appearance_layers_header">레이어</string>
 </resources>
