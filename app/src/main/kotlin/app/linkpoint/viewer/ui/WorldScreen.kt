@@ -1162,8 +1162,8 @@ fun WorldScreen(
     LaunchedEffect(pitchDownPressed) { if (pitchDownPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
 
     val decoupledYawState = remember(host.session) { DecoupledYawAccumulator(host.session.bodyYawRadians) }
-    LaunchedEffect(isSeated, isFlying) {
-        if (isSeated || !isFlying) {
+    LaunchedEffect(isSeated, isFlying, scriptControls.hasVerticalCapture) {
+        if (!shouldShowVerticalButtons(isSeated, scriptControls) || (!isFlying && !scriptControls.hasVerticalCapture)) {
             upStepJob?.cancel()
             stepUp = 0
         }
@@ -2886,9 +2886,10 @@ fun WorldScreen(
                             }
                         }
 
-                        if (!isSeated) {
-                            val upLabel = stringResource(if (isFlying) R.string.world_world_up else R.string.world_world_jump)
-                            val downLabel = stringResource(if (isFlying) R.string.world_world_down else R.string.world_world_crouch)
+                        if (shouldShowVerticalButtons(isSeated, scriptControls)) {
+                            val useFlightLabels = shouldUseFlightVerticalLabels(isFlying, isSeated, scriptControls)
+                            val upLabel = stringResource(if (useFlightLabels) R.string.world_world_up else R.string.world_world_jump)
+                            val downLabel = stringResource(if (useFlightLabels) R.string.world_world_down else R.string.world_world_crouch)
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -4829,6 +4830,17 @@ internal fun shouldShowFireButton(
     isMouselook: Boolean,
     scriptControls: ScriptControlState,
 ): Boolean = isMouselook || scriptControls.hasButtonCapture
+
+internal fun shouldShowVerticalButtons(
+    isSeated: Boolean,
+    scriptControls: ScriptControlState,
+): Boolean = !isSeated || scriptControls.hasVerticalCapture
+
+internal fun shouldUseFlightVerticalLabels(
+    isFlying: Boolean,
+    isSeated: Boolean,
+    scriptControls: ScriptControlState,
+): Boolean = isFlying || (isSeated && scriptControls.hasVerticalCapture)
 
 internal fun resolvePrimaryFireActive(
     touchFirePressed: Boolean,
