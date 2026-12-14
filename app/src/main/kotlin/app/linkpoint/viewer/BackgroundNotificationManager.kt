@@ -736,6 +736,9 @@ internal object ConversationBubblePolicy {
 /** Platform abstraction for registering channels and posting/cancelling notifications (testable on JVM). */
 internal interface BackgroundNotificationPoster {
     fun ensureChannelsRegistered()
+    fun ensureChannelsRegistered(contextOverride: Context) {
+        ensureChannelsRegistered()
+    }
     fun rotateChannel(
         channel: BackgroundNotificationChannel,
         previousRevision: Int,
@@ -835,7 +838,22 @@ internal class AndroidBackgroundNotificationPoster(
     }
 
     override fun ensureChannelsRegistered() {
-        val currentLocaleTag = localeTagProvider()
+        ensureChannelsRegisteredWithContext(effectiveContext = context, useInjectedLocaleProvider = true)
+    }
+
+    override fun ensureChannelsRegistered(contextOverride: Context) {
+        ensureChannelsRegisteredWithContext(effectiveContext = contextOverride, useInjectedLocaleProvider = false)
+    }
+
+    private fun ensureChannelsRegisteredWithContext(
+        effectiveContext: Context,
+        useInjectedLocaleProvider: Boolean,
+    ) {
+        val currentLocaleTag = if (useInjectedLocaleProvider) {
+            localeTagProvider()
+        } else {
+            LocalizedContextProvider.activeLocaleTag(effectiveContext)
+        }
         if (registeredLocaleTag == currentLocaleTag) return
         if (deleteChannelOverride != null && createChannelOverride != null) {
             registerChannelsAndDeleteLegacy(
@@ -846,7 +864,7 @@ internal class AndroidBackgroundNotificationPoster(
             registeredLocaleTag = currentLocaleTag
             return
         }
-        val localized = LocalizedContextProvider.wrap(context)
+        val localized = LocalizedContextProvider.wrap(effectiveContext)
         val nm = localized.getSystemService(NotificationManager::class.java) ?: return
         registerChannelsAndDeleteLegacy(
             deleteChannel = { legacyId -> nm.deleteNotificationChannel(legacyId) },
@@ -1493,6 +1511,10 @@ class BackgroundNotificationManager internal constructor(
 
     fun ensureChannelsRegistered() {
         poster.ensureChannelsRegistered()
+    }
+
+    fun ensureChannelsRegistered(contextOverride: Context) {
+        poster.ensureChannelsRegistered(contextOverride)
     }
 
     /**

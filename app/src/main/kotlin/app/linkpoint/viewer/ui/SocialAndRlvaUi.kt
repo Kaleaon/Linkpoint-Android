@@ -86,6 +86,13 @@ fun RlvaAuditSheet(
             val rlva = host.session.rlva
             val activeFlags = buildList {
                 if (!rlva.canFly()) add("Fly locked")
+                if (!rlva.canAlwaysRun()) add("Always Run locked")
+                if (!rlva.canTempRun()) add("Sprint locked")
+                if (!rlva.canSit()) add("Sit locked")
+                if (!rlva.canSitGround()) add("Ground sit locked")
+                rlva.maxSitDistanceMeters()?.let { dist ->
+                    add("Sit ≤ ${"%.1f".format(dist)}m")
+                }
                 if (!rlva.canOpenInventory()) add("Inventory locked")
                 if (!rlva.canOpenWorldMap()) add("World Map locked")
                 if (!rlva.canShowMinimap()) add("Mini-Map hidden")
