@@ -29,6 +29,11 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getString("layout", "polished") ?: "polished"
         set(v) = sp.edit { putString("layout", v) }
 
+    /** Persisted BCP-47 language tags for per-app locale wrapping on API 26–32 (empty = system default). */
+    var appLocaleTags: String
+        get() = sp.getString(KEY_APP_LOCALE_TAGS, "") ?: ""
+        set(v) = sp.edit { putString(KEY_APP_LOCALE_TAGS, v) }
+
     /** Optional CRT scanline & subtle phosphor vignette overlay when Pip-Boy layout is active. */
     var crtEffectsEnabled: Boolean
         get() = sp.getBoolean("crt_effects_enabled", true)
@@ -348,6 +353,7 @@ class Prefs(private val sp: SharedPreferences) {
         private const val MCP_BEARER_TOKEN = "mcp_bearer_token"
         private const val MCP_RELAY_TOKEN = "mcp_relay_token"
         const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
+        const val KEY_APP_LOCALE_TAGS = "app_locale_tags"
         const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"
         const val KEY_BIOMETRIC_PAYMENT_THRESHOLD = "biometric_payment_threshold_linden"
         const val KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK = "biometric_saved_account_unlock_enabled"
@@ -358,6 +364,7 @@ class Prefs(private val sp: SharedPreferences) {
         internal const val KEY_NOTIFY_LOCAL_CHAT = "notify_local_chat"
         internal const val KEY_NOTIFY_INVENTORY_OFFERS = "notify_inventory_offers"
         internal const val KEY_NOTIFY_WORLD_ALERTS = "notify_world_alerts"
+        internal const val KEY_NOTIFY_INCOMING_VOICE_CALLS = "notify_incoming_voice_calls"
         internal const val KEY_NOTIFY_TONE_PREFIX = "notify_tone_"
         internal const val KEY_NOTIFY_REVISION_PREFIX = "notify_channel_rev_"
         internal const val KEY_NOTIFY_CHAT_BUBBLES = "notify_chat_bubbles"
@@ -904,6 +911,11 @@ class Prefs(private val sp: SharedPreferences) {
     var notifyWorldAlerts: Boolean
         get() = sp.getBoolean(KEY_NOTIFY_WORLD_ALERTS, true)
         set(v) = sp.edit { putBoolean(KEY_NOTIFY_WORLD_ALERTS, v) }
+
+    /** Play looping ringtone in-app and post CallStyle alerts when backgrounded for incoming voice calls. */
+    var notifyIncomingVoiceCalls: Boolean
+        get() = sp.getBoolean(KEY_NOTIFY_INCOMING_VOICE_CALLS, true)
+        set(v) = sp.edit { putBoolean(KEY_NOTIFY_INCOMING_VOICE_CALLS, v) }
 
     /** Whether Android 13+ POST_NOTIFICATIONS runtime permission has already been requested once. */
     var notificationPermissionRequested: Boolean

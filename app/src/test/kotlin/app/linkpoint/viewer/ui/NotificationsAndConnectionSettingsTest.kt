@@ -24,6 +24,8 @@ class NotificationsAndConnectionSettingsTest {
             "settings_open_sound_notifications_button",
             "settings_connection_panel",
             "settings_auto_reconnect_toggle",
+            "settings_notify_incoming_voice_calls_toggle",
+            "settings_notify_incoming_voice_calls_channel_button",
             "settings_notify_chat_bubbles_toggle",
             "settings_keep_wifi_on_toggle",
             "settings_battery_optimization_row",
@@ -31,6 +33,9 @@ class NotificationsAndConnectionSettingsTest {
         for (tag in requiredTags) {
             assertTrue("Expected testTag '$tag' in NotificationsAndConnectionSettingsSection.kt", src.contains(tag))
         }
+        assertTrue(src.contains("TOTAL_NOTIFICATION_CHANNELS = 5"))
+        assertTrue(src.contains("VoiceCallNotifications.ensureChannels"))
+        assertTrue(src.contains("VoiceCallNotifications.buildIncomingChannelSettingsIntent"))
         assertTrue(src.contains("SOUND_NOTIFICATIONS_PANEL_KEY"))
         assertTrue(src.contains("ThemedToolPanel"))
         assertTrue(src.contains("ThemedSwitchRow"))
@@ -38,6 +43,12 @@ class NotificationsAndConnectionSettingsTest {
         assertTrue(src.contains("SettingsSectionRole.NOTIFICATIONS"))
         assertTrue(src.contains("SettingsSectionRole.CONNECTIVITY"))
         assertFalse("Must not hardcode Color(0x literals", src.contains("Color(0x"))
+
+        val voiceUiSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt")
+        assertTrue(voiceUiSrc.contains("voice_incoming_silence_button"))
+        assertTrue(voiceUiSrc.contains("social_voice_call_silence"))
+        assertTrue(voiceUiSrc.contains("isRinging"))
+        assertTrue(voiceUiSrc.contains("onSilence"))
     }
 
     @Test

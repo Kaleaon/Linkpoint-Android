@@ -111,7 +111,8 @@ class ConferenceUiTest {
         assertTrue(chatScreen.contains("host.session.declineConferenceInvitation("))
         assertTrue(chatScreen.contains("host.session.leaveConferenceSession("))
         assertTrue(chatScreen.contains("host.session.markConferenceRead("))
-        assertTrue(chatScreen.contains("shape = MaterialTheme.shapes.large"))
+        assertTrue(chatScreen.contains("ThemedBottomSheet("))
+        assertTrue(chatScreen.contains("conference_roster_sheet"))
     }
 
     @Test
