@@ -629,7 +629,6 @@
     <string name="transactions_buy_lindex_error">LindeXの購入ページを開けませんでした。</string>
     <string name="transactions_no_matches">現在のフィルターに一致する取引はありません。</string>
     <string name="diagnostics_live_telemetry_title">シミュレーターリアルタイムテレメトリ</string>
-    <string name="diagnostics_live_telemetry_subtitle">リアルタイムUDP SimStatsと回線状態 (1 Hz)</string>
     <string name="diagnostics_sim_fps_label">Sim FPS</string>
     <string name="diagnostics_time_dilation_label">タイムダイレーション</string>
     <string name="diagnostics_ping_rtt_label">Ping RTT</string>
