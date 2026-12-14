@@ -2701,6 +2701,11 @@ class ViewerHost(
             }
         }
         scope.launch {
+            session.scriptTeleportRequests.collect { request ->
+                handleScriptTeleportRequest(request)
+            }
+        }
+        scope.launch {
             session.notices.collect { notice ->
                 when (notice) {
                     is ViewerNotice.Error -> {
@@ -4192,6 +4197,11 @@ class ViewerHost(
     fun openLocationOnMap(dest: SlurlDestination) {
         pendingMapDestination.value = dest
         requestAppNavigation(tab = "MAP")
+    }
+
+    /** Route a decoded `ScriptTeleportRequest` (`Low 195`) event to the World Map without auto-teleporting. */
+    internal fun handleScriptTeleportRequest(request: app.linkpoint.core.model.ScriptTeleportRequestEvent) {
+        openLocationOnMap(request.toSlurlDestination())
     }
 
     /** Query [friendId]'s live global position (`FindAgent`) and switch to the Map tab. */

@@ -2249,6 +2249,8 @@ data class ScriptDialog(
     /** The owner's agent id when the simulator sent the OwnerData block, else null. */
     val ownerId: UUID? = null,
     val receivedAt: Long = 0,
+    /** True when the dialog originated from an object worn on one of the local avatar's HUD slots. */
+    val isFromWornHud: Boolean = false,
 ) {
     /** Index of the text-box marker button, or -1 for an ordinary button dialog. */
     val textBoxIndex: Int get() = buttons.indexOf(TEXT_BOX_MARKER)
@@ -2268,6 +2270,25 @@ data class ScriptDialog(
          */
         const val MAX_REPLY_BYTES = 254
     }
+}
+
+/** A decoded `ScriptTeleportRequest` (`Low 195` / `llMapDestination`) event emitted for the World Map. */
+data class ScriptTeleportRequestEvent(
+    val objectName: String,
+    val simName: String,
+    val x: Int,
+    val y: Int,
+    val z: Int,
+    val lookAtX: Float = 0f,
+    val lookAtY: Float = 0f,
+    val lookAtZ: Float = 0f,
+) {
+    fun toSlurlDestination(): app.linkpoint.core.tools.SlurlDestination = app.linkpoint.core.tools.SlurlDestination(
+        region = simName,
+        x = x,
+        y = y,
+        z = z,
+    )
 }
 
 enum class TeleportPhase {
