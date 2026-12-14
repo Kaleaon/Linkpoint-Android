@@ -221,6 +221,8 @@ fun InventoryScreen(host: ViewerHost) {
     var confirmLandmarkTeleport by remember { mutableStateOf<InventoryItem?>(null) }
     var readingNotecard by remember { mutableStateOf<InventoryItem?>(null) }
     var notecardBody by remember { mutableStateOf<String?>(null) }
+    var notecardEmbeddedItemsBlock by remember { mutableStateOf<ByteArray?>(null) }
+    var notecardEmbeddedItemCount by remember { mutableIntStateOf(0) }
     var notecardLoading by remember { mutableStateOf(false) }
     var notecardError by remember { mutableStateOf<String?>(null) }
     var notecardReloadNonce by remember { mutableIntStateOf(0) }
@@ -483,8 +485,13 @@ fun InventoryScreen(host: ViewerHost) {
         notecardLoading = true
         notecardError = null
         notecardBody = null
+        notecardEmbeddedItemsBlock = null
+        notecardEmbeddedItemCount = 0
         try {
-            notecardBody = host.session.fetchNotecardText(card)
+            val parsed = host.session.fetchNotecard(card)
+            notecardBody = parsed.bodyText
+            notecardEmbeddedItemsBlock = parsed.embeddedItemsBlock
+            notecardEmbeddedItemCount = parsed.embeddedItemCount
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -500,9 +507,14 @@ fun InventoryScreen(host: ViewerHost) {
         editingNotecardLoading = true
         editingNotecardError = null
         try {
-            val existing = host.session.fetchNotecardText(card)
+            val existing = host.session.fetchNotecard(card)
             editingNotecardItem = null
-            notecardEditorMode = NotecardEditMode.Edit(card, existing)
+            notecardEditorMode = NotecardEditMode.Edit(
+                item = card,
+                initialText = existing.bodyText,
+                embeddedItemsBlock = existing.embeddedItemsBlock,
+                embeddedItemCount = existing.embeddedItemCount,
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -2072,7 +2084,12 @@ fun InventoryScreen(host: ViewerHost) {
                         onClick = {
                             val currentBody = notecardBody ?: return@ThemedButton
                             readingNotecard = null
-                            notecardEditorMode = NotecardEditMode.Edit(notecard, currentBody)
+                            notecardEditorMode = NotecardEditMode.Edit(
+                                item = notecard,
+                                initialText = currentBody,
+                                embeddedItemsBlock = notecardEmbeddedItemsBlock,
+                                embeddedItemCount = notecardEmbeddedItemCount,
+                            )
                         },
                         modifier = Modifier.testTag("inventory_notecard_edit_button"),
                     ) {
