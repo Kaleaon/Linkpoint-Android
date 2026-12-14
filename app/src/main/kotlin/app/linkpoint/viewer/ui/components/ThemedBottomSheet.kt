@@ -282,24 +282,12 @@ fun ThemedBottomSheet(
                     Modifier
                 },
             )
-        val decoratedSurfaceModifier = when (pack.navChrome) {
-            NavChrome.LIQUID_GLASS -> baseSurfaceModifier.themedLiquidGlass(
-                cornerRadius = pack.cornerLarge,
-                alpha = 0.88f,
-                refractionStrength = 0.95f,
-            )
-
-            NavChrome.PIP_BOY -> baseSurfaceModifier.pipBoyCornerBrackets(color = accentColor)
-
-            NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> baseSurfaceModifier.bevel3DFrame(raised = true, thickness = 2.dp)
-
-            NavChrome.FRUTIGER_AERO -> baseSurfaceModifier.frutigerAeroGloss(
-                cornerRadius = 14.dp,
-                tint = cs.surfaceContainerHigh,
-            )
-
-            else -> baseSurfaceModifier
-        }
+        val decoratedSurfaceModifier = baseSurfaceModifier.themedChromeSurfaceDecoration(
+            pack = pack,
+            accentColor = accentColor,
+            colorScheme = cs,
+            glassAlpha = 0.88f,
+        )
 
         Surface(
             modifier = decoratedSurfaceModifier,

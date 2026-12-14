@@ -57,6 +57,10 @@
     <string name="commerce_grid_search_show_on_map">Show on Map</string>
     <string name="commerce_grid_search_filters">Filters</string>
     <string name="commerce_grid_search_filters_count">Filters (%1$d)</string>
+    <string name="commerce_grid_search_apply_filters">Apply Filters</string>
+    <string name="commerce_grid_search_reset_filters">Reset</string>
+    <string name="commerce_grid_search_loading">Loading</string>
+    <string name="commerce_grid_search_joining_group">Joining…</string>
     <string name="commerce_grid_search_max_price">Max Price (L$)</string>
     <string name="commerce_grid_search_min_area">Min Area (m²)</string>
     <string name="commerce_inventory_shopping_too_retry">Retry</string>
