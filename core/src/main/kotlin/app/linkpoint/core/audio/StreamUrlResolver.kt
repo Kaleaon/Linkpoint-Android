@@ -206,9 +206,11 @@ object StreamUrlResolver {
                 val hex = part.substring(2)
                 if (hex.isEmpty() || hex.length > 8) null else hex.toLongOrNull(16)
             }
+
             part.length > 1 && part.startsWith("0") -> {
                 if (part.any { it !in '0'..'7' }) null else part.toLongOrNull(8)
             }
+
             else -> part.toLongOrNull(10)
         }
     }
@@ -226,18 +228,22 @@ object StreamUrlResolver {
                 if (values[0] > 0xFFFF_FFFFL) return null
                 values[0]
             }
+
             2 -> {
                 if (values[0] > 0xFFL || values[1] > 0xFF_FFFFL) return null
                 (values[0] shl 24) or values[1]
             }
+
             3 -> {
                 if (values[0] > 0xFFL || values[1] > 0xFFL || values[2] > 0xFFFFL) return null
                 (values[0] shl 24) or (values[1] shl 16) or values[2]
             }
+
             4 -> {
                 if (values[0] > 0xFFL || values[1] > 0xFFL || values[2] > 0xFFL || values[3] > 0xFFL) return null
                 (values[0] shl 24) or (values[1] shl 16) or (values[2] shl 8) or values[3]
             }
+
             else -> return null
         }
         return byteArrayOf(
@@ -311,8 +317,7 @@ object StreamUrlResolver {
         return words
     }
 
-    private fun Char.isHexDigit(): Boolean =
-        this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
+    private fun Char.isHexDigit(): Boolean = this in '0'..'9' || this in 'a'..'f' || this in 'A'..'F'
 
     /** True if the URL path clearly looks like a playlist file that should be fetched & unpacked. */
     fun looksLikePlaylistUrl(url: String): Boolean {
@@ -331,11 +336,9 @@ object StreamUrlResolver {
     }
 
     /** True if a raw playlist body is an HLS manifest rather than a regular M3U radio playlist. */
-    fun isHlsManifestBody(body: String): Boolean {
-        return body.contains("#EXT-X-STREAM-INF", ignoreCase = true) ||
-            body.contains("#EXT-X-TARGETDURATION", ignoreCase = true) ||
-            body.contains("#EXT-X-MEDIA-SEQUENCE", ignoreCase = true)
-    }
+    fun isHlsManifestBody(body: String): Boolean = body.contains("#EXT-X-STREAM-INF", ignoreCase = true) ||
+        body.contains("#EXT-X-TARGETDURATION", ignoreCase = true) ||
+        body.contains("#EXT-X-MEDIA-SEQUENCE", ignoreCase = true)
 
     /** Parse a `.pls` (SHOUTcast/Icecast INI) playlist body into ordered stream URLs + optional title. */
     fun parsePls(body: String, baseUrl: String): ResolvedStream? {
@@ -415,10 +418,13 @@ object StreamUrlResolver {
         return when {
             ct.contains("mpegurl") || isHlsManifestBody(body) || path.endsWith(".m3u") || path.endsWith(".m3u8") ->
                 parseM3u(body, sourceUrl)
+
             ct.contains("scpls") || path.endsWith(".pls") || body.contains("[playlist]", ignoreCase = true) ->
                 parsePls(body, sourceUrl)
+
             ct.contains("xspf") || path.endsWith(".xspf") || body.contains("<playlist", ignoreCase = true) ->
                 parseXspf(body, sourceUrl)
+
             else -> null
         }
     }
@@ -435,7 +441,7 @@ object StreamUrlResolver {
             val uri = URI(trimmed)
             val path = uri.path.orEmpty()
             if ((path.isEmpty() || path == "/") && !trimmed.endsWith(";")) {
-                val shoutcastUrl = if (trimmed.endsWith("/")) "${trimmed};" else "$trimmed/;"
+                val shoutcastUrl = if (trimmed.endsWith("/")) "$trimmed;" else "$trimmed/;"
                 fallbacks += shoutcastUrl
             }
         }
@@ -447,9 +453,8 @@ object StreamUrlResolver {
     }
 
     /** True for HTTP client/policy error codes where retrying the same URL will never succeed (e.g., 404 Not Found). */
-    fun isPermanentHttpFailure(statusCode: Int): Boolean =
-        statusCode == 400 || statusCode == 401 || statusCode == 403 ||
-            statusCode == 404 || statusCode == 410 || statusCode == 451
+    fun isPermanentHttpFailure(statusCode: Int): Boolean = statusCode == 400 || statusCode == 401 || statusCode == 403 ||
+        statusCode == 404 || statusCode == 410 || statusCode == 451
 
     /** True if the HTTP Content-Type header indicates an unpacked playlist manifest rather than raw audio/video. */
     fun looksLikePlaylistContentType(contentType: String?): Boolean {
@@ -463,8 +468,7 @@ object StreamUrlResolver {
     }
 
     /** True if an HTTP endpoint returned an HTML status/error page instead of an audio stream. */
-    fun isHtmlContentType(contentType: String?): Boolean =
-        contentType?.lowercase()?.contains("text/html") == true
+    fun isHtmlContentType(contentType: String?): Boolean = contentType?.lowercase()?.contains("text/html") == true
 
     private fun resolveRelative(baseUrl: String, entry: String): String? {
         val clean = entry.trim()

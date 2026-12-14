@@ -177,6 +177,9 @@ internal class GlesTextureCache(
         sharedPool?.pumpAsyncStreams(fetcher, prepareTopDownSlab = false)
     }
 
+    /** Flush all cached asset textures on the GL thread while preserving active media textures. */
+    fun flushCachedTextures() = coordinator.flushCachedTextures()
+
     fun canAcceptForegroundUpload(): Boolean = coordinator.canAcceptForegroundUpload()
 
     fun enqueuePriority(

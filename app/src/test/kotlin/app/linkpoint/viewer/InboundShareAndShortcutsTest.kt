@@ -190,6 +190,37 @@ class InboundShareAndShortcutsTest {
         assertFalse("Empty staged file must be deleted", emptyFile.exists())
     }
 
+    @Test
+    fun cleanupStaleFilesRemovesOrphansAndPreservesActivePendingShare() {
+        val cacheDir = tempFolder.newFolder("inbound_cache")
+        val stagingDir = File(cacheDir, "inbound_shares").apply { val _ = mkdirs() }
+        val stale1 = File(stagingDir, "shared_100.jpg").apply { writeBytes(ByteArray(64) { 1 }) }
+        val stale2 = File(stagingDir, "shared_200.png").apply { writeBytes(ByteArray(128) { 2 }) }
+        val active = File(stagingDir, "shared_300.webp").apply { writeBytes(ByteArray(96) { 3 }) }
+
+        val deletedKeepingActive = InboundShareStager.cleanupStaleFiles(cacheDir, keepFilePath = active.absolutePath)
+        assertEquals(2, deletedKeepingActive)
+        assertFalse("Stale inbound share 1 must be deleted", stale1.exists())
+        assertFalse("Stale inbound share 2 must be deleted", stale2.exists())
+        assertTrue("Active pending inbound share must be preserved", active.exists())
+
+        val deletedRemaining = InboundShareStager.cleanupStaleFiles(cacheDir, keepFilePath = null)
+        assertEquals(1, deletedRemaining)
+        assertFalse("Previously active share must be deleted when no longer pending", active.exists())
+    }
+
+    @Test
+    fun readAndDeleteStagedFileReadsBytesAndDeletesConsumedFile() {
+        val stagedFile = File(tempFolder.root, "consumed_share.jpg")
+        val expected = byteArrayOf(10, 20, 30, 40, 50)
+        stagedFile.writeBytes(expected)
+        assertTrue(stagedFile.exists())
+
+        val read = InboundShareStager.readAndDeleteStagedFile(stagedFile)
+        assertEquals(expected.toList(), read.toList())
+        assertFalse("Consumed staged inbound share file must be deleted after reading", stagedFile.exists())
+    }
+
     // ---- LauncherShortcutPlanner: 4-shortcut cap, ordering & credential safety -----------------
 
     @Test
