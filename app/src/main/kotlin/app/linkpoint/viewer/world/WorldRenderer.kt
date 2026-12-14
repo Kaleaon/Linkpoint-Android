@@ -3693,7 +3693,7 @@ class WorldRenderer(
             app.color[3]
         }
         if (hud && isInvisibleTex) {
-            return materials.face(INVISIBLE_APPEARANCE, null, blend = true, lighting) to "prim_blend"
+            return materials.face(INVISIBLE_APPEARANCE, null, blend = true, lighting, outputLinear = false) to "prim_blend"
         }
         val resolvedAlpha = AlphaResolver.resolve(
             hud = hud,
@@ -3766,6 +3766,7 @@ class WorldRenderer(
                     lighting,
                     doubleSided = doubleSided,
                     isolationKey = isolationKey,
+                    outputLinear = !hud,
                 ) to "prim_blend"
 
             WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE ->
@@ -3776,6 +3777,7 @@ class WorldRenderer(
                     lighting,
                     doubleSided = doubleSided,
                     isolationKey = isolationKey,
+                    outputLinear = !hud,
                 ) to "prim"
         }
     }
@@ -4674,7 +4676,7 @@ class WorldRenderer(
 
             if (staticHidden || hudInvisible) {
                 val hiddenMi = if (hud) {
-                    materials.face(INVISIBLE_APPEARANCE, null, blend = true, lighting)
+                    materials.face(INVISIBLE_APPEARANCE, null, blend = true, lighting, outputLinear = false)
                 } else {
                     materials.faceLitMasked(INVISIBLE_APPEARANCE, null, cutoff = 1.0f)
                 }

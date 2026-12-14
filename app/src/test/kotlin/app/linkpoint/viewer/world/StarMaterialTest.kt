@@ -78,8 +78,10 @@ class StarMaterialTest {
         // lldrawpoolwlsky.cpp:267 — rotatef(gFrameTimeSeconds*0.01f, 0, 0, 1).
         assertTrue("Z rotation by uStarAngle", src.contains("p.xy = mat2(c, s, -s, c) * p.xy;"))
         // starsV.glsl:50-51 — screenpos from the UNROTATED position.
-        assertTrue("screenpos from unrotated position",
-            src.contains("material.starScreenPos = vec4(getPosition().xy * 15000.0 * vec2(t, t), 0.0, 0.0);"))
+        assertTrue(
+            "screenpos from unrotated position",
+            src.contains("material.starScreenPos = vec4(getPosition().xy * 15000.0 * vec2(t, t), 0.0, 0.0);"),
+        )
         assertTrue("time wraps at 1.25", src.contains("float t = mod(materialParams.uStarTime, 1.25);"))
     }
 
@@ -89,7 +91,8 @@ class StarMaterialTest {
         // particle.mat does) — matc 1.53.4 has no getUV0() in the vertex stage.
         assertTrue("bloom mix", src.contains("vec4 col = mix(colA, colB, materialParams.uBlendFactor);"))
         assertTrue("bloom samplers", src.contains("vec4 colA = texture(materialParams_uBloom, getUV0());"))
-        assertTrue("vertex colour multiply", src.contains("col.rgb *= getColor().rgb;"))
+        assertTrue("bloom srgb decode", src.contains("col.rgb = srgbToLinear(col.rgb);"))
+        assertTrue("vertex colour srgb decode and multiply", src.contains("col.rgb *= srgbToLinear(getColor().rgb);"))
         // starsF.glsl:57-60 — the alpha ramp and the twinkle.
         assertTrue("smoothstep ramp", src.contains("float factor = smoothstep(0.0, 0.9, materialParams.uCustomAlpha);"))
         assertTrue("times 32 clamped", src.contains("col.a = clamp((col.a * factor) * 32.0, 0.0, 1.0);"))
