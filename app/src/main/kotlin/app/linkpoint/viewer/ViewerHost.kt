@@ -6358,13 +6358,19 @@ class ViewerHost(
 
     // ---- Per-Account Chat & IM Logs (Zero-Permission App-Private Storage) ----------------------
 
+    private fun connectedSelfName(): String? = if (session.state.value == ConnectionState.CONNECTED) {
+        session.selfName?.takeIf { it.isNotBlank() }
+    } else {
+        null
+    }
+
     fun activeAccountKey(): String {
         val grid = prefs.gridKey.ifBlank { "agni" }
-        val name = session.selfName?.takeIf { it.isNotBlank() } ?: prefs.rememberedName.ifBlank { "resident" }
+        val name = connectedSelfName() ?: prefs.rememberedName.ifBlank { "resident" }
         return "${grid}_$name"
     }
 
-    fun activeAccountLabel(): String = session.selfName?.takeIf { it.isNotBlank() } ?: prefs.rememberedName.ifBlank { "Resident" }
+    fun activeAccountLabel(): String = connectedSelfName() ?: prefs.rememberedName.ifBlank { "Resident" }
 
     fun setChatLogsEnabled(enabled: Boolean) {
         prefs.chatLogsEnabled = enabled

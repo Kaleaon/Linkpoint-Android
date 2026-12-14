@@ -1318,12 +1318,25 @@ class ViewerSession(
         profileWaits.clear()
     }
 
+    private fun resetPresenceState() {
+        _presenceConfig.update { it.copy(status = PresenceStatus.ONLINE) }
+        presenceAutoReplyPolicy.clearHistory()
+    }
+
     private fun resetSessionState() {
         resetEnvironmentState()
         _viewerTime.value = null
         cancelProfileWaits()
         setDisplayNameWait?.cancel()
         setDisplayNameWait = null
+        login = null
+        agentIdBacking = null
+        sessionIdBacking = null
+        secureSessionId = Messages.NULL_UUID
+        voice.localAgentId = null
+        materialWriter.clear()
+        materialEditInFlight = false
+        resetPresenceState()
         updateInventoryState { _, index ->
             index.clear()
             folderChildrenIndex.clear()
@@ -2091,7 +2104,7 @@ class ViewerSession(
      * commit is in flight the editor drops selection updates, and a second
      * commit is refused rather than interleaved.
      */
-    private var materialEditInFlight = false
+    @Volatile private var materialEditInFlight = false
 
     /** Queued material updates not yet flushed. */
     val materialUpdatesPending: Int get() = materialWriter.pendingCount
@@ -2105,10 +2118,16 @@ class ViewerSession(
     /** Terrain heights of the current region, filled in as LayerData arrives. */
     val heightmap = Heightmap()
 
-    private var login: LoginResult? = null
-    private lateinit var agentId: UUID
-    private lateinit var sessionId: UUID
-    private var secureSessionId: UUID = Messages.NULL_UUID
+    @Volatile private var login: LoginResult? = null
+
+    @Volatile private var agentIdBacking: UUID? = null
+
+    @Volatile private var sessionIdBacking: UUID? = null
+
+    @Volatile private var secureSessionId: UUID = Messages.NULL_UUID
+
+    private val agentId: UUID get() = checkNotNull(agentIdBacking) { "agentId accessed while disconnected" }
+    private val sessionId: UUID get() = checkNotNull(sessionIdBacking) { "sessionId accessed while disconnected" }
 
     @Volatile private var circuit: Circuit? = null
     private var jobs = mutableListOf<Job>()
@@ -2164,7 +2183,7 @@ class ViewerSession(
 
     @Volatile private var loginTimestampSecBacking: Long? = null
 
-    val selfId: UUID? get() = if (::agentId.isInitialized) agentId else null
+    val selfId: UUID? get() = agentIdBacking
     val selfName: String? get() = login?.fullName
     val currentCircuit: Circuit? get() = circuit
 
@@ -2180,6 +2199,9 @@ class ViewerSession(
         resetEnvironmentState()
         _viewerTime.value = null
         cancelProfileWaits()
+        materialWriter.clear()
+        materialEditInFlight = false
+        resetPresenceState()
         val baselineProfile = if (grid != null) {
             resetVoiceForGrid(grid.key)
             capabilitySeparator.switchGrid(grid, resetTargetSessionCaps = true)
@@ -2238,13 +2260,15 @@ class ViewerSession(
                 serverBacked = initialCurrent != null || initialMax != null,
                 canUpdate = false,
             )
-            agentId = UUID.fromString(result.agentId)
-            sessionId = UUID.fromString(result.sessionId)
+            val parsedAgentId = UUID.fromString(result.agentId)
+            val parsedSessionId = UUID.fromString(result.sessionId)
+            agentIdBacking = parsedAgentId
+            sessionIdBacking = parsedSessionId
             secureSessionId = runCatching { UUID.fromString(result.secureSessionId) }.getOrDefault(Messages.NULL_UUID)
             // U-10/U-62: the voice session needs our id to recognise a
             // moderator-mute aimed at us, and the current
             // voice-processing settings to hand the engine at join.
-            voice.localAgentId = agentId
+            voice.localAgentId = parsedAgentId
             voice.voiceProcessingSettings = { _voiceProcessingSettings.value }
             names[agentId] = result.fullName
             knownNamesDirty.set(false)
@@ -2264,6 +2288,7 @@ class ViewerSession(
                 }
             }
             if (matchingSnapshot != null) {
+                _presenceConfig.update { it.copy(status = matchingSnapshot.presenceStatus) }
                 _groupChat.value = matchingSnapshot.groupChat
                 synchronized(unreadCursorLock) {
                     groupChatReadCursorIds.clear()
@@ -4720,7 +4745,8 @@ class ViewerSession(
             }
 
             is Incoming.FindAgent -> {
-                if (!::agentId.isInitialized || m.hunterId == Messages.NULL_UUID || m.hunterId == agentId) {
+                val self = agentIdBacking
+                if (self == null || m.hunterId == Messages.NULL_UUID || m.hunterId == self) {
                     val friendName = names[m.preyId]
                         ?: _friends.value.firstOrNull { it.id == m.preyId }?.name
                         ?: _trackedFriendLocation.value?.takeIf { it.friendId == m.preyId }?.friendName
@@ -5413,10 +5439,11 @@ class ViewerSession(
                     list.map { f ->
                         var given = f.rightsGiven
                         var has = f.rightsHas
+                        val self = agentIdBacking
                         for ((relatedId, mask) in m.rights) {
-                            if (::agentId.isInitialized && m.agentId == agentId && relatedId == f.id) {
+                            if (self != null && m.agentId == self && relatedId == f.id) {
                                 given = mask
-                            } else if (::agentId.isInitialized && m.agentId == f.id && relatedId == agentId) {
+                            } else if (self != null && m.agentId == f.id && relatedId == self) {
                                 has = mask
                             } else if (relatedId == f.id) {
                                 given = mask
@@ -6423,7 +6450,7 @@ class ViewerSession(
             val existing = cur[groupId].orEmpty()
             // Avoid duplicating our own optimistic outgoing message if the simulator echoes it back
             // (tolerate minor negative wall-clock / NTP slews across threads).
-            if (!fromLocalSend && fromId != null && ::agentId.isInitialized && fromId == agentId) {
+            if (!fromLocalSend && fromId != null && fromId == agentIdBacking) {
                 val recentSelf = existing.lastOrNull { it.outgoing && it.text == text && now - it.timestampMs in -2_000L..10_000L }
                 if (recentSelf != null) return@update cur
             }
@@ -6447,7 +6474,7 @@ class ViewerSession(
     }
 
     private fun resolveConferenceParticipantName(residentId: UUID): String {
-        if (::agentId.isInitialized && residentId == agentId) {
+        if (residentId == agentIdBacking) {
             login?.fullName?.takeIf { it.isNotBlank() }?.let { return it }
         }
         names[residentId]?.takeIf { it.isNotBlank() }?.let { return it }
@@ -6494,7 +6521,7 @@ class ViewerSession(
                     fromId = senderId,
                     fromName = cleanSender,
                     text = messageText,
-                    outgoing = senderId != null && ::agentId.isInitialized && senderId == agentId,
+                    outgoing = senderId != null && senderId == agentIdBacking,
                 )
             }
             return
@@ -6609,7 +6636,7 @@ class ViewerSession(
         var appended = false
         _conferenceChat.update { cur ->
             val existing = cur[confSessionId].orEmpty()
-            if (!fromLocalSend && fromId != null && ::agentId.isInitialized && fromId == agentId) {
+            if (!fromLocalSend && fromId != null && fromId == agentIdBacking) {
                 val recentSelf = existing.lastOrNull { it.outgoing && it.text == text && now - it.timestampMs in -2_000L..10_000L }
                 if (recentSelf != null) return@update cur
             }
@@ -16062,13 +16089,15 @@ class ViewerSession(
     // ---- Grid Mute / Block List Sync & Enforcement --------------------------------------------
 
     private fun requestMuteListFromServer() {
-        if (!::agentId.isInitialized || !::sessionId.isInitialized) return
-        val cachedCrc = muteCacheStore.load(agentId)?.crc ?: 0L
-        circuit?.send(Messages.muteListRequest(agentId, sessionId, cachedCrc))
+        val self = agentIdBacking ?: return
+        val sid = sessionIdBacking ?: return
+        val cachedCrc = muteCacheStore.load(self)?.crc ?: 0L
+        circuit?.send(Messages.muteListRequest(self, sid, cachedCrc))
     }
 
     private fun onMuteListUpdate(m: Incoming.MuteListUpdate) {
-        if (!::agentId.isInitialized || m.agentId != agentId) return
+        val self = agentIdBacking ?: return
+        if (m.agentId != self) return
         val cleanFilename = m.filename.substringAfterLast('/').substringAfterLast('\\').trim()
         if (cleanFilename.isEmpty()) return
         while (activeMuteXfers.size >= MAX_ACTIVE_MUTE_XFERS) {
@@ -16095,10 +16124,10 @@ class ViewerSession(
     }
 
     private fun onUseCachedMuteList(m: Incoming.UseCachedMuteList) {
-        if (!::agentId.isInitialized) return
-        if (m.agentId != MuteListCodec.NULL_UUID && m.agentId != agentId) return
+        val self = agentIdBacking ?: return
+        if (m.agentId != MuteListCodec.NULL_UUID && m.agentId != self) return
         muteListSyncedFromServer = true
-        val cached = muteCacheStore.load(agentId)
+        val cached = muteCacheStore.load(self)
         if (cached != null) {
             applyMuteEntries(cached.entries, persistToCache = false)
         }
@@ -16106,10 +16135,10 @@ class ViewerSession(
 
     private fun onGenericMessage(m: Incoming.GenericMessage) {
         if (!m.method.equals("emptymutelist", ignoreCase = true)) return
-        if (!::agentId.isInitialized) return
-        if (m.agentId != MuteListCodec.NULL_UUID && m.agentId != agentId) return
+        val self = agentIdBacking ?: return
+        if (m.agentId != MuteListCodec.NULL_UUID && m.agentId != self) return
         muteListSyncedFromServer = true
-        muteCacheStore.save(agentId, "", 0L)
+        muteCacheStore.save(self, "", 0L)
         applyMuteEntries(emptyList(), persistToCache = false)
     }
 
@@ -16269,8 +16298,8 @@ class ViewerSession(
                 val rawText = String(assembled, Charsets.UTF_8)
                 val parsed = MuteListCodec.parse(rawText)
                 val crc = MuteListCodec.crc32(assembled)
-                if (::agentId.isInitialized) {
-                    muteCacheStore.save(agentId, rawText, crc)
+                agentIdBacking?.let { self ->
+                    muteCacheStore.save(self, rawText, crc)
                 }
                 muteListSyncedFromServer = true
                 applyMuteEntries(parsed, persistToCache = false)
@@ -16286,7 +16315,7 @@ class ViewerSession(
         var hops = 0
         while (cur.parentId != 0L && hops < 32) {
             val parent = scene.get(cur.parentId) ?: break
-            if (::agentId.isInitialized && parent.fullId == agentId) break
+            if (parent.fullId == agentIdBacking) break
             cur = parent
             hops++
         }
@@ -16350,9 +16379,10 @@ class ViewerSession(
                 .map { it.id }
             if (unknownAgents.isNotEmpty()) requestNames(unknownAgents)
         }
-        if (persistToCache && ::agentId.isInitialized) {
+        val self = agentIdBacking
+        if (persistToCache && self != null) {
             val formatted = MuteListCodec.format(enriched)
-            muteCacheStore.save(agentId, formatted, MuteListCodec.crc32(formatted))
+            muteCacheStore.save(self, formatted, MuteListCodec.crc32(formatted))
         }
     }
 
@@ -19088,7 +19118,7 @@ class ViewerSession(
             val conferenceSnapshot = _conferenceChat.value
             val activeConferences = _conferenceSessions.value.keys
             val muted = _mutedIds.value
-            val self = if (::agentId.isInitialized) agentId else null
+            val self = agentIdBacking
 
             if (nonUnreadLocalIds.isNotEmpty()) {
                 val activeIds = chatSnapshot.mapTo(HashSet(chatSnapshot.size)) { it.id }
@@ -22452,7 +22482,8 @@ class ViewerSession(
     ) {
         val wasEstablished = _state.value == ConnectionState.CONNECTED || _state.value == ConnectionState.RECONNECTING
         if (preserveReconnectState) {
-            if (wasEstablished && ::agentId.isInitialized) {
+            val snapshotAgentId = agentIdBacking
+            if (wasEstablished && snapshotAgentId != null) {
                 val orderedGroups = synchronized(groupSessionOrder) {
                     groupSessionOrder.toList().takeLast(MAX_ACTIVE_GROUP_SESSIONS)
                 }
@@ -22467,7 +22498,7 @@ class ViewerSession(
                     HashMap(groupChatReadCursorIds)
                 }
                 val snapshot = ReconnectSessionSnapshot(
-                    agentId = agentId,
+                    agentId = snapshotAgentId,
                     gridKey = currentGridKey,
                     groupSessionOrder = orderedGroups,
                     groupChat = liveGroupChat,

@@ -84,6 +84,11 @@ class MaterialWriter(
     /** Queue applying a base material asset to a face (queueApply, :340-391). False when the update is invalid — nothing is queued. */
     fun queueApply(objectId: UUID, side: Int, assetId: UUID): Boolean = queue(MaterialUpdate.Apply(objectId, side, assetId))
 
+    /** Drop all queued updates without sending an HTTP request (e.g. on disconnect or grid switch). */
+    fun clear() {
+        pending.clear()
+    }
+
     private fun queue(update: MaterialUpdate): Boolean {
         if (!isValid(update)) return false
         pending += update
