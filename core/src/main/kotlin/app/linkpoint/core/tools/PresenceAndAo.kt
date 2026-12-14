@@ -101,17 +101,26 @@ enum class AoSlot(val label: String, val shortLabel: String) {
     WALK("Walking", "Walk"),
     RUN("Running", "Run"),
     FLY("Flying", "Fly"),
+    FLY_SLOW("Flying Slow", "Fly Slow"),
     HOVER("Hovering", "Hover"),
     FLY_UP("Flying Up", "Fly Up"),
     FLY_DOWN("Flying Down", "Fly Down"),
     SIT("Sitting", "Sit"),
     GROUND_SIT("Ground Sit", "Ground Sit"),
+    PRE_JUMP("Pre-Jumping", "Pre-Jump"),
     JUMP("Jumping", "Jump"),
     FALL("Falling", "Fall"),
+    LAND("Landing", "Land"),
+    SOFT_LAND("Soft Landing", "Soft Land"),
     CROUCH("Crouching", "Crouch"),
     CROUCH_WALK("Crouch Walking", "Crouch Walk"),
     TURN_LEFT("Turning Left", "Turn L"),
     TURN_RIGHT("Turning Right", "Turn R"),
+    SWIM_IDLE("Floating", "Float"),
+    SWIM_FORWARD("Swimming Forward", "Swim Fwd"),
+    SWIM_UP("Swimming Up", "Swim Up"),
+    SWIM_DOWN("Swimming Down", "Swim Down"),
+    TYPING("Typing", "Typing"),
     ;
 
     companion object {
@@ -134,6 +143,7 @@ data class AoSet(
     val standCycleSeconds: Int = 30,
     val randomizeStands: Boolean = false,
     val overrideSits: Boolean = false,
+    val yieldToHudAo: Boolean = false,
 ) {
     fun animationsFor(slot: AoSlot): List<AoAnimEntry> = slots[slot].orEmpty()
 
@@ -182,22 +192,42 @@ data class AoLocomotionState(
     val isJumping: Boolean = false,
     val isCrouching: Boolean = false,
     val isCrouchWalking: Boolean = false,
+    val isPreJumping: Boolean = false,
+    val isLanding: Boolean = false,
+    val isSoftLanding: Boolean = false,
+    val isFlyingSlow: Boolean = false,
+    val isSwimming: Boolean = false,
+    val isTyping: Boolean = false,
 ) {
     fun detectSlot(): AoSlot = when {
         isGroundSitting -> AoSlot.GROUND_SIT
 
         isSeated -> AoSlot.SIT
 
+        isSwimming -> when {
+            up > 0 -> AoSlot.SWIM_UP
+            up < 0 -> AoSlot.SWIM_DOWN
+            forward != 0 || strafe != 0 -> AoSlot.SWIM_FORWARD
+            else -> AoSlot.SWIM_IDLE
+        }
+
         isFlying -> when {
             up > 0 -> AoSlot.FLY_UP
             up < 0 -> AoSlot.FLY_DOWN
+            isFlyingSlow -> AoSlot.FLY_SLOW
             forward != 0 || strafe != 0 -> AoSlot.FLY
             else -> AoSlot.HOVER
         }
 
         isFalling -> AoSlot.FALL
 
+        isPreJumping -> AoSlot.PRE_JUMP
+
         isJumping || up > 0 -> AoSlot.JUMP
+
+        isSoftLanding -> AoSlot.SOFT_LAND
+
+        isLanding -> AoSlot.LAND
 
         isCrouchWalking || ((isCrouching || up < 0) && (forward != 0 || strafe != 0)) -> AoSlot.CROUCH_WALK
 
@@ -221,6 +251,9 @@ data class AoRuntimeState(
     val detectedSlot: AoSlot = AoSlot.STAND,
     val playingAssetId: UUID? = null,
     val playingName: String? = null,
+    val hudAoConflictDetected: Boolean = false,
+    val hudAoConflictSourceName: String? = null,
+    val yieldedToHudAo: Boolean = false,
 )
 
 /**
@@ -248,6 +281,8 @@ class ClientAoController(
         locomotion: AoLocomotionState,
         nowMs: Long,
         forceNextStand: Boolean = false,
+        hudAoConflictDetected: Boolean = false,
+        hudAoConflictSourceName: String? = null,
     ): Pair<List<Pair<UUID, Boolean>>, AoRuntimeState> {
         val activeSet = profile.activeSet()
         val slot = locomotion.detectSlot()
@@ -262,6 +297,26 @@ class ClientAoController(
                 detectedSlot = slot,
                 playingAssetId = null,
                 playingName = null,
+                hudAoConflictDetected = hudAoConflictDetected,
+                hudAoConflictSourceName = hudAoConflictSourceName,
+                yieldedToHudAo = false,
+            )
+        }
+
+        // Optional HUD AO yield: when a worn scripted HUD AO is actively animating the avatar
+        // and the set is configured to yield, stop client AO overrides cleanly.
+        if (hudAoConflictDetected && activeSet.yieldToHudAo) {
+            val stopList = stopCurrent()
+            return stopList to AoRuntimeState(
+                enabled = true,
+                activeSetId = activeSet.id,
+                activeSetName = activeSet.name,
+                detectedSlot = slot,
+                playingAssetId = null,
+                playingName = null,
+                hudAoConflictDetected = true,
+                hudAoConflictSourceName = hudAoConflictSourceName,
+                yieldedToHudAo = true,
             )
         }
 
@@ -275,6 +330,9 @@ class ClientAoController(
                 detectedSlot = slot,
                 playingAssetId = null,
                 playingName = null,
+                hudAoConflictDetected = hudAoConflictDetected,
+                hudAoConflictSourceName = hudAoConflictSourceName,
+                yieldedToHudAo = false,
             )
         }
 
@@ -299,7 +357,31 @@ class ClientAoController(
             detectedSlot = slot,
             playingAssetId = playingAssetId,
             playingName = playingName,
+            hudAoConflictDetected = hudAoConflictDetected,
+            hudAoConflictSourceName = hudAoConflictSourceName,
+            yieldedToHudAo = false,
         )
+    }
+
+    /**
+     * Clears local simulator playback tracking after a teleport or region crossing without
+     * emitting a stop packet to the previous simulator. The next [evaluate] call will
+     * immediately emit a fresh `AgentAnimation` start packet on the destination simulator.
+     */
+    fun invalidateSimulatorState() {
+        playingAssetId = null
+        playingName = null
+    }
+
+    /**
+     * Returns the remaining milliseconds until the next stand cycle for [set] at [nowMs],
+     * bounded within `[0, cycleMs]`.
+     */
+    fun remainingStandCycleMs(set: AoSet, nowMs: Long): Long {
+        val cycleMs = set.standCycleSeconds.coerceIn(5, 600) * 1_000L
+        if (lastStandSwitchMs <= 0L) return cycleMs
+        val elapsed = (nowMs - lastStandSwitchMs).coerceAtLeast(0L)
+        return (cycleMs - elapsed).coerceAtLeast(0L)
     }
 
     /** Stop any active override cleanly (e.g. on disconnect or logout). */
@@ -349,7 +431,12 @@ class ClientAoController(
             AoSlot.RUN -> set.animationsFor(AoSlot.WALK)
             AoSlot.CROUCH_WALK -> set.animationsFor(AoSlot.CROUCH)
             AoSlot.FLY_UP, AoSlot.FLY_DOWN -> set.animationsFor(AoSlot.FLY).ifEmpty { set.animationsFor(AoSlot.HOVER) }
+            AoSlot.FLY_SLOW -> set.animationsFor(AoSlot.FLY).ifEmpty { set.animationsFor(AoSlot.HOVER) }
             AoSlot.HOVER -> set.animationsFor(AoSlot.FLY)
+            AoSlot.SWIM_FORWARD -> set.animationsFor(AoSlot.SWIM_IDLE)
+            AoSlot.SWIM_UP, AoSlot.SWIM_DOWN -> set.animationsFor(AoSlot.SWIM_FORWARD).ifEmpty { set.animationsFor(AoSlot.SWIM_IDLE) }
+            AoSlot.SOFT_LAND -> set.animationsFor(AoSlot.LAND)
+            AoSlot.PRE_JUMP -> set.animationsFor(AoSlot.JUMP)
             AoSlot.TURN_LEFT, AoSlot.TURN_RIGHT -> set.animationsFor(AoSlot.STAND)
             else -> emptyList()
         }
@@ -390,7 +477,7 @@ object AoCodec {
         appendLine("active=${esc(profile.activeSetId)}")
         for (set in profile.sets) {
             appendLine(
-                "set|${esc(set.id)}|${esc(set.name)}|${set.standCycleSeconds}|${set.randomizeStands}|${set.overrideSits}",
+                "set|${esc(set.id)}|${esc(set.name)}|${set.standCycleSeconds}|${set.randomizeStands}|${set.overrideSits}|${set.yieldToHudAo}",
             )
             for ((slot, entries) in set.slots) {
                 for (entry in entries) {
@@ -421,7 +508,15 @@ object AoCodec {
                         val cycle = parts[3].toIntOrNull()?.coerceIn(5, 600) ?: 30
                         val rand = parts[4].toBooleanStrictOrNull() ?: false
                         val sits = parts[5].toBooleanStrictOrNull() ?: false
-                        setsById[id] = AoSet(id = id, name = name, standCycleSeconds = cycle, randomizeStands = rand, overrideSits = sits)
+                        val yieldHud = parts.getOrNull(6)?.toBooleanStrictOrNull() ?: false
+                        setsById[id] = AoSet(
+                            id = id,
+                            name = name,
+                            standCycleSeconds = cycle,
+                            randomizeStands = rand,
+                            overrideSits = sits,
+                            yieldToHudAo = yieldHud,
+                        )
                         setOrder += id
                     }
                 }
@@ -481,6 +576,9 @@ object ZhaoAoNotecardParser {
             "walking" to AoSlot.WALK,
             "running" to AoSlot.RUN,
             "flying" to AoSlot.FLY,
+            "flying slow" to AoSlot.FLY_SLOW,
+            "fly slow" to AoSlot.FLY_SLOW,
+            "flyingslow" to AoSlot.FLY_SLOW,
             "hovering" to AoSlot.HOVER,
             "hovering up" to AoSlot.FLY_UP,
             "flying up" to AoSlot.FLY_UP,
@@ -490,16 +588,38 @@ object ZhaoAoNotecardParser {
             "sitting on ground" to AoSlot.GROUND_SIT,
             "ground sitting" to AoSlot.GROUND_SIT,
             "ground sit" to AoSlot.GROUND_SIT,
+            "pre jumping" to AoSlot.PRE_JUMP,
+            "pre-jumping" to AoSlot.PRE_JUMP,
+            "prejumping" to AoSlot.PRE_JUMP,
+            "pre jump" to AoSlot.PRE_JUMP,
+            "pre-jump" to AoSlot.PRE_JUMP,
             "jumping" to AoSlot.JUMP,
             "falling" to AoSlot.FALL,
             "falling down" to AoSlot.FALL,
             "fall" to AoSlot.FALL,
+            "landing" to AoSlot.LAND,
+            "land" to AoSlot.LAND,
+            "soft landing" to AoSlot.SOFT_LAND,
+            "soft land" to AoSlot.SOFT_LAND,
+            "softlanding" to AoSlot.SOFT_LAND,
             "crouching" to AoSlot.CROUCH,
             "crouch walking" to AoSlot.CROUCH_WALK,
             "crouch walk" to AoSlot.CROUCH_WALK,
             "crouchwalking" to AoSlot.CROUCH_WALK,
             "turning left" to AoSlot.TURN_LEFT,
             "turning right" to AoSlot.TURN_RIGHT,
+            "floating" to AoSlot.SWIM_IDLE,
+            "swimming" to AoSlot.SWIM_IDLE,
+            "swimming idle" to AoSlot.SWIM_IDLE,
+            "swim idle" to AoSlot.SWIM_IDLE,
+            "swimming forward" to AoSlot.SWIM_FORWARD,
+            "swim forward" to AoSlot.SWIM_FORWARD,
+            "swim" to AoSlot.SWIM_FORWARD,
+            "swimming up" to AoSlot.SWIM_UP,
+            "swim up" to AoSlot.SWIM_UP,
+            "swimming down" to AoSlot.SWIM_DOWN,
+            "swim down" to AoSlot.SWIM_DOWN,
+            "typing" to AoSlot.TYPING,
         )
 
     private val WHITESPACE_REGEX = Regex("\\s+")

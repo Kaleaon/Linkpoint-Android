@@ -922,4 +922,52 @@ class SharedHudCoordinatorTest {
         assertEquals(listOf(801L), controls.visibleHudIds)
         assertFalse(802L in controls.visibleHudIds)
     }
+
+    @Test
+    fun `onHudGrabDown returns false without throwing when beginTouchObject fails while disconnected`() {
+        val scene = SceneStore()
+        val ownAvatarId = 1L
+        scene.putForTest(
+            SimObject(
+                localId = 901L,
+                fullId = UUID.randomUUID(),
+                parentId = ownAvatarId,
+                pcode = PCode.PRIM,
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+            ),
+        )
+        val multiHudState = MultiHudState()
+        val hudCenter = AttachmentPoint.of(AttachmentPoint.HUD_CENTER)!!
+        val grabHit = HudPickHit(
+            hudRootId = 901L,
+            point = hudCenter,
+            pick = HudPick(901L, 0, Vec3.ZERO, Vec3(0.5f, 0.5f, 0f), Vec3(0.5f, 0.5f, 0f), 1f),
+            position = Vec3.ZERO,
+        )
+        val controls = SharedHudControlCoordinator(
+            multiHudState = multiHudState,
+            wornHudTracker = SharedWornHudTracker(scene) { null },
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { false },
+            isDiagnosticPickMode = { false },
+            surfaceProvider = { null },
+            invalidateVirtualNodes = {},
+            performHaptic = { _, _ -> },
+            focusedHudNodeProvider = { null },
+            surfaceSizeProvider = { 1000 to 1000 },
+            pickAt = { _, _, _, _ -> grabHit },
+            pickHud = { _, _, _, _, _ -> grabHit },
+            onTap = { _, _, _, _ -> true },
+            activateVirtualPrim = { _, _, _, _, _ -> false },
+            beginTouchObject = { _, _, _, _, _, _, _ ->
+                throw IllegalStateException("Not connected to Second Life")
+            },
+            updateTouchObject = { _, _, _, _, _, _, _ -> },
+            endTouchObject = { _, _, _, _, _, _, _ -> },
+        )
+
+        controls.updateWornHuds(ownAvatarId)
+        assertFalse(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+        assertNull(controls.activeHudGrab)
+    }
 }

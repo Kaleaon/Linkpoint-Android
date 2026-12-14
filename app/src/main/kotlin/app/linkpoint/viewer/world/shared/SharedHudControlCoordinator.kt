@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
+import app.linkpoint.viewer.ui.runConnectedSessionAction
 import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.HudPickHit
@@ -67,13 +68,19 @@ class SharedHudControlCoordinator(
         onTap = onTap,
         activateVirtualPrim = activateVirtualPrim,
         beginTouchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
-            session.beginTouchObject(localId, faceIndex, position, uv, st, normal, binormal)
+            var started = false
+            val _ = runConnectedSessionAction(session) {
+                started = session.beginTouchObject(localId, faceIndex, position, uv, st, normal, binormal)
+            }
+            started
         },
         updateTouchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
-            session.updateTouchObject(localId, faceIndex, position, uv, st, normal, binormal)
+            val _ = runConnectedSessionAction(session) {
+                val _ = session.updateTouchObject(localId, faceIndex, position, uv, st, normal, binormal)
+            }
         },
         endTouchObject = { localId, faceIndex, position, uv, st, normal, binormal ->
-            session.endTouchObject(localId, faceIndex, position, uv, st, normal, binormal)
+            val _ = session.endTouchObject(localId, faceIndex, position, uv, st, normal, binormal)
         },
     )
 
@@ -296,16 +303,24 @@ class SharedHudControlCoordinator(
         val hudEditActive = isHudEditActive()
         if (!hudEditActive && !isDiagnosticPickMode() && visibleHudIds.isNotEmpty() && viewWidth > 0 && viewHeight > 0) {
             val hit = pickAt(x, y, viewWidth, viewHeight)
-            if (hit != null && beginTouchObject(
-                    hit.pick.localId,
-                    hit.pick.faceIndex,
-                    hit.position,
-                    hit.pick.uv,
-                    hit.pick.st,
-                    hit.pick.normal,
-                    hit.pick.binormal,
-                )
-            ) {
+            val started = if (hit != null) {
+                try {
+                    beginTouchObject(
+                        hit.pick.localId,
+                        hit.pick.faceIndex,
+                        hit.position,
+                        hit.pick.uv,
+                        hit.pick.st,
+                        hit.pick.normal,
+                        hit.pick.binormal,
+                    )
+                } catch (_: IllegalStateException) {
+                    false
+                }
+            } else {
+                false
+            }
+            if (hit != null && started) {
                 activeHudGrab = hit
                 performHaptic(view, HapticEffect.HUD_TAP)
                 return true

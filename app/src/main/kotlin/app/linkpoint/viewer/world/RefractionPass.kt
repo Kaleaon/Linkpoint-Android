@@ -41,15 +41,20 @@ class RefractionPass(
     private var colorTexture: Texture? = null
     private var depthTexture: Texture? = null
     private var renderTarget: RenderTarget? = null
+    private var requestedWidth = 0
+    private var requestedHeight = 0
     private var targetWidth = 0
     private var targetHeight = 0
     private var resolvedColorFormat: Texture.InternalFormat? = null
 
-    /** The colour texture the pass renders into, or null before the first resize. */
+    /** The colour texture the pass renders into, or null before the first permitted [render]. */
     val texture: Texture? get() = colorTexture
 
-    /** True once a target exists (i.e. after the first [resize]). */
+    /** True once an offscreen target is currently allocated (after the first permitted [render]). */
     val isReady: Boolean get() = renderTarget != null
+
+    /** True once [resize] has recorded a valid positive viewport dimension. */
+    val hasViewportSize: Boolean get() = requestedWidth > 0 && requestedHeight > 0
 
     init {
         view.scene = scene
@@ -97,19 +102,37 @@ class RefractionPass(
     }
 
     /**
-     * (Re)create the offscreen target at half the viewport size. No-op when
-     * the size is unchanged and a target already exists; safe to call before
-     * the first frame (the pass simply renders nothing until then).
+     * Record the half-resolution target size for future renders without allocating GPU textures.
+     * Destroys any existing target whose dimensions no longer match so the next permitted [render]
+     * lazily recreates it at the updated size. Callers must unbind [texture] via
+     * `bindWaterRefractionMap(null)` before calling [resize].
      *
-     * Falls back once to [Texture.InternalFormat.RGBA8] if allocating an HDR
-     * `R11F_G11F_B10F` target fails; if `RGBA8` allocation also fails, cleans
-     * up any partial resources and leaves [texture] null so callers disable
-     * screen-space refraction cleanly.
+     * Lazy target allocation in [ensureTarget] falls back once to [Texture.InternalFormat.RGBA8]
+     * if allocating an HDR `R11F_G11F_B10F` target fails; if `RGBA8` allocation also fails, it
+     * cleans up any partial resources and leaves [texture] null so callers disable screen-space
+     * refraction cleanly.
      */
     fun resize(viewportWidth: Int, viewportHeight: Int) {
+        if (viewportWidth <= 0 || viewportHeight <= 0) {
+            requestedWidth = 0
+            requestedHeight = 0
+            destroyTarget()
+            return
+        }
         val w = (viewportWidth / 2).coerceAtLeast(1)
         val h = (viewportHeight / 2).coerceAtLeast(1)
-        if (w == targetWidth && h == targetHeight && renderTarget != null) return
+        requestedWidth = w
+        requestedHeight = h
+        if (renderTarget != null && (w != targetWidth || h != targetHeight)) {
+            destroyTarget()
+        }
+    }
+
+    private fun ensureTarget(): Boolean {
+        val w = requestedWidth
+        val h = requestedHeight
+        if (w <= 0 || h <= 0) return false
+        if (renderTarget != null && w == targetWidth && h == targetHeight) return true
         destroyTarget()
         val initialFormat = selectColorFormat()
         val created = if (tryCreateTarget(w, h, initialFormat)) {
@@ -127,6 +150,7 @@ class RefractionPass(
             targetWidth = 0
             targetHeight = 0
         }
+        return created
     }
 
     private fun tryCreateTarget(w: Int, h: Int, colorFormat: Texture.InternalFormat): Boolean {
@@ -171,13 +195,24 @@ class RefractionPass(
     }
 
     /**
-     * Render the behind-water scene into the target. Must be called between
-     * `Renderer.beginFrame` and `endFrame`; no-op before the first [resize].
-     * The caller owns the camera pose — this pass shares the main Camera, so
-     * it renders whatever the main view is about to render.
+     * Lazily allocate the offscreen target (if [resize] recorded a valid viewport) and render the
+     * behind-water scene into it. Must be called between `Renderer.beginFrame` and `endFrame`;
+     * no-op before the first valid [resize]. The caller owns the camera pose — this pass shares
+     * the main Camera, so it renders whatever the main view is about to render.
      */
     fun render(renderer: Renderer) {
-        if (renderTarget != null) renderer.render(view)
+        if (ensureTarget()) {
+            renderer.render(view)
+        }
+    }
+
+    /**
+     * Release the offscreen color, depth, and render-target handles while preserving the recorded
+     * viewport dimensions so a later permitted [render] can lazily reallocate them. Callers MUST
+     * unbind [texture] via `bindWaterRefractionMap(null)` before calling this method.
+     */
+    fun releaseTarget() {
+        destroyTarget()
     }
 
     private fun destroyTarget() {

@@ -202,6 +202,56 @@ class SystemDialogAndCsubTest {
     }
 
     @Test
+    fun `worn HUD dialogs bypass do not disturb and zen mode while world dialogs remain suppressed`() {
+        val hudDialog = ScriptDialog(
+            objectId = UUID.randomUUID(),
+            objectName = "AO HUD",
+            ownerName = "Self Resident",
+            message = "Select walk",
+            channel = -100,
+            imageId = UUID(0, 0),
+            buttons = listOf("Walk 1", "Walk 2"),
+            isFromWornHud = true,
+        )
+        val worldDialog = ScriptDialog(
+            objectId = UUID.randomUUID(),
+            objectName = "Shop Kiosk",
+            ownerName = "Merchant",
+            message = "Pick item",
+            channel = -200,
+            imageId = UUID(0, 0),
+            buttons = listOf("Buy"),
+            isFromWornHud = false,
+        )
+
+        val dndQueue = SystemDialogQueueBuilder.buildQueue(
+            scriptPermissions = emptyList(),
+            notifications = emptyList(),
+            offers = emptyList(),
+            paymentTarget = null,
+            dialogs = listOf(worldDialog, hudDialog),
+            doNotDisturb = true,
+            isZen = false,
+        )
+        assertEquals(1, dndQueue.size)
+        val dndPrompt = dndQueue.single() as SystemDialogMoment.ScriptDialogPrompt
+        assertEquals(hudDialog, dndPrompt.dialog)
+
+        val zenQueue = SystemDialogQueueBuilder.buildQueue(
+            scriptPermissions = emptyList(),
+            notifications = emptyList(),
+            offers = emptyList(),
+            paymentTarget = null,
+            dialogs = listOf(worldDialog, hudDialog),
+            doNotDisturb = false,
+            isZen = true,
+        )
+        assertEquals(1, zenQueue.size)
+        val zenPrompt = zenQueue.single() as SystemDialogMoment.ScriptDialogPrompt
+        assertEquals(hudDialog, zenPrompt.dialog)
+    }
+
+    @Test
     fun `csub registry covers all 21 canonical screens plus build, tracks active sub-views, rejects unknown ids, and resets cleanly`() {
         assertEquals(21, ScreenSubViewRegistry.CANONICAL_SCREENS.size)
         for (screen in ScreenSubViewRegistry.CANONICAL_SCREENS) {

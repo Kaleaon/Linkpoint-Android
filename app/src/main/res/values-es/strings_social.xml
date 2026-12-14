@@ -377,6 +377,7 @@
     <string name="notif_direct_reply_you">Tú.</string>
     <string name="notif_direct_reply_disconnected_text">Responder no enviado — desconectado. Pulse para reconectar.</string>
     <string name="notif_direct_reply_disconnected_action">Reconectar</string>
+    <string name="notif_direct_reply_session_changed_text">Respuesta no enviada — cambió la red o cuenta activa.</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d avatar · %2$d en el campo de chat</item>
         <item quantity="many">Avatares %1$d · %2$d en el campo de chat</item>
