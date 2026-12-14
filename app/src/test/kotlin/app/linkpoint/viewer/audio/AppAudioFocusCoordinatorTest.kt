@@ -339,6 +339,102 @@ class AppAudioFocusCoordinatorTest {
         val src = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/audio/StreamPlayer.kt").readText()
         assertTrue(src.contains(".setAudioAttributes(audioAttrs, false)"))
         assertTrue(src.contains(".setHandleAudioBecomingNoisy(true)"))
+        assertTrue(src.contains("PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY"))
+        assertTrue(src.contains("onAudioBecomingNoisy()"))
+    }
+
+    @Test
+    fun mediaAudioBecomingNoisyAbandonsFocusStaysPausedAcrossPassiveUpdatesAndVoiceReleaseUntilRecovery() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+        val voiceOwner = Any()
+
+        // Active parcel playback acquires shared AUDIOFOCUS_GAIN.
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertTrue(coordinator.isMediaFocusHeld)
+        assertEquals(1, bridge.mediaRequestCount)
+        assertEquals(0, bridge.mediaAbandonCount)
+
+        // Headphones disconnect -> abandons media focus and transitions to PAUSED.
+        coordinator.onMediaAudioBecomingNoisy()
+        assertFalse(coordinator.isMediaFocusHeld)
+        assertEquals(1, bridge.mediaAbandonCount)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+
+        // Second noisy callback (e.g. both music & media streams firing) is a no-op without double-abandoning.
+        coordinator.onMediaAudioBecomingNoisy()
+        assertFalse(coordinator.isMediaFocusHeld)
+        assertEquals(1, bridge.mediaAbandonCount)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+
+        // Passive setMediaPlaybackWanted(true) re-applies keep media PAUSED and do not re-request focus.
+        assertEquals(MediaFocusState.PAUSED, coordinator.setMediaPlaybackWanted(true))
+        assertEquals(1, bridge.mediaRequestCount)
+        assertFalse(coordinator.isMediaFocusHeld)
+
+        // Starting and releasing a voice call does not un-pause or restart parcel audio aloud.
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestVoiceFocus(voiceOwner) {},
+        )
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertEquals(MediaFocusState.PAUSED, coordinator.setMediaPlaybackWanted(true))
+        coordinator.abandonVoiceFocus(voiceOwner, externalLoss = false)
+        assertFalse(coordinator.isVoiceFocusActive)
+        assertFalse(coordinator.isMediaFocusHeld)
+        assertEquals(1, bridge.mediaRequestCount)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+
+        // Explicit user recovery restores AUDIOFOCUS_GAIN and transitions to GAINED.
+        assertEquals(MediaFocusState.GAINED, coordinator.requestMediaFocusRecovery())
+        assertEquals(2, bridge.mediaRequestCount)
+        assertTrue(coordinator.isMediaFocusHeld)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+    }
+
+    @Test
+    fun mediaAudioBecomingNoisyIsNoOpWhenMediaNotWanted() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+
+        coordinator.onMediaAudioBecomingNoisy()
+
+        assertFalse(coordinator.isMediaFocusHeld)
+        assertEquals(0, bridge.mediaRequestCount)
+        assertEquals(0, bridge.mediaAbandonCount)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+    }
+
+    @Test
+    fun mediaAudioBecomingNoisyDuringActiveVoiceStaysPausedAfterVoiceRelease() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+        val voiceOwner = Any()
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestVoiceFocus(voiceOwner) {},
+        )
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+        assertEquals(1, bridge.mediaAbandonCount)
+
+        // Noisy disconnect while ducked during voice call marks permanent pause without double-abandoning.
+        coordinator.onMediaAudioBecomingNoisy()
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertEquals(1, bridge.mediaAbandonCount)
+        assertEquals(MediaFocusState.PAUSED, coordinator.setMediaPlaybackWanted(true))
+
+        // Voice release sees mediaLostPermanently == true and keeps media PAUSED.
+        coordinator.abandonVoiceFocus(voiceOwner, externalLoss = false)
+        assertFalse(coordinator.isMediaFocusHeld)
+        assertEquals(1, bridge.mediaRequestCount)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+
+        // Explicit recovery resumes parcel media once user taps play/reconnect.
+        assertEquals(MediaFocusState.GAINED, coordinator.requestMediaFocusRecovery())
+        assertTrue(coordinator.isMediaFocusHeld)
+        assertEquals(2, bridge.mediaRequestCount)
     }
 
     @Test

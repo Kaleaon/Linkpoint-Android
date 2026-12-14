@@ -55,6 +55,7 @@ object Caps {
         "ReadOfflineMsgs",
         "SimulatorFeatures",
         "AgentPreferences",
+        "UpdateAgentInformation",
         "GetDisplayNames",
         "SetDisplayName",
         "UpdateAvatarAppearance",

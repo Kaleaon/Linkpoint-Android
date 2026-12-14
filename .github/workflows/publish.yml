@@ -165,14 +165,10 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v1-${{ runner.os }}-app-build-${{ github.sha }}
+          key: gradle-build-cache-v2-${{ runner.os }}-release-${{ github.sha }}
           restore-keys: |
-            gradle-build-cache-v1-${{ runner.os }}-app-build-
-            gradle-build-cache-v1-${{ runner.os }}-app-${{ github.sha }}
-            gradle-build-cache-v1-${{ runner.os }}-app-
-            gradle-build-cache-v1-${{ runner.os }}-core-${{ github.sha }}
-            gradle-build-cache-v1-${{ runner.os }}-core-
-            gradle-build-cache-v1-${{ runner.os }}-
+            gradle-build-cache-v2-${{ runner.os }}-release-
+            gradle-build-cache-v2-${{ runner.os }}-app-build-
 
       - name: Decode release signing keystore
         id: release-keystore

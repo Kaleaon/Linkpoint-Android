@@ -68,23 +68,35 @@ object EquirectangularStitcher {
                 if (ax >= ay && ax >= az) {
                     ma = ax
                     if (dx > 0f) {
-                        faceIdx = FACE_POS_X; sc = -dy; tc = -dz
+                        faceIdx = FACE_POS_X
+                        sc = -dy
+                        tc = -dz
                     } else {
-                        faceIdx = FACE_NEG_X; sc = dy; tc = -dz
+                        faceIdx = FACE_NEG_X
+                        sc = dy
+                        tc = -dz
                     }
                 } else if (ay >= ax && ay >= az) {
                     ma = ay
                     if (dy > 0f) {
-                        faceIdx = FACE_POS_Y; sc = dx; tc = -dz
+                        faceIdx = FACE_POS_Y
+                        sc = dx
+                        tc = -dz
                     } else {
-                        faceIdx = FACE_NEG_Y; sc = -dx; tc = -dz
+                        faceIdx = FACE_NEG_Y
+                        sc = -dx
+                        tc = -dz
                     }
                 } else {
                     ma = az
                     if (dz > 0f) {
-                        faceIdx = FACE_POS_Z; sc = -dy; tc = dx
+                        faceIdx = FACE_POS_Z
+                        sc = -dy
+                        tc = dx
                     } else {
-                        faceIdx = FACE_NEG_Z; sc = -dy; tc = -dx
+                        faceIdx = FACE_NEG_Z
+                        sc = -dy
+                        tc = -dx
                     }
                 }
 
@@ -137,8 +149,7 @@ object EquirectangularStitcher {
      * Build standard Google Photo Sphere (`GPano`) XMP XML packet so Google Photos, Flickr,
      * and VR viewers recognize the exported JPEG as an interactive 360° panorama.
      */
-    fun buildGpanoXmp(width: Int, height: Int, headingDegrees: Float = 0f): String =
-        """<x:xmpmeta xmlns:x="adobe:ns:meta/">
+    fun buildGpanoXmp(width: Int, height: Int, headingDegrees: Float = 0f): String = """<x:xmpmeta xmlns:x="adobe:ns:meta/">
   <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
     <rdf:Description rdf:about="" xmlns:GPano="http://ns.google.com/photos/1.0/panorama/">
       <GPano:ProjectionType>equirectangular</GPano:ProjectionType>
