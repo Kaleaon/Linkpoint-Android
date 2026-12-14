@@ -281,6 +281,10 @@
     <string name="settings_reduce_motion">减少运动</string>
     <string name="settings_reduce_motion_enabled_summary">启用——装饰品牌和复苏动画即刻向静态帧快来.</string>
     <string name="settings_reduce_motion_disabled_summary">遵循 Android 删除动画设置; 打开以禁用 Linkpoint 中的非必需运动</string>
+    <string name="settings_large_type_title">大号字体</string>
+    <string name="settings_large_type_summary_on">已启用 — 在所有布局包中将正文放大至 18sp，并将小标签提升至 14sp</string>
+    <string name="settings_large_type_summary_off">默认字体比例 — 开启后在所有布局包中使用 18sp 正文和 14sp 小标签</string>
+    <string name="settings_large_type_badge_on">大号字体：开</string>
     <string name="settings_lovense_panel_title">Lovense Haptics (标准 API)</string>
     <string name="settings_lovense_subtitle_disabled">已禁用( opt- in)</string>
     <string name="settings_lovense_subtitle_paused">已暂停 ^ 恐慌停止活动</string>
@@ -554,7 +558,7 @@
     <string name="settings_keyword_alerts_enable_title">启用关键词提醒</string>
     <string name="settings_keyword_alerts_enable_summary">当聊天中出现自定义词语时发出提醒</string>
     <string name="settings_keyword_alerts_input_label">关键词</string>
-    <string name="settings_keyword_alerts_input_placeholder">Kalea、音乐、活动、传送</string>
+    <string name="settings_keyword_alerts_input_placeholder">Kalea, 音乐, 活动, 传送</string>
     <string name="settings_keyword_alerts_input_hint">使用逗号或换行分隔关键词</string>
     <string name="settings_keyword_alerts_include_avatar_title">包含我的化身名称</string>
     <string name="settings_keyword_alerts_whole_words_title">仅匹配完整单词</string>
@@ -566,7 +570,7 @@
     <string name="settings_keyword_highlight_alert">警示</string>
     <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>
-    <string name="settings_keyword_alerts_preview_body">嗨 Kalea，现场音乐活动五分钟后在广场开始！</string>
+    <string name="settings_keyword_alerts_preview_body">嘿 Kalea，广场的现场音乐活动五分钟后就要开始了！</string>
     <string name="settings_maturity_title">账号分级</string>
     <string name="settings_maturity_subtitle_current_max">%1$s · 最高可用 %2$s</string>
     <string name="settings_maturity_subtitle_current_only">当前：%1$s</string>
@@ -583,4 +587,10 @@
     <string name="settings_maturity_sync_failed">无法更新账号分级：%1$s</string>
     <string name="settings_maturity_notice_disconnected">连接到网格以查看或更改与服务器同步的账号分级。</string>
     <string name="settings_maturity_notice_unsupported">此网格未提供分级偏好设置接口，无法在此更改分级。</string>
+    <string name="settings_cache_cached_grids_title">已缓存的网格</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="other">已在 %2$d 个网格中存储 %1$s</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_active_badge">当前</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">这将删除 %1$s（%2$s）在磁盘上的缓存文件。当前活动网格和其他已缓存网格保持不变。</string>
 </resources>

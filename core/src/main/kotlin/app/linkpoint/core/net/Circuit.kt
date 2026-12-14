@@ -256,24 +256,35 @@ class Circuit @JvmOverloads constructor(
             synchronized(socketLock) {
                 if (socket === s) lastReceivedOnCurrentSocketAt = if (now == 0L) 1L else now
             }
-            handle(packet, now)
-            synchronized(pingLock) {
+            val handleRequestedWake = handle(packet, now)
+            val pingRequestedWake = synchronized(pingLock) {
+                val shouldWake = isTimedOut ||
+                    (
+                        pingIntervalMs > 0L &&
+                            unansweredPings > 0 &&
+                            now + effectivePingSilenceMs < lastPingSentAt + pingTimeoutMs.coerceAtLeast(1L)
+                        )
                 pingSilenceAnchorAt = now
                 lastPingSentAt = 0L
                 awaitingPong = false
                 unansweredPings = 0
                 isTimedOut = false
+                shouldWake
             }
-            wakeMaintenance()
+            if (handleRequestedWake || pingRequestedWake) {
+                wakeMaintenance()
+            }
         }
     }
 
-    private fun handle(p: Packet, now: Long) {
+    private fun handle(p: Packet, now: Long): Boolean {
         for (a in p.acks) pending.remove(a)
+        var shouldWake = false
         if (p.reliable) {
             synchronized(toAck) {
                 if (toAck.isEmpty()) {
                     ackDeadlineAt = now + ackIntervalMs.coerceAtLeast(0L)
+                    shouldWake = true
                 }
                 toAck.add(p.sequence)
             }
@@ -283,7 +294,7 @@ class Circuit @JvmOverloads constructor(
                 if (seen.size > 2048) seen.remove(seen.first())
                 added
             }
-            if (!fresh) return
+            if (!fresh) return shouldWake
         }
         when (p.messageId) {
             Msg.PacketAck -> {
@@ -295,22 +306,30 @@ class Circuit @JvmOverloads constructor(
 
             Msg.StartPingCheck -> if (p.body.isNotEmpty()) send(Messages.completePingCheck(p.body[0].toInt() and 0xFF))
 
-            Msg.CompletePingCheck -> if (p.body.isNotEmpty()) handleCompletePingCheck(p.body[0].toInt() and 0xFF, now)
+            Msg.CompletePingCheck -> if (p.body.isNotEmpty() && handleCompletePingCheck(p.body[0].toInt() and 0xFF, now)) {
+                shouldWake = true
+            }
 
             else -> _messages.tryEmit(Received(p.messageId, p.body))
         }
+        return shouldWake
     }
 
-    private fun handleCompletePingCheck(pingId: Int, now: Long) {
-        synchronized(pingLock) {
-            lastPongAt = now
-            if (awaitingPong && pingId == lastPingId) {
-                lastPingRttMs = (now - lastPingSentAt).coerceAtLeast(0L)
-            }
-            awaitingPong = false
-            unansweredPings = 0
-            isTimedOut = false
+    private fun handleCompletePingCheck(pingId: Int, now: Long): Boolean = synchronized(pingLock) {
+        val shouldWake = isTimedOut ||
+            (
+                pingIntervalMs > 0L &&
+                    unansweredPings > 0 &&
+                    now + effectivePingSilenceMs < lastPingSentAt + pingTimeoutMs.coerceAtLeast(1L)
+                )
+        lastPongAt = now
+        if (awaitingPong && pingId == lastPingId) {
+            lastPingRttMs = (now - lastPingSentAt).coerceAtLeast(0L)
         }
+        awaitingPong = false
+        unansweredPings = 0
+        isTimedOut = false
+        shouldWake
     }
 
     internal fun wakeMaintenance() {

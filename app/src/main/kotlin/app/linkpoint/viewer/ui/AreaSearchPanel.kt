@@ -60,6 +60,7 @@ import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.R
@@ -83,6 +84,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import java.util.UUID
 import kotlin.math.floor
 
 internal const val AREA_SEARCH_DEBOUNCE_MS = 150L
@@ -232,6 +234,9 @@ fun AreaSearchPanel(
         frozen = isOrderFrozen,
         keySelector = { it.localId },
     )
+    val seatedObjectLocalId = remember(isSeated, tick, results) {
+        resolveSeatedObjectLocalId(session.scene, session.selfId, isSeated)
+    }
 
     ThemedToolPanel(
         title = if (showInlineInspect) "Object Inspector" else "Area Search",
@@ -342,7 +347,15 @@ fun AreaSearchPanel(
                     ) {
                         ThemedButton(
                             onClick = {
-                                session.touchObject(obj.localId, inspectHit.faceIndex, inspectHit.worldPoint, inspectHit.uv, inspectHit.st)
+                                session.touchObject(
+                                    obj.localId,
+                                    inspectHit.faceIndex,
+                                    inspectHit.worldPoint,
+                                    inspectHit.uv,
+                                    inspectHit.st,
+                                    inspectHit.normal,
+                                    inspectHit.binormal,
+                                )
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         ) {
@@ -504,7 +517,7 @@ fun AreaSearchPanel(
                             onTouch = {
                                 session.touchObject(item.localId, 0, item.worldPos, Vec3.ZERO, Vec3.ZERO)
                             },
-                            isSeated = isSeated,
+                            isSeatedOnItem = isSeated && seatedObjectLocalId != null && seatedObjectLocalId == item.localId,
                             onSit = {
                                 item.fullId?.let { id ->
                                     val ok = session.sitOn(id)
@@ -575,7 +588,7 @@ private fun AreaSearchResultRow(
     onTouch: () -> Unit,
     onOpenProfile: (() -> Unit)? = null,
     onPay: (() -> Unit)? = null,
-    isSeated: Boolean = false,
+    isSeatedOnItem: Boolean = false,
     onSit: (() -> Unit)? = null,
     onStand: (() -> Unit)? = null,
     onInspect: (() -> Unit)? = null,
@@ -755,7 +768,7 @@ private fun AreaSearchResultRow(
                             .testTag("area_search_touch_${item.localId}"),
                     )
                 }
-                if (!item.isAvatar && isSeated && onStand != null) {
+                if (!item.isAvatar && isSeatedOnItem && onStand != null) {
                     ThemedHudChip(
                         label = standLabel,
                         icon = Icons.Filled.EventSeat,
@@ -781,4 +794,28 @@ private fun AreaSearchResultRow(
             }
         }
     }
+}
+
+/**
+ * Resolves the root object `localId` that the local avatar is currently seated on, or `null` when
+ * standing, ground-sitting (`parentId == 0`), or not present in [scene].
+ */
+internal fun resolveSeatedObjectLocalId(
+    scene: SceneStore,
+    selfId: UUID?,
+    isSeated: Boolean,
+): Long? {
+    if (!isSeated || selfId == null) return null
+    val selfObj = scene.findByFullId(selfId) ?: return null
+    val seatParentId = selfObj.parentId
+    if (seatParentId == 0L) return null
+    var currentId = seatParentId
+    var hops = 0
+    while (hops < 32) {
+        val parent = scene.get(currentId)?.parentId ?: 0L
+        if (parent == 0L || parent == currentId) break
+        currentId = parent
+        hops++
+    }
+    return currentId
 }

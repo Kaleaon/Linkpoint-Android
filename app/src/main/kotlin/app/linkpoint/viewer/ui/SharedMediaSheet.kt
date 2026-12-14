@@ -1129,7 +1129,7 @@ fun SharedMediaSheet(
                                 isErrorStatus = true
                                 statusMessage = "Touch blocked by RLVa (max %.1f m)".format(maxTouchDist)
                             } else {
-                                session.touchObject(obj.localId, activeFaceIndex, hit.worldPoint, hit.uv, hit.st)
+                                session.touchObject(obj.localId, activeFaceIndex, hit.worldPoint, hit.uv, hit.st, hit.normal, hit.binormal)
                                 isErrorStatus = false
                                 statusMessage = "Touched face $activeFaceIndex"
                             }
