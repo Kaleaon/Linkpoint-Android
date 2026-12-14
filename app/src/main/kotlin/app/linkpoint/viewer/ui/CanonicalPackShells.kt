@@ -93,7 +93,7 @@ internal fun SwissGridShell(
                 ) {
                     ShellBadgedTabIcon(
                         destination = dest,
-                        badgeCount = maxOf(state.badgeCount(dest), dest.badgeCount(LocalTabBadges.current)),
+                        badgeCount = state.badgeCount(dest),
                         tint = if (active) cs.primary else cs.onSurfaceVariant,
                         iconSize = 20.dp,
                         active = active,
@@ -186,7 +186,7 @@ internal fun BrutalistShell(
                         ) {
                             ShellBadgedTabIcon(
                                 destination = dest,
-                                badgeCount = maxOf(state.badgeCount(dest), dest.badgeCount(LocalTabBadges.current)),
+                                badgeCount = state.badgeCount(dest),
                                 tint = if (active) cs.onPrimary else cs.onSurface,
                                 iconSize = 18.dp,
                                 active = active,
@@ -267,7 +267,7 @@ internal fun BrutalistShell(
                             ) {
                                 ShellBadgedTabIcon(
                                     destination = dest,
-                                    badgeCount = maxOf(state.badgeCount(dest), dest.badgeCount(LocalTabBadges.current)),
+                                    badgeCount = state.badgeCount(dest),
                                     tint = if (active) cs.onPrimary else cs.onSurface,
                                     iconSize = 18.dp,
                                     active = active,
@@ -350,7 +350,7 @@ internal fun SkeuomorphShell(
                             ) {
                                 ShellBadgedTabIcon(
                                     destination = dest,
-                                    badgeCount = maxOf(state.badgeCount(dest), dest.badgeCount(LocalTabBadges.current)),
+                                    badgeCount = state.badgeCount(dest),
                                     tint = if (active) cs.onPrimary else cs.onSurface,
                                     iconSize = 18.dp,
                                     active = active,
@@ -439,7 +439,7 @@ internal fun SkeuomorphShell(
                                 ) {
                                     ShellBadgedTabIcon(
                                         destination = dest,
-                                        badgeCount = maxOf(state.badgeCount(dest), dest.badgeCount(LocalTabBadges.current)),
+                                        badgeCount = state.badgeCount(dest),
                                         tint = if (active) cs.onPrimary else cs.onSurfaceVariant,
                                         iconSize = 18.dp,
                                         active = active,
@@ -526,7 +526,7 @@ internal fun CyberpunkShell(
                     ) {
                         ShellBadgedTabIcon(
                             destination = dest,
-                            badgeCount = maxOf(state.badgeCount(dest), dest.badgeCount(LocalTabBadges.current)),
+                            badgeCount = state.badgeCount(dest),
                             tint = if (active) cs.onPrimaryContainer else cs.secondary,
                             iconSize = 18.dp,
                             active = active,
