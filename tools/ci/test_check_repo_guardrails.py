@@ -98,16 +98,22 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_fails_when_downstream_job_omits_preflight_need(self) -> None:
         downstream_jobs = (
-            ("core-and-mockgrid", "    name: Core & MockGrid JVM Tests\n"),
-            ("app-test-and-lint", "    name: Android App Unit Tests & Lint\n"),
-            ("app-build", "    name: Android App Debug & Release APKs\n"),
+            ("core-and-mockgrid", "    name: Core & MockGrid JVM Tests\n", "    needs: [preflight]\n"),
+            ("app-test-and-lint", "    name: Android App Unit Tests & Lint\n", "    needs: [preflight]\n"),
+            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [preflight]\n"),
+            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [preflight]\n"),
+            (
+                "verify-gate",
+                "    name: Verify Gate\n",
+                "    needs: [preflight, core-and-mockgrid, app-test-and-lint, app-build, app-instrumentation]\n",
+            ),
         )
-        for job_id, name_line in downstream_jobs:
+        for job_id, name_line, needs_line in downstream_jobs:
             with self.subTest(job_id=job_id):
                 fixture = self._create_repo_fixture()
                 workflow_path = fixture / ".github/workflows/reusable-verify.yml"
                 content = workflow_path.read_text(encoding="utf-8")
-                target = f"{name_line}    needs: [preflight]\n"
+                target = f"{name_line}{needs_line}"
                 self.assertIn(target, content)
                 workflow_path.write_text(content.replace(target, name_line, 1), encoding="utf-8")
 
