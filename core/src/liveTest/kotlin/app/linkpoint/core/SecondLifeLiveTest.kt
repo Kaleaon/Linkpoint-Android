@@ -14,7 +14,7 @@ import org.junit.Test
 /**
  * Logs in to the REAL Second Life main grid with a real account, looks around and logs out. Skipped unless SL_USERNAME and
  * SL_PASSWORD are set (run manually with local credentials:
- *   SL_USERNAME="First Last" SL_PASSWORD=... ./gradlew :core:test --tests '*SecondLifeLiveTest*'
+ *   SL_USERNAME="First Last" SL_PASSWORD=... ./gradlew :core:liveTest --tests '*SecondLifeLiveTest*'
  * Intentionally excluded from GitHub Actions workflows so pull requests never access Second Life credentials).
  *
  * Output goes to a public CI log, so this test prints ONLY counts and yes/no results: no avatar or region names, positions,
@@ -32,7 +32,10 @@ class SecondLifeLiveTest {
 
     private suspend fun <T> eventually(timeoutMs: Long, what: String, f: () -> T?): T {
         val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) { f()?.let { return it }; delay(100) }
+        while (System.currentTimeMillis() < end) {
+            f()?.let { return it }
+            delay(100)
+        }
         throw AssertionError("timed out waiting for $what")
     }
 
@@ -67,7 +70,13 @@ class SecondLifeLiveTest {
 
             val root = s.inventory.value.rootId
             if (root != null && "FetchInventoryDescendents2" in caps) {
-                val fetched = try { s.fetchInventoryFolder(root); true } catch (e: Exception) { println("LIVE SL inventory fetch failed: ${scrub(e.message)}"); false }
+                val fetched = try {
+                    s.fetchInventoryFolder(root)
+                    true
+                } catch (e: Exception) {
+                    println("LIVE SL inventory fetch failed: ${scrub(e.message)}")
+                    false
+                }
                 println("LIVE SL inventory fetch ok=$fetched, folders known=${s.inventory.value.folders.size}")
             }
             println("LIVE SL balance known=${s.balance.value != null}")

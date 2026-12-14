@@ -417,10 +417,90 @@ object SavedGraphicsPresetCodec {
 }
 
 /**
+ * Filament `ColorGrading.Builder` LUT precision tier selected for 3D post-processing.
+ *
+ * - [MEDIUM]: 32³ 10-bit integer LUT — fallback under Battery Saver or thermal throttling.
+ * - [HIGH]: 32³ 16-bit floating-point LUT — default precision to prevent EEP twilight banding.
+ * - [ULTRA]: 64³ 16-bit floating-point LUT — highest precision when Phototools grading is active.
+ */
+enum class ColorGradingLutQuality {
+    MEDIUM,
+    HIGH,
+    ULTRA,
+}
+
+/**
+ * Target display output color space for the Android window and Filament color grading pipeline.
+ */
+enum class DisplayOutputColorSpace {
+    SRGB,
+    DISPLAY_P3,
+}
+
+/**
  * Pure, JVM-testable heuristics for mobile Filament 3D rendering optimization:
  * shadow-caster filtering, SL-standard bounds clamping, preset matching, and dynamic resolution scale.
  */
 object WorldRenderOptimization {
+
+    /**
+     * Resolved Filament `ColorGrading` LUT quality, display output color space, and temporal
+     * dithering policy for [WorldRenderer] and [app.linkpoint.viewer.MainActivity].
+     */
+    data class ColorGradingOutputProfile(
+        val lutQuality: ColorGradingLutQuality,
+        val outputColorSpace: DisplayOutputColorSpace,
+        val wideColorGamutEnabled: Boolean,
+        val temporalDitheringEnabled: Boolean,
+    )
+
+    /**
+     * Resolve Filament `ColorGrading.Builder` LUT precision and Display P3 wide-color-gamut output.
+     *
+     * - Falls back to [ColorGradingLutQuality.MEDIUM] and [DisplayOutputColorSpace.SRGB] whenever
+     *   in-app Battery Saver, OS Power Save mode, or thermal throttling / headroom pressure is active.
+     * - Otherwise upgrades LUT precision to [ColorGradingLutQuality.ULTRA] when Phototools grading
+     *   is active or [ColorGradingLutQuality.HIGH] for normal EEP/world rendering, and enables
+     *   [DisplayOutputColorSpace.DISPLAY_P3] when the display reports `Display.isWideColorGamut`.
+     */
+    fun resolveColorGradingOutputProfile(
+        phototoolsGradingActive: Boolean,
+        displayWideColorGamut: Boolean,
+        batterySaverEnabled: Boolean = false,
+        osPowerSaveMode: Boolean = false,
+        thermalThrottling: Boolean = false,
+        thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+    ): ColorGradingOutputProfile {
+        val throttled =
+            batterySaverEnabled ||
+                osPowerSaveMode ||
+                thermalThrottling ||
+                thermalTier != ThermalHeadroomTier.NORMAL
+        if (throttled) {
+            return ColorGradingOutputProfile(
+                lutQuality = ColorGradingLutQuality.MEDIUM,
+                outputColorSpace = DisplayOutputColorSpace.SRGB,
+                wideColorGamutEnabled = false,
+                temporalDitheringEnabled = false,
+            )
+        }
+        val lutQuality = if (phototoolsGradingActive) {
+            ColorGradingLutQuality.ULTRA
+        } else {
+            ColorGradingLutQuality.HIGH
+        }
+        val outputColorSpace = if (displayWideColorGamut) {
+            DisplayOutputColorSpace.DISPLAY_P3
+        } else {
+            DisplayOutputColorSpace.SRGB
+        }
+        return ColorGradingOutputProfile(
+            lutQuality = lutQuality,
+            outputColorSpace = outputColorSpace,
+            wideColorGamutEnabled = displayWideColorGamut,
+            temporalDitheringEnabled = true,
+        )
+    }
 
     const val MIN_DRAW_DISTANCE_METERS = 32f
     const val MAX_DRAW_DISTANCE_METERS = 512f

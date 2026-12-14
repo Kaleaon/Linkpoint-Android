@@ -456,6 +456,19 @@ class CameraRig {
         }
     }
 
+    /**
+     * Handle a direct two-finger viewport pan gesture, scaling pixel deltas to lateral/vertical
+     * world offsets and entering [CameraMode.FREE_PAN]. Ignored in [CameraMode.MOUSELOOK] so
+     * first-person mouselook never accidentally transitions to free pan.
+     */
+    fun handleTwoFingerPan(deltaXPx: Float, deltaYPx: Float) {
+        if (mode == CameraMode.MOUSELOOK) return
+        if (!deltaXPx.isFinite() || !deltaYPx.isFinite()) return
+        if (deltaXPx == 0f && deltaYPx == 0f) return
+        val panScale = (distance * 0.0022f).coerceIn(0.006f, 0.09f)
+        pan(deltaRight = -deltaXPx * panScale, deltaUp = deltaYPx * panScale)
+    }
+
     fun zoom(deltaMeters: Float) {
         if (!deltaMeters.isFinite()) return
         clearSitCamera()

@@ -63,7 +63,6 @@ import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -126,6 +125,8 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.security.BiometricGate
+import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -142,6 +143,7 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -2105,6 +2107,13 @@ internal fun SettingsScreen(
                     accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
                 )
             }
+            item(key = "settings_security_panel") {
+                SecurityBiometricSettingsPanel(
+                    host = host,
+                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
+                    buttonShape = buttonShape,
+                )
+            }
             storageAndCacheSettingsItems(host)
             item(key = "settings_diagnostics_panel") {
                 ThemedToolPanel(
@@ -2144,6 +2153,163 @@ internal fun SettingsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SecurityBiometricSettingsPanel(
+    host: ViewerHost,
+    accentColor: Color,
+    buttonShape: androidx.compose.ui.graphics.Shape,
+) {
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    val capability = remember(context) { BiometricGate.capability(context) }
+    val paymentConfirmEnabled by host.biometricPaymentConfirmEnabled.collectAsState()
+    val paymentThreshold by host.biometricPaymentThresholdLinden.collectAsState()
+    val savedAccountUnlockEnabled by host.biometricSavedAccountUnlockEnabled.collectAsState()
+    var customThresholdInput by rememberSaveable(paymentThreshold) {
+        mutableStateOf(paymentThreshold.toString())
+    }
+
+    val subtitle =
+        if (!capability.isAvailable) {
+            stringResource(R.string.settings_security_subtitle_unavailable)
+        } else {
+            val parts = buildList {
+                if (paymentConfirmEnabled) {
+                    if (paymentThreshold == 0) {
+                        add(stringResource(R.string.settings_security_subtitle_payments_all))
+                    } else {
+                        add(
+                            stringResource(
+                                R.string.settings_security_subtitle_payments_threshold,
+                                paymentThreshold,
+                            ),
+                        )
+                    }
+                }
+                if (savedAccountUnlockEnabled) {
+                    add(stringResource(R.string.settings_security_subtitle_saved_accounts))
+                }
+            }
+            if (parts.isEmpty()) {
+                stringResource(R.string.settings_security_subtitle_off)
+            } else {
+                parts.joinToString(" · ")
+            }
+        }
+
+    ThemedToolPanel(
+        title = stringResource(R.string.settings_security_panel_title),
+        subtitle = subtitle,
+        accentColor = accentColor,
+        modifier = Modifier.testTag("settings_security_panel"),
+    ) {
+        if (!capability.isAvailable) {
+            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = stringResource(R.string.settings_security_unavailable_notice),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .testTag("settings_security_unavailable_notice"),
+                )
+            }
+        }
+        ThemedSwitchRow(
+            title = stringResource(R.string.settings_security_biometric_payment_title),
+            summary = when {
+                !paymentConfirmEnabled -> stringResource(R.string.settings_security_biometric_payment_summary_off)
+
+                paymentThreshold == 0 -> stringResource(R.string.settings_security_biometric_payment_summary_on_all)
+
+                else -> stringResource(
+                    R.string.settings_security_biometric_payment_summary_on_threshold,
+                    paymentThreshold,
+                )
+            },
+            checked = paymentConfirmEnabled,
+            onCheckedChange = { host.setBiometricPaymentConfirmEnabled(it) },
+            modifier = Modifier.testTag("settings_biometric_payment_toggle"),
+        )
+        if (paymentConfirmEnabled) {
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+            ThemedSectionTitle(stringResource(R.string.settings_security_threshold_section_title))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (preset in BiometricGatePolicy.THRESHOLD_PRESETS_LINDEN) {
+                    ThemedChip(
+                        selected = paymentThreshold == preset,
+                        onClick = {
+                            host.setBiometricPaymentThresholdLinden(preset)
+                            customThresholdInput = preset.toString()
+                        },
+                        label = {
+                            Text(
+                                if (preset == 0) {
+                                    stringResource(R.string.settings_security_threshold_preset_all)
+                                } else {
+                                    stringResource(R.string.settings_security_threshold_preset_amount, preset)
+                                },
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("settings_biometric_threshold_preset_$preset"),
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedTextField(
+                    value = customThresholdInput,
+                    onValueChange = { raw ->
+                        customThresholdInput = BiometricGatePolicy.sanitizeThresholdInput(raw)
+                    },
+                    label = { Text(stringResource(R.string.settings_security_threshold_custom_label)) },
+                    singleLine = true,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("settings_biometric_threshold_input"),
+                )
+                ThemedButton(
+                    onClick = {
+                        val parsed = customThresholdInput.toIntOrNull() ?: paymentThreshold
+                        val clamped = BiometricGatePolicy.clampThreshold(parsed)
+                        host.setBiometricPaymentThresholdLinden(clamped)
+                        customThresholdInput = clamped.toString()
+                    },
+                    shape = buttonShape,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("settings_biometric_threshold_apply"),
+                ) {
+                    Text(stringResource(R.string.settings_security_threshold_apply))
+                }
+            }
+        }
+        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.45f))
+        ThemedSwitchRow(
+            title = stringResource(R.string.settings_security_biometric_account_title),
+            summary = stringResource(
+                if (savedAccountUnlockEnabled) {
+                    R.string.settings_security_biometric_account_summary_on
+                } else {
+                    R.string.settings_security_biometric_account_summary_off
+                },
+            ),
+            checked = savedAccountUnlockEnabled,
+            onCheckedChange = { host.setBiometricSavedAccountUnlockEnabled(it) },
+            modifier = Modifier.testTag("settings_biometric_account_unlock_toggle"),
+        )
     }
 }
 
@@ -2494,7 +2660,7 @@ private fun AddBlockDialog(
     var nameError by remember { mutableStateOf<String?>(null) }
     var uuidError by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         shape = LocalLinkpointLook.current.panelShape,
         title = { Text(stringResource(R.string.shell_more_add_to_block_list)) },

@@ -18,8 +18,10 @@ import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import com.google.android.filament.Engine
 import com.google.android.filament.filamat.MaterialBuilder
+import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
 
 /**
@@ -168,6 +170,10 @@ interface WorldRenderEngine {
     var diagnosticPickMode: Boolean
     var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)?
     var renderDebugFilter: RenderDebugFilter
+    var showHoverTextLabels: Boolean
+    var showAvatarNameplateLabels: Boolean
+    var allowAvatarNameplateLabels: Boolean
+    val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>>
 
     val stats: WorldStats
     val wornHuds: List<HudOption>
