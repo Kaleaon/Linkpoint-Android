@@ -87,6 +87,7 @@ fun ThemedButton(
     content: @Composable RowScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
+    val performUiAudio = rememberUiAudioPerformer()
     val resolvedShape = shape ?: look.buttonShape
     val isRetroBevel = look.navChrome == NavChrome.WIN95_CLASSIC || look.navChrome == NavChrome.WINAMP_CLASSIC
     val applyRetroBevel = isRetroBevel && variant != ThemedButtonVariant.TEXT
@@ -109,10 +110,14 @@ fun ThemedButton(
                 Modifier
             },
         )
+    val wrappedOnClick = {
+        performUiAudio(UiInteractionSound.BUTTON_TAP)
+        onClick()
+    }
 
     when (variant) {
         ThemedButtonVariant.PRIMARY -> Button(
-            onClick = onClick,
+            onClick = wrappedOnClick,
             modifier = sizedModifier,
             enabled = enabled,
             shape = resolvedShape,
@@ -127,7 +132,7 @@ fun ThemedButton(
         )
 
         ThemedButtonVariant.TONAL -> FilledTonalButton(
-            onClick = onClick,
+            onClick = wrappedOnClick,
             modifier = sizedModifier,
             enabled = enabled,
             shape = resolvedShape,
@@ -142,7 +147,7 @@ fun ThemedButton(
         )
 
         ThemedButtonVariant.OUTLINED -> OutlinedButton(
-            onClick = onClick,
+            onClick = wrappedOnClick,
             modifier = sizedModifier,
             enabled = enabled,
             shape = resolvedShape,
@@ -156,7 +161,7 @@ fun ThemedButton(
         )
 
         ThemedButtonVariant.TEXT -> TextButton(
-            onClick = onClick,
+            onClick = wrappedOnClick,
             modifier = sizedModifier,
             enabled = enabled,
             shape = resolvedShape,
@@ -337,13 +342,17 @@ fun ThemedChip(
     shape: Shape? = null,
 ) {
     val look = LocalLinkpointLook.current
+    val performUiAudio = rememberUiAudioPerformer()
     val resolvedShape = shape ?: look.chipShape
     val sizedModifier = modifier.minimumInteractiveComponentSize()
 
     if (selected != null) {
         FilterChip(
             selected = selected,
-            onClick = onClick,
+            onClick = {
+                performUiAudio(UiInteractionSound.SELECTION_TICK)
+                onClick()
+            },
             label = label,
             modifier = sizedModifier,
             enabled = enabled,
@@ -368,7 +377,10 @@ fun ThemedChip(
         )
     } else {
         AssistChip(
-            onClick = onClick,
+            onClick = {
+                performUiAudio(UiInteractionSound.BUTTON_TAP)
+                onClick()
+            },
             label = label,
             modifier = sizedModifier,
             enabled = enabled,
@@ -406,6 +418,7 @@ fun ThemedSwitch(
     }
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
+    val performUiAudio = rememberUiAudioPerformer()
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -416,6 +429,7 @@ fun ThemedSwitch(
                 onValueChange = { next ->
                     LinkpointHaptics.performToggle(view, next, hapticsEnabled)
                     onCheckedChange(next)
+                    LinkpointUiAudio.performToggle(performUiAudio, next)
                 },
             ),
         contentAlignment = Alignment.Center,
