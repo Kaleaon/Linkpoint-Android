@@ -176,6 +176,7 @@ internal object StaticInstancingPolicy {
         if (o.isAvatar || o.pcode != PCode.PRIM) return false
         if (hasOwnerAvatar || hasAttachRoot) return false
         if (o.flexible != null || o.isAnimesh) return false
+        if (o.hasNonZeroKinematics()) return false
         if (isWaterHidden) return false
         if (o.textureAnim?.isEnabled == true) return false
         for (i in o.mediaTextureIds.indices) {
@@ -277,6 +278,53 @@ internal object StaticInstancingPolicy {
         } else {
             referencedTextures.any { it in uploaded }
         }
+    }
+
+    fun computeBoundRadius(
+        sx: Float,
+        sy: Float,
+        sz: Float,
+        localHalfExtents: Vec3,
+    ): Float {
+        val hx = sx * localHalfExtents.x
+        val hy = sy * localHalfExtents.y
+        val hz = sz * localHalfExtents.z
+        return sqrt(hx * hx + hy * hy + hz * hz).coerceAtLeast(0.05f)
+    }
+
+    fun computeUnionBounds(
+        transforms: FloatArray,
+        memberBoundRadii: FloatArray,
+        count: Int,
+        outCenterHalfExtents: FloatArray = FloatArray(6),
+    ): FloatArray {
+        require(count > 0) { "count must be positive" }
+        var minX = Float.MAX_VALUE
+        var minY = Float.MAX_VALUE
+        var minZ = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE
+        var maxY = -Float.MAX_VALUE
+        var maxZ = -Float.MAX_VALUE
+        for (idx in 0 until count) {
+            val base = idx * 16
+            val px = transforms[base + 12]
+            val py = transforms[base + 13]
+            val pz = transforms[base + 14]
+            val boundRadius = memberBoundRadii[idx]
+            minX = minOf(minX, px - boundRadius)
+            minY = minOf(minY, py - boundRadius)
+            minZ = minOf(minZ, pz - boundRadius)
+            maxX = maxOf(maxX, px + boundRadius)
+            maxY = maxOf(maxY, py + boundRadius)
+            maxZ = maxOf(maxZ, pz + boundRadius)
+        }
+        outCenterHalfExtents[0] = (minX + maxX) * 0.5f
+        outCenterHalfExtents[1] = (minY + maxY) * 0.5f
+        outCenterHalfExtents[2] = (minZ + maxZ) * 0.5f
+        outCenterHalfExtents[3] = ((maxX - minX) * 0.5f).coerceAtLeast(0.05f)
+        outCenterHalfExtents[4] = ((maxY - minY) * 0.5f).coerceAtLeast(0.05f)
+        outCenterHalfExtents[5] = ((maxZ - minZ) * 0.5f).coerceAtLeast(0.05f)
+        return outCenterHalfExtents
     }
 }
 
@@ -2255,6 +2303,7 @@ class WorldRenderer(
             if (d == null) {
                 val wt = session.scene.interpolatedWorldTransform(o, nowNanos) ?: continue
                 if (staticInstancePool.updateMemberTransform(localId, o, wt.first, wt.second)) {
+                    projectorShadowSceneMotionDirty = true
                     val currentMeshLod = staticInstancePool.meshLodFor(localId)
                     if (o.sculpt?.kind == SculptKind.MESH && currentMeshLod != null) {
                         val dx = wt.first.x - camPos[0]
@@ -4237,10 +4286,12 @@ class WorldRenderer(
         val materialInstances: List<MaterialInstance>,
         val memberIds: LongArray,
         val transforms: FloatArray,
+        val memberBoundRadii: FloatArray,
         val meshLod: String?,
         val referencedTextures: Set<UUID>,
         var hasPreviewMip: Boolean,
         val localHalfExtents: Vec3,
+        var boundsDirty: Boolean = false,
     )
 
     private inner class StaticInstancePool {
@@ -4251,6 +4302,7 @@ class WorldRenderer(
         private val activeKeys = HashSet<BatchSlotKey>()
         private val chunkCounters = HashMap<StaticInstanceBatchKey, Int>()
         private var scratchTransforms = FloatArray(StaticInstancingPolicy.MAX_INSTANCES_PER_BATCH * 16)
+        private val scratchUnionBounds = FloatArray(6)
 
         var totalInstanceCount: Int = 0
             private set
@@ -4295,12 +4347,6 @@ class WorldRenderer(
                     if (scratchTransforms.size < neededFloats) {
                         scratchTransforms = FloatArray(neededFloats)
                     }
-                    var minX = Float.MAX_VALUE
-                    var minY = Float.MAX_VALUE
-                    var minZ = Float.MAX_VALUE
-                    var maxX = -Float.MAX_VALUE
-                    var maxY = -Float.MAX_VALUE
-                    var maxZ = -Float.MAX_VALUE
                     var batchHasPreview = false
 
                     for (idx in 0 until count) {
@@ -4312,32 +4358,35 @@ class WorldRenderer(
                         val sz = abs(o.scale.z)
                         Geometry.transform(c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, sx, sy, sz, out = scratchTx)
                         System.arraycopy(scratchTx, 0, scratchTransforms, idx * 16, 16)
-                        val hx = sx * localHalf.x
-                        val hy = sy * localHalf.y
-                        val hz = sz * localHalf.z
-                        val boundRadius = sqrt(hx * hx + hy * hy + hz * hz).coerceAtLeast(0.05f)
-                        minX = minOf(minX, c.pos.x - boundRadius)
-                        minY = minOf(minY, c.pos.y - boundRadius)
-                        minZ = minOf(minZ, c.pos.z - boundRadius)
-                        maxX = maxOf(maxX, c.pos.x + boundRadius)
-                        maxY = maxOf(maxY, c.pos.y + boundRadius)
-                        maxZ = maxOf(maxZ, c.pos.z + boundRadius)
+                        existing.memberBoundRadii[idx] = StaticInstancingPolicy.computeBoundRadius(sx, sy, sz, localHalf)
                         if (item.hasPreviewMip) batchHasPreview = true
                     }
-                    if (StaticInstancingPolicy.transformsDiffer(existing.transforms, scratchTransforms, neededFloats)) {
+                    val transformsChanged = StaticInstancingPolicy.transformsDiffer(existing.transforms, scratchTransforms, neededFloats)
+                    if (transformsChanged) {
                         System.arraycopy(scratchTransforms, 0, existing.transforms, 0, neededFloats)
                         existing.instanceBuffer.setLocalTransforms(existing.transforms, 0, count)
+                        existing.boundsDirty = true
+                        projectorShadowSceneMotionDirty = true
+                    }
+                    if (transformsChanged || existing.boundsDirty) {
                         val ri = rm.getInstance(existing.entity)
                         if (ri != 0) {
+                            val bounds = StaticInstancingPolicy.computeUnionBounds(
+                                existing.transforms,
+                                existing.memberBoundRadii,
+                                count,
+                                scratchUnionBounds,
+                            )
                             val unionBox = Box(
-                                (minX + maxX) * 0.5f,
-                                (minY + maxY) * 0.5f,
-                                (minZ + maxZ) * 0.5f,
-                                ((maxX - minX) * 0.5f).coerceAtLeast(0.05f),
-                                ((maxY - minY) * 0.5f).coerceAtLeast(0.05f),
-                                ((maxZ - minZ) * 0.5f).coerceAtLeast(0.05f),
+                                bounds[0],
+                                bounds[1],
+                                bounds[2],
+                                bounds[3],
+                                bounds[4],
+                                bounds[5],
                             )
                             rm.setAxisAlignedBoundingBox(ri, unionBox)
+                            existing.boundsDirty = false
                         }
                     }
                     existing.hasPreviewMip = batchHasPreview
@@ -4347,12 +4396,7 @@ class WorldRenderer(
                     if (existing != null) destroyBatch(existing)
                     val memberIds = LongArray(count)
                     val transforms = FloatArray(count * 16)
-                    var minX = Float.MAX_VALUE
-                    var minY = Float.MAX_VALUE
-                    var minZ = Float.MAX_VALUE
-                    var maxX = -Float.MAX_VALUE
-                    var maxY = -Float.MAX_VALUE
-                    var maxZ = -Float.MAX_VALUE
+                    val memberBoundRadii = FloatArray(count)
                     var batchHasPreview = false
                     val batchTextures = HashSet<UUID>()
 
@@ -4366,26 +4410,23 @@ class WorldRenderer(
                         val sz = abs(o.scale.z)
                         Geometry.transform(c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, sx, sy, sz, out = scratchTx)
                         System.arraycopy(scratchTx, 0, transforms, idx * 16, 16)
-                        val hx = sx * localHalf.x
-                        val hy = sy * localHalf.y
-                        val hz = sz * localHalf.z
-                        val boundRadius = sqrt(hx * hx + hy * hy + hz * hz).coerceAtLeast(0.05f)
-                        minX = minOf(minX, c.pos.x - boundRadius)
-                        minY = minOf(minY, c.pos.y - boundRadius)
-                        minZ = minOf(minZ, c.pos.z - boundRadius)
-                        maxX = maxOf(maxX, c.pos.x + boundRadius)
-                        maxY = maxOf(maxY, c.pos.y + boundRadius)
-                        maxZ = maxOf(maxZ, c.pos.z + boundRadius)
+                        memberBoundRadii[idx] = StaticInstancingPolicy.computeBoundRadius(sx, sy, sz, localHalf)
                         if (item.hasPreviewMip) batchHasPreview = true
                         batchTextures.addAll(item.referencedTextures)
                     }
+                    val bounds = StaticInstancingPolicy.computeUnionBounds(
+                        transforms,
+                        memberBoundRadii,
+                        count,
+                        scratchUnionBounds,
+                    )
                     val unionBox = Box(
-                        (minX + maxX) * 0.5f,
-                        (minY + maxY) * 0.5f,
-                        (minZ + maxZ) * 0.5f,
-                        ((maxX - minX) * 0.5f).coerceAtLeast(0.05f),
-                        ((maxY - minY) * 0.5f).coerceAtLeast(0.05f),
-                        ((maxZ - minZ) * 0.5f).coerceAtLeast(0.05f),
+                        bounds[0],
+                        bounds[1],
+                        bounds[2],
+                        bounds[3],
+                        bounds[4],
+                        bounds[5],
                     )
                     if (batchHasPreview) anyPreview = true
                     buildBatch(
@@ -4394,6 +4435,7 @@ class WorldRenderer(
                         materialInstances = first.materialInstances,
                         memberIds = memberIds,
                         transforms = transforms,
+                        memberBoundRadii = memberBoundRadii,
                         unionBox = unionBox,
                         meshLod = first.meshLod,
                         referencedTextures = batchTextures,
@@ -4426,7 +4468,10 @@ class WorldRenderer(
         fun updateMemberTransform(localId: Long, o: SimObject, pos: Vec3, rot: Quat): Boolean {
             val batch = memberToBatch[localId] ?: return false
             val idx = memberToIndex[localId] ?: return false
-            Geometry.transform(pos.x, pos.y, pos.z, rot.x, rot.y, rot.z, rot.w, abs(o.scale.x), abs(o.scale.y), abs(o.scale.z), out = scratchTx)
+            val sx = abs(o.scale.x)
+            val sy = abs(o.scale.y)
+            val sz = abs(o.scale.z)
+            Geometry.transform(pos.x, pos.y, pos.z, rot.x, rot.y, rot.z, rot.w, sx, sy, sz, out = scratchTx)
             val base = idx * 16
             var changed = false
             for (k in 0 until 16) {
@@ -4435,9 +4480,29 @@ class WorldRenderer(
                     break
                 }
             }
-            if (changed) {
-                System.arraycopy(scratchTx, 0, batch.transforms, base, 16)
-                batch.instanceBuffer.setLocalTransforms(batch.transforms, 0, batch.memberIds.size)
+            if (!changed) return false
+            System.arraycopy(scratchTx, 0, batch.transforms, base, 16)
+            batch.memberBoundRadii[idx] = StaticInstancingPolicy.computeBoundRadius(sx, sy, sz, batch.localHalfExtents)
+            batch.instanceBuffer.setLocalTransforms(batch.transforms, 0, batch.memberIds.size)
+            batch.boundsDirty = true
+            val ri = rm.getInstance(batch.entity)
+            if (ri != 0) {
+                val bounds = StaticInstancingPolicy.computeUnionBounds(
+                    batch.transforms,
+                    batch.memberBoundRadii,
+                    batch.memberIds.size,
+                    scratchUnionBounds,
+                )
+                val unionBox = Box(
+                    bounds[0],
+                    bounds[1],
+                    bounds[2],
+                    bounds[3],
+                    bounds[4],
+                    bounds[5],
+                )
+                rm.setAxisAlignedBoundingBox(ri, unionBox)
+                batch.boundsDirty = false
             }
             return true
         }
@@ -4490,6 +4555,7 @@ class WorldRenderer(
             materialInstances: List<MaterialInstance>,
             memberIds: LongArray,
             transforms: FloatArray,
+            memberBoundRadii: FloatArray,
             unionBox: Box,
             meshLod: String?,
             referencedTextures: Set<UUID>,
@@ -4522,6 +4588,7 @@ class WorldRenderer(
                 materialInstances = materialInstances,
                 memberIds = memberIds,
                 transforms = transforms,
+                memberBoundRadii = memberBoundRadii,
                 meshLod = meshLod,
                 referencedTextures = referencedTextures,
                 hasPreviewMip = hasPreviewMip,
