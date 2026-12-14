@@ -1,18 +1,20 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.GLOW_DEFAULT
 import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
+import java.util.Locale
 
 /**
  * Coarse hardware capability tier used to select safe first-launch fallback defaults
  * without persisting hardware-specific choices into user preferences.
  */
 enum class DeviceTier {
-    /** Low-RAM, Android Go, <= 3 GiB RAM, or <= 256 MiB JVM heap cap devices. */
+    /** Low-RAM, Android Go, <= 4 GiB RAM, <= 192 MiB memory class, <= 256 MiB heap cap, or weak/legacy GPU devices. */
     CONSTRAINED,
 
-    /** Mid-range Android devices with standard memory and heap headroom. */
+    /** Mid-range Android devices with standard memory, heap, and GPU headroom. */
     STANDARD,
 
     /** Flagship Android devices with >= 8 GiB RAM or Media Performance Class >= 33. */
@@ -20,7 +22,7 @@ enum class DeviceTier {
 }
 
 /**
- * Pure-JVM snapshot of Android memory and performance-class signals probed once at startup.
+ * Pure-JVM snapshot of Android memory, performance-class, and GPU/API signals probed once at startup.
  */
 data class DeviceHardwareProfile(
     val isLowRamDevice: Boolean = false,
@@ -29,6 +31,12 @@ data class DeviceHardwareProfile(
     val largeMemoryClassMb: Int = 0,
     val maxHeapBytes: Long = 0L,
     val mediaPerformanceClass: Int = 0,
+    val glesMajor: Int = 0,
+    val glesMinor: Int = 0,
+    val vulkanSupported: Boolean = false,
+    val vulkanMajor: Int = 0,
+    val vulkanMinor: Int = 0,
+    val gpuRenderer: String = "",
 )
 
 /**
@@ -47,6 +55,10 @@ data class DeviceTierDefaults(
     val drawDistanceMeters: Float,
     val maxDrawnObjects: Int,
     val vramBudgetMb: Int,
+    val lodFactor: Float,
+    val maxAvatarComplexity: Int,
+    val shadowResolutionScale: Float,
+    val frameRateCapKey: String,
     val predictiveTexturePreloading: Boolean,
     val keepWorldSceneInBackground: Boolean,
     val crtEffectsEnabled: Boolean,
@@ -64,6 +76,10 @@ data class DeviceTierDefaults(
         private const val DEFAULT_DRAW_DISTANCE_METERS = 128f
         private const val DEFAULT_DRAWN_OBJECTS = 1000
         private const val DEFAULT_VRAM_BUDGET_MB = 256
+        private const val DEFAULT_LOD_FACTOR = 1.25f
+        private const val DEFAULT_SHADOW_RESOLUTION_SCALE = 1.0f
+        private const val FRAME_RATE_CAP_30_KEY = "30"
+        private const val FRAME_RATE_CAP_AUTO_KEY = "auto"
         const val CONSTRAINED_INVENTORY_MAX_LOADED_ITEMS = 5_000
         const val CONSTRAINED_INVENTORY_MAX_LOADED_FOLDERS = 128
         const val CONSTRAINED_INVENTORY_MAX_KNOWN_IDS = 4_096
@@ -83,6 +99,10 @@ data class DeviceTierDefaults(
             drawDistanceMeters = 64f,
             maxDrawnObjects = 500,
             vramBudgetMb = 128,
+            lodFactor = 0.75f,
+            maxAvatarComplexity = 50_000,
+            shadowResolutionScale = 0.5f,
+            frameRateCapKey = FRAME_RATE_CAP_30_KEY,
             predictiveTexturePreloading = false,
             keepWorldSceneInBackground = false,
             crtEffectsEnabled = false,
@@ -104,6 +124,10 @@ data class DeviceTierDefaults(
             drawDistanceMeters = DEFAULT_DRAW_DISTANCE_METERS,
             maxDrawnObjects = DEFAULT_DRAWN_OBJECTS,
             vramBudgetMb = DEFAULT_VRAM_BUDGET_MB,
+            lodFactor = DEFAULT_LOD_FACTOR,
+            maxAvatarComplexity = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
+            shadowResolutionScale = DEFAULT_SHADOW_RESOLUTION_SCALE,
+            frameRateCapKey = FRAME_RATE_CAP_AUTO_KEY,
             predictiveTexturePreloading = true,
             keepWorldSceneInBackground = true,
             crtEffectsEnabled = true,
@@ -125,6 +149,10 @@ data class DeviceTierDefaults(
             drawDistanceMeters = DEFAULT_DRAW_DISTANCE_METERS,
             maxDrawnObjects = DEFAULT_DRAWN_OBJECTS,
             vramBudgetMb = DEFAULT_VRAM_BUDGET_MB,
+            lodFactor = DEFAULT_LOD_FACTOR,
+            maxAvatarComplexity = AvatarComplexity.DEFAULT_MAX_COMPLEXITY,
+            shadowResolutionScale = DEFAULT_SHADOW_RESOLUTION_SCALE,
+            frameRateCapKey = FRAME_RATE_CAP_AUTO_KEY,
             predictiveTexturePreloading = true,
             keepWorldSceneInBackground = true,
             crtEffectsEnabled = true,
@@ -148,29 +176,76 @@ data class DeviceTierDefaults(
 object DeviceTierThresholds {
     const val BYTES_PER_MIB: Long = 1024L * 1024L
     const val BYTES_PER_GIB: Long = 1024L * 1024L * 1024L
-    const val CONSTRAINED_MAX_RAM_BYTES: Long = 3L * BYTES_PER_GIB
+    const val CONSTRAINED_MAX_RAM_BYTES: Long = 4L * BYTES_PER_GIB
+    const val CONSTRAINED_MAX_MEMORY_CLASS_MB: Int = 192
     const val CONSTRAINED_MAX_HEAP_BYTES: Long = 256L * BYTES_PER_MIB
+    const val CONSTRAINED_MAX_GLES_MAJOR: Int = 2
     const val HIGH_END_MIN_RAM_BYTES: Long = 8L * BYTES_PER_GIB
     const val HIGH_END_MIN_MEDIA_PERFORMANCE_CLASS: Int = 33
+
+    /**
+     * Lowercase substrings identifying weak/legacy mobile GPUs and software renderers.
+     * Shared with `RenderBackendProbe.VULKAN_DRIVER_DENYLIST` so device-tier classification
+     * and Vulkan Auto-mode driver denylisting remain aligned.
+     */
+    val WEAK_OR_SOFTWARE_GPU_TOKENS: List<String> = listOf(
+        "swiftshader",
+        "llvmpipe",
+        "lavapipe",
+        "android emulator",
+        "goldfish",
+        "ranchu",
+        "powervr",
+        "rogue",
+        "ge8",
+        "mali-t8",
+        "mali-g71",
+        "mali-g72",
+        "adreno (tm) 4",
+        "adreno (tm) 5",
+        "adreno 4",
+        "adreno 5",
+    )
+}
+
+internal fun isWeakOrSoftwareGpuRenderer(gpuRenderer: String): Boolean {
+    val normalized = gpuRenderer.trim().lowercase(Locale.ROOT)
+    if (normalized.isEmpty()) return false
+    return DeviceTierThresholds.WEAK_OR_SOFTWARE_GPU_TOKENS.any { token -> normalized.contains(token) }
 }
 
 /**
  * Deterministic pure-JVM classifier mapping a [DeviceHardwareProfile] to a [DeviceTier].
  *
  * Precedence:
- * 1. Constrained signals (`isLowRamDevice`, positive `totalRamBytes <= 3 GiB`, or positive
- *    `maxHeapBytes <= 256 MiB`) always win so heap-capped or Android Go devices never get
- *    promoted to higher tiers.
+ * 1. Hard constrained signals (`isLowRamDevice`, positive `totalRamBytes <= 4 GiB`, positive
+ *    `memoryClassMb <= 192`, positive `maxHeapBytes <= 256 MiB`, `glesMajor in 1..2`, or a
+ *    `gpuRenderer` matching [DeviceTierThresholds.WEAK_OR_SOFTWARE_GPU_TOKENS]) always win so
+ *    heap-capped, Android Go, 4 GiB, or weak/legacy GPU devices never get promoted to higher tiers.
  * 2. High-end signals (`totalRamBytes >= 8 GiB` or `mediaPerformanceClass >= 33`) classify
  *    non-constrained devices as [DeviceTier.HIGH_END].
- * 3. Everything else (including unknown/zero metrics) classifies as [DeviceTier.STANDARD].
+ * 3. Non-high-end devices with probed GLES telemetry (`glesMajor > 0`) and no Vulkan support
+ *    (`!vulkanSupported`) classify as [DeviceTier.CONSTRAINED].
+ * 4. Everything else (including unknown/zero metrics) classifies as [DeviceTier.STANDARD].
  */
 fun classifyDeviceTier(profile: DeviceHardwareProfile): DeviceTier {
     val isConstrainedRam =
         profile.totalRamBytes in 1L..DeviceTierThresholds.CONSTRAINED_MAX_RAM_BYTES
+    val isConstrainedMemoryClass =
+        profile.memoryClassMb in 1..DeviceTierThresholds.CONSTRAINED_MAX_MEMORY_CLASS_MB
     val isConstrainedHeap =
         profile.maxHeapBytes in 1L..DeviceTierThresholds.CONSTRAINED_MAX_HEAP_BYTES
-    if (profile.isLowRamDevice || isConstrainedRam || isConstrainedHeap) {
+    val isConstrainedGles =
+        profile.glesMajor in 1..DeviceTierThresholds.CONSTRAINED_MAX_GLES_MAJOR
+    val isWeakGpu = isWeakOrSoftwareGpuRenderer(profile.gpuRenderer)
+    if (
+        profile.isLowRamDevice ||
+        isConstrainedRam ||
+        isConstrainedMemoryClass ||
+        isConstrainedHeap ||
+        isConstrainedGles ||
+        isWeakGpu
+    ) {
         return DeviceTier.CONSTRAINED
     }
     val isHighEndRam = profile.totalRamBytes >= DeviceTierThresholds.HIGH_END_MIN_RAM_BYTES
@@ -178,6 +253,10 @@ fun classifyDeviceTier(profile: DeviceHardwareProfile): DeviceTier {
         profile.mediaPerformanceClass >= DeviceTierThresholds.HIGH_END_MIN_MEDIA_PERFORMANCE_CLASS
     if (isHighEndRam || isHighEndPerformanceClass) {
         return DeviceTier.HIGH_END
+    }
+    val hasGlesTelemetry = profile.glesMajor > 0
+    if (hasGlesTelemetry && !profile.vulkanSupported) {
+        return DeviceTier.CONSTRAINED
     }
     return DeviceTier.STANDARD
 }

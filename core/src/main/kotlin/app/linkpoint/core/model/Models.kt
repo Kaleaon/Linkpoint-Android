@@ -6,6 +6,49 @@ import app.linkpoint.core.tools.MapTiles
 import java.util.UUID
 import kotlin.math.floor
 
+/**
+ * Second Life / OpenSimulator account maturity preference (`agent_access` / `agent_access_max`
+ * and `access_prefs.max` wire codes: `PG`, `M`, `A`).
+ */
+enum class MaturityRating(
+    val code: String,
+    val label: String,
+    val level: Int,
+) {
+    GENERAL("PG", "General", 0),
+    MODERATE("M", "Moderate", 1),
+    ADULT("A", "Adult", 2),
+    ;
+
+    fun allows(other: MaturityRating): Boolean = level >= other.level
+
+    companion object {
+        fun fromWire(raw: String?): MaturityRating? {
+            val normalized = raw?.trim()?.uppercase().orEmpty()
+            return when (normalized) {
+                "PG", "G", "GENERAL" -> GENERAL
+                "M", "MATURE", "MODERATE" -> MODERATE
+                "A", "ADULT" -> ADULT
+                else -> null
+            }
+        }
+    }
+}
+
+/** Server-synced account maturity state initialized from login and updated via capabilities. */
+data class AccountMaturityState(
+    val current: MaturityRating? = null,
+    val maxAllowed: MaturityRating? = null,
+    val serverBacked: Boolean = false,
+    val canUpdate: Boolean = false,
+    val updating: Boolean = false,
+    val lastError: String? = null,
+    val lastConfirmedAtMs: Long = 0L,
+) {
+    val canRaise: Boolean
+        get() = canUpdate && current != null && maxAllowed != null && maxAllowed.level > current.level
+}
+
 enum class ChatKind { LOCAL, IM, OBJECT_IM, SYSTEM }
 
 /** One line of conversation. Everything here came from the grid or the resident; nothing is invented. */
@@ -864,6 +907,16 @@ data class InventoryState(
         }
     }
 
+    /**
+     * True when [item] resolves to an unloaded wearable link (`assetType == 24`, `invType == 18`)
+     * with `(flags and 0xFF) == 0`, whose underlying target could be either a mandatory `SHAPE`
+     * body part or an AISv3 zero-flag clothing wearable.
+     */
+    fun isUnresolvedAmbiguousWearableLink(item: InventoryItem): Boolean {
+        val resolved = resolveItem(item)
+        return resolved.assetType == 24 && resolved.invType == 18 && (resolved.flags and 0xFF) == 0
+    }
+
     /** Resolve the [WearableType] for [item], inspecting loaded link targets when available. */
     fun resolveWearableType(item: InventoryItem): WearableType? {
         val resolved = resolveItem(item)
@@ -1298,6 +1351,12 @@ object GroupPowers {
 
     /** Deed land and buy land for group (`GP_LAND_DEED = 0x1 << 12`). */
     const val GP_LAND_DEED: Long = 1L shl 12
+
+    /** Abandon/release group-owned land (`GP_LAND_RELEASE = 0x1 << 13`). */
+    const val GP_LAND_RELEASE: Long = 1L shl 13
+
+    /** Set parcel sale price and authorized buyer for group-owned land (`GP_LAND_SET_SALE_INFO = 0x1 << 14`). */
+    const val GP_LAND_SET_SALE_INFO: Long = 1L shl 14
     const val NOTICES_SEND: Long = 1L shl 42
     const val NOTICES_RECEIVE: Long = 1L shl 43
 
@@ -1402,6 +1461,50 @@ fun canManageParcel(
     return (owningGroup.powers and ParcelGroupPowers.MANAGE_PARCEL_MASK) != 0L
 }
 
+/**
+ * Returns true when [selfId] is authorized to list, edit, or cancel a parcel sale on [parcel]:
+ * - Godlike agents
+ * - Direct individual parcel owners (`!parcel.isGroupOwned && parcel.ownerId == selfId`)
+ * - Members of the owning group who hold `GroupPowers.GP_LAND_SET_SALE_INFO`
+ */
+fun canSetParcelSale(
+    parcel: ParcelInfo?,
+    selfId: UUID?,
+    groups: List<GroupInfo>,
+    isGodlike: Boolean = false,
+): Boolean {
+    if (parcel == null || parcel.localId < 0) return false
+    if (isGodlike) return true
+    if (selfId == null || (selfId.mostSignificantBits == 0L && selfId.leastSignificantBits == 0L)) return false
+    val owner = parcel.ownerId ?: return false
+    if (owner.mostSignificantBits == 0L && owner.leastSignificantBits == 0L) return false
+    if (!parcel.isGroupOwned && owner == selfId) return true
+    val owningGroup = groups.firstOrNull { it.id == owner } ?: return false
+    return GroupPowers.hasPower(owningGroup.powers, GroupPowers.GP_LAND_SET_SALE_INFO)
+}
+
+/**
+ * Returns true when [selfId] is authorized to permanently abandon/release [parcel]:
+ * - Godlike agents
+ * - Direct individual parcel owners (`!parcel.isGroupOwned && parcel.ownerId == selfId`)
+ * - Members of the owning group who hold `GroupPowers.GP_LAND_RELEASE`
+ */
+fun canReleaseParcel(
+    parcel: ParcelInfo?,
+    selfId: UUID?,
+    groups: List<GroupInfo>,
+    isGodlike: Boolean = false,
+): Boolean {
+    if (parcel == null || parcel.localId < 0) return false
+    if (isGodlike) return true
+    if (selfId == null || (selfId.mostSignificantBits == 0L && selfId.leastSignificantBits == 0L)) return false
+    val owner = parcel.ownerId ?: return false
+    if (owner.mostSignificantBits == 0L && owner.leastSignificantBits == 0L) return false
+    if (!parcel.isGroupOwned && owner == selfId) return true
+    val owningGroup = groups.firstOrNull { it.id == owner } ?: return false
+    return GroupPowers.hasPower(owningGroup.powers, GroupPowers.GP_LAND_RELEASE)
+}
+
 data class ParcelInfo(
     val localId: Int,
     val name: String,
@@ -1493,6 +1596,9 @@ object ParcelUpdateFlags {
 
     /** Combined Options tab flags and landing routing settings. */
     const val OPTIONS: Long = OPTIONS_FLAGS or LANDING
+
+    /** Sale listing fields only: `FOR_SALE` parcel flag, sale price, and authorized buyer UUID. */
+    const val SALE: Long = PARCEL_FLAGS or SALE_PRICE or AUTH_BUYER_ID
 
     /** All 17 defined `ParcelPropertiesUpdate` fields. */
     const val ALL: Long =
@@ -2335,6 +2441,87 @@ data class ScriptControlState(
         /** Bitmask covering `LBUTTON_DOWN`, `LBUTTON_UP`, `ML_LBUTTON_DOWN`, and `ML_LBUTTON_UP` (bits 28–31). */
         const val BUTTON_CAPTURE_MASK: Long =
             0x10000000L or 0x20000000L or 0x40000000L or 0x80000000L
+    }
+}
+
+/**
+ * Per-bit reference counter for active script control holds across all 32 unsigned `AgentControl`
+ * bits (`0..31`).
+ *
+ * `ScriptControlChange` (Low 193) packets carry no script ID, so overlapping scripts holding the
+ * same control bits must be reference-counted per bit:
+ * - A bit is present in [ScriptControlState.capturedMask] whenever its taken count is greater than `0`.
+ * - A bit is present in [ScriptControlState.passOnMask] only when every holder of that bit passed
+ *   controls through to the agent (`passedOnCount[bit] == takenCount[bit]`).
+ *
+ * Not thread-safe on its own; callers must synchronize access externally.
+ */
+class ScriptControlTracker {
+    private val takenCount = IntArray(CONTROL_BIT_COUNT)
+    private val passedOnCount = IntArray(CONTROL_BIT_COUNT)
+
+    /** Apply one `ScriptControlChange` entry, updating per-bit take and pass-on counts. */
+    fun apply(takeControls: Boolean, controls: Long, passToAgent: Boolean) {
+        if (controls == 0L) return
+        for (bit in 0 until CONTROL_BIT_COUNT) {
+            val flag = 1L shl bit
+            if ((controls and flag) == 0L) continue
+            if (takeControls) {
+                if (takenCount[bit] < Int.MAX_VALUE) {
+                    takenCount[bit]++
+                }
+                if (passToAgent && passedOnCount[bit] < takenCount[bit]) {
+                    passedOnCount[bit]++
+                }
+            } else {
+                if (takenCount[bit] > 0) {
+                    takenCount[bit]--
+                }
+                if (passToAgent && passedOnCount[bit] > 0) {
+                    passedOnCount[bit]--
+                }
+                if (passedOnCount[bit] > takenCount[bit]) {
+                    passedOnCount[bit] = takenCount[bit]
+                }
+            }
+        }
+    }
+
+    /** Derive the current [ScriptControlState] bitmasks from the per-bit reference counts. */
+    fun toState(): ScriptControlState {
+        var captured = 0L
+        var passOn = 0L
+        for (bit in 0 until CONTROL_BIT_COUNT) {
+            val taken = takenCount[bit]
+            if (taken > 0) {
+                val flag = 1L shl bit
+                captured = captured or flag
+                if (passedOnCount[bit] == taken) {
+                    passOn = passOn or flag
+                }
+            }
+        }
+        return if (captured == 0L) {
+            ScriptControlState.NONE
+        } else {
+            ScriptControlState(capturedMask = captured, passOnMask = passOn)
+        }
+    }
+
+    /** Reset all per-bit take and pass-on counts to zero. */
+    fun reset() {
+        takenCount.fill(0)
+        passedOnCount.fill(0)
+    }
+
+    /** Current total holder count for [bit] (`0..31`), or `0` if out of range. */
+    fun takenCountForBit(bit: Int): Int = if (bit in 0 until CONTROL_BIT_COUNT) takenCount[bit] else 0
+
+    /** Current pass-on holder count for [bit] (`0..31`), or `0` if out of range. */
+    fun passedOnCountForBit(bit: Int): Int = if (bit in 0 until CONTROL_BIT_COUNT) passedOnCount[bit] else 0
+
+    companion object {
+        const val CONTROL_BIT_COUNT: Int = 32
     }
 }
 
@@ -3246,6 +3433,81 @@ object ParcelPurchaseValidator {
             return ParcelPurchaseValidationResult.InsufficientBalance(currentBalance, parcel.passPrice)
         }
         return ParcelPurchaseValidationResult.Valid(parcel.passPrice)
+    }
+}
+
+/** Validation outcome for listing, updating, or canceling a parcel sale via `ParcelPropertiesUpdate`. */
+sealed class ParcelSaleValidationResult {
+    data class Valid(
+        val salePrice: Int,
+        val authBuyerId: UUID?,
+        val isFreePublicSale: Boolean,
+    ) : ParcelSaleValidationResult()
+
+    data object NoParcelSelected : ParcelSaleValidationResult()
+
+    data object NotAuthorized : ParcelSaleValidationResult()
+
+    data object InvalidPrice : ParcelSaleValidationResult()
+
+    data object MissingAuthorizedBuyer : ParcelSaleValidationResult()
+}
+
+/** Pure local validator for `SellLandModal` and `ViewerSession.setParcelForSale`. */
+object ParcelSaleValidator {
+    private val ZERO_UUID = UUID(0L, 0L)
+
+    /** Parse a user-entered non-negative L$ sale price (allowing commas/spaces), or null if invalid. */
+    fun parseSalePrice(raw: String): Int? {
+        val cleaned = raw.trim().replace(",", "").replace(" ", "")
+        if (cleaned.isEmpty()) return null
+        val parsed = cleaned.toIntOrNull() ?: return null
+        return parsed.takeIf { it >= 0 }
+    }
+
+    /** True when listing a parcel for L$ 0 to Anyone, which requires an inline warning before submission. */
+    fun isFreeSaleToAnyone(
+        salePrice: Int,
+        authBuyerId: UUID?,
+    ): Boolean = salePrice == 0 && (authBuyerId == null || authBuyerId == ZERO_UUID)
+
+    /** Validate a parcel sale listing or sale cancellation request. */
+    fun validateSale(
+        parcel: ParcelInfo?,
+        selfId: UUID?,
+        groups: List<GroupInfo>,
+        forSale: Boolean,
+        salePrice: Int?,
+        specificBuyer: Boolean = false,
+        authBuyerId: UUID? = null,
+        isGodlike: Boolean = false,
+    ): ParcelSaleValidationResult {
+        if (parcel == null || parcel.localId < 0) {
+            return ParcelSaleValidationResult.NoParcelSelected
+        }
+        if (!canSetParcelSale(parcel = parcel, selfId = selfId, groups = groups, isGodlike = isGodlike)) {
+            return ParcelSaleValidationResult.NotAuthorized
+        }
+        if (!forSale) {
+            return ParcelSaleValidationResult.Valid(
+                salePrice = 0,
+                authBuyerId = null,
+                isFreePublicSale = false,
+            )
+        }
+        if (salePrice == null || salePrice < 0) {
+            return ParcelSaleValidationResult.InvalidPrice
+        }
+        val normalizedBuyer = authBuyerId?.takeIf { it != ZERO_UUID }
+        if (specificBuyer && normalizedBuyer == null) {
+            return ParcelSaleValidationResult.MissingAuthorizedBuyer
+        }
+        val effectiveBuyer = if (specificBuyer) normalizedBuyer else null
+        return ParcelSaleValidationResult.Valid(
+            salePrice = salePrice,
+            authBuyerId = effectiveBuyer,
+            isFreePublicSale = isFreeSaleToAnyone(salePrice, effectiveBuyer),
+        )
     }
 }
 
