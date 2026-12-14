@@ -1410,4 +1410,297 @@ class InventoryActionLogicTest {
         assertTrue("Must invoke bulk share on ViewerSession", infoSrc.contains("shareInventoryTargetsBulkAsync("))
         assertTrue("Must show completion snackbar summary", infoSrc.contains("formatBulkActionSummary("))
     }
+
+    @Test
+    fun isItemAttachedRejectsNonAttachableCofWearablesAndFolderLinks() {
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+        val outfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000047")
+        val shape = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000010"),
+            parentId = customFolderId,
+            name = "Base Shape",
+            assetType = InventoryActionLogic.ASSET_BODY_PART,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+            flags = WearableType.SHAPE.code,
+        )
+        val shirt = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000011"),
+            parentId = customFolderId,
+            name = "Studio Tee",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+            flags = WearableType.SHIRT.code,
+        )
+        val shapeCofLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000012"),
+            parentId = cofId,
+            name = "Base Shape",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            description = "",
+            assetId = shape.id,
+            flags = WearableType.SHAPE.code,
+        )
+        val shirtCofLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000013"),
+            parentId = cofId,
+            name = "Studio Tee",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            description = "",
+            assetId = shirt.id,
+            flags = WearableType.SHIRT.code,
+        )
+        val baseOutfitFolderLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000014"),
+            parentId = cofId,
+            name = "Everyday Outfit",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 8,
+            description = "",
+            assetId = outfitFolderId,
+        )
+        val unloadedMeshLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000015"),
+            parentId = cofId,
+            name = "Unloaded Mesh HUD",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 22,
+            description = "",
+            assetId = UUID.fromString("40000000-0000-4000-8000-000000000099"),
+        )
+
+        val base = sampleState()
+        val state = base.copy(
+            folders = base.folders + mapOf(
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                outfitFolderId to InventoryFolder(outfitFolderId, rootId, "Everyday Outfit", 47, 1),
+            ),
+            items = base.items + mapOf(
+                customFolderId to listOf(shape, shirt),
+                cofId to listOf(shapeCofLink, shirtCofLink, baseOutfitFolderLink, unloadedMeshLink),
+            ),
+        )
+
+        assertFalse("Body part in COF must not be treated as attached object", InventoryActionLogic.isItemAttached(shape, state, emptySet()))
+        assertFalse("Body part COF link must not be treated as attached object", InventoryActionLogic.isItemAttached(shapeCofLink, state, emptySet()))
+        assertFalse("Clothing in COF must not be treated as attached object", InventoryActionLogic.isItemAttached(shirt, state, emptySet()))
+        assertFalse("Clothing COF link must not be treated as attached object", InventoryActionLogic.isItemAttached(shirtCofLink, state, emptySet()))
+        assertFalse("Folder link in COF must not be treated as attached object", InventoryActionLogic.isItemAttached(baseOutfitFolderLink, state, emptySet()))
+        assertFalse(
+            "Body part must not be treated as attached even if its ID appears in wornAttachmentIds",
+            InventoryActionLogic.isItemAttached(shape, state, setOf(shape.id)),
+        )
+        assertTrue(
+            "Unloaded mesh AT_LINK in COF must still be classified as attached via invType fallback",
+            InventoryActionLogic.isItemAttached(unloadedMeshLink, state, emptySet()),
+        )
+    }
+
+    @Test
+    fun bulkCapabilitiesForBlocksDetachOnCofBodyPartsAndFolderLinks() {
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+        val outfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000047")
+        val shape = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000020"),
+            parentId = customFolderId,
+            name = "Base Shape",
+            assetType = InventoryActionLogic.ASSET_BODY_PART,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+            flags = WearableType.SHAPE.code,
+        )
+        val shirt = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000021"),
+            parentId = customFolderId,
+            name = "Studio Tee",
+            assetType = InventoryActionLogic.ASSET_CLOTHING,
+            invType = 18,
+            description = "",
+            assetId = UUID.randomUUID(),
+            flags = WearableType.SHIRT.code,
+        )
+        val visor = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000022"),
+            parentId = customFolderId,
+            name = "Cyber Visor",
+            assetType = InventoryActionLogic.ASSET_MESH,
+            invType = 22,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val shapeCofLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000023"),
+            parentId = cofId,
+            name = "Base Shape",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            description = "",
+            assetId = shape.id,
+            flags = WearableType.SHAPE.code,
+        )
+        val shirtCofLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000024"),
+            parentId = cofId,
+            name = "Studio Tee",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 18,
+            description = "",
+            assetId = shirt.id,
+            flags = WearableType.SHIRT.code,
+        )
+        val visorCofLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000025"),
+            parentId = cofId,
+            name = "Cyber Visor",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 22,
+            description = "",
+            assetId = visor.id,
+        )
+        val baseOutfitFolderLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000026"),
+            parentId = cofId,
+            name = "Everyday Outfit",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 8,
+            description = "",
+            assetId = outfitFolderId,
+        )
+
+        val base = sampleState()
+        val state = base.copy(
+            folders = base.folders + mapOf(
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                outfitFolderId to InventoryFolder(outfitFolderId, rootId, "Everyday Outfit", 47, 1),
+            ),
+            items = base.items + mapOf(
+                customFolderId to listOf(shape, shirt, visor),
+                cofId to listOf(shapeCofLink, shirtCofLink, visorCofLink, baseOutfitFolderLink),
+            ),
+        )
+        val wornWearables = mapOf(
+            WearableType.SHAPE to listOf(WornWearable(WearableType.SHAPE, shape.id, shape.assetId!!, shape.name)),
+            WearableType.SHIRT to listOf(WornWearable(WearableType.SHIRT, shirt.id, shirt.assetId!!, shirt.name)),
+        )
+
+        val detachableCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Item(shirt), InventoryTarget.Item(visor)),
+            wornWearables = wornWearables,
+        )
+        assertTrue("Worn clothing and COF-linked mesh attachment must allow bulk Detach", detachableCaps.canDetach)
+
+        val withCofBodyPartCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Item(shirt), InventoryTarget.Item(shape)),
+            wornWearables = wornWearables,
+        )
+        assertFalse("COF-linked mandatory body part must block bulk Detach", withCofBodyPartCaps.canDetach)
+
+        val withCofFolderLinkCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Item(shirt), InventoryTarget.Item(baseOutfitFolderLink)),
+            wornWearables = wornWearables,
+        )
+        assertFalse("COF folder link must block bulk Detach", withCofFolderLinkCaps.canDetach)
+    }
+
+    @Test
+    fun wornTabExcludesFolderLinksFromCurrentOutfitFolder() {
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+        val outfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000047")
+        val jacket = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000030"),
+            parentId = customFolderId,
+            name = "Mesh Jacket",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val jacketCofLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000031"),
+            parentId = cofId,
+            name = "Mesh Jacket",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 6,
+            description = "",
+            assetId = jacket.id,
+        )
+        val baseOutfitFolderLink = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000032"),
+            parentId = cofId,
+            name = "Base Outfit",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 8,
+            description = "",
+            assetId = outfitFolderId,
+        )
+
+        val base = sampleState()
+        val state = base.copy(
+            folders = base.folders + mapOf(
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                outfitFolderId to InventoryFolder(outfitFolderId, rootId, "Base Outfit", 47, 1),
+            ),
+            items = base.items + mapOf(
+                customFolderId to listOf(jacket),
+                cofId to listOf(jacketCofLink, baseOutfitFolderLink),
+            ),
+        )
+
+        val visible = InventoryActionLogic.resolveVisibleEntries(
+            state = state,
+            currentFolderId = rootId,
+            query = "",
+            filter = InventoryFilterState(tab = InventoryTab.WORN),
+        )
+
+        assertEquals(listOf(jacket.id), visible.items.map { it.id })
+        assertFalse(
+            "Worn tab must exclude ASSET_LINK_FOLDER entries from Current Outfit",
+            visible.items.any { it.assetType == InventoryActionLogic.ASSET_LINK_FOLDER },
+        )
+    }
+
+    @Test
+    fun inventoryScreenWiresFolderLinkNavigationAndOutfitActions() {
+        val candidates = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
+        )
+        val infoSrc = candidates.firstOrNull { it.exists() }?.readText()
+            ?: error("Could not locate InfoScreens.kt")
+        val openLinkedBlock = infoSrc.substringAfter("InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER -> {")
+            .substringBefore("InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR")
+        assertTrue("OPEN_LINKED_FOLDER must clear active filters", openLinkedBlock.contains("clearSearchAndFilters()"))
+        assertTrue(
+            "OPEN_LINKED_FOLDER must reset active tab to InventoryTab.ALL",
+            openLinkedBlock.contains("filterState = filterState.copy(tab = InventoryTab.ALL)"),
+        )
+        val sheetFolderLinkBlock = infoSrc.substringAfter("InventoryActionLogic.ASSET_LINK_FOLDER -> {")
+            .substringBefore("InventoryActionLogic.ASSET_ANIMATION -> {")
+        assertTrue(
+            "InventoryActionBottomSheet must resolve linked folder for ASSET_LINK_FOLDER",
+            sheetFolderLinkBlock.contains("inv.resolveLinkedFolderId(item)"),
+        )
+        assertTrue(
+            "InventoryActionBottomSheet must guard trashed linked folders",
+            sheetFolderLinkBlock.contains("canCreateSubfolder"),
+        )
+        assertTrue(
+            "InventoryActionBottomSheet must invoke onWearFolderOutfit for Wear",
+            sheetFolderLinkBlock.contains("onWearFolderOutfit(linkedFolder, true)"),
+        )
+        assertTrue(
+            "InventoryActionBottomSheet must invoke onWearFolderOutfit for Add",
+            sheetFolderLinkBlock.contains("onWearFolderOutfit(linkedFolder, false)"),
+        )
+    }
 }
