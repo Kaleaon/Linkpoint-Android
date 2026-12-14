@@ -200,7 +200,6 @@ fun BuildStudioSheet(
         status = BuildStudioStatus(message = message, isError = isError)
     }
     var activeAssetPicker by remember { mutableStateOf<AssetPickerRequest?>(null) }
-    var copyingContents by remember { mutableStateOf(false) }
     var pendingDeleteItem by remember { mutableStateOf<TaskInventoryItem?>(null) }
     var editingScript by remember { mutableStateOf<TaskInventoryItem?>(null) }
     var viewingNotecard by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -1669,7 +1668,7 @@ fun BuildStudioSheet(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 ThemedButton(
-                                    enabled = isConnected && !copyingContents,
+                                    enabled = isConnected,
                                     onClick = {
                                         if (runConnectedSessionAction(
                                                 session = session,
@@ -1693,73 +1692,19 @@ fun BuildStudioSheet(
                                     Text(stringResource(R.string.world_build_studio_copy_all_to_inventory))
                                 }
                                 ThemedButton(
-                                    enabled = isConnected && !copyingContents,
+                                    enabled = isConnected,
                                     onClick = {
-                                        if (!session.isConnected()) {
-                                            setStatus(disconnectedMsg, isError = true)
-                                            return@ThemedButton
-                                        }
-                                        scope.launch {
-                                            copyingContents = true
-                                            try {
-                                                val parentId = session.receivedItemsOrObjectsFolderId()
-                                                val destFolderId =
-                                                    runCatching {
-                                                        session.createInventoryFolderAsync(parentId, boxName)
-                                                    }.getOrElse { err ->
-                                                        if (err is CancellationException) throw err
-                                                        parentId
-                                                    }
-                                                for (entry in items) {
-                                                    session.copyTaskInventoryToFolder(
-                                                        selectedObject.localId,
-                                                        destFolderId,
-                                                        entry.itemId,
-                                                    )
-                                                    delay(60L)
-                                                }
-                                                repeat(4) {
-                                                    delay(400L)
-                                                    runCatching {
-                                                        session.fetchInventoryFolder(
-                                                            destFolderId,
-                                                        )
-                                                    }.onFailure { err ->
-                                                        if (err is CancellationException) throw err
-                                                    }
-                                                    if (session.inventory.value.items[destFolderId]
-                                                            .orEmpty()
-                                                            .isNotEmpty()
-                                                    ) {
-                                                        return@repeat
-                                                    }
-                                                }
-                                                val worn =
-                                                    runCatching {
-                                                        session.wearFolderOutfitItems(
-                                                            destFolderId,
-                                                        )
-                                                    }.getOrElse { err ->
-                                                        if (err is CancellationException) throw err
-                                                        0
-                                                    }
-                                                setStatus(
-                                                    if (worn > 0) {
-                                                        "Copied to \"$boxName\" and wearing $worn item${if (worn == 1) "" else "s"}"
-                                                    } else {
-                                                        "Copied ${items.size} item${if (items.size == 1) "" else "s"} to \"$boxName\""
-                                                    },
-                                                )
-                                            } catch (err: CancellationException) {
-                                                throw err
-                                            } catch (err: Exception) {
-                                                setStatus(
-                                                    err.message ?: "Failed to copy & wear contents",
-                                                    isError = true,
-                                                )
-                                            } finally {
-                                                copyingContents = false
+                                        if (runConnectedSessionAction(
+                                                session = session,
+                                                disconnectedMessage = disconnectedMsg,
+                                                onDisconnected = { setStatus(it, isError = true) },
+                                            ) {
+                                                host.unpackRezzedObject(selectedObject, boxName, alsoWear = true)
                                             }
+                                        ) {
+                                            setStatus(
+                                                "Copying & wearing ${items.size} item${if (items.size == 1) "" else "s"}…",
+                                            )
                                         }
                                     },
                                     modifier =
