@@ -1501,6 +1501,268 @@ class VoiceSessionTest {
         sc.cancel()
     }
 
+    @Test fun multiagentRegionCrossingHandoverReofferRejectionReprovisionsOnNewRegionCaps() = runBlocking {
+        val capsA = mapOf(
+            "ProvisionVoiceAccountRequest" to "https://sim/provisionA",
+            "VoiceSignalingRequest" to "https://sim/signalingA",
+            "ParcelVoiceInfoRequest" to "https://sim/parcelvoice",
+        )
+        val capsB = mapOf(
+            "ProvisionVoiceAccountRequest" to "https://sim/provisionB",
+            "VoiceSignalingRequest" to "https://sim/signalingB",
+            "ParcelVoiceInfoRequest" to "https://sim/parcelvoice",
+        )
+        var currentCaps = capsA
+        val provisionedUrls = CopyOnWriteArrayList<String>()
+        val signalingUrls = CopyOnWriteArrayList<String>()
+        val http = FakeHttp { url, body ->
+            when {
+                url == "https://sim/seedA" || url == "https://sim/seedB" ->
+                    ok(mapOf("SimulatorFeatures" to mapOf("VoiceServerType" to "webrtc")))
+
+                url == "https://sim/parcelvoice" -> ok(parcelReply)
+
+                (url == "https://sim/provisionA" || url == "https://sim/provisionB") && body.contains("logout") ->
+                    ok(emptyMap())
+
+                url == "https://sim/provisionA" || url == "https://sim/provisionB" -> {
+                    provisionedUrls += url
+                    ok(turnAnswerReply)
+                }
+
+                url == "https://sim/signalingB" && body.contains("<key>jsep</key>") -> {
+                    signalingUrls += url
+                    HttpResponse(500, ByteArray(0))
+                }
+
+                url == "https://sim/signalingA" || url == "https://sim/signalingB" -> ok(emptyMap())
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val sc = scope()
+        val engine = FakeEngine()
+        val controller = VoiceController(
+            http = http,
+            scope = sc,
+            capabilities = { currentCaps },
+            iceDisconnectGraceMs = 1_000,
+            iceRetryBaseBackoffMs = 20,
+        ).apply {
+            this.engine = engine
+            gridKey = "agni"
+        }
+        val seenEvents = controller.events.recordIn(sc)
+
+        controller.onRegionEntered("https://sim/seedA")
+        controller.joinMultiagent("group-chan", "group-cred", callLabel = "Group Call")
+        val firstPeer = engine.peers.single()
+        assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
+        assertTrue(controller.voiceContinuityActive.value)
+        assertEquals(listOf("https://sim/provisionA"), provisionedUrls)
+
+        // Cross into region B with new caps: active Multiagent peer stays alive.
+        currentCaps = capsB
+        controller.onRegionEntered("https://sim/seedB")
+        assertFalse(firstPeer.closed)
+        assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
+        assertTrue(controller.voiceContinuityActive.value)
+
+        // Network handover posts the old viewerSession to region B's VoiceSignalingRequest cap and gets HTTP 500.
+        // Controller must still recover the Multiagent session by re-provisioning on region B's cap.
+        controller.onNetworkHandover()
+        val _ = seenEvents.awaitState(what = "IceConnectionFailed after crossing handover") {
+            it.any { e -> e == VoiceEvent.IceConnectionFailed }
+        }
+        engine.signal.awaitCondition(what = "2nd peer created after crossing reprovision") { engine.peers.size == 2 }
+        val _ = controller.state.awaitState(what = "CONNECTED on region B") { it == VoiceSessionState.CONNECTED }
+        assertTrue(firstPeer.closed)
+        assertTrue(controller.voiceContinuityActive.value)
+        assertEquals("Group Call", controller.activeCallLabel.value)
+        assertEquals(listOf("https://sim/signalingB"), signalingUrls)
+        assertEquals(listOf("https://sim/provisionA", "https://sim/provisionB"), provisionedUrls)
+
+        controller.leave()
+        sc.cancel()
+    }
+
+    @Test fun multiagentOfflineRecoverySurvivesRegionCrossingAndClearsOnDisconnect() = runBlocking {
+        val http = FakeHttp { url, body ->
+            when {
+                url == "https://sim/seedA" || url == "https://sim/seedB" || url == "https://sim/seedC" ->
+                    ok(mapOf("SimulatorFeatures" to mapOf("VoiceServerType" to "webrtc")))
+
+                url == "https://sim/parcelvoice" -> ok(parcelReply)
+
+                url == "https://sim/provision" && body.contains("logout") -> ok(emptyMap())
+
+                url == "https://sim/provision" -> ok(turnAnswerReply)
+
+                url == "https://sim/signaling" -> ok(emptyMap())
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        var online = true
+        val sc = scope()
+        val engine = FakeEngine()
+        val controller = VoiceController(
+            http = http,
+            scope = sc,
+            capabilities = { caps },
+            isOnline = { online },
+            iceDisconnectGraceMs = 80,
+            iceRetryBaseBackoffMs = 30,
+        ).apply {
+            this.engine = engine
+            gridKey = "agni"
+        }
+
+        controller.onRegionEntered("https://sim/seedA")
+        controller.joinMultiagent("group-chan", "group-cred", callLabel = "Team Voice")
+        assertEquals(1, engine.peers.size)
+        assertTrue(controller.voiceContinuityActive.value)
+
+        // 1. Offline ICE failure followed by region crossing preserves Multiagent pendingOfflineRecovery.
+        online = false
+        engine.peers[0].iceFailed()
+        val _ = controller.state.awaitState(what = "FAILED while offline") { it == VoiceSessionState.FAILED }
+        assertTrue(controller.voiceContinuityActive.value)
+
+        controller.onRegionEntered("https://sim/seedB")
+        assertTrue(controller.voiceContinuityActive.value)
+        assertEquals(1, engine.peers.size)
+
+        online = true
+        controller.onNetworkHandover()
+        engine.signal.awaitCondition(what = "peer 2 recovered after crossing") { engine.peers.size == 2 }
+        val _ = controller.state.awaitState(what = "CONNECTED after crossing offline recovery") {
+            it == VoiceSessionState.CONNECTED
+        }
+        assertTrue(controller.voiceContinuityActive.value)
+
+        // 2. Region crossing followed by offline ICE failure still defers recovery and recovers when online.
+        controller.onRegionEntered("https://sim/seedC")
+        online = false
+        engine.peers[1].iceFailed()
+        val _ = controller.state.awaitState(what = "FAILED while offline after crossing") {
+            it == VoiceSessionState.FAILED
+        }
+        assertTrue(controller.voiceContinuityActive.value)
+
+        online = true
+        controller.onNetworkHandover()
+        engine.signal.awaitCondition(what = "peer 3 recovered after post-crossing offline failure") {
+            engine.peers.size == 3
+        }
+        val _ = controller.state.awaitState(what = "CONNECTED after post-crossing offline recovery") {
+            it == VoiceSessionState.CONNECTED
+        }
+        assertTrue(controller.voiceContinuityActive.value)
+
+        // 3. onDisconnected clears pending Multiagent offline recovery so a later handover never rejoins.
+        online = false
+        engine.peers[2].iceFailed()
+        val _ = controller.state.awaitState(what = "FAILED before disconnect") { it == VoiceSessionState.FAILED }
+        controller.onDisconnected(preserveIntent = false)
+        assertFalse(controller.voiceContinuityActive.value)
+
+        online = true
+        controller.onNetworkHandover()
+        delay(100)
+        assertEquals("Disconnected Multiagent offline recovery must not rejoin", 3, engine.peers.size)
+
+        controller.leave()
+        sc.cancel()
+    }
+
+    @Test fun multiagentRegionCrossingRetryExhaustionAndRetryJoinFailureClearContinuity() = runBlocking {
+        var currentCaps = caps
+        val http = FakeHttp { url, body ->
+            when {
+                url == "https://sim/seedA" || url == "https://sim/seedB" || url == "https://sim/seedNoProvision" ->
+                    ok(mapOf("SimulatorFeatures" to mapOf("VoiceServerType" to "webrtc")))
+
+                url == "https://sim/parcelvoice" -> ok(parcelReply)
+
+                url == "https://sim/provision" && body.contains("logout") -> ok(emptyMap())
+
+                url == "https://sim/provision" -> ok(turnAnswerReply)
+
+                url == "https://sim/signaling" -> ok(emptyMap())
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val sc = scope()
+        val engine = FakeEngine()
+        val controller = VoiceController(
+            http = http,
+            scope = sc,
+            capabilities = { currentCaps },
+            iceDisconnectGraceMs = 80,
+            iceRetryBaseBackoffMs = 15,
+        ).apply {
+            this.engine = engine
+            gridKey = "agni"
+        }
+
+        // 1. After a region crossing, exhausting MAX_ICE_REPROVISION_ATTEMPTS on Multiagent clears continuity.
+        controller.onRegionEntered("https://sim/seedA")
+        controller.joinMultiagent("group-chan", "group-cred", callLabel = "Exhaustion Call")
+        assertEquals(1, engine.peers.size)
+        assertTrue(controller.voiceContinuityActive.value)
+
+        controller.onRegionEntered("https://sim/seedB")
+        assertFalse(engine.peers[0].closed)
+
+        repeat(VoiceController.MAX_ICE_REPROVISION_ATTEMPTS) {
+            val idx = engine.peers.lastIndex
+            engine.peers[idx].iceFailed()
+            engine.signal.awaitCondition(what = "multiagent retry peer ${idx + 2}") {
+                engine.peers.size == idx + 2
+            }
+            val _ = controller.state.awaitState(what = "CONNECTED on retry ${idx + 1}") {
+                it == VoiceSessionState.CONNECTED
+            }
+            assertTrue(controller.voiceContinuityActive.value)
+        }
+
+        // Final failure after retries are exhausted must leave state FAILED and clear voiceContinuityActive.
+        engine.peers.last().iceFailed()
+        val _ = controller.state.awaitState(what = "FAILED after retry exhaustion") {
+            it == VoiceSessionState.FAILED
+        }
+        val _ = controller.voiceContinuityActive.awaitState(
+            what = "voiceContinuityActive cleared after Multiagent retry exhaustion",
+        ) { !it }
+        assertFalse(controller.voiceContinuityActive.value)
+
+        // 2. Entering a region where ProvisionVoiceAccountRequest is unavailable causes the next Multiagent
+        // retry join to throw inside VoiceChannelSession.join and clear voiceContinuityActive.
+        controller.onRegionEntered("https://sim/seedA")
+        controller.joinMultiagent("group-chan", "group-cred", callLabel = "Retry Failure Call")
+        val connectedPeerIdx = engine.peers.lastIndex
+        assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
+        assertTrue(controller.voiceContinuityActive.value)
+
+        currentCaps = emptyMap()
+        controller.onRegionEntered("https://sim/seedNoProvision")
+        assertFalse(engine.peers[connectedPeerIdx].closed)
+
+        engine.peers[connectedPeerIdx].iceFailed()
+        val _ = controller.voiceContinuityActive.awaitState(
+            what = "voiceContinuityActive cleared when Multiagent retry join throws",
+        ) { !it }
+        val _ = controller.state.awaitState(what = "FAILED after retry join throws") {
+            it == VoiceSessionState.FAILED
+        }
+        assertFalse(controller.voiceContinuityActive.value)
+
+        controller.leave()
+        sc.cancel()
+    }
+
     @Test fun resetForGridSwitchPreservesIntentOnSameGridAndClearsOnDifferentGrid() = runBlocking {
         val currentParcel = parcelReplyFor(15, "sip:region-parcel15")
         val http = FakeHttp { url, body ->

@@ -61,6 +61,24 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             },
         )
 
+    def test_protocol_test_vectors_trigger_core_without_spotless_mockgrid_or_app(self) -> None:
+        flags = detector.classify_changed_files(["test-vectors/protocol/master_message_template_vectors.json"])
+        self.assertEqual(
+            flags,
+            {
+                "code": True,
+                "spotless": False,
+                "core": True,
+                "mockgrid": False,
+                "jvm_gradle": True,
+                "jvm_tests": True,
+                "app": False,
+                "filament_matc": False,
+                "app_build": False,
+                "app_instrumentation": False,
+            },
+        )
+
     def test_core_live_test_only_skips_mockgrid_and_app(self) -> None:
         flags = detector.classify_changed_files(["core/src/liveTest/kotlin/app/linkpoint/core/OpenSimLiveTest.kt"])
         self.assertTrue(flags["core"])
@@ -71,7 +89,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertFalse(flags["app_build"])
         self.assertFalse(flags["app_instrumentation"])
 
-    def test_core_main_triggers_core_mockgrid_app_and_app_build_without_matc(self) -> None:
+    def test_core_main_triggers_core_mockgrid_app_and_app_build_without_matc_or_instrumentation(self) -> None:
         flags = detector.classify_changed_files(["core/src/main/kotlin/app/linkpoint/core/Protocol.kt"])
         self.assertEqual(
             flags,
@@ -85,7 +103,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app": True,
                 "filament_matc": False,
                 "app_build": True,
-                "app_instrumentation": True,
+                "app_instrumentation": False,
             },
         )
 
@@ -152,7 +170,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             },
         )
 
-    def test_app_main_ui_runs_spotless_app_tests_release_build_and_instrumentation_but_skips_core_mockgrid_and_matc(self) -> None:
+    def test_app_main_ui_runs_spotless_app_tests_and_release_build_but_skips_core_mockgrid_matc_and_instrumentation(self) -> None:
         flags = detector.classify_changed_files(["app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt"])
         self.assertEqual(
             flags,
@@ -166,11 +184,11 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app": True,
                 "filament_matc": False,
                 "app_build": True,
-                "app_instrumentation": True,
+                "app_instrumentation": False,
             },
         )
 
-    def test_app_xml_resource_only_skips_jvm_gradle_and_matc_but_runs_app_release_build_and_instrumentation(self) -> None:
+    def test_app_xml_resource_only_skips_jvm_gradle_matc_and_instrumentation_but_runs_app_and_release_build(self) -> None:
         flags = detector.classify_changed_files(["app/src/main/res/values/strings.xml"])
         self.assertEqual(
             flags,
@@ -184,7 +202,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app": True,
                 "filament_matc": False,
                 "app_build": True,
-                "app_instrumentation": True,
+                "app_instrumentation": False,
             },
         )
 
@@ -196,7 +214,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertFalse(flags["jvm_gradle"])
         self.assertFalse(flags["filament_matc"])
 
-    def test_materials_triggers_app_matc_release_build_and_instrumentation_without_core_or_mockgrid(self) -> None:
+    def test_materials_triggers_app_matc_and_release_build_without_core_mockgrid_or_instrumentation(self) -> None:
         flags = detector.classify_changed_files(["materials/prim_lit.mat"])
         self.assertEqual(
             flags,
@@ -210,16 +228,45 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app": True,
                 "filament_matc": True,
                 "app_build": True,
-                "app_instrumentation": True,
+                "app_instrumentation": False,
             },
         )
 
-    def test_compiled_filamat_asset_triggers_matc(self) -> None:
+    def test_compiled_filamat_asset_triggers_matc_without_instrumentation(self) -> None:
         flags = detector.classify_changed_files(["app/src/main/assets/materials/prim_lit.filamat"])
         self.assertTrue(flags["app"])
         self.assertTrue(flags["filament_matc"])
         self.assertTrue(flags["app_build"])
-        self.assertTrue(flags["app_instrumentation"])
+        self.assertFalse(flags["app_instrumentation"])
+
+    def test_manifest_jni_and_component_paths_trigger_instrumentation(self) -> None:
+        instrumentation_paths = [
+            "app/src/main/AndroidManifest.xml",
+            "app/src/main/res/xml/file_paths.xml",
+            "app/src/main/cpp/texcomp_jni.cpp",
+            "app/build.gradle.kts",
+            "app/src/main/kotlin/app/linkpoint/viewer/LinkpointApp.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/MainActivity.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ViewerService.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/LocalGridService.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/McpBridgeService.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/notifications/ChatDirectReplyReceiver.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/tiles/LinkpointQuickSettingsTiles.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/voice/VoiceCallActionReceiver.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/world/NativeTextureCompressor.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/voice/NativeVoiceApmBridge.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/voice/LinkpointAudioProcessingFactory.kt",
+        ]
+        for path in instrumentation_paths:
+            with self.subTest(path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["app"], flags)
+                self.assertTrue(flags["app_build"], flags)
+                self.assertTrue(flags["app_instrumentation"], flags)
+                self.assertFalse(flags["core"], flags)
+                self.assertFalse(flags["mockgrid"], flags)
+                self.assertFalse(flags["filament_matc"], flags)
 
     def test_shared_gradle_and_ci_files_trigger_all_modules(self) -> None:
         shared_files = [
@@ -338,11 +385,113 @@ class DetectFlagsGitIntegrationTest(unittest.TestCase):
         self.assertEqual(outputs["mockgrid"], "false")
         self.assertEqual(outputs["filament_matc"], "false")
 
+    def _create_merge_group_repo(
+        self,
+        changed_files: dict[str, str],
+        extra_commits: int = 0,
+    ) -> tuple[Path, Path, str]:
+        base = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        origin = base / "origin"
+        origin.mkdir()
+        self._git(origin, "init", "-b", "main")
+        self._git(origin, "config", "user.email", "ci@example.com")
+        self._git(origin, "config", "user.name", "CI")
+
+        (origin / "README.md").write_text("base\n", encoding="utf-8")
+        self._git(origin, "add", ".")
+        self._git(origin, "commit", "-m", "base commit")
+        base_sha = self._git(origin, "rev-parse", "HEAD")
+
+        for idx in range(extra_commits):
+            extra_doc = origin / f"docs/extra-{idx}.md"
+            extra_doc.parent.mkdir(parents=True, exist_ok=True)
+            extra_doc.write_text(f"extra {idx}\n", encoding="utf-8")
+            self._git(origin, "add", ".")
+            self._git(origin, "commit", "-m", f"extra commit {idx}")
+
+        for rel_path, content in changed_files.items():
+            target = origin / rel_path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, encoding="utf-8")
+        self._git(origin, "add", ".")
+        self._git(origin, "commit", "-m", "merge group head")
+
+        shallow = base / "shallow"
+        subprocess.check_call(
+            ["git", "clone", "--depth=2", f"file://{origin}", str(shallow)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        return origin, shallow, base_sha
+
     def test_non_pr_events_always_run_everything(self) -> None:
         shallow = self._create_shallow_pr_merge_repo({"docs/notes.md": "docs only\n"})
-        for event in ("merge_group", "push", "workflow_dispatch"):
+        for event in ("push", "workflow_dispatch"):
             with self.subTest(event=event):
                 flags, _ = detector.detect_flags(event, repo_root=str(shallow))
+                self.assertEqual(flags, detector.ALL_TRUE_FLAGS)
+
+    def test_merge_group_docs_only_skips_all_jobs(self) -> None:
+        _, shallow, base_sha = self._create_merge_group_repo({"docs/AUTO-PUBLISH.md": "updated docs\n"})
+        out_file = shallow / "github_output.txt"
+
+        rc = detector.main([
+            "--event",
+            "merge_group",
+            "--merge-group-base-sha",
+            base_sha,
+            "--repo-root",
+            str(shallow),
+            "--github-output",
+            str(out_file),
+        ])
+        self.assertEqual(rc, 0)
+        outputs = dict(line.split("=", 1) for line in out_file.read_text(encoding="utf-8").splitlines())
+        self.assertTrue(all(value == "false" for value in outputs.values()), outputs)
+
+    def test_merge_group_protocol_vectors_trigger_core_after_depth_1_fetch(self) -> None:
+        _, shallow, base_sha = self._create_merge_group_repo(
+            {"test-vectors/protocol/master_message_template_vectors.json": "{}\n"},
+            extra_commits=2,
+        )
+        # Base SHA is outside --depth=2 clone until fetched with --depth=1
+        flags_before_fetch, _ = detector.detect_flags(
+            "merge_group",
+            repo_root=str(shallow),
+            merge_group_base_sha=base_sha,
+        )
+        self.assertEqual(flags_before_fetch, detector.ALL_TRUE_FLAGS)
+
+        subprocess.check_call(
+            ["git", "fetch", "--no-tags", "--depth=1", "origin", base_sha],
+            cwd=shallow,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        flags_after_fetch, _ = detector.detect_flags(
+            "merge_group",
+            repo_root=str(shallow),
+            merge_group_base_sha=base_sha,
+        )
+        self.assertTrue(flags_after_fetch["code"])
+        self.assertTrue(flags_after_fetch["core"])
+        self.assertTrue(flags_after_fetch["jvm_gradle"])
+        self.assertTrue(flags_after_fetch["jvm_tests"])
+        self.assertFalse(flags_after_fetch["spotless"])
+        self.assertFalse(flags_after_fetch["mockgrid"])
+        self.assertFalse(flags_after_fetch["app"])
+        self.assertFalse(flags_after_fetch["app_build"])
+        self.assertFalse(flags_after_fetch["app_instrumentation"])
+
+    def test_merge_group_fails_open_when_base_sha_missing_zero_or_invalid(self) -> None:
+        _, shallow, _ = self._create_merge_group_repo({"docs/notes.md": "docs only\n"})
+        for bad_sha in ("", "   ", "0" * 40, "deadbeef" * 5, "not-a-sha"):
+            with self.subTest(base_sha=bad_sha):
+                flags, _ = detector.detect_flags(
+                    "merge_group",
+                    repo_root=str(shallow),
+                    merge_group_base_sha=bad_sha,
+                )
                 self.assertEqual(flags, detector.ALL_TRUE_FLAGS)
 
     def test_non_merge_commit_fails_open_on_pull_request(self) -> None:

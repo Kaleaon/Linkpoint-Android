@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -55,13 +56,14 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartToy
@@ -82,6 +84,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -111,13 +114,12 @@ import androidx.core.net.toUri
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.model.AvatarPickSummary
 import app.linkpoint.core.model.AvatarProfile
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.DisplayNameFormat
 import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.MuteType
-import app.linkpoint.core.model.NotificationKind
-import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
@@ -214,17 +216,17 @@ private enum class MoreSection(
 object MoreRouteStack {
     data class Step<T : Enum<T>>(
         val stack: List<T>,
-        val restoredTab: Tab?,
+        val restoredDestination: NavDestination?,
     )
 
     fun <T : Enum<T>> push(stack: List<T>, route: T): List<T> = if (stack.lastOrNull() == route) stack else stack + route
 
     fun <T : Enum<T>> stepBack(
         stack: List<T>,
-        returnTab: Tab?,
+        returnDestination: NavDestination?,
     ): Step<T> = when {
         stack.isEmpty() -> Step(emptyList(), null)
-        stack.size == 1 -> Step(emptyList(), returnTab)
+        stack.size == 1 -> Step(emptyList(), returnDestination)
         else -> Step(stack.dropLast(1), null)
     }
 
@@ -316,6 +318,12 @@ private enum class MoreScreen(
         icon = Icons.Filled.Explore,
         section = MoreSection.WORLD_SOCIAL,
     ),
+    DESTINATIONS(
+        labelRes = R.string.more_destinations_label,
+        subtitleRes = R.string.more_destinations_subtitle,
+        icon = Icons.Filled.Public,
+        section = MoreSection.WORLD_SOCIAL,
+    ),
     SOUND(
         labelRes = R.string.more_sound_label,
         subtitleRes = R.string.more_sound_subtitle,
@@ -364,6 +372,12 @@ private enum class MoreScreen(
         icon = Icons.Filled.BugReport,
         section = MoreSection.VIEWER_SYSTEM,
     ),
+    HELP_GRID_STATUS(
+        labelRes = R.string.more_help_grid_status_label,
+        subtitleRes = R.string.more_help_grid_status_subtitle,
+        icon = Icons.AutoMirrored.Filled.HelpOutline,
+        section = MoreSection.VIEWER_SYSTEM,
+    ),
     REPORT_ABUSE(
         labelRes = R.string.more_report_abuse_label,
         subtitleRes = R.string.more_report_abuse_subtitle,
@@ -392,8 +406,8 @@ private enum class MoreScreen(
 @Composable
 fun MoreScreen(
     host: ViewerHost,
-    returnTab: Tab? = null,
-    onReturnToTab: (Tab) -> Unit = {},
+    returnDestination: NavDestination? = null,
+    onReturnToDestination: (NavDestination) -> Unit = {},
 ) {
     var backStack by rememberSaveable(
         stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
@@ -425,7 +439,12 @@ fun MoreScreen(
             backStack = emptyList()
         } else {
             MoreScreen.entries.firstOrNull { it.name.equals(targetName, ignoreCase = true) }?.let { target ->
-                backStack = MoreRouteStack.encode(listOf(target))
+                if (target == MoreScreen.NOTICES) {
+                    backStack = emptyList()
+                    host.openNotificationDrawer()
+                } else {
+                    backStack = MoreRouteStack.encode(listOf(target))
+                }
             }
         }
         host.consumeMoreNavigation(req.first)
@@ -436,9 +455,9 @@ fun MoreScreen(
     }
     val s = screen
     val navigateBack: () -> Unit = {
-        val step = MoreRouteStack.stepBack(routeStack, returnTab)
+        val step = MoreRouteStack.stepBack(routeStack, returnDestination)
         backStack = MoreRouteStack.encode(step.stack)
-        step.restoredTab?.let(onReturnToTab)
+        step.restoredDestination?.let(onReturnToDestination)
     }
     if (s == null) {
         val cs = MaterialTheme.colorScheme
@@ -446,12 +465,13 @@ fun MoreScreen(
         val look = LocalLinkpointLook.current
         val navChrome = layout.navChrome
         val presence by host.session.presenceConfig.collectAsState()
+        val unreadNotifications by host.session.unreadNotificationCount.collectAsState()
         val quickTiles = remember { MoreScreen.entries.filter { it.isQuickTile } }
         val openItem: (MoreScreen) -> Unit = { target ->
-            if (target == MoreScreen.REPORT_ABUSE) {
-                host.openAbuseReport()
-            } else {
-                openRoute(target)
+            when (target) {
+                MoreScreen.REPORT_ABUSE -> host.openAbuseReport()
+                MoreScreen.NOTICES -> host.openNotificationDrawer()
+                else -> openRoute(target)
             }
         }
 
@@ -474,7 +494,7 @@ fun MoreScreen(
             }
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().testTag("more_menu_list"),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(hubSpacing.coerceAtLeast(10.dp)),
         ) {
@@ -854,6 +874,24 @@ fun MoreScreen(
                                                 )
                                             }
                                         }
+                                        if (m == MoreScreen.NOTICES && unreadNotifications > 0) {
+                                            val badgeLabel =
+                                                if (unreadNotifications > 99) "99+" else unreadNotifications.toString()
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = cs.primaryContainer,
+                                                contentColor = cs.onPrimaryContainer,
+                                                modifier = Modifier.testTag("more_item_notices_badge"),
+                                            ) {
+                                                Text(
+                                                    text = badgeLabel,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                                )
+                                            }
+                                        }
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                             contentDescription = null,
@@ -891,13 +929,13 @@ fun MoreScreen(
                         .testTag("more_back_button"),
                 ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 Text(stringResource(s.labelRes), style = MaterialTheme.typography.titleMedium)
-                if (returnTab != null && routeStack.size == 1) {
+                if (returnDestination != null && routeStack.size == 1) {
                     Spacer(Modifier.weight(1f))
                     ThemedChip(
                         onClick = navigateBack,
                         label = {
                             Text(
-                                stringResource(R.string.shell_more_return_to_tab, stringResource(returnTab.labelRes)),
+                                stringResource(R.string.shell_more_return_to_tab, stringResource(returnDestination.labelRes)),
                             )
                         },
                         modifier =
@@ -925,13 +963,24 @@ fun MoreScreen(
 
                 MoreScreen.PROFILE -> ProfileScreen(host)
 
-                MoreScreen.NOTICES -> NoticesScreen(host)
+                MoreScreen.NOTICES -> {
+                    LaunchedEffect(Unit) {
+                        host.openNotificationDrawer()
+                        navigateBack()
+                    }
+                }
 
                 MoreScreen.PARCEL -> ParcelAdminScreen(host)
 
                 MoreScreen.TRANSACTIONS -> TransactionsScreen(host)
 
                 MoreScreen.TELEPORT -> TeleportScreen(host)
+
+                MoreScreen.DESTINATIONS -> DestinationsGuideScreen(
+                    host = host,
+                    onOpenGridSearch = { openRoute(MoreScreen.GRID_SEARCH, pushCurrent = true) },
+                    onOpenTeleport = { openRoute(MoreScreen.TELEPORT, pushCurrent = true) },
+                )
 
                 MoreScreen.SOUND -> SoundScreen(host)
 
@@ -963,6 +1012,11 @@ fun MoreScreen(
 
                 MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
 
+                MoreScreen.HELP_GRID_STATUS -> HelpAndGridStatusScreen(
+                    host = host,
+                    onOpenDiagnostics = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
+                )
+
                 MoreScreen.REPORT_ABUSE -> {
                     Column(
                         modifier = Modifier.fillMaxSize().padding(16.dp),
@@ -988,6 +1042,157 @@ fun MoreScreen(
                 MoreScreen.GRID_CONSOLE -> GridConsoleScreen(host)
             }
         }
+    }
+}
+
+@Composable
+internal fun DestinationsGuideScreen(
+    host: ViewerHost,
+    onOpenGridSearch: () -> Unit,
+    onOpenTeleport: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val activeGrid by host.activeGrid.collectAsState()
+    val sessionState by host.session.state.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
+    val destinationsUrl = remember(activeGrid) {
+        PlacesUiLogic.destinationsUrlForGrid(activeGrid)
+    }
+    var reloadNonce by remember { mutableIntStateOf(0) }
+
+    if (destinationsUrl.isBlank()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp)
+                .testTag("more_destinations_empty_state"),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            ThemedToolPanel(
+                title = stringResource(R.string.dest_guide_empty_title),
+                subtitle = activeGrid.label,
+                accentColor = cs.primary,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(R.string.dest_guide_empty_body, activeGrid.label),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedButton(
+                        onClick = onOpenGridSearch,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("destinations_empty_open_search"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.dest_guide_open_grid_search),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    ThemedButton(
+                        onClick = onOpenTeleport,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("destinations_empty_open_teleport"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Explore,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.dest_guide_open_teleport),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("more_destinations_screen"),
+    ) {
+        if (!isConnected) {
+            SimulatorReconnectingBanner(
+                testTag = "destinations_reconnecting_banner",
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Public,
+                contentDescription = null,
+                tint = cs.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = activeGrid.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(R.string.world_places_destinations_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(
+                onClick = { reloadNonce++ },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("more_destinations_reload"),
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Refresh,
+                    contentDescription = stringResource(R.string.world_places_destinations_reload_cd),
+                    tint = cs.onSurfaceVariant,
+                )
+            }
+        }
+        HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+        SlurlWebView(
+            url = destinationsUrl,
+            reloadKey = "more-destinations-${activeGrid.key}-$reloadNonce",
+            onSlurlSelected = { dest ->
+                host.pendingTeleportPrompt.value = dest
+            },
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .testTag("more_destinations_webview"),
+        )
     }
 }
 
@@ -1341,6 +1546,7 @@ internal fun shareCalendarIcs(
     ics: String,
 ) {
     val dir = File(ctx.cacheDir, "shared").apply { mkdirs() }
+    val _ = app.linkpoint.viewer.diagnostics.AutoBugReporter.sweepExpiredSharedExports(dir)
     val file = File(dir, name).apply { writeText(ics) }
     val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
     ctx.startActivity(
@@ -3366,166 +3572,6 @@ fun CacheScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         storageAndCacheSettingsItems(host)
-    }
-}
-
-/**
- * Standalone Notices screen mapped to canonical route `NOTICES`
- * (`ScreenSubViewRegistry.SCREEN_NOTICES`) with `IM` and `System` sub-view filtering.
- */
-@Composable
-fun NoticesScreen(
-    host: ViewerHost,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val notifications by host.session.notifications.collectAsState()
-    val groupNotices by host.session.groupNotices.collectAsState()
-    val subViews by host.subViews.activeSubViews.collectAsState()
-    val activeSubView = subViews[ScreenSubViewRegistry.SCREEN_NOTICES] ?: "im"
-
-    val filteredNotifications = remember(notifications, activeSubView) {
-        if (activeSubView == "im") {
-            notifications.filter { it.kind == NotificationKind.OFFER || it.kind == NotificationKind.WEB_LINK }
-        } else {
-            notifications.filter { it.kind == NotificationKind.SIMULATOR_ALERT || it.kind == NotificationKind.SCRIPT_DIALOG || it.kind == NotificationKind.SCRIPT_PERMISSION }
-        }
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(12.dp)
-            .testTag("notices_screen"),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        ThemedToolPanel(
-            title = stringResource(R.string.more_notices_label),
-            subtitle = stringResource(R.string.more_notices_subtitle),
-            accentColor = cs.primary,
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 760.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedFlowActionRow(horizontalSpacing = 8.dp, verticalSpacing = 6.dp) {
-                    ThemedChip(
-                        selected = activeSubView == "im",
-                        onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_NOTICES, "im") },
-                        label = { Text("IM") },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("notices_tab_im"),
-                    )
-                    ThemedChip(
-                        selected = activeSubView == "system",
-                        onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_NOTICES, "system") },
-                        label = { Text("System") },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("notices_tab_system"),
-                    )
-                }
-                if (notifications.any { it.status == NotificationStatus.UNREAD }) {
-                    ThemedButton(
-                        onClick = { host.session.markAllNotificationsRead() },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("notices_mark_all_read"),
-                        variant = ThemedButtonVariant.TEXT,
-                    ) {
-                        Icon(Icons.Filled.MarkEmailRead, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.notices_mark_all_read))
-                    }
-                }
-            }
-
-            if (filteredNotifications.isEmpty() && (activeSubView == "im" || groupNotices.isEmpty())) {
-                LinkpointStateBlock(
-                    kind = StateBlockKind.EMPTY,
-                    title = stringResource(R.string.more_notices_label),
-                    message = stringResource(
-                        if (activeSubView == "im") R.string.notices_empty_im else R.string.notices_empty_system,
-                    ),
-                    icon = Icons.Filled.Notifications,
-                    modifier = Modifier.fillMaxWidth().testTag("notices_empty_state"),
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(filteredNotifications, key = { it.id }) { item ->
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = cs.surfaceContainerLow,
-                            border = BorderStroke(1.dp, cs.outlineVariant),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .clickable(role = Role.Button) { host.session.markNotificationRead(item.id) },
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    text = item.title.ifBlank { "—" },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = if (item.status == NotificationStatus.UNREAD) FontWeight.Bold else FontWeight.Medium,
-                                )
-                                if (item.subtitle.isNotBlank()) {
-                                    Text(
-                                        text = item.subtitle,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cs.primary,
-                                    )
-                                }
-                                if (item.body.isNotBlank()) {
-                                    Text(
-                                        text = item.body,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    if (activeSubView == "system") {
-                        items(groupNotices, key = { "gn_${it.id}" }) { notice ->
-                            Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = cs.surfaceContainerLow,
-                                border = BorderStroke(1.dp, cs.outlineVariant),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(
-                                        text = notice.subject.ifBlank { notice.groupName.ifBlank { "—" } },
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Text(
-                                        text = "${notice.groupName.ifBlank { "—" }} · ${notice.senderName.ifBlank { "—" }}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cs.primary,
-                                    )
-                                    if (notice.body.isNotBlank()) {
-                                        Text(
-                                            text = notice.body,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = cs.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
