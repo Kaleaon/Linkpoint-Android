@@ -787,37 +787,49 @@ fun SoundScreen(host: ViewerHost) {
                                 Text(if (isMediaPlaying) "Stop Media" else "Play Media")
                             }
                         } else if (media.url.isNotBlank()) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                if (isLikelyVideoUrl(media.url, media.type)) {
-                                    ThemedButton(
-                                        onClick = { videoPlayerUrl = media.url },
-                                        modifier =
-                                        Modifier
-                                            .defaultMinSize(
-                                                minHeight = 48.dp,
-                                            ).testTag("sound_media_play_video"),
-                                    ) {
-                                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(stringResource(R.string.world_sound_watch_in_app))
+                            val isVideo = isLikelyVideoUrl(media.url, media.type)
+                            val externalUrl = validatedExternalParcelMediaUrl(media.url)
+                            if (isVideo || externalUrl != null) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (isVideo) {
+                                        ThemedButton(
+                                            onClick = { videoPlayerUrl = media.url },
+                                            modifier =
+                                            Modifier
+                                                .defaultMinSize(
+                                                    minHeight = 48.dp,
+                                                ).testTag("sound_media_play_video"),
+                                        ) {
+                                            Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(stringResource(R.string.world_sound_watch_in_app))
+                                        }
                                     }
-                                }
-                                ThemedButton(
-                                    onClick = {
-                                        val _ =
-                                            runCatching {
-                                                ctx.startActivity(
-                                                    Intent(
-                                                        Intent.ACTION_VIEW,
-                                                        media.url.toUri(),
-                                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                                )
-                                            }
-                                    },
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                ) {
-                                    Text(stringResource(R.string.world_sound_open_externally))
+                                    if (externalUrl != null) {
+                                        ThemedButton(
+                                            onClick = {
+                                                val safeUrl = validatedExternalParcelMediaUrl(media.url)
+                                                if (safeUrl != null) {
+                                                    val _ =
+                                                        runCatching {
+                                                            ctx.startActivity(
+                                                                Intent(
+                                                                    Intent.ACTION_VIEW,
+                                                                    safeUrl.toUri(),
+                                                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                                            )
+                                                        }
+                                                }
+                                            },
+                                            modifier =
+                                            Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("sound_media_open_externally"),
+                                            variant = ThemedButtonVariant.OUTLINED,
+                                        ) {
+                                            Text(stringResource(R.string.world_sound_open_externally))
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -988,6 +1000,11 @@ private fun ParcelVideoPlayerDialog(
             }
         }
     }
+}
+
+internal fun validatedExternalParcelMediaUrl(url: String): String? {
+    val trimmed = url.trim()
+    return if (StreamUrlResolver.isPlayableHttpUrl(trimmed)) trimmed else null
 }
 
 private fun isLikelyVideoUrl(
