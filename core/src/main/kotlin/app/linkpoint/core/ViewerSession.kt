@@ -11919,13 +11919,15 @@ class ViewerSession(
 
         val effectiveVisualParams = visualParams
             ?: wearable.applyToVisualParams(scene.avatarAppearance(selfId)?.visualParams ?: VisualParams.defaultParams())
-        _appearanceEditingDirty.value = false
         syncWearableAppearanceToGrid(
             visualParams = effectiveVisualParams,
             successMessage = "Saved ${wearableType.label.lowercase()} \"${updatedWorn.name}\"",
             editedWearableType = wearableType,
             parsedWearablesSeed = mapOf(newAssetId to preparedWearable),
         )
+        if (_appearanceSyncState.value is AppearanceSyncState.Succeeded) {
+            _appearanceEditingDirty.value = false
+        }
         system("Saved ${wearableType.label.lowercase()} \"${updatedWorn.name}\"")
         return newAssetId
     }
@@ -12046,13 +12048,15 @@ class ViewerSession(
 
         val effectiveVisualParams = visualParams
             ?: prepared.applyToVisualParams(scene.avatarAppearance(selfId)?.visualParams ?: VisualParams.defaultParams())
-        _appearanceEditingDirty.value = false
         syncWearableAppearanceToGrid(
             visualParams = effectiveVisualParams,
             successMessage = "Saved copy \"$cleanName\" and baked on grid",
             editedWearableType = wearableType,
             parsedWearablesSeed = mapOf(uploadedAssetId to prepared),
         )
+        if (_appearanceSyncState.value is AppearanceSyncState.Succeeded) {
+            _appearanceEditingDirty.value = false
+        }
         system("Saved copy \"$cleanName\" and equipped it")
         return newWorn
     }
