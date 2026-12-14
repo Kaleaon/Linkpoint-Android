@@ -40,9 +40,13 @@ import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpApprovalChoice
+import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.mcp.McpPermissionProfile
 import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.mcp.McpToolPermission
+import app.linkpoint.core.mcp.QuickRoutine
+import app.linkpoint.core.mcp.QuickRoutineRunner
+import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
@@ -184,6 +188,8 @@ import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import java.io.File
 import java.util.UUID
 import kotlin.random.Random
@@ -1406,6 +1412,8 @@ class ViewerHost(
         applyPersistedPermissions(prefs.loadMcpToolPermissions())
     }
     private val mcpBridge = McpSessionBridgeImpl(this)
+    val quickRoutineRunner = QuickRoutineRunner(policy = mcpPolicy, bridge = mcpBridge)
+    val quickRoutineStatus: StateFlow<QuickRoutineStatus> = quickRoutineRunner.status
     val mcpStatus: StateFlow<McpRuntimeStatus> = McpRuntime.status
     val mcpRelayState: StateFlow<McpRelayConnectionState> = McpRuntime.relayState
     val mcpPermissions = mcpPolicy.permissions
@@ -2755,6 +2763,7 @@ class ViewerHost(
         autoReconnectController.cancel()
         userInitiatedLogout = true
         lastDisconnectNotice.value = null
+        quickRoutineRunner.stop("Session ended")
         backgroundNotifications.cancelAllBackgroundNotifications()
         scope.launch {
             activeBeacon.value = null
@@ -3693,7 +3702,39 @@ class ViewerHost(
     }
 
     fun triggerMcpKillSwitch(source: String = "HUD") {
+        quickRoutineRunner.onKillSwitchTriggered()
         mcpPolicy.triggerKillSwitch(source) { mcpBridge.onKillSwitchTriggered() }
+    }
+
+    /**
+     * Execute a single MCP tool entirely in-process through [mcpPolicy] and the live [mcpBridge]
+     * without starting [McpBridgeService] or binding network sockets.
+     */
+    suspend fun executeLocalMcpTool(
+        toolName: String,
+        arguments: JsonObject = buildJsonObject {},
+        clientName: String = QuickRoutineRunner.DEFAULT_CLIENT_NAME,
+    ): McpExecutionResult = mcpPolicy.authorizeAndExecuteTool(
+        clientName = clientName,
+        toolName = toolName,
+        arguments = arguments,
+        bridge = mcpBridge,
+        userInitiated = true,
+    )
+
+    fun startQuickRoutine(routine: QuickRoutine) {
+        val started = quickRoutineRunner.start(routine, scope)
+        if (!started) {
+            bugReporter.recordBreadcrumb("mcp", "Ignored Quick Routine '${routine.id}' because another routine is active")
+        }
+    }
+
+    fun stopQuickRoutine() {
+        quickRoutineRunner.stop()
+    }
+
+    fun dismissQuickRoutineStatus() {
+        quickRoutineRunner.dismissStatus()
     }
 
     fun resetMcpKillSwitch() {

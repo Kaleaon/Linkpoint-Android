@@ -476,4 +476,22 @@
     <string name="world_phototools_quality_ssr_summary">Boosts reflections for snapshots (requires Dynamic Sky IBL)</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA, and SSR are paused while Battery Saver is active.</string>
     <string name="world_phototools_quality_gles_note">Filament PBR is required for SSAO, TAA/MSAA, and SSR overrides.</string>
+    <string name="world_quick_prefs_subtitle">Routines · Presence · Lighting · Graphics</string>
+    <string name="world_tools_quick_routines">Quick Routines</string>
+    <string name="quick_routines_section_title">Quick Routines</string>
+    <string name="quick_routines_mcp_card_summary">One-tap multi-step automation running locally without starting the MCP server.</string>
+    <plurals name="quick_routines_step_count">
+        <item quantity="one">%1$d step</item>
+        <item quantity="other">%1$d steps</item>
+    </plurals>
+    <plurals name="quick_routines_step_count_running">
+        <item quantity="one">%1$d step · Running</item>
+        <item quantity="other">%1$d steps · Running</item>
+    </plurals>
+    <string name="quick_routines_running_banner">Running %1$s · Step %2$d of %3$d: %4$s</string>
+    <string name="quick_routines_stop_button">Stop</string>
+    <string name="quick_routines_dismiss_button">Dismiss</string>
+    <string name="quick_routines_failed_banner">%1$s failed at step %2$d (%3$s): %4$s</string>
+    <string name="quick_routines_cancelled_banner">%1$s stopped (%2$s)</string>
+    <string name="quick_routines_kill_switch_notice">Quick Routines are paused while the Emergency Kill Switch is engaged.</string>
 </resources>
