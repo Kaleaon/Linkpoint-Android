@@ -1475,7 +1475,7 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
-    fun `WorldRenderer keeps main View post-processing enabled with linear pass-through grading and Generic neutral tone mapper while RefractionPass stays off`() {
+    fun `WorldRenderer keeps main View post-processing enabled with unified HDR ColorGrading and Generic neutral tone mapper while RefractionPass stays off`() {
         val rendererCandidates = listOf(
             java.io.File("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"),
             java.io.File("app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"),
@@ -1486,12 +1486,32 @@ class WorldRenderOptimizationTest {
             rendererSrc.contains("view.isPostProcessingEnabled = false"),
         )
         assertTrue("WorldRenderer must initialize view.isPostProcessingEnabled = true", rendererSrc.contains("view.isPostProcessingEnabled = true"))
-        assertTrue("WorldRenderer must cache a linear pass-through ColorGrading", rendererSrc.contains("linearPassThroughColorGrading"))
+        assertFalse(
+            "WorldRenderer must not fall back to linearPassThroughColorGrading",
+            rendererSrc.contains("linearPassThroughColorGrading"),
+        )
+        assertTrue(
+            "WorldRenderer must cache a neutral HDR fallback ColorGrading",
+            rendererSrc.contains("neutralFallbackColorGrading") &&
+                rendererSrc.contains("view.colorGrading = neutralFallbackColorGrading"),
+        )
         assertTrue("WorldRenderer must configure view.dithering", rendererSrc.contains("view.dithering ="))
         assertTrue("WorldRenderer must configure view.shadowType from resolveViewQuality", rendererSrc.contains("FilamentRenderPolicy.resolveViewQuality("))
         assertTrue(
             "WorldRenderer must map ToneMapperCurve.NEUTRAL to ToneMapper.Generic()",
             rendererSrc.contains("ToneMapperCurve.NEUTRAL -> ToneMapper.Generic()"),
+        )
+        assertTrue(
+            "WorldRenderer must preserve explicit ToneMapperCurve.LINEAR selection",
+            rendererSrc.contains("ToneMapperCurve.LINEAR -> ToneMapper.Linear()"),
+        )
+        assertTrue(
+            "WorldRenderer must apply adaptive exposure via FilamentRenderPolicy.applyAdaptiveExposure",
+            rendererSrc.contains("FilamentRenderPolicy.applyAdaptiveExposure("),
+        )
+        assertTrue(
+            "WorldRenderer must apply sRGB gamut mapping from ColorGradingOutputProfile regardless of grade.active",
+            rendererSrc.contains(".gamutMapping(!colorGradingProfile.wideColorGamutEnabled)"),
         )
 
         val refractionCandidates = listOf(

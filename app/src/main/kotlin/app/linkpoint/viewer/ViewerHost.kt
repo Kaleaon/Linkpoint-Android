@@ -1830,6 +1830,9 @@ class ViewerHost(
     /** Set when the resident starts or opens an ad-hoc conference; ChatScreen opens it in Messages. */
     val conferenceTarget = MutableStateFlow<Pair<UUID, String>?>(null)
 
+    /** In-memory per-thread chat drafts preserved across tabs, threads, rotations, and reconnects. */
+    val chatDrafts = ChatDraftStore()
+
     /** One-shot request to open ChatScreen on a specific sub-tab (`0` = Local, `1` = Messages, `2` = Groups). */
     val chatTabTarget = MutableStateFlow<Pair<Long, Int>?>(null)
 
@@ -2177,9 +2180,11 @@ class ViewerHost(
                             localHoverHeight.value = if (kotlin.math.abs(serverHover) < 0.004f) 0f else serverHover
                         }
                     }
-                    aoProfile.value = prefs.loadAoProfile(activeAccountKey())
+                    val accountKey = activeAccountKey()
+                    chatDrafts.bindAccount(accountKey)
+                    aoProfile.value = prefs.loadAoProfile(accountKey)
                     assetBlacklistStore.loadPermanent(
-                        entries = prefs.loadAssetBlacklist(activeAccountKey()),
+                        entries = prefs.loadAssetBlacklist(accountKey),
                         clearTemporary = true,
                         selfAvatarId = session.selfId,
                     )
@@ -3686,6 +3691,7 @@ class ViewerHost(
         if (userInitiated) {
             userInitiatedLogout = true
             lastDisconnectNotice.value = null
+            chatDrafts.clearAll()
         }
         quickRoutineRunner.stop("Session ended")
         outboundChatQueue.clear()
