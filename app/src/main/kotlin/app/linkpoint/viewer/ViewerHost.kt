@@ -4705,6 +4705,7 @@ class ViewerHost(
         notifyGroupChat.value = prefs.notifyGroupChat
         notifyLocalChat.value = prefs.notifyLocalChat
         notifyWorldAlerts.value = prefs.notifyWorldAlerts
+        notifyIncomingVoiceCalls.value = prefs.notifyIncomingVoiceCalls
         rlvaEnabled.value = prefs.rlvaEnabled
         rlvaOwnerVerificationMode.value = prefs.rlvaOwnerVerificationMode
         rlvaTrustedOwners.value = prefs.loadRlvaTrustedOwners()
