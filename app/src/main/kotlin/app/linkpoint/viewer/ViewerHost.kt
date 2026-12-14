@@ -23,6 +23,7 @@ import app.linkpoint.core.cache.CachingHttp
 import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
+import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
@@ -144,6 +145,8 @@ import app.linkpoint.viewer.audio.SystemAudioPolicyGate
 import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
+import app.linkpoint.viewer.chat.ChatTranslationController
+import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
 import app.linkpoint.viewer.data.AvatarOverrideCodec
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CameraBookmarkCodec
@@ -1179,6 +1182,22 @@ class ViewerHost(
     val thumbstickPlacement = MutableStateFlow(prefs.thumbstickPlacement)
     val hudOverlayLayoutSettings = MutableStateFlow(prefs.hudOverlayLayoutSettings)
     val chatLogsEnabled = MutableStateFlow(prefs.chatLogsEnabled)
+    val chatTranslationTargetLanguage = MutableStateFlow(prefs.chatTranslationTargetLanguage)
+    val chatTranslationLocalAuto = MutableStateFlow(prefs.chatTranslationLocalAuto)
+    val chatTranslationAutoThreadIds = MutableStateFlow(prefs.chatTranslationAutoThreadIds)
+    val chatTranslationWifiOnly = MutableStateFlow(prefs.chatTranslationWifiOnly)
+    val chatTranslationController = ChatTranslationController(
+        engine = MlKitChatTranslationEngine(),
+        scope = scope,
+        targetLanguageProvider = { chatTranslationTargetLanguage.value },
+        wifiOnlyProvider = { chatTranslationWifiOnly.value },
+        isMeteredNetworkProvider = {
+            runCatching {
+                val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
+                cm?.isActiveNetworkMetered ?: false
+            }.getOrDefault(false)
+        },
+    )
     val chatLogStore = ChatLogStore(File(app.filesDir, "chat_logs"))
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
     private val aoController = ClientAoController()
@@ -5845,6 +5864,10 @@ class ViewerHost(
         // Social & AO
         contacts.value = prefs.loadContacts()
         chatLogsEnabled.value = prefs.chatLogsEnabled
+        chatTranslationTargetLanguage.value = prefs.chatTranslationTargetLanguage
+        chatTranslationLocalAuto.value = prefs.chatTranslationLocalAuto
+        chatTranslationAutoThreadIds.value = prefs.chatTranslationAutoThreadIds
+        chatTranslationWifiOnly.value = prefs.chatTranslationWifiOnly
         notifyPrivateIm.value = prefs.notifyPrivateIm
         notifyGroupChat.value = prefs.notifyGroupChat
         notifyLocalChat.value = prefs.notifyLocalChat
@@ -6416,6 +6439,41 @@ class ViewerHost(
     fun setChatLogsEnabled(enabled: Boolean) {
         prefs.chatLogsEnabled = enabled
         chatLogsEnabled.value = enabled
+    }
+
+    // ---- On-Device ML Kit Chat Translation -----------------------------------------------------
+
+    fun setChatTranslationTargetLanguage(languageCode: String) {
+        val normalized = SupportedTranslationLanguages.normalizeCode(languageCode) ?: "en"
+        prefs.chatTranslationTargetLanguage = normalized
+        chatTranslationTargetLanguage.value = normalized
+    }
+
+    fun setChatTranslationLocalAuto(enabled: Boolean) {
+        prefs.chatTranslationLocalAuto = enabled
+        chatTranslationLocalAuto.value = enabled
+    }
+
+    fun setChatTranslationThreadAuto(
+        threadId: String,
+        enabled: Boolean,
+    ) {
+        val updated = if (enabled) {
+            chatTranslationAutoThreadIds.value + threadId
+        } else {
+            chatTranslationAutoThreadIds.value - threadId
+        }
+        prefs.chatTranslationAutoThreadIds = updated
+        chatTranslationAutoThreadIds.value = updated
+    }
+
+    fun toggleChatTranslationThreadAuto(threadId: String) {
+        setChatTranslationThreadAuto(threadId, threadId !in chatTranslationAutoThreadIds.value)
+    }
+
+    fun setChatTranslationWifiOnly(wifiOnly: Boolean) {
+        prefs.chatTranslationWifiOnly = wifiOnly
+        chatTranslationWifiOnly.value = wifiOnly
     }
 
     suspend fun loadChatLogs(): List<ChatLogRecord> = withContext(Dispatchers.IO) {
