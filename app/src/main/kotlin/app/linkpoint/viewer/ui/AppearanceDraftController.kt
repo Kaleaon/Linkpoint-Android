@@ -84,6 +84,8 @@ internal class AppearanceDraftController(
 
     fun onRevert(): BodyShapeEditorState = updateAndReturnLocked { it.onRevert() }
 
+    fun onDiscardAll(): BodyShapeEditorState = updateAndReturnLocked { it.onDiscardAll() }
+
     fun onResetNeutral(): BodyShapeEditorState = updateAndReturnLocked { it.onResetNeutral() }
 
     fun onSyncStarted() {

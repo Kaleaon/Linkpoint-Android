@@ -161,10 +161,11 @@ sealed class Incoming {
         val attachments: List<Pair<UUID, Int>> = emptyList(),
     ) : Incoming()
 
-    /** AvatarAnimation (High 20): active animation UUIDs currently playing on an avatar. */
+    /** AvatarAnimation (High 20): active animation UUIDs and source object UUIDs currently animating an avatar. */
     data class AvatarAnimation(
         val avatarId: UUID,
         val animations: List<UUID>,
+        val animationSources: List<UUID> = emptyList(),
     ) : Incoming()
 
     /** AvatarSitResponse (High 21): simulator reply to AgentRequestSit with target, autopilot, sit transform, and camera offsets. */
@@ -372,6 +373,7 @@ sealed class Incoming {
         val sunAngVelocity: FloatArray,
     ) : Incoming()
     data class MapBlocks(val blocks: List<MapBlockInfo>) : Incoming()
+    data class MapItems(val flags: Long, val itemType: Int, val items: List<MapItemInfo>) : Incoming()
     data class KickUser(val reason: String) : Incoming()
     data object LogoutReply : Incoming()
 
@@ -429,6 +431,50 @@ sealed class Incoming {
 
     /** AbortXfer (Low 157): simulator aborted an Xfer transfer. */
     data class AbortXfer(val xferId: Long, val result: Int) : Incoming()
+
+    /** TransferInfo (Low 154): simulator metadata for a UDP asset transfer (status, size, params). */
+    data class TransferInfo(
+        val transferId: UUID,
+        val channelType: Int,
+        val targetType: Int,
+        val status: Int,
+        val size: Int,
+        val params: ByteArray,
+    ) : Incoming()
+
+    /** TransferPacket (High 17): one ordered chunk of a UDP asset transfer. */
+    data class TransferPacket(
+        val transferId: UUID,
+        val channelType: Int,
+        val packet: Int,
+        val status: Int,
+        val data: ByteArray,
+    ) : Incoming()
+
+    /** TransferAbort (Low 155): abort notification for a UDP asset transfer. */
+    data class TransferAbort(
+        val transferId: UUID,
+        val channelType: Int,
+    ) : Incoming()
+
+    /** ImageData (High 9): header + packet 0 payload of a UDP texture transfer. */
+    data class ImageData(
+        val imageId: UUID,
+        val codec: Int,
+        val size: Long,
+        val packets: Int,
+        val data: ByteArray,
+    ) : Incoming()
+
+    /** ImagePacket (High 10): subsequent packet (1..packets-1) of a UDP texture transfer. */
+    data class ImagePacket(
+        val imageId: UUID,
+        val packet: Int,
+        val data: ByteArray,
+    ) : Incoming()
+
+    /** ImageNotInDatabase (Low 86): simulator report that a requested UDP texture UUID does not exist. */
+    data class ImageNotInDatabase(val imageId: UUID) : Incoming()
     data class ObjectProperties(val items: List<ObjectInspectInfo>) : Incoming()
     data class GroupProfileReply(val profile: GroupProfile) : Incoming()
     data class GroupNoticesListReply(val groupId: UUID, val notices: List<GroupNoticeSummary>) : Incoming()
@@ -516,6 +562,63 @@ sealed class Incoming {
 }
 
 data class MapBlockInfo(val x: Int, val y: Int, val name: String, val access: Int, val regionFlags: Long, val waterHeight: Int, val agents: Int, val mapImageId: UUID)
+
+/** Standard Second Life / OpenSimulator `MapItemRequest` / `MapItemReply` item types (`LLMapItemType`). */
+object MapItemType {
+    const val TELEHUB = 1
+    const val PG_EVENT = 2
+    const val MATURE_EVENT = 3
+    const val POPULAR = 4
+    const val INFOHUB = 5
+    const val LAND_FOR_SALE_OLD = 6
+    const val AGENT_LOCATIONS = 7
+    const val LAND_FOR_SALE = 8
+    const val CLASSIFIED = 9
+    const val ADULT_LAND_FOR_SALE = 10
+    const val ADULT_EVENT = 11
+
+    val DEFAULT_SIM_INFO_TYPES: List<Int> = listOf(
+        AGENT_LOCATIONS,
+        TELEHUB,
+        INFOHUB,
+        PG_EVENT,
+        MATURE_EVENT,
+        ADULT_EVENT,
+        POPULAR,
+        CLASSIFIED,
+    )
+
+    fun label(itemType: Int): String = when (itemType) {
+        TELEHUB -> "Telehub"
+        PG_EVENT -> "General Event"
+        MATURE_EVENT -> "Moderate Event"
+        ADULT_EVENT -> "Adult Event"
+        POPULAR -> "Popular Place"
+        INFOHUB -> "Infohub"
+        LAND_FOR_SALE_OLD, LAND_FOR_SALE -> "Land for Sale"
+        ADULT_LAND_FOR_SALE -> "Adult Land for Sale"
+        AGENT_LOCATIONS -> "Residents"
+        CLASSIFIED -> "Classified"
+        else -> "Map Item"
+    }
+}
+
+/** One item returned by `MapItemReply` (Low 411). [globalX] and [globalY] are world coordinates in meters. */
+data class MapItemInfo(
+    val itemType: Int,
+    val globalX: Long,
+    val globalY: Long,
+    val id: UUID,
+    val extra: Int,
+    val extra2: Int,
+    val name: String,
+) {
+    val gridX: Int get() = (globalX / 256L).toInt().coerceAtLeast(0)
+    val gridY: Int get() = (globalY / 256L).toInt().coerceAtLeast(0)
+    val localX: Float get() = (globalX % 256L).toFloat().coerceIn(0f, 255f)
+    val localY: Float get() = (globalY % 256L).toFloat().coerceIn(0f, 255f)
+    val regionHandle: Long get() = ((gridX.toLong() * 256L) shl 32) or ((gridY.toLong() * 256L) and 0xFFFFFFFFL)
+}
 
 object Messages {
     val NULL_UUID: UUID = UUID(0L, 0L)
@@ -1385,6 +1488,27 @@ object Messages {
         true,
     )
 
+    /**
+     * Revoke granted LSL runtime permissions from an object (`RevokePermissions`, Low 193, NotTrusted, Unencoded).
+     *
+     * Wire layout (`message_template.msg`):
+     * - `AgentData`: `AgentID` (LLUUID), `SessionID` (LLUUID)
+     * - `Data`: `ObjectID` (LLUUID), `ObjectPermissions` (U32 bitmask of [app.linkpoint.core.model.ScriptPermissionPrompt] flags)
+     */
+    fun revokePermissions(
+        agentId: UUID,
+        sessionId: UUID,
+        objectId: UUID,
+        objectPermissions: Int = app.linkpoint.core.model.ScriptPermissionPrompt.ALL_REVOCABLE_PERMISSIONS,
+    ): Outgoing = Outgoing(
+        Msg.RevokePermissions,
+        agentData(agentId, sessionId)
+            .uuid(objectId)
+            .u32(objectPermissions.toLong() and 0xFFFFFFFFL)
+            .toByteArray(),
+        true,
+    )
+
     /** Request the resident's mute list from the simulator (`MuteListRequest`, Low 262). */
     fun muteListRequest(
         agentId: UUID,
@@ -1604,6 +1728,180 @@ object Messages {
         true,
     )
 
+    const val TRANSFER_CHANNEL_ASSET = 2
+    const val TRANSFER_SOURCE_ASSET = 2
+    const val TRANSFER_STATUS_OK = 0
+    const val TRANSFER_STATUS_DONE = 1
+    const val TRANSFER_STATUS_SKIP = 2
+    const val TRANSFER_STATUS_ABORT = 3
+    const val TRANSFER_STATUS_ERROR = -1
+    const val TRANSFER_STATUS_UNKNOWN_SOURCE = -2
+    const val TRANSFER_STATUS_INSUFFICIENT_PERMISSIONS = -3
+
+    /**
+     * UDP `TransferRequest` (Low 153, NotTrusted, Zerocoded).
+     * Encodes `TransferInfo { TransferID, ChannelType (S32), SourceType (S32), Priority (F32), Params (Variable 2) }`.
+     */
+    fun transferRequest(
+        transferId: UUID,
+        channelType: Int = TRANSFER_CHANNEL_ASSET,
+        sourceType: Int = TRANSFER_SOURCE_ASSET,
+        priority: Float = 100.0f,
+        params: ByteArray,
+    ): Outgoing = Outgoing(
+        Msg.TransferRequest,
+        WireWriter()
+            .uuid(transferId)
+            .s32(channelType)
+            .s32(sourceType)
+            .f32(priority)
+            .bin2(params)
+            .toByteArray(),
+        reliable = true,
+        zeroCoded = true,
+    )
+
+    /**
+     * Convenience `TransferRequest` for fetching an asset by UUID and Second Life `AssetType`
+     * (`LLTST_ASSET = 2`, `Params = AssetID (LLUUID) + AssetType (S32)`).
+     */
+    fun transferAssetRequest(
+        transferId: UUID,
+        assetId: UUID,
+        assetType: Int,
+        priority: Float = 100.0f,
+    ): Outgoing = transferRequest(
+        transferId = transferId,
+        channelType = TRANSFER_CHANNEL_ASSET,
+        sourceType = TRANSFER_SOURCE_ASSET,
+        priority = priority,
+        params = WireWriter().uuid(assetId).s32(assetType).toByteArray(),
+    )
+
+    /**
+     * UDP `TransferAbort` (Low 155, NotTrusted, Zerocoded).
+     * Encodes `TransferInfo { TransferID, ChannelType (S32) }`.
+     */
+    fun transferAbort(
+        transferId: UUID,
+        channelType: Int = TRANSFER_CHANNEL_ASSET,
+    ): Outgoing = Outgoing(
+        Msg.TransferAbort,
+        WireWriter()
+            .uuid(transferId)
+            .s32(channelType)
+            .toByteArray(),
+        reliable = true,
+        zeroCoded = true,
+    )
+
+    /** Server-side `TransferInfo` (Low 154, Trusted, Zerocoded) builder (used in tests). */
+    fun transferInfo(
+        transferId: UUID,
+        channelType: Int = TRANSFER_CHANNEL_ASSET,
+        targetType: Int = 0,
+        status: Int = TRANSFER_STATUS_OK,
+        size: Int,
+        params: ByteArray = ByteArray(0),
+    ): Outgoing = Outgoing(
+        Msg.TransferInfo,
+        WireWriter()
+            .uuid(transferId)
+            .s32(channelType)
+            .s32(targetType)
+            .s32(status)
+            .s32(size)
+            .bin2(params)
+            .toByteArray(),
+        reliable = true,
+        zeroCoded = true,
+    )
+
+    /** Server-side `TransferPacket` (High 17, Trusted, Unencoded) builder (used in tests). */
+    fun transferPacket(
+        transferId: UUID,
+        channelType: Int = TRANSFER_CHANNEL_ASSET,
+        packet: Int,
+        status: Int,
+        data: ByteArray,
+    ): Outgoing = Outgoing(
+        Msg.TransferPacket,
+        WireWriter()
+            .uuid(transferId)
+            .s32(channelType)
+            .s32(packet)
+            .s32(status)
+            .bin2(data)
+            .toByteArray(),
+        reliable = true,
+    )
+
+    /**
+     * UDP `RequestImage` (High 8, NotTrusted, Unencoded).
+     * Encodes `AgentData { AgentID, SessionID }` + `RequestImage[1] { Image, DiscardLevel (S8), DownloadPriority (F32), Packet (U32), Type (U8) }`.
+     */
+    fun requestImage(
+        agentId: UUID,
+        sessionId: UUID,
+        imageId: UUID,
+        discardLevel: Int = 0,
+        downloadPriority: Float = 1_013_000.0f,
+        packet: Long = 0L,
+        type: Int = 0,
+    ): Outgoing = Outgoing(
+        Msg.RequestImage,
+        agentData(agentId, sessionId)
+            .u8(1)
+            .uuid(imageId)
+            .u8(discardLevel and 0xFF)
+            .f32(downloadPriority)
+            .u32(packet)
+            .u8(type and 0xFF)
+            .toByteArray(),
+        reliable = true,
+    )
+
+    /** Server-side `ImageData` (High 9, Trusted, Unencoded) builder (used in tests). */
+    fun imageData(
+        imageId: UUID,
+        codec: Int = 2,
+        size: Long,
+        packets: Int,
+        data: ByteArray,
+    ): Outgoing = Outgoing(
+        Msg.ImageData,
+        WireWriter()
+            .uuid(imageId)
+            .u8(codec and 0xFF)
+            .u32(size)
+            .u16(packets)
+            .bin2(data)
+            .toByteArray(),
+        reliable = true,
+    )
+
+    /** Server-side `ImagePacket` (High 10, Trusted, Unencoded) builder (used in tests). */
+    fun imagePacket(
+        imageId: UUID,
+        packet: Int,
+        data: ByteArray,
+    ): Outgoing = Outgoing(
+        Msg.ImagePacket,
+        WireWriter()
+            .uuid(imageId)
+            .u16(packet)
+            .bin2(data)
+            .toByteArray(),
+        reliable = true,
+    )
+
+    /** Server-side `ImageNotInDatabase` (Low 86, Trusted, Unencoded) builder (used in tests). */
+    fun imageNotInDatabase(imageId: UUID): Outgoing = Outgoing(
+        Msg.ImageNotInDatabase,
+        WireWriter().uuid(imageId).toByteArray(),
+        reliable = true,
+    )
+
     fun uuidNameRequest(ids: List<UUID>): Outgoing {
         require(ids.size in 1..255) { "1..255 ids per request" }
         val w = WireWriter().u8(ids.size)
@@ -1644,6 +1942,27 @@ object Messages {
             .u16(maxX.coerceIn(0, 65535))
             .u16(minY.coerceIn(0, 65535))
             .u16(maxY.coerceIn(0, 65535))
+            .toByteArray(),
+        true,
+    )
+
+    /** Request world-map items (agents, telehubs, infohubs, events, classifieds) for a region (`MapItemRequest`, Low 410). */
+    fun mapItemRequest(
+        agentId: UUID,
+        sessionId: UUID,
+        itemType: Int,
+        regionHandle: Long,
+        flags: Long = 0L,
+        estateId: Long = 0L,
+        godlike: Boolean = false,
+    ): Outgoing = Outgoing(
+        Msg.MapItemRequest,
+        agentData(agentId, sessionId)
+            .u32(flags)
+            .u32(estateId)
+            .bool(godlike)
+            .u32(itemType.toLong() and 0xFFFFFFFFL)
+            .u64(regionHandle)
             .toByteArray(),
         true,
     )
@@ -2422,8 +2741,30 @@ object Messages {
     ): Outgoing {
         val effectiveCreator = if (item.creatorId == NULL_UUID) agentId else item.creatorId
         val effectiveOwner = if (item.ownerId == NULL_UUID) agentId else item.ownerId
-        val assetOrTx = item.assetId ?: NULL_UUID
-        val crc = item.effectiveCrc32
+        val crc = if (effectiveCreator != item.creatorId || effectiveOwner != item.ownerId) {
+            InventoryItem.computeCrc32(
+                itemId = item.id,
+                parentId = item.parentId,
+                creatorId = effectiveCreator,
+                ownerId = effectiveOwner,
+                lastOwnerId = item.lastOwnerId,
+                groupId = item.groupId,
+                baseMask = item.baseMask,
+                ownerMask = item.ownerMask,
+                everyoneMask = item.everyoneMask,
+                groupMask = item.groupMask,
+                nextOwnerMask = item.nextOwnerMask,
+                assetId = item.assetId ?: NULL_UUID,
+                assetType = item.assetType,
+                invType = item.invType,
+                flags = item.flags,
+                salePrice = item.salePrice,
+                saleType = item.saleType,
+                creationDate = item.creationDate,
+            )
+        } else {
+            item.effectiveCrc32
+        }
         val w = agentData(agentId, sessionId)
             // UpdateData
             .u32(localId)
@@ -2440,7 +2781,7 @@ object Messages {
             .u32(item.everyoneMask and 0xFFFFFFFFL)
             .u32(item.nextOwnerMask and 0xFFFFFFFFL)
             .bool(item.groupOwned)
-            .uuid(assetOrTx) // TransactionID
+            .uuid(NULL_UUID) // TransactionID (NULL_UUID for existing inventory items)
             .u8(item.assetType and 0xFF)
             .u8(item.invType and 0xFF)
             .u32(item.flags.toLong() and 0xFFFFFFFFL)
@@ -3478,6 +3819,28 @@ object Messages {
                 )
             }
 
+            Msg.MapItemReply -> {
+                r.uuid() // AgentID
+                val flags = r.u32()
+                val itemType = r.u32().toInt()
+                val n = r.u8()
+                Incoming.MapItems(
+                    flags = flags,
+                    itemType = itemType,
+                    items = List(n) {
+                        MapItemInfo(
+                            itemType = itemType,
+                            globalX = r.u32(),
+                            globalY = r.u32(),
+                            id = r.uuid(),
+                            extra = r.s32(),
+                            extra2 = r.s32(),
+                            name = r.str1(),
+                        )
+                    },
+                )
+            }
+
             Msg.KickUser -> {
                 r.bytes(6)
                 r.uuid()
@@ -3578,7 +3941,15 @@ object Messages {
                     anims += r.uuid()
                     r.s32() // AnimSequenceID
                 }
-                Incoming.AvatarAnimation(avatar, anims)
+                val sources = ArrayList<UUID>()
+                if (r.remaining >= 1) {
+                    val sourceCount = r.u8()
+                    for (i in 0 until sourceCount) {
+                        if (r.remaining < 16) break
+                        sources += r.uuid()
+                    }
+                }
+                Incoming.AvatarAnimation(avatar, anims, sources)
             }
 
             Msg.LayerData -> {
@@ -4482,6 +4853,46 @@ object Messages {
                 assetId = r.uuid(),
                 assetType = r.s8(),
                 success = r.bool(),
+            )
+
+            Msg.TransferInfo -> Incoming.TransferInfo(
+                transferId = r.uuid(),
+                channelType = r.s32(),
+                targetType = r.s32(),
+                status = r.s32(),
+                size = r.s32(),
+                params = r.bin2(),
+            )
+
+            Msg.TransferPacket -> Incoming.TransferPacket(
+                transferId = r.uuid(),
+                channelType = r.s32(),
+                packet = r.s32(),
+                status = r.s32(),
+                data = r.bin2(),
+            )
+
+            Msg.TransferAbort -> Incoming.TransferAbort(
+                transferId = r.uuid(),
+                channelType = r.s32(),
+            )
+
+            Msg.ImageData -> Incoming.ImageData(
+                imageId = r.uuid(),
+                codec = r.u8(),
+                size = r.u32(),
+                packets = r.u16(),
+                data = r.bin2(),
+            )
+
+            Msg.ImagePacket -> Incoming.ImagePacket(
+                imageId = r.uuid(),
+                packet = r.u16(),
+                data = r.bin2(),
+            )
+
+            Msg.ImageNotInDatabase -> Incoming.ImageNotInDatabase(
+                imageId = r.uuid(),
             )
 
             Msg.RebakeAvatarTextures -> {
