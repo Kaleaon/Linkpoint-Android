@@ -94,6 +94,7 @@ import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -550,7 +551,7 @@ fun FriendsScreen(host: ViewerHost) {
     }
     profileOf?.let { (id, name) -> ProfileDialog(host, id, name) { profileOf = null } }
     confirmRemoveFriend?.let { friend ->
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { confirmRemoveFriend = null },
             title = { Text(stringResource(R.string.social_people_remove_friend)) },
             text = {
@@ -1076,7 +1077,7 @@ fun RadarScreen(host: ViewerHost) {
 
     profileOf?.let { (id, name) -> ProfileDialog(host, id, name) { profileOf = null } }
     confirmRemoveFriendId?.let { (fid, fname) ->
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { confirmRemoveFriendId = null },
             title = { Text(stringResource(R.string.social_people_remove_friend)) },
             text = { Text(stringResource(R.string.social_people_remove_from_your_friends_list, fname)) },

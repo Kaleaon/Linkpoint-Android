@@ -17,6 +17,9 @@
     <string name="chat_group_session_active">Group session active</string>
     <string name="chat_group_session_starting">Starting group session…</string>
     <string name="chat_action_back_cd">Back</string>
+    <string name="chat_previous_session_divider">Previous session</string>
+    <string name="chat_previous_session_full_log">Full log</string>
+    <string name="social_presence_and_logs_open_conversation">Open conversation</string>
     <string name="social_chat_local">Local</string>
     <string name="social_chat_messages">Messages</string>
     <string name="social_chat_groups">Groups</string>
@@ -307,7 +310,11 @@
     <string name="social_info_filter_all">All</string>
     <string name="social_info_include_trash">Include Trash</string>
     <string name="social_info_no_matching_destination_folders">No matching destination folders.</string>
+    <string name="social_info_take_box">Take Box</string>
     <string name="social_info_delete_box">Delete Box</string>
+    <string name="social_info_delete_box_confirm_title">Delete in-world box?</string>
+    <string name="social_info_delete_box_confirm_message">Delete \"%1$s\" from the region? Delivery of its copied items was not confirmed. You can choose Take Box instead to return it safely to Inventory.</string>
+    <string name="social_info_delete_box_confirm_no_copy_message">Warning: \"%1$s\" contains no-copy items whose delivery was not confirmed. Deleting this box may permanently lose those items. Choose Take Box to return it safely to Inventory.</string>
     <string name="social_info_open_theme_layout_studio">Open Theme &amp; Layout Studio</string>
     <string name="social_chat_lure_from">From %1$s</string>
     <string name="social_info_search_loaded_folders_items">Search loaded folders &amp; items…</string>
@@ -318,6 +325,7 @@
     <string name="social_info_landmark_no_destination_asset">This landmark has no destination asset ID.</string>
     <string name="social_info_landmark_confirm_teleport">Confirm to start teleporting to this landmark.</string>
     <string name="social_info_currently_worn_on_layer">Currently worn on %1$s layer</string>
+    <string name="social_info_attached_badge">Attached</string>
     <string name="social_info_updates_wearable_layer_outfit">Updates %1$s wearable layer &amp; Current Outfit</string>
     <string name="social_info_wear_on_top_of_layers">Wear on top of existing %1$s layers</string>
     <string name="social_info_remove_from_layer">Remove from %1$s</string>
@@ -384,4 +392,8 @@
     <string name="radar_object_focus">Focus</string>
     <string name="radar_object_beacon">Track</string>
     <string name="radar_object_unnamed">Unnamed Object</string>
+    <string name="social_alt_switch_biometric_title">Unlock Saved Account</string>
+    <string name="social_alt_switch_biometric_subtitle">Verify your identity to sign in as %1$s</string>
+    <string name="social_alt_switch_biometric_cancelled">Biometric unlock cancelled. Account switch aborted.</string>
+    <string name="social_alt_switch_biometric_failed">Biometric unlock failed: %1$s</string>
 </resources>
