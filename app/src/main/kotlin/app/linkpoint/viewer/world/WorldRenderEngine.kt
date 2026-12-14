@@ -17,6 +17,7 @@ import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import com.google.android.filament.Engine
@@ -153,6 +154,7 @@ interface WorldRenderEngine {
     var batterySaverEnabled: Boolean
     var pictureInPictureMode: Boolean
     var vsyncMode: VSyncMode
+    var frameRateCap: FrameRateCap
     var hapticsEnabled: Boolean
     var predictiveTexturePreloadingEnabled: Boolean
     var backgroundWarmupEnabled: Boolean
@@ -206,6 +208,12 @@ interface WorldRenderEngine {
     fun nudgeCameraPitch(deltaRadians: Float)
     fun activateFocusedHudPrim(): Boolean
     fun resetHudLayout()
+    fun setGlobalHudLayout(
+        globalScale: Float,
+        paddingH: Float,
+        paddingTop: Float,
+        paddingBottom: Float,
+    ) = Unit
     fun restoreHudLayout(
         displayedHudId: Long?,
         scaleFactor: Float,
@@ -228,5 +236,6 @@ interface WorldRenderEngine {
     fun start()
     fun stop()
     fun trimMemory(aggressive: Boolean)
+    fun trimMemory(tier: MemoryTrimTier) = trimMemory(tier.isAggressive)
     fun destroy()
 }

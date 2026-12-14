@@ -19,6 +19,9 @@ internal class HudSlotLayoutState {
     private var cachedScaleFactor = Float.NaN
     private var cachedOffsetX = Float.NaN
     private var cachedOffsetY = Float.NaN
+    private var cachedPaddingH = Float.NaN
+    private var cachedPaddingTop = Float.NaN
+    private var cachedPaddingBottom = Float.NaN
     private var cachedAttachmentPoint = Int.MIN_VALUE
     private var cachedAspect = Float.NaN
     private var cachedOrderIndex = Int.MIN_VALUE
@@ -43,6 +46,9 @@ internal class HudSlotLayoutState {
             cachedScaleFactor == transform.scaleFactor &&
             cachedOffsetX == transform.offsetX &&
             cachedOffsetY == transform.offsetY &&
+            cachedPaddingH == transform.paddingH &&
+            cachedPaddingTop == transform.paddingTop &&
+            cachedPaddingBottom == transform.paddingBottom &&
             cachedAttachmentPoint == attachmentPoint &&
             cachedAspect == aspect &&
             cachedOrderIndex == orderIndex &&
@@ -63,11 +69,17 @@ internal class HudSlotLayoutState {
             aspect = aspect,
             zOffset = orderIndex * zStep,
             maxDepth = maxDepth,
+            paddingH = transform.paddingH,
+            paddingTop = transform.paddingTop,
+            paddingBottom = transform.paddingBottom,
         )
         cachedExtents = extents
         cachedScaleFactor = transform.scaleFactor
         cachedOffsetX = transform.offsetX
         cachedOffsetY = transform.offsetY
+        cachedPaddingH = transform.paddingH
+        cachedPaddingTop = transform.paddingTop
+        cachedPaddingBottom = transform.paddingBottom
         cachedAttachmentPoint = attachmentPoint
         cachedAspect = aspect
         cachedOrderIndex = orderIndex

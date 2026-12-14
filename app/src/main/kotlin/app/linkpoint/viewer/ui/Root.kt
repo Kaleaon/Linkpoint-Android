@@ -1,6 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -108,8 +108,10 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -156,6 +158,7 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
+import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -169,11 +172,15 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
+import app.linkpoint.viewer.ui.crystal.localizedTeleportFailureNotice
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
 import app.linkpoint.viewer.update.UpdateGate
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 enum class Tab(
@@ -475,6 +482,7 @@ private fun Main(
         host.reportZenMode(zenMode)
     }
 
+    val context = LocalContext.current
     LaunchedEffect(session) {
         session.notices.collect { n ->
             when (n) {
@@ -485,7 +493,13 @@ private fun Main(
 
                 is ViewerNotice.Error -> {
                     if (session.teleportSession.value == null) {
-                        snack.showSnackbar(n.text)
+                        snack.showSnackbar(
+                            localizedTeleportFailureNotice(
+                                context = context,
+                                reasonCode = n.reasonCode,
+                                fallbackText = n.text,
+                            ),
+                        )
                     }
                 }
             }
@@ -949,9 +963,24 @@ private fun Main(
             }
         }
 
+    val zenBackPreviewState = rememberPredictiveBackPreviewState()
+    val zenReducedMotion = rememberReducedMotionEnabled()
+
     CompositionLocalProvider(LocalSnackbarHostState provides snack) {
-        BackHandler(enabled = zenMode && tab == Tab.WORLD) {
-            zenMode = false
+        PredictiveBackHandler(enabled = zenMode && tab == Tab.WORLD) { progressFlow ->
+            try {
+                progressFlow.collect { event ->
+                    zenBackPreviewState.onEvent(
+                        event = event,
+                        reducedMotion = zenReducedMotion,
+                    )
+                }
+                zenMode = false
+                zenBackPreviewState.onCompleted()
+            } catch (e: CancellationException) {
+                zenBackPreviewState.onCancelled(reducedMotion = zenReducedMotion)
+                throw e
+            }
         }
 
         Box(Modifier.fillMaxSize()) {
@@ -960,14 +989,75 @@ private fun Main(
                 // and Filament WorldRenderEngine via movableContentOf.
                 worldViewport(true, true, { zenMode = false }) { destination = NavDestination.CHAT }
             } else if (zenMode && tab == Tab.WORLD) {
-                Scaffold(
-                    snackbarHost = { LinkpointSnackbarHost(snack) },
-                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                ) { pad ->
-                    Column(Modifier.keyboardSafeScaffoldBody(pad)) {
-                        ErrorRecoveryBanner(host, modifier = Modifier.statusBarsPadding())
-                        Box(Modifier.weight(1f).fillMaxWidth()) {
-                            activeContent(destination, true) { zenMode = false }
+                val zenChromePreviewAlpha = PredictiveBackDefaults.computeZenChromePreviewAlpha(
+                    progress = zenBackPreviewState.progress,
+                    reducedMotion = zenReducedMotion,
+                )
+                Box(Modifier.fillMaxSize()) {
+                    Scaffold(
+                        snackbarHost = { LinkpointSnackbarHost(snack) },
+                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                    ) { pad ->
+                        Column(Modifier.keyboardSafeScaffoldBody(pad)) {
+                            ErrorRecoveryBanner(host, modifier = Modifier.statusBarsPadding())
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                activeContent(destination, true) { zenMode = false }
+                            }
+                        }
+                    }
+                    if (zenChromePreviewAlpha > 0f) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = zenChromePreviewAlpha }
+                                .testTag("zen_exit_chrome_preview"),
+                            verticalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
+                                tonalElevation = 4.dp,
+                                modifier = Modifier.fillMaxWidth().statusBarsPadding(),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = formattedTitle,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
+                                tonalElevation = 6.dp,
+                                modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceAround,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    NavDestination.COMPACT_ITEMS.forEach { dest ->
+                                        Text(
+                                            text = stringResource(dest.labelRes),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (dest == destination) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -2920,6 +3010,7 @@ private fun LcarsSplitFrameShell(
                                         alternate = cs.scrim,
                                         minRatio = ColorContrast.WCAG_AA_TEXT,
                                     )
+                                val performSubViewAudio = rememberUiAudioPerformer()
                                 Column(
                                     modifier =
                                     Modifier
@@ -2948,7 +3039,12 @@ private fun LcarsSplitFrameShell(
                                                 ).background(segBg)
                                                 .selectable(
                                                     selected = isSubActive,
-                                                    onClick = { host.subViews.select(subViewKey, entry.id) },
+                                                    onClick = {
+                                                        if (!isSubActive) {
+                                                            performSubViewAudio(UiInteractionSound.TAB_SWITCH)
+                                                        }
+                                                        host.subViews.select(subViewKey, entry.id)
+                                                    },
                                                     role = Role.Tab,
                                                 ).padding(horizontal = 6.dp, vertical = 4.dp)
                                                 .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}"),
