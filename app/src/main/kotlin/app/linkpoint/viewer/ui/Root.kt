@@ -168,6 +168,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
@@ -1700,6 +1701,7 @@ internal fun HeaderActionIcons(
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.linkpointHeading(),
                         )
                         Text(
                             text = "$gridLabel · ${presenceStatus.label} · $balance",
@@ -2767,6 +2769,7 @@ private fun MetroPivotShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     ShellScaffoldFrame(
         state = state,
         containerColor = cs.background,
@@ -2828,7 +2831,7 @@ private fun MetroPivotShell(
                                     lineHeight = 34.sp,
                                     fontWeight = FontWeight.Light,
                                     letterSpacing = (-0.5).sp,
-                                    color = if (active) cs.onBackground else cs.onBackground.copy(alpha = 0.36f),
+                                    color = if (active) cs.onBackground else lp.mutedTabOnBackground,
                                     maxLines = 1,
                                 )
                                 LinkpointBadge(
