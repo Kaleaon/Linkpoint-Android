@@ -1860,7 +1860,6 @@ class WorldRenderer(
         syncLights(dt)
         val region = session.region.value
         if (region != null && region.handle != 0L) {
-            terrain.setLight(lighting, targetX, targetY, targetZ)
             terrain.update(session.heightmap, region.terrain, region.gridX, region.gridY, now)
             terrain.updateDetail(region.terrain)
         }
