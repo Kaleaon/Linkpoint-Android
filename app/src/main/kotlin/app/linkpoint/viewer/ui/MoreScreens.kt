@@ -1534,6 +1534,7 @@ internal fun shareCalendarIcs(
     ics: String,
 ) {
     val dir = File(ctx.cacheDir, "shared").apply { mkdirs() }
+    val _ = app.linkpoint.viewer.diagnostics.AutoBugReporter.sweepExpiredSharedExports(dir)
     val file = File(dir, name).apply { writeText(ics) }
     val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
     ctx.startActivity(

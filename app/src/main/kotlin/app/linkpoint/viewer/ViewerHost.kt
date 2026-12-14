@@ -686,6 +686,7 @@ class ViewerHost(
     }
 
     private var streamingCacheRef: StreamingCacheController? = null
+    private var soundControllerRef: SoundController? = null
     private var parcelAudioRef: ParcelAudioPlayer? = null
 
     val caches: AssetCacheManager = AssetCacheManager(
@@ -696,25 +697,19 @@ class ViewerHost(
             autoPurgeEnabled = prefs.cacheAutoPurgeEnabled,
         ),
         externalBytesProvider = { bucket ->
-            val sc = streamingCacheRef
-            if (sc == null) {
-                0L
-            } else {
-                when (bucket) {
-                    CacheBucket.STREAMING -> sc.streamingBytesUsed()
-                    CacheBucket.DOWNLOADS -> sc.downloadsExtraBytesUsed()
-                    else -> 0L
-                }
+            when (bucket) {
+                CacheBucket.STREAMING -> streamingCacheRef?.streamingBytesUsed() ?: 0L
+                CacheBucket.DOWNLOADS -> streamingCacheRef?.downloadsExtraBytesUsed() ?: 0L
+                CacheBucket.SOUNDS -> soundControllerRef?.stagedBytesUsed() ?: 0L
+                else -> 0L
             }
         },
         externalClearer = { bucket ->
-            val sc = streamingCacheRef
-            if (sc != null) {
-                when (bucket) {
-                    CacheBucket.STREAMING -> sc.clearStreamingCache()
-                    CacheBucket.DOWNLOADS -> sc.clearDownloadsExtraCache()
-                    else -> Unit
-                }
+            when (bucket) {
+                CacheBucket.STREAMING -> streamingCacheRef?.clearStreamingCache()
+                CacheBucket.DOWNLOADS -> streamingCacheRef?.clearDownloadsExtraCache()
+                CacheBucket.SOUNDS -> soundControllerRef?.clearStagedSounds()
+                else -> Unit
             }
         },
         externalReclaimer = { bucket, bytesToFree ->
@@ -930,7 +925,7 @@ class ViewerHost(
         settings = audioSettings,
         soundStageDir = File(caches.rootDirectory(), "sound_stage"),
         powerProfile = session.powerProfile,
-    )
+    ).also { soundControllerRef = it }
 
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
     val parcelAudio = ParcelAudioPlayer(
@@ -1925,6 +1920,10 @@ class ViewerHost(
         val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
             uiSounds.release()
             notificationTonePreview.release()
+        }
+        val _ = scope.launch(Dispatchers.IO) {
+            val activeStagedPath = (pendingInboundUpload.value as? PendingInboundUpload.StagedImage)?.filePath
+            val _ = InboundShareStager.cleanupStaleFiles(app.cacheDir, keepFilePath = activeStagedPath)
         }
         McpRuntime.policyController = mcpPolicy
         McpRuntime.sessionBridge = mcpBridge
