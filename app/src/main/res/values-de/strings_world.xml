@@ -507,6 +507,11 @@
     <string name="world_always_run_off_cd">Immer deaktiviert laufen. Tippen Sie auf laufen</string>
     <string name="world_always_run_state_on">am</string>
     <string name="world_always_run_state_off">Ausgeschaltet</string>
+    <string name="world_always_run_locked_cd">Immer rennen durch RLVa gesperrt</string>
+    <string name="world_always_run_state_locked">Durch RLVa gesperrt</string>
+    <string name="world_rlva_locked_state">Durch RLVa gesperrt</string>
+    <string name="world_action_sit_blocked_rlva">Sitzen durch RLVa blockiert</string>
+    <string name="world_action_sit_blocked_rlva_max">Sitzen durch RLVa blockiert (max. %1$.1f m)</string>
     <string name="world_joystick_mode_turn_cd">Joystick-Horizontalmodus: Tippen Sie auf Strafe</string>
     <string name="world_joystick_mode_strafe_cd">Joystick-Horizontalmodus: Strafe. Tippen Sie auf Turn</string>
     <string name="world_movement_reveal_cd">Anzeige-Bewegungs-Pad</string>
@@ -700,4 +705,12 @@
     <string name="world_places_destinations_open_fullscreen">Vollbild öffnen</string>
     <string name="world_places_destinations_reload">Neu laden</string>
     <string name="world_places_destinations_reload_cd">Reiseführer neu laden</string>
+    <string name="teleport_maturity_account_summary">Konto-Einstufung: %1$s · Berechtigt bis %2$s</string>
+    <string name="teleport_maturity_account_current_only">Konto-Einstufung: %1$s</string>
+    <string name="teleport_maturity_raise_and_retry">Einstufung erhöhen &amp; erneut versuchen</string>
+    <string name="teleport_maturity_raising">Einstufung wird aktualisiert…</string>
+    <string name="teleport_maturity_settings">Altersfreigabe-Einstellungen</string>
+    <string name="offline_grid_cached_grids_title">Zwischengespeicherte Grids</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · Aktiv</string>
+    <string name="offline_grid_cached_grids_cleared_notice">Cache für %1$s geleert.</string>
 </resources>

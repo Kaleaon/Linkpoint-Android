@@ -697,4 +697,6 @@
     <string name="inventory_empty_library">此网格未提供库。</string>
     <string name="inventory_action_copy_to_my_inventory">复制到我的物品栏…</string>
     <string name="inventory_library_read_only_badge">只读</string>
+    <string name="diagnostics_copy_system_info">复制系统信息</string>
+    <string name="diagnostics_system_info_copied">已将系统信息复制到剪贴板。</string>
 </resources>

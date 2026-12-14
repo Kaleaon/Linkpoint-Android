@@ -1,5 +1,6 @@
 package app.linkpoint.core.image
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.awaitIdle
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -110,6 +111,17 @@ class TextureMemoryTierTest {
             TextureMemoryTier.STANDARD,
             TextureMemoryTier.classify(isLowRamDevice = false, totalRamBytes = 0L, memoryClassMb = 0),
         )
+        assertEquals(
+            TextureMemoryTier.STANDARD,
+            TextureMemoryTier.classify(isLowRamDevice = false, totalRamBytes = -1L, memoryClassMb = -1),
+        )
+    }
+
+    @Test
+    fun fromDeviceTierMapsConstrainedAndOtherTiersConsistently() {
+        assertEquals(TextureMemoryTier.CONSTRAINED, TextureMemoryTier.fromDeviceTier(DeviceTier.CONSTRAINED))
+        assertEquals(TextureMemoryTier.STANDARD, TextureMemoryTier.fromDeviceTier(DeviceTier.STANDARD))
+        assertEquals(TextureMemoryTier.STANDARD, TextureMemoryTier.fromDeviceTier(DeviceTier.HIGH_END))
     }
 
     @Test

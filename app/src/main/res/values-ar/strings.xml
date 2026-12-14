@@ -777,4 +777,6 @@
     <string name="inventory_empty_library">لم توفر هذه الشبكة مكتبة.</string>
     <string name="inventory_action_copy_to_my_inventory">نسخ إلى مخزوني…</string>
     <string name="inventory_library_read_only_badge">للقراءة فقط</string>
+    <string name="diagnostics_copy_system_info">نسخ معلومات النظام</string>
+    <string name="diagnostics_system_info_copied">تم نسخ معلومات النظام إلى الحافظة.</string>
 </resources>

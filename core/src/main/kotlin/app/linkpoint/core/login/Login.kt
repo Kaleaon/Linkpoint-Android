@@ -2,6 +2,7 @@ package app.linkpoint.core.login
 
 import app.linkpoint.core.ViewerIdentity
 import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.MaturityRating
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponseTooLargeException
@@ -265,6 +266,10 @@ data class LoginResult(
     val mfaHash: String?,
     /** HTTP base URL for world map tiles advertised by the grid at login (`map-server-url`), or null when none. */
     val mapServerUrl: String? = null,
+    /** Active account maturity rating reported by the grid at login (`agent_access`), or null when omitted. */
+    val agentAccess: MaturityRating? = null,
+    /** Maximum account maturity rating permitted for this account (`agent_access_max`), or null when omitted. */
+    val agentAccessMax: MaturityRating? = null,
     val raw: Map<String, Any?>,
 ) {
     val fullName: String get() = "$firstName $lastName"
@@ -639,6 +644,8 @@ object LoginClient {
             else -> v?.toString().orEmpty()
         }
         val mapServerUrl = sanitizeOptionalHttpUrl(rawMapServerUrl).trimEnd('/').takeIf { it.isNotEmpty() }
+        val agentAccess = MaturityRating.fromWire(m["agent_access"]?.toString())
+        val agentAccessMax = MaturityRating.fromWire(m["agent_access_max"]?.toString())
         require(str("agent_id").isNotEmpty() && str("session_id").isNotEmpty()) { "The login response is missing the agent or session id" }
         return LoginResult(
             agentId = str("agent_id"), sessionId = str("session_id"), secureSessionId = str("secure_session_id"),
@@ -651,6 +658,8 @@ object LoginClient {
             activeGestures = gestures,
             mfaHash = m["mfa_hash"]?.toString()?.trim()?.takeIf { it.isNotEmpty() },
             mapServerUrl = mapServerUrl,
+            agentAccess = agentAccess,
+            agentAccessMax = agentAccessMax,
             raw = m,
         )
     }

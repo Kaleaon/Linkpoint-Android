@@ -7,10 +7,13 @@ package app.linkpoint.core.scene
 enum class ResolvedAlphaKind {
     /** Completely discarded / hidden face (non-HUD). */
     HIDDEN,
+
     /** Rendered opaque, ignoring texture alpha channel. */
     OPAQUE,
+
     /** Rendered with binary alpha cutout at [ResolvedFaceAlpha.alphaCutoff]. */
     MASK,
+
     /** Rendered with smooth alpha blending. */
     BLEND,
 }
@@ -120,8 +123,10 @@ object AlphaResolver {
                     } else {
                         ResolvedFaceAlpha(ResolvedAlphaKind.OPAQUE)
                     }
+
                 LegacyAlphaMode.MASK ->
                     ResolvedFaceAlpha(ResolvedAlphaKind.MASK, alphaCutoff = legacyAlphaCutoff.coerceIn(0f, 1f))
+
                 LegacyAlphaMode.BLEND ->
                     resolveBlendOrFallback(
                         faceAlpha = faceAlpha,

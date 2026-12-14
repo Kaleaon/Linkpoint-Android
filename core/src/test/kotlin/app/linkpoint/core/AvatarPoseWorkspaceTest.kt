@@ -14,11 +14,11 @@ import app.linkpoint.core.scene.MeshSkinner
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
-import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
 /**
  * Regression tests verifying exact parity (`1e-5f`) between [AvatarRig.computePose] and

@@ -164,6 +164,12 @@ internal class WornAttachmentTracker {
             return if (id != null) canonicalById[id] ?: cleaned else cleaned
         }
 
+        /** True if [rawName] matches a known attachment point name or alias (e.g. `"chest"`, `"top right"`). */
+        fun isKnownPointName(rawName: String): Boolean {
+            val cleaned = rawName.trim().lowercase().replace(WHITESPACE_REGEX, " ")
+            return cleaned.isNotEmpty() && cleaned in idByLabel
+        }
+
         /**
          * All normalized RLVa point names to check against `RlvaEngine.canDetach` so both
          * [AttachmentPoint] (e.g. `"center"`, `"r forearm"`) and [AttachmentPoints]

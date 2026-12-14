@@ -512,6 +512,11 @@
     <string name="world_always_run_off_cd">Siempre corre desactivado. Pulsa para correr</string>
     <string name="world_always_run_state_on">Activado</string>
     <string name="world_always_run_state_off">Fuera.</string>
+    <string name="world_always_run_locked_cd">Correr siempre bloqueado por RLVa</string>
+    <string name="world_always_run_state_locked">Bloqueado por RLVa</string>
+    <string name="world_rlva_locked_state">Bloqueado por RLVa</string>
+    <string name="world_action_sit_blocked_rlva">Sentarse bloqueado por RLVa</string>
+    <string name="world_action_sit_blocked_rlva_max">Sentarse bloqueado por RLVa (máx. %1$.1f m)</string>
     <string name="world_joystick_mode_turn_cd">Modo horizontal de joystick: Gire. Pulse para cambiar a Strafe</string>
     <string name="world_joystick_mode_strafe_cd">Modo horizontal de joystick: Strafe. Pulsa para cambiar a Turn</string>
     <string name="world_movement_reveal_cd">Mostrar almohadilla de movimiento</string>
@@ -711,4 +716,12 @@
     <string name="world_places_destinations_open_fullscreen">Abrir en pantalla completa</string>
     <string name="world_places_destinations_reload">Recargar</string>
     <string name="world_places_destinations_reload_cd">Recargar guía de destinos</string>
+    <string name="teleport_maturity_account_summary">Clasificación de la cuenta: %1$s · Elegible hasta %2$s</string>
+    <string name="teleport_maturity_account_current_only">Clasificación de la cuenta: %1$s</string>
+    <string name="teleport_maturity_raise_and_retry">Subir clasificación y reintentar</string>
+    <string name="teleport_maturity_raising">Actualizando clasificación…</string>
+    <string name="teleport_maturity_settings">Ajustes de madurez</string>
+    <string name="offline_grid_cached_grids_title">Grids en caché</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · Activo</string>
+    <string name="offline_grid_cached_grids_cleared_notice">Se borró la caché de %1$s.</string>
 </resources>

@@ -287,6 +287,10 @@
     <string name="settings_reduce_motion">Уменьшить анимацию</string>
     <string name="settings_reduce_motion_enabled_summary">Вкл. — декоративные анимации и экраны восстановления сразу показывают статичный кадр</string>
     <string name="settings_reduce_motion_disabled_summary">Следует системной настройке Android; включите, чтобы отключить лишнюю анимацию в Linkpoint</string>
+    <string name="settings_large_type_title">Крупный шрифт</string>
+    <string name="settings_large_type_summary_on">Вкл. — увеличивает основной текст до 18sp и мелкие подписи до 14sp во всех темах оформления</string>
+    <string name="settings_large_type_summary_off">Обычный масштаб текста — включите для основного текста 18sp и мелких подписей 14sp во всех темах оформления</string>
+    <string name="settings_large_type_badge_on">КРУПНЫЙ ШРИФТ: ВКЛ.</string>
     <string name="settings_lovense_panel_title">Тактильная отдача Lovense (Standard API)</string>
     <string name="settings_lovense_subtitle_disabled">Отключено (по желанию)</string>
     <string name="settings_lovense_subtitle_paused">Пауза · Активен аварийный стоп</string>
@@ -575,7 +579,7 @@
     <string name="settings_keyword_alerts_enable_title">Включить уведомления по ключевым словам</string>
     <string name="settings_keyword_alerts_enable_summary">Уведомлять при появлении заданных слов в чате</string>
     <string name="settings_keyword_alerts_input_label">Ключевые слова</string>
-    <string name="settings_keyword_alerts_input_placeholder">Kalea, music, event, teleport</string>
+    <string name="settings_keyword_alerts_input_placeholder">Kalea, музыка, событие, телепорт</string>
     <string name="settings_keyword_alerts_input_hint">Разделяйте ключевые слова запятыми или переносами строк</string>
     <string name="settings_keyword_alerts_include_avatar_title">Включать имя моего аватара</string>
     <string name="settings_keyword_alerts_whole_words_title">Только целые слова</string>
@@ -587,5 +591,30 @@
     <string name="settings_keyword_highlight_alert">Тревожный</string>
     <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>
-    <string name="settings_keyword_alerts_preview_body">Hey Kalea, the live music event starts at the plaza in five minutes!</string>
+    <string name="settings_keyword_alerts_preview_body">Привет, Kalea! Живая музыка и событие на площади начнутся через пять минут!</string>
+    <string name="settings_maturity_title">Возрастной рейтинг аккаунта</string>
+    <string name="settings_maturity_subtitle_current_max">%1$s · Доступно до %2$s</string>
+    <string name="settings_maturity_subtitle_current_only">Активен: %1$s</string>
+    <string name="settings_maturity_subtitle_unavailable">Недоступно в этом гриде</string>
+    <string name="settings_maturity_option_general">Общий</string>
+    <string name="settings_maturity_option_moderate">Умеренный</string>
+    <string name="settings_maturity_option_adult">Для взрослых</string>
+    <string name="settings_maturity_desc_general">Только регионы, участки и результаты поиска с рейтингом Общий.</string>
+    <string name="settings_maturity_desc_moderate">Регионы, события и результаты поиска с рейтингами Общий и Умеренный.</string>
+    <string name="settings_maturity_desc_adult">Регионы и результаты поиска с рейтингами Общий, Умеренный и Для взрослых.</string>
+    <string name="settings_maturity_ineligible">Недоступно для этого аккаунта (доступно до %1$s).</string>
+    <string name="settings_maturity_syncing">Синхронизация возрастного рейтинга аккаунта с гридом…</string>
+    <string name="settings_maturity_synced">Возрастной рейтинг аккаунта синхронизирован: %1$s.</string>
+    <string name="settings_maturity_sync_failed">Не удалось обновить возрастной рейтинг аккаунта: %1$s</string>
+    <string name="settings_maturity_notice_disconnected">Подключитесь к гриду, чтобы просматривать или изменять синхронизированный с сервером рейтинг аккаунта.</string>
+    <string name="settings_maturity_notice_unsupported">Этот грид не поддерживает управление возрастным рейтингом. Изменение рейтинга здесь недоступно.</string>
+    <string name="settings_cache_cached_grids_title">Кэшированные гриды</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="one">%1$s сохранено в %2$d гриде</item>
+        <item quantity="few">%1$s сохранено в %2$d гридах</item>
+        <item quantity="many">%1$s сохранено в %2$d гридах</item>
+        <item quantity="other">%1$s сохранено в %2$d гридах</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_active_badge">Активный</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">Это удалит кэшированные файлы на диске для %1$s (%2$s). Активный грид и остальные кэшированные гриды останутся нетронутыми.</string>
 </resources>

@@ -527,6 +527,11 @@
     <string name="world_always_run_off_cd">دائماً أركضوا مُعاقين</string>
     <string name="world_always_run_state_on">على</string>
     <string name="world_always_run_state_off">قبالة</string>
+    <string name="world_always_run_locked_cd">الجري الدائم مقفل بواسطة RLVa</string>
+    <string name="world_always_run_state_locked">مقفل بواسطة RLVa</string>
+    <string name="world_rlva_locked_state">مقفل بواسطة RLVa</string>
+    <string name="world_action_sit_blocked_rlva">الجلوس محظور بواسطة RLVa</string>
+    <string name="world_action_sit_blocked_rlva_max">الجلوس محظور بواسطة RLVa (الحد الأقصى %1$.1f م)</string>
     <string name="world_joystick_mode_turn_cd">\"الطريقة الأفقية لـ \"جوستيك استدر، قفز إلى \"ستراف</string>
     <string name="world_joystick_mode_strafe_cd">طريقة (جوستيك) الأفقية: (سترايف)</string>
     <string name="world_movement_reveal_cd">محرك العرض</string>
@@ -744,4 +749,12 @@
     <string name="world_places_destinations_open_fullscreen">فتح بملء الشاشة</string>
     <string name="world_places_destinations_reload">إعادة التحميل</string>
     <string name="world_places_destinations_reload_cd">إعادة تحميل دليل الوجهات</string>
+    <string name="teleport_maturity_account_summary">تصنيف الحساب: %1$s · مؤهل حتى %2$s</string>
+    <string name="teleport_maturity_account_current_only">تصنيف الحساب: %1$s</string>
+    <string name="teleport_maturity_raise_and_retry">رفع التصنيف وإعادة المحاولة</string>
+    <string name="teleport_maturity_raising">جارٍ تحديث التصنيف…</string>
+    <string name="teleport_maturity_settings">إعدادات النضج</string>
+    <string name="offline_grid_cached_grids_title">الشبكات المخزنة مؤقتًا</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · نشطة</string>
+    <string name="offline_grid_cached_grids_cleared_notice">تم مسح ذاكرة التخزين المؤقت لشبكة %1$s.</string>
 </resources>
