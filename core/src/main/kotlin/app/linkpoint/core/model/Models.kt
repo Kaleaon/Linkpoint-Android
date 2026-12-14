@@ -807,6 +807,66 @@ data class InventoryState(
         return folderId != trash && isInSubtree(folderId, trash)
     }
 
+    /** True when [folderId] is the Current Outfit folder (`typeDefault == 46`) or lies inside its subtree. */
+    fun isInCurrentOutfit(folderId: UUID): Boolean {
+        var cur: UUID? = folderId
+        val visited = HashSet<UUID>()
+        while (cur != null && visited.add(cur)) {
+            val folder = folders[cur] ?: break
+            if (folder.typeDefault == 46) return true
+            cur = folder.parentId
+        }
+        return false
+    }
+
+    /**
+     * Returns a user-facing error message when [destinationFolderId] is not a valid destination for
+     * a move, copy, or link operation, or `null` when the destination is allowed.
+     *
+     * Rejects:
+     * - Unknown folder IDs not present in [folders]
+     * - Current Outfit (`typeDefault == 46`) and any of its descendants
+     * - Trash (`typeDefault == 14`) and its descendants unless [allowTrash] is true
+     * - [movingFolderId] itself or any of its descendants (to prevent folder cycles)
+     */
+    fun destinationValidationError(
+        destinationFolderId: UUID,
+        movingFolderId: UUID? = null,
+        allowTrash: Boolean = false,
+    ): String? {
+        val destination = folders[destinationFolderId]
+            ?: return "Destination folder not found."
+        if (isInCurrentOutfit(destination.id)) {
+            return "Cannot place items or folders in Current Outfit."
+        }
+        if (!allowTrash) {
+            val trash = trashFolderId()
+            if (destination.typeDefault == 14 || (trash != null && isInSubtree(destination.id, trash))) {
+                return "Use Move to Trash to move items or folders into Trash."
+            }
+        }
+        if (movingFolderId != null && isInSubtree(destination.id, movingFolderId)) {
+            val movingName = folders[movingFolderId]?.name
+            return if (movingName != null) {
+                "Cannot move \"$movingName\" into itself or one of its subfolders."
+            } else {
+                "Cannot move a folder into itself or one of its subfolders."
+            }
+        }
+        return null
+    }
+
+    /** True when [destinationFolderId] satisfies [destinationValidationError]. */
+    fun isValidDestinationFolder(
+        destinationFolderId: UUID,
+        movingFolderId: UUID? = null,
+        allowTrash: Boolean = false,
+    ): Boolean = destinationValidationError(
+        destinationFolderId = destinationFolderId,
+        movingFolderId = movingFolderId,
+        allowTrash = allowTrash,
+    ) == null
+
     /** Collects [folderId] and all loaded/known descendant folder UUIDs recursively. */
     fun subtreeFolderIds(folderId: UUID): Set<UUID> {
         val result = LinkedHashSet<UUID>()
@@ -970,22 +1030,22 @@ data class InventoryState(
     }
 
     /**
-     * Eligible destination folders when moving an item or folder:
-     * excludes Trash and its descendants (use "Move to Trash" explicitly for trashing), and when
-     * moving [movingFolderId], excludes that folder and its descendants to prevent cycles.
+     * Eligible destination folders when moving, copying, or linking an item or folder:
+     * enforces [isValidDestinationFolder] so Trash, Current Outfit (`typeDefault == 46`), and
+     * their descendants are excluded, and when moving [movingFolderId], excludes that folder and
+     * its descendants to prevent cycles.
      */
-    fun eligibleMoveTargets(movingFolderId: UUID? = null): List<InventoryFolder> {
-        val trash = trashFolderId()
-        return folders.values
-            .filter { candidate ->
-                val notTrash = trash == null || !isInSubtree(candidate.id, trash)
-                val notSelfOrDescendant = movingFolderId == null || !isInSubtree(candidate.id, movingFolderId)
-                notTrash && notSelfOrDescendant
-            }.sortedWith(
-                compareBy<InventoryFolder> { if (it.id == rootId) 0 else 1 }
-                    .thenBy { folderBreadcrumb(it.id).lowercase() },
+    fun eligibleMoveTargets(movingFolderId: UUID? = null): List<InventoryFolder> = folders.values
+        .filter { candidate ->
+            isValidDestinationFolder(
+                destinationFolderId = candidate.id,
+                movingFolderId = movingFolderId,
+                allowTrash = false,
             )
-    }
+        }.sortedWith(
+            compareBy<InventoryFolder> { if (it.id == rootId) 0 else 1 }
+                .thenBy { folderBreadcrumb(it.id).lowercase() },
+        )
 }
 
 /** Sort order for displaying inventory items. */

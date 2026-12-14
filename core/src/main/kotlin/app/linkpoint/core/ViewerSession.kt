@@ -5413,17 +5413,24 @@ class ViewerSession(
 
     fun activateGesture(item: InventoryItem) {
         requireConnected()
-        val assetId = item.assetId ?: return
-        circuit!!.send(Messages.activateGestures(agentId, sessionId, listOf(item.id to assetId)))
+        val inv = _inventory.value
+        val resolved = inv.resolveItem(item)
+        if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) {
+            val msg = "Restore \"${item.name}\" from Trash before activating it."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            throw IllegalArgumentException(msg)
+        }
+        val assetId = resolved.assetId ?: return
+        circuit!!.send(Messages.activateGestures(agentId, sessionId, listOf(resolved.id to assetId)))
         _activeGestures.update { list ->
-            if (list.any { it.itemId == item.id }) {
+            if (list.any { it.itemId == resolved.id }) {
                 list
             } else {
-                list + ActiveGesture(itemId = item.id, assetId = assetId, name = item.name)
+                list + ActiveGesture(itemId = resolved.id, assetId = assetId, name = resolved.name)
             }
         }
-        scope.launch { loadGestureAsset(item.id, assetId, item.name) }
-        system("Activated gesture \"${item.name}\"")
+        scope.launch { loadGestureAsset(resolved.id, assetId, resolved.name) }
+        system("Activated gesture \"${resolved.name}\"")
     }
 
     fun deactivateGesture(itemId: UUID) {
@@ -5442,17 +5449,24 @@ class ViewerSession(
 
     fun playGestureItem(item: InventoryItem) {
         requireConnected()
-        val assetId = item.assetId ?: return
-        val existing = _activeGestures.value.firstOrNull { it.itemId == item.id && it.loaded }
+        val inv = _inventory.value
+        val resolved = inv.resolveItem(item)
+        if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) {
+            val msg = "Restore \"${item.name}\" from Trash before playing it."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            throw IllegalArgumentException(msg)
+        }
+        val assetId = resolved.assetId ?: return
+        val existing = _activeGestures.value.firstOrNull { it.itemId == resolved.id && it.loaded }
         if (existing != null) {
             scope.launch { executeGestureSteps(existing) }
         } else {
             scope.launch {
-                val loaded = loadGestureAsset(item.id, assetId, item.name)
+                val loaded = loadGestureAsset(resolved.id, assetId, resolved.name)
                 if (loaded != null) {
                     executeGestureSteps(loaded)
                 } else {
-                    system("Could not load gesture \"${item.name}\"")
+                    system("Could not load gesture \"${resolved.name}\"")
                 }
             }
         }
@@ -6143,7 +6157,11 @@ class ViewerSession(
             else -> null
         }
         if (destFolder != null && destFolder != favId) {
-            moveInventoryItemAsync(targetItem.id, destFolder)
+            if (destFolder == trashId) {
+                trashInventoryItemAsync(targetItem.id)
+            } else {
+                moveInventoryItemAsync(targetItem.id, destFolder)
+            }
         } else {
             removeInventoryItemAsync(targetItem.id)
         }
@@ -6255,15 +6273,39 @@ class ViewerSession(
         }
     }
 
+    private fun requireValidInventoryDestination(
+        destinationFolderId: UUID,
+        movingFolderId: UUID? = null,
+        allowTrash: Boolean = false,
+    ) {
+        val error = _inventory.value.destinationValidationError(
+            destinationFolderId = destinationFolderId,
+            movingFolderId = movingFolderId,
+            allowTrash = allowTrash,
+        )
+        if (error != null) {
+            _notices.tryEmit(ViewerNotice.Error(error))
+            throw IllegalArgumentException(error)
+        }
+    }
+
     suspend fun moveInventoryFolderAsync(folderId: UUID, newParentId: UUID) {
+        moveInventoryFolderInternal(folderId, newParentId, allowTrash = false)
+    }
+
+    private suspend fun moveInventoryFolderInternal(
+        folderId: UUID,
+        newParentId: UUID,
+        allowTrash: Boolean,
+    ) {
         requireConnected()
         val existing = requireMutableFolder(folderId)
+        requireValidInventoryDestination(
+            destinationFolderId = newParentId,
+            movingFolderId = folderId,
+            allowTrash = allowTrash,
+        )
         if (existing.parentId == newParentId) return
-        if (_inventory.value.isInSubtree(newParentId, folderId)) {
-            val msg = "Cannot move \"${existing.name}\" into itself or one of its subfolders."
-            _notices.tryEmit(ViewerNotice.Error(msg))
-            throw IllegalArgumentException(msg)
-        }
         inventoryRepository().moveCategory(folderId.toString(), newParentId.toString())
         updateInventoryState { st, _ ->
             val latest = st.folders[folderId] ?: existing
@@ -6287,7 +6329,7 @@ class ViewerSession(
     suspend fun trashInventoryFolderAsync(folderId: UUID) {
         val trash = trashFolderId()
             ?: throw IllegalStateException("This grid has no Trash folder.")
-        moveInventoryFolderAsync(folderId, trash)
+        moveInventoryFolderInternal(folderId, trash, allowTrash = true)
     }
 
     suspend fun removeInventoryFolderAsync(folderId: UUID) {
@@ -6488,7 +6530,20 @@ class ViewerSession(
     }
 
     suspend fun moveInventoryItemAsync(itemId: UUID, newFolderId: UUID, newName: String = "") {
+        moveInventoryItemInternal(itemId, newFolderId, newName, allowTrash = false)
+    }
+
+    private suspend fun moveInventoryItemInternal(
+        itemId: UUID,
+        newFolderId: UUID,
+        newName: String = "",
+        allowTrash: Boolean,
+    ) {
         requireConnected()
+        requireValidInventoryDestination(
+            destinationFolderId = newFolderId,
+            allowTrash = allowTrash,
+        )
         val cleanName = newName.trim().take(63)
         inventoryRepository().moveItem(itemId.toString(), newFolderId.toString(), cleanName)
         updateInventoryState { st, index ->
@@ -6528,8 +6583,25 @@ class ViewerSession(
 
     suspend fun copyInventoryItemAsync(itemId: UUID, targetFolderId: UUID, newName: String = ""): UUID {
         requireConnected()
-        val source = _inventory.value.findItem(itemId)
+        val state = _inventory.value
+        val source = state.findItem(itemId)
             ?: throw IllegalArgumentException("Item not found: $itemId")
+        if (state.isItemInTrash(source)) {
+            val msg = "Restore \"${source.name}\" from Trash before copying it."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            throw IllegalArgumentException(msg)
+        }
+        if (source.isLink) {
+            val msg = "Cannot copy inventory link \"${source.name}\"."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            throw IllegalArgumentException(msg)
+        }
+        if (!source.canOwnerCopy) {
+            val msg = "Cannot copy \"${source.name}\" because you do not have copy permission."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            throw IllegalArgumentException(msg)
+        }
+        requireValidInventoryDestination(destinationFolderId = targetFolderId, allowTrash = false)
         val cleanName = newName.trim().take(63)
         val expectedName = cleanName.ifBlank { source.name }
         val beforeIds = _inventory.value.items[targetFolderId].orEmpty().mapTo(HashSet()) { it.id }
@@ -6598,7 +6670,7 @@ class ViewerSession(
     suspend fun trashInventoryItemAsync(itemId: UUID) {
         val trash = trashFolderId()
             ?: throw IllegalStateException("This grid has no Trash folder.")
-        moveInventoryItemAsync(itemId, trash)
+        moveInventoryItemInternal(itemId, trash, allowTrash = true)
     }
 
     suspend fun createInventoryLinkAsync(
@@ -6607,9 +6679,16 @@ class ViewerSession(
         name: String = "",
     ): UUID {
         requireConnected()
-        val source = _inventory.value.findItem(itemId)
+        val state = _inventory.value
+        val source = state.findItem(itemId)
             ?: throw IllegalArgumentException("Item not found: $itemId")
+        if (state.isItemInTrash(source)) {
+            val msg = "Restore \"${source.name}\" from Trash before creating a link."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            throw IllegalArgumentException(msg)
+        }
         require(!source.isLink) { "Cannot create a link to an existing link." }
+        requireValidInventoryDestination(destinationFolderId = targetFolderId, allowTrash = false)
         val cleanName = name.trim().ifBlank { source.name }.take(63)
         val linkAssetType = 24
         val linkInvType = source.invType
@@ -6755,6 +6834,7 @@ class ViewerSession(
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): BulkInventoryResult {
         requireConnected()
+        requireValidInventoryDestination(destinationFolderId = destinationFolderId, allowTrash = false)
         val uniqueFolders = folderIds.distinct()
         val uniqueItems = itemIds.distinct()
         val total = uniqueFolders.size + uniqueItems.size
@@ -6840,7 +6920,7 @@ class ViewerSession(
                 if (folder == null || state.isProtectedFolder(folderId) || folder.id == trash || folder.typeDefault == 14 || folder.typeDefault == 16) {
                     throw IllegalArgumentException("Protected system folders cannot be moved to Trash.")
                 }
-                moveInventoryFolderAsync(folderId, trash)
+                moveInventoryFolderInternal(folderId, trash, allowTrash = true)
                 succeeded++
             } catch (e: CancellationException) {
                 throw e
@@ -6858,7 +6938,7 @@ class ViewerSession(
 
         for (itemId in uniqueItems) {
             try {
-                moveInventoryItemAsync(itemId, trash)
+                moveInventoryItemInternal(itemId, trash, allowTrash = true)
                 succeeded++
             } catch (e: CancellationException) {
                 throw e
@@ -9168,6 +9248,11 @@ class ViewerSession(
             return OutfitActionResult.NotConnected
         }
         val inv = _inventory.value
+        if (inv.isItemInTrash(item)) {
+            val msg = "Restore \"${item.name}\" from Trash before wearing it."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            return OutfitActionResult.Failed(msg)
+        }
         if (needsLinkTargetFetch(item, inv)) {
             if (!rlva.canAddOutfit()) {
                 val msg = "Outfit changes are restricted by RLVa"
@@ -9180,7 +9265,9 @@ class ViewerSession(
                     if (_state.value != ConnectionState.CONNECTED || circuit == null) return@launch
                     val updatedInv = _inventory.value
                     val resolvedTarget = updatedInv.resolveItem(item)
-                    if (resolvedTarget.assetType != AT_LINK) {
+                    if (updatedInv.isItemInTrash(resolvedTarget)) {
+                        _notices.tryEmit(ViewerNotice.Error("Restore \"${resolvedTarget.name}\" from Trash before wearing it."))
+                    } else if (resolvedTarget.assetType != AT_LINK) {
                         wearResolvedItem(resolvedTarget, replace)
                     } else {
                         _notices.tryEmit(ViewerNotice.Error("Could not load linked item \"${item.name}\""))
@@ -9195,6 +9282,11 @@ class ViewerSession(
             return OutfitActionResult.Failed(msg)
         }
         val resolved = resolveLinkedItem(item, inv)
+        if (inv.isItemInTrash(resolved)) {
+            val msg = "Restore \"${resolved.name}\" from Trash before wearing it."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            return OutfitActionResult.Failed(msg)
+        }
         return wearResolvedItem(resolved, replace)
     }
 
@@ -11396,6 +11488,11 @@ class ViewerSession(
         }
         val inv = _inventory.value
         val resolved = inv.resolveItem(item)
+        if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) {
+            val msg = "Restore \"${item.name}\" from Trash before attaching it."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            return OutfitActionResult.Failed(msg)
+        }
         val effType = inv.effectiveAssetType(resolved)
         if (effType == 5 || effType == 13) {
             return wearItemResult(resolved, replace = !add)
@@ -11722,6 +11819,11 @@ class ViewerSession(
         }
         val inv = _inventory.value
         val resolved = inv.resolveItem(item)
+        if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) {
+            val msg = "Restore \"${item.name}\" from Trash before rezzing it."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            return OutfitActionResult.Failed(msg)
+        }
         val effType = inv.effectiveAssetType(item)
         if (effType != 6 && effType != 49) {
             return OutfitActionResult.UnsupportedItem(
@@ -11739,7 +11841,13 @@ class ViewerSession(
     /** Rez an inventory object 2 meters in front of our avatar with authentic metadata and CRC32, returning the target rez position. */
     fun rezInventoryItem(item: InventoryItem): Vec3 {
         requireConnected()
-        val resolved = resolveLinkedItem(item)
+        val inv = _inventory.value
+        val resolved = resolveLinkedItem(item, inv)
+        if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) {
+            val msg = "Restore \"${item.name}\" from Trash before rezzing it."
+            _notices.tryEmit(ViewerNotice.Error(msg))
+            throw IllegalArgumentException(msg)
+        }
         return sendRezObjectPacket(resolved)
     }
 
@@ -16147,7 +16255,15 @@ class ViewerSession(
         if (!consumeIncomingOfferObjectId(oid)) return
         if (assetType == 8 || inv.folders.containsKey(oid)) {
             if (inv.folders.containsKey(oid)) {
-                moveInventoryFolder(oid, trashId)
+                scope.launch {
+                    try {
+                        moveInventoryFolderInternal(oid, trashId, allowTrash = true)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not move folder"))
+                    }
+                }
             } else {
                 scope.launch {
                     try {
@@ -16160,7 +16276,15 @@ class ViewerSession(
                 }
             }
         } else {
-            moveInventoryItem(oid, trashId)
+            scope.launch {
+                try {
+                    moveInventoryItemInternal(oid, trashId, allowTrash = true)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _notices.tryEmit(ViewerNotice.Error(e.message ?: "Could not move item"))
+                }
+            }
         }
     }
 
