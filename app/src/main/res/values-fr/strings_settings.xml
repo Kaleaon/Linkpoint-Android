@@ -417,6 +417,10 @@
     <string name="settings_parcel_admin_landing_apply">Appliquer l\'arrivée</string>
     <string name="settings_parcel_admin_landing_confirmed">Point d\'arrivée et routage de téléportation mis à jour (confirmé par le simulateur).</string>
     <string name="settings_parcel_admin_landing_position_unavailable">La position de l\'avatar n\'est pas encore disponible.</string>
+    <string name="settings_notification_channel_shortcut">Paramètres du canal Android (%1$s)</string>
+    <string name="settings_notify_incoming_voice_calls_title">Alertes d’appels vocaux entrants</string>
+    <string name="settings_notify_incoming_voice_calls_summary_on">Actif — joue une sonnerie en boucle dans l’application et via CallStyle en arrière-plan sauf en mode Ne pas déranger</string>
+    <string name="settings_notify_incoming_voice_calls_summary_off">Désactivé — les appels vocaux entrants restent silencieux et n’apparaissent que dans l’application</string>
     <string name="settings_notify_chat_bubbles_title">Bulles de chat flottantes</string>
     <string name="settings_notify_chat_bubbles_summary_on">Actif — affiche les fils de MI privé et de chat de groupe en bulles flottantes sur Android 11+</string>
     <string name="settings_notify_chat_bubbles_summary_off">Désactivé — les notifications de MI privé et de chat de groupe restent dans le volet des notifications</string>

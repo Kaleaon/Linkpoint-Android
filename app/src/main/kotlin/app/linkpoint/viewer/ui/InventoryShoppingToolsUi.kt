@@ -64,9 +64,9 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
-import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFocusable
@@ -358,266 +358,10 @@ fun InventoryTexturePreviewDialog(
         }
     }
 
-    ThemedAlertDialog(
+    ThemedDialog(
+        title = item.name,
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("inventory_texture_preview_dialog"),
-        icon = { Icon(Icons.Filled.Image, contentDescription = null) },
-        title = {
-            Text(
-                text = item.name,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                val applyZoom: (Float) -> Unit = { next ->
-                    val clamped = TexturePreviewAccessibility.clampZoom(next)
-                    zoom = clamped
-                    pan = TexturePreviewAccessibility.clampPan(pan, clamped)
-                }
-                val applyPan: (Float, Float) -> Unit = { dx, dy ->
-                    pan = TexturePreviewAccessibility.stepPan(pan, dx, dy, zoom)
-                }
-                val resetView: () -> Unit = {
-                    zoom = TexturePreviewAccessibility.MIN_ZOOM
-                    pan = Offset.Zero
-                }
-
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = cs.surfaceContainerHigh,
-                    border = BorderStroke(layout.borderWidth, cs.outlineVariant.copy(alpha = 0.65f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(260.dp)
-                        .linkpointFocusable(shape = MaterialTheme.shapes.medium)
-                        .clip(MaterialTheme.shapes.medium)
-                        .testTag("texture_preview_surface")
-                        .onKeyEvent { event ->
-                            TexturePreviewAccessibility.handlePreviewKeyEvent(
-                                key = event.key,
-                                type = event.type,
-                                zoom = zoom,
-                                onZoomIn = { applyZoom(TexturePreviewAccessibility.stepZoom(zoom, TexturePreviewAccessibility.ZOOM_STEP)) },
-                                onZoomOut = { applyZoom(TexturePreviewAccessibility.stepZoom(zoom, -TexturePreviewAccessibility.ZOOM_STEP)) },
-                                onPan = applyPan,
-                                onReset = resetView,
-                            )
-                        }
-                        .semantics(
-                            properties = TexturePreviewAccessibility.buildPreviewSemantics(
-                                itemName = item.name,
-                                zoom = zoom,
-                                pan = pan,
-                                onZoomIn = { applyZoom(TexturePreviewAccessibility.stepZoom(zoom, TexturePreviewAccessibility.ZOOM_STEP)) },
-                                onZoomOut = { applyZoom(TexturePreviewAccessibility.stepZoom(zoom, -TexturePreviewAccessibility.ZOOM_STEP)) },
-                                onPan = applyPan,
-                                onReset = resetView,
-                            ),
-                        )
-                        .pointerInput(previewBitmap) {
-                            detectTransformGestures { _, panChange, zoomChange, _ ->
-                                val nextZoom = TexturePreviewAccessibility.clampZoom(zoom * zoomChange)
-                                zoom = nextZoom
-                                pan = TexturePreviewAccessibility.stepPan(pan, panChange.x, panChange.y, nextZoom)
-                            }
-                        },
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (showCheckerboard && previewBitmap != null) {
-                            val tileA = cs.surfaceContainerLowest
-                            val tileB = cs.surfaceContainerHighest
-                            Canvas(modifier = Modifier.fillMaxSize()) {
-                                val cell = 14.dp.toPx()
-                                val cols = (size.width / cell).toInt() + 1
-                                val rows = (size.height / cell).toInt() + 1
-                                for (r in 0 until rows) {
-                                    for (c in 0 until cols) {
-                                        drawRect(
-                                            color = if ((r + c) % 2 == 0) tileA else tileB,
-                                            topLeft = Offset(c * cell, r * cell),
-                                            size = Size(cell, cell),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        when {
-                            loading -> {
-                                LinkpointLoadingState(
-                                    layout = LinkpointLoadingLayout.Block,
-                                    label = "Decoding J2K texture…",
-                                )
-                            }
-
-                            error != null -> {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.ErrorOutline,
-                                        contentDescription = null,
-                                        tint = cs.error,
-                                    )
-                                    Text(
-                                        text = error!!,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = cs.error,
-                                    )
-                                }
-                            }
-
-                            previewBitmap != null -> {
-                                Image(
-                                    bitmap = previewBitmap!!,
-                                    contentDescription = "Preview of ${item.name}",
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .graphicsLayer {
-                                            scaleX = zoom
-                                            scaleY = zoom
-                                            translationX = pan.x
-                                            translationY = pan.y
-                                        },
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (previewBitmap != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(
-                            modifier = Modifier.selectableGroup(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            for (preset in listOf(1f, 2f, 4f)) {
-                                ThemedHudChip(
-                                    label = "${preset.toInt()}x",
-                                    selected = kotlin.math.abs(zoom - preset) < 0.25f,
-                                    role = Role.RadioButton,
-                                    onClick = {
-                                        zoom = preset
-                                        if (preset == 1f) pan = Offset.Zero
-                                    },
-                                    modifier = Modifier.testTag("texture_preview_zoom_${preset.toInt()}x"),
-                                )
-                            }
-                        }
-                        Spacer(Modifier.weight(1f))
-                        ThemedHudChip(
-                            label = "Alpha",
-                            icon = Icons.Filled.GridOn,
-                            checked = showCheckerboard,
-                            onClick = { showCheckerboard = !showCheckerboard },
-                            modifier = Modifier.testTag("texture_preview_checkerboard_toggle"),
-                        )
-                    }
-                    if (zoom > 1.01f) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            IconButton(
-                                onClick = { applyPan(TexturePreviewAccessibility.PAN_STEP, 0f) },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("texture_preview_pan_left"),
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Pan left")
-                            }
-                            IconButton(
-                                onClick = { applyPan(0f, TexturePreviewAccessibility.PAN_STEP) },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("texture_preview_pan_up"),
-                            ) {
-                                Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Pan up")
-                            }
-                            IconButton(
-                                onClick = { applyPan(0f, -TexturePreviewAccessibility.PAN_STEP) },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("texture_preview_pan_down"),
-                            ) {
-                                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Pan down")
-                            }
-                            IconButton(
-                                onClick = { applyPan(-TexturePreviewAccessibility.PAN_STEP, 0f) },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("texture_preview_pan_right"),
-                            ) {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Pan right")
-                            }
-                            IconButton(
-                                onClick = resetView,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("texture_preview_pan_reset"),
-                            ) {
-                                Icon(Icons.Filled.Refresh, contentDescription = "Reset zoom and pan")
-                            }
-                        }
-                    }
-                    Text(
-                        text = "$texWidth × ${texHeight}px · ${if (hasAlpha) "RGBA (alpha)" else "RGB opaque"}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurfaceVariant,
-                    )
-                }
-
-                if (assetId != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = assetId.toString(),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        ThemedButton(
-                            onClick = {
-                                scope.launch {
-                                    clipboard.setClipEntry(
-                                        ClipData.newPlainText("Texture UUID", assetId.toString()).toClipEntry(),
-                                    )
-                                    copiedNotice = true
-                                }
-                            },
-                            modifier = Modifier.testTag("texture_preview_copy_uuid"),
-                            variant = ThemedButtonVariant.TEXT,
-                        ) {
-                            Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(if (copiedNotice) "Copied" else "Copy UUID")
-                        }
-                    }
-                }
-            }
-        },
         confirmButton = {
             if (error != null && !loading && assetId != null) {
                 ThemedButton(
@@ -641,7 +385,255 @@ fun InventoryTexturePreviewDialog(
                 Text(stringResource(R.string.commerce_inventory_shopping_too_close))
             }
         },
-    )
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            val applyZoom: (Float) -> Unit = { next ->
+                val clamped = TexturePreviewAccessibility.clampZoom(next)
+                zoom = clamped
+                pan = TexturePreviewAccessibility.clampPan(pan, clamped)
+            }
+            val applyPan: (Float, Float) -> Unit = { dx, dy ->
+                pan = TexturePreviewAccessibility.stepPan(pan, dx, dy, zoom)
+            }
+            val resetView: () -> Unit = {
+                zoom = TexturePreviewAccessibility.MIN_ZOOM
+                pan = Offset.Zero
+            }
+
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = cs.surfaceContainerHigh,
+                border = BorderStroke(layout.borderWidth, cs.outlineVariant.copy(alpha = 0.65f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(260.dp)
+                    .linkpointFocusable(shape = MaterialTheme.shapes.medium)
+                    .clip(MaterialTheme.shapes.medium)
+                    .testTag("texture_preview_surface")
+                    .onKeyEvent { event ->
+                        TexturePreviewAccessibility.handlePreviewKeyEvent(
+                            key = event.key,
+                            type = event.type,
+                            zoom = zoom,
+                            onZoomIn = { applyZoom(TexturePreviewAccessibility.stepZoom(zoom, TexturePreviewAccessibility.ZOOM_STEP)) },
+                            onZoomOut = { applyZoom(TexturePreviewAccessibility.stepZoom(zoom, -TexturePreviewAccessibility.ZOOM_STEP)) },
+                            onPan = applyPan,
+                            onReset = resetView,
+                        )
+                    }
+                    .semantics(
+                        properties = TexturePreviewAccessibility.buildPreviewSemantics(
+                            itemName = item.name,
+                            zoom = zoom,
+                            pan = pan,
+                            onZoomIn = { applyZoom(TexturePreviewAccessibility.stepZoom(zoom, TexturePreviewAccessibility.ZOOM_STEP)) },
+                            onZoomOut = { applyZoom(TexturePreviewAccessibility.stepZoom(zoom, -TexturePreviewAccessibility.ZOOM_STEP)) },
+                            onPan = applyPan,
+                            onReset = resetView,
+                        ),
+                    )
+                    .pointerInput(previewBitmap) {
+                        detectTransformGestures { _, panChange, zoomChange, _ ->
+                            val nextZoom = TexturePreviewAccessibility.clampZoom(zoom * zoomChange)
+                            zoom = nextZoom
+                            pan = TexturePreviewAccessibility.stepPan(pan, panChange.x, panChange.y, nextZoom)
+                        }
+                    },
+            ) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (showCheckerboard && previewBitmap != null) {
+                        val tileA = cs.surfaceContainerLowest
+                        val tileB = cs.surfaceContainerHighest
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val cell = 14.dp.toPx()
+                            val cols = (size.width / cell).toInt() + 1
+                            val rows = (size.height / cell).toInt() + 1
+                            for (r in 0 until rows) {
+                                for (c in 0 until cols) {
+                                    drawRect(
+                                        color = if ((r + c) % 2 == 0) tileA else tileB,
+                                        topLeft = Offset(c * cell, r * cell),
+                                        size = Size(cell, cell),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    when {
+                        loading -> {
+                            LinkpointLoadingState(
+                                layout = LinkpointLoadingLayout.Block,
+                                label = "Decoding J2K texture…",
+                            )
+                        }
+
+                        error != null -> {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = cs.error,
+                                )
+                                Text(
+                                    text = error!!,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.error,
+                                )
+                            }
+                        }
+
+                        previewBitmap != null -> {
+                            Image(
+                                bitmap = previewBitmap!!,
+                                contentDescription = "Preview of ${item.name}",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        scaleX = zoom
+                                        scaleY = zoom
+                                        translationX = pan.x
+                                        translationY = pan.y
+                                    },
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (previewBitmap != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        modifier = Modifier.selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        for (preset in listOf(1f, 2f, 4f)) {
+                            ThemedHudChip(
+                                label = "${preset.toInt()}x",
+                                selected = kotlin.math.abs(zoom - preset) < 0.25f,
+                                role = Role.RadioButton,
+                                onClick = {
+                                    zoom = preset
+                                    if (preset == 1f) pan = Offset.Zero
+                                },
+                                modifier = Modifier.testTag("texture_preview_zoom_${preset.toInt()}x"),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    ThemedHudChip(
+                        label = "Alpha",
+                        icon = Icons.Filled.GridOn,
+                        checked = showCheckerboard,
+                        onClick = { showCheckerboard = !showCheckerboard },
+                        modifier = Modifier.testTag("texture_preview_checkerboard_toggle"),
+                    )
+                }
+                if (zoom > 1.01f) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(
+                            onClick = { applyPan(TexturePreviewAccessibility.PAN_STEP, 0f) },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("texture_preview_pan_left"),
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Pan left")
+                        }
+                        IconButton(
+                            onClick = { applyPan(0f, TexturePreviewAccessibility.PAN_STEP) },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("texture_preview_pan_up"),
+                        ) {
+                            Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Pan up")
+                        }
+                        IconButton(
+                            onClick = { applyPan(0f, -TexturePreviewAccessibility.PAN_STEP) },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("texture_preview_pan_down"),
+                        ) {
+                            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Pan down")
+                        }
+                        IconButton(
+                            onClick = { applyPan(-TexturePreviewAccessibility.PAN_STEP, 0f) },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("texture_preview_pan_right"),
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Pan right")
+                        }
+                        IconButton(
+                            onClick = resetView,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("texture_preview_pan_reset"),
+                        ) {
+                            Icon(Icons.Filled.Refresh, contentDescription = "Reset zoom and pan")
+                        }
+                    }
+                }
+                Text(
+                    text = "$texWidth × ${texHeight}px · ${if (hasAlpha) "RGBA (alpha)" else "RGB opaque"}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+
+            if (assetId != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = assetId.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ThemedButton(
+                        onClick = {
+                            scope.launch {
+                                clipboard.setClipEntry(
+                                    ClipData.newPlainText("Texture UUID", assetId.toString()).toClipEntry(),
+                                )
+                                copiedNotice = true
+                            }
+                        },
+                        modifier = Modifier.testTag("texture_preview_copy_uuid"),
+                        variant = ThemedButtonVariant.TEXT,
+                    ) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (copiedNotice) "Copied" else "Copy UUID")
+                    }
+                }
+            }
+        }
+    }
 }
 
 /**
@@ -701,76 +693,10 @@ fun NotecardEditorDialog(
         onDispose { host.worldInput.textInputFocused = false }
     }
 
-    ThemedAlertDialog(
+    ThemedDialog(
+        title = if (isCreate) "New Notecard" else "Edit: ${(mode as NotecardEditMode.Edit).item.name}",
         onDismissRequest = requestDismiss,
         modifier = Modifier.testTag("notecard_editor_dialog"),
-        icon = { Icon(Icons.Filled.EditNote, contentDescription = null) },
-        title = {
-            Text(
-                text = if (isCreate) "New Notecard" else "Edit: ${(mode as NotecardEditMode.Edit).item.name}",
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (isCreate) {
-                    ThemedTextField(
-                        value = title,
-                        onValueChange = { title = it },
-                        label = { Text(stringResource(R.string.commerce_inventory_shopping_too_notecard_title)) },
-                        singleLine = true,
-                        enabled = !saving,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("notecard_editor_title_input"),
-                    )
-                }
-                ThemedTextField(
-                    value = body,
-                    onValueChange = { body = it },
-                    label = { Text(stringResource(R.string.commerce_inventory_shopping_too_notecard_body_utf_8)) },
-                    minLines = 7,
-                    maxLines = 14,
-                    enabled = !saving,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("notecard_editor_body_input"),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.commerce_inventory_shopping_too_bytes_utf_8, byteCount),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                    if (isDirty) {
-                        Text(
-                            text = if (isCreate) "Ready to create" else "Unsaved changes",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.primary,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
-                }
-                error?.let { err ->
-                    Text(
-                        text = err,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.error,
-                        modifier = Modifier.linkpointPoliteStatus(),
-                    )
-                }
-            }
-        },
         confirmButton = {
             ThemedButton(
                 enabled = canSave,
@@ -832,7 +758,65 @@ fun NotecardEditorDialog(
                 Text(stringResource(R.string.commerce_grid_search_cancel))
             }
         },
-    )
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (isCreate) {
+                ThemedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text(stringResource(R.string.commerce_inventory_shopping_too_notecard_title)) },
+                    singleLine = true,
+                    enabled = !saving,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("notecard_editor_title_input"),
+                )
+            }
+            ThemedTextField(
+                value = body,
+                onValueChange = { body = it },
+                label = { Text(stringResource(R.string.commerce_inventory_shopping_too_notecard_body_utf_8)) },
+                minLines = 7,
+                maxLines = 14,
+                enabled = !saving,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("notecard_editor_body_input"),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.commerce_inventory_shopping_too_bytes_utf_8, byteCount),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+                if (isDirty) {
+                    Text(
+                        text = if (isCreate) "Ready to create" else "Unsaved changes",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.primary,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
+            error?.let { err ->
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.error,
+                    modifier = Modifier.linkpointPoliteStatus(),
+                )
+            }
+        }
+    }
 
     if (showDiscardConfirm) {
         val displayName = when (mode) {

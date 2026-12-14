@@ -98,12 +98,13 @@ import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
-import app.linkpoint.viewer.ui.components.ThemedAlertDialog
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedContentColumn
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -559,12 +560,9 @@ fun FriendsScreen(host: ViewerHost) {
     }
     profileOf?.let { (id, name) -> ProfileDialog(host, id, name) { profileOf = null } }
     confirmRemoveFriend?.let { friend ->
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.social_people_remove_friend),
             onDismissRequest = { confirmRemoveFriend = null },
-            title = { Text(stringResource(R.string.social_people_remove_friend)) },
-            text = {
-                Text(stringResource(R.string.social_people_remove_from_your_friends_list, friend.name ?: "this resident"))
-            },
             confirmButton = {
                 ThemedButton(
                     enabled = isConnected,
@@ -594,7 +592,9 @@ fun FriendsScreen(host: ViewerHost) {
                     Text(stringResource(R.string.social_info_cancel))
                 }
             },
-        )
+        ) {
+            Text(stringResource(R.string.social_people_remove_from_your_friends_list, friend.name ?: "this resident"))
+        }
     }
 
     val friendDetailContent: @Composable (Friend, () -> Unit, Modifier) -> Unit = { f, onClose, panelModifier ->
@@ -1094,11 +1094,9 @@ fun FriendsScreen(host: ViewerHost) {
             friendListColumn(Modifier.fillMaxSize())
             selectedFriend?.let { activeFriend ->
                 val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-                ModalBottomSheet(
+                ThemedBottomSheet(
                     onDismissRequest = { selectedFriendId = null },
                     sheetState = sheetState,
-                    containerColor = Color.Transparent,
-                    dragHandle = null,
                 ) {
                     friendDetailContent(
                         activeFriend,
@@ -1197,10 +1195,9 @@ fun RadarScreen(host: ViewerHost) {
 
     profileOf?.let { (id, name) -> ProfileDialog(host, id, name) { profileOf = null } }
     confirmRemoveFriendId?.let { (fid, fname) ->
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.social_people_remove_friend),
             onDismissRequest = { confirmRemoveFriendId = null },
-            title = { Text(stringResource(R.string.social_people_remove_friend)) },
-            text = { Text(stringResource(R.string.social_people_remove_from_your_friends_list, fname)) },
             confirmButton = {
                 ThemedButton(
                     enabled = isConnected,
@@ -1223,7 +1220,9 @@ fun RadarScreen(host: ViewerHost) {
                     variant = ThemedButtonVariant.TEXT,
                 ) { Text(stringResource(R.string.social_info_cancel)) }
             },
-        )
+        ) {
+            Text(stringResource(R.string.social_people_remove_from_your_friends_list, fname))
+        }
     }
 
     val isOrderFrozen = freezeOrder || listHasFocus || listState.isScrollInProgress
