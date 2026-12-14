@@ -187,6 +187,49 @@ class RegionSearchAndFavoritesTest {
     }
 
     @Test
+    fun emptyMapBlockReplyDuringActiveRegionSearchDoesNotFailConcurrentTeleportLookup() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        FakeSim().use { sim ->
+            val session = ViewerSession(fakeHttp(), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            session.connect(makeLogin(sim))
+
+            val searchJob = async { session.searchRegionsByName("Ahern", timeoutMs = 3_000L) }
+            val _ = sim.awaitPacket(Msg.MapNameRequest)
+
+            // TargetSim is not in sim.knownRegions, so FakeSim replies with an empty MapBlockReply
+            // while both activeRegionSearch and teleport's mapReply are in flight.
+            val teleportJob = async { session.teleport("TargetSim", 128f, 128f, 30f) }
+            sim.awaitCondition { sim.received.count { it == Msg.MapNameRequest } >= 2 }
+
+            sim.inject(
+                mapBlockReplyPacket(
+                    sim.agent,
+                    listOf(
+                        MapBlockInfo(1050, 1060, "TargetSim", access = 13, regionFlags = 0L, waterHeight = 20, agents = 1, mapImageId = Messages.NULL_UUID),
+                    ),
+                ),
+            )
+            val _ = sim.awaitTeleportRequest()
+            teleportJob.await()
+            assertEquals(1, sim.teleportRequests.size)
+
+            sim.inject(
+                mapBlockReplyPacket(
+                    sim.agent,
+                    listOf(
+                        MapBlockInfo(1000, 1000, "Ahern", access = 13, regionFlags = 0L, waterHeight = 20, agents = 7, mapImageId = Messages.NULL_UUID),
+                        sentinelBlock(),
+                    ),
+                ),
+            )
+            val results = searchJob.await()
+            assertEquals(listOf("Ahern"), results.map { it.name })
+            session.logout()
+        }
+        scope.cancel()
+    }
+
+    @Test
     fun favoritesAndLandmarksFolderFilteringHandlesLinksAndTrashExclusion() {
         val rootId = UUID.randomUUID()
         val favId = UUID.randomUUID()
