@@ -268,6 +268,10 @@
     <string name="settings_reduce_motion">减少运动</string>
     <string name="settings_reduce_motion_enabled_summary">启用——装饰品牌和复苏动画即刻向静态帧快来.</string>
     <string name="settings_reduce_motion_disabled_summary">遵循 Android 删除动画设置; 打开以禁用 Linkpoint 中的非必需运动</string>
+    <string name="settings_large_type_title">大号字体</string>
+    <string name="settings_large_type_summary_on">已启用 — 在所有布局包中将正文放大至 18sp，并将小标签提升至 14sp</string>
+    <string name="settings_large_type_summary_off">默认字体比例 — 开启后在所有布局包中使用 18sp 正文和 14sp 小标签</string>
+    <string name="settings_large_type_badge_on">大号字体：开</string>
     <string name="settings_lovense_panel_title">Lovense Haptics (标准 API)</string>
     <string name="settings_lovense_subtitle_disabled">已禁用( opt- in)</string>
     <string name="settings_lovense_subtitle_paused">已暂停 ^ 恐慌停止活动</string>

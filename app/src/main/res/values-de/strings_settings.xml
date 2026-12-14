@@ -269,6 +269,10 @@
     <string name="settings_reduce_motion">Reduzieren der Bewegung</string>
     <string name="settings_reduce_motion_enabled_summary">Dekorative Branding- und Recovery-Animationen werden sofort in statische Frames aufgenommen</string>
     <string name="settings_reduce_motion_disabled_summary">Befolgt die Einstellung Android-Animationen entfernen; Schalten Sie die Deaktivierung nicht wesentlicher Bewegungen in Linkpoint ein</string>
+    <string name="settings_large_type_title">Große Schrift</string>
+    <string name="settings_large_type_summary_on">Aktiviert — skaliert Fließtext auf 18sp und vergrößert kleine Beschriftungen auf 14sp in allen Layout-Paketen</string>
+    <string name="settings_large_type_summary_off">Standard-Schriftgröße — aktivieren für größeren 18sp-Fließtext und 14sp-Beschriftungen in allen Layout-Paketen</string>
+    <string name="settings_large_type_badge_on">GROSSE SCHRIFT: EIN</string>
     <string name="settings_lovense_panel_title">Lovense Haptics (Standard-API)</string>
     <string name="settings_lovense_subtitle_disabled">Disabled (Opt-in)</string>
     <string name="settings_lovense_subtitle_paused">Angehalten · Panikstopp aktiv</string>

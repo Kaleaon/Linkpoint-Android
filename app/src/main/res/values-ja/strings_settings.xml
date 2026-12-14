@@ -268,6 +268,10 @@
     <string name="settings_reduce_motion">動きを減らす</string>
     <string name="settings_reduce_motion_enabled_summary">有効化 — 装飾的なブランディングと回復アニメーションは、すぐに静的フレームにスナップ</string>
     <string name="settings_reduce_motion_disabled_summary">フォロー アンドロイド アニメーションの設定を削除します。Linkpointで非必須動作を無効にするためにオンにします</string>
+    <string name="settings_large_type_title">大きい文字</string>
+    <string name="settings_large_type_summary_on">有効 — すべてのレイアウトパックで本文を18sp、小さいラベルを14spに拡大します</string>
+    <string name="settings_large_type_summary_off">標準の文字サイズ — オンにするとすべてのレイアウトパックで本文18sp・小さいラベル14spになります</string>
+    <string name="settings_large_type_badge_on">大きい文字: オン</string>
     <string name="settings_lovense_panel_title">Lovenseハプティックス(標準API)</string>
     <string name="settings_lovense_subtitle_disabled">障害者(オプトイン)</string>
     <string name="settings_lovense_subtitle_paused">パユース・パニックストップアクティブ</string>

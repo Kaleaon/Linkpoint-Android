@@ -48,6 +48,11 @@ class Prefs(private val sp: SharedPreferences) {
     var glassEffectsEnabled: Boolean
         get() = sp.getBoolean("glass_effects_enabled", true)
         set(v) = sp.edit { putBoolean("glass_effects_enabled", v) }
+
+    /** Semantic Large Type typography scale (18sp body / 14sp small labels across all layout packs). */
+    var largeTypeEnabled: Boolean
+        get() = sp.getBoolean("large_type_enabled", false)
+        set(v) = sp.edit { putBoolean("large_type_enabled", v) }
     var gridKey: String
         get() {
             val stored = sp.getString("grid", "agni") ?: "agni"

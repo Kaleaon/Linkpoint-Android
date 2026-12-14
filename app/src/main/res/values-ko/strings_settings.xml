@@ -268,6 +268,10 @@
     <string name="settings_reduce_motion">감소 모션</string>
     <string name="settings_reduce_motion_enabled_summary">Enabled — 장식적인 브랜딩 및 복구 애니메이션은 즉시 정적 프레임에 스냅</string>
     <string name="settings_reduce_motion_disabled_summary">Android가 애니메이션 설정을 제거; Linkpoint의 비 정신적 동작을 비활성화하기 위해 켜기</string>
+    <string name="settings_large_type_title">큰 글씨</string>
+    <string name="settings_large_type_summary_on">사용 중 — 모든 레이아웃 팩에서 본문을 18sp로, 작은 레이블을 14sp로 확대합니다</string>
+    <string name="settings_large_type_summary_off">기본 글꼴 크기 — 켜면 모든 레이아웃 팩에서 18sp 본문과 14sp 작은 레이블을 사용합니다</string>
+    <string name="settings_large_type_badge_on">큰 글씨: 켜짐</string>
     <string name="settings_lovense_panel_title">Lovense Haptics (표준 API)</string>
     <string name="settings_lovense_subtitle_disabled">장애인 (opt-in)</string>
     <string name="settings_lovense_subtitle_paused">Paused · Panic 정지 활동</string>

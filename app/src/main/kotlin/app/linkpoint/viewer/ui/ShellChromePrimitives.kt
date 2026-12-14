@@ -54,13 +54,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.effectiveFontScale
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -77,12 +78,19 @@ internal const val SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION: Float = 0.35f
 internal fun shouldScrollCompactNavBar(
     windowWidthDp: Dp,
     fontScale: Float,
-): Boolean = fontScale > SHELL_LARGE_FONT_SCALE_THRESHOLD || windowWidthDp < SHELL_COMPACT_SCROLL_WIDTH_THRESHOLD
+    largeTypeEnabled: Boolean = false,
+): Boolean = effectiveFontScale(fontScale, largeTypeEnabled) > SHELL_LARGE_FONT_SCALE_THRESHOLD ||
+    windowWidthDp < SHELL_COMPACT_SCROLL_WIDTH_THRESHOLD
 
 internal fun shouldScrollCompactNavBar(
     screenWidthDp: Int,
     fontScale: Float,
-): Boolean = shouldScrollCompactNavBar(windowWidthDp = screenWidthDp.dp, fontScale = fontScale)
+    largeTypeEnabled: Boolean = false,
+): Boolean = shouldScrollCompactNavBar(
+    windowWidthDp = screenWidthDp.dp,
+    fontScale = fontScale,
+    largeTypeEnabled = largeTypeEnabled,
+)
 
 @Composable
 internal fun rememberWindowWidthDp(): Dp {
@@ -94,8 +102,13 @@ internal fun rememberWindowWidthDp(): Dp {
 @Composable
 internal fun rememberShouldScrollCompactNavBar(): Boolean {
     val density = LocalDensity.current
+    val largeTypeEnabled = LocalLargeTypeEnabled.current
     val windowWidthDp = rememberWindowWidthDp()
-    return shouldScrollCompactNavBar(windowWidthDp = windowWidthDp, fontScale = density.fontScale)
+    return shouldScrollCompactNavBar(
+        windowWidthDp = windowWidthDp,
+        fontScale = density.fontScale,
+        largeTypeEnabled = largeTypeEnabled,
+    )
 }
 
 /**
@@ -109,8 +122,9 @@ internal fun computeAdaptiveRailWidth(
     windowWidthDp: Dp,
     maxWidth: Dp = SHELL_ADAPTIVE_RAIL_MAX_WIDTH,
     maxViewportFraction: Float = SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION,
+    largeTypeEnabled: Boolean = false,
 ): Dp {
-    val effectiveScale = fontScale.coerceAtLeast(1f)
+    val effectiveScale = effectiveFontScale(fontScale, largeTypeEnabled).coerceAtLeast(1f)
     val scaled = baseWidth * effectiveScale
     val viewportCap = if (windowWidthDp > 0.dp) windowWidthDp * maxViewportFraction else maxWidth
     val cap = minOf(maxWidth, viewportCap).coerceAtLeast(baseWidth)
@@ -124,6 +138,7 @@ internal fun rememberAdaptiveRailWidth(
     maxViewportFraction: Float = SHELL_ADAPTIVE_RAIL_MAX_VIEWPORT_FRACTION,
 ): Dp {
     val density = LocalDensity.current
+    val largeTypeEnabled = LocalLargeTypeEnabled.current
     val windowWidthDp = rememberWindowWidthDp()
     return computeAdaptiveRailWidth(
         baseWidth = baseWidth,
@@ -131,6 +146,7 @@ internal fun rememberAdaptiveRailWidth(
         windowWidthDp = windowWidthDp,
         maxWidth = maxWidth,
         maxViewportFraction = maxViewportFraction,
+        largeTypeEnabled = largeTypeEnabled,
     )
 }
 
@@ -494,8 +510,6 @@ private fun ShellTabBadgeImpl(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
             )

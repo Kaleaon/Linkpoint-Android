@@ -270,6 +270,10 @@
     <string name="settings_reduce_motion">Reduzir o movimento</string>
     <string name="settings_reduce_motion_enabled_summary">Activadas: animações decorativas de branding e recuperação se encaixam em quadros estáticos imediatamente.</string>
     <string name="settings_reduce_motion_disabled_summary">Segue Android Remove Animações configuração; ligue para desativar movimento não essencial em Linkpoint</string>
+    <string name="settings_large_type_title">Texto grande</string>
+    <string name="settings_large_type_summary_on">Ativado — aumenta o texto principal para 18sp e os rótulos pequenos para 14sp em todos os pacotes de layout</string>
+    <string name="settings_large_type_summary_off">Escala de texto padrão — ative para texto principal de 18sp e rótulos pequenos de 14sp em todos os pacotes</string>
+    <string name="settings_large_type_badge_on">TEXTO GRANDE: SIM</string>
     <string name="settings_lovense_panel_title">Lovense Haptics (A API padrão)</string>
     <string name="settings_lovense_subtitle_disabled">Desativado (opt-in)</string>
     <string name="settings_lovense_subtitle_paused">Pausa! Pânico! Pare!</string>

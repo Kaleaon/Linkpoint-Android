@@ -70,6 +70,23 @@ val LocalCrtEffectsEnabled = staticCompositionLocalOf { true }
 /** Whether Liquid Glass AGSL refractive shaders, frosted blur, and animated silk-wave effects are enabled. */
 val LocalGlassEffectsEnabled = staticCompositionLocalOf { true }
 
+/** Whether the in-app semantic Large Type typography scale is active. */
+val LocalLargeTypeEnabled = staticCompositionLocalOf { false }
+
+/** Minimum effective font scale floor applied to responsive layout guards when Large Type is active. */
+const val LARGE_TYPE_FONT_SCALE_FLOOR: Float = 1.35f
+
+/**
+ * Returns the effective font scale for responsive layout guards (scrollable nav bars,
+ * adaptive side rail widths, collapsed header actions), applying a [LARGE_TYPE_FONT_SCALE_FLOOR]
+ * floor when [largeTypeEnabled] is active while preserving higher Android OS font scales.
+ */
+fun effectiveFontScale(fontScale: Float, largeTypeEnabled: Boolean): Float = if (largeTypeEnabled) {
+    maxOf(fontScale, LARGE_TYPE_FONT_SCALE_FLOOR)
+} else {
+    fontScale
+}
+
 private fun PaletteDef.color(k: String) = Color(c.getValue(k))
 
 /**
@@ -395,13 +412,14 @@ fun LinkpointTheme(
     layout: LayoutPack = LayoutPacks.DEFAULT,
     crtEffectsEnabled: Boolean = true,
     glassEffectsEnabled: Boolean = true,
+    largeTypeEnabled: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val scheme = remember(palette.key, layout.key) { buildLinkpointColorScheme(palette, layout) }
     val extra = remember(palette.key, layout.key) { buildLinkpointExtraColors(palette, layout) }
     val resolvedLook = remember(palette.key, layout.key) { LookResolver.resolve(layout, scheme, extra) }
     val shapes = remember(layout.key) { LayoutPacks.shapesFor(layout) }
-    val typography = remember(layout.key) { LayoutPacks.typographyFor(layout) }
+    val typography = remember(layout.key, largeTypeEnabled) { LayoutPacks.typographyFor(layout, largeTypeEnabled) }
 
     val view = LocalView.current
     val isInInspection = LocalInspectionMode.current
@@ -422,6 +440,7 @@ fun LinkpointTheme(
         LocalLinkpointLook provides resolvedLook,
         LocalCrtEffectsEnabled provides crtEffectsEnabled,
         LocalGlassEffectsEnabled provides glassEffectsEnabled,
+        LocalLargeTypeEnabled provides largeTypeEnabled,
     ) {
         MaterialTheme(
             colorScheme = scheme,

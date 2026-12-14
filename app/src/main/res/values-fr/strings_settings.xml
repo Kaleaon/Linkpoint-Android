@@ -270,6 +270,10 @@
     <string name="settings_reduce_motion">Réduire le mouvement</string>
     <string name="settings_reduce_motion_enabled_summary">Enabled — les animations de marque décorative et de récupération s\'activent immédiatement sur les cadres statiques</string>
     <string name="settings_reduce_motion_disabled_summary">Suivre Android Supprimer les Animations; allumer pour désactiver le mouvement non essentiel dans Linkpoint</string>
+    <string name="settings_large_type_title">Grande police</string>
+    <string name="settings_large_type_summary_on">Activé — agrandit le texte principal à 18sp et les petites étiquettes à 14sp dans tous les thèmes</string>
+    <string name="settings_large_type_summary_off">Échelle de police par défaut — activez pour un texte principal de 18sp et des étiquettes de 14sp</string>
+    <string name="settings_large_type_badge_on">GRANDE POLICE : OUI</string>
     <string name="settings_lovense_panel_title">Lovense Haptiques (API standard)</string>
     <string name="settings_lovense_subtitle_disabled">Handicapés (opt-in)</string>
     <string name="settings_lovense_subtitle_paused">Pause · Arrêt panique actif</string>

@@ -77,7 +77,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportSeverity
@@ -223,9 +222,8 @@ fun CrashDetectedDialog(
                 ) {
                     Text(
                         text = report.stackTrace.ifBlank { report.message },
-                        style = MaterialTheme.typography.bodySmall.copy(
+                        style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
                         ),
                         color = cs.onSurface,
                         modifier = Modifier.padding(8.dp),
@@ -1700,9 +1698,8 @@ private fun BugReportCard(
                 ) {
                     Text(
                         text = report.stackTrace.take(4000),
-                        style = MaterialTheme.typography.bodySmall.copy(
+                        style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
                         ),
                         maxLines = 6,
                         overflow = TextOverflow.Ellipsis,
@@ -1735,9 +1732,8 @@ private fun BugReportCard(
                 ) {
                     Text(
                         text = report.sceneReportMarkdown.take(12_000),
-                        style = MaterialTheme.typography.bodySmall.copy(
+                        style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
                         ),
                         maxLines = 6,
                         overflow = TextOverflow.Ellipsis,
@@ -2207,7 +2203,6 @@ private fun MeshAssetReportRow(
                             "[${String.format(java.util.Locale.ROOT, "%.2f", f.uvMax[0])},${String.format(java.util.Locale.ROOT, "%.2f", f.uvMax[1])}]",
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
                         ),
                         color = if (faceFlagged) cs.error else cs.onSurfaceVariant,
                     )
