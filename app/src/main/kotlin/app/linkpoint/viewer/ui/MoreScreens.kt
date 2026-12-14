@@ -99,6 +99,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -144,6 +145,8 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
+import app.linkpoint.viewer.locale.AppLanguages
+import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -1890,13 +1893,18 @@ internal fun SettingsScreen(
                 item(key = "settings_language_panel") {
                     val appLanguageTag by host.appLanguageTag.collectAsState()
                     var showLanguagePicker by rememberSaveable { mutableStateOf(false) }
+                    val context = LocalContext.current
+                    val configuration = LocalConfiguration.current
+                    val systemLocale = remember(context, configuration) {
+                        AppLocaleController.resolveSystemLocale(context)
+                    }
                     val activeLanguageSummary = if (appLanguageTag.isBlank()) {
                         stringResource(
                             R.string.settings_language_system_default_summary,
-                            app.linkpoint.viewer.locale.AppLanguages.systemDefaultNativeName(),
+                            AppLanguages.systemDefaultNativeName(systemLocale),
                         )
                     } else {
-                        app.linkpoint.viewer.locale.AppLanguages.resolveActive(appLanguageTag).nativeName
+                        AppLanguages.resolveActive(appLanguageTag, systemLocale).nativeName
                     }
                     ThemedToolPanel(
                         title = stringResource(R.string.settings_language_title),

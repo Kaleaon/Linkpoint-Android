@@ -19,6 +19,7 @@ import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedTextureCacheCoordinator
 import app.linkpoint.viewer.world.shared.SharedTextureEntry
 import app.linkpoint.viewer.world.shared.TextureCacheBackend
+import app.linkpoint.viewer.world.shared.TextureColorSpace
 import java.util.UUID
 
 /** Uploaded OpenGL ES 2D texture handle and metadata. */
@@ -287,8 +288,15 @@ internal class GlesTextureCache(
         maxPriorityTier: Int = PriorityTextureLoadQueue.TIER_WORLD_DISTANT,
     ): Set<UUID> = coordinator.drainPriorityQueueAndCollectUploaded(maxItems, maxPriorityTier)
 
+    /** Record a predictive preload hint on the GL render thread (GLES always samples in LINEAR). */
+    fun recordPrefetchHint(
+        id: UUID,
+        @Suppress("UNUSED_PARAMETER") colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
+        allowCompactRgb565: Boolean = true,
+    ) = coordinator.recordHint(id, TextureColorSpace.LINEAR, allowCompactRgb565)
+
     /** Warm already-decoded predictive preview mipmaps onto GL strictly within spare preload budget. */
-    fun warmReadyPrefetches(maxItems: Int = MAX_PRELOAD_UPLOADS_PER_FRAME): Int = coordinator.warmReadyPrefetches(maxItems)
+    fun warmReadyPrefetches(maxItems: Int = MAX_PRELOAD_UPLOADS_PER_FRAME): Int = coordinator.warmReadyPrefetches(maxItems, TextureColorSpace.LINEAR)
 
     fun peekResident(id: UUID): GlesTexture? = coordinator.peekResident(id)
 

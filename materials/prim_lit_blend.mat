@@ -11,6 +11,7 @@ material {
     blending : transparent,
     depthWrite : false,
     transparency : default,
+    doubleSided : false,
     postLightingBlending : add,
     parameters : [
 //!include pbr_water_fog_params.glsl

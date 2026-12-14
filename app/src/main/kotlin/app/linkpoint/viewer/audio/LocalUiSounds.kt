@@ -531,7 +531,7 @@ class LocalUiSounds internal constructor(
     private fun resolveEffectVolume(
         effect: UiSoundEffect,
         userInitiated: Boolean,
-    ): Float = if (userInitiated) {
+    ): Float = if (userInitiated || effect == UiSoundEffect.KEYWORD_ALERT) {
         settings.value.effectiveUiVolume
     } else {
         settings.value.effectiveCategoryVolume(effect.category)

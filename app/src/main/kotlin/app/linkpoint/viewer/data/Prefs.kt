@@ -17,6 +17,7 @@ import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.KeywordAlertConfig
 import app.linkpoint.viewer.KeywordHighlightStyle
+import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.SsaoQuality
@@ -30,7 +31,9 @@ class Prefs(
 ) {
     constructor(
         context: Context,
-        deviceTierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
+        deviceTierDefaults: DeviceTierDefaults =
+            ((context as? LinkpointApp) ?: (context.applicationContext as? LinkpointApp))?.deviceTierDefaults
+                ?: DeviceTierDefaults.STANDARD,
         defaultKeepWorldSceneInBackground: Boolean =
             deviceTierDefaults.keepWorldSceneInBackground && resolveDefaultKeepWorldSceneInBackground(context),
     ) : this(

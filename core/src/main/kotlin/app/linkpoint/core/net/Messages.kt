@@ -163,11 +163,12 @@ sealed class Incoming {
         val attachments: List<Pair<UUID, Int>> = emptyList(),
     ) : Incoming()
 
-    /** AvatarAnimation (High 20): active animation UUIDs and source object UUIDs currently animating an avatar. */
+    /** AvatarAnimation (High 20): active animation UUIDs, sequence IDs, and source object UUIDs currently animating an avatar. */
     data class AvatarAnimation(
         val avatarId: UUID,
         val animations: List<UUID>,
         val animationSources: List<UUID> = emptyList(),
+        val animationSequences: List<Pair<UUID, Int>> = animations.map { it to 0 },
     ) : Incoming()
 
     /** AvatarSitResponse (High 21): simulator reply to AgentRequestSit with target, autopilot, sit transform, and camera offsets. */
@@ -736,23 +737,46 @@ object Messages {
         true,
     )
 
+    private fun WireWriter.surfaceInfo(
+        faceIndex: Int,
+        position: Vec3,
+        uv: Vec3,
+        st: Vec3,
+        normal: Vec3,
+        binormal: Vec3,
+    ): WireWriter = u8(1)
+        .vec3(uv.x, uv.y, uv.z)
+        .vec3(st.x, st.y, st.z)
+        .s32(faceIndex)
+        .vec3(position.x, position.y, position.z)
+        .vec3(normal.x, normal.y, normal.z)
+        .vec3(binormal.x, binormal.y, binormal.z)
+
     /**
      * Touch an object face (message_template.msg: ObjectGrab, Low 117). This is
      * how HUD buttons are pressed: the simulator fires the object's touch event
      * with the [SurfaceInfo] the picker computed — [position] in the coordinate
      * frame the object's scripts expect (for HUDs, [HudLayout.touchPosition]),
-     * [uv] the raw surface coordinates and [st] the texture coordinates after
-     * the face's TE transform. A tap is a grab followed by [objectDeGrab], the
-     * pair Lumiya's TouchObjectFace sends.
+     * [uv] the texture coordinates after the face's TE transform, [st] the raw
+     * surface coordinates, and [normal]/[binormal] the surface frame vectors.
+     * A tap is a grab followed by [objectDeGrab], the pair Lumiya's
+     * TouchObjectFace sends.
      */
-    fun objectGrab(agentId: UUID, sessionId: UUID, localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3) = Outgoing(
+    fun objectGrab(
+        agentId: UUID,
+        sessionId: UUID,
+        localId: Long,
+        faceIndex: Int,
+        position: Vec3,
+        uv: Vec3,
+        st: Vec3,
+        normal: Vec3 = Vec3.ZERO,
+        binormal: Vec3 = Vec3.ZERO,
+    ) = Outgoing(
         Msg.ObjectGrab,
         agentData(agentId, sessionId)
             .u32(localId).vec3(0f, 0f, 0f) // ObjectLocalID, GrabOffset (zero for a touch)
-            .u8(1) // one SurfaceInfo block
-            .s32(faceIndex).vec3(position.x, position.y, position.z)
-            .vec3(uv.x, uv.y, uv.z).vec3(st.x, st.y, st.z)
-            .vec3(0f, 0f, 0f).vec3(0f, 0f, 0f) // Normal, Binormal (unused by touch handlers)
+            .surfaceInfo(faceIndex, position, uv, st, normal, binormal)
             .toByteArray(),
         true,
     )
@@ -773,6 +797,8 @@ object Messages {
         timeSinceLastMs: Long = 0L,
         grabOffsetInitial: Vec3 = Vec3.ZERO,
         grabPosition: Vec3 = position,
+        normal: Vec3 = Vec3.ZERO,
+        binormal: Vec3 = Vec3.ZERO,
     ) = Outgoing(
         Msg.ObjectGrabUpdate,
         agentData(agentId, sessionId)
@@ -780,23 +806,27 @@ object Messages {
             .vec3(grabOffsetInitial.x, grabOffsetInitial.y, grabOffsetInitial.z)
             .vec3(grabPosition.x, grabPosition.y, grabPosition.z)
             .u32(timeSinceLastMs.coerceAtLeast(0L))
-            .u8(1)
-            .s32(faceIndex).vec3(position.x, position.y, position.z)
-            .vec3(uv.x, uv.y, uv.z).vec3(st.x, st.y, st.z)
-            .vec3(0f, 0f, 0f).vec3(0f, 0f, 0f)
+            .surfaceInfo(faceIndex, position, uv, st, normal, binormal)
             .toByteArray(),
         true,
     )
 
     /** Release a touched object face (message_template.msg: ObjectDeGrab, Low 119). Same SurfaceInfo as the grab. */
-    fun objectDeGrab(agentId: UUID, sessionId: UUID, localId: Long, faceIndex: Int, position: Vec3, uv: Vec3, st: Vec3) = Outgoing(
+    fun objectDeGrab(
+        agentId: UUID,
+        sessionId: UUID,
+        localId: Long,
+        faceIndex: Int,
+        position: Vec3,
+        uv: Vec3,
+        st: Vec3,
+        normal: Vec3 = Vec3.ZERO,
+        binormal: Vec3 = Vec3.ZERO,
+    ) = Outgoing(
         Msg.ObjectDeGrab,
         agentData(agentId, sessionId)
             .u32(localId)
-            .u8(1)
-            .s32(faceIndex).vec3(position.x, position.y, position.z)
-            .vec3(uv.x, uv.y, uv.z).vec3(st.x, st.y, st.z)
-            .vec3(0f, 0f, 0f).vec3(0f, 0f, 0f)
+            .surfaceInfo(faceIndex, position, uv, st, normal, binormal)
             .toByteArray(),
         true,
     )
@@ -4076,9 +4106,12 @@ object Messages {
                 val avatar = r.uuid()
                 val n = r.u8()
                 val anims = ArrayList<UUID>(n)
+                val animSeqs = ArrayList<Pair<UUID, Int>>(n)
                 repeat(n) {
-                    anims += r.uuid()
-                    r.s32() // AnimSequenceID
+                    val animId = r.uuid()
+                    val seqId = r.s32() // AnimSequenceID
+                    anims += animId
+                    animSeqs += animId to seqId
                 }
                 val sources = ArrayList<UUID>()
                 if (r.remaining >= 1) {
@@ -4088,7 +4121,7 @@ object Messages {
                         sources += r.uuid()
                     }
                 }
-                Incoming.AvatarAnimation(avatar, anims, sources)
+                Incoming.AvatarAnimation(avatar, anims, sources, animSeqs)
             }
 
             Msg.LayerData -> {
