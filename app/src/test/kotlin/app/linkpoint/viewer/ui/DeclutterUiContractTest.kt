@@ -82,9 +82,9 @@ class DeclutterUiContractTest {
             world.contains("world_zen_toggle"),
         )
         assertTrue(
-            "Root must register BackHandler to exit Zen mode on World tab",
-            root.contains("BackHandler(enabled = zenMode && tab == Tab.WORLD)") &&
-                root.substringAfter("BackHandler(enabled = zenMode && tab == Tab.WORLD)").substringBefore("if (zenMode").contains("zenMode = false"),
+            "Root must register BackHandler to exit Zen mode on World destination",
+            root.contains("BackHandler(enabled = zenMode && destination == NavDestination.WORLD)") &&
+                root.substringAfter("BackHandler(enabled = zenMode && destination == NavDestination.WORLD)").substringBefore("if (zenMode").contains("zenMode = false"),
         )
     }
 

@@ -573,4 +573,15 @@
     <string name="qr_scan_confirm_apply">填充详情</string>
     <string name="qr_places_share_current_cd">显示当前位置的二维码</string>
     <string name="qr_places_share_item_cd">显示 %1$s 的二维码</string>
+    <string name="more_destinations_label">目的地</string>
+    <string name="more_destinations_subtitle">精选网格目的地指南</string>
+    <string name="dest_guide_empty_title">无目的地指南</string>
+    <string name="dest_guide_empty_body">%1$s 未发布目的地指南网址。请使用网格搜索或传送功能探索区域。</string>
+    <string name="dest_guide_open_grid_search">网格搜索</string>
+    <string name="dest_guide_open_teleport">传送</string>
+    <string name="shell_root_teleport_open_map">在地图上打开</string>
+    <string name="shell_root_teleport_save_recent">保存到最近</string>
+    <string name="shell_root_teleport_saved_recent">已保存</string>
+    <string name="shell_root_teleport_blocked_disconnected">断开连接或正在重连时无法传送。</string>
+    <string name="shell_root_teleport_blocked_rlva">由于启用了 RLVa 位置限制，传送已被阻止。</string>
 </resources>

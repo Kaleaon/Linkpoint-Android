@@ -593,4 +593,15 @@
     <string name="qr_scan_confirm_apply">Compila dettagli</string>
     <string name="qr_places_share_current_cd">Mostra codice QR per la posizione attuale</string>
     <string name="qr_places_share_item_cd">Mostra codice QR per %1$s</string>
+    <string name="more_destinations_label">Destinazioni</string>
+    <string name="more_destinations_subtitle">Guida alle destinazioni della grid</string>
+    <string name="dest_guide_empty_title">Nessuna guida destinazioni</string>
+    <string name="dest_guide_empty_body">%1$s non pubblica un URL per la guida destinazioni. Usa Ricerca grid o Teletrasporto per esplorare le regioni.</string>
+    <string name="dest_guide_open_grid_search">Ricerca grid</string>
+    <string name="dest_guide_open_teleport">Teletrasporto</string>
+    <string name="shell_root_teleport_open_map">Apri sulla mappa</string>
+    <string name="shell_root_teleport_save_recent">Salva nei recenti</string>
+    <string name="shell_root_teleport_saved_recent">Salvato</string>
+    <string name="shell_root_teleport_blocked_disconnected">Teletrasporto non disponibile mentre sei disconnesso o in riconnessione.</string>
+    <string name="shell_root_teleport_blocked_rlva">Teletrasporto bloccato dalle restrizioni di posizione RLVa attive.</string>
 </resources>
