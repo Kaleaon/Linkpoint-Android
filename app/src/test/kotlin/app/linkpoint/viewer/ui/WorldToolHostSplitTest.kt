@@ -309,6 +309,54 @@ class WorldToolHostSplitTest {
         )
     }
 
+    @Test
+    fun anyOverlayOpenGatesOnlyModalSheetsAndExcludesDockedViewportPanels() {
+        val worldSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val anyOverlayBlock = worldSrc
+            .substringAfter("val anyOverlayOpen =")
+            .substringBefore("val viewportHoldsFocus")
+
+        assertTrue(
+            "anyOverlayOpen must gate tools strictly on WorldToolPresentationMode.MODAL_SHEET",
+            anyOverlayBlock.contains("activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET"),
+        )
+        assertFalse(
+            "anyOverlayOpen must not block hardware input for all activeTool != ActiveWorldTool.NONE",
+            anyOverlayBlock.contains("activeTool != ActiveWorldTool.NONE"),
+        )
+        assertFalse(
+            "anyOverlayOpen must exclude non-modal docked camControlsExpanded",
+            anyOverlayBlock.contains("camControlsExpanded"),
+        )
+
+        val requiredModalTerms = listOf(
+            "selectedPick != null",
+            "sharedMediaTarget != null",
+            "hudMenuOpen",
+            "hudEditLayoutMode",
+            "chatMiniFeedExpanded",
+            "showSnapshotPreview",
+            "capturing360",
+            "pendingTeleportPrompt != null",
+            "pendingChatCommandPrompt != null",
+            "groupInspectorState != null",
+            "parcelInspectorState != null",
+            "activeTeleport != null",
+            "activeError != null",
+        )
+        for (term in requiredModalTerms) {
+            assertTrue(
+                "anyOverlayOpen must continue gating modal/blocking surface '$term'",
+                anyOverlayBlock.contains(term),
+            )
+        }
+
+        assertTrue(
+            "WorldScreen must continue propagating anyOverlayOpen to host.worldInput.overlayOpen",
+            worldSrc.contains("host.worldInput.overlayOpen = if (isActive) anyOverlayOpen else false"),
+        )
+    }
+
     private fun extractBalancedBraceBlock(source: String, startToken: String): String {
         val startIdx = source.indexOf(startToken)
         assertTrue("Expected token '$startToken' in source", startIdx >= 0)

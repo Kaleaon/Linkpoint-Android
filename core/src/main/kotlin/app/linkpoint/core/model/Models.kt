@@ -175,6 +175,8 @@ sealed class ViewerNotice {
 
     data class Error(
         val text: String,
+        val expectedUserError: Boolean = false,
+        val reasonCode: String? = null,
     ) : ViewerNotice()
 }
 
@@ -442,6 +444,12 @@ sealed class ShapeSaveResult {
 }
 
 /** Standard Second Life / OpenSim wearable slots (including Bakes on Mesh Tattoo, Alpha, Physics, Universal). */
+enum class WearableCategory(val label: String) {
+    BODY_PART("Body Part"),
+    CLOTHING("Clothing"),
+    BOM_COMPOSITE("Bakes on Mesh"),
+}
+
 enum class WearableType(
     val code: Int,
     val label: String,
@@ -467,6 +475,13 @@ enum class WearableType(
     ;
 
     val isBomLayer: Boolean get() = this == ALPHA || this == TATTOO || this == UNIVERSAL
+
+    val category: WearableCategory
+        get() = when {
+            isBodyPart -> WearableCategory.BODY_PART
+            isBomLayer -> WearableCategory.BOM_COMPOSITE
+            else -> WearableCategory.CLOTHING
+        }
 
     /** Mandatory base body parts (`SHAPE`, `SKIN`, `HAIR`, `EYES`) cannot be removed without a replacement. */
     val isMandatoryBodyPart: Boolean
@@ -825,8 +840,8 @@ data class InventoryState(
             }
 
             18 -> {
-                val wt = WearableType.fromCode(resolved.flags and 0xFF)
-                if (wt?.isBodyPart == true) 13 else 5
+                val code = resolved.flags and 0xFF
+                if (code in 1..16 && WearableType.fromCode(code)?.isBodyPart == true) 13 else 5
             }
 
             19 -> {
@@ -865,7 +880,7 @@ data class InventoryState(
 
             24 -> if (resolved.invType == 18) {
                 val code = resolved.flags and 0xFF
-                if (code in 0..16) WearableType.fromCode(code) else null
+                if (code in 1..16) WearableType.fromCode(code) else null
             } else {
                 null
             }
@@ -1902,7 +1917,176 @@ data class TeleportSessionState(
      */
     val attemptId: Long = 0,
     val presentationMode: TeleportPresentationMode = TeleportPresentationMode.BANNER_REMOTE,
+    /**
+     * Canonical Second Life teleport failure code (for example `"no_host"` or `"region_full"`)
+     * when the failure was classified from a simulator reason token, allowing the Android UI
+     * layer to display a localized explanation.
+     */
+    val reasonCode: String? = null,
 )
+
+/**
+ * Classifies and formats Second Life simulator `TeleportFailed` reason tokens and
+ * `TeleportProgress` status tokens.
+ *
+ * Second Life simulators send internal snake_case localization keys (such as `"no_host"`,
+ * `"sending_landmark"`, and `"resolving"`) rather than localized prose. Mapping them here
+ * ensures users never see raw keys like `"Teleport failed: no_host"` and lets the host
+ * suppress spurious auto-bug reports for expected server-side rejections (e.g., an offline
+ * landmark destination region).
+ */
+object TeleportMessages {
+    const val CODE_NO_HOST = "no_host"
+    const val CODE_LANDMARK_NOT_FOUND = "landmark_not_found"
+    const val CODE_REGION_FULL = "region_full"
+    const val CODE_ACCESS_DENIED = "access_denied"
+    const val CODE_MATURITY_RESTRICTED = "maturity_restricted"
+    const val CODE_PAYMENT_INFO_REQUIRED = "payment_info_required"
+    const val CODE_IN_PROGRESS = "in_progress"
+    const val CODE_CANCELLED = "cancelled"
+
+    data class ClassifiedFailure(
+        val message: String,
+        val reasonCode: String? = null,
+        val expectedUserError: Boolean = false,
+    )
+
+    private val expectedServerProseFragments = listOf(
+        "destination region is full",
+        "region is full",
+        "target region is full",
+        "could not find teleport destination",
+        "unable to locate teleport destination",
+        "destination is offline",
+        "region is offline",
+        "region is currently offline",
+        "region is restarting",
+        "teleport refused",
+        "you are banned",
+        "not allowed to enter",
+        "access to this region",
+        "access to the parcel",
+        "maturity rating",
+        "payment info",
+        "too many teleports",
+        "cannot teleport",
+        "teleport cancelled",
+        "teleport canceled",
+    )
+
+    fun classifyFailure(rawReason: String): ClassifiedFailure {
+        val trimmed = rawReason.trim()
+        if (trimmed.isEmpty()) {
+            return ClassifiedFailure(
+                message = "Unable to complete teleport.",
+                reasonCode = null,
+                expectedUserError = false,
+            )
+        }
+        val normalized = trimmed.lowercase().replace('-', '_').replace(' ', '_')
+        return when (normalized) {
+            "no_host",
+            "cannot_find_destination",
+            "could_not_find_destination",
+            "no_destination",
+            "region_offline",
+            "region_down",
+            "teleportnohost",
+            -> ClassifiedFailure(
+                message = "Unable to locate teleport destination. The region may be offline or no longer exists.",
+                reasonCode = CODE_NO_HOST,
+                expectedUserError = true,
+            )
+
+            "could_not_find_landmark",
+            "no_landmark",
+            "landmark_not_found",
+            -> ClassifiedFailure(
+                message = "The landmark destination could not be found.",
+                reasonCode = CODE_LANDMARK_NOT_FOUND,
+                expectedUserError = true,
+            )
+
+            "region_full",
+            "destination_full",
+            -> ClassifiedFailure(
+                message = "The destination region is full.",
+                reasonCode = CODE_REGION_FULL,
+                expectedUserError = true,
+            )
+
+            "no_access",
+            "banned",
+            "blocked",
+            "telehub_blocked",
+            "access_denied",
+            -> ClassifiedFailure(
+                message = "Access to the teleport destination is restricted.",
+                reasonCode = CODE_ACCESS_DENIED,
+                expectedUserError = true,
+            )
+
+            "maturity",
+            "too_young",
+            "age_restricted",
+            "maturity_restricted",
+            -> ClassifiedFailure(
+                message = "Your account maturity settings do not allow access to this destination.",
+                reasonCode = CODE_MATURITY_RESTRICTED,
+                expectedUserError = true,
+            )
+
+            "payment_info_required",
+            -> ClassifiedFailure(
+                message = "The destination requires payment information on file.",
+                reasonCode = CODE_PAYMENT_INFO_REQUIRED,
+                expectedUserError = true,
+            )
+
+            "busy",
+            "in_progress",
+            -> ClassifiedFailure(
+                message = "Another teleport is already in progress.",
+                reasonCode = CODE_IN_PROGRESS,
+                expectedUserError = true,
+            )
+
+            "cancelled",
+            "canceled",
+            -> ClassifiedFailure(
+                message = "Teleport was cancelled.",
+                reasonCode = CODE_CANCELLED,
+                expectedUserError = true,
+            )
+
+            else -> {
+                val lower = trimmed.lowercase()
+                val isExpectedProse = expectedServerProseFragments.any { lower.contains(it) }
+                ClassifiedFailure(
+                    message = trimmed,
+                    reasonCode = null,
+                    expectedUserError = isExpectedProse,
+                )
+            }
+        }
+    }
+
+    fun formatProgress(rawMessage: String): String {
+        val trimmed = rawMessage.trim()
+        if (trimmed.isEmpty()) return ""
+        return when (trimmed.lowercase()) {
+            "sending_landmark" -> "Sending landmark…"
+            "sending_home" -> "Sending home…"
+            "sending_dest" -> "Sending destination…"
+            "resolving" -> "Resolving destination…"
+            "requesting" -> "Requesting teleport…"
+            "contacting" -> "Contacting destination region…"
+            "arriving" -> "Arriving at destination…"
+            "redirecting" -> "Redirecting teleport…"
+            else -> trimmed
+        }
+    }
+}
 
 /** One departure/arrival snapshot in the session's Teleport Back / Forward navigation stack and recent history. */
 data class TeleportHistoryEntry(
@@ -2850,6 +3034,37 @@ data class SimTelemetry(
 ) {
     val hasLiveSample: Boolean get() = updatedAtMs > 0L
 
+    /** C.17 freshness: live only within [LIVE_MAX_AGE_MS]; future timestamps are stale. */
+    fun freshness(nowMs: Long): SimStatsFreshness = when {
+        updatedAtMs <= 0L -> SimStatsFreshness.NO_SAMPLE
+        nowMs < updatedAtMs -> SimStatsFreshness.STALE
+        nowMs - updatedAtMs <= LIVE_MAX_AGE_MS -> SimStatsFreshness.LIVE
+        else -> SimStatsFreshness.STALE
+    }
+
+    /** Age of the sample, or null when there is no sample or the timestamp is in the future. */
+    fun ageMs(nowMs: Long): Long? = if (updatedAtMs > 0L && nowMs >= updatedAtMs) nowMs - updatedAtMs else null
+
+    /** "updated Ns/Nm/Nh/Nd ago" (floored); unknown age is stated, never invented. */
+    fun ageLabel(nowMs: Long): String {
+        val age = ageMs(nowMs) ?: return "age unknown"
+        val sec = age / 1_000L
+        return when {
+            sec < 60L -> "updated ${sec}s ago"
+            sec < 3_600L -> "updated ${sec / 60L}m ago"
+            sec < 86_400L -> "updated ${sec / 3_600L}h ago"
+            else -> "updated ${sec / 86_400L}d ago"
+        }
+    }
+
+    /** Last-update wall time `yyyy-MM-dd HH:mm:ss` local, or null without a sample. */
+    fun lastUpdateLabel(): String? = if (updatedAtMs > 0L) {
+        java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+            .format(java.util.Date(updatedAtMs))
+    } else {
+        null
+    }
+
     fun formatSnapshot(regionName: String? = null): String {
         val fpsText = simFps?.let { String.format(java.util.Locale.US, "%.1f", it) } ?: "—"
         val dilationText = timeDilation?.let { String.format(java.util.Locale.US, "%.2f", it) } ?: "—"
@@ -2858,7 +3073,34 @@ data class SimTelemetry(
         val regionLabel = regionName?.takeIf { it.isNotBlank() } ?: "—"
         return "Region: $regionLabel | Sim FPS: $fpsText | Time Dilation: $dilationText | Ping RTT: $pingText | Packet Loss: $lossText"
     }
+
+    /**
+     * Snapshot with C.17 freshness suffix, so a paste cannot pass stale figures
+     * off as current: live carries age+source, stale carries last-update
+     * date+source+last-known, no-sample says so.
+     */
+    fun formatSnapshotWithFreshness(regionName: String? = null, nowMs: Long): String {
+        val source = regionName?.takeIf { it.isNotBlank() }
+            ?.let { "source: SimStats from $it" } ?: "source: unknown"
+        val suffix = when (freshness(nowMs)) {
+            SimStatsFreshness.LIVE -> "SIMSTATS·LIVE | ${ageLabel(nowMs)} | $source"
+
+            SimStatsFreshness.STALE ->
+                "SIMSTATS·STALE (last-known) | last update ${lastUpdateLabel() ?: "unknown"} | ${ageLabel(nowMs)} | $source"
+
+            SimStatsFreshness.NO_SAMPLE -> "SIMSTATS·NO SAMPLE | $source"
+        }
+        return formatSnapshot(regionName) + " | " + suffix
+    }
+
+    companion object {
+        /** Live window pinned by mirror cycle 578 / design C.17. */
+        const val LIVE_MAX_AGE_MS: Long = 2_500L
+    }
 }
+
+/** C.17 SimStats freshness states; stale never reads as live. */
+enum class SimStatsFreshness { NO_SAMPLE, LIVE, STALE }
 
 /** Quick pre-modal availability check for enabling/disabling the Buy Land entry button. */
 sealed class ParcelBuyAvailability {

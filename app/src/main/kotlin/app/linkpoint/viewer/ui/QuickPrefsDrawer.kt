@@ -65,6 +65,7 @@ fun QuickPrefsDrawer(
     val cs = MaterialTheme.colorScheme
     val thumbstickPlacement by host.thumbstickPlacement.collectAsState()
     val joystickHorizontalMode by host.joystickHorizontalMode.collectAsState()
+    val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsState()
     val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
     val drawDistance by host.drawDistanceMeters.collectAsState()
     val maxComplexity by host.maxAvatarComplexity.collectAsState()
@@ -126,6 +127,21 @@ fun QuickPrefsDrawer(
         ) {
             // Curated on-device Quick Routines strip
             QuickRoutinesSection(host = host)
+
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+
+            // Global HUD Overlays Scaling & Viewport Edge Padding
+            ThemedSectionTitle(stringResource(R.string.hud_layout_section_title))
+            HudOverlayLayoutControls(
+                settings = hudOverlayLayout,
+                onGlobalScaleChange = host::setGlobalHudScale,
+                onHorizontalPaddingChange = host::setHudHorizontalPadding,
+                onTopPaddingChange = host::setHudTopPadding,
+                onBottomPaddingChange = host::setHudBottomPadding,
+                onSelectPreset = host::applyHudPaddingPreset,
+                onReset = host::resetHudOverlayLayoutSettings,
+                tagPrefix = "quick_prefs_hud_layout",
+            )
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
@@ -195,6 +211,12 @@ fun QuickPrefsDrawer(
                 onCheckedChange = { muted -> host.setAudio { it.copy(masterMuted = muted) } },
                 modifier = Modifier.testTag("quick_prefs_audio_master_mute"),
             )
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_quick_prefs_audio_ui_chimes),
+                checked = audioCfg.uiSoundsOn,
+                onCheckedChange = { enabled -> host.setAudio { it.copy(uiSoundsOn = enabled) } },
+                modifier = Modifier.testTag("quick_prefs_audio_ui_chimes"),
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -211,7 +233,7 @@ fun QuickPrefsDrawer(
                 for ((category, labelRes, tagSuffix) in quickAudioCategories) {
                     val enabled = audioCfg.isCategoryEnabled(category)
                     ThemedChip(
-                        selected = enabled && !audioCfg.masterMuted && audioCfg.uiSoundsOn,
+                        selected = enabled && audioCfg.uiSoundsOn,
                         onClick = { host.setAudio { it.withCategoryEnabled(category, !enabled) } },
                         label = { Text(stringResource(labelRes)) },
                         modifier = Modifier

@@ -7,6 +7,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -107,6 +108,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -141,6 +143,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointBadge
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -167,6 +170,7 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
+import app.linkpoint.viewer.ui.crystal.localizedTeleportFailureNotice
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
 import app.linkpoint.viewer.update.UpdateGate
@@ -471,6 +475,7 @@ private fun Main(
         host.reportZenMode(zenMode)
     }
 
+    val context = LocalContext.current
     LaunchedEffect(session) {
         session.notices.collect { n ->
             when (n) {
@@ -481,7 +486,13 @@ private fun Main(
 
                 is ViewerNotice.Error -> {
                     if (session.teleportSession.value == null) {
-                        snack.showSnackbar(n.text)
+                        snack.showSnackbar(
+                            localizedTeleportFailureNotice(
+                                context = context,
+                                reasonCode = n.reasonCode,
+                                fallbackText = n.text,
+                            ),
+                        )
                     }
                 }
             }
@@ -2323,6 +2334,7 @@ private fun PolishedGlassShell(
                     for (dest in NavDestination.ALL_ITEMS) {
                         val active = state.isDestinationActive(dest)
                         val badgeCount = state.badgeCount(dest)
+                        val interactionSource = remember { MutableInteractionSource() }
                         NavigationRailItem(
                             selected = active,
                             onClick = { state.onSelectDestination(dest) },
@@ -2343,7 +2355,10 @@ private fun PolishedGlassShell(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             },
-                            modifier = Modifier.testTag("nav_tab_${dest.testTagKey}"),
+                            interactionSource = interactionSource,
+                            modifier = Modifier
+                                .linkpointFocusRingIndicator(interactionSource)
+                                .testTag("nav_tab_${dest.testTagKey}"),
                         )
                     }
                 }
@@ -2895,6 +2910,7 @@ private fun LcarsSplitFrameShell(
                                         alternate = cs.scrim,
                                         minRatio = ColorContrast.WCAG_AA_TEXT,
                                     )
+                                val performSubViewAudio = rememberUiAudioPerformer()
                                 Column(
                                     modifier =
                                     Modifier
@@ -2923,7 +2939,12 @@ private fun LcarsSplitFrameShell(
                                                 ).background(segBg)
                                                 .selectable(
                                                     selected = isSubActive,
-                                                    onClick = { host.subViews.select(subViewKey, entry.id) },
+                                                    onClick = {
+                                                        if (!isSubActive) {
+                                                            performSubViewAudio(UiInteractionSound.TAB_SWITCH)
+                                                        }
+                                                        host.subViews.select(subViewKey, entry.id)
+                                                    },
                                                     role = Role.Tab,
                                                 ).padding(horizontal = 6.dp, vertical = 4.dp)
                                                 .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}"),
