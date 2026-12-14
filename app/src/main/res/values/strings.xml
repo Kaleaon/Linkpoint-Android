@@ -563,6 +563,8 @@
     <string name="shortcut_teleport_home_long">Teleport Home</string>
     <string name="shortcut_upload_texture_short">Upload Texture</string>
     <string name="shortcut_upload_texture_long">Upload Texture</string>
+    <string name="shortcut_switch_account_long">Switch to %1$s (%2$s)</string>
+    <string name="shortcut_teleport_landmark_long">Teleport to %1$s</string>
     <string name="inbound_share_banner_from_app">Shared from %1$s · Ready for JPEG2000 (.j2c)</string>
     <string name="inbound_share_banner_generic">Shared image · Ready for JPEG2000 (.j2c)</string>
     <string name="inbound_share_text_banner">Shared text · Ready as Notecard (.txt)</string>
