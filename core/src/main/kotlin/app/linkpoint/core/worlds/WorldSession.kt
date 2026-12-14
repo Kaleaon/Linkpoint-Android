@@ -174,7 +174,7 @@ class LocalWorldSession(
             val newGroundR = params.radius + heightAt(newDir)
             if (pos.length() <= newGroundR) {
                 pos = newDir * newGroundR
-                if (radialVel <= 0.0 && !input.fly) {
+                if (radialVel <= 0.0 && (!input.fly || (input.descend && !input.jump))) {
                     radialVel = 0.0
                     grounded = true
                 }
