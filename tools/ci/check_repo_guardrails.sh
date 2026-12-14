@@ -35,8 +35,9 @@
 #      ./.github/actions/setup-android-sdk instead of inline sdkmanager/cache steps.
 #  11. Verifies all actions/cache* references across .github/workflows/*.yml and
 #      .github/actions/*/action.yml pin one uniform 40-character commit SHA.
-#  12. Verifies app/src/main/AndroidManifest.xml is well-formed XML (catches
-#      duplicate attributes introduced by auto-merges).
+#  12. Verifies XML well-formedness for app/src/main/AndroidManifest.xml,
+#      all *.xml files under app/src/main/res/, and gradle/verification-metadata.xml
+#      using Python's xml.etree.ElementTree.
 
 set -euo pipefail
 
@@ -54,6 +55,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_repo_guardrails.sh"
     "tools/ci/apply_main_ruleset.sh"
     "tools/ci/audit_open_prs.py"
+    "tools/ci/prune_merged_branches.sh"
     "tools/ci/summarize_verification_diff.py"
 )
 
@@ -157,22 +159,73 @@ fi
 
 echo "[check_repo_guardrails] OK: Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 verified."
 
-# Verify app/src/main/AndroidManifest.xml is well-formed XML (e.g. no duplicate attributes from auto-merges).
-MANIFEST_PATH="app/src/main/AndroidManifest.xml"
-if [ ! -f "$MANIFEST_PATH" ]; then
-    echo "check_repo_guardrails error: required file '$MANIFEST_PATH' is missing." >&2
+# Verify XML well-formedness for AndroidManifest.xml, app/src/main/res/**/*.xml, and gradle/verification-metadata.xml.
+if ! command -v python3 >/dev/null 2>&1; then
+    echo "check_repo_guardrails error: python3 is required to validate XML files but was not found on PATH." >&2
     exit 1
 fi
 if ! python3 -c 'import sys, xml.etree.ElementTree as ET
-try:
-    ET.parse(sys.argv[1])
-except ET.ParseError as exc:
-    sys.stderr.write(f"check_repo_guardrails error: {sys.argv[1]} is not well-formed XML: {exc}\n")
+from pathlib import Path
+
+repo_root = Path(sys.argv[1])
+required_files = (
+    "app/src/main/AndroidManifest.xml",
+    "gradle/verification-metadata.xml",
+)
+res_rel = "app/src/main/res"
+
+errors: list[str] = []
+xml_files: list[Path] = []
+
+for rel in required_files:
+    path = repo_root / rel
+    if not path.is_file():
+        errors.append(f"check_repo_guardrails error: required file '\''{rel}'\'' is missing.")
+    else:
+        xml_files.append(path)
+
+res_dir = repo_root / res_rel
+if not res_dir.is_dir():
+    errors.append(f"check_repo_guardrails error: required directory '\''{res_rel}'\'' is missing.")
+else:
+    res_xml = sorted(
+        (p for p in res_dir.rglob("*.xml") if not p.is_dir()),
+        key=lambda p: p.relative_to(repo_root).as_posix(),
+    )
+    if not res_xml:
+        errors.append(f"check_repo_guardrails error: required directory '\''{res_rel}'\'' contains no XML files.")
+    else:
+        xml_files.extend(res_xml)
+
+xml_files.sort(key=lambda p: p.relative_to(repo_root).as_posix())
+
+for xml_path in xml_files:
+    rel = xml_path.relative_to(repo_root).as_posix()
+    try:
+        ET.parse(xml_path)
+    except ET.ParseError as exc:
+        line, col = exc.position
+        if line is not None and col is not None:
+            errors.append(
+                f"check_repo_guardrails error: {rel} is not well-formed XML (line {line}, column {col}): {exc}"
+            )
+        else:
+            errors.append(f"check_repo_guardrails error: {rel} is not well-formed XML: {exc}")
+    except OSError as exc:
+        errors.append(f"check_repo_guardrails error: {rel} could not be read: {exc}")
+
+if errors:
+    for err in errors:
+        sys.stderr.write(f"{err}\n")
     sys.exit(1)
-' "$MANIFEST_PATH"; then
+
+print(
+    f"[check_repo_guardrails] OK: {len(xml_files)} XML files are well-formed "
+    "(app/src/main/AndroidManifest.xml, app/src/main/res/**/*.xml, gradle/verification-metadata.xml)."
+)
+' "$REPO_ROOT"; then
     exit 1
 fi
-echo "[check_repo_guardrails] OK: $MANIFEST_PATH is well-formed XML."
 
 ./tools/ci/check_pinned_actions.sh
 
@@ -434,15 +487,20 @@ end
 mq = rules.find { |r| r["type"] == "merge_queue" }
 if mq
   mq_params = mq["parameters"] || {}
-  unless %w[MERGE SQUASH].include?(mq_params["merge_method"])
-    errors << "main-protection.json: merge_queue.merge_method must be MERGE or SQUASH (got #{mq_params["merge_method"].inspect})"
-  end
-  unless mq_params["grouping_strategy"] == "ALLGREEN"
-    errors << "main-protection.json: merge_queue.grouping_strategy must be ALLGREEN (got #{mq_params["grouping_strategy"].inspect})"
-  end
-  timeout = mq_params["check_response_timeout_minutes"]
-  unless timeout.is_a?(Integer) && timeout >= 60 && timeout <= 360
-    errors << "main-protection.json: merge_queue.check_response_timeout_minutes must be an integer between 60 and 360 (got #{timeout.inspect})"
+  expected_mq = {
+    "grouping_strategy" => "ALLGREEN",
+    "merge_method" => "SQUASH",
+    "check_response_timeout_minutes" => 60,
+    "max_entries_to_build" => 5,
+    "max_entries_to_merge" => 5,
+    "min_entries_to_merge" => 1,
+    "min_entries_to_merge_wait_minutes" => 2
+  }
+  expected_mq.each do |key, expected_val|
+    actual_val = mq_params[key]
+    unless actual_val == expected_val
+      errors << "main-protection.json: merge_queue.#{key} must be #{expected_val.inspect}, got #{actual_val.inspect}"
+    end
   end
 end
 

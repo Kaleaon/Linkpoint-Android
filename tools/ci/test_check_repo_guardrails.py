@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -15,6 +16,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_DIRS = (
     ".githooks",
     ".github",
+    "app/src/main/res",
     "gradle/wrapper",
     "tools/ci",
 )
@@ -27,6 +29,7 @@ FIXTURE_FILES = (
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
     "gradle/libs.versions.toml",
+    "gradle/verification-metadata.xml",
     "gradlew",
     "tools/compile_materials.sh",
 )
@@ -448,25 +451,29 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture()
         ruleset_path = fixture / ".github/rulesets/main-protection.json"
         ruleset = json.loads(ruleset_path.read_text(encoding="utf-8"))
-        ruleset["rules"] = [r for r in ruleset["rules"] if r.get("type") != "merge_queue"]
+        ruleset["rules"] = [rule for rule in ruleset["rules"] if rule.get("type") != "merge_queue"]
         ruleset_path.write_text(json.dumps(ruleset, indent=2) + "\n", encoding="utf-8")
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('main-protection.json: missing required rule "merge_queue"', result.stderr)
 
-    def test_fails_when_merge_queue_grouping_strategy_is_not_allgreen(self) -> None:
+    def test_fails_when_merge_queue_parameters_mismatch(self) -> None:
         fixture = self._create_repo_fixture()
         ruleset_path = fixture / ".github/rulesets/main-protection.json"
         ruleset = json.loads(ruleset_path.read_text(encoding="utf-8"))
         for rule in ruleset["rules"]:
             if rule.get("type") == "merge_queue":
                 rule["parameters"]["grouping_strategy"] = "HEADGREEN"
+                rule["parameters"]["merge_method"] = "MERGE"
+                rule["parameters"]["check_response_timeout_minutes"] = 30
         ruleset_path.write_text(json.dumps(ruleset, indent=2) + "\n", encoding="utf-8")
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("merge_queue.grouping_strategy must be ALLGREEN", result.stderr)
+        self.assertIn("merge_queue.grouping_strategy", result.stderr)
+        self.assertIn("merge_queue.merge_method", result.stderr)
+        self.assertIn("merge_queue.check_response_timeout_minutes", result.stderr)
 
     def test_fails_when_android_manifest_has_duplicate_attributes(self) -> None:
         fixture = self._create_repo_fixture()
@@ -600,6 +607,87 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                     f"{rel_path}: claims push-triggered publishing to main, but .github/workflows/publish.yml has no push trigger",
                     result.stderr,
                 )
+
+    def test_fails_when_res_xml_is_malformed(self) -> None:
+        fixture = self._create_repo_fixture()
+        res_xml = sorted((fixture / "app/src/main/res").rglob("*.xml"))[0]
+        rel = res_xml.relative_to(fixture).as_posix()
+        res_xml.write_text("<resources><string name=\"broken\">unclosed</resources>\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"{rel} is not well-formed XML", result.stderr)
+        self.assertIn("line 1, column", result.stderr)
+
+    def test_fails_when_verification_metadata_xml_is_malformed(self) -> None:
+        fixture = self._create_repo_fixture()
+        metadata_path = fixture / "gradle/verification-metadata.xml"
+        metadata_path.write_text("<verification-metadata><unclosed></verification-metadata>\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("gradle/verification-metadata.xml is not well-formed XML", result.stderr)
+        self.assertIn("line 1, column", result.stderr)
+
+    def test_fails_when_required_xml_paths_are_missing(self) -> None:
+        with self.subTest(missing="gradle/verification-metadata.xml"):
+            fixture = self._create_repo_fixture()
+            (fixture / "gradle/verification-metadata.xml").unlink()
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("required file 'gradle/verification-metadata.xml' is missing", result.stderr)
+
+        with self.subTest(missing="app/src/main/res"):
+            fixture = self._create_repo_fixture()
+            shutil.rmtree(fixture / "app/src/main/res")
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("required directory 'app/src/main/res' is missing", result.stderr)
+
+    def test_reports_all_malformed_xml_files_in_sorted_order(self) -> None:
+        fixture = self._create_repo_fixture()
+        manifest_path = fixture / "app/src/main/AndroidManifest.xml"
+        res_xml = sorted((fixture / "app/src/main/res").rglob("*.xml"))[0]
+        res_rel = res_xml.relative_to(fixture).as_posix()
+        metadata_path = fixture / "gradle/verification-metadata.xml"
+
+        manifest_path.write_text("<manifest><unclosed></manifest>\n", encoding="utf-8")
+        res_xml.write_text("<resources><unclosed></resources>\n", encoding="utf-8")
+        metadata_path.write_text("<verification-metadata><unclosed></verification-metadata>\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        manifest_idx = result.stderr.find("app/src/main/AndroidManifest.xml is not well-formed XML")
+        res_idx = result.stderr.find(f"{res_rel} is not well-formed XML")
+        metadata_idx = result.stderr.find("gradle/verification-metadata.xml is not well-formed XML")
+        self.assertNotEqual(manifest_idx, -1, msg=result.stderr)
+        self.assertNotEqual(res_idx, -1, msg=result.stderr)
+        self.assertNotEqual(metadata_idx, -1, msg=result.stderr)
+        self.assertLess(manifest_idx, res_idx)
+        self.assertLess(res_idx, metadata_idx)
+
+    def test_fails_with_clear_error_when_python3_is_missing(self) -> None:
+        fixture = self._create_repo_fixture()
+        fake_bin = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for tool in ("awk", "bash", "dirname", "env", "git", "sed", "sha256sum", "shasum", "tail", "tr"):
+            resolved = shutil.which(tool)
+            if resolved:
+                (fake_bin / tool).symlink_to(resolved)
+
+        env = dict(os.environ)
+        env["PATH"] = str(fake_bin)
+        result = subprocess.run(
+            ["/bin/bash", str(fixture / "tools/ci/check_repo_guardrails.sh")],
+            cwd=fixture,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("python3 is required to validate XML files", result.stderr)
 
 
 if __name__ == "__main__":
