@@ -4,12 +4,12 @@ import android.content.SharedPreferences
 import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.data.Prefs
-import java.nio.file.Files
-import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Regression checks ensuring bug-report ingest credentials stay scoped to release builds
@@ -95,18 +95,15 @@ class AutoBugReporterTest {
         private val data = LinkedHashMap<String, Any?>()
 
         override fun getAll(): MutableMap<String, *> = LinkedHashMap(data)
-        override fun getString(key: String?, defValue: String?): String? =
-            (data[key] as? String) ?: defValue
+        override fun getString(key: String?, defValue: String?): String? = (data[key] as? String) ?: defValue
 
         @Suppress("UNCHECKED_CAST")
-        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? =
-            (data[key] as? Set<String>)?.toMutableSet() ?: defValues
+        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = (data[key] as? Set<String>)?.toMutableSet() ?: defValues
 
         override fun getInt(key: String?, defValue: Int): Int = (data[key] as? Int) ?: defValue
         override fun getLong(key: String?, defValue: Long): Long = (data[key] as? Long) ?: defValue
         override fun getFloat(key: String?, defValue: Float): Float = (data[key] as? Float) ?: defValue
-        override fun getBoolean(key: String?, defValue: Boolean): Boolean =
-            (data[key] as? Boolean) ?: defValue
+        override fun getBoolean(key: String?, defValue: Boolean): Boolean = (data[key] as? Boolean) ?: defValue
 
         override fun contains(key: String?): Boolean = data.containsKey(key)
 
@@ -116,14 +113,18 @@ class AutoBugReporterTest {
             private var clearAll = false
 
             override fun putString(key: String, value: String?): SharedPreferences.Editor = apply {
-                if (value == null) removals += key else {
+                if (value == null) {
+                    removals += key
+                } else {
                     removals -= key
                     staged[key] = value
                 }
             }
 
             override fun putStringSet(key: String, values: MutableSet<String>?): SharedPreferences.Editor = apply {
-                if (values == null) removals += key else {
+                if (values == null) {
+                    removals += key
+                } else {
                     removals -= key
                     staged[key] = values.toSet()
                 }
