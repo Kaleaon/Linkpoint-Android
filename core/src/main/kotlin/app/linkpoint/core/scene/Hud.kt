@@ -104,7 +104,7 @@ object HudLayout {
     /**
      * The HUD-space → screen-space matrix (column-major, Filament order):
      * centers the HUD bounds, scales Y/Z by [fitScale], compresses X-depth into a
-     * bounded Z-slab of thickness [zSlabDepth] (preserving intra-HUD depth ordering),
+     * bounded Z-slab of thickness [maxDepth] (preserving intra-HUD depth ordering),
      * maps SL axes `(x, y, z) → (−y, z, −x)`, and applies both the user pan offsets
      * ([offsetH], [offsetV]) and the attachment point anchor ([anchorY], [anchorZ])
      * in post-scale orthographic view units:
@@ -122,16 +122,12 @@ object HudLayout {
         anchorZ: Float = 0f,
         aspect: Float = 1f,
         zOffset: Float = 0f,
-        zSlabDepth: Float = LAYER_Z_SLAB,
+        maxDepth: Float = LAYER_Z_SLAB,
     ): FloatArray {
         val s = fitScale(extents, userScale)
         val safeAspect = aspect.coerceAtLeast(0.1f)
         val sizeX = extents.sizeX
-        val depthScale = when {
-            zSlabDepth <= 0f -> 1f
-            sizeX > MIN_FIT_SIZE || sizeX > zSlabDepth -> zSlabDepth / sizeX
-            else -> 1f
-        }
+        val depthScale = if (maxDepth > 0f && sizeX > maxDepth) maxDepth / sizeX else 1f
         val anchorViewX = -anchorY * safeAspect
         val anchorViewY = anchorZ
         // Column-major columns are the images of the basis vectors + origin.

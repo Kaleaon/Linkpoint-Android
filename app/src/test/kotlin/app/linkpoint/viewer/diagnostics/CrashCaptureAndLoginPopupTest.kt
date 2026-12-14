@@ -2,6 +2,7 @@ package app.linkpoint.viewer.diagnostics
 
 import android.content.SharedPreferences
 import app.linkpoint.core.diagnostics.BugReport
+import app.linkpoint.core.diagnostics.BugReportFormatter
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.core.diagnostics.GitHubBugReportBuilder
@@ -36,6 +37,7 @@ private class CrashTestSharedPreferences(
 ) : SharedPreferences {
     val committedData = LinkedHashMap<String, Any?>()
     var commitCount = 0
+    var applyCount = 0
 
     override fun getAll(): MutableMap<String, *> = LinkedHashMap(committedData)
 
@@ -151,6 +153,7 @@ private class CrashTestSharedPreferences(
         }
 
         override fun apply() {
+            applyCount++
             if (!dropAsyncApply) {
                 flushToStore()
             }
@@ -275,6 +278,7 @@ class CrashCaptureAndLoginPopupTest {
             assertFalse(rawDiskJson.contains("resident@example.com"))
 
             // Simulate fresh process launch after crash: new Prefs & AutoBugReporter over same disk & prefs
+            val restartDispatcher = StandardTestDispatcher()
             val restartedPrefs = Prefs(sp)
             val restartedReporter =
                 AutoBugReporter(
@@ -283,7 +287,9 @@ class CrashCaptureAndLoginPopupTest {
                     reportsDir = reportsDir,
                     installDefaultHandler = false,
                     reportUploader = forbidNetworkUpload,
+                    ioDispatcher = restartDispatcher,
                 )
+            restartDispatcher.scheduler.advanceUntilIdle()
             val pending = restartedReporter.pendingCrashPrompt.value
             assertNotNull("Unacknowledged crash must reload automatically on next app launch", pending)
             assertEquals(BugReportSeverity.FATAL_CRASH, pending!!.severity)
@@ -302,10 +308,11 @@ class CrashCaptureAndLoginPopupTest {
     fun loginPopupStateTransitionsOnDismissAndSendBugReportPreventRepeatedPrompts() {
         val reportsDir = Files.createTempDirectory("linkpoint-popup-transitions").toFile()
         try {
-            val sp = CrashTestSharedPreferences(dropAsyncApply = true)
+            val sp = CrashTestSharedPreferences(dropAsyncApply = false)
             disableRemoteUpload(sp)
             val prefs = Prefs(sp)
             val launchedUrls = mutableListOf<String>()
+            val testDispatcher = StandardTestDispatcher()
 
             // 1. Clean install: no crash -> LoginScreen popup is NOT shown
             val initialReporter =
@@ -319,7 +326,9 @@ class CrashCaptureAndLoginPopupTest {
                         true
                     },
                     reportUploader = forbidNetworkUpload,
+                    ioDispatcher = testDispatcher,
                 )
+            testDispatcher.scheduler.advanceUntilIdle()
             assertNull(initialReporter.pendingCrashPrompt.value)
             assertFalse(LoginCrashPromptLogic.shouldShowPostCrashPopup(initialReporter.pendingCrashPrompt.value))
 
@@ -332,6 +341,7 @@ class CrashCaptureAndLoginPopupTest {
             assertNotNull(nonFatal)
             assertNull(initialReporter.pendingCrashPrompt.value)
             assertFalse(LoginCrashPromptLogic.shouldShowPostCrashPopup(nonFatal))
+            testDispatcher.scheduler.advanceUntilIdle()
 
             // 2. Simulate first fatal crash -> Dismiss ("Not now") -> verify popup suppressed now and on restart
             initialReporter
@@ -349,7 +359,9 @@ class CrashCaptureAndLoginPopupTest {
                         true
                     },
                     reportUploader = forbidNetworkUpload,
+                    ioDispatcher = testDispatcher,
                 )
+            testDispatcher.scheduler.advanceUntilIdle()
             val crash1 = relaunchedAfterCrash1.pendingCrashPrompt.value
             assertNotNull(crash1)
             assertTrue(LoginCrashPromptLogic.shouldShowPostCrashPopup(crash1))
@@ -370,6 +382,7 @@ class CrashCaptureAndLoginPopupTest {
             assertTrue(dismissedReport.reviewed)
             assertEquals(BugReportStatus.DISMISSED, dismissedReport.status)
             assertFalse(LoginCrashPromptLogic.shouldShowPostCrashPopup(dismissedReport))
+            testDispatcher.scheduler.advanceUntilIdle()
 
             // Next launch after dismissal must NOT show the popup again
             val relaunchedAfterDismiss =
@@ -379,7 +392,9 @@ class CrashCaptureAndLoginPopupTest {
                     reportsDir = reportsDir,
                     installDefaultHandler = false,
                     reportUploader = forbidNetworkUpload,
+                    ioDispatcher = testDispatcher,
                 )
+            testDispatcher.scheduler.advanceUntilIdle()
             assertNull(
                 "Dismissed crash must not reappear on subsequent launches",
                 relaunchedAfterDismiss.pendingCrashPrompt.value,
@@ -401,7 +416,9 @@ class CrashCaptureAndLoginPopupTest {
                         true
                     },
                     reportUploader = forbidNetworkUpload,
+                    ioDispatcher = testDispatcher,
                 )
+            testDispatcher.scheduler.advanceUntilIdle()
             val crash2 = relaunchedAfterCrash2.pendingCrashPrompt.value
             assertNotNull(crash2)
             assertTrue(LoginCrashPromptLogic.shouldShowPostCrashPopup(crash2))
@@ -422,6 +439,7 @@ class CrashCaptureAndLoginPopupTest {
             assertTrue(sentReport.reviewed)
             assertEquals(BugReportStatus.SENT, sentReport.status)
             assertFalse(LoginCrashPromptLogic.shouldShowPostCrashPopup(sentReport))
+            testDispatcher.scheduler.advanceUntilIdle()
 
             // Next launch after sending bug report must NOT show the popup again
             val relaunchedAfterSend =
@@ -431,7 +449,9 @@ class CrashCaptureAndLoginPopupTest {
                     reportsDir = reportsDir,
                     installDefaultHandler = false,
                     reportUploader = forbidNetworkUpload,
+                    ioDispatcher = testDispatcher,
                 )
+            testDispatcher.scheduler.advanceUntilIdle()
             assertNull(
                 "Reported crash must not reappear on subsequent launches",
                 relaunchedAfterSend.pendingCrashPrompt.value,
@@ -458,9 +478,10 @@ class CrashCaptureAndLoginPopupTest {
 
         val reportsDir = Files.createTempDirectory("linkpoint-manual-github").toFile()
         try {
-            val sp = CrashTestSharedPreferences(dropAsyncApply = true)
+            val sp = CrashTestSharedPreferences(dropAsyncApply = false)
             disableRemoteUpload(sp)
             val launchedUrls = mutableListOf<String>()
+            val testDispatcher = StandardTestDispatcher()
             val reporter =
                 AutoBugReporter(
                     context = null,
@@ -472,9 +493,11 @@ class CrashCaptureAndLoginPopupTest {
                         true
                     },
                     reportUploader = forbidNetworkUpload,
+                    ioDispatcher = testDispatcher,
                 )
+            testDispatcher.scheduler.advanceUntilIdle()
 
-            // Startup Android 11+ NATIVE_OR_ANR historical exit capture must synchronously update unacknowledgedCrashId
+            // Startup Android 11+ NATIVE_OR_ANR historical exit capture updates unacknowledgedCrashId asynchronously
             reporter.ingestHistoricalExitRecords(
                 listOf(
                     AutoBugReporter.HistoricalExitRecord(
@@ -489,12 +512,13 @@ class CrashCaptureAndLoginPopupTest {
                     ),
                 ),
             )
+            testDispatcher.scheduler.advanceUntilIdle()
 
             val capturedNative = reporter.pendingCrashPrompt.value
             assertNotNull("Startup NATIVE_OR_ANR exit must populate pendingCrashPrompt", capturedNative)
             assertEquals(BugReportSeverity.NATIVE_OR_ANR, capturedNative!!.severity)
             assertEquals(
-                "unacknowledgedCrashId in Prefs must be synchronously set for NATIVE_OR_ANR exits",
+                "unacknowledgedCrashId in Prefs must be updated for NATIVE_OR_ANR exits",
                 capturedNative.id,
                 Prefs(sp).unacknowledgedCrashId,
             )
@@ -528,6 +552,7 @@ class CrashCaptureAndLoginPopupTest {
                     summary = "Avatar bake texture missing",
                     notes = "Observed on OpenSim with token=mySecretToken123",
                 )
+            testDispatcher.scheduler.advanceUntilIdle()
             assertEquals(1, launchedUrls.size)
             assertTrue(payload.issueUrl.startsWith("https://github.com/Kaleaon/Linkpoint-Android/issues/new?title="))
             assertFalse(payload.issueUrl.contains("mySecretToken123"))
@@ -1247,7 +1272,9 @@ class CrashCaptureAndLoginPopupTest {
                     reportsDir = reportsDir,
                     installDefaultHandler = false,
                     appKey = "scene-snapshot-key",
+                    ioDispatcher = testDispatcher,
                 )
+            advanceUntilIdle()
             val reloadedReport = reloaded.reports.value.first { it.id == report.id }
             assertEquals(240, reloadedReport.sceneObjectCount)
             assertTrue(reloadedReport.sceneReportMarkdown.contains("WhiteCubeMesh"))
@@ -1284,6 +1311,7 @@ class CrashCaptureAndLoginPopupTest {
             val snapFile = File(reportsDir, report.snapshotFileName!!)
             assertTrue(snapFile.exists())
             reporter.deleteReport(report.id)
+            advanceUntilIdle()
             assertFalse("Deleting report must remove companion snapshot JPEG", snapFile.exists())
         } finally {
             server.stop(0)
@@ -1586,6 +1614,180 @@ class CrashCaptureAndLoginPopupTest {
             assertEquals("Bearer embedded-prod-key", capturedHeaders.single()["Authorization"])
         } finally {
             server.stop(0)
+            reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun startupWith50ReportsDefersDiskReadsAndCommitsAndMergesEarlyCapture() {
+        val reportsDir = Files.createTempDirectory("linkpoint-startup-50-reports").toFile()
+        try {
+            for (i in 0 until 50) {
+                val report =
+                    BugReport(
+                        id = "startup-report-$i",
+                        timestampMs = 1_700_000_000_000L + i * 1000L,
+                        fingerprint = "fp-startup-$i",
+                        severity = if (i == 49) BugReportSeverity.FATAL_CRASH else BugReportSeverity.NON_FATAL_ERROR,
+                        title = "Startup report #$i",
+                        exceptionClass = "java.lang.IllegalStateException",
+                        message = "Persisted report payload #$i",
+                        stackTrace = "at app.linkpoint.viewer.Startup.run(Startup.kt:$i)",
+                        status = if (i == 49) BugReportStatus.PENDING else BugReportStatus.SENT,
+                        reviewed = i != 49,
+                    )
+                File(reportsDir, "${report.id}.json").writeText(BugReportFormatter.toJson(report))
+            }
+
+            val sp = CrashTestSharedPreferences(dropAsyncApply = false)
+            disableRemoteUpload(sp)
+            val commitsBeforeInit = sp.commitCount
+            val testDispatcher = StandardTestDispatcher()
+
+            val reporter =
+                AutoBugReporter(
+                    context = null,
+                    prefs = Prefs(sp),
+                    reportsDir = reportsDir,
+                    installDefaultHandler = false,
+                    reportUploader = forbidNetworkUpload,
+                    ioDispatcher = testDispatcher,
+                )
+
+            // Constructor must not read disk or call SharedPreferences.commit() synchronously.
+            assertTrue("Startup must not read reports synchronously on caller thread", reporter.reports.value.isEmpty())
+            assertNull("Pending crash prompt must hydrate asynchronously", reporter.pendingCrashPrompt.value)
+            assertEquals("Startup must not invoke SharedPreferences.commit()", commitsBeforeInit, sp.commitCount)
+
+            // Early exception (e.g. MobileMaterialCompiler.ensureInitialized) captured before loadFromDisk() completes.
+            val earlyCapture =
+                reporter.captureException(
+                    throwable = IllegalStateException("filamat-android mobile init failed"),
+                    severity = BugReportSeverity.RENDERER_ERROR,
+                    title = "Early startup renderer failure",
+                )
+            assertNotNull(earlyCapture)
+            assertEquals(1, reporter.reports.value.size)
+
+            // Drain background ioDispatcher hydration.
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            assertEquals("Hydration must merge disk reports with early in-memory capture", 51, reporter.reports.value.size)
+            assertTrue(reporter.reports.value.any { it.id == earlyCapture!!.id })
+            assertEquals("startup-report-49", reporter.pendingCrashPrompt.value?.id)
+            assertEquals("startup-report-49", Prefs(sp).unacknowledgedCrashId)
+            assertEquals("Hydration must use async apply() instead of commit()", commitsBeforeInit, sp.commitCount)
+
+            // Calling setUnacknowledgedCrashId with the same ID must be a no-op (no redundant apply).
+            val appliesBeforeNoOp = sp.applyCount
+            Prefs(sp).setUnacknowledgedCrashId("startup-report-49")
+            assertEquals("Unchanged unacknowledgedCrashId must return early", appliesBeforeNoOp, sp.applyCount)
+        } finally {
+            reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun interactiveUiMutationsUpdateStateFlowImmediatelyAndSerializeDiskWritesOffCallerThread() {
+        val reportsDir = Files.createTempDirectory("linkpoint-ui-async-mutations").toFile()
+        try {
+            val sp = CrashTestSharedPreferences(dropAsyncApply = false)
+            disableRemoteUpload(sp)
+            val prefs = Prefs(sp)
+            val testDispatcher = StandardTestDispatcher()
+            val reporter =
+                AutoBugReporter(
+                    context = null,
+                    prefs = prefs,
+                    reportsDir = reportsDir,
+                    installDefaultHandler = false,
+                    urlLauncher = { _, _ -> true },
+                    reportUploader = forbidNetworkUpload,
+                    ioDispatcher = testDispatcher,
+                )
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            // Seed a fatal crash via CrashUncaughtHandler (which remains synchronous with commit()).
+            val commitsBeforeCrash = sp.commitCount
+            reporter
+                .createUncaughtExceptionHandler(null)
+                .uncaughtException(Thread("RenderThread"), IllegalStateException("Fatal GL error"))
+            assertTrue("Fatal crash handler must persist via commit()", sp.commitCount > commitsBeforeCrash)
+            val crash = reporter.pendingCrashPrompt.value
+            assertNotNull(crash)
+            val crashId = crash!!.id
+            val crashFile = File(reportsDir, "$crashId.json")
+            assertTrue(crashFile.exists())
+
+            val commitsAfterCrash = sp.commitCount
+
+            // 1. Rapid updateUserNotes + dismissCrashPrompt + reopenCrashPrompt update StateFlow immediately
+            //    without blocking on disk writes or calling commit().
+            reporter.updateUserNotes(crashId, "First note")
+            assertEquals("First note", reporter.pendingCrashPrompt.value?.userNotes)
+            assertFalse(
+                "Disk write must be deferred to ioDispatcher",
+                crashFile.readText().contains("First note"),
+            )
+
+            reporter.updateUserNotes(crashId, "Second note")
+            assertEquals("Second note", reporter.pendingCrashPrompt.value?.userNotes)
+
+            reporter.dismissCrashPrompt(crashId)
+            assertNull(reporter.pendingCrashPrompt.value)
+            assertNull(prefs.unacknowledgedCrashId)
+            assertEquals(BugReportStatus.DISMISSED, reporter.reports.value.first { it.id == crashId }.status)
+
+            reporter.reopenCrashPrompt(crashId)
+            assertEquals(crashId, reporter.pendingCrashPrompt.value?.id)
+            assertEquals(crashId, prefs.unacknowledgedCrashId)
+            assertEquals(BugReportStatus.PENDING, reporter.reports.value.first { it.id == crashId }.status)
+            assertEquals("UI actions must never call commit()", commitsAfterCrash, sp.commitCount)
+
+            // Drain serialized FIFO disk writes and verify disk reflects the final state in order.
+            testDispatcher.scheduler.advanceUntilIdle()
+            val persistedAfterReopen = BugReportFormatter.fromJson(crashFile.readText())!!
+            assertEquals("Second note", persistedAfterReopen.userNotes)
+            assertFalse(persistedAfterReopen.reviewed)
+            assertEquals(BugReportStatus.PENDING, persistedAfterReopen.status)
+
+            // 2. markReviewed updates StateFlow immediately and writes asynchronously.
+            reporter.markReviewed(crashId, dismiss = true)
+            assertNull(reporter.pendingCrashPrompt.value)
+            assertTrue(reporter.reports.value.first { it.id == crashId }.reviewed)
+            assertEquals(BugReportStatus.DISMISSED, reporter.reports.value.first { it.id == crashId }.status)
+            assertEquals(commitsAfterCrash, sp.commitCount)
+            testDispatcher.scheduler.advanceUntilIdle()
+            val persistedAfterMark = BugReportFormatter.fromJson(crashFile.readText())!!
+            assertTrue(persistedAfterMark.reviewed)
+            assertEquals(BugReportStatus.DISMISSED, persistedAfterMark.status)
+
+            // 3. deleteReport removes from StateFlow immediately and deletes file on ioDispatcher.
+            reporter.deleteReport(crashId)
+            assertTrue(reporter.reports.value.isEmpty())
+            assertTrue("File deletion must run on ioDispatcher", crashFile.exists())
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertFalse("File must be deleted once ioDispatcher drains", crashFile.exists())
+            assertEquals(commitsAfterCrash, sp.commitCount)
+
+            // 4. clearAll clears StateFlow immediately and deletes files on ioDispatcher.
+            val extra =
+                reporter.captureEvent(
+                    severity = BugReportSeverity.NON_FATAL_ERROR,
+                    title = "Transient glitch",
+                    message = "Test clearAll async",
+                )!!
+            testDispatcher.scheduler.advanceUntilIdle()
+            val extraFile = File(reportsDir, "${extra.id}.json")
+            assertTrue(extraFile.exists())
+
+            reporter.clearAll()
+            assertTrue(reporter.reports.value.isEmpty())
+            assertTrue("clearAll file deletion must run on ioDispatcher", extraFile.exists())
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertFalse("clearAll must delete files once ioDispatcher drains", extraFile.exists())
+            assertEquals(commitsAfterCrash, sp.commitCount)
+        } finally {
             reportsDir.deleteRecursively()
         }
     }

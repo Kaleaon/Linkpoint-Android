@@ -682,7 +682,7 @@ class SharedHudCoordinatorTest {
             offsetH = 0f,
             offsetV = 0f,
             zOffset = 0 * SharedHudPassCoordinator.HUD_LAYER_Z_STEP,
-            zSlabDepth = SharedHudPassCoordinator.HUD_LAYER_Z_SLAB,
+            maxDepth = SharedHudPassCoordinator.HUD_LAYER_MAX_DEPTH,
         )
         val frontFit = HudLayout.fitMatrix(
             extents = frontSnap.extents,
@@ -690,7 +690,7 @@ class SharedHudCoordinatorTest {
             offsetH = 0f,
             offsetV = 0f,
             zOffset = 1 * SharedHudPassCoordinator.HUD_LAYER_Z_STEP,
-            zSlabDepth = SharedHudPassCoordinator.HUD_LAYER_Z_SLAB,
+            maxDepth = SharedHudPassCoordinator.HUD_LAYER_MAX_DEPTH,
         )
         val backMaxZ = HudLayout.applyMatrix(backFit, Vec3(backSnap.extents.min.x, 0f, 0f)).z
         val frontMinZ = HudLayout.applyMatrix(frontFit, Vec3(frontSnap.extents.max.x, 0f, 0f)).z
@@ -708,5 +708,112 @@ class SharedHudCoordinatorTest {
         assertNotNull("Expected center tap to pick front invisible click-catcher HUD", hit)
         assertEquals(602L, hit!!.hudRootId)
         assertEquals(602L, hit.pick.localId)
+    }
+
+    @Test
+    fun `cross-prim drag stays locked to initial prim on move, release, and cancel`() {
+        val scene = SceneStore()
+        val multiHudState = MultiHudState()
+        val touches = ArrayList<RecordedTouch>()
+        val hudCenterPoint = AttachmentPoint.of(AttachmentPoint.HUD_CENTER)!!
+
+        val initialHit = HudPickHit(
+            hudRootId = 400L,
+            point = hudCenterPoint,
+            pick = HudPick(401L, 2, Vec3(0f, 0.1f, 0.1f), Vec3(0.2f, 0.3f, 0f), Vec3(0.25f, 0.35f, 0f), 0.1f),
+            position = Vec3(0f, 0.1f, 0.1f),
+        )
+        val otherPrimHit = HudPickHit(
+            hudRootId = 400L,
+            point = hudCenterPoint,
+            pick = HudPick(402L, 5, Vec3(0f, 0.4f, 0.4f), Vec3(0.8f, 0.9f, 0f), Vec3(0.85f, 0.95f, 0f), 0.1f),
+            position = Vec3(0f, 0.4f, 0.4f),
+        )
+        val samePrimUpdatedHit = HudPickHit(
+            hudRootId = 400L,
+            point = hudCenterPoint,
+            pick = HudPick(401L, 3, Vec3(0f, 0.15f, 0.15f), Vec3(0.5f, 0.6f, 0f), Vec3(0.55f, 0.65f, 0f), 0.1f),
+            position = Vec3(0f, 0.15f, 0.15f),
+        )
+        var repickResult: HudPickHit? = otherPrimHit
+
+        val controls = SharedHudControlCoordinator(
+            multiHudState = multiHudState,
+            wornHudTracker = SharedWornHudTracker(scene) { null },
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { false },
+            isDiagnosticPickMode = { false },
+            surfaceProvider = { null },
+            invalidateVirtualNodes = {},
+            performHaptic = { _, _ -> },
+            focusedHudNodeProvider = { null },
+            surfaceSizeProvider = { 1000 to 1000 },
+            pickAt = { _, _, _, _ -> initialHit },
+            pickHud = { _, _, _, _, _ -> repickResult },
+            onTap = { _, _, _, _ -> true },
+            activateVirtualPrim = { _, _, _, _, _ -> false },
+            beginTouchObject = { localId, faceIndex, position, uv, st ->
+                touches += RecordedTouch("begin", localId, faceIndex, position, uv, st)
+                true
+            },
+            updateTouchObject = { localId, faceIndex, position, uv, st ->
+                touches += RecordedTouch("update", localId, faceIndex, position, uv, st)
+            },
+            endTouchObject = { localId, faceIndex, position, uv, st ->
+                touches += RecordedTouch("end", localId, faceIndex, position, uv, st)
+            },
+        )
+
+        controls.setHudVisible(400L, true)
+        assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+
+        // Dragging onto another prim keeps activeHudGrab locked to 401L and uses live touchPosition
+        repickResult = otherPrimHit
+        controls.onHudGrabMove(1000, 1000, 600f, 400f)
+        val expectedCrossPos = HudLayout.touchPosition(hudCenterPoint, 600f, 400f, 1000f, 1000f)
+        assertEquals(401L, controls.activeHudGrab?.pick?.localId)
+        assertEquals(2, controls.activeHudGrab?.pick?.faceIndex)
+        assertEquals(expectedCrossPos, controls.activeHudGrab?.position)
+        val crossMoveTouch = touches.last()
+        assertEquals("update", crossMoveTouch.phase)
+        assertEquals(401L, crossMoveTouch.localId)
+        assertEquals(2, crossMoveTouch.faceIndex)
+        assertEquals(initialHit.pick.uv, crossMoveTouch.uv)
+        assertEquals(initialHit.pick.st, crossMoveTouch.st)
+        assertEquals(expectedCrossPos, crossMoveTouch.position)
+
+        // Moving back onto the initial prim updates face, UV, and ST
+        repickResult = samePrimUpdatedHit
+        controls.onHudGrabMove(1000, 1000, 520f, 480f)
+        assertEquals(samePrimUpdatedHit, controls.activeHudGrab)
+        val sameMoveTouch = touches.last()
+        assertEquals(401L, sameMoveTouch.localId)
+        assertEquals(3, sameMoveTouch.faceIndex)
+        assertEquals(samePrimUpdatedHit.pick.uv, sameMoveTouch.uv)
+        assertEquals(samePrimUpdatedHit.pick.st, sameMoveTouch.st)
+
+        // Releasing over another prim still releases 401L with its last valid face/UV/ST
+        repickResult = otherPrimHit
+        controls.onHudGrabUp(1000, 1000, 650f, 350f)
+        assertNull(controls.activeHudGrab)
+        val expectedUpPos = HudLayout.touchPosition(hudCenterPoint, 650f, 350f, 1000f, 1000f)
+        val upTouch = touches.last()
+        assertEquals("end", upTouch.phase)
+        assertEquals(401L, upTouch.localId)
+        assertEquals(3, upTouch.faceIndex)
+        assertEquals(samePrimUpdatedHit.pick.uv, upTouch.uv)
+        assertEquals(samePrimUpdatedHit.pick.st, upTouch.st)
+        assertEquals(expectedUpPos, upTouch.position)
+
+        // Cancelling after a cross-prim move also releases the original prim
+        assertTrue(controls.onHudGrabDown(null, 1000, 1000, 500f, 500f))
+        repickResult = otherPrimHit
+        controls.onHudGrabMove(1000, 1000, 700f, 300f)
+        controls.cancelActiveHudGrab()
+        assertNull(controls.activeHudGrab)
+        val cancelTouch = touches.last()
+        assertEquals("end", cancelTouch.phase)
+        assertEquals(401L, cancelTouch.localId)
+        assertEquals(2, cancelTouch.faceIndex)
     }
 }

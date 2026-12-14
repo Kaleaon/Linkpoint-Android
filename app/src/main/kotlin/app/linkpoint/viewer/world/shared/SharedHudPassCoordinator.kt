@@ -212,7 +212,7 @@ class SharedHudPassCoordinator(
                 anchorZ = point?.anchorZ ?: 0f,
                 aspect = safeAspect,
                 zOffset = orderIndex * HUD_LAYER_Z_STEP,
-                zSlabDepth = HUD_LAYER_Z_SLAB,
+                maxDepth = HUD_LAYER_MAX_DEPTH,
             )
             val rootLabel = snap.rootObj.fullId?.let(knownName)?.trim()?.takeIf { it.isNotEmpty() }
                 ?: point?.let { "HUD ${it.name}" }
@@ -435,6 +435,6 @@ class SharedHudPassCoordinator(
 
     companion object {
         const val HUD_LAYER_Z_STEP = HudLayout.LAYER_Z_STEP
-        const val HUD_LAYER_Z_SLAB = HudLayout.LAYER_Z_SLAB
+        const val HUD_LAYER_MAX_DEPTH = HudLayout.LAYER_Z_SLAB
     }
 }

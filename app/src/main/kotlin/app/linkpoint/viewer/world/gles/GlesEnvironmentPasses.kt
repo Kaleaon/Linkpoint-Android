@@ -1488,7 +1488,7 @@ internal class GlesHudPass(
                 anchorZ = point?.anchorZ ?: 0f,
                 aspect = aspect,
                 zOffset = orderIndex * SharedHudPassCoordinator.HUD_LAYER_Z_STEP,
-                zSlabDepth = SharedHudPassCoordinator.HUD_LAYER_Z_SLAB,
+                maxDepth = SharedHudPassCoordinator.HUD_LAYER_MAX_DEPTH,
             )
             for (m in slot.members) {
                 val liveObj = session.scene.get(m.obj.localId) ?: m.obj
