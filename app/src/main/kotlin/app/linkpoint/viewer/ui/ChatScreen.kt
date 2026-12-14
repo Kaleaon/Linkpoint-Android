@@ -58,10 +58,13 @@ import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.ConferenceSession
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.KeywordAlertMatcher
@@ -96,6 +99,7 @@ import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
@@ -289,21 +293,33 @@ fun ChatScreen(host: ViewerHost) {
                 }
             }
             when (activeSubView) {
-                "local" -> LocalChat(
-                    host = host,
-                    lines = chat.filter { it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM || it.kind == ChatKind.SYSTEM },
-                    isConnected = isConnected,
-                    onOpenFullLog = { showLogsSheet = true },
-                )
+                "local" -> {
+                    val localLines = remember(chat) {
+                        chat.filter {
+                            it.kind == ChatKind.LOCAL ||
+                                it.kind == ChatKind.OBJECT_IM ||
+                                it.kind == ChatKind.SYSTEM
+                        }
+                    }
+                    LocalChat(
+                        host = host,
+                        lines = localLines,
+                        isConnected = isConnected,
+                        onOpenFullLog = { showLogsSheet = true },
+                    )
+                }
 
-                "im" -> Messages(
-                    host = host,
-                    ims = chat.filter { it.kind == ChatKind.IM },
-                    target = target,
-                    isConnected = isConnected,
-                    conferenceTarget = conferenceTarget,
-                    onOpenFullLog = { showLogsSheet = true },
-                )
+                "im" -> {
+                    val imLines = remember(chat) { chat.filter { it.kind == ChatKind.IM } }
+                    Messages(
+                        host = host,
+                        ims = imLines,
+                        target = target,
+                        isConnected = isConnected,
+                        conferenceTarget = conferenceTarget,
+                        onOpenFullLog = { showLogsSheet = true },
+                    )
+                }
 
                 else -> GroupsChat(
                     host = host,
@@ -424,9 +440,10 @@ internal fun BubbleChatPanel(
                     clearNotificationOnOpen = false,
                 )
             } else {
+                val imLines = remember(chat) { chat.filter { it.kind == ChatKind.IM } }
                 Messages(
                     host = host,
-                    ims = chat.filter { it.kind == ChatKind.IM },
+                    ims = imLines,
                     target = targetPair,
                     isConnected = isConnected,
                     clearNotificationOnOpen = false,
@@ -730,6 +747,7 @@ private fun Messages(
         }
     }
 
+    val imsBySession = remember(ims) { ims.groupBy { it.sessionId } }
     val threads = remember(ims, offers, openId, openName, me) {
         buildImThreadSummaries(
             ims = ims,
@@ -924,7 +942,7 @@ private fun Messages(
                     }
                     items(threads, key = { it.peerId }) { thread ->
                         val sessionKey = me?.let { app.linkpoint.core.net.Messages.imSessionId(it, thread.peerId) } ?: thread.peerId
-                        val threadEntries = ims.filter { it.sessionId == sessionKey }
+                        val threadEntries = imsBySession[sessionKey].orEmpty()
                         val displayName = resolveImThreadTitle(
                             threadEntries = threadEntries,
                             otherId = thread.peerId,
@@ -1017,7 +1035,7 @@ private fun Messages(
                         host.session.markImSessionRead(sid)
                     }
                 }
-                val lines = ims.filter { it.sessionId == sid }
+                val lines = imsBySession[sid].orEmpty()
                 val peerLures = remember(offers, id, openName) {
                     matchLuresForPeer(offers, id, openName)
                 }
@@ -1593,9 +1611,6 @@ private fun GroupsChat(
     val activeSessions by host.session.activeGroupSessions.collectAsState()
     val groupNotices by host.session.groupNotices.collectAsState()
     val chatUnread by host.session.chatUnreadState.collectAsState()
-    val friends by host.session.friends.collectAsState()
-    val nearby by host.session.nearby.collectAsState()
-    val contacts by host.contacts.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
     val groupNoticeTarget by host.groupNoticeTarget.collectAsState()
     val unreadGroups = chatUnread.groupCounts
@@ -1873,16 +1888,6 @@ private fun GroupsChat(
                 }
 
                 val lines = groupChat[gid].orEmpty()
-                val rosterParticipants = remember(lines, friends, nearby, contacts, mutedIds, host.session.selfId) {
-                    buildGroupRosterParticipants(
-                        lines = lines,
-                        friends = friends,
-                        nearby = nearby,
-                        contacts = contacts,
-                        mutedIds = mutedIds,
-                        selfId = host.session.selfId,
-                    )
-                }
                 val sessionNotices = remember(groupNotices, gid) { groupNotices.filter { it.groupId == gid } }
                 val hasPendingNoticeAttachment = sessionNotices.any {
                     it.hasAttachment && it.attachmentState == NoticeAttachmentState.AVAILABLE
@@ -2149,9 +2154,11 @@ private fun GroupsChat(
                                         .fillMaxHeight()
                                         .padding(8.dp),
                                 ) {
-                                    GroupRosterPanel(
+                                    LiveGroupRosterPanel(
+                                        host = host,
                                         groupName = resolvedGroupName,
-                                        participants = rosterParticipants,
+                                        lines = lines,
+                                        mutedIds = mutedIds,
                                         onClose = { showRoster = false },
                                         onOpenProfile = { pid, pname -> host.openProfile(pid, pname) },
                                         onToggleBlock = { pid, pname, isBlocked ->
@@ -2178,9 +2185,11 @@ private fun GroupsChat(
                                     onDismissRequest = { showRoster = false },
                                     sheetState = sheetState,
                                 ) {
-                                    GroupRosterPanel(
+                                    LiveGroupRosterPanel(
+                                        host = host,
                                         groupName = resolvedGroupName,
-                                        participants = rosterParticipants,
+                                        lines = lines,
+                                        mutedIds = mutedIds,
                                         onClose = { showRoster = false },
                                         onOpenProfile = { pid, pname ->
                                             showRoster = false
@@ -2221,6 +2230,64 @@ private fun GroupsChat(
             }
         }
     }
+}
+
+@Composable
+private fun LiveGroupRosterPanel(
+    host: ViewerHost,
+    groupName: String,
+    lines: List<GroupChatEntry>,
+    mutedIds: Set<UUID>,
+    onClose: () -> Unit,
+    onOpenProfile: (UUID, String) -> Unit,
+    onToggleBlock: (UUID, String, Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    GroupRosterStateCollector(
+        lines = lines,
+        friendsFlow = host.session.friends,
+        nearbyFlow = host.session.nearby,
+        contactsFlow = host.contacts,
+        mutedIds = mutedIds,
+        selfId = host.session.selfId,
+    ) { rosterParticipants ->
+        GroupRosterPanel(
+            groupName = groupName,
+            participants = rosterParticipants,
+            onClose = onClose,
+            onOpenProfile = onOpenProfile,
+            onToggleBlock = onToggleBlock,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+internal fun GroupRosterStateCollector(
+    lines: List<GroupChatEntry>,
+    friendsFlow: StateFlow<List<Friend>>,
+    nearbyFlow: StateFlow<List<NearbyAvatar>>,
+    contactsFlow: StateFlow<List<Contact>>,
+    mutedIds: Set<UUID>,
+    selfId: UUID?,
+    onComposed: (() -> Unit)? = null,
+    content: @Composable (List<GroupRosterParticipant>) -> Unit,
+) {
+    onComposed?.invoke()
+    val friends by friendsFlow.collectAsState()
+    val nearby by nearbyFlow.collectAsState()
+    val contacts by contactsFlow.collectAsState()
+    val rosterParticipants = remember(lines, friends, nearby, contacts, mutedIds, selfId) {
+        buildGroupRosterParticipants(
+            lines = lines,
+            friends = friends,
+            nearby = nearby,
+            contacts = contacts,
+            mutedIds = mutedIds,
+            selfId = selfId,
+        )
+    }
+    content(rosterParticipants)
 }
 
 private data class TranscriptMessage(
