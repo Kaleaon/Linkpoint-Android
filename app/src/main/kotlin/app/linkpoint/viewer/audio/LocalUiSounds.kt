@@ -45,7 +45,6 @@ enum class UiSoundEffect(val category: UiSoundCategory) {
     SNAPSHOT_SHUTTER(UiSoundCategory.CAMERA_AND_UI),
     FRIEND_ONLINE(UiSoundCategory.WORLD_EVENTS),
     ALERT(UiSoundCategory.WORLD_EVENTS),
-    STEREO_TEST(UiSoundCategory.CAMERA_AND_UI),
 }
 
 /**
@@ -97,8 +96,9 @@ internal class UiInteractionRateLimiter(
  * 44.1 kHz 16-bit stereo WAV cached in an app-private directory, loads it into a dedicated UI-only
  * [SoundPool], and plays cues non-blockingly with per-effect cooldown/rate throttling, a concurrent
  * stream cap, dynamic [AudioSettings.effectiveCategoryVolume] / [AudioSettings.effectiveUiVolume] /
- * [AudioSettings.effectiveUiInteractionVolume] scaling, and [UiAudioPolicyCoordinator] gating for
- * foreground state, voice/call suppression, OS ringer/DND preferences, and transient audio focus.
+ * [AudioSettings.effectiveUiInteractionVolume] scaling (independent of world master mute), and
+ * [UiAudioPolicyCoordinator] gating for foreground state, voice/call suppression, OS ringer/DND
+ * preferences, and transient audio focus.
  */
 class LocalUiSounds internal constructor(
     private val scope: CoroutineScope,
@@ -858,7 +858,6 @@ class LocalUiSounds internal constructor(
             UiSoundEffect.FRIEND_ONLINE -> 250L
             UiSoundEffect.ALERT -> 250L
             UiSoundEffect.TELEPORT -> 300L
-            UiSoundEffect.STEREO_TEST -> 300L
         }
 
         internal fun durationMsFor(effect: UiSoundEffect): Long = when (effect) {
@@ -872,7 +871,6 @@ class LocalUiSounds internal constructor(
             UiSoundEffect.SNAPSHOT_SHUTTER -> 75L
             UiSoundEffect.FRIEND_ONLINE -> 230L
             UiSoundEffect.ALERT -> 160L
-            UiSoundEffect.STEREO_TEST -> 700L
         }
 
         internal fun synthesize(effect: UiSoundEffect): ShortArray = synthesizeWithGain(effect, UNIT_BASE_GAIN)
@@ -888,7 +886,6 @@ class LocalUiSounds internal constructor(
             UiSoundEffect.SNAPSHOT_SHUTTER -> shutterClick(gain)
             UiSoundEffect.FRIEND_ONLINE -> twoToneChime(523.25, 659.25, 0.09, 0.14, gain * 0.8f)
             UiSoundEffect.ALERT -> singleTone(260.0, 0.16, gain * 0.85f, decay = 12.0)
-            UiSoundEffect.STEREO_TEST -> stereoPanTest(gain)
         }
 
         internal fun interactionDurationMsFor(sound: UiInteractionSound): Long = when (sound) {
@@ -1031,24 +1028,6 @@ class LocalUiSounds internal constructor(
                 val s = (noise * (click1 + click2 * 0.8) * gain * 32767.0).toInt().coerceIn(-32767, 32767).toShort()
                 out[i * 2] = s
                 out[i * 2 + 1] = s
-            }
-            return out
-        }
-
-        /** Plays a warm tone that pans cleanly from Left -> Center -> Right so users can verify stereo spatial audio. */
-        private fun stereoPanTest(gain: Float): ShortArray {
-            val frames = (SAMPLE_RATE * 0.70).toInt()
-            val out = ShortArray(frames * 2)
-            for (i in 0 until frames) {
-                val t = i.toDouble() / SAMPLE_RATE
-                val progress = i.toDouble() / frames
-                val freq = 440.0 + 220.0 * progress
-                val env = minOf(1.0, t / 0.02) * minOf(1.0, (0.70 - t) / 0.08)
-                val wave = sin(2.0 * PI * freq * t) * env * gain * 32767.0
-                val leftW = (1.0 - progress).coerceIn(0.0, 1.0)
-                val rightW = progress.coerceIn(0.0, 1.0)
-                out[i * 2] = (wave * leftW).toInt().coerceIn(-32767, 32767).toShort()
-                out[i * 2 + 1] = (wave * rightW).toInt().coerceIn(-32767, 32767).toShort()
             }
             return out
         }

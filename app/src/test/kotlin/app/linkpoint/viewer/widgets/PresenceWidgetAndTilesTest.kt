@@ -23,7 +23,7 @@ import app.linkpoint.viewer.tiles.handleVoiceMuteTileClick
 import app.linkpoint.viewer.tiles.mapAwayTileState
 import app.linkpoint.viewer.tiles.mapVoiceMuteTileState
 import app.linkpoint.viewer.tiles.nextAwayToggleStatus
-import app.linkpoint.viewer.tiles.resolveTileLabel
+import app.linkpoint.viewer.tiles.resolveTileLabelRes
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -398,8 +398,9 @@ class PresenceWidgetAndTilesTest {
 
         val presentation = mapWidgetPresentation(hydrated)
         assertFalse(presentation.isConnected)
-        assertEquals("Offline", presentation.regionTitle)
-        assertEquals("Offline", presentation.statusBadge)
+        assertNull(presentation.regionName)
+        assertEquals(R.string.presence_status_offline, presentation.regionFallbackRes)
+        assertEquals(R.string.presence_status_offline, presentation.statusBadgeRes)
         assertNull(presentation.unreadImBadge)
     }
 
@@ -479,24 +480,42 @@ class PresenceWidgetAndTilesTest {
     fun `mapWidgetPresentation formats connected, unknown region, unread IM badge, and offline states`() {
         val offline = mapWidgetPresentation(SessionPresenceSnapshot.OFFLINE)
         assertFalse(offline.isConnected)
-        assertEquals("Offline", offline.regionTitle)
-        assertEquals("Offline", offline.statusBadge)
-        assertEquals("—", offline.friendsSummary)
+        assertNull(offline.regionName)
+        assertEquals(R.string.presence_status_offline, offline.regionFallbackRes)
+        assertEquals(R.string.presence_status_offline, offline.statusBadgeRes)
+        assertNull(offline.onlineFriendsCount)
         assertNull(offline.unreadImBadge)
 
-        val unknownRegion = mapWidgetPresentation(
+        val unknownRegionZeroFriends = mapWidgetPresentation(
             SessionPresenceSnapshot(
                 connected = true,
                 regionName = "   ",
-                onlineFriendsCount = 1,
+                onlineFriendsCount = 0,
                 unreadImCount = 0,
             ),
         )
-        assertTrue(unknownRegion.isConnected)
-        assertEquals("—", unknownRegion.regionTitle)
-        assertEquals("Online", unknownRegion.statusBadge)
-        assertEquals("1 friend online", unknownRegion.friendsSummary)
-        assertNull(unknownRegion.unreadImBadge)
+        assertTrue(unknownRegionZeroFriends.isConnected)
+        assertNull(unknownRegionZeroFriends.regionName)
+        assertNull(unknownRegionZeroFriends.regionFallbackRes)
+        assertEquals(R.string.presence_status_online, unknownRegionZeroFriends.statusBadgeRes)
+        assertEquals(0, unknownRegionZeroFriends.onlineFriendsCount)
+        assertNull(unknownRegionZeroFriends.unreadImBadge)
+
+        val singleFriendAway = mapWidgetPresentation(
+            SessionPresenceSnapshot(
+                connected = true,
+                regionName = "Ahern",
+                onlineFriendsCount = 1,
+                unreadImCount = 0,
+                presenceStatus = PresenceStatus.AWAY,
+            ),
+        )
+        assertTrue(singleFriendAway.isConnected)
+        assertEquals("Ahern", singleFriendAway.regionName)
+        assertNull(singleFriendAway.regionFallbackRes)
+        assertEquals(R.string.presence_status_away, singleFriendAway.statusBadgeRes)
+        assertTrue(singleFriendAway.isAway)
+        assertEquals(1, singleFriendAway.onlineFriendsCount)
 
         val busyWithManyIms = mapWidgetPresentation(
             SessionPresenceSnapshot(
@@ -507,11 +526,64 @@ class PresenceWidgetAndTilesTest {
                 presenceStatus = PresenceStatus.BUSY,
             ),
         )
-        assertEquals("Caledon", busyWithManyIms.regionTitle)
-        assertEquals("Busy", busyWithManyIms.statusBadge)
+        assertEquals("Caledon", busyWithManyIms.regionName)
+        assertNull(busyWithManyIms.regionFallbackRes)
+        assertEquals(R.string.presence_status_busy, busyWithManyIms.statusBadgeRes)
         assertTrue(busyWithManyIms.isAway)
-        assertEquals("12 friends online", busyWithManyIms.friendsSummary)
+        assertEquals(12, busyWithManyIms.onlineFriendsCount)
         assertEquals("99+", busyWithManyIms.unreadImBadge)
+    }
+
+    @Test
+    fun `PresenceWidgetDestination binds localized shell tab string resources`() {
+        assertEquals(R.string.tab_world, PresenceWidgetDestination.WORLD.labelRes)
+        assertEquals(R.string.tab_chat, PresenceWidgetDestination.CHAT.labelRes)
+        assertEquals(R.string.tab_people, PresenceWidgetDestination.PEOPLE.labelRes)
+    }
+
+    @Test
+    fun `strings xml defines plural friend count and widget or tile resources`() {
+        val stringsFile = resolveAppFile("src/main/res/values/strings.xml")
+        assertTrue("strings.xml must exist", stringsFile.isFile)
+        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(stringsFile)
+
+        val pluralsNodes = doc.getElementsByTagName("plurals")
+        var friendsPluralFound = false
+        val quantities = mutableMapOf<String, String>()
+        for (i in 0 until pluralsNodes.length) {
+            val node = pluralsNodes.item(i)
+            val name = node.attributes?.getNamedItem("name")?.nodeValue
+            if (name == "presence_widget_friends_online") {
+                friendsPluralFound = true
+                val children = node.childNodes
+                for (j in 0 until children.length) {
+                    val item = children.item(j)
+                    if (item.nodeName == "item") {
+                        val qty = item.attributes?.getNamedItem("quantity")?.nodeValue ?: continue
+                        quantities[qty] = item.textContent ?: ""
+                    }
+                }
+            }
+        }
+        assertTrue("presence_widget_friends_online plurals must exist", friendsPluralFound)
+        assertEquals("%1\$d friend online", quantities["one"])
+        assertEquals("%1\$d friends online", quantities["other"])
+
+        val stringsByName = mutableMapOf<String, String>()
+        val stringNodes = doc.getElementsByTagName("string")
+        for (i in 0 until stringNodes.length) {
+            val node = stringNodes.item(i)
+            val name = node.attributes?.getNamedItem("name")?.nodeValue ?: continue
+            stringsByName[name] = node.textContent ?: ""
+        }
+        assertEquals("Status: %1\$s", stringsByName["presence_widget_status_badge_cd"])
+        assertEquals("%1\$s unread IM", stringsByName["presence_widget_unread_im_cd_one"])
+        assertEquals("%1\$s unread IMs", stringsByName["presence_widget_unread_im_cd_other"])
+        assertEquals("%1\$s, %2\$s", stringsByName["presence_widget_quick_link_cd"])
+        assertEquals("Voice: Offline", stringsByName["qs_tile_voice_offline_legacy_label"])
+        assertEquals("Voice: Off", stringsByName["qs_tile_voice_off_legacy_label"])
+        assertEquals("Away: Offline", stringsByName["qs_tile_away_offline_legacy_label"])
+        assertEquals("%1\$s, %2\$s", stringsByName["qs_tile_content_description"])
     }
 
     @Test
@@ -560,63 +632,51 @@ class PresenceWidgetAndTilesTest {
     }
 
     @Test
-    fun `widget accessibility formatters produce full TalkBack labels for badges and quick links`() {
-        assertEquals("Status: Online", formatStatusBadgeContentDescription("Online"))
-        assertEquals("Status: Away", formatStatusBadgeContentDescription("Away"))
-        assertEquals("Status: Busy", formatStatusBadgeContentDescription("Busy"))
-        assertEquals("Status: Offline", formatStatusBadgeContentDescription("Offline"))
-
-        assertEquals("1 unread IM", formatUnreadImAccessibilityText("1"))
-        assertEquals("3 unread IMs", formatUnreadImAccessibilityText("3"))
-        assertEquals("99+ unread IMs", formatUnreadImAccessibilityText("99+"))
-
-        assertEquals("World", formatQuickLinkContentDescription(PresenceWidgetDestination.WORLD, null))
-        assertEquals("Chat", formatQuickLinkContentDescription(PresenceWidgetDestination.CHAT, null))
-        assertEquals("Chat, 1 unread IM", formatQuickLinkContentDescription(PresenceWidgetDestination.CHAT, "1"))
-        assertEquals("Chat, 3 unread IMs", formatQuickLinkContentDescription(PresenceWidgetDestination.CHAT, "3"))
-        assertEquals("Chat, 99+ unread IMs", formatQuickLinkContentDescription(PresenceWidgetDestination.CHAT, "99+"))
-        assertEquals("People", formatQuickLinkContentDescription(PresenceWidgetDestination.PEOPLE, null))
+    fun `widget accessibility helpers select localized TalkBack string resources for unread IM badges`() {
+        assertEquals(R.string.presence_widget_unread_im_cd_one, unreadImAccessibilityRes("1"))
+        assertEquals(R.string.presence_widget_unread_im_cd_other, unreadImAccessibilityRes("3"))
+        assertEquals(R.string.presence_widget_unread_im_cd_other, unreadImAccessibilityRes("99+"))
     }
 
     @Test
     fun `mapVoiceMuteTileState maps offline, voice-off, live unmuted, and live muted states`() {
         val offline = mapVoiceMuteTileState(SessionPresenceSnapshot.OFFLINE)
         assertEquals(Tile.STATE_UNAVAILABLE, offline.state)
-        assertEquals("Offline", offline.subtitle)
-        assertEquals("Offline", offline.stateDescription)
-        assertEquals("Linkpoint Voice, Offline", offline.contentDescription)
-        assertEquals("Voice: Offline", resolveTileLabel(offline, Build.VERSION_CODES.O))
-        assertEquals("Linkpoint Voice", resolveTileLabel(offline, Build.VERSION_CODES.Q))
+        assertEquals(R.string.qs_tile_voice_mute_label, offline.labelRes)
+        assertEquals(R.string.presence_status_offline, offline.subtitleRes)
+        assertEquals(R.string.presence_status_offline, offline.stateDescriptionRes)
+        assertEquals(R.string.qs_tile_voice_offline_legacy_label, resolveTileLabelRes(offline, Build.VERSION_CODES.O))
+        assertEquals(R.string.qs_tile_voice_mute_label, resolveTileLabelRes(offline, Build.VERSION_CODES.Q))
         assertEquals(R.drawable.ic_qs_voice_mic_off, offline.iconRes)
 
         val voiceOff = mapVoiceMuteTileState(
             SessionPresenceSnapshot(connected = true, regionName = "Ahern", voiceActive = false),
         )
         assertEquals(Tile.STATE_UNAVAILABLE, voiceOff.state)
-        assertEquals("Voice off", voiceOff.subtitle)
-        assertEquals("Voice off", voiceOff.stateDescription)
-        assertEquals("Linkpoint Voice, Voice off", voiceOff.contentDescription)
-        assertEquals("Voice: Off", resolveTileLabel(voiceOff, Build.VERSION_CODES.O))
-        assertEquals("Linkpoint Voice", resolveTileLabel(voiceOff, Build.VERSION_CODES.Q))
+        assertEquals(R.string.qs_tile_voice_mute_label, voiceOff.labelRes)
+        assertEquals(R.string.qs_tile_voice_off, voiceOff.subtitleRes)
+        assertEquals(R.string.qs_tile_voice_off, voiceOff.stateDescriptionRes)
+        assertEquals(R.string.qs_tile_voice_off_legacy_label, resolveTileLabelRes(voiceOff, Build.VERSION_CODES.O))
+        assertEquals(R.string.qs_tile_voice_mute_label, resolveTileLabelRes(voiceOff, Build.VERSION_CODES.Q))
 
         val liveUnmuted = mapVoiceMuteTileState(
             SessionPresenceSnapshot(connected = true, regionName = "Ahern", voiceActive = true, voiceMuted = false),
         )
         assertEquals(Tile.STATE_ACTIVE, liveUnmuted.state)
-        assertEquals("Mic live", liveUnmuted.subtitle)
-        assertEquals("Mic live", liveUnmuted.stateDescription)
-        assertEquals("Linkpoint Voice, Mic live", liveUnmuted.contentDescription)
-        assertEquals("Linkpoint Voice", resolveTileLabel(liveUnmuted, Build.VERSION_CODES.O))
+        assertEquals(R.string.qs_tile_voice_mute_label, liveUnmuted.labelRes)
+        assertEquals(R.string.qs_tile_voice_mic_live, liveUnmuted.subtitleRes)
+        assertEquals(R.string.qs_tile_voice_mic_live, liveUnmuted.stateDescriptionRes)
+        assertEquals(R.string.qs_tile_voice_mute_label, resolveTileLabelRes(liveUnmuted, Build.VERSION_CODES.O))
         assertEquals(R.drawable.ic_qs_voice_mic, liveUnmuted.iconRes)
 
         val liveMuted = mapVoiceMuteTileState(
             SessionPresenceSnapshot(connected = true, regionName = "Ahern", voiceActive = true, voiceMuted = true),
         )
         assertEquals(Tile.STATE_INACTIVE, liveMuted.state)
-        assertEquals("Muted", liveMuted.subtitle)
-        assertEquals("Muted", liveMuted.stateDescription)
-        assertEquals("Linkpoint Voice, Muted", liveMuted.contentDescription)
-        assertEquals("Linkpoint Voice", resolveTileLabel(liveMuted, Build.VERSION_CODES.O))
+        assertEquals(R.string.qs_tile_voice_mute_label, liveMuted.labelRes)
+        assertEquals(R.string.voice_status_muted, liveMuted.subtitleRes)
+        assertEquals(R.string.voice_status_muted, liveMuted.stateDescriptionRes)
+        assertEquals(R.string.qs_tile_voice_mute_label, resolveTileLabelRes(liveMuted, Build.VERSION_CODES.O))
         assertEquals(R.drawable.ic_qs_voice_mic_off, liveMuted.iconRes)
     }
 
@@ -624,41 +684,40 @@ class PresenceWidgetAndTilesTest {
     fun `mapAwayTileState maps offline, online, away, and busy states`() {
         val offline = mapAwayTileState(SessionPresenceSnapshot.OFFLINE)
         assertEquals(Tile.STATE_UNAVAILABLE, offline.state)
-        assertEquals("Offline", offline.subtitle)
-        assertEquals("Offline", offline.stateDescription)
-        assertEquals("Linkpoint Away, Offline", offline.contentDescription)
-        assertEquals("Away: Offline", resolveTileLabel(offline, Build.VERSION_CODES.O))
-        assertEquals("Linkpoint Away", resolveTileLabel(offline, Build.VERSION_CODES.Q))
+        assertEquals(R.string.qs_tile_away_label, offline.labelRes)
+        assertEquals(R.string.presence_status_offline, offline.subtitleRes)
+        assertEquals(R.string.presence_status_offline, offline.stateDescriptionRes)
+        assertEquals(R.string.qs_tile_away_offline_legacy_label, resolveTileLabelRes(offline, Build.VERSION_CODES.O))
+        assertEquals(R.string.qs_tile_away_label, resolveTileLabelRes(offline, Build.VERSION_CODES.Q))
 
         val online = mapAwayTileState(
             SessionPresenceSnapshot(connected = true, presenceStatus = PresenceStatus.ONLINE),
         )
         assertEquals(Tile.STATE_INACTIVE, online.state)
-        assertEquals("Online", online.subtitle)
-        assertEquals("Online", online.stateDescription)
-        assertEquals("Linkpoint Away, Online", online.contentDescription)
-        assertEquals("Linkpoint Away", resolveTileLabel(online, Build.VERSION_CODES.O))
+        assertEquals(R.string.qs_tile_away_label, online.labelRes)
+        assertEquals(R.string.presence_status_online, online.subtitleRes)
+        assertEquals(R.string.presence_status_online, online.stateDescriptionRes)
+        assertEquals(R.string.qs_tile_away_label, resolveTileLabelRes(online, Build.VERSION_CODES.O))
         assertEquals(R.drawable.ic_qs_presence_online, online.iconRes)
 
         val away = mapAwayTileState(
             SessionPresenceSnapshot(connected = true, presenceStatus = PresenceStatus.AWAY),
         )
         assertEquals(Tile.STATE_ACTIVE, away.state)
-        assertEquals("Away", away.subtitle)
-        assertEquals("Away", away.stateDescription)
-        assertEquals("Linkpoint Away, Away", away.contentDescription)
-        assertEquals("Linkpoint Away", resolveTileLabel(away, Build.VERSION_CODES.O))
+        assertEquals(R.string.qs_tile_away_label, away.labelRes)
+        assertEquals(R.string.presence_status_away, away.subtitleRes)
+        assertEquals(R.string.presence_status_away, away.stateDescriptionRes)
+        assertEquals(R.string.qs_tile_away_label, resolveTileLabelRes(away, Build.VERSION_CODES.O))
         assertEquals(R.drawable.ic_qs_presence_away, away.iconRes)
 
         val busy = mapAwayTileState(
             SessionPresenceSnapshot(connected = true, presenceStatus = PresenceStatus.BUSY),
         )
         assertEquals(Tile.STATE_ACTIVE, busy.state)
-        assertEquals("Busy", busy.subtitle)
-        assertEquals("Busy", busy.stateDescription)
-        assertEquals("Linkpoint Busy", busy.label)
-        assertEquals("Linkpoint Busy, Busy", busy.contentDescription)
-        assertEquals("Linkpoint Busy", resolveTileLabel(busy, Build.VERSION_CODES.O))
+        assertEquals(R.string.qs_tile_busy_label, busy.labelRes)
+        assertEquals(R.string.presence_status_busy, busy.subtitleRes)
+        assertEquals(R.string.presence_status_busy, busy.stateDescriptionRes)
+        assertEquals(R.string.qs_tile_busy_label, resolveTileLabelRes(busy, Build.VERSION_CODES.O))
     }
 
     @Test
@@ -697,6 +756,37 @@ class PresenceWidgetAndTilesTest {
         )
         assertEquals(PresenceStatus.ONLINE, nextAwayToggleStatus(PresenceStatus.BUSY))
         assertEquals(listOf(PresenceStatus.AWAY, PresenceStatus.ONLINE), setStatuses)
+    }
+
+    @Test
+    fun `Quick Settings click handlers no-op and do not publish mutated state when host is unavailable`() {
+        val context = StubContext()
+        val initial = SessionPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 2,
+            unreadImCount = 0,
+            voiceActive = true,
+            voiceMuted = false,
+            presenceStatus = PresenceStatus.ONLINE,
+        )
+        val publishedTiles = mutableListOf<SessionPresenceSnapshot>()
+        SessionPresenceStore.tileRefreshDispatcher = { _, snap -> publishedTiles += snap }
+        assertTrue(SessionPresenceStore.publish(context, initial, forceImmediate = true))
+        assertEquals(1, publishedTiles.size)
+
+        var muteCalls = 0
+        val voiceToggled = handleVoiceMuteTileClick(initial, hostAvailable = false) { muteCalls++ }
+        assertFalse(voiceToggled)
+        assertEquals(0, muteCalls)
+
+        val awayTargets = mutableListOf<PresenceStatus>()
+        val nextStatus = handleAwayTileClick(initial, hostAvailable = false) { awayTargets += it }
+        assertNull(nextStatus)
+        assertTrue(awayTargets.isEmpty())
+
+        assertEquals(initial, SessionPresenceStore.snapshot.value)
+        assertEquals(1, publishedTiles.size)
     }
 
     @Test

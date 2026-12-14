@@ -1768,7 +1768,11 @@ class BackgroundNotificationManager internal constructor(
             var firstEmission = true
             session.notifications.collect { records ->
                 val unreadByKey = records
-                    .filter { it.status == NotificationStatus.UNREAD && it.kind != NotificationKind.GROUP_NOTICE }
+                    .filter {
+                        it.status == NotificationStatus.UNREAD &&
+                            it.kind != NotificationKind.MISSED_VOICE_CALL &&
+                            it.kind != NotificationKind.GROUP_NOTICE
+                    }
                     .associateBy { recordAlertKey(it) }
                 if (firstEmission) {
                     firstEmission = false
@@ -1845,6 +1849,8 @@ class BackgroundNotificationManager internal constructor(
             NotificationKind.SIMULATOR_ALERT,
             NotificationKind.WEB_LINK,
             -> "notif:${record.id}"
+
+            NotificationKind.MISSED_VOICE_CALL -> "missed_call:${record.referenceId ?: record.id}"
         }
 
         internal fun formatOfferLine(offer: PendingOffer): String = when (offer) {
