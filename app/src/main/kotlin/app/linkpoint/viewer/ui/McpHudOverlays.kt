@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dangerous
+import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -60,7 +61,7 @@ import kotlinx.coroutines.delay
  * (WCAG 2.2 SC 4.1.3).
  */
 object McpHudAnnouncementDefaults {
-    const val EXPIRY_WARNING_THRESHOLD_SEC: Long = 10L
+    const val EXPIRY_WARNING_THRESHOLD_SEC: Long = 20L
 
     fun formatApprovalRequestAnnouncement(
         pending: McpPendingApproval,
@@ -78,6 +79,14 @@ object McpHudAnnouncementDefaults {
         return "$sec seconds remaining to approve or deny $toolTitle."
     }
 
+    fun formatApprovalExtendedAnnouncement(
+        toolTitle: String,
+        newRemainingSec: Long,
+    ): String {
+        val sec = newRemainingSec.coerceAtLeast(1L)
+        return "Extended timer for $toolTitle. $sec seconds remaining."
+    }
+
     fun formatKillSwitchAlert(): String = "MCP emergency kill switch engaged. All agent actions halted."
 
     fun formatPendingCountStatus(pendingCount: Int): String = when (pendingCount) {
@@ -88,12 +97,32 @@ object McpHudAnnouncementDefaults {
 }
 
 /**
- * Pure state machine that emits at most one assertive expiry warning per approval request when
- * the countdown crosses [McpHudAnnouncementDefaults.EXPIRY_WARNING_THRESHOLD_SEC], preventing
- * 500 ms countdown tick speech spam.
+ * Pure state machine that emits at most one assertive expiry warning per deadline window when
+ * the countdown crosses [McpHudAnnouncementDefaults.EXPIRY_WARNING_THRESHOLD_SEC] (20s per WCAG
+ * 2.2 SC 2.2.1 SCR16), resetting when [onDeadlineChanged] observes an extended deadline and
+ * preventing 500 ms countdown tick speech spam.
  */
 class McpApprovalExpiryTracker {
     private var warned: Boolean = false
+    private var lastExpiresAtMs: Long? = null
+
+    fun reset() {
+        warned = false
+    }
+
+    /**
+     * Records the current deadline and resets the warning latch whenever [expiresAtMs] increases
+     * (e.g. after the user taps Extend). Returns `true` if the deadline was extended.
+     */
+    fun onDeadlineChanged(expiresAtMs: Long): Boolean {
+        val previous = lastExpiresAtMs
+        lastExpiresAtMs = expiresAtMs
+        if (previous != null && expiresAtMs > previous) {
+            warned = false
+            return true
+        }
+        return false
+    }
 
     fun onTick(remainingSec: Long, toolTitle: String): String? {
         if (warned || remainingSec <= 0L || remainingSec > McpHudAnnouncementDefaults.EXPIRY_WARNING_THRESHOLD_SEC) {
@@ -185,6 +214,7 @@ fun McpApprovalOverlayCard(
     queueCount: Int,
     onDecision: (requestId: String, choice: McpApprovalChoice) -> Unit,
     onKillSwitch: () -> Unit,
+    onExtend: (requestId: String) -> Unit = {},
     modifier: Modifier = Modifier,
     restoreFocusRequester: FocusRequester? = null,
 ) {
@@ -202,6 +232,7 @@ fun McpApprovalOverlayCard(
     }
     val expiryTracker = remember(pending.id) { McpApprovalExpiryTracker() }
     var expiryWarning by remember(pending.id) { mutableStateOf("") }
+    var extensionStatus by remember(pending.id) { mutableStateOf("") }
 
     NonModalPanelFocusEffect(
         panelFocusRequester = headerFocusRequester,
@@ -209,7 +240,16 @@ fun McpApprovalOverlayCard(
         focusKey = pending.id,
     )
 
-    LaunchedEffect(pending.id) {
+    LaunchedEffect(pending.id, pending.expiresAtMs) {
+        val updatedRemaining = ((pending.expiresAtMs - System.currentTimeMillis()) / 1000L).coerceAtLeast(0L)
+        remainingSec = updatedRemaining
+        if (expiryTracker.onDeadlineChanged(pending.expiresAtMs)) {
+            expiryWarning = ""
+            extensionStatus = McpHudAnnouncementDefaults.formatApprovalExtendedAnnouncement(
+                toolTitle = pending.toolTitle,
+                newRemainingSec = updatedRemaining,
+            )
+        }
         expiryTracker.onTick(remainingSec, pending.toolTitle)?.let { expiryWarning = it }
         while (remainingSec > 0L) {
             delay(500L)
@@ -218,14 +258,16 @@ fun McpApprovalOverlayCard(
         }
     }
 
+    val isWarningPhase = remainingSec <= McpHudAnnouncementDefaults.EXPIRY_WARNING_THRESHOLD_SEC
+
     ThemedHudSurface(
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 460.dp)
             .semantics { paneTitle = cardTitle }
             .testTag("mcp_approval_card"),
-        accentColor = if (remainingSec <= 10L) cs.error else cs.primary,
-        borderOverride = BorderStroke(1.5.dp, if (remainingSec <= 10L) cs.error else cs.primary),
+        accentColor = if (isWarningPhase) cs.error else cs.primary,
+        borderOverride = BorderStroke(1.5.dp, if (isWarningPhase) cs.error else cs.primary),
         showTopStrip = true,
     ) {
         Column(
@@ -244,6 +286,14 @@ fun McpApprovalOverlayCard(
                         .size(1.dp)
                         .linkpointAssertiveAlert(expiryWarning)
                         .testTag("mcp_approval_expiry_warning"),
+                )
+            }
+            if (extensionStatus.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .size(1.dp)
+                        .linkpointPoliteStatus(extensionStatus)
+                        .testTag("mcp_approval_extension_status"),
                 )
             }
             Row(
@@ -266,7 +316,7 @@ fun McpApprovalOverlayCard(
                 Text(
                     text = if (queueCount > 1) "${remainingSec}s · +${queueCount - 1} queued" else "${remainingSec}s",
                     style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                    color = if (remainingSec <= 10L) cs.error else cs.tertiary,
+                    color = if (isWarningPhase) cs.error else cs.tertiary,
                 )
             }
 
@@ -328,17 +378,18 @@ fun McpApprovalOverlayCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (pending.canApproveForSession) {
-                    ThemedButton(
-                        onClick = { onDecision(pending.id, McpApprovalChoice.APPROVE_FOR_SESSION) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("mcp_approve_session_button"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) {
-                        Text(stringResource(R.string.settings_mcp_hud_allow_for_session))
-                    }
+                ThemedButton(
+                    onClick = { onExtend(pending.id) },
+                    enabled = pending.canExtend,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("mcp_extend_button"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Icon(Icons.Filled.MoreTime, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.settings_mcp_hud_extend))
                 }
                 ThemedButton(
                     onClick = onKillSwitch,
@@ -350,6 +401,19 @@ fun McpApprovalOverlayCard(
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Text(stringResource(R.string.settings_mcp_hud_kill_switch))
+                }
+            }
+
+            if (pending.canApproveForSession) {
+                ThemedButton(
+                    onClick = { onDecision(pending.id, McpApprovalChoice.APPROVE_FOR_SESSION) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("mcp_approve_session_button"),
+                    variant = ThemedButtonVariant.OUTLINED,
+                ) {
+                    Text(stringResource(R.string.settings_mcp_hud_allow_for_session))
                 }
             }
         }
