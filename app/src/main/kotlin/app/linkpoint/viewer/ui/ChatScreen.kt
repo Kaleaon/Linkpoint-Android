@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,6 +50,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import app.linkpoint.core.chat.TranslationExclusionPolicy
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
@@ -64,6 +66,8 @@ import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.chat.ChatTranslationController
+import app.linkpoint.viewer.chat.MessageTranslationState
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -270,6 +274,18 @@ fun ChatScreen(host: ViewerHost) {
                         onClick = { showPresenceDialog = true },
                     )
                     Spacer(Modifier.weight(1f))
+                    if (activeSubView == "local") {
+                        val localAuto by host.chatTranslationLocalAuto.collectAsState()
+                        val targetLang by host.chatTranslationTargetLanguage.collectAsState()
+                        val detectedMap by host.chatTranslationController.conversationDetectedLanguages.collectAsState()
+                        AutoTranslateHeaderChip(
+                            enabled = localAuto,
+                            targetLanguage = targetLang,
+                            detectedSourceLanguage = detectedMap[ChatTranslationController.LOCAL_CONVERSATION_ID],
+                            onToggle = { host.setChatTranslationLocalAuto(!localAuto) },
+                            testTag = "local_chat_auto_translate_chip",
+                        )
+                    }
                     ThemedHudChip(
                         label = "Logs",
                         icon = Icons.Filled.History,
@@ -330,6 +346,14 @@ fun ChatScreen(host: ViewerHost) {
                 host.groupTarget.value = groupId to groupName
                 host.subViews.select(ScreenSubViewRegistry.SCREEN_CHAT, "group")
             },
+        )
+    }
+    val pendingDownloadPrompt by host.chatTranslationController.pendingDownloadPrompt.collectAsState()
+    pendingDownloadPrompt?.let { prompt ->
+        ModelDownloadConfirmationDialog(
+            prompt = prompt,
+            onConfirm = { host.chatTranslationController.confirmPendingModelDownload(allowMetered = true) },
+            onDismiss = { host.chatTranslationController.dismissPendingModelDownload() },
         )
     }
 }
@@ -435,6 +459,10 @@ private fun LocalChat(
     onOpenFullLog: () -> Unit,
 ) {
     val mutedIds by host.session.mutedIds.collectAsState()
+    val localAuto by host.chatTranslationLocalAuto.collectAsState()
+    val targetLang by host.chatTranslationTargetLanguage.collectAsState()
+    val translationStates by host.chatTranslationController.messageStates.collectAsState()
+    val detectedLanguages by host.chatTranslationController.conversationDetectedLanguages.collectAsState()
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
@@ -443,6 +471,31 @@ private fun LocalChat(
     var slashStatusAnnouncement by remember { mutableStateOf("") }
     var slashErrorAnnouncement by remember { mutableStateOf("") }
     var commandError by remember { mutableStateOf<String?>(null) }
+    var replyTranslateEnabled by rememberSaveable { mutableStateOf(false) }
+    var replyLanguageCode by rememberSaveable {
+        mutableStateOf(detectedLanguages[ChatTranslationController.LOCAL_CONVERSATION_ID] ?: if (targetLang == "es") "en" else "es")
+    }
+    var showReplyLanguagePicker by rememberSaveable { mutableStateOf(false) }
+    val outgoingPreview = rememberOutgoingTranslationPreview(
+        host = host,
+        enabled = replyTranslateEnabled,
+        draftText = text,
+        replyLanguageCode = replyLanguageCode,
+        isLocalChat = true,
+    )
+    LaunchedEffect(localAuto, lines, targetLang) {
+        if (localAuto) {
+            for (entry in lines.takeLast(30)) {
+                host.chatTranslationController.autoTranslateIncoming(
+                    conversationId = ChatTranslationController.LOCAL_CONVERSATION_ID,
+                    messageId = entry.id,
+                    rawText = AccessibleControlsDefaults.formatChatBodyText(entry),
+                    isOutgoing = entry.outgoing,
+                    isSystemMessage = entry.kind == ChatKind.SYSTEM,
+                )
+            }
+        }
+    }
     LaunchedEffect(isConnected) {
         if (isConnected && commandError == disconnectedMsg) {
             commandError = null
@@ -513,7 +566,26 @@ private fun LocalChat(
             resolveAgentName = { host.session.knownName(it) },
             resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
             onOpenFullLog = onOpenFullLog,
+            translationStates = translationStates,
+            onTranslateMessage = { msgId, body ->
+                host.chatTranslationController.translateMessage(
+                    messageId = msgId,
+                    rawText = body,
+                    conversationId = ChatTranslationController.LOCAL_CONVERSATION_ID,
+                )
+            },
+            onToggleOriginal = { msgId -> host.chatTranslationController.toggleShowOriginal(msgId) },
         )
+        if (showReplyLanguagePicker) {
+            TranslationTargetLanguageSheet(
+                selectedCode = replyLanguageCode,
+                onSelect = { code ->
+                    replyLanguageCode = code
+                    showReplyLanguagePicker = false
+                },
+                onDismiss = { showReplyLanguagePicker = false },
+            )
+        }
         val cs = MaterialTheme.colorScheme
         val layout = LocalLinkpointLayout.current
         Composer(
@@ -531,6 +603,20 @@ private fun LocalChat(
             onFocusChange = { focused ->
                 inputFocused = focused
                 host.worldInput.textInputFocused = focused
+            },
+            replyTranslateEnabled = replyTranslateEnabled,
+            onToggleReplyTranslate = { replyTranslateEnabled = !replyTranslateEnabled },
+            previewBanner = if (replyTranslateEnabled) {
+                {
+                    OutgoingTranslationPreviewStrip(
+                        replyLanguageCode = replyLanguageCode,
+                        previewState = outgoingPreview,
+                        onPickLanguage = { showReplyLanguagePicker = true },
+                        onClose = { replyTranslateEnabled = false },
+                    )
+                }
+            } else {
+                null
             },
             leadingControl = {
                 val pillShape = MaterialTheme.shapes.small
@@ -590,7 +676,12 @@ private fun LocalChat(
             },
         ) {
             host.session.setLocalChatTyping(false)
-            when (val result = dispatchChatOrSlashCommand(host, text, range, scope)) {
+            val payload = if (replyTranslateEnabled && !outgoingPreview.isExcluded && !outgoingPreview.translatedText.isNullOrBlank()) {
+                outgoingPreview.translatedText
+            } else {
+                text
+            }
+            when (val result = dispatchChatOrSlashCommand(host, payload, range, scope)) {
                 SlashCommandDispatchResult.Ignored -> {
                     commandError = validateSlashCommandError(text, range)
                 }
@@ -937,8 +1028,45 @@ private fun Messages(
         val typingPeers by host.session.typingPeers.collectAsState()
         val peerIsTyping = id in typingPeers
         val blocked = id in mutedIds
+        val imConversationId = ChatTranslationController.imConversationId(id.toString())
+        val autoThreadIds by host.chatTranslationAutoThreadIds.collectAsState()
+        val imAutoTranslate = imConversationId in autoThreadIds
+        val targetLang by host.chatTranslationTargetLanguage.collectAsState()
+        val translationStates by host.chatTranslationController.messageStates.collectAsState()
+        val detectedLanguages by host.chatTranslationController.conversationDetectedLanguages.collectAsState()
+        val detectedSourceLang = detectedLanguages[imConversationId]
         var text by remember(id) { mutableStateOf("") }
         var imError by remember(id) { mutableStateOf<String?>(null) }
+        var replyTranslateEnabled by rememberSaveable(id) { mutableStateOf(false) }
+        var replyLanguageCode by rememberSaveable(id) {
+            mutableStateOf(detectedSourceLang ?: if (targetLang == "es") "en" else "es")
+        }
+        var showReplyLanguagePicker by rememberSaveable(id) { mutableStateOf(false) }
+        LaunchedEffect(detectedSourceLang) {
+            if (!replyTranslateEnabled && !detectedSourceLang.isNullOrBlank() && detectedSourceLang != targetLang) {
+                replyLanguageCode = detectedSourceLang
+            }
+        }
+        val outgoingPreview = rememberOutgoingTranslationPreview(
+            host = host,
+            enabled = replyTranslateEnabled,
+            draftText = text,
+            replyLanguageCode = replyLanguageCode,
+            isLocalChat = false,
+        )
+        LaunchedEffect(imAutoTranslate, lines, targetLang, imConversationId) {
+            if (imAutoTranslate) {
+                for (entry in lines.takeLast(30)) {
+                    host.chatTranslationController.autoTranslateIncoming(
+                        conversationId = imConversationId,
+                        messageId = entry.id,
+                        rawText = AccessibleControlsDefaults.formatChatBodyText(entry),
+                        isOutgoing = entry.outgoing,
+                        isSystemMessage = entry.kind == ChatKind.SYSTEM,
+                    )
+                }
+            }
+        }
         LaunchedEffect(isConnected) {
             if (isConnected && imError == disconnectedMsg) {
                 imError = null
@@ -991,15 +1119,25 @@ private fun Messages(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton({ openId = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Text(
-                text = openName,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .linkpointHeading(),
-            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = openName,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.linkpointHeading(),
+                )
+                AutoTranslateHeaderChip(
+                    enabled = imAutoTranslate,
+                    targetLanguage = targetLang,
+                    detectedSourceLanguage = detectedSourceLang,
+                    onToggle = { host.toggleChatTranslationThreadAuto(imConversationId) },
+                    testTag = "im_auto_translate_chip",
+                )
+            }
             if (id != me && sid != null) {
                 IconButton(
                     onClick = {
@@ -1127,7 +1265,26 @@ private fun Messages(
             resolveAgentName = { host.session.knownName(it) },
             resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
             onOpenFullLog = onOpenFullLog,
+            translationStates = translationStates,
+            onTranslateMessage = { msgId, body ->
+                host.chatTranslationController.translateMessage(
+                    messageId = msgId,
+                    rawText = body,
+                    conversationId = imConversationId,
+                )
+            },
+            onToggleOriginal = { msgId -> host.chatTranslationController.toggleShowOriginal(msgId) },
         )
+        if (showReplyLanguagePicker) {
+            TranslationTargetLanguageSheet(
+                selectedCode = replyLanguageCode,
+                onSelect = { code ->
+                    replyLanguageCode = code
+                    showReplyLanguagePicker = false
+                },
+                onDismiss = { showReplyLanguagePicker = false },
+            )
+        }
         if (peerIsTyping) {
             Text(
                 text = stringResource(R.string.social_chat_is_typing, openName),
@@ -1150,14 +1307,37 @@ private fun Messages(
                 inputFocused = focused
                 host.worldInput.textInputFocused = focused
             },
+            replyTranslateEnabled = replyTranslateEnabled,
+            onToggleReplyTranslate = { replyTranslateEnabled = !replyTranslateEnabled },
+            previewBanner = if (replyTranslateEnabled) {
+                {
+                    OutgoingTranslationPreviewStrip(
+                        replyLanguageCode = replyLanguageCode,
+                        previewState = outgoingPreview,
+                        onPickLanguage = { showReplyLanguagePicker = true },
+                        onClose = { replyTranslateEnabled = false },
+                    )
+                }
+            } else {
+                null
+            },
         ) {
             host.session.setImTyping(id, false)
+            val translatedPayload = if (replyTranslateEnabled && !outgoingPreview.isExcluded && !outgoingPreview.translatedText.isNullOrBlank()) {
+                outgoingPreview.translatedText
+            } else {
+                null
+            }
             if (runConnectedSessionAction(
                     session = host.session,
                     disconnectedMessage = disconnectedMsg,
                     onDisconnected = { imError = it },
                 ) {
-                    host.session.sendInstantMessage(id, text, peerName = openName)
+                    if (translatedPayload != null) {
+                        host.session.sendInstantMessage(id, translatedPayload, peerName = openName)
+                    } else {
+                        host.session.sendInstantMessage(id, text, peerName = openName)
+                    }
                 }
             ) {
                 imError = null
@@ -1753,6 +1933,43 @@ private fun GroupsChat(
         }
         val groupCtx = LocalContext.current
         val groupScope = rememberCoroutineScope()
+        val groupConversationId = ChatTranslationController.groupConversationId(gid.toString())
+        val autoThreadIds by host.chatTranslationAutoThreadIds.collectAsState()
+        val groupAutoTranslate = groupConversationId in autoThreadIds
+        val targetLang by host.chatTranslationTargetLanguage.collectAsState()
+        val translationStates by host.chatTranslationController.messageStates.collectAsState()
+        val detectedLanguages by host.chatTranslationController.conversationDetectedLanguages.collectAsState()
+        val detectedSourceLang = detectedLanguages[groupConversationId]
+        var replyTranslateEnabled by rememberSaveable(gid) { mutableStateOf(false) }
+        var replyLanguageCode by rememberSaveable(gid) {
+            mutableStateOf(detectedSourceLang ?: if (targetLang == "es") "en" else "es")
+        }
+        var showReplyLanguagePicker by rememberSaveable(gid) { mutableStateOf(false) }
+        LaunchedEffect(detectedSourceLang) {
+            if (!replyTranslateEnabled && !detectedSourceLang.isNullOrBlank() && detectedSourceLang != targetLang) {
+                replyLanguageCode = detectedSourceLang
+            }
+        }
+        val outgoingPreview = rememberOutgoingTranslationPreview(
+            host = host,
+            enabled = replyTranslateEnabled,
+            draftText = text,
+            replyLanguageCode = replyLanguageCode,
+            isLocalChat = false,
+        )
+        LaunchedEffect(groupAutoTranslate, lines, targetLang, groupConversationId) {
+            if (groupAutoTranslate) {
+                for (entry in lines.takeLast(30)) {
+                    host.chatTranslationController.autoTranslateIncoming(
+                        conversationId = groupConversationId,
+                        messageId = entry.id,
+                        rawText = entry.text,
+                        isOutgoing = entry.outgoing,
+                        isSystemMessage = false,
+                    )
+                }
+            }
+        }
         val groupMicPermLauncher = rememberLauncherForActivityResult(
             ActivityResultContracts.RequestPermission(),
         ) { granted ->
@@ -1840,6 +2057,13 @@ private fun GroupsChat(
                     checked = showRoster,
                     onClick = { showRoster = !showRoster },
                     modifier = Modifier.testTag("group_roster_toggle"),
+                )
+                AutoTranslateHeaderChip(
+                    enabled = groupAutoTranslate,
+                    targetLanguage = targetLang,
+                    detectedSourceLanguage = detectedSourceLang,
+                    onToggle = { host.toggleChatTranslationThreadAuto(groupConversationId) },
+                    testTag = "group_auto_translate_chip",
                 )
                 ThemedButton(
                     onClick = { showNotices = !showNotices },
@@ -1941,6 +2165,15 @@ private fun GroupsChat(
                         resolveAgentName = { host.session.knownName(it) },
                         resolveGroupName = { id -> host.session.groups.value.firstOrNull { it.id == id }?.name },
                         onOpenFullLog = onOpenFullLog,
+                        translationStates = translationStates,
+                        onTranslateMessage = { msgId, body ->
+                            host.chatTranslationController.translateMessage(
+                                messageId = msgId,
+                                rawText = body,
+                                conversationId = groupConversationId,
+                            )
+                        },
+                        onToggleOriginal = { msgId -> host.chatTranslationController.toggleShowOriginal(msgId) },
                     )
                 }
 
@@ -2011,6 +2244,17 @@ private fun GroupsChat(
                 }
             }
 
+            if (showReplyLanguagePicker) {
+                TranslationTargetLanguageSheet(
+                    selectedCode = replyLanguageCode,
+                    onSelect = { code ->
+                        replyLanguageCode = code
+                        showReplyLanguagePicker = false
+                    },
+                    onDismiss = { showReplyLanguagePicker = false },
+                )
+            }
+
             Composer(
                 text = text,
                 onText = {
@@ -2020,13 +2264,36 @@ private fun GroupsChat(
                 hint = stringResource(R.string.chat_message_hint, resolvedGroupName),
                 errorMessage = groupError,
                 onFocusChange = { host.worldInput.textInputFocused = it },
+                replyTranslateEnabled = replyTranslateEnabled,
+                onToggleReplyTranslate = { replyTranslateEnabled = !replyTranslateEnabled },
+                previewBanner = if (replyTranslateEnabled) {
+                    {
+                        OutgoingTranslationPreviewStrip(
+                            replyLanguageCode = replyLanguageCode,
+                            previewState = outgoingPreview,
+                            onPickLanguage = { showReplyLanguagePicker = true },
+                            onClose = { replyTranslateEnabled = false },
+                        )
+                    }
+                } else {
+                    null
+                },
             ) {
+                val translatedPayload = if (replyTranslateEnabled && !outgoingPreview.isExcluded && !outgoingPreview.translatedText.isNullOrBlank()) {
+                    outgoingPreview.translatedText
+                } else {
+                    null
+                }
                 if (runConnectedSessionAction(
                         session = host.session,
                         disconnectedMessage = disconnectedMsg,
                         onDisconnected = { groupError = it },
                     ) {
-                        host.session.sendGroupChat(gid, text)
+                        if (translatedPayload != null) {
+                            host.session.sendGroupChat(gid, translatedPayload)
+                        } else {
+                            host.session.sendGroupChat(gid, text)
+                        }
                     }
                 ) {
                     groupError = null
@@ -2047,6 +2314,7 @@ private data class TranscriptMessage(
     val actionSenderName: String,
     val isObject: Boolean,
     val isHistorical: Boolean,
+    val isSystem: Boolean = false,
 )
 
 private fun ChatEntry.toTranscriptMessage(): TranscriptMessage {
@@ -2067,6 +2335,7 @@ private fun ChatEntry.toTranscriptMessage(): TranscriptMessage {
         actionSenderName = fromName.ifBlank { senderHeader },
         isObject = kind == ChatKind.OBJECT_IM,
         isHistorical = isHistorical,
+        isSystem = kind == ChatKind.SYSTEM,
     )
 }
 
@@ -2107,6 +2376,9 @@ private fun TranscriptList(
     resolveAgentName: ((UUID) -> String?)? = null,
     resolveGroupName: ((UUID) -> String?)? = null,
     onOpenFullLog: (() -> Unit)? = null,
+    translationStates: Map<Long, MessageTranslationState> = emptyMap(),
+    onTranslateMessage: ((messageId: Long, bodyText: String) -> Unit)? = null,
+    onToggleOriginal: ((messageId: Long) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -2129,6 +2401,10 @@ private fun TranscriptList(
             onToggleBlock = { id, name, isObject, currentlyMuted ->
                 onToggleBlock?.invoke(id, name, isObject, currentlyMuted)
             },
+            onTranslateMessage = onTranslateMessage?.let { translate ->
+                { action -> translate(action.messageId, action.bodyText) }
+            },
+            onToggleOriginal = onToggleOriginal,
         )
     }
 
@@ -2156,8 +2432,20 @@ private fun TranscriptList(
             val canBlock = onToggleBlock != null && !msg.outgoing && senderId != null && senderId != selfId
             val isMuted = senderId != null && senderId in mutedIds
             val landmarks = remember(msg.bodyText) { extractSlurlDestinations(msg.bodyText) }
+            val translationState = translationStates[msg.id]
+            val translatedEntry = translationState as? MessageTranslationState.Translated
+            val canTranslate = onTranslateMessage != null && !TranslationExclusionPolicy.shouldExclude(
+                text = msg.bodyText,
+                isSystemMessage = msg.isSystem,
+            )
+            val displayBody = if (translatedEntry != null && !translatedEntry.showingOriginal) {
+                translatedEntry.translatedText
+            } else {
+                msg.bodyText
+            }
             val openActions = {
                 actionTarget = ChatMessageActionTarget(
+                    messageId = msg.id,
                     senderId = senderId,
                     senderName = msg.actionSenderName,
                     bodyText = msg.bodyText,
@@ -2165,6 +2453,9 @@ private fun TranscriptList(
                     isObject = msg.isObject,
                     canBlock = canBlock,
                     isMuted = isMuted,
+                    canTranslate = canTranslate,
+                    isTranslated = translatedEntry != null,
+                    showingOriginal = translatedEntry?.showingOriginal == true,
                 )
             }
             val bubbleBg = when {
@@ -2230,13 +2521,21 @@ private fun TranscriptList(
                     ) {
                         LinkifiedMessageText(
                             messageId = msg.id,
-                            rawText = msg.bodyText,
+                            rawText = displayBody,
                             onLinkClick = { uri -> onLinkClick?.invoke(uri, msg.senderHeader) },
                             style = MaterialTheme.typography.bodyMedium,
                             color = bodyColor,
                             resolveAgentName = resolveAgentName,
                             resolveGroupName = resolveGroupName,
                         )
+                        if (translationState != null) {
+                            InlineTranslationFooter(
+                                messageId = msg.id,
+                                state = translationState,
+                                onToggleOriginal = { onToggleOriginal?.invoke(msg.id) },
+                                onRetry = { onTranslateMessage?.invoke(msg.id, msg.bodyText) },
+                            )
+                        }
                         for (dest in landmarks) {
                             LandmarkCard(
                                 destination = dest,
@@ -2314,6 +2613,9 @@ private fun Composer(
     errorMessage: String? = null,
     onFocusChange: (Boolean) -> Unit = {},
     leadingControl: (@Composable () -> Unit)? = null,
+    replyTranslateEnabled: Boolean = false,
+    onToggleReplyTranslate: (() -> Unit)? = null,
+    previewBanner: (@Composable () -> Unit)? = null,
     onSend: () -> Unit,
 ) {
     var isFocused by remember { mutableStateOf(false) }
@@ -2330,6 +2632,7 @@ private fun Composer(
             .testTag("chat_composer_bar"),
     ) {
         Column(Modifier.fillMaxWidth()) {
+            previewBanner?.invoke()
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
             Row(
                 modifier = Modifier
@@ -2377,6 +2680,24 @@ private fun Composer(
                         .testTag("chat_composer_input"),
                     maxLines = 4,
                 )
+                if (onToggleReplyTranslate != null) {
+                    IconButton(
+                        onClick = onToggleReplyTranslate,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("chat_composer_translate_toggle"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Translate,
+                            contentDescription = stringResource(R.string.social_chat_reply_translate_toggle_cd),
+                            tint = if (replyTranslateEnabled) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                }
                 IconButton(
                     onClick = onSend,
                     enabled = text.isNotBlank(),

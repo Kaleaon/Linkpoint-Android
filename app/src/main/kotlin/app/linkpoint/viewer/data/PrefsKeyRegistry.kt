@@ -249,6 +249,10 @@ object PrefsKeyRegistry {
         // ---- Social & AO ----
         add(ExactPrefKeySpec("contacts", SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
         add(ExactPrefKeySpec("chat_logs_enabled", SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("chat_translation_target_lang", SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
+        add(ExactPrefKeySpec("chat_translation_local_auto", SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("chat_translation_auto_threads", SettingsCategory.SOCIAL_AO, PrefValueType.STRING))
+        add(ExactPrefKeySpec("chat_translation_wifi_only", SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_NOTIFY_PRIVATE_IM, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_NOTIFY_GROUP_CHAT, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_NOTIFY_LOCAL_CHAT, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))

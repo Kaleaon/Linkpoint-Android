@@ -526,4 +526,27 @@
     <string name="settings_language_selected_cd">Sélectionnée</string>
     <string name="settings_language_no_results">Aucune langue ne correspond à « %1$s ».</string>
     <string name="settings_language_change_action">Changer de langue</string>
+    <plurals name="settings_chat_translation_subtitle">
+        <item quantity="one">Cible : %1$s · %2$d pack hors ligne installé</item>
+        <item quantity="many">Cible : %1$s · %2$d packs hors ligne installés</item>
+        <item quantity="other">Cible : %1$s · %2$d packs hors ligne installés</item>
+    </plurals>
+    <string name="settings_chat_translation_title">Traduction du chat sur l\'appareil</string>
+    <string name="settings_chat_translation_target_action">Langue cible : %1$s</string>
+    <string name="settings_chat_translation_local_auto_title">Traduire automatiquement le chat local</string>
+    <string name="settings_chat_translation_local_auto_summary">Traduit automatiquement en ligne sur l\'appareil les messages locaux reçus dans une autre langue</string>
+    <string name="settings_chat_translation_wifi_only_title">Téléchargement des packs en Wi-Fi uniquement</string>
+    <string name="settings_chat_translation_wifi_only_summary">Demander avant de télécharger les modèles hors ligne (~30 Mo) sur une connexion mobile ou limitée</string>
+    <string name="settings_chat_translation_downloaded_packs_header">Packs hors ligne téléchargés</string>
+    <string name="settings_chat_translation_manage_packs_action">Gérer les packs de langues hors ligne</string>
+    <string name="settings_chat_translation_picker_title">Langue cible de traduction</string>
+    <string name="settings_chat_translation_picker_subtitle">Fonctionne localement et en toute confidentialité via ML Kit (59 langues)</string>
+    <string name="settings_chat_translation_search_hint">Rechercher une langue ou un code…</string>
+    <string name="settings_chat_translation_packs_title">Packs de langues hors ligne</string>
+    <string name="settings_chat_translation_packs_subtitle">Téléchargez ou supprimez les modèles de traduction locaux (~30 Mo)</string>
+    <string name="settings_chat_translation_pack_downloading">Téléchargement…</string>
+    <string name="settings_chat_translation_pack_downloaded">Téléchargé · Prêt hors ligne</string>
+    <string name="settings_chat_translation_pack_size_hint">Pack hors ligne (~30 Mo)</string>
+    <string name="settings_chat_translation_pack_download">Télécharger</string>
+    <string name="settings_chat_translation_pack_delete">Supprimer</string>
 </resources>

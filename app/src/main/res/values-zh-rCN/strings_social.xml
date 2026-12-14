@@ -445,4 +445,25 @@
     <plurals name="notif_unread_messages_count">
         <item quantity="other">%1$d 条未读消息</item>
     </plurals>
+    <string name="social_chat_translate_action">翻译</string>
+    <string name="social_chat_show_original">显示原文</string>
+    <string name="social_chat_show_translation">显示译文</string>
+    <string name="social_chat_translated_from">译自 %1$s</string>
+    <string name="social_chat_translating">正在翻译…</string>
+    <string name="social_chat_translation_retry">重试</string>
+    <string name="social_chat_auto_translate_chip">自动翻译</string>
+    <string name="social_chat_auto_translate_pair">自动翻译：%1$s -&gt; %2$s</string>
+    <string name="social_chat_auto_translate_target">自动翻译 -&gt; %1$s</string>
+    <string name="social_chat_auto_translate_cd">自动翻译收到的消息</string>
+    <string name="social_chat_reply_in_chip">用 %1$s 回复</string>
+    <string name="social_chat_reply_preview_sending">将以 %1$s 发送：%2$s</string>
+    <string name="social_chat_reply_preview_hint">输入消息以预览 %1$s 译文</string>
+    <string name="social_chat_reply_preview_excluded">斜杠命令、动作和 SLURL 将按原样发送</string>
+    <string name="social_chat_reply_translate_toggle_cd">切换发送回复翻译</string>
+    <string name="social_chat_reply_translate_close_cd">关闭翻译预览</string>
+    <string name="social_chat_model_download_title">下载离线语言包？</string>
+    <string name="social_chat_model_download_metered_body">在 %1$s 和 %2$s 之间翻译需要离线语言包（约 %3$d MB）。当前已开启仅限 Wi-Fi 下载且正在使用按流量计费的网络。</string>
+    <string name="social_chat_model_download_body">在 %1$s 和 %2$s 之间翻译需要下载离线语言包（约 %3$d MB）。翻译将在你的设备上私密运行。</string>
+    <string name="social_chat_model_download_confirm">下载</string>
+    <string name="social_chat_model_download_cancel">取消</string>
 </resources>

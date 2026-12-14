@@ -512,4 +512,25 @@
     <string name="settings_language_selected_cd">選択中</string>
     <string name="settings_language_no_results">「%1$s」に一致する言語がありません。</string>
     <string name="settings_language_change_action">言語を変更</string>
+    <plurals name="settings_chat_translation_subtitle">
+        <item quantity="other">翻訳先: %1$s · オフラインパック %2$d 件インストール済み</item>
+    </plurals>
+    <string name="settings_chat_translation_title">端末内チャット翻訳</string>
+    <string name="settings_chat_translation_target_action">翻訳先言語: %1$s</string>
+    <string name="settings_chat_translation_local_auto_title">ローカルチャットを自動翻訳</string>
+    <string name="settings_chat_translation_local_auto_summary">受信した外国語のローカルチャットを端末内で自動的にインライン翻訳します</string>
+    <string name="settings_chat_translation_wifi_only_title">Wi-Fiのみで言語パックをダウンロード</string>
+    <string name="settings_chat_translation_wifi_only_summary">モバイル回線や従量制接続でオフライン翻訳モデル（約30 MB）をダウンロードする前に確認します</string>
+    <string name="settings_chat_translation_downloaded_packs_header">ダウンロード済みのオフラインパック</string>
+    <string name="settings_chat_translation_manage_packs_action">オフライン言語パックを管理</string>
+    <string name="settings_chat_translation_picker_title">翻訳先の言語</string>
+    <string name="settings_chat_translation_picker_subtitle">ML Kit により端末内でプライベートに実行（59言語）</string>
+    <string name="settings_chat_translation_search_hint">言語またはコードを検索…</string>
+    <string name="settings_chat_translation_packs_title">オフライン言語パック</string>
+    <string name="settings_chat_translation_packs_subtitle">約30 MBの端末内翻訳モデルをダウンロードまたは削除</string>
+    <string name="settings_chat_translation_pack_downloading">ダウンロード中…</string>
+    <string name="settings_chat_translation_pack_downloaded">ダウンロード済み · オフライン対応</string>
+    <string name="settings_chat_translation_pack_size_hint">約30 MBのオフラインパック</string>
+    <string name="settings_chat_translation_pack_download">ダウンロード</string>
+    <string name="settings_chat_translation_pack_delete">削除</string>
 </resources>

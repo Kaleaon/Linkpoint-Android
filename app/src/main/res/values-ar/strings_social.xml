@@ -525,4 +525,25 @@
         <item quantity="many">%1$d رسالة غير مقروءة</item>
         <item quantity="other">%1$d رسالة غير مقروءة</item>
     </plurals>
+    <string name="social_chat_translate_action">ترجمة</string>
+    <string name="social_chat_show_original">عرض الأصل</string>
+    <string name="social_chat_show_translation">عرض الترجمة</string>
+    <string name="social_chat_translated_from">مترجم من %1$s</string>
+    <string name="social_chat_translating">جارٍ الترجمة…</string>
+    <string name="social_chat_translation_retry">إعادة المحاولة</string>
+    <string name="social_chat_auto_translate_chip">ترجمة تلقائية</string>
+    <string name="social_chat_auto_translate_pair">ترجمة تلقائية: %1$s -&gt; %2$s</string>
+    <string name="social_chat_auto_translate_target">ترجمة تلقائية -&gt; %1$s</string>
+    <string name="social_chat_auto_translate_cd">ترجمة الرسائل الواردة تلقائيًا</string>
+    <string name="social_chat_reply_in_chip">الرد بـ %1$s</string>
+    <string name="social_chat_reply_preview_sending">الإرسال بـ %1$s: %2$s</string>
+    <string name="social_chat_reply_preview_hint">اكتب رسالة لمعاينة الترجمة بـ %1$s</string>
+    <string name="social_chat_reply_preview_excluded">يتم إرسال أوامر الشرطة المائلة والإيماءات وروابط SLURL دون تغيير</string>
+    <string name="social_chat_reply_translate_toggle_cd">تبديل ترجمة الرد الصادر</string>
+    <string name="social_chat_reply_translate_close_cd">إغلاق معاينة الترجمة</string>
+    <string name="social_chat_model_download_title">تنزيل حزمة لغة غير متصلة؟</string>
+    <string name="social_chat_model_download_metered_body">تتطلب الترجمة بين %1$s و%2$s حزمة لغة غير متصلة (~%3$d ميغابايت). التنزيل عبر Wi-Fi فقط مفعّل وأنت حاليًا على اتصال محدود.</string>
+    <string name="social_chat_model_download_body">تتطلب الترجمة بين %1$s و%2$s تنزيل حزمة لغة غير متصلة (~%3$d ميغابايت). تعمل الترجمة بخصوصية على جهازك.</string>
+    <string name="social_chat_model_download_confirm">تنزيل</string>
+    <string name="social_chat_model_download_cancel">إلغاء</string>
 </resources>

@@ -526,4 +526,27 @@
     <string name="settings_language_selected_cd">Selecionado</string>
     <string name="settings_language_no_results">Nenhum idioma corresponde a \"%1$s\".</string>
     <string name="settings_language_change_action">Alterar idioma</string>
+    <plurals name="settings_chat_translation_subtitle">
+        <item quantity="one">Destino: %1$s · %2$d pacote offline instalado</item>
+        <item quantity="many">Destino: %1$s · %2$d pacotes offline instalados</item>
+        <item quantity="other">Destino: %1$s · %2$d pacotes offline instalados</item>
+    </plurals>
+    <string name="settings_chat_translation_title">Tradução de chat no dispositivo</string>
+    <string name="settings_chat_translation_target_action">Idioma de destino: %1$s</string>
+    <string name="settings_chat_translation_local_auto_title">Traduzir chat local automaticamente</string>
+    <string name="settings_chat_translation_local_auto_summary">Traduz automaticamente mensagens recebidas de outros idiomas no chat local no dispositivo</string>
+    <string name="settings_chat_translation_wifi_only_title">Baixar pacotes apenas por Wi-Fi</string>
+    <string name="settings_chat_translation_wifi_only_summary">Perguntar antes de baixar modelos offline (~30 MB) em redes móveis ou limitadas</string>
+    <string name="settings_chat_translation_downloaded_packs_header">Pacotes offline baixados</string>
+    <string name="settings_chat_translation_manage_packs_action">Gerenciar pacotes de idioma offline</string>
+    <string name="settings_chat_translation_picker_title">Idioma de destino da tradução</string>
+    <string name="settings_chat_translation_picker_subtitle">Executa de forma privada no dispositivo via ML Kit (59 idiomas)</string>
+    <string name="settings_chat_translation_search_hint">Pesquisar idioma ou código…</string>
+    <string name="settings_chat_translation_packs_title">Pacotes de idioma offline</string>
+    <string name="settings_chat_translation_packs_subtitle">Baixe ou exclua modelos de tradução no dispositivo (~30 MB)</string>
+    <string name="settings_chat_translation_pack_downloading">Baixando…</string>
+    <string name="settings_chat_translation_pack_downloaded">Baixado · Pronto offline</string>
+    <string name="settings_chat_translation_pack_size_hint">Pacote offline (~30 MB)</string>
+    <string name="settings_chat_translation_pack_download">Baixar</string>
+    <string name="settings_chat_translation_pack_delete">Excluir</string>
 </resources>

@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -252,6 +253,7 @@ internal fun buildGroupRosterParticipants(
 }
 
 internal data class ChatMessageActionTarget(
+    val messageId: Long = 0L,
     val senderId: UUID?,
     val senderName: String,
     val bodyText: String,
@@ -259,6 +261,9 @@ internal data class ChatMessageActionTarget(
     val isObject: Boolean,
     val canBlock: Boolean,
     val isMuted: Boolean,
+    val canTranslate: Boolean = true,
+    val isTranslated: Boolean = false,
+    val showingOriginal: Boolean = false,
 )
 
 @Composable
@@ -490,6 +495,8 @@ internal fun ChatMessageActionSheet(
     onCopyMessage: (String) -> Unit,
     onToggleBlock: (UUID, String, Boolean, Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onTranslateMessage: ((ChatMessageActionTarget) -> Unit)? = null,
+    onToggleOriginal: ((Long) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -551,6 +558,49 @@ internal fun ChatMessageActionSheet(
                     style = MaterialTheme.typography.bodyLarge,
                     color = cs.onSurface,
                 )
+            }
+        }
+        if (target.canTranslate && (onTranslateMessage != null || onToggleOriginal != null)) {
+            val showingTranslated = target.isTranslated && !target.showingOriginal
+            val actionLabel = when {
+                showingTranslated -> stringResource(R.string.social_chat_show_original)
+                target.isTranslated -> stringResource(R.string.social_chat_show_translation)
+                else -> stringResource(R.string.social_chat_translate_action)
+            }
+            ThemedButton(
+                onClick = {
+                    if (target.isTranslated && onToggleOriginal != null) {
+                        onToggleOriginal(target.messageId)
+                    } else {
+                        onTranslateMessage?.invoke(target)
+                    }
+                    onDismiss()
+                },
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag(
+                        if (showingTranslated) {
+                            "chat_message_action_show_original"
+                        } else {
+                            "chat_message_action_translate"
+                        },
+                    ),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(Icons.Filled.Translate, contentDescription = null, tint = cs.primary)
+                    Text(
+                        text = actionLabel,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = cs.onSurface,
+                    )
+                }
             }
         }
         if (target.canBlock && target.senderId != null) {

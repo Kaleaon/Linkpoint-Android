@@ -445,4 +445,25 @@
     <plurals name="notif_unread_messages_count">
         <item quantity="other">읽지 않은 메시지 %1$d개</item>
     </plurals>
+    <string name="social_chat_translate_action">번역</string>
+    <string name="social_chat_show_original">원문 보기</string>
+    <string name="social_chat_show_translation">번역 보기</string>
+    <string name="social_chat_translated_from">%1$s에서 번역됨</string>
+    <string name="social_chat_translating">번역 중…</string>
+    <string name="social_chat_translation_retry">다시 시도</string>
+    <string name="social_chat_auto_translate_chip">자동 번역</string>
+    <string name="social_chat_auto_translate_pair">자동 번역: %1$s -&gt; %2$s</string>
+    <string name="social_chat_auto_translate_target">자동 번역 -&gt; %1$s</string>
+    <string name="social_chat_auto_translate_cd">수신 메시지 자동 번역</string>
+    <string name="social_chat_reply_in_chip">%1$s로 답장</string>
+    <string name="social_chat_reply_preview_sending">%1$s로 전송: %2$s</string>
+    <string name="social_chat_reply_preview_hint">메시지를 입력하여 %1$s 번역을 미리 보기</string>
+    <string name="social_chat_reply_preview_excluded">슬래시 명령, 제스처 및 SLURL은 변경 없이 전송됩니다</string>
+    <string name="social_chat_reply_translate_toggle_cd">보내는 답장 번역 전환</string>
+    <string name="social_chat_reply_translate_close_cd">번역 미리 보기 닫기</string>
+    <string name="social_chat_model_download_title">오프라인 언어 팩을 다운로드할까요?</string>
+    <string name="social_chat_model_download_metered_body">%1$s 및 %2$s 간 번역에는 오프라인 언어 팩(~%3$d MB)이 필요합니다. Wi-Fi 전용 다운로드가 켜져 있으며 현재 종량제 연결을 사용 중입니다.</string>
+    <string name="social_chat_model_download_body">%1$s 및 %2$s 간 번역에는 오프라인 언어 팩(~%3$d MB) 다운로드가 필요합니다. 번역은 기기에서 안전하게 실행됩니다.</string>
+    <string name="social_chat_model_download_confirm">다운로드</string>
+    <string name="social_chat_model_download_cancel">취소</string>
 </resources>
