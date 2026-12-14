@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.VoiceCallAcceptActivity
 import java.util.UUID
 
 /**
@@ -57,27 +58,28 @@ object VoiceCallNotifications {
     private const val REQUEST_CODE_HANG_UP = 4105
     private const val REQUEST_CODE_CALL_BACK_BASE = 4200
 
-    fun openVoiceUiPendingIntent(context: Context): PendingIntent {
-        val intent = Intent(context, MainActivity::class.java).apply {
-            action = ACTION_OPEN_VOICE_UI
-            putExtra(EXTRA_OPEN_VOICE_UI, true)
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        return PendingIntent.getActivity(
-            context,
-            REQUEST_CODE_OPEN_VOICE_UI,
-            intent,
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-        )
+    fun openVoiceUiIntent(context: Context): Intent = Intent(context, MainActivity::class.java).apply {
+        action = ACTION_OPEN_VOICE_UI
+        putExtra(EXTRA_OPEN_VOICE_UI, true)
+        flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
     }
+
+    fun openVoiceUiPendingIntent(context: Context): PendingIntent = PendingIntent.getActivity(
+        context,
+        REQUEST_CODE_OPEN_VOICE_UI,
+        openVoiceUiIntent(context),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
     fun acceptIncomingCallPendingIntent(
         context: Context,
-        callId: String? = null,
+        callId: String,
     ): PendingIntent {
-        val intent = Intent(context, MainActivity::class.java).apply {
+        val normalizedCallId = callId.trim()
+        require(normalizedCallId.isNotEmpty()) { "callId must not be blank" }
+        val intent = Intent(context, VoiceCallAcceptActivity::class.java).apply {
             action = ACTION_ACCEPT_INCOMING_CALL
-            if (callId != null) putExtra(EXTRA_CALL_ID, callId)
+            putExtra(EXTRA_CALL_ID, normalizedCallId)
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         return PendingIntent.getActivity(
@@ -338,7 +340,7 @@ internal data class MissedVoiceCallCallbackRequest(
  * Hang Up flows can be verified deterministically in JVM unit tests.
  */
 internal class VoiceCallActionDispatcher(
-    private val onAccept: (callId: String?) -> Unit,
+    private val onAccept: (callId: String) -> Unit,
     private val onReject: (callId: String?) -> Unit,
     private val onToggleMute: () -> Unit,
     private val onHangUp: () -> Unit,
@@ -346,8 +348,9 @@ internal class VoiceCallActionDispatcher(
 ) {
     fun dispatch(action: String?, callId: String?): Boolean = when (action) {
         VoiceCallNotifications.ACTION_ACCEPT_INCOMING_CALL -> {
+            val normalizedCallId = callId?.trim()?.takeIf { it.isNotEmpty() } ?: return false
             onDismissIncomingNotification()
-            onAccept(callId)
+            onAccept(normalizedCallId)
             true
         }
 

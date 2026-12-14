@@ -13,6 +13,9 @@ class VoiceCallActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
         val callId = intent.getStringExtra(VoiceCallNotifications.EXTRA_CALL_ID)
+        if (action == VoiceCallNotifications.ACTION_ACCEPT_INCOMING_CALL && callId.isNullOrBlank()) {
+            return
+        }
         val app = context.applicationContext as? LinkpointApp
         val host = app?.let { runCatching { it.host }.getOrNull() }
         val dispatcher = VoiceCallActionDispatcher(
@@ -22,6 +25,6 @@ class VoiceCallActionReceiver : BroadcastReceiver() {
             onHangUp = { host?.hangUpVoiceCall() },
             onDismissIncomingNotification = { VoiceCallNotifications.dismissIncomingCall(context) },
         )
-        dispatcher.dispatch(action, callId)
+        val _ = dispatcher.dispatch(action, callId)
     }
 }
