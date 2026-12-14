@@ -284,6 +284,22 @@ class EventQueue(
                 }
                 val backoff = transientBackoffMs(failures)
                 if (backoff > 0L) delay(backoff)
+            } catch (e: StackOverflowError) {
+                if (isOnline != null && !isOnline.value) {
+                    isOnline.first { it }
+                    if (!scope.isActive) return EventQueueExit.CANCELLED
+                    failures = 0
+                    continue
+                }
+                failures++
+                val detail = e.message ?: e::class.simpleName
+                onTransientFailure(failures, detail)
+                if (failures >= maxTransientFailures) {
+                    onError("The event queue keeps failing: $detail")
+                    return EventQueueExit.MAX_FAILURES
+                }
+                val backoff = transientBackoffMs(failures)
+                if (backoff > 0L) delay(backoff)
             }
         }
         return EventQueueExit.CANCELLED
