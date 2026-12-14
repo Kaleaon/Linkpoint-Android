@@ -357,6 +357,247 @@ class DetectFlagsGitIntegrationTest(unittest.TestCase):
         flags, _ = detector.detect_flags("pull_request", repo_root=str(repo))
         self.assertEqual(flags, detector.ALL_TRUE_FLAGS)
 
+    def test_non_merge_commit_fails_closed_for_sensitive_classification(self) -> None:
+        repo = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self._git(repo, "init", "-b", "main")
+        self._git(repo, "config", "user.email", "ci@example.com")
+        self._git(repo, "config", "user.name", "CI")
+        (repo / "README.md").write_text("hello\n", encoding="utf-8")
+        self._git(repo, "add", ".")
+        self._git(repo, "commit", "-m", "single commit")
+
+        result, _ = detector.detect_sensitive_classification("pull_request", repo_root=str(repo))
+        self.assertTrue(result["sensitive"])
+        self.assertEqual(result["sensitive_categories"], ["diff_unavailable"])
+        self.assertFalse(result["automerge_eligible"])
+
+    def test_depth_2_clone_emits_sensitive_outputs_for_sensitive_and_non_sensitive_prs(self) -> None:
+        cases = (
+            ("core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt", "true", "core_protocol", "false"),
+            ("app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt", "true", "filament_rendering", "false"),
+            ("app/src/main/kotlin/app/linkpoint/viewer/update/UpdateSigner.kt", "true", "security", "false"),
+            ("app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt", "false", "", "true"),
+        )
+        for rel_path, expected_sensitive, expected_categories, expected_automerge in cases:
+            with self.subTest(rel_path=rel_path):
+                shallow = self._create_shallow_pr_merge_repo({rel_path: "// changed\n"})
+                out_file = shallow / "github_output.txt"
+                rc = detector.main([
+                    "--event",
+                    "pull_request",
+                    "--repo-root",
+                    str(shallow),
+                    "--github-output",
+                    str(out_file),
+                ])
+                self.assertEqual(rc, 0)
+                outputs = dict(line.split("=", 1) for line in out_file.read_text(encoding="utf-8").splitlines())
+                self.assertEqual(outputs["sensitive"], expected_sensitive)
+                self.assertEqual(outputs["sensitive_categories"], expected_categories)
+                self.assertEqual(outputs["automerge_eligible"], expected_automerge)
+
+
+class SensitivePathClassificationTest(unittest.TestCase):
+    def test_core_protocol_paths(self) -> None:
+        paths = [
+            "core/src/main/kotlin/app/linkpoint/core/net/UdpCircuit.kt",
+            "core/src/main/kotlin/app/linkpoint/core/login/LoginClient.kt",
+            "core/src/main/kotlin/app/linkpoint/core/sim/RegionSession.kt",
+            "core/src/main/kotlin/app/linkpoint/core/voice/VoiceController.kt",
+            "core/src/main/kotlin/app/linkpoint/core/inventory/InventoryStore.kt",
+            "core/src/main/kotlin/app/linkpoint/core/appearance/AppearanceBaker.kt",
+            "core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt",
+        ]
+        for path in paths:
+            with self.subTest(path=path):
+                result = detector.classify_sensitive_paths([path])
+                self.assertTrue(result["sensitive"])
+                self.assertIn("core_protocol", result["sensitive_categories"])
+                self.assertFalse(result["automerge_eligible"])
+
+    def test_filament_rendering_paths(self) -> None:
+        paths = [
+            "app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt",
+            "materials/prim_lit.mat",
+            "app/src/main/assets/materials/prim_lit.filamat",
+            "app/src/main/cpp/j2k_decoder.cpp",
+        ]
+        for path in paths:
+            with self.subTest(path=path):
+                result = detector.classify_sensitive_paths([path])
+                self.assertTrue(result["sensitive"])
+                self.assertEqual(result["sensitive_categories"], ["filament_rendering"])
+                self.assertFalse(result["automerge_eligible"])
+
+    def test_security_paths(self) -> None:
+        paths = [
+            "app/src/main/kotlin/app/linkpoint/viewer/security/KeyGuard.kt",
+            ".github/workflows/ci.yml",
+            ".github/rulesets/main-protection.json",
+            "tools/ci/check_repo_guardrails.sh",
+            "gradle/verification-metadata.xml",
+            ".github/CODEOWNERS",
+            ".github/sensitive-paths.json",
+            "app/src/main/AndroidManifest.xml",
+            "app/src/main/res/xml/network_security_config.xml",
+            "app/src/debug/res/xml/network_security_config.xml",
+            "app/src/main/res/xml/data_extraction_rules.xml",
+            "app/src/main/res/xml/file_paths.xml",
+            "app/src/main/kotlin/app/linkpoint/viewer/data/SecretStore.kt",
+            "core/src/main/kotlin/app/linkpoint/core/net/EndpointPolicy.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateSigner.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateChecker.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateInstaller.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/net/ParcelMediaHttpGuard.kt",
+            "core/src/main/kotlin/app/linkpoint/core/login/AccountKey.kt",
+            "core/src/main/kotlin/app/linkpoint/core/mcp/McpLocalServer.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/McpBridgeService.kt",
+        ]
+        for path in paths:
+            with self.subTest(path=path):
+                result = detector.classify_sensitive_paths([path])
+                self.assertTrue(result["sensitive"])
+                self.assertIn("security", result["sensitive_categories"])
+                self.assertFalse(result["automerge_eligible"])
+
+    def test_multi_category_overlap_and_combined_pr(self) -> None:
+        overlap = detector.classify_sensitive_paths(["core/src/main/kotlin/app/linkpoint/core/net/EndpointPolicy.kt"])
+        self.assertTrue(overlap["sensitive"])
+        self.assertEqual(overlap["sensitive_categories"], ["core_protocol", "security"])
+        self.assertFalse(overlap["automerge_eligible"])
+
+        combined = detector.classify_sensitive_paths([
+            "core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateSigner.kt",
+        ])
+        self.assertTrue(combined["sensitive"])
+        self.assertEqual(combined["sensitive_categories"], ["core_protocol", "filament_rendering", "security"])
+        self.assertFalse(combined["automerge_eligible"])
+
+    def test_non_sensitive_paths_are_automerge_eligible(self) -> None:
+        non_sensitive_sets = [
+            ["README.md", "docs/AUTO-PUBLISH.md"],
+            ["app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt"],
+            ["app/src/test/kotlin/app/linkpoint/viewer/UiTest.kt"],
+            ["mockgrid/src/main/kotlin/MockGridMain.kt"],
+            ["app/src/main/res/values/strings.xml"],
+        ]
+        for paths in non_sensitive_sets:
+            with self.subTest(paths=paths):
+                result = detector.classify_sensitive_paths(paths)
+                self.assertFalse(result["sensitive"])
+                self.assertEqual(result["sensitive_categories"], [])
+                self.assertTrue(result["automerge_eligible"])
+
+    def test_fail_closed_on_missing_diff_or_invalid_policy(self) -> None:
+        missing_diff = detector.classify_sensitive_paths(None)
+        self.assertTrue(missing_diff["sensitive"])
+        self.assertEqual(missing_diff["sensitive_categories"], ["diff_unavailable"])
+        self.assertFalse(missing_diff["automerge_eligible"])
+
+        empty_diff = detector.classify_sensitive_paths([])
+        self.assertTrue(empty_diff["sensitive"])
+        self.assertEqual(empty_diff["sensitive_categories"], ["diff_unavailable"])
+        self.assertFalse(empty_diff["automerge_eligible"])
+
+        bad_policy = detector.classify_sensitive_paths(
+            ["README.md"],
+            policy_path="/nonexistent/sensitive-paths.json",
+        )
+        self.assertTrue(bad_policy["sensitive"])
+        self.assertEqual(bad_policy["sensitive_categories"], ["policy_unavailable"])
+        self.assertFalse(bad_policy["automerge_eligible"])
+
+
+class SensitivePathGateTest(unittest.TestCase):
+    def test_non_sensitive_passes_immediately(self) -> None:
+        passed, msg = detector.evaluate_sensitive_gate(event_name="pull_request", sensitive=False)
+        self.assertTrue(passed)
+        self.assertIn("automerge_eligible=true", msg)
+
+    def test_merge_group_passes_after_ruleset_enforcement(self) -> None:
+        passed, msg = detector.evaluate_sensitive_gate(
+            event_name="merge_group",
+            sensitive=True,
+            sensitive_categories="core_protocol",
+        )
+        self.assertTrue(passed)
+        self.assertIn("merge_group", msg)
+
+    def test_pull_request_sensitive_requires_current_head_approval(self) -> None:
+        head_sha = "abc123"
+        passed, msg = detector.evaluate_sensitive_gate(
+            event_name="pull_request",
+            sensitive=True,
+            sensitive_categories="security",
+            repo="Kaleaon/Linkpoint-Android",
+            pr_number="42",
+            head_sha=head_sha,
+            reviews_fetcher=lambda _r, _p, _t: [],
+        )
+        self.assertFalse(passed)
+        self.assertIn("blocked merge", msg)
+
+        stale_passed, _ = detector.evaluate_sensitive_gate(
+            event_name="pull_request",
+            sensitive=True,
+            sensitive_categories="security",
+            repo="Kaleaon/Linkpoint-Android",
+            pr_number="42",
+            head_sha=head_sha,
+            reviews_fetcher=lambda _r, _p, _t: [
+                {"state": "APPROVED", "commit_id": "old999", "user": {"login": "Kaleaon"}},
+            ],
+        )
+        self.assertFalse(stale_passed)
+
+        approved_passed, approved_msg = detector.evaluate_sensitive_gate(
+            event_name="pull_request",
+            sensitive=True,
+            sensitive_categories="security",
+            repo="Kaleaon/Linkpoint-Android",
+            pr_number="42",
+            head_sha=head_sha,
+            reviews_fetcher=lambda _r, _p, _t: [
+                {"state": "APPROVED", "commit_id": head_sha, "user": {"login": "Kaleaon"}},
+                {"state": "COMMENTED", "commit_id": head_sha, "user": {"login": "Kaleaon"}},
+            ],
+        )
+        self.assertTrue(approved_passed)
+        self.assertIn("Kaleaon", approved_msg)
+
+        revoked_passed, _ = detector.evaluate_sensitive_gate(
+            event_name="pull_request",
+            sensitive=True,
+            sensitive_categories="security",
+            repo="Kaleaon/Linkpoint-Android",
+            pr_number="42",
+            head_sha=head_sha,
+            reviews_fetcher=lambda _r, _p, _t: [
+                {"state": "APPROVED", "commit_id": head_sha, "user": {"login": "Kaleaon"}},
+                {"state": "CHANGES_REQUESTED", "commit_id": head_sha, "user": {"login": "Kaleaon"}},
+            ],
+        )
+        self.assertFalse(revoked_passed)
+
+    def test_pull_request_sensitive_fails_closed_on_api_error(self) -> None:
+        def _boom(_r: str, _p: str, _t: str | None) -> list[dict[str, object]]:
+            raise RuntimeError("network error")
+
+        passed, msg = detector.evaluate_sensitive_gate(
+            event_name="pull_request",
+            sensitive=True,
+            sensitive_categories="filament_rendering",
+            repo="Kaleaon/Linkpoint-Android",
+            pr_number="42",
+            head_sha="abc123",
+            reviews_fetcher=_boom,
+        )
+        self.assertFalse(passed)
+        self.assertIn("failed closed", msg)
+
 
 if __name__ == "__main__":
     unittest.main()

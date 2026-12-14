@@ -392,6 +392,16 @@ rule_types = rules.map { |r| r["type"] }
   errors << "main-protection.json: missing required rule #{req_type.inspect}" unless rule_types.include?(req_type)
 end
 
+pr_rule = rules.find { |r| r["type"] == "pull_request" }
+if pr_rule
+  pr_params = pr_rule["parameters"] || {}
+  %w[require_code_owner_review dismiss_stale_reviews_on_push required_review_thread_resolution].each do |flag|
+    unless pr_params[flag] == true
+      errors << "main-protection.json: pull_request.#{flag} must be true (got #{pr_params[flag].inspect})"
+    end
+  end
+end
+
 rsc = rules.find { |r| r["type"] == "required_status_checks" }
 if rsc
   params = rsc["parameters"] || {}
@@ -423,6 +433,7 @@ if rsc
   end
 
   expected_contexts = [
+    "verify / Sensitive Path Gate",
     "verify / Core & MockGrid JVM Tests",
     "verify / Android App Unit Tests & Lint",
     "verify / Android App Debug & Release APKs",
@@ -436,6 +447,143 @@ if rsc
   actual_contexts.each do |ctx|
     unless workflow_job_names.include?(ctx)
       errors << "main-protection.json: required status check #{ctx.inspect} does not match any job name in ci.yml/reusable-verify.yml/opensim-live.yml"
+    end
+  end
+end
+
+# 2b. Validate .github/sensitive-paths.json schema and .github/CODEOWNERS parity
+sensitive_policy_path = File.join(repo_root, ".github", "sensitive-paths.json")
+codeowners_path = File.join(repo_root, ".github", "CODEOWNERS")
+owner_re = /\A@[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)?\z/
+expected_codeowners = {}
+
+if !File.exist?(sensitive_policy_path)
+  errors << "sensitive-paths.json: required file .github/sensitive-paths.json is missing"
+else
+  begin
+    policy = JSON.parse(File.read(sensitive_policy_path, encoding: "UTF-8"))
+  rescue JSON::ParserError => e
+    errors << "sensitive-paths.json: invalid JSON (#{e.message})"
+    policy = nil
+  end
+
+  if policy && !policy.is_a?(Hash)
+    errors << "sensitive-paths.json: root must be a JSON object"
+  elsif policy
+    unless policy["version"] == 1
+      errors << "sensitive-paths.json: version must be 1 (got #{policy["version"].inspect})"
+    end
+
+    default_owners = policy["default_owners"]
+    unless default_owners.is_a?(Array) && !default_owners.empty? && default_owners.all? { |o| o.is_a?(String) && o.match?(owner_re) }
+      errors << "sensitive-paths.json: default_owners must be a non-empty array of GitHub @owner handles"
+    end
+
+    categories = policy["categories"]
+    if !categories.is_a?(Hash) || categories.empty?
+      errors << "sensitive-paths.json: categories must be a non-empty object"
+    else
+      %w[core_protocol filament_rendering security].each do |req_cat|
+        unless categories.key?(req_cat)
+          errors << "sensitive-paths.json: missing required category #{req_cat.inspect}"
+        end
+      end
+
+      categories.each do |cat_name, cfg|
+        unless cfg.is_a?(Hash)
+          errors << "sensitive-paths.json: category #{cat_name.inspect} must be an object"
+          next
+        end
+        desc = cfg["description"]
+        unless desc.is_a?(String) && !desc.strip.empty?
+          errors << "sensitive-paths.json: category #{cat_name.inspect} must have a non-empty description"
+        end
+        owners = cfg["owners"]
+        unless owners.is_a?(Array) && !owners.empty? && owners.all? { |o| o.is_a?(String) && o.match?(owner_re) }
+          errors << "sensitive-paths.json: category #{cat_name.inspect} must define valid GitHub @owner handles"
+        end
+        paths = cfg["paths"]
+        if !paths.is_a?(Array) || paths.empty?
+          errors << "sensitive-paths.json: category #{cat_name.inspect} must define a non-empty paths array"
+        else
+          seen_in_cat = {}
+          paths.each do |p|
+            if !p.is_a?(String) || p.strip.empty? || p != p.strip || p.start_with?("/") || p.match?(/\s/)
+              errors << "sensitive-paths.json: category #{cat_name.inspect} has invalid path pattern #{p.inspect}"
+              next
+            end
+            if seen_in_cat[p]
+              errors << "sensitive-paths.json: category #{cat_name.inspect} has duplicate path pattern #{p.inspect}"
+              next
+            end
+            seen_in_cat[p] = true
+            co_pattern = p.start_with?("**/") ? p : "/#{p}"
+            expected_codeowners[co_pattern] ||= []
+            (owners.is_a?(Array) ? owners : []).each do |o|
+              expected_codeowners[co_pattern] << o unless expected_codeowners[co_pattern].include?(o)
+            end
+          end
+        end
+      end
+
+      sec_paths = categories.dig("security", "paths")
+      if sec_paths.is_a?(Array)
+        %w[
+          .github/workflows/
+          .github/rulesets/
+          tools/ci/
+          gradle/verification-metadata.xml
+          .github/CODEOWNERS
+          .github/sensitive-paths.json
+        ].each do |req_sec_path|
+          unless sec_paths.include?(req_sec_path)
+            errors << "sensitive-paths.json: security category must protect #{req_sec_path.inspect}"
+          end
+        end
+      end
+    end
+  end
+end
+
+if !File.exist?(codeowners_path)
+  errors << "CODEOWNERS: required file .github/CODEOWNERS is missing"
+else
+  actual_codeowners = {}
+  File.readlines(codeowners_path, chomp: true, encoding: "UTF-8").each_with_index do |raw_line, idx|
+    line_no = idx + 1
+    stripped = raw_line.strip
+    next if stripped.empty? || stripped.start_with?("#")
+
+    tokens = stripped.split(/\s+/)
+    if tokens.length < 2
+      errors << "CODEOWNERS:#{line_no}: entry must specify a path pattern and at least one @owner (got #{stripped.inspect})"
+      next
+    end
+    pattern = tokens[0]
+    owners = tokens[1..]
+    invalid_owners = owners.reject { |o| o.match?(owner_re) }
+    unless invalid_owners.empty?
+      errors << "CODEOWNERS:#{line_no}: invalid owner handle(s) #{invalid_owners.inspect} for pattern #{pattern.inspect}"
+    end
+    if actual_codeowners.key?(pattern)
+      errors << "CODEOWNERS:#{line_no}: duplicate pattern #{pattern.inspect}"
+    else
+      actual_codeowners[pattern] = owners
+    end
+  end
+
+  unless expected_codeowners.empty?
+    expected_codeowners.each do |pattern, exp_owners|
+      if !actual_codeowners.key?(pattern)
+        errors << "CODEOWNERS: missing pattern #{pattern.inspect} required by .github/sensitive-paths.json"
+      elsif actual_codeowners[pattern] != exp_owners
+        errors << "CODEOWNERS: owners mismatch for #{pattern.inspect} (expected #{exp_owners.inspect}, got #{actual_codeowners[pattern].inspect})"
+      end
+    end
+    actual_codeowners.each_key do |pattern|
+      unless expected_codeowners.key?(pattern)
+        errors << "CODEOWNERS: unexpected pattern #{pattern.inspect} not present in .github/sensitive-paths.json"
+      end
     end
   end
 end

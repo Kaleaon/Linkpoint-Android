@@ -106,6 +106,29 @@ verify_live_ruleset() {
             errors << "missing rule type #{req_type}" unless live_types.include?(req_type)
         end
 
+        pr_rule = live_rules.find { |r| r["type"] == "pull_request" }
+        exp_pr_rule = expected["rules"].find { |r| r["type"] == "pull_request" }
+        if pr_rule && exp_pr_rule
+            live_pr_params = pr_rule["parameters"] || {}
+            exp_pr_params = exp_pr_rule["parameters"] || {}
+            %w[
+                required_approving_review_count
+                dismiss_stale_reviews_on_push
+                require_code_owner_review
+                require_last_push_approval
+                required_review_thread_resolution
+            ].each do |param_key|
+                if live_pr_params[param_key] != exp_pr_params[param_key]
+                    errors << "pull_request.#{param_key} mismatch: live=#{live_pr_params[param_key].inspect}, expected=#{exp_pr_params[param_key].inspect}"
+                end
+            end
+            %w[dismiss_stale_reviews_on_push require_code_owner_review required_review_thread_resolution].each do |req_true|
+                unless live_pr_params[req_true] == true
+                    errors << "pull_request.#{req_true} must be true, got #{live_pr_params[req_true].inspect}"
+                end
+            end
+        end
+
         rsc = live_rules.find { |r| r["type"] == "required_status_checks" }
         if rsc
             params = rsc["parameters"] || {}
