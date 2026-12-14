@@ -14,7 +14,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -227,9 +226,8 @@ class InventoryLinkResolutionTest {
         val session = ViewerSession(http = http, scope = scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(login)
-            val capDeadline = System.currentTimeMillis() + 3000
-            while (session.capabilities.value["FetchInventoryDescendents2"] == null && System.currentTimeMillis() < capDeadline) {
-                delay(20)
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2") {
+                "FetchInventoryDescendents2" in it
             }
 
             // 1. Direct inventoryAssetId shadow_id fallback when asset_id is zero UUID or null
@@ -277,13 +275,7 @@ class InventoryLinkResolutionTest {
             // 4. rezInventoryItem unwraps AT_LINK to target mesh item in RezObject packet
             val meshLink = session.inventory.value.findItem(linkMeshItemId)!!
             session.rezInventoryItem(meshLink)
-            val deadline = System.currentTimeMillis() + 3000
-            var rezPacket: ByteArray? = null
-            while (System.currentTimeMillis() < deadline && rezPacket == null) {
-                rezPacket = sim.packets.firstOrNull { it.first == Msg.RezObject }?.second
-                if (rezPacket == null) delay(20)
-            }
-            val body = rezPacket ?: throw AssertionError("Expected RezObject packet")
+            val body = sim.awaitPacket(Msg.RezObject)
             val r = WireReader(body)
             // AgentData: agentId (16), sessionId (16), groupId (16)
             r.uuid()

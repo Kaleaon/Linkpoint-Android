@@ -94,6 +94,40 @@ class PhototoolsAndEepStudioTest {
     }
 
     @Test
+    fun phototoolsAndWorldScreenWireHandheldGyroViewfinderControlsAndLifecycle() {
+        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val drawer = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt")
+
+        assertTrue(
+            "WorldScreen must instantiate HandheldGyroViewfinderController",
+            world.contains("HandheldGyroViewfinderController(ctx)"),
+        )
+        assertTrue(
+            "WorldScreen must expose Gyro Viewfinder snapshot HUD bar controls",
+            world.contains("world_gyro_viewfinder_toggle") &&
+                world.contains("world_gyro_recenter_chip") &&
+                world.contains("world_gyro_lock_chip") &&
+                world.contains("world_gyro_shutter_chip"),
+        )
+        assertTrue(
+            "WorldScreen must pause gyro sensor when Phototools closes or activity pauses",
+            world.contains("val canTrack = isWorldResumed && phototoolsOpen") &&
+                world.contains("gyroViewfinder.syncTracking(false)"),
+        )
+
+        for (tag in listOf(
+            "phototools_gyro_toggle",
+            "phototools_gyro_unavailable",
+            "phototools_gyro_recenter",
+            "phototools_gyro_lock",
+            "phototools_gyro_sensitivity",
+            "phototools_gyro_dutch_roll",
+        )) {
+            assertTrue("PhototoolsDrawer must expose testTag '$tag'", drawer.contains(tag))
+        }
+    }
+
+    @Test
     fun phototoolsDrawerExposesColorGradingSlidersAndSavedLookPresets() {
         val drawer = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt")
 

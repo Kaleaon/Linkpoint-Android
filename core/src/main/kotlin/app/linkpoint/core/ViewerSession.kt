@@ -6801,10 +6801,13 @@ class ViewerSession(
     fun shareInventoryItem(itemId: UUID, recipientId: UUID, recipientName: String = ""): UUID {
         requireConnected()
         require(recipientId != Messages.NULL_UUID) { "Recipient UUID cannot be null." }
-        val item = _inventory.value.findItem(itemId)
+        require(recipientId != agentId) { "Choose another resident to receive this item." }
+        val state = _inventory.value
+        val item = state.findItem(itemId)
             ?: throw IllegalArgumentException("Item not found: $itemId")
         require(!item.isLink) { "Inventory links cannot be shared directly." }
         require(item.canOwnerTransfer) { "This item is not transferable." }
+        require(!state.isItemInTrash(item)) { "Move this item out of Trash before sharing it." }
         val offerSessionId = UUID.randomUUID()
         val bucket = Messages.encodeInventoryOfferBucket(item.assetType, item.id)
         circuit!!.send(
@@ -6819,6 +6822,12 @@ class ViewerSession(
                 binaryBucket = bucket,
             ),
         )
+        if (!item.canCopy) {
+            updateInventoryState { st, index ->
+                index.remove(item.id)
+                st.copy(items = st.items.mapValues { (_, list) -> list.filterNot { it.id == item.id } })
+            }
+        }
         val targetLabel = recipientName.ifBlank { names[recipientId] ?: "resident" }
         system("Offered \"${item.name}\" to $targetLabel")
         return offerSessionId
@@ -6831,7 +6840,19 @@ class ViewerSession(
     fun shareInventoryFolder(folderId: UUID, recipientId: UUID, recipientName: String = ""): UUID {
         requireConnected()
         require(recipientId != Messages.NULL_UUID) { "Recipient UUID cannot be null." }
+        require(recipientId != agentId) { "Choose another resident to receive this folder." }
         val folder = requireMutableFolder(folderId)
+        val state = _inventory.value
+        require(!state.isFolderInTrash(folderId)) {
+            "Move this folder out of Trash before sharing it."
+        }
+        val initialSubtreeIds = state.subtreeFolderIds(folder.id)
+        for (fid in initialSubtreeIds) {
+            for (item in state.items[fid].orEmpty()) {
+                require(!item.isLink) { "Folders containing inventory links cannot be shared directly." }
+                require(item.canOwnerTransfer) { "Folders containing non-transferable items cannot be shared." }
+            }
+        }
         val offerSessionId = UUID.randomUUID()
         val bucket = Messages.encodeInventoryOfferBucket(assetType = 8, objectId = folder.id)
         circuit!!.send(
@@ -6846,6 +6867,26 @@ class ViewerSession(
                 binaryBucket = bucket,
             ),
         )
+        updateInventoryState { st, index ->
+            val subtreeIds = st.subtreeFolderIds(folder.id)
+            var changed = false
+            val updatedItems = st.items.mapValues { (fid, list) ->
+                if (fid !in subtreeIds) {
+                    list
+                } else {
+                    list.filter { item ->
+                        if (!item.isLink && item.canOwnerTransfer && !item.canCopy) {
+                            if (index[item.id] == fid) index.remove(item.id)
+                            changed = true
+                            false
+                        } else {
+                            true
+                        }
+                    }
+                }
+            }
+            if (changed) st.copy(items = updatedItems) else st
+        }
         val targetLabel = recipientName.ifBlank { names[recipientId] ?: "resident" }
         system("Offered folder \"${folder.name}\" to $targetLabel")
         return offerSessionId
@@ -7157,8 +7198,7 @@ class ViewerSession(
     ): BulkInventoryResult {
         requireConnected()
         requireValidInventoryDestination(destinationFolderId = destinationFolderId, allowTrash = false)
-        val uniqueFolders = folderIds.distinct()
-        val uniqueItems = itemIds.distinct()
+        val (uniqueFolders, uniqueItems) = _inventory.value.pruneSelectedDescendants(folderIds, itemIds)
         val total = uniqueFolders.size + uniqueItems.size
         if (total == 0) return BulkInventoryResult(succeeded = 0, failed = 0)
 
@@ -7224,8 +7264,7 @@ class ViewerSession(
         requireConnected()
         val trash = trashFolderId()
             ?: throw IllegalStateException("This grid has no Trash folder.")
-        val uniqueFolders = folderIds.distinct()
-        val uniqueItems = itemIds.distinct()
+        val (uniqueFolders, uniqueItems) = _inventory.value.pruneSelectedDescendants(folderIds, itemIds)
         val total = uniqueFolders.size + uniqueItems.size
         if (total == 0) return BulkInventoryResult(succeeded = 0, failed = 0)
 
@@ -7399,8 +7438,7 @@ class ViewerSession(
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): BulkInventoryResult {
         requireConnected()
-        val uniqueFolders = folderIds.distinct()
-        val uniqueItems = itemIds.distinct()
+        val (uniqueFolders, uniqueItems) = _inventory.value.pruneSelectedDescendants(folderIds, itemIds)
         val total = uniqueFolders.size + uniqueItems.size
         if (total == 0) return BulkInventoryResult(succeeded = 0, failed = 0)
 
@@ -7412,7 +7450,7 @@ class ViewerSession(
 
         for (folderId in uniqueFolders) {
             try {
-                shareInventoryFolder(folderId, recipientId, recipientName)
+                val _ = shareInventoryFolder(folderId, recipientId, recipientName)
                 succeeded++
             } catch (e: CancellationException) {
                 throw e
@@ -7430,7 +7468,7 @@ class ViewerSession(
 
         for (itemId in uniqueItems) {
             try {
-                shareInventoryItem(itemId, recipientId, recipientName)
+                val _ = shareInventoryItem(itemId, recipientId, recipientName)
                 succeeded++
             } catch (e: CancellationException) {
                 throw e
@@ -7442,6 +7480,134 @@ class ViewerSession(
             done++
             onProgress(done, total)
             if (done < total) {
+                delay(UDP_BULK_THROTTLE_MS)
+            }
+        }
+
+        return BulkInventoryResult(
+            succeeded = succeeded,
+            failed = failed,
+            failedIds = failedIds,
+            errors = errors,
+        )
+    }
+
+    /**
+     * Restore multiple trashed folders and/or items back to their default inventory folders,
+     * pruning selected descendants and rate-limiting UDP fallbacks.
+     */
+    suspend fun restoreInventoryTargetsBulkAsync(
+        folderIds: List<UUID>,
+        itemIds: List<UUID>,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): BulkInventoryResult {
+        requireConnected()
+        val (uniqueFolders, uniqueItems) = _inventory.value.pruneSelectedDescendants(folderIds, itemIds)
+        val total = uniqueFolders.size + uniqueItems.size
+        if (total == 0) return BulkInventoryResult(succeeded = 0, failed = 0)
+
+        var succeeded = 0
+        var failed = 0
+        val failedIds = LinkedHashSet<UUID>()
+        val errors = ArrayList<String>()
+        var done = 0
+
+        for (folderId in uniqueFolders) {
+            try {
+                val _ = restoreFolderFromTrashAsync(folderId)
+                succeeded++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed++
+                failedIds.add(folderId)
+                errors.add(e.message ?: "Could not restore folder")
+            }
+            done++
+            onProgress(done, total)
+            if (done < total && shouldThrottleBulkUdp()) {
+                delay(UDP_BULK_THROTTLE_MS)
+            }
+        }
+
+        for (itemId in uniqueItems) {
+            try {
+                val _ = restoreFromTrashAsync(itemId)
+                succeeded++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed++
+                failedIds.add(itemId)
+                errors.add(e.message ?: "Could not restore item")
+            }
+            done++
+            onProgress(done, total)
+            if (done < total && shouldThrottleBulkUdp()) {
+                delay(UDP_BULK_THROTTLE_MS)
+            }
+        }
+
+        return BulkInventoryResult(
+            succeeded = succeeded,
+            failed = failed,
+            failedIds = failedIds,
+            errors = errors,
+        )
+    }
+
+    /**
+     * Permanently remove multiple inventory folders and/or items, pruning selected descendants
+     * and rate-limiting UDP fallbacks.
+     */
+    suspend fun deleteInventoryTargetsPermanentlyBulkAsync(
+        folderIds: List<UUID>,
+        itemIds: List<UUID>,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): BulkInventoryResult {
+        requireConnected()
+        val (uniqueFolders, uniqueItems) = _inventory.value.pruneSelectedDescendants(folderIds, itemIds)
+        val total = uniqueFolders.size + uniqueItems.size
+        if (total == 0) return BulkInventoryResult(succeeded = 0, failed = 0)
+
+        var succeeded = 0
+        var failed = 0
+        val failedIds = LinkedHashSet<UUID>()
+        val errors = ArrayList<String>()
+        var done = 0
+
+        for (folderId in uniqueFolders) {
+            try {
+                removeInventoryFolderAsync(folderId)
+                succeeded++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed++
+                failedIds.add(folderId)
+                errors.add(e.message ?: "Could not delete folder")
+            }
+            done++
+            onProgress(done, total)
+            if (done < total && shouldThrottleBulkUdp()) {
+                delay(UDP_BULK_THROTTLE_MS)
+            }
+        }
+
+        for (itemId in uniqueItems) {
+            try {
+                removeInventoryItemAsync(itemId)
+                succeeded++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed++
+                failedIds.add(itemId)
+                errors.add(e.message ?: "Could not delete item")
+            }
+            done++
+            onProgress(done, total)
+            if (done < total && shouldThrottleBulkUdp()) {
                 delay(UDP_BULK_THROTTLE_MS)
             }
         }
@@ -11919,13 +12085,15 @@ class ViewerSession(
 
         val effectiveVisualParams = visualParams
             ?: wearable.applyToVisualParams(scene.avatarAppearance(selfId)?.visualParams ?: VisualParams.defaultParams())
-        _appearanceEditingDirty.value = false
         syncWearableAppearanceToGrid(
             visualParams = effectiveVisualParams,
             successMessage = "Saved ${wearableType.label.lowercase()} \"${updatedWorn.name}\"",
             editedWearableType = wearableType,
             parsedWearablesSeed = mapOf(newAssetId to preparedWearable),
         )
+        if (_appearanceSyncState.value is AppearanceSyncState.Succeeded) {
+            _appearanceEditingDirty.value = false
+        }
         system("Saved ${wearableType.label.lowercase()} \"${updatedWorn.name}\"")
         return newAssetId
     }
@@ -12046,13 +12214,15 @@ class ViewerSession(
 
         val effectiveVisualParams = visualParams
             ?: prepared.applyToVisualParams(scene.avatarAppearance(selfId)?.visualParams ?: VisualParams.defaultParams())
-        _appearanceEditingDirty.value = false
         syncWearableAppearanceToGrid(
             visualParams = effectiveVisualParams,
             successMessage = "Saved copy \"$cleanName\" and baked on grid",
             editedWearableType = wearableType,
             parsedWearablesSeed = mapOf(uploadedAssetId to prepared),
         )
+        if (_appearanceSyncState.value is AppearanceSyncState.Succeeded) {
+            _appearanceEditingDirty.value = false
+        }
         system("Saved copy \"$cleanName\" and equipped it")
         return newWorn
     }

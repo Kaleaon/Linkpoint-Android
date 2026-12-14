@@ -14,7 +14,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,15 +44,6 @@ class OutfitActionResultTest {
             timeoutMs: Int,
             maxResponseBytes: Int,
         ): HttpResponse = HttpResponse(500, ByteArray(0))
-    }
-
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
     }
 
     private fun buildLogin(sim: FakeSim): LoginResult = LoginResult(
@@ -125,7 +115,7 @@ class OutfitActionResultTest {
             try {
                 val session = ViewerSession(noopHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim))
-                eventually { sim.received.firstOrNull { it == Msg.CompleteAgentMovement } }
+                val _ = sim.awaitPacket(Msg.CompleteAgentMovement)
 
                 val notecard = InventoryItem(
                     id = UUID.randomUUID(),
@@ -168,9 +158,7 @@ class OutfitActionResultTest {
                 val attachRes = session.attachInventoryItemResult(meshItem, addPt)
                 assertTrue(attachRes is OutfitActionResult.Success)
 
-                val addPacketBody = eventually {
-                    sim.packets.firstOrNull { it.first == Msg.RezSingleAttachmentFromInv }?.second
-                }
+                val addPacketBody = sim.awaitPacket(Msg.RezSingleAttachmentFromInv)
                 val reader = WireReader(addPacketBody)
                 reader.uuid() // agentId
                 reader.uuid() // sessionId
@@ -184,8 +172,8 @@ class OutfitActionResultTest {
                 val replacePt = 2
                 val replaceRes = session.attachInventoryItemResult(meshItem, replacePt)
                 assertTrue(replaceRes is OutfitActionResult.Success)
-                val replacePacketBody = eventually {
-                    sim.packets.filter { it.first == Msg.RezSingleAttachmentFromInv }.getOrNull(1)?.second
+                val replacePacketBody = sim.awaitState(what = "2nd RezSingleAttachmentFromInv") { s ->
+                    s.packets.filter { it.first == Msg.RezSingleAttachmentFromInv }.getOrNull(1)?.second
                 }
                 val replaceReader = WireReader(replacePacketBody)
                 replaceReader.uuid() // agentId

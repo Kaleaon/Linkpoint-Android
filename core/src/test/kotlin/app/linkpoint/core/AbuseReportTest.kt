@@ -23,8 +23,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -68,6 +66,7 @@ class AbuseReportTest {
     private fun buildHttp(
         includeAbuseCap: Boolean,
         calls: MutableList<HttpCall>,
+        signal: TestSignal = TestSignal(),
     ): Http = object : Http {
         override suspend fun get(
             url: String,
@@ -95,6 +94,7 @@ class AbuseReportTest {
             maxResponseBytes: Int,
         ): HttpResponse {
             calls += HttpCall(method, url, contentType, body)
+            signal.signal()
             return when (url) {
                 "http://sim.test/seed" -> {
                     val caps = LinkedHashMap<String, String>()
@@ -122,15 +122,6 @@ class AbuseReportTest {
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
-    }
-
-    private suspend fun <T> eventually(timeoutMs: Long = 3000, check: () -> T?): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            check()?.let { return it }
-            delay(20)
-        }
-        throw AssertionError("Condition was not satisfied within ${timeoutMs}ms")
     }
 
     @Test
@@ -290,7 +281,7 @@ class AbuseReportTest {
             )
             try {
                 session.connect(buildLogin(sim))
-                eventually { session.hasAbuseReportScreenshotCapability().takeIf { it } }
+                val _ = session.capabilities.awaitState(what = "SendUserReportWithScreenshot cap") { session.hasAbuseReportScreenshotCapability() }
 
                 val j2kBytes = byteArrayOf(0xFF.toByte(), 0x4F, 0xFF.toByte(), 0x51, 0x00, 0x2F, 0x01, 0x02)
                 val abuserId = UUID.randomUUID()
@@ -336,15 +327,16 @@ class AbuseReportTest {
     fun submitAbuseReportWithoutCapabilityFallsBackToUdpUserReport(): Unit = runBlocking {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
+            val httpSignal = TestSignal()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val session = ViewerSession(
-                http = buildHttp(includeAbuseCap = false, calls = calls),
+                http = buildHttp(includeAbuseCap = false, calls = calls, signal = httpSignal),
                 scope = scope,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
             )
             try {
                 session.connect(buildLogin(sim))
-                eventually { calls.any { it.url == "http://sim.test/seed" }.takeIf { it } }
+                httpSignal.awaitCondition(what = "seed HTTP call") { calls.any { it.url == "http://sim.test/seed" } }
                 assertFalse(session.hasAbuseReportScreenshotCapability())
 
                 val abuserId = UUID.randomUUID()
@@ -363,9 +355,7 @@ class AbuseReportTest {
                 assertFalse(result.screenshotUploaded)
                 assertNull(result.screenshotId)
 
-                eventually {
-                    sim.received.firstOrNull { it == Msg.UserReport }
-                }
+                val _ = sim.awaitPacket(Msg.UserReport)
             } finally {
                 session.logout()
                 scope.cancel()
@@ -385,7 +375,7 @@ class AbuseReportTest {
             )
             try {
                 session.connect(buildLogin(sim))
-                eventually { session.hasAbuseReportScreenshotCapability().takeIf { it } }
+                val _ = session.capabilities.awaitState(what = "SendUserReportWithScreenshot cap") { session.hasAbuseReportScreenshotCapability() }
 
                 val result = session.submitAbuseReport(
                     AbuseReportRequest(
@@ -399,9 +389,7 @@ class AbuseReportTest {
                 assertEquals(AbuseReportTransport.UDP_FALLBACK, result.transport)
                 assertFalse(result.screenshotUploaded)
                 assertNull(calls.firstOrNull { it.url == "http://sim.test/send_user_report" })
-                eventually {
-                    sim.received.firstOrNull { it == Msg.UserReport }
-                }
+                val _ = sim.awaitPacket(Msg.UserReport)
             } finally {
                 session.logout()
                 scope.cancel()

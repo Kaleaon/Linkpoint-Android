@@ -578,32 +578,32 @@ class InventoryActionLogicTest {
             ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER,
         )
         val capsFull = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(transferableCopyable))
-        assertTrue(capsFull.canGive)
-        assertFalse(capsFull.isNoCopy)
+        assertTrue(capsFull.canShare)
+        assertFalse(capsFull.requiresNoCopyTransferConfirm)
 
         val transferableNoCopy = notecardItem.copy(ownerMask = InventoryItem.PERM_TRANSFER)
         val capsNoCopy = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(transferableNoCopy))
-        assertTrue(capsNoCopy.canGive)
-        assertTrue(capsNoCopy.isNoCopy)
+        assertTrue(capsNoCopy.canShare)
+        assertTrue(capsNoCopy.requiresNoCopyTransferConfirm)
 
         val noTransfer = notecardItem.copy(ownerMask = InventoryItem.PERM_COPY)
         val capsNoTransfer = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(noTransfer))
-        assertFalse(capsNoTransfer.canGive)
-        assertFalse(capsNoTransfer.isNoCopy)
+        assertFalse(capsNoTransfer.canShare)
+        assertFalse(capsNoTransfer.requiresNoCopyTransferConfirm)
 
         val linkItem = transferableCopyable.copy(
             id = UUID.randomUUID(),
             assetType = InventoryActionLogic.ASSET_LINK,
         )
         val capsLink = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(linkItem))
-        assertFalse(capsLink.canGive)
+        assertFalse(capsLink.canShare)
 
         val trashedCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Item(trashedItem))
-        assertFalse(trashedCaps.canGive)
+        assertFalse(trashedCaps.canShare)
 
         val folderCaps = InventoryActionLogic.capabilitiesFor(state, InventoryTarget.Folder(state.folders[customFolderId]!!))
-        assertFalse(folderCaps.canGive)
-        assertFalse(folderCaps.isNoCopy)
+        assertTrue(folderCaps.canShare)
+        assertFalse(folderCaps.requiresNoCopyTransferConfirm)
     }
 
     @Test
@@ -1523,7 +1523,136 @@ class InventoryActionLogicTest {
         assertTrue("Must invoke bulk wear/add on ViewerSession", infoSrc.contains("wearOrAddItemsBulkAsync("))
         assertTrue("Must invoke bulk detach on ViewerSession", infoSrc.contains("detachItemsBulkAsync("))
         assertTrue("Must invoke bulk share on ViewerSession", infoSrc.contains("shareInventoryTargetsBulkAsync("))
+        assertTrue("Must invoke bulk restore on ViewerSession", infoSrc.contains("restoreInventoryTargetsBulkAsync("))
+        assertTrue("Must invoke bulk permanent delete on ViewerSession", infoSrc.contains("deleteInventoryTargetsPermanentlyBulkAsync("))
+        assertTrue("Must expose bulk restore button", infoSrc.contains("inventory_bulk_restore"))
+        assertTrue("Must expose bulk delete permanently button", infoSrc.contains("inventory_bulk_delete_permanently"))
+        assertTrue("Must confirm destructive bulk permanent delete once", infoSrc.contains("inventory_bulk_permanent_delete_dialog"))
+        assertTrue("Must surface bulk error details banner", infoSrc.contains("inventory_bulk_error_banner"))
         assertTrue("Must show completion snackbar summary", infoSrc.contains("formatBulkActionSummary("))
+    }
+
+    @Test
+    fun folderCapabilitiesInspectLoadedSubtreeForShareabilityAndNoCopyConfirm() {
+        val noTransferNested = InventoryItem(
+            id = UUID.fromString("61000000-0000-4000-8000-000000000001"),
+            parentId = nestedCustomId,
+            name = "Locked Object",
+            assetType = InventoryActionLogic.ASSET_OBJECT,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryPermissions.PERM_COPY,
+        )
+        val noCopyNested = InventoryItem(
+            id = UUID.fromString("61000000-0000-4000-8000-000000000002"),
+            parentId = nestedCustomId,
+            name = "Rare Ticket",
+            assetType = InventoryActionLogic.ASSET_NOTECARD,
+            invType = 7,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryPermissions.PERM_TRANSFER,
+        )
+        val linkNested = InventoryItem(
+            id = UUID.fromString("61000000-0000-4000-8000-000000000003"),
+            parentId = nestedCustomId,
+            name = "Shirt Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 0,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER,
+        )
+        val copyTransNested = InventoryItem(
+            id = UUID.fromString("61000000-0000-4000-8000-000000000004"),
+            parentId = nestedCustomId,
+            name = "Shareable Note",
+            assetType = InventoryActionLogic.ASSET_NOTECARD,
+            invType = 7,
+            description = "",
+            assetId = UUID.randomUUID(),
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER,
+        )
+        val base = sampleState()
+        val customFolder = base.folders[customFolderId]!!
+
+        val blockedNoTransfer = InventoryActionLogic.capabilitiesFor(
+            state = base.copy(items = base.items + (nestedCustomId to listOf(noTransferNested))),
+            target = InventoryTarget.Folder(customFolder),
+        )
+        assertFalse("Folder with non-transferable nested item must block share", blockedNoTransfer.canShare)
+        assertFalse(blockedNoTransfer.requiresNoCopyTransferConfirm)
+
+        val blockedLink = InventoryActionLogic.capabilitiesFor(
+            state = base.copy(items = base.items + (nestedCustomId to listOf(linkNested))),
+            target = InventoryTarget.Folder(customFolder),
+        )
+        assertFalse("Folder with inventory link must block share", blockedLink.canShare)
+        assertFalse(blockedLink.requiresNoCopyTransferConfirm)
+
+        val noCopyState = base.copy(items = base.items + (nestedCustomId to listOf(copyTransNested, noCopyNested)))
+        val noCopyCaps = InventoryActionLogic.capabilitiesFor(
+            state = noCopyState,
+            target = InventoryTarget.Folder(customFolder),
+        )
+        assertTrue("Folder with transferable no-copy item can share", noCopyCaps.canShare)
+        assertTrue("Folder with no-copy nested item must require no-copy confirm", noCopyCaps.requiresNoCopyTransferConfirm)
+
+        val bulkFolderNoCopyCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = noCopyState,
+            targets = listOf(InventoryTarget.Folder(customFolder)),
+        )
+        assertTrue(bulkFolderNoCopyCaps.canShare)
+        assertTrue(bulkFolderNoCopyCaps.requiresNoCopyTransferConfirm)
+
+        val copyableCaps = InventoryActionLogic.capabilitiesFor(
+            state = base.copy(items = base.items + (nestedCustomId to listOf(copyTransNested))),
+            target = InventoryTarget.Folder(customFolder),
+        )
+        assertTrue(copyableCaps.canShare)
+        assertFalse(copyableCaps.requiresNoCopyTransferConfirm)
+    }
+
+    @Test
+    fun bulkCapabilitiesExposeRestoreAndPermanentDeleteForTrashSelections() {
+        val state = sampleState()
+        val trashedFolder = state.folders[trashedSubfolderId]!!
+
+        val trashCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Folder(trashedFolder), InventoryTarget.Item(trashedItem)),
+        )
+        assertTrue(trashCaps.canRestoreFromTrash)
+        assertTrue(trashCaps.canDeletePermanently)
+        assertFalse(trashCaps.canMoveToTrash)
+        assertTrue(trashCaps.hasAnyAction)
+
+        val mixedCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Item(trashedItem), InventoryTarget.Item(notecardItem)),
+        )
+        assertFalse(mixedCaps.canRestoreFromTrash)
+        assertFalse(mixedCaps.canDeletePermanently)
+        assertFalse(mixedCaps.canMoveToTrash)
+
+        val trashRoot = state.folders[trashId]!!
+        val protectedCaps = InventoryActionLogic.bulkCapabilitiesFor(
+            state = state,
+            targets = listOf(InventoryTarget.Folder(trashRoot)),
+        )
+        assertFalse(protectedCaps.canRestoreFromTrash)
+        assertFalse(protectedCaps.canDeletePermanently)
+        assertFalse(protectedCaps.hasAnyAction)
+    }
+
+    @Test
+    fun selectAllReplacesPreviousOffScreenSelection() {
+        val hiddenId = UUID.fromString("62000000-0000-4000-8000-000000000001")
+        val visibleId = UUID.fromString("62000000-0000-4000-8000-000000000002")
+        val state = InventorySelectionState().enterMultiSelect(hiddenId)
+        val replaced = state.selectAll(listOf(visibleId))
+        assertEquals(setOf(visibleId), replaced.selectedIds)
     }
 
     @Test
