@@ -1635,12 +1635,12 @@ class InventoryMutationsSessionTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
                 val calls = CopyOnWriteArrayList<RecordedHttpCall>()
-                val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = 500, calls = calls)
+                val http = buildTestHttp(includeAis = true, aisWebDavStatusOverride = 501, calls = calls)
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
                 eventually { session.capabilities.value["InventoryAPIv3"] }
 
-                // First mutation attempts AISv3, gets 500, and falls back to UDP for this request only.
+                // First mutation attempts AISv3, gets 501, and falls back to UDP for this request only.
                 session.moveInventoryFolderAsync(childFolderId, rootId)
                 eventually { sim.received.firstOrNull { it == Msg.MoveInventoryFolder } }
                 val aisCountAfterFirst = calls.count { it.url.startsWith("http://sim.test/ais/") }

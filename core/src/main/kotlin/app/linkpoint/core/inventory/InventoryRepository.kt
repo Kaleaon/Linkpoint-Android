@@ -180,7 +180,9 @@ class InventoryRepository(
         for (i in itemIds.indices) {
             when (val outcome = outcomes[i]) {
                 is BatchDeleteOutcome.Succeeded -> {
-                    anySucceededOverAis = true
+                    if (outcome.result.usedAis) {
+                        anySucceededOverAis = true
+                    }
                     results += outcome.result.value
                     for ((catId, ver) in outcome.result.updatedCategoryVersions) {
                         val existing = mergedVersions[catId]

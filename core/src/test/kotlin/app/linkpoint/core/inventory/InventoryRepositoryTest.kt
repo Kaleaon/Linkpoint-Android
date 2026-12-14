@@ -202,12 +202,14 @@ class InventoryRepositoryTest {
     @Test
     fun testBroadenedHttpErrorsAndIoExceptionFallbackPerRequestWithoutDisablingAis() = runBlocking {
         val fallbackTriggers = listOf<Pair<String, () -> Nothing>>(
+            "AisCapabilityUnavailableException" to { throw AisCapabilityUnavailableException(405, "Method Not Allowed") },
             "HTTP 400" to { throw AisHttpException(400, "Bad Request") },
             "HTTP 404" to { throw AisHttpException(404, "Not Found") },
             "HTTP 405" to { throw AisHttpException(405, "Method Not Allowed") },
             "HTTP 410" to { throw AisHttpException(410, "Gone") },
             "HTTP 415" to { throw AisHttpException(415, "Unsupported Media Type") },
             "HTTP 500" to { throw AisHttpException(500, "Internal Server Error") },
+            "HTTP 501" to { throw AisHttpException(501, "Not Implemented") },
             "HTTP 503" to { throw AisHttpException(503, "Service Unavailable") },
             "IOException" to { throw java.io.IOException("Connection reset") },
         )
@@ -353,6 +355,69 @@ class InventoryRepositoryTest {
             }
             assertTrue("HTTP $authStatus must not fall back to UDP", localUdp.operationLog.isEmpty())
             assertFalse(repository.isAisDisabled)
+        }
+    }
+
+    @Test
+    fun testDeleteItemsWithVersionsIsolatesPerItemFailuresAndPreservesCategoryVersions() = runBlocking {
+        val failureCases = listOf<Pair<String, () -> Nothing>>(
+            "HTTP 404" to { throw AisHttpException(404, "Not Found") },
+            "IOException" to { throw java.io.IOException("Connection reset") },
+        )
+
+        for ((label, item2Failure) in failureCases) {
+            val udp = UdpInventoryDataSource()
+            val mutatedFolders = mutableListOf<String>()
+            val partialAis = object : AisOperations {
+                override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
+                override suspend fun moveCategory(folderId: String, targetFolderId: String): String = folderId
+                override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = parentId
+                override suspend fun deleteFolder(folderId: String): Boolean = true
+                override suspend fun deleteItem(itemId: String): Boolean = deleteItemWithVersions(itemId).value
+                override suspend fun deleteItemWithVersions(itemId: String): AisMutationResult<Boolean> = when (itemId) {
+                    "item-1" -> AisMutationResult(
+                        value = true,
+                        categoryVersions = mapOf("cof" to 11, "extra" to 4),
+                        usedAis = true,
+                    )
+
+                    "item-2" -> item2Failure()
+
+                    "item-3" -> AisMutationResult(
+                        value = true,
+                        categoryVersions = mapOf("cof" to 12),
+                        usedAis = true,
+                    )
+
+                    else -> AisMutationResult(value = true, categoryVersions = emptyMap(), usedAis = true)
+                }
+                override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
+            }
+
+            val repository = InventoryRepository(
+                aisClient = partialAis,
+                udpDataSource = udp,
+                onUdpFolderMutated = { mutatedFolders += it },
+            )
+            val result = repository.deleteItemsWithVersions(
+                itemIds = listOf("item-1", "item-2", "item-3"),
+                maxConcurrency = 3,
+                parentFolderId = "cof",
+            )
+
+            assertEquals("$label: all 3 deletes should complete", listOf(true, true, true), result.value)
+            assertEquals(
+                "$label: UDP delete must run only for failed item-2",
+                listOf("UDP:RemoveInventoryItem(itemId=item-2)"),
+                udp.operationLog,
+            )
+            assertEquals(
+                "$label: updatedCategoryVersions from items 1 and 3 must be preserved",
+                mapOf("cof" to 12, "extra" to 4),
+                result.updatedCategoryVersions,
+            )
+            assertFalse("$label: transient per-item failure must keep AIS enabled", repository.isAisDisabled)
+            assertEquals(listOf("cof"), mutatedFolders)
         }
     }
 
