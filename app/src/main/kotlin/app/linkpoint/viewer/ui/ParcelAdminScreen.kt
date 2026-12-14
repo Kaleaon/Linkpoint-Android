@@ -66,6 +66,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -86,7 +87,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.Locale
 import java.util.UUID
 
 // Uses ResidentPicker.kt helpers (resolveResidentDisplayName falls back to "Loading resident...").
@@ -681,9 +681,9 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                     if (hasLandingPoint) {
                                         stringResource(
                                             R.string.settings_parcel_admin_landing_coords,
-                                            String.format(Locale.US, "%.1f", landingLocation.x),
-                                            String.format(Locale.US, "%.1f", landingLocation.y),
-                                            String.format(Locale.US, "%.1f", landingLocation.z),
+                                            LocaleFormatters.formatDecimal(landingLocation.x, decimals = 1),
+                                            LocaleFormatters.formatDecimal(landingLocation.y, decimals = 1),
+                                            LocaleFormatters.formatDecimal(landingLocation.z, decimals = 1),
                                         )
                                     } else {
                                         stringResource(R.string.settings_parcel_admin_landing_not_set)

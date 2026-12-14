@@ -13,6 +13,7 @@ import com.google.android.filament.Texture
 import com.google.android.filament.TextureSampler
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.UUID
 import kotlin.math.sqrt
 
 /**
@@ -168,6 +169,8 @@ class TerrainRenderer(
 ) {
     private val detailApplied = BooleanArray(4)
     private val detailTex = arrayOfNulls<Texture>(4)
+    private val detailIds = arrayOfNulls<UUID>(4)
+    private val detailIsPreview = BooleanArray(4)
     private val chunkEntities = IntArray(TerrainChunkGrid.CHUNK_COUNT)
     private val chunkFaces = arrayOfNulls<GpuFace>(TerrainChunkGrid.CHUNK_COUNT)
     private val chunkInScene = BooleanArray(TerrainChunkGrid.CHUNK_COUNT)
@@ -215,47 +218,48 @@ class TerrainRenderer(
     /** Bind the four detail textures as they finish downloading; until then each layer shows its fallback colour. */
     fun updateDetail(info: TerrainInfo?) {
         if (info == null) return
-        for (i in 0..3) {
-            if (detailApplied[i]) continue
-            val id = info.detailTextureIds[i]
-            if (id == app.linkpoint.core.scene.FaceAppearance.NULL_ID) continue
-            val tex = textures.get(id) ?: continue
-            instance.setParameter("uDetail$i", tex.texture, materials.sampler)
-            detailTex[i] = tex.texture
-            detailApplied[i] = true
-            instance.setParameter(
-                "uDetailUse",
-                if (detailApplied[0]) 1f else 0f,
-                if (detailApplied[1]) 1f else 0f,
-                if (detailApplied[2]) 1f else 0f,
-                if (detailApplied[3]) 1f else 0f,
-            )
-        }
+        reconcileTerrainDetailSlots(
+            detailTextureIds = info.detailTextureIds,
+            detailApplied = detailApplied,
+            detailTex = detailTex,
+            detailIds = detailIds,
+            detailIsPreview = detailIsPreview,
+            fallbackTexture = materials.white,
+            resolveTexture = { id -> textures.get(id)?.let { it.texture to it.isPreviewMip } },
+            bindSlot = { slot, texture -> instance.setParameter("uDetail$slot", texture, materials.sampler) },
+            updateDetailUse = { applied ->
+                instance.setParameter(
+                    "uDetailUse",
+                    if (applied[0]) 1f else 0f,
+                    if (applied[1]) 1f else 0f,
+                    if (applied[2]) 1f else 0f,
+                    if (applied[3]) 1f else 0f,
+                )
+            },
+        )
     }
 
     /** Rebind or unbind any terrain detail sampler referencing [oldTexture] before Filament destroys it. */
     fun onBeforeDestroyTexture(oldTexture: Texture, replacement: Texture?) {
-        var changed = false
-        val target = replacement ?: materials.white
-        for (i in 0..3) {
-            if (detailTex[i] === oldTexture) {
-                instance.setParameter("uDetail$i", target, materials.sampler)
-                detailTex[i] = replacement
-                if (replacement == null) {
-                    detailApplied[i] = false
-                    changed = true
-                }
-            }
-        }
-        if (changed) {
-            instance.setParameter(
-                "uDetailUse",
-                if (detailApplied[0]) 1f else 0f,
-                if (detailApplied[1]) 1f else 0f,
-                if (detailApplied[2]) 1f else 0f,
-                if (detailApplied[3]) 1f else 0f,
-            )
-        }
+        handleTerrainDetailTextureDestroy(
+            oldTexture = oldTexture,
+            replacement = replacement,
+            detailApplied = detailApplied,
+            detailTex = detailTex,
+            detailIds = detailIds,
+            detailIsPreview = detailIsPreview,
+            fallbackTexture = materials.white,
+            bindSlot = { slot, texture -> instance.setParameter("uDetail$slot", texture, materials.sampler) },
+            updateDetailUse = { applied ->
+                instance.setParameter(
+                    "uDetailUse",
+                    if (applied[0]) 1f else 0f,
+                    if (applied[1]) 1f else 0f,
+                    if (applied[2]) 1f else 0f,
+                    if (applied[3]) 1f else 0f,
+                )
+            },
+        )
     }
 
     /** Rebuild dirty terrain chunks and composition texture when new patches have arrived (at most about once a second). */
@@ -362,6 +366,110 @@ class TerrainRenderer(
         for (i in 0..3) {
             detailTex[i] = null
             detailApplied[i] = false
+            detailIds[i] = null
+            detailIsPreview[i] = false
         }
+    }
+}
+
+internal fun <T : Any> reconcileTerrainDetailSlots(
+    detailTextureIds: List<UUID>,
+    detailApplied: BooleanArray,
+    detailTex: Array<T?>,
+    detailIds: Array<UUID?>,
+    detailIsPreview: BooleanArray,
+    fallbackTexture: T,
+    resolveTexture: (UUID) -> Pair<T, Boolean>?,
+    bindSlot: (slot: Int, texture: T) -> Unit,
+    updateDetailUse: (BooleanArray) -> Unit,
+) {
+    var detailUseChanged = false
+    for (i in 0..3) {
+        val id = detailTextureIds.getOrNull(i) ?: app.linkpoint.core.scene.FaceAppearance.NULL_ID
+        if (id == app.linkpoint.core.scene.FaceAppearance.NULL_ID) {
+            if (detailTex[i] != null) {
+                bindSlot(i, fallbackTexture)
+                detailTex[i] = null
+            }
+            if (detailApplied[i]) {
+                detailApplied[i] = false
+                detailUseChanged = true
+            }
+            detailIds[i] = null
+            detailIsPreview[i] = false
+            continue
+        }
+        if (detailIds[i] != id) {
+            if (detailTex[i] != null) {
+                bindSlot(i, fallbackTexture)
+                detailTex[i] = null
+            }
+            if (detailApplied[i]) {
+                detailApplied[i] = false
+                detailUseChanged = true
+            }
+            detailIds[i] = id
+            detailIsPreview[i] = false
+        }
+        if (detailApplied[i] && !detailIsPreview[i]) continue
+        val resolved = resolveTexture(id)
+        if (resolved == null) {
+            if (detailTex[i] != null) {
+                bindSlot(i, fallbackTexture)
+                detailTex[i] = null
+            }
+            if (detailApplied[i]) {
+                detailApplied[i] = false
+                detailUseChanged = true
+            }
+            detailIsPreview[i] = false
+            continue
+        }
+        val (texture, isPreview) = resolved
+        if (detailTex[i] !== texture || !detailApplied[i] || detailIsPreview[i] != isPreview) {
+            bindSlot(i, texture)
+            detailTex[i] = texture
+            detailIds[i] = id
+            detailIsPreview[i] = isPreview
+            if (!detailApplied[i]) {
+                detailApplied[i] = true
+                detailUseChanged = true
+            }
+        }
+    }
+    if (detailUseChanged) {
+        updateDetailUse(detailApplied)
+    }
+}
+
+internal fun <T : Any> handleTerrainDetailTextureDestroy(
+    oldTexture: T,
+    replacement: T?,
+    detailApplied: BooleanArray,
+    detailTex: Array<T?>,
+    detailIds: Array<UUID?>,
+    detailIsPreview: BooleanArray,
+    fallbackTexture: T,
+    bindSlot: (slot: Int, texture: T) -> Unit,
+    updateDetailUse: (BooleanArray) -> Unit,
+) {
+    var changed = false
+    val target = replacement ?: fallbackTexture
+    for (i in 0..3) {
+        if (detailTex[i] === oldTexture) {
+            bindSlot(i, target)
+            detailTex[i] = replacement
+            if (replacement == null) {
+                detailApplied[i] = false
+                detailIds[i] = null
+                detailIsPreview[i] = false
+                changed = true
+            } else {
+                detailIsPreview[i] = false
+            }
+        }
+    }
+    if (changed) {
+        updateDetailUse(detailApplied)
     }
 }
