@@ -220,6 +220,7 @@ sealed class ViewerNotice {
         val text: String,
         val expectedUserError: Boolean = false,
         val reasonCode: String? = null,
+        val transientRecovery: Boolean = false,
     ) : ViewerNotice()
 }
 
