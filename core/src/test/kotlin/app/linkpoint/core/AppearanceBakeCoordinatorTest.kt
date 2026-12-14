@@ -1727,4 +1727,280 @@ class AppearanceBakeCoordinatorTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun requestSyncRacingWithMutationCompletionNeverDropsDeferredBake() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val bakeCount = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                bakeCount.incrementAndGet()
+                return HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
+            }
+        }
+        val coordinator = AppearanceBakeCoordinator(
+            http = http,
+            scope = scope,
+            cofVersionProvider = { 1 },
+            refreshCof = { 1 },
+            sendLegacyAppearance = {},
+            isConnected = { true },
+            debounceMs = 0L,
+            retryBaseDelayMs = 5L,
+        )
+        try {
+            coordinator.configureRegion("http://sim.test/caps/update-appearance", centralBakeVersion = 1)
+            repeat(200) { iter ->
+                val before = bakeCount.get()
+                val started = CompletableDeferred<Unit>()
+                val gate = CompletableDeferred<Unit>()
+                val finished = CompletableDeferred<Unit>()
+
+                if (iter % 2 == 0) {
+                    coordinator.enqueueCofMutationAndSync(triggerSync = false) {
+                        started.complete(Unit)
+                        gate.await()
+                        finished.complete(Unit)
+                    }
+                } else {
+                    val _ = scope.launch {
+                        coordinator.runCofMutationAndSync(triggerSync = false) {
+                            started.complete(Unit)
+                            gate.await()
+                            finished.complete(Unit)
+                        }
+                    }
+                }
+                started.await()
+
+                val releaseJob = scope.launch { gate.complete(Unit) }
+                val syncJob = scope.launch { coordinator.requestSync(isRebake = false, immediate = true) }
+                releaseJob.join()
+                syncJob.join()
+                finished.await()
+
+                val _ = eventually(timeoutMs = 2_000L) {
+                    bakeCount.get().takeIf { it > before }
+                }
+            }
+        } finally {
+            coordinator.onDisconnected()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun debouncedBakeJobRacingWithMutationCompletionNeverDropsDeferredBake() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val bakeCount = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                bakeCount.incrementAndGet()
+                return HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
+            }
+        }
+        val coordinator = AppearanceBakeCoordinator(
+            http = http,
+            scope = scope,
+            cofVersionProvider = { 1 },
+            refreshCof = { 1 },
+            sendLegacyAppearance = {},
+            isConnected = { true },
+            debounceMs = 1L,
+            retryBaseDelayMs = 5L,
+        )
+        try {
+            coordinator.configureRegion("http://sim.test/caps/update-appearance", centralBakeVersion = 1)
+            repeat(150) { iter ->
+                val before = bakeCount.get()
+                val finished = CompletableDeferred<Unit>()
+                coordinator.requestSync(isRebake = false, immediate = false)
+                if (iter % 2 == 0) {
+                    coordinator.enqueueCofMutationAndSync(triggerSync = false) {
+                        delay((iter % 3).toLong())
+                        finished.complete(Unit)
+                    }
+                } else {
+                    val _ = scope.launch {
+                        coordinator.runCofMutationAndSync(triggerSync = false) {
+                            delay((iter % 3).toLong())
+                            finished.complete(Unit)
+                        }
+                    }
+                }
+                finished.await()
+                val _ = eventually(timeoutMs = 2_000L) {
+                    bakeCount.get().takeIf { it > before }
+                }
+            }
+        } finally {
+            coordinator.onDisconnected()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun refreshCofForcesFreshFetchWhenAnotherCofFetchIsInFlight() = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val invFetchCount = AtomicInteger(0)
+            val bakeAttempts = AtomicInteger(0)
+            val postedVersions = CopyOnWriteArrayList<Int>()
+            val firstFetchStarted = CompletableDeferred<Unit>()
+            val releaseFirstFetch = CompletableDeferred<Unit>()
+            val failingFetchStarted = CompletableDeferred<Unit>()
+            val releaseFailingFetch = CompletableDeferred<Unit>()
+
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when (url) {
+                    "http://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "FetchInventoryDescendents2" to "http://sim.test/inv",
+                                "UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance",
+                                "SimulatorFeatures" to mapOf("CentralBakeVersion" to 1),
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    "http://sim.test/inv" -> {
+                        val version = when (invFetchCount.incrementAndGet()) {
+                            1 -> {
+                                firstFetchStarted.complete(Unit)
+                                releaseFirstFetch.await()
+                                10
+                            }
+
+                            2 -> 12
+
+                            3 -> {
+                                failingFetchStarted.complete(Unit)
+                                releaseFailingFetch.await()
+                                throw java.io.IOException("transient COF fetch failure")
+                            }
+
+                            else -> 14
+                        }
+                        HttpResponse(
+                            200,
+                            Llsd.toXml(
+                                mapOf(
+                                    "folders" to listOf(
+                                        mapOf(
+                                            "folder_id" to cofId,
+                                            "version" to version,
+                                            "categories" to emptyList<Any>(),
+                                            "items" to emptyList<Any>(),
+                                        ),
+                                    ),
+                                ),
+                            ).toByteArray(),
+                        )
+                    }
+
+                    "http://sim.test/caps/update-appearance" -> {
+                        val parsed = Llsd.parseXml(body).asLlsdMap()!!
+                        val ver = (parsed["cof_version"] as Number).toInt()
+                        postedVersions += ver
+                        when (bakeAttempts.incrementAndGet()) {
+                            1 -> HttpResponse(
+                                200,
+                                Llsd.toXml(mapOf("success" to false, "expected" to 12, "error" to "cof_version mismatch")).toByteArray(),
+                            )
+
+                            2 -> HttpResponse(
+                                200,
+                                Llsd.toXml(mapOf("success" to true, "cof_version" to ver)).toByteArray(),
+                            )
+
+                            3 -> HttpResponse(
+                                200,
+                                Llsd.toXml(mapOf("success" to false, "expected" to 14, "error" to "cof_version mismatch")).toByteArray(),
+                            )
+
+                            else -> HttpResponse(
+                                200,
+                                Llsd.toXml(mapOf("success" to true, "cof_version" to ver)).toByteArray(),
+                            )
+                        }
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val session = ViewerSession(
+                http,
+                scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                appearanceBakeDebounceMs = 10L,
+                appearanceBakeRetryBaseDelayMs = 5L,
+            )
+            try {
+                session.connect(buildLogin(sim, initialCofVersion = 10))
+                eventually { session.appearanceBakeCoordinator.regionConfig.value.takeIf { it.isSsaEnabled } }
+
+                // 1. In-flight COF fetch returns stale version 10; refreshCof must force a fresh fetch for version 12.
+                val inFlightStale = async { session.fetchInventoryFolder(cofId) }
+                firstFetchStarted.await()
+
+                val bake1 = async { session.requestServerSideBake() }
+                eventually { postedVersions.takeIf { it.size >= 1 } }
+                delay(30)
+                releaseFirstFetch.complete(Unit)
+
+                inFlightStale.await()
+                assertTrue("SSA bake must succeed after forced COF refresh", bake1.await())
+                assertEquals("refreshCof must trigger a fresh simulator fetch after the in-flight fetch settles", 2, invFetchCount.get())
+                assertEquals(listOf(10, 12), postedVersions.toList())
+                assertEquals(12, session.inventory.value.folders[cofId]?.version)
+
+                // 2. Prior in-flight COF fetch fails with IOException; refreshCof must ignore that failure and force a fresh fetch for version 14.
+                val inFlightFailing = async { runCatching { session.fetchInventoryFolder(cofId) } }
+                failingFetchStarted.await()
+
+                val bake2 = async { session.requestServerSideBake() }
+                eventually { postedVersions.takeIf { it.size >= 3 } }
+                delay(30)
+                releaseFailingFetch.complete(Unit)
+
+                assertTrue("Prior in-flight fetch should report its IOException to its own caller", inFlightFailing.await().isFailure)
+                assertTrue("SSA bake must succeed after ignoring prior fetch failure and forcing fresh COF fetch", bake2.await())
+                assertEquals("refreshCof must start a fresh fetch after the failing in-flight fetch settles", 4, invFetchCount.get())
+                assertEquals(listOf(10, 12, 12, 14), postedVersions.toList())
+                assertEquals(14, session.inventory.value.folders[cofId]?.version)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
 }
