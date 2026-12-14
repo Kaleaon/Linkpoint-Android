@@ -683,5 +683,12 @@
         <item quantity="one">Reset %1$d settings category to defaults</item>
         <item quantity="other">Reset %1$d settings categories to defaults</item>
     </plurals>
+    <string name="frame_rate_cap_title">Frame Rate Cap</string>
+    <string name="frame_rate_cap_summary">Caps viewport FPS independently of Battery Saver without reducing render resolution or visual effects. Lower power limits still take priority.</string>
+    <string name="frame_rate_cap_auto">Auto</string>
+    <string name="frame_rate_cap_24">24 FPS</string>
+    <string name="frame_rate_cap_30">30 FPS</string>
+    <string name="frame_rate_cap_45">45 FPS</string>
+    <string name="frame_rate_cap_60">60 FPS</string>
 </resources>
 

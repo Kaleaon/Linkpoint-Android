@@ -80,6 +80,7 @@ import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.BoundedGpuGeometryCache
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.DevicePowerState
+import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.Geometry
 import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.HudOption
@@ -318,6 +319,15 @@ class GlesWorldRenderer(
             if (field != value) {
                 field = value
                 vsyncController.resetLoadState()
+                vsyncDirty = true
+                lastRenderedFrameNanos = 0L
+            }
+        }
+
+    @Volatile override var frameRateCap: FrameRateCap = FrameRateCap.DEFAULT
+        set(value) {
+            if (field != value) {
+                field = value
                 vsyncDirty = true
                 lastRenderedFrameNanos = 0L
             }
@@ -3398,7 +3408,7 @@ class GlesWorldRenderer(
         val hz = telem.refreshRateHz
         if (!vsyncDirty && currentVSyncDecision.displayRefreshHz == hz) return
         vsyncDirty = false
-        val decision = vsyncController.resolve(vsyncMode, hz, pState)
+        val decision = vsyncController.resolve(vsyncMode, hz, pState, userFrameRateCap = frameRateCap)
         currentVSyncDecision = decision
         applySurfaceFrameRate(attachedSurface?.holder?.surface, decision)
     }

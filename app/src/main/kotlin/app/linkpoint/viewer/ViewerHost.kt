@@ -177,6 +177,7 @@ import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.FilamentGraphicsApi
+import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.MobileMaterialCompiler
@@ -1133,6 +1134,11 @@ class ViewerHost(
 
     /** V-Sync & frame pacing mode (Adaptive, Strict, Low Latency). */
     val vsyncMode = MutableStateFlow(VSyncMode.byKey(prefs.vsyncModeKey))
+
+    private val _frameRateCap = MutableStateFlow(FrameRateCap.byKey(prefs.frameRateCapKey))
+
+    /** Decoupled user frame-rate cap (Auto, 24, 30, 45, 60 FPS). */
+    val frameRateCap: StateFlow<FrameRateCap> = _frameRateCap.asStateFlow()
 
     /** Predictive frustum mipmap preloading toggle (preloads low-res mipmaps before viewport entry). */
     val predictiveTexturePreloading = MutableStateFlow(prefs.predictiveTexturePreloading)
@@ -4168,6 +4174,11 @@ class ViewerHost(
         vsyncMode.value = mode
     }
 
+    fun setFrameRateCap(cap: FrameRateCap) {
+        prefs.frameRateCapKey = cap.key
+        _frameRateCap.value = cap
+    }
+
     fun setPredictiveTexturePreloading(enabled: Boolean) {
         prefs.predictiveTexturePreloading = enabled
         predictiveTexturePreloading.value = enabled
@@ -5115,6 +5126,7 @@ class ViewerHost(
         dynamicResolutionEnabled.value = prefs.dynamicResolutionEnabled
         batterySaverEnabled.value = prefs.batterySaverEnabled
         vsyncMode.value = VSyncMode.byKey(prefs.vsyncModeKey)
+        _frameRateCap.value = FrameRateCap.byKey(prefs.frameRateCapKey)
         predictiveTexturePreloading.value = prefs.predictiveTexturePreloading
         predictivePreloader.enabled = prefs.predictiveTexturePreloading
         keepWorldSceneInBackground.value = prefs.keepWorldSceneInBackground

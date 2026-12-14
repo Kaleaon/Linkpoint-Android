@@ -676,4 +676,11 @@
     <string name="notices_mark_all_read">Alle als gelesen markieren</string>
     <string name="profile_open_editor">Vollständigen Profil-Editor öffnen</string>
     <string name="profile_picks_empty">Für diesen Bewohner wurden noch keine Empfehlungen geladen.</string>
+    <string name="frame_rate_cap_title">Bildratenlimit</string>
+    <string name="frame_rate_cap_summary">Begrenzt die Viewport-FPS unabhängig vom Energiesparmodus, ohne Renderauflösung oder visuelle Effekte zu verringern. Niedrigere Energiegrenzen haben weiterhin Vorrang.</string>
+    <string name="frame_rate_cap_auto">Auto</string>
+    <string name="frame_rate_cap_24">24 FPS</string>
+    <string name="frame_rate_cap_30">30 FPS</string>
+    <string name="frame_rate_cap_45">45 FPS</string>
+    <string name="frame_rate_cap_60">60 FPS</string>
 </resources>

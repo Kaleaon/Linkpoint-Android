@@ -1095,6 +1095,16 @@ class WorldRenderer(
             }
         }
 
+    /** User-selected frame-rate ceiling (`Auto`, `24`, `30`, `45`, `60` FPS). */
+    @Volatile override var frameRateCap: FrameRateCap = FrameRateCap.DEFAULT
+        set(value) {
+            if (field != value) {
+                field = value
+                vsyncDirty = true
+                lastRenderedFrameNanos = 0L
+            }
+        }
+
     /** Tactile haptic feedback flag synchronized from Settings → Controls & Input. */
     @Volatile override var hapticsEnabled: Boolean = true
 
@@ -1426,6 +1436,7 @@ class WorldRenderer(
             mode = vsyncMode,
             displayRefreshHz = telemetry.refreshRateHz,
             power = telemetry.powerState,
+            userFrameRateCap = frameRateCap,
         )
         val decisionChanged = decision != currentVSyncDecision || vsyncDirty
         vsyncDirty = false

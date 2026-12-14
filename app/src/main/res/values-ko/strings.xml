@@ -660,4 +660,11 @@
     <string name="notices_mark_all_read">모두 읽음으로 표시</string>
     <string name="profile_open_editor">전체 프로필 편집기 열기</string>
     <string name="profile_picks_empty">이 거주민의 추천 장소가 아직 로드되지 않았습니다.</string>
+    <string name="frame_rate_cap_title">프레임 속도 제한</string>
+    <string name="frame_rate_cap_summary">배터리 절약 모드와 별개로 렌더링 해상도나 시각 효과를 낮추지 않고 뷰포트 FPS를 제한합니다. 더 낮은 전력 제한이 우선 적용됩니다.</string>
+    <string name="frame_rate_cap_auto">자동</string>
+    <string name="frame_rate_cap_24">24 FPS</string>
+    <string name="frame_rate_cap_30">30 FPS</string>
+    <string name="frame_rate_cap_45">45 FPS</string>
+    <string name="frame_rate_cap_60">60 FPS</string>
 </resources>

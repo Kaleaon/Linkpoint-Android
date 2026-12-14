@@ -157,6 +157,10 @@ class SettingsBackupAndResetTest {
         // Verify no duplicate exact keys in registry
         val exactKeys = PrefsKeyRegistry.EXACT_KEYS.map { it.key }
         assertEquals("Duplicate exact keys in PrefsKeyRegistry", exactKeys.size, exactKeys.toSet().size)
+        val frameRateCapSpec = PrefsKeyRegistry.resolve("frame_rate_cap")
+        assertNotNull("Expected frame_rate_cap in PrefsKeyRegistry", frameRateCapSpec)
+        assertEquals(SettingsCategory.GRAPHICS_PHOTOTOOLS, frameRateCapSpec?.category)
+        assertEquals(PrefValueType.STRING, frameRateCapSpec?.valueType)
 
         // Verify all excluded keys and prefixes resolve to null
         val forbiddenSamples = listOf(

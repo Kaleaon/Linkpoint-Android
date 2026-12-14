@@ -153,6 +153,7 @@ interface WorldRenderEngine {
     var batterySaverEnabled: Boolean
     var pictureInPictureMode: Boolean
     var vsyncMode: VSyncMode
+    var frameRateCap: FrameRateCap
     var hapticsEnabled: Boolean
     var predictiveTexturePreloadingEnabled: Boolean
     var backgroundWarmupEnabled: Boolean
