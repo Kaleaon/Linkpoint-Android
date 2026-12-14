@@ -811,6 +811,7 @@ class ViewerHost(
         monotonicClock = SystemClock::elapsedRealtime,
         endpointPolicy = endpointPolicy,
         initialDisplayNameFormat = prefs.displayNameFormat,
+        deviceTier = deviceTier,
     )
 
     /** Shared appearance draft state hoisted across AppearanceEditorTab and BodyShapeStudioSheet. */
@@ -6529,6 +6530,7 @@ class ViewerHost(
         sharedRenderPool.trimMemory(aggressive)
         soundController.trimMemory(aggressive)
         activeRenderEngineRegistry.dispatchTrimMemory(tier)
+        val _ = session.trimInventoryMemory(aggressive = aggressive)
         if (aggressive) {
             meshes.trimMemory()
             materials.trimMemory()
