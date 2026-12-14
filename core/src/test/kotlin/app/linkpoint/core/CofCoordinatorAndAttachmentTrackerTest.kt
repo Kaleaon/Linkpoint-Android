@@ -125,6 +125,38 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         events += "UDP:APPEARANCE:$serial"
                     }
 
+                    Msg.TransferRequest -> {
+                        val r = WireReader(p.body)
+                        val transferId = r.uuid()
+                        val channelType = r.s32()
+                        val targetType = r.s32()
+                        send(
+                            Messages.transferInfo(
+                                transferId = transferId,
+                                channelType = channelType,
+                                targetType = targetType,
+                                status = Messages.TRANSFER_STATUS_UNKNOWN_SOURCE,
+                                size = 0,
+                            ),
+                        )
+                    }
+
+                    Msg.RequestImage -> {
+                        val r = WireReader(p.body)
+                        r.uuid()
+                        r.uuid()
+                        val count = r.u8()
+                        repeat(count) {
+                            val imageId = r.uuid()
+                            r.s8()
+                            r.u8()
+                            r.f32()
+                            r.u32()
+                            r.u8()
+                            send(Messages.imageNotInDatabase(imageId))
+                        }
+                    }
+
                     Msg.LogoutRequest -> {
                         send(
                             Outgoing(
