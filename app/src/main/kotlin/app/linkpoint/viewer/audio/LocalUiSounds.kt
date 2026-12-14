@@ -76,7 +76,8 @@ internal interface UiCustomTonePlayer {
     fun setVolume(leftVolume: Float, rightVolume: Float)
     fun setOnCompletionListener(listener: () -> Unit)
     fun setOnErrorListener(listener: (what: Int, extra: Int) -> Boolean)
-    fun prepareAndStart(uri: String)
+    fun prepare(uri: String)
+    fun start()
     fun stop()
     fun release()
 }
@@ -202,6 +203,7 @@ class LocalUiSounds internal constructor(
         val player: UiCustomTonePlayer,
         val lease: UiAudioPolicyCoordinator.FocusLease?,
         var timeoutJob: Job? = null,
+        val cleanedUp: AtomicBoolean = AtomicBoolean(false),
     )
 
     private val lock = Any()
@@ -411,53 +413,59 @@ class LocalUiSounds internal constructor(
             return
         }
 
+        val active = ActiveCustomTone(
+            id = toneId,
+            player = player,
+            lease = lease,
+        )
         val finished = AtomicBoolean(false)
         try {
             player.setVolume(volume, volume)
             player.setOnCompletionListener {
                 if (finished.compareAndSet(false, true)) {
                     val _ = stopAndReleaseActiveCustomTone(expectedId = toneId)
+                    releaseCustomToneUnlocked(active)
                 }
             }
             player.setOnErrorListener { _, _ ->
                 if (finished.compareAndSet(false, true)) {
                     val stopped = stopAndReleaseActiveCustomTone(expectedId = toneId)
-                    if (stopped) {
+                    releaseCustomToneUnlocked(active)
+                    if (stopped || isCustomToneCurrent(toneId, expectedBgGen)) {
                         fallbackToProceduralAfterCustomFailure(toneId, effect, userInitiated, expectedBgGen)
                     }
                 }
                 true
             }
-            player.prepareAndStart(uri)
+            player.prepare(uri)
+
+            val abort = synchronized(lock) {
+                if (finished.get() || released || customToneSeq != toneId || backgroundGeneration != expectedBgGen) {
+                    true
+                } else {
+                    activeCustomTone = active
+                    false
+                }
+            }
+            if (abort) {
+                finished.set(true)
+                releaseCustomToneUnlocked(active)
+                return
+            }
+
+            player.start()
         } catch (ce: CancellationException) {
-            val _ = runCatching { player.stop() }
-            val _ = runCatching { player.release() }
-            lease?.let { policyCoordinator?.releaseFocusLease(it) }
+            finished.set(true)
+            val _ = stopAndReleaseActiveCustomTone(expectedId = toneId)
+            releaseCustomToneUnlocked(active)
             throw ce
         } catch (err: Exception) {
             val _ = Log.w(TAG, "Custom foreground tone failed for $effect ($uri): ${err.message}")
-            val _ = runCatching { player.stop() }
-            val _ = runCatching { player.release() }
-            lease?.let { policyCoordinator?.releaseFocusLease(it) }
-            fallbackToProceduralAfterCustomFailure(toneId, effect, userInitiated, expectedBgGen)
-            return
-        }
-
-        val active = ActiveCustomTone(
-            id = toneId,
-            player = player,
-            lease = lease,
-        )
-        val abort = synchronized(lock) {
-            if (finished.get() || released || customToneSeq != toneId || backgroundGeneration != expectedBgGen) {
-                true
-            } else {
-                activeCustomTone = active
-                false
-            }
-        }
-        if (abort) {
+            val _ = stopAndReleaseActiveCustomTone(expectedId = toneId)
             releaseCustomToneUnlocked(active)
+            if (finished.compareAndSet(false, true)) {
+                fallbackToProceduralAfterCustomFailure(toneId, effect, userInitiated, expectedBgGen)
+            }
             return
         }
 
@@ -514,6 +522,7 @@ class LocalUiSounds internal constructor(
     }
 
     private fun releaseCustomToneUnlocked(tone: ActiveCustomTone) {
+        if (!tone.cleanedUp.compareAndSet(false, true)) return
         tone.timeoutJob?.cancel()
         val _ = runCatching { tone.player.stop() }
         val _ = runCatching { tone.player.release() }
@@ -1186,10 +1195,14 @@ class LocalUiSounds internal constructor(
     private fun pruneCacheOnce() {
         if (!cachePruned.compareAndSet(false, true)) return
         if (!cacheDir.isDirectory) return
+        val versionSuffix = "_v$SYNTH_CACHE_VERSION.wav"
         val files = cacheDir.listFiles() ?: return
         for (file in files) {
             if (!file.isFile) continue
-            if (file.name.endsWith(".tmp") || (file.name.endsWith(".wav") && !isValidMonoWavFile(file))) {
+            val name = file.name
+            val isStaleTmp = name.endsWith(".tmp")
+            val isStaleOrInvalidWav = name.endsWith(".wav") && (!name.endsWith(versionSuffix) || !isValidMonoWavFile(file))
+            if (isStaleTmp || isStaleOrInvalidWav) {
                 val _ = file.delete()
             }
         }
@@ -1197,7 +1210,7 @@ class LocalUiSounds internal constructor(
 
     private fun writeCueWav(effect: UiSoundEffect): File {
         pruneCacheOnce()
-        val fileName = "${effect.name.lowercase(Locale.US)}.wav"
+        val fileName = "${effect.name.lowercase(Locale.US)}_v$SYNTH_CACHE_VERSION.wav"
         val existing = File(cacheDir, fileName)
         if (isValidMonoWavFile(existing)) {
             return existing
@@ -1210,7 +1223,7 @@ class LocalUiSounds internal constructor(
 
     private fun writeInteractionWav(key: CueCacheKey): File {
         pruneCacheOnce()
-        val fileName = "interaction_${key.profile.name.lowercase(Locale.US)}_${key.sound.name.lowercase(Locale.US)}.wav"
+        val fileName = "interaction_${key.profile.name.lowercase(Locale.US)}_${key.sound.name.lowercase(Locale.US)}_v$SYNTH_CACHE_VERSION.wav"
         val existing = File(cacheDir, fileName)
         if (isValidMonoWavFile(existing)) {
             return existing
@@ -1283,7 +1296,7 @@ class LocalUiSounds internal constructor(
             player.setOnErrorListener { _, what, extra -> listener(what, extra) }
         }
 
-        override fun prepareAndStart(uri: String) {
+        override fun prepare(uri: String) {
             val attrs = AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -1291,6 +1304,9 @@ class LocalUiSounds internal constructor(
             player.setAudioAttributes(attrs)
             player.setDataSource(context.applicationContext, uri.toUri())
             player.prepare()
+        }
+
+        override fun start() {
             player.start()
         }
 
@@ -1317,6 +1333,7 @@ class LocalUiSounds internal constructor(
         const val MIN_AUDIBLE_VOLUME = 0.001f
         const val TAIL_PADDING_MS = 80L
         const val MAX_CUSTOM_TONE_DURATION_MS = 4_000L
+        const val SYNTH_CACHE_VERSION = 1
         private const val UNIT_BASE_GAIN = 0.45f
 
         /**

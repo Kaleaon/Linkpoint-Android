@@ -47,6 +47,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1057,7 +1058,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     val revisions by host.notificationChannelRevisions.collectAsState()
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    var pendingPickerChannel by remember { mutableStateOf<BackgroundNotificationChannel?>(null) }
+    var pendingPickerChannelName by rememberSaveable { mutableStateOf<String?>(null) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -1075,8 +1076,10 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     val ringtonePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) { result ->
-        val channel = pendingPickerChannel
-        pendingPickerChannel = null
+        val channel = pendingPickerChannelName?.let { name ->
+            BackgroundNotificationChannel.entries.firstOrNull { it.name == name }
+        }
+        pendingPickerChannelName = null
         if (channel != null && result.resultCode == Activity.RESULT_OK) {
             val pickedUri = result.data?.let { data ->
                 IntentCompat.getParcelableExtra(
@@ -1095,7 +1098,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
 
     fun launchTonePicker(channel: BackgroundNotificationChannel, pickerTitle: String) {
         host.stopNotificationTonePreview()
-        pendingPickerChannel = channel
+        pendingPickerChannelName = channel.name
         val defaultUri = runCatching {
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         }.getOrNull() ?: Settings.System.DEFAULT_NOTIFICATION_URI
@@ -1118,7 +1121,7 @@ internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
         }
         val launched = runCatching { ringtonePickerLauncher.launch(intent) }
         if (launched.isFailure) {
-            pendingPickerChannel = null
+            pendingPickerChannelName = null
         }
     }
 

@@ -8,6 +8,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Bundle
 import androidx.core.app.RemoteInput
@@ -249,6 +250,58 @@ class NotificationChannelRotationRobolectricTest {
         val _ = host.importSettingsBackup(decoded, setOf(SettingsCategory.SOCIAL_AO))
         assertEquals(4, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
         assertEquals(1, host.notificationChannelRevisions.value[BackgroundNotificationChannel.GROUP_CHAT])
+    }
+
+    @Test
+    fun setNotificationToneRotatesChannelWhenOsChannelSoundWasOverridden() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        host.backgroundNotifications.ensureChannelsRegistered()
+
+        val defaultUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        assertEquals(1, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
+        val v1 = nm.getNotificationChannel("private_im_v1")
+        assertNotNull(v1)
+        assertEquals(defaultUri, v1!!.sound)
+
+        // Simulate user overriding the OS channel sound to Silent in Android Settings while
+        // app prefs still record system default (null).
+        v1.setSound(null, null)
+        nm.createNotificationChannel(v1)
+        assertNull(nm.getNotificationChannel("private_im_v1")?.sound)
+
+        // Re-selecting system default must detect the OS override and rotate v1 -> v2.
+        host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, null)
+        assertEquals(2, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
+        assertNull(nm.getNotificationChannel("private_im_v1"))
+        val v2 = nm.getNotificationChannel("private_im_v2")
+        assertNotNull(v2)
+        assertEquals(defaultUri, v2!!.sound)
+
+        // Switch to Silent -> rotates v2 -> v3 with null OS channel sound.
+        host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, Prefs.NOTIFICATION_TONE_SILENT)
+        assertEquals(3, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
+        val v3 = nm.getNotificationChannel("private_im_v3")
+        assertNotNull(v3)
+        assertNull(v3!!.sound)
+
+        // Simulate user overriding the Silent OS channel back to an audible sound in Android Settings.
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        v3.setSound(defaultUri, attrs)
+        nm.createNotificationChannel(v3)
+        assertEquals(defaultUri, nm.getNotificationChannel("private_im_v3")?.sound)
+
+        // Re-selecting Silent must detect the OS override and rotate v3 -> v4 with null sound.
+        host.setNotificationTone(BackgroundNotificationChannel.PRIVATE_IM, Prefs.NOTIFICATION_TONE_SILENT)
+        assertEquals(4, host.notificationChannelRevisions.value[BackgroundNotificationChannel.PRIVATE_IM])
+        assertNull(nm.getNotificationChannel("private_im_v3"))
+        val v4 = nm.getNotificationChannel("private_im_v4")
+        assertNotNull(v4)
+        assertNull(v4!!.sound)
     }
 }
 
