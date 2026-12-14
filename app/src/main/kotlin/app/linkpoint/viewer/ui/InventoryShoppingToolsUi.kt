@@ -64,6 +64,7 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -357,7 +358,7 @@ fun InventoryTexturePreviewDialog(
         }
     }
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("inventory_texture_preview_dialog"),
         icon = { Icon(Icons.Filled.Image, contentDescription = null) },
@@ -700,7 +701,7 @@ fun NotecardEditorDialog(
         onDispose { host.worldInput.textInputFocused = false }
     }
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = requestDismiss,
         modifier = Modifier.testTag("notecard_editor_dialog"),
         icon = { Icon(Icons.Filled.EditNote, contentDescription = null) },
@@ -876,6 +877,9 @@ fun InventoryUnpackStatusBanner(
         UnpackProgressState.Idle -> return
     }
 
+    val unconfirmedState = state as? UnpackProgressState.Unconfirmed
+    var confirmDeleteUnpackedBox by remember(unconfirmedState?.boxLocalId) { mutableStateOf(false) }
+
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = container,
@@ -950,15 +954,29 @@ fun InventoryUnpackStatusBanner(
                 )
                 val unconfirmed = state as? UnpackProgressState.Unconfirmed
                 if (unconfirmed != null) {
-                    ThemedButton(
-                        onClick = { host.deleteUnpackedBox(unconfirmed.boxLocalId) },
-                        modifier = Modifier
-                            .padding(top = 6.dp)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("inventory_unpack_banner_delete_box"),
-                        variant = ThemedButtonVariant.OUTLINED,
+                    FlowRow(
+                        modifier = Modifier.padding(top = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(stringResource(R.string.social_info_delete_box), color = content)
+                        ThemedButton(
+                            onClick = { host.takeUnpackedBox(unconfirmed.boxLocalId) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_unpack_banner_take_box"),
+                            variant = ThemedButtonVariant.PRIMARY,
+                        ) {
+                            Text(stringResource(R.string.social_info_take_box))
+                        }
+                        ThemedButton(
+                            onClick = { confirmDeleteUnpackedBox = true },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_unpack_banner_delete_box"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) {
+                            Text(stringResource(R.string.social_info_delete_box), color = content)
+                        }
                     }
                 }
             }
@@ -973,5 +991,24 @@ fun InventoryUnpackStatusBanner(
                 }
             }
         }
+    }
+
+    if (confirmDeleteUnpackedBox && unconfirmedState != null) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.social_info_delete_box_confirm_title),
+            message = if (unconfirmedState.hasNoCopyContents) {
+                stringResource(R.string.social_info_delete_box_confirm_no_copy_message, unconfirmedState.itemName)
+            } else {
+                stringResource(R.string.social_info_delete_box_confirm_message, unconfirmedState.itemName)
+            },
+            confirmLabel = stringResource(R.string.social_info_delete_box),
+            onConfirm = {
+                confirmDeleteUnpackedBox = false
+                host.deleteUnpackedBox(unconfirmedState.boxLocalId)
+            },
+            onDismiss = { confirmDeleteUnpackedBox = false },
+            confirmTestTag = "inventory_unpack_delete_box_confirm",
+            dismissTestTag = "inventory_unpack_delete_box_dismiss",
+        )
     }
 }

@@ -203,93 +203,90 @@ class EditorDirtyGuardsTest {
     @Test
     fun hoistedBodyShapeDraftStoreSharesDraftAcrossViewsAndSyncsDirtyFlag() {
         val dirtyFlags = mutableListOf<Boolean>()
-        val store = HoistedBodyShapeDraftStore { dirty -> dirtyFlags += dirty }
+        val controller = AppearanceDraftController(setSessionEditingDirty = { dirty -> dirtyFlags += dirty })
         val avatarA = UUID.fromString("11111111-1111-1111-1111-111111111111")
         val avatarB = UUID.fromString("22222222-2222-2222-2222-222222222222")
         val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
         val serverParams = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 140.toByte() }
 
         // Hydrate for avatar A (clean).
-        store.ensureForAvatar(
+        controller.bindSelfId(
             avatarA,
             AvatarAppearanceState(avatarId = avatarA, visualParams = serverParams, revision = 1L),
         )
-        assertFalse(store.state.value.hasAnyDirty)
-        assertFalse(dirtyFlags.last())
+        assertFalse(controller.state.value.hasAnyDirty)
+        assertTrue(dirtyFlags.isEmpty())
 
         // Edit SHAPE wearable in AppearanceEditorTab -> dirty flag becomes true.
         val shapeWearable = LLWearable.createDefault(WearableType.SHAPE, "My Shape")
-        store.update { it.onWearableLoaded(WearableType.SHAPE, shapeWearable) }
-        val baselineHeightByte = store.state.value.params[VisualParams.IDX_HEIGHT]
-        val editedParams = VisualParams.writeSlider(store.state.value.params, heightSpec, 0.9f)
+        controller.onWearableLoaded(WearableType.SHAPE, shapeWearable)
+        val baselineHeightByte = controller.state.value.params[VisualParams.IDX_HEIGHT]
+        val editedParams = VisualParams.writeSlider(controller.state.value.params, heightSpec, 0.9f)
         val editedWearable = shapeWearable.withSliderNormalized(heightSpec, 0.9f)
-        store.update { it.onWearableEdited(WearableType.SHAPE, editedWearable, editedParams) }
-        assertTrue(store.state.value.hasAnyDirty)
-        assertTrue(store.state.value.isSlotDirty(WearableType.SHAPE))
+        controller.onWearableEdited(WearableType.SHAPE, editedWearable, editedParams)
+        assertTrue(controller.state.value.hasAnyDirty)
+        assertTrue(controller.state.value.isSlotDirty(WearableType.SHAPE))
         assertTrue(dirtyFlags.last())
 
         // Opening BodyShapeStudioSheet for the same avatar preserves unsaved edits!
-        store.ensureForAvatar(
+        controller.onAppearanceUpdate(
             avatarA,
             AvatarAppearanceState(avatarId = avatarA, visualParams = serverParams, revision = 2L),
         )
-        assertEquals(editedParams[VisualParams.IDX_HEIGHT], store.state.value.params[VisualParams.IDX_HEIGHT])
-        assertTrue(store.state.value.hasAnyDirty)
+        assertEquals(editedParams[VisualParams.IDX_HEIGHT], controller.state.value.params[VisualParams.IDX_HEIGHT])
+        assertTrue(controller.state.value.hasAnyDirty)
         assertTrue(dirtyFlags.last())
 
         // Snapshot + Revert + Undo restores exact prior state and dirty flag.
-        val snapshot = store.state.value.snapshot()
-        store.update { it.onRevert() }
-        assertFalse(store.state.value.hasAnyDirty)
-        assertEquals(baselineHeightByte, store.state.value.params[VisualParams.IDX_HEIGHT])
+        val snapshot = controller.state.value.snapshot()
+        val _ = controller.onRevert()
+        assertFalse(controller.state.value.hasAnyDirty)
+        assertEquals(baselineHeightByte, controller.state.value.params[VisualParams.IDX_HEIGHT])
         assertFalse(dirtyFlags.last())
 
-        store.update { snapshot }
-        assertTrue(store.state.value.hasAnyDirty)
-        assertEquals(editedParams[VisualParams.IDX_HEIGHT], store.state.value.params[VisualParams.IDX_HEIGHT])
+        controller.restoreStateSnapshot(snapshot)
+        assertTrue(controller.state.value.hasAnyDirty)
+        assertEquals(editedParams[VisualParams.IDX_HEIGHT], controller.state.value.params[VisualParams.IDX_HEIGHT])
         assertTrue(dirtyFlags.last())
 
         // Discard slot + Undo via restoreSlotSnapshot restores wearable, params, and dirty flag.
-        val prevWearable = store.state.value.activeWearableFor(WearableType.SHAPE)
-        val prevParams = store.state.value.params.copyOf()
-        val wasDirty = store.state.value.isSlotDirty(WearableType.SHAPE)
-        store.update { it.onWearableDiscarded(WearableType.SHAPE) }
-        assertFalse(store.state.value.hasAnyDirty)
+        val prevWearable = controller.state.value.activeWearableFor(WearableType.SHAPE)
+        val prevParams = controller.state.value.params.copyOf()
+        val wasDirty = controller.state.value.isSlotDirty(WearableType.SHAPE)
+        val _ = controller.onWearableDiscarded(WearableType.SHAPE)
+        assertFalse(controller.state.value.hasAnyDirty)
         assertFalse(dirtyFlags.last())
 
-        store.update {
-            it.restoreSlotSnapshot(
-                slot = WearableType.SHAPE,
-                previousWearable = prevWearable,
-                previousParams = prevParams,
-                wasSlotDirty = wasDirty,
-            )
-        }
-        assertTrue(store.state.value.hasAnyDirty)
-        assertTrue(store.state.value.isSlotDirty(WearableType.SHAPE))
-        assertEquals(editedParams[VisualParams.IDX_HEIGHT], store.state.value.params[VisualParams.IDX_HEIGHT])
+        val _ = controller.restoreSlotSnapshot(
+            slot = WearableType.SHAPE,
+            previousWearable = prevWearable,
+            previousParams = prevParams,
+            wasSlotDirty = wasDirty,
+        )
+        assertTrue(controller.state.value.hasAnyDirty)
+        assertTrue(controller.state.value.isSlotDirty(WearableType.SHAPE))
+        assertEquals(editedParams[VisualParams.IDX_HEIGHT], controller.state.value.params[VisualParams.IDX_HEIGHT])
         assertTrue(dirtyFlags.last())
 
         // Confirm discard on BodyShapeStudioSheet close resets preview params and clears dirty flag.
-        store.update { it.onDiscardAll() }
-        assertFalse(store.state.value.hasAnyDirty)
+        val _ = controller.onDiscardAll()
+        assertFalse(controller.state.value.hasAnyDirty)
         assertFalse(dirtyFlags.last())
 
         // Switching avatar or disconnecting resets draft and clears dirty flag.
-        store.update { it.onSliderChanged(heightSpec, 0.2f) }
+        val _ = controller.onSliderChanged(heightSpec, 0.2f)
         assertTrue(dirtyFlags.last())
-        store.resetIfOwnerChanged(avatarB)
-        assertFalse(store.state.value.hasAnyDirty)
-        assertFalse(dirtyFlags.last())
-
-        store.ensureForAvatar(
+        controller.bindSelfId(
             avatarB,
             AvatarAppearanceState(avatarId = avatarB, visualParams = serverParams, revision = 1L),
         )
-        store.update { it.onSliderChanged(heightSpec, 0.8f) }
+        assertFalse(controller.state.value.hasAnyDirty)
+        assertFalse(dirtyFlags.last())
+
+        val _ = controller.onSliderChanged(heightSpec, 0.8f)
         assertTrue(dirtyFlags.last())
-        store.reset()
-        assertFalse(store.state.value.hasAnyDirty)
+        controller.reset(selfId = null, appearance = null)
+        assertFalse(controller.state.value.hasAnyDirty)
         assertFalse(dirtyFlags.last())
     }
 
@@ -321,10 +318,10 @@ class EditorDirtyGuardsTest {
         assertTrue("BodyShapeStudioSheet must revert scene preview on discard", sheetFn.contains("applyShapePreviewToScene("))
 
         // Requirement 4: Hoisted shape state in ViewerHost + AppearanceEditorTab discard undo + no DisposableEffect bug
-        assertTrue(hostSrc.contains("bodyShapeDraftStore"))
-        assertTrue(hostSrc.contains("session.setAppearanceEditingDirty(dirty)"))
-        assertTrue(outfitsSrc.contains("host.bodyShapeEditorState.collectAsState()"))
-        assertTrue(studioSrc.contains("host.bodyShapeEditorState.collectAsState()"))
+        assertTrue(hostSrc.contains("val appearanceDraft = AppearanceDraftController("))
+        assertTrue(hostSrc.contains("setSessionEditingDirty = session::setAppearanceEditingDirty"))
+        assertTrue(outfitsSrc.contains("host.appearanceDraft.state.collectAsState()"))
+        assertTrue(studioSrc.contains("host.appearanceDraft.state.collectAsState()"))
         assertFalse(
             "AppearanceEditorTab must not rely on DisposableEffect to clear appearanceEditingDirty",
             outfitsSrc.contains("setAppearanceEditingDirty"),

@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -63,6 +62,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -150,7 +150,7 @@ internal fun ResidentPickerDialog(
     val activeList = if (selectedTab == 0) friendOptions else nearbyOptions
 
     pendingNoCopyRecipient?.let { recipient ->
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { pendingNoCopyRecipient = null },
             title = { Text(stringResource(R.string.inventory_share_nocopy_title)) },
             text = {
@@ -185,7 +185,7 @@ internal fun ResidentPickerDialog(
         return
     }
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(

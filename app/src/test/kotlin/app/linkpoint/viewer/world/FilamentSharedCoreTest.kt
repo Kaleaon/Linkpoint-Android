@@ -195,9 +195,23 @@ class FilamentSharedCoreTest {
         val skinnedB = LitSkinnedMaterialKey.of(faceB, 10L, pbr, 1L, 2L, 3L)
         val skinnedDiff = LitSkinnedMaterialKey.of(faceA, 10L, pbr, 99L, 2L, 3L)
         val skinnedBlend = LitSkinnedMaterialKey.ofBlend(faceA, 10L, pbr, 1L, 2L, 3L)
+        val skinnedMasked = LitSkinnedMaterialKey.ofMasked(faceA, 10L, pbr, 1L, 2L, 3L, cutoff = 0.5f)
+        val skinnedBaseKhr = LitSkinnedMaterialKey.of(faceA, 10L, pbr, 1L, 2L, 3L, khrBase = shiftedXform)
+        val skinnedNormalKhr = LitSkinnedMaterialKey.of(faceA, 10L, pbr, 1L, 2L, 3L, khrNormal = shiftedXform)
+        val skinnedMrKhr = LitSkinnedMaterialKey.of(faceA, 10L, pbr, 1L, 2L, 3L, khrMr = shiftedXform)
+        val skinnedEmissiveKhr = LitSkinnedMaterialKey.of(faceA, 10L, pbr, 1L, 2L, 3L, khrEmissive = shiftedXform)
+        val skinnedMaskedKhr = LitSkinnedMaterialKey.ofMasked(faceA, 10L, pbr, 1L, 2L, 3L, cutoff = 0.5f, khrBase = shiftedXform)
+        val skinnedBlendKhr = LitSkinnedMaterialKey.ofBlend(faceA, 10L, pbr, 1L, 2L, 3L, khrEmissive = shiftedXform)
         assertEquals(skinnedA, skinnedB)
         assertNotEquals(skinnedA, skinnedDiff)
         assertNotEquals(skinnedA, skinnedBlend)
+        assertNotEquals(skinnedA, skinnedMasked)
+        assertNotEquals(skinnedA, skinnedBaseKhr)
+        assertNotEquals(skinnedA, skinnedNormalKhr)
+        assertNotEquals(skinnedA, skinnedMrKhr)
+        assertNotEquals(skinnedA, skinnedEmissiveKhr)
+        assertNotEquals(skinnedMasked, skinnedMaskedKhr)
+        assertNotEquals(skinnedBlend, skinnedBlendKhr)
     }
 
     @Test
@@ -679,6 +693,26 @@ class FilamentSharedCoreTest {
                 glesRenderer.contains("baseColorResolver = ::resolveBaseColorNoFetch") &&
                 glesRenderer.contains(").isNotEmpty()") &&
                 glesRenderer.contains("retainedDrawCache.invalidate()"),
+        )
+    }
+
+    @Test
+    fun worldRendererTracksMaterialCompletionsAndFlexiOwnerAvatarIds() {
+        val worldRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        assertTrue(
+            "WorldRenderer must track lastMaterialCompletionVersion in doFrame and reset it in destroy",
+            worldRenderer.contains("private var lastMaterialCompletionVersion = -1L") &&
+                worldRenderer.contains("materialVer != lastMaterialCompletionVersion") &&
+                worldRenderer.contains("lastMaterialCompletionVersion = materialVer"),
+        )
+        assertTrue(
+            "WorldRenderer must refresh hidden classic BoM slots on material completion changes and track pending materials",
+            worldRenderer.contains("readyAttachmentsVersion != readyVersionBeforeSync || currentMaterialVersion != materialVersionBeforeSync") &&
+                worldRenderer.contains("materialFetcher.pending > 0"),
+        )
+        assertTrue(
+            "WorldRenderer flexible prim buildDrawn must forward ownerAvatarLocalId",
+            worldRenderer.contains("baseFlexMesh = baseFaces,\n                        ownerAvatarLocalId = c.ownerAvatar?.localId"),
         )
     }
 

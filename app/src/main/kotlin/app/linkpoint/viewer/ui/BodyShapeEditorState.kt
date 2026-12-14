@@ -8,9 +8,6 @@ import app.linkpoint.core.scene.ShapeSliderSpec
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.ViewerHost
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import java.util.UUID
 
 /** Explicit loading lifecycle for a worn wearable fetched from the grid in the Appearance editor. */
 internal sealed interface WearableLoadState {
@@ -84,9 +81,15 @@ internal data class BodyShapeEditorState(
 
     fun onSliderChanged(spec: ShapeSliderSpec, normalized: Float): BodyShapeEditorState {
         val next = VisualParams.writeSlider(params, spec, normalized)
+        val slot = spec.wearableType
+        val nextDraftWearables = activeWearableFor(slot)?.let { wearable ->
+            draftWearables + (slot to wearable.withSliderNormalized(spec, normalized))
+        } ?: draftWearables
         return copy(
             params = next,
             dirty = true,
+            dirtySlots = dirtySlots + slot,
+            draftWearables = nextDraftWearables,
         )
     }
 
@@ -99,15 +102,16 @@ internal data class BodyShapeEditorState(
         val restored = (baselineParams ?: VisualParams.defaultParams()).copyOf()
         val remainingDirty = dirtySlots - WearableType.SHAPE
         val savedShape = savedWearables[WearableType.SHAPE]
+        val nextDraftWearables = if (savedShape != null) {
+            draftWearables + (WearableType.SHAPE to savedShape)
+        } else {
+            draftWearables - WearableType.SHAPE
+        }
         return copy(
             params = restored,
             dirty = remainingDirty.isNotEmpty(),
             dirtySlots = remainingDirty,
-            draftWearables = if (savedShape != null) {
-                draftWearables + (WearableType.SHAPE to savedShape)
-            } else {
-                draftWearables - WearableType.SHAPE
-            },
+            draftWearables = nextDraftWearables,
             syncPending = false,
         )
     }
@@ -125,20 +129,46 @@ internal data class BodyShapeEditorState(
 
     fun onResetNeutral(): BodyShapeEditorState {
         val neutral = VisualParams.defaultParams()
-        val isDirty = baselineParams != null && !neutral.contentEquals(baselineParams)
+        val isShapeDirty = baselineParams != null && !neutral.contentEquals(baselineParams)
+        val nextDirtySlots = if (isShapeDirty) dirtySlots + WearableType.SHAPE else dirtySlots - WearableType.SHAPE
+        val nextDraftWearables = activeWearableFor(WearableType.SHAPE)?.let { base ->
+            var updated = base
+            for (spec in VisualParams.EDITABLE_SLIDERS) {
+                updated = updated.withSliderNormalized(spec, spec.defaultNormalized)
+            }
+            draftWearables + (WearableType.SHAPE to updated)
+        } ?: draftWearables
         return copy(
             params = neutral,
-            dirty = isDirty,
+            dirty = isShapeDirty || nextDirtySlots.isNotEmpty(),
+            dirtySlots = nextDirtySlots,
+            draftWearables = nextDraftWearables,
         )
     }
 
     fun onSyncedToGrid(): BodyShapeEditorState {
         val remainingDirty = dirtySlots - WearableType.SHAPE
+        val activeShape = activeWearableFor(WearableType.SHAPE)
         return copy(
             baselineParams = params.copyOf(),
             dirty = remainingDirty.isNotEmpty(),
             dirtySlots = remainingDirty,
             syncPending = false,
+            wearableLoadStates = if (activeShape != null) {
+                wearableLoadStates + (WearableType.SHAPE to WearableLoadState.Loaded(activeShape))
+            } else {
+                wearableLoadStates
+            },
+            savedWearables = if (activeShape != null) {
+                savedWearables + (WearableType.SHAPE to activeShape)
+            } else {
+                savedWearables
+            },
+            draftWearables = if (activeShape != null) {
+                draftWearables + (WearableType.SHAPE to activeShape)
+            } else {
+                draftWearables
+            },
         )
     }
 
@@ -199,6 +229,7 @@ internal data class BodyShapeEditorState(
             baselineParams = params.copyOf(),
             dirty = remainingDirty.isNotEmpty(),
             dirtySlots = remainingDirty,
+            syncPending = if (slot == WearableType.SHAPE) false else syncPending,
             wearableLoadStates = if (savedWearable != null) {
                 wearableLoadStates + (slot to WearableLoadState.Loaded(savedWearable))
             } else {
@@ -272,67 +303,6 @@ internal data class BodyShapeEditorState(
 
     companion object {
         fun initial(appearance: AvatarAppearanceState?): BodyShapeEditorState = BodyShapeEditorState().onAppearanceUpdate(appearance)
-    }
-}
-
-/**
- * Process-scoped draft holder keyed by `selfId` so [AppearanceEditorTab] and [BodyShapeStudioContent]
- * share one live [BodyShapeEditorState] across subview switches and `Live 3D Preview` transitions,
- * while keeping `ViewerSession.setAppearanceEditingDirty` synchronized with `hasAnyDirty`.
- */
-internal class HoistedBodyShapeDraftStore(
-    private val onDirtyChanged: (Boolean) -> Unit,
-) {
-    private val lock = Any()
-    private var ownerSelfId: UUID? = null
-    private val _state = MutableStateFlow(BodyShapeEditorState())
-    val state: StateFlow<BodyShapeEditorState> = _state
-
-    fun ensureForAvatar(
-        selfId: UUID?,
-        appearance: AvatarAppearanceState?,
-    ): BodyShapeEditorState = synchronized(lock) {
-        val next = when {
-            selfId == null -> {
-                ownerSelfId = null
-                BodyShapeEditorState()
-            }
-
-            ownerSelfId != selfId -> {
-                ownerSelfId = selfId
-                BodyShapeEditorState.initial(appearance)
-            }
-
-            else -> _state.value.onAppearanceUpdate(appearance)
-        }
-        _state.value = next
-        onDirtyChanged(next.hasAnyDirty)
-        next
-    }
-
-    fun update(transform: (BodyShapeEditorState) -> BodyShapeEditorState): BodyShapeEditorState = synchronized(lock) {
-        val next = transform(_state.value)
-        _state.value = next
-        onDirtyChanged(next.hasAnyDirty)
-        next
-    }
-
-    fun reset() {
-        synchronized(lock) {
-            ownerSelfId = null
-            _state.value = BodyShapeEditorState()
-            onDirtyChanged(false)
-        }
-    }
-
-    fun resetIfOwnerChanged(selfId: UUID?) {
-        synchronized(lock) {
-            if (ownerSelfId != null && ownerSelfId != selfId) {
-                ownerSelfId = selfId
-                _state.value = BodyShapeEditorState()
-                onDirtyChanged(false)
-            }
-        }
     }
 }
 
