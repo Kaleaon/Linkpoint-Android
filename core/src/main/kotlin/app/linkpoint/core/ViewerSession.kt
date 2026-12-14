@@ -1268,6 +1268,59 @@ class ViewerSession(
     /** Region generation for ExtEnvironment fetches; a fetch applies only to the region it was requested from. */
     private var environmentGeneration = 0
 
+    private fun resetEnvironmentState() {
+        environmentJob?.cancel()
+        environmentJob = null
+        environmentTracker.reset()
+        environmentGeneration++
+        environmentBaseUrl = null
+        localEnvironment = null
+        regionEnvironment = RegionEnvironment.FALLBACK
+        _environmentSelection.value = EnvironmentSelection.REGION
+        _fixedSkyAssetId.value = null
+        _environment.value = RegionEnvironment.FALLBACK
+    }
+
+    private fun cancelProfileWaits() {
+        profileWaits.values.forEach { it.cancel() }
+        profileWaits.clear()
+    }
+
+    private fun resetSessionState() {
+        resetEnvironmentState()
+        _viewerTime.value = null
+        cancelProfileWaits()
+        setDisplayNameWait?.cancel()
+        setDisplayNameWait = null
+        updateInventoryState { _, index ->
+            index.clear()
+            folderChildrenIndex.clear()
+            folderParentIndex.clear()
+            folderIndexDirty = true
+            InventoryState()
+        }
+        _friends.value = emptyList()
+        _groups.value = emptyList()
+        names.clear()
+        requestedNames.clear()
+        knownNamesDirty.set(false)
+        _knownNames.value = emptyMap()
+        _avatarNames.value = emptyMap()
+        _avatarGroups.value = emptyMap()
+        displayNameCache.clear()
+        _chat.value = emptyList()
+        resetUnreadCounts()
+        applyMuteEntries(emptyList(), persistToCache = false)
+        _region.value = null
+        _balance.value = null
+        _parcel.value = null
+        _offers.value = emptyList()
+        _dialogs.value = emptyList()
+        scene.clear()
+        heightmap.clear()
+        _terrainVersion.value = 0
+    }
+
     private suspend fun fetchEnvironmentOnce(base: String, parcelLocalId: Int?, generation: Int) {
         val r = http.get(ParcelEnvironment.environmentUrl(base, parcelLocalId), mapOf("Accept" to "application/llsd+xml"), 30_000)
         if (r.status == 404 || r.status == 410) throw CapabilityGoneException(r.status, "ExtEnvironment")
@@ -1557,7 +1610,13 @@ class ViewerSession(
         cancelActiveCapsJob()
         currentSeedCapability = ""
         seedCapabilityConsumed = false
-        environmentBaseUrl = null
+        if (_state.value == ConnectionState.DISCONNECTED) {
+            resetSessionState()
+        } else {
+            resetEnvironmentState()
+            _viewerTime.value = null
+            cancelProfileWaits()
+        }
         val profile = capabilitySeparator.switchGrid(grid, resetTargetSessionCaps = true)
         _capabilities.value = emptyMap()
         _gridCapabilityProfile.value = profile
@@ -2087,7 +2146,9 @@ class ViewerSession(
         cancelActiveCapsJob()
         currentSeedCapability = ""
         seedCapabilityConsumed = false
-        environmentBaseUrl = null
+        resetEnvironmentState()
+        _viewerTime.value = null
+        cancelProfileWaits()
         val baselineProfile = if (grid != null) {
             resetVoiceForGrid(grid.key)
             capabilitySeparator.switchGrid(grid, resetTargetSessionCaps = true)
@@ -11746,26 +11807,34 @@ class ViewerSession(
 
     /**
      * Reorder a stacked wearable layer identified by [itemId] within its [WearableType] slot by [delta]
-     * (negative moves toward skin/base, positive moves toward outer/top).
+     * (negative moves toward skin/base, positive moves toward outer/top), returning a typed [OutfitActionResult].
      */
-    fun moveWearableLayer(itemId: UUID, delta: Int): Boolean {
-        if (delta == 0) return false
+    fun moveWearableLayerResult(itemId: UUID, delta: Int): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
-            return false
+            return OutfitActionResult.NotConnected
+        }
+        if (delta == 0) {
+            return OutfitActionResult.Failed("Layer order is unchanged.")
         }
         val current = _wornWearables.value
         val matched = current.entries.firstNotNullOfOrNull { (slot, layers) ->
             val idx = layers.indexOfFirst { it.itemId == itemId }
             if (idx >= 0) Triple(slot, layers, idx) else null
-        } ?: return false
+        } ?: return OutfitActionResult.NotWorn("Wearable layer is not currently worn.")
         val (slot, layers, index) = matched
-        if (!slot.allowsMultipleLayers || layers.size < 2) return false
+        if (!slot.allowsMultipleLayers || layers.size < 2) {
+            return OutfitActionResult.Failed("${slot.label} cannot be reordered without multiple worn layers.")
+        }
         val targetIndex = (index + delta).coerceIn(0, layers.lastIndex)
-        if (targetIndex == index) return false
+        if (targetIndex == index) {
+            val edge = if (delta > 0) "top" else "bottom"
+            return OutfitActionResult.Failed("Layer is already at the $edge of ${slot.label}.")
+        }
         if (!rlva.canModifyOutfit() || !rlva.canAddOutfit(slot.rlvaName) || !rlva.canRemoveOutfit(slot.rlvaName)) {
-            _notices.tryEmit(ViewerNotice.Error("Reordering ${slot.label} layers is restricted by RLVa"))
-            return false
+            val detail = "Reordering ${slot.label} layers is restricted by RLVa"
+            _notices.tryEmit(ViewerNotice.Error(detail))
+            return OutfitActionResult.BlockedByRlva(detail)
         }
         val reordered = layers.toMutableList()
         val moved = reordered.removeAt(index)
@@ -11775,8 +11844,14 @@ class ViewerSession(
         _wornWearables.value = updated
         transmitWornWearables(updated)
         appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {}
-        return true
+        return OutfitActionResult.Success(itemCount = 1, detail = "Updated layer order for ${slot.label}")
     }
+
+    /**
+     * Reorder a stacked wearable layer identified by [itemId] within its [WearableType] slot by [delta]
+     * (negative moves toward skin/base, positive moves toward outer/top).
+     */
+    fun moveWearableLayer(itemId: UUID, delta: Int): Boolean = moveWearableLayerResult(itemId, delta).isSuccess
 
     /**
      * Take off a wearable (`AgentWearablesUpdate` + `AgentIsNowWearing`) or detach an object/mesh
@@ -21960,7 +22035,6 @@ class ViewerSession(
         pendingUdpFolderFetches.values.forEach { it.deferred.cancel() }
         pendingUdpFolderFetches.clear()
         _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
-        environmentBaseUrl = null
         settingsAssets.clear()
         rlvaSharedEffectsChannel?.close()
         rlvaSharedEffectsChannel = null
@@ -21972,16 +22046,14 @@ class ViewerSession(
         circuit?.close()
         circuit = null
         closeChildren()
+        resetSessionState()
         _nearby.value = emptyList()
         _agentPosition.value = null
         _payPrices.value = emptyMap()
         _paymentNotices.value = emptyList()
-        names.clear()
-        requestedNames.clear()
         resetObjectMetadataState()
         payPriceWaits.values.forEach { it.cancel() }
         payPriceWaits.clear()
-        _chat.update { list -> list.filterNot { it.isHistorical } }
         _groupChat.value = emptyMap()
         _activeGroupSessions.value = emptySet()
         _conferenceSessions.value = emptyMap()

@@ -139,6 +139,11 @@ data class SimObject(
      * present with a non-null texture.
      */
     val lightImage: LightImageParams? = null,
+    /**
+     * Reflection probe parameters from ExtraParams `PARAMS_REFLECTION_PROBE` (0x90).
+     * Null when the simulator sent no such block — the object is not a reflection probe.
+     */
+    val reflectionProbe: ReflectionProbeParams? = null,
     val sculpt: SculptInfo? = null,
     val hasFlexible: Boolean = false,
     val flexible: FlexibleParams? = null,
@@ -165,6 +170,9 @@ data class SimObject(
 
     /** True when the light has a projection texture (design §6, E-3). */
     val isSpotlight get() = light != null && lightImage?.isSpotlight == true
+
+    /** True when the object carries `PARAMS_REFLECTION_PROBE` (0x90). */
+    val isReflectionProbe get() = reflectionProbe != null
 
     /**
      * Resolves the number of texture/material faces on this object:

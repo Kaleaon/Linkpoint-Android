@@ -14,6 +14,17 @@
     <string name="world_area_search_hover_text">Texto de Hover</string>
     <string name="world_area_search_lights">Luces</string>
     <string name="world_area_search_no_matching_objects_or_residents">No hay objetos o residentes cercanos.</string>
+    <string name="world_area_search_action_focus">Enfocar</string>
+    <string name="world_area_search_action_beacon">Baliza</string>
+    <string name="world_area_search_action_clear_beacon">Quitar baliza</string>
+    <string name="world_area_search_action_touch">Tocar</string>
+    <string name="world_area_search_action_sit">Sentarse</string>
+    <string name="world_area_search_action_stand">Levantarse</string>
+    <string name="world_area_search_action_more">Más acciones</string>
+    <string name="world_area_search_action_inspect">Inspeccionar objeto</string>
+    <string name="world_area_search_action_owner_profile">Perfil del propietario</string>
+    <string name="world_area_search_action_resident_profile">Perfil del residente</string>
+    <string name="world_area_search_action_pay">Pagar L$</string>
     <string name="world_build_studio_name">Nombre</string>
     <string name="world_build_studio_description">Descripción</string>
     <string name="world_build_studio_update_name_description">Nombre de actualización &amp;gt; Descripción</string>

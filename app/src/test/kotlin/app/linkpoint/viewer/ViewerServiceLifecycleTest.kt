@@ -53,6 +53,10 @@ class ViewerServiceLifecycleTest {
         var hostLogoutCount = 0
         var onHostLogout: (() -> Unit)? = null
         var releaseLocksCount = 0
+        var releaseMediaSessionCount = 0
+        var cancelMediaNotificationCount = 0
+        var mediaPlayPauseCount = 0
+        var mediaStopCount = 0
         var offlinePresenceCount = 0
         var scheduledFallbackDelayMs: Long? = null
         var scheduledFallbackAction: Runnable? = null
@@ -108,6 +112,26 @@ class ViewerServiceLifecycleTest {
         override fun releaseLocks() {
             releaseLocksCount++
             events += "releaseLocks"
+        }
+
+        override fun releaseMediaSession() {
+            releaseMediaSessionCount++
+            events += "releaseMediaSession"
+        }
+
+        override fun cancelMediaNotification() {
+            cancelMediaNotificationCount++
+            events += "cancelMediaNotification"
+        }
+
+        override fun invokeMediaPlayPause() {
+            mediaPlayPauseCount++
+            events += "mediaPlayPause"
+        }
+
+        override fun invokeMediaStop() {
+            mediaStopCount++
+            events += "mediaStop"
         }
 
         override fun publishOfflinePresence() {
@@ -1031,6 +1055,93 @@ class ViewerServiceLifecycleTest {
         assertTrue(
             "scheduleAutoReconnect must stop ViewerService after exhausting attempts",
             reconnectFn.contains("stopViewerService()"),
+        )
+    }
+
+    @Test
+    fun `onDestroy and ACTION_DISCONNECT release MediaSession and cancel media notification`() {
+        val service = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM, fakeHasLiveHost = true)
+        val _ = service.onStartCommand(
+            FakeIntent(
+                booleans = mapOf(
+                    ViewerService.EXTRA_ACTIVE_SESSION to true,
+                    ViewerService.EXTRA_MEDIA_ACTIVE to true,
+                    ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+                ),
+                strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+            ),
+            0,
+            70,
+        )
+        assertEquals(0, service.releaseMediaSessionCount)
+        assertEquals(0, service.cancelMediaNotificationCount)
+
+        // ACTION_DISCONNECT immediately dismisses the media card and releases the MediaSession.
+        val disconnectResult = service.onStartCommand(
+            FakeIntent(fakeAction = ViewerService.ACTION_DISCONNECT),
+            0,
+            71,
+        )
+        assertEquals(Service.START_NOT_STICKY, disconnectResult)
+        assertEquals(1, service.releaseMediaSessionCount)
+        assertEquals(1, service.cancelMediaNotificationCount)
+
+        // onDestroy always releases MediaSession and cancels media notification as a final guardrail.
+        service.onDestroy()
+        assertEquals(2, service.releaseMediaSessionCount)
+        assertEquals(2, service.cancelMediaNotificationCount)
+    }
+
+    @Test
+    fun `ACTION_MEDIA_PLAY_PAUSE and ACTION_MEDIA_STOP dispatch when active and stop safely when cold`() {
+        val activeService = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM, fakeHasLiveHost = true)
+        val _ = activeService.onStartCommand(
+            FakeIntent(
+                booleans = mapOf(
+                    ViewerService.EXTRA_ACTIVE_SESSION to true,
+                    ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+                ),
+                strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+            ),
+            0,
+            80,
+        )
+
+        val playPauseRes = activeService.onStartCommand(
+            FakeIntent(fakeAction = ViewerService.ACTION_MEDIA_PLAY_PAUSE),
+            0,
+            81,
+        )
+        assertEquals(Service.START_NOT_STICKY, playPauseRes)
+        assertEquals(1, activeService.mediaPlayPauseCount)
+        assertTrue(activeService.stopSelfStartIds.isEmpty())
+
+        val stopRes = activeService.onStartCommand(
+            FakeIntent(fakeAction = ViewerService.ACTION_MEDIA_STOP),
+            0,
+            82,
+        )
+        assertEquals(Service.START_NOT_STICKY, stopRes)
+        assertEquals(1, activeService.mediaStopCount)
+        assertEquals(1, activeService.cancelMediaNotificationCount)
+        assertTrue("Stopping parcel audio must leave ViewerService running", activeService.stopSelfStartIds.isEmpty())
+
+        // Cold-start without active session or host must call startForeground before stopSelf.
+        ViewerService.isRunning = false
+        ViewerService.activeInstance = null
+        val coldService = FakeViewerService(fakeHasLiveHost = false)
+        val coldRes = coldService.onStartCommand(
+            FakeIntent(fakeAction = ViewerService.ACTION_MEDIA_PLAY_PAUSE),
+            0,
+            83,
+        )
+        assertEquals(Service.START_NOT_STICKY, coldRes)
+        assertEquals(0, coldService.mediaPlayPauseCount)
+        assertEquals(listOf(83), coldService.stopSelfStartIds)
+        assertTrue(
+            "Cold media action must call startForeground before stopSelf",
+            coldService.events.indexOf("startForeground:${ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING}") <
+                coldService.events.indexOf("stopSelf:83"),
         )
     }
 

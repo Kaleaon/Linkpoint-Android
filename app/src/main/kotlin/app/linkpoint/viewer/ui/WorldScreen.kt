@@ -226,7 +226,9 @@ import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.GyroCameraController
+import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.MobileMaterialCompiler
+import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
@@ -320,6 +322,9 @@ fun WorldScreen(
     var engineSelection by remember { mutableStateOf<Pair<WorldRenderEngine, RenderBackendStatus>?>(null) }
 
     LaunchedEffect(renderEngineBackend, filamentGraphicsApi) {
+        if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
+            NativeGraphicsLoader.ensureInitialized(host.bugReporter)
+        }
         val (glesMajor, glesMinor, vulkanCapability) = withContext(Dispatchers.Default) {
             val (major, minor) = RenderBackendProbe.detectDeviceGlEsVersion(ctx)
             val capability = RenderBackendProbe.detectDeviceVulkanCapability(ctx)
@@ -369,11 +374,14 @@ fun WorldScreen(
                     )
                     if (previous != null) {
                         engine.cameraRig.copyFrom(previous.cameraRig)
+                        val activeRawTransform = previous.displayedHudId
+                            ?.let { previous.hudLayoutSnapshots()[it] }
+                            ?: HudLayoutTransform()
                         engine.restoreHudLayout(
                             displayedHudId = previous.displayedHudId,
-                            scaleFactor = previous.hudScaleFactor,
-                            offsetX = previous.hudOffsetX,
-                            offsetY = previous.hudOffsetY,
+                            scaleFactor = activeRawTransform.scaleFactor,
+                            offsetX = activeRawTransform.offsetX,
+                            offsetY = activeRawTransform.offsetY,
                             visibleHudIds = previous.visibleHudIds,
                             layouts = previous.hudLayoutSnapshots(),
                             knownWornHudIds = previous.wornHuds.map { it.localId },
@@ -1276,7 +1284,6 @@ fun WorldScreen(
                 isStarted = started,
                 isInPictureInPictureMode = inPip,
             )
-            val shouldWarmInBackground = !isActive && resumed && keepWorldInBackground && !batterySaver
             host.worldInput.worldActive = shouldRenderVisible && !inPip
             if (shouldRenderVisible) {
                 if (inPip) {
@@ -1290,13 +1297,9 @@ fun WorldScreen(
                 haltWorldInputs()
                 diagnosticPickMode = false
                 renderer.diagnosticPickMode = false
-                if (shouldWarmInBackground) {
-                    // Keep Choreographer ticking while SurfaceView is GONE so the 1x1 headless
-                    // SwapChain / EGL pbuffer warms pending uploads at ~2 Hz.
-                    renderer.start()
-                } else {
-                    renderer.stop()
-                }
+                // Pause Choreographer immediately whenever the World viewport is not visible
+                // while keeping the mounted WorldRenderEngine parked in memory if keepWorldReady.
+                renderer.stop()
             }
         }
     }

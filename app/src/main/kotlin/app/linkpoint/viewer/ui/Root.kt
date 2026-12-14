@@ -87,12 +87,14 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -525,11 +527,28 @@ private fun Main(
     val balanceText = balance?.let { "L$ $it" } ?: "L$ —"
 
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
+    val releaseParkedWorldSignal by host.releaseParkedWorldSignal.collectAsState()
     val pendingMapRegionQuery by host.pendingMapRegionQuery.collectAsState()
     val pendingOpenEepEditor by host.pendingOpenEepEditor.collectAsState()
     var worldVisited by rememberSaveable { mutableStateOf(destination == NavDestination.WORLD) }
+    var lastHandledReleaseSignal by remember { mutableLongStateOf(releaseParkedWorldSignal) }
     LaunchedEffect(destination) {
-        if (destination == NavDestination.WORLD) worldVisited = true
+        val isWorld = destination == NavDestination.WORLD
+        if (isWorld) worldVisited = true
+        host.setWorldTabActive(isWorld)
+    }
+    DisposableEffect(host) {
+        onDispose {
+            host.setWorldTabActive(false)
+        }
+    }
+    LaunchedEffect(releaseParkedWorldSignal) {
+        if (releaseParkedWorldSignal != lastHandledReleaseSignal) {
+            lastHandledReleaseSignal = releaseParkedWorldSignal
+            if (destination != NavDestination.WORLD) {
+                worldVisited = false
+            }
+        }
     }
     LaunchedEffect(pendingMapRegionQuery) {
         if (!pendingMapRegionQuery.isNullOrBlank()) {

@@ -1045,13 +1045,14 @@ private data class NotificationCategoryRowSpec(
  * on-demand tone preview, and direct Android OS channel settings shortcuts.
  */
 @Composable
-private fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
+internal fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     val ctx = LocalContext.current
     val notifyPrivateIm by host.notifyPrivateIm.collectAsState()
     val notifyGroupChat by host.notifyGroupChat.collectAsState()
     val notifyInventoryOffers by host.notifyInventoryOffers.collectAsState()
     val notifyWorldAlerts by host.notifyWorldAlerts.collectAsState()
     val notifyLocalChat by host.notifyLocalChat.collectAsState()
+    val keywordAlertConfig by host.keywordAlertConfig.collectAsState()
     val toneUris by host.notificationToneUris.collectAsState()
     val revisions by host.notificationChannelRevisions.collectAsState()
 
@@ -1178,6 +1179,13 @@ private fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             descRes = R.string.sound_notif_channel_local_chat_desc,
             enabled = notifyLocalChat,
             onEnabledChange = host::setNotifyLocalChat,
+        ),
+        NotificationCategoryRowSpec(
+            channel = BackgroundNotificationChannel.KEYWORD_ALERTS,
+            titleRes = R.string.sound_notif_channel_keyword_alerts_title,
+            descRes = R.string.sound_notif_channel_keyword_alerts_desc,
+            enabled = keywordAlertConfig.enabled,
+            onEnabledChange = host::setKeywordAlertsEnabled,
         ),
     )
 

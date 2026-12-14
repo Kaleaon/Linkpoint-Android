@@ -14,6 +14,17 @@
     <string name="world_area_search_hover_text">Texte de survol</string>
     <string name="world_area_search_lights">Lumières</string>
     <string name="world_area_search_no_matching_objects_or_residents">Pas d\'objets assortis ou de résidents à proximité.</string>
+    <string name="world_area_search_action_focus">Centrer</string>
+    <string name="world_area_search_action_beacon">Balise</string>
+    <string name="world_area_search_action_clear_beacon">Effacer la balise</string>
+    <string name="world_area_search_action_touch">Toucher</string>
+    <string name="world_area_search_action_sit">S\'asseoir</string>
+    <string name="world_area_search_action_stand">Se lever</string>
+    <string name="world_area_search_action_more">Plus d\'actions</string>
+    <string name="world_area_search_action_inspect">Inspecter l\'objet</string>
+    <string name="world_area_search_action_owner_profile">Profil du propriétaire</string>
+    <string name="world_area_search_action_resident_profile">Profil du résident</string>
+    <string name="world_area_search_action_pay">Payer L$</string>
     <string name="world_build_studio_name">Dénomination</string>
     <string name="world_build_studio_description">Désignation des marchandises</string>
     <string name="world_build_studio_update_name_description">Mettre à jour le nom et la description</string>
