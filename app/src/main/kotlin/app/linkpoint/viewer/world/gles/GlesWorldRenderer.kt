@@ -4,6 +4,8 @@ import android.content.Context
 import android.opengl.GLES20
 import android.opengl.Matrix
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.Choreographer
 import android.view.Surface
 import android.view.SurfaceHolder
@@ -76,10 +78,12 @@ import app.linkpoint.core.scene.WaterPrimRender
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.scene.effectiveBaseColorTexture
 import app.linkpoint.core.scene.effectiveSlotTexture
+import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.BoundedGpuGeometryCache
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.DevicePowerState
+import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.Geometry
 import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.HudOption
@@ -87,6 +91,7 @@ import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.MultiHudState
 import app.linkpoint.viewer.world.PendingTrimSignal
 import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.RenderThreadTrimDispatcher
 import app.linkpoint.viewer.world.ThermalPressure
 import app.linkpoint.viewer.world.VSyncDecision
 import app.linkpoint.viewer.world.VSyncMode
@@ -182,7 +187,15 @@ class GlesWorldRenderer(
     )
 
     private var lastRegionHandle = 0L
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val pendingTrim = PendingTrimSignal()
+    private val trimDispatcher = RenderThreadTrimDispatcher(
+        pendingTrim = pendingTrim,
+        mainHandler = mainHandler,
+        isStarted = { started },
+        isDestroyed = { destroyed },
+        onDrainStopped = { drainPendingTrimWhenStopped() },
+    )
     private val drawn = HashMap<Long, GlesDrawnObject>()
     private val dynamicDrawnIndex = GlesDynamicDrawnIndex()
     private val animatedDrawnIds: MutableSet<Long> get() = dynamicDrawnIndex.animatedDrawnIds
@@ -333,6 +346,15 @@ class GlesWorldRenderer(
             }
         }
 
+    @Volatile override var frameRateCap: FrameRateCap = FrameRateCap.DEFAULT
+        set(value) {
+            if (field != value) {
+                field = value
+                vsyncDirty = true
+                lastRenderedFrameNanos = 0L
+            }
+        }
+
     @Volatile override var hapticsEnabled: Boolean = true
 
     @Volatile override var predictiveTexturePreloadingEnabled: Boolean = true
@@ -478,7 +500,8 @@ class GlesWorldRenderer(
     @Volatile private var attachedSurface: WorldSurfaceView? = null
 
     @Volatile private var destroyed = false
-    private var started = false
+
+    @Volatile private var started = false
     private var glInitialized = false
     private var viewportWidth = 1
     private var viewportHeight = 1
@@ -838,6 +861,7 @@ class GlesWorldRenderer(
         }
         displayPowerMonitor.stop()
         Choreographer.getInstance().removeFrameCallback(this)
+        trimDispatcher.onStopped()
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
@@ -3605,7 +3629,7 @@ class GlesWorldRenderer(
         val hz = telem.refreshRateHz
         if (!vsyncDirty && currentVSyncDecision.displayRefreshHz == hz) return
         vsyncDirty = false
-        val decision = vsyncController.resolve(vsyncMode, hz, pState)
+        val decision = vsyncController.resolve(vsyncMode, hz, pState, userFrameRateCap = frameRateCap)
         currentVSyncDecision = decision
         applySurfaceFrameRate(attachedSurface?.holder?.surface, decision)
     }
@@ -3632,12 +3656,39 @@ class GlesWorldRenderer(
     }
 
     override fun trimMemory(aggressive: Boolean) {
-        if (destroyed) return
-        pendingTrim.request(aggressive)
+        trimMemory(if (aggressive) MemoryTrimTier.AGGRESSIVE else MemoryTrimTier.NORMAL)
     }
 
-    private fun drainPendingTrim() {
-        val aggressive = pendingTrim.consume() ?: return
+    override fun trimMemory(tier: MemoryTrimTier) {
+        trimDispatcher.requestTrim(tier)
+    }
+
+    private fun drainPendingTrimWhenStopped() {
+        if (destroyed || !pendingTrim.isPending) return
+        if (!glInitialized) {
+            val _ = pendingTrim.consumeTier()
+            return
+        }
+        when (glContext.makeCurrentOffscreenStatus()) {
+            GlesEglStatus.OK -> {
+                drainPendingTrim(fromStoppedHandler = true)
+                GLES20.glFlush()
+            }
+
+            GlesEglStatus.CONTEXT_LOST -> {
+                val _ = pendingTrim.consumeTier()
+                handleContextLost()
+            }
+
+            GlesEglStatus.SURFACE_ERROR, GlesEglStatus.NOT_READY -> Unit
+        }
+    }
+
+    private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
+        if (destroyed) return
+        val tier = pendingTrim.consumeTier() ?: return
+        val aggressive = tier.isAggressive
+        textures?.trimMemory(tier, protectActiveFrame = !fromStoppedHandler && started)
         val activeBuffers = collectActiveMeshBuffers()
         primCache.trim(aggressive, activeBuffers)
         meshCache.trim(aggressive, activeBuffers)
@@ -3688,6 +3739,7 @@ class GlesWorldRenderer(
     override fun destroy() {
         if (destroyed) return
         destroyed = true
+        trimDispatcher.cancel()
         stop()
         if (sharedPool.textureStreamer.onTexturePooled === sharedTexturePooledListener) {
             sharedPool.textureStreamer.onTexturePooled = null

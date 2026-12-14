@@ -4,29 +4,35 @@ import android.content.SharedPreferences
 import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.data.Prefs
+import kotlinx.coroutines.CoroutineDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 
 /**
- * Regression checks ensuring bug-report ingest credentials stay scoped to release builds
- * and never leak into debug builds or unit-test runs.
+ * Regression checks for bug-report ingest credentials in debug builds: a key
+ * explicitly configured for a debug / AI Studio build (Joe, Dec 14, 2026) must
+ * reach BuildConfig so emulator reports upload, while unit-test runs must
+ * never POST to the production endpoint even when a key is present.
  */
 class AutoBugReporterTest {
 
     @Test
-    fun debugBuildLeavesBugReportKeyBlank() {
+    fun debugBuildConfigEndpointIsConfigured() {
         assertTrue(
-            "BuildConfig.BUG_REPORT_KEY must remain blank in debug and unit-test builds",
-            BuildConfig.BUG_REPORT_KEY.isBlank(),
+            "BuildConfig.BUG_REPORT_ENDPOINT must default to the collector endpoint",
+            BuildConfig.BUG_REPORT_ENDPOINT.startsWith("https://"),
         )
     }
 
     @Test
-    fun defaultAutoBugReporterHasNoConfiguredAppKeyInDebugTests() {
+    fun unitTestsNeverUploadToRemoteEndpointEvenWithKey() {
         val reportsDir = Files.createTempDirectory("linkpoint-autobugreporter-key-test").toFile()
         try {
             val reporter = AutoBugReporter(
@@ -34,10 +40,19 @@ class AutoBugReporterTest {
                 prefs = Prefs(InMemorySharedPreferences()),
                 reportsDir = reportsDir,
                 installDefaultHandler = false,
+                appKey = "test-key",
+            )
+            assertTrue(
+                "Explicitly configured ingest key must be carried by the reporter",
+                reporter.hasConfiguredAppKey,
+            )
+            assertTrue(
+                "Unit-test runs must never upload to a remote reporting endpoint",
+                reporter.isRemoteUploadBlocked(BuildConfig.BUG_REPORT_ENDPOINT),
             )
             assertFalse(
-                "Default AutoBugReporter must not carry a live ingest key during debug unit tests",
-                reporter.hasConfiguredAppKey,
+                "Loopback endpoints stay usable for local upload tests",
+                reporter.isRemoteUploadBlocked("http://127.0.0.1:18789/report"),
             )
         } finally {
             reportsDir.deleteRecursively()
@@ -45,7 +60,56 @@ class AutoBugReporterTest {
     }
 
     @Test
-    fun startupFlushBlockingUploadsPersistedReportBeforeReturning() {
+    fun normalColdStartDoesZeroSynchronousDiskScansOrThreadJoins() {
+        val reportsDir = Files.createTempDirectory("linkpoint-autobugreporter-cold-start-test").toFile()
+        try {
+            val prefs = Prefs(InMemorySharedPreferences()).apply {
+                bugUploadEndpoint = "https://example.invalid/report"
+            }
+            val first = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+            )
+            val captured = first.captureException(
+                throwable = IllegalStateException("non-startup error"),
+                title = "Background error",
+                syncToDisk = true,
+            )
+            assertTrue("sync capture must persist a report", captured != null)
+            assertFalse(
+                "Normal capture without markPreUiCrash must not create the pre-UI crash marker",
+                File(reportsDir, AutoBugReporter.PRE_UI_CRASH_MARKER_NAME).exists(),
+            )
+
+            val deferredDispatcher = QueuedDispatcher()
+            val uploads = AtomicInteger(0)
+            val second = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                appKey = "test-key",
+                reportUploader = { _, _, _ ->
+                    uploads.incrementAndGet()
+                    Thread.sleep(300)
+                    200
+                },
+                ioDispatcher = deferredDispatcher,
+            )
+            second.flushPendingReportsBlocking()
+            assertEquals("Normal cold start must not synchronously scan disk", 0, second.diskLoadCount.get())
+            assertEquals("Normal cold start must not spawn or join a flush thread", 0, second.startupFlushThreadJoinCount.get())
+            assertEquals("Normal cold start must not block on upload", 0, uploads.get())
+            assertTrue("Reports must remain unloaded on the calling thread", second.reports.value.isEmpty())
+        } finally {
+            reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun startupFlushBlockingUploadsPersistedReportWhenPreUiMarkerExistsAndClearsMarker() {
         val reportsDir = Files.createTempDirectory("linkpoint-autobugreporter-flush-test").toFile()
         try {
             val prefs = Prefs(InMemorySharedPreferences()).apply {
@@ -62,7 +126,10 @@ class AutoBugReporterTest {
                 title = "ViewerHost init failed",
                 syncToDisk = true,
             )
+            first.markPreUiCrash()
             assertTrue("sync capture must persist a report", captured != null)
+            val markerFile = File(reportsDir, AutoBugReporter.PRE_UI_CRASH_MARKER_NAME)
+            assertTrue("markPreUiCrash must create the marker file", markerFile.exists())
 
             val uploads = AtomicInteger(0)
             val second = AutoBugReporter(
@@ -73,21 +140,88 @@ class AutoBugReporterTest {
                 appKey = "test-key",
                 reportUploader = { _, _, _ ->
                     uploads.incrementAndGet()
-                    Thread.sleep(300)
+                    Thread.sleep(150)
                     200
                 },
             )
             val startedMs = System.currentTimeMillis()
-            second.flushPendingReportsBlocking(timeoutMs = 5_000)
+            second.flushPendingReportsBlocking()
             val elapsedMs = System.currentTimeMillis() - startedMs
-            assertTrue("flush must wait for the in-flight upload", elapsedMs >= 250)
+            assertTrue("flush must wait for the in-flight upload", elapsedMs >= 100)
+            assertEquals(1, second.startupFlushThreadJoinCount.get())
             assertEquals(1, uploads.get())
             assertEquals(
                 BugReportStatus.SENT,
                 second.reports.value.first { it.id == captured?.id }.status,
             )
+            assertFalse("Pre-UI crash marker must be deleted once reports are uploaded", markerFile.exists())
         } finally {
             reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun markerGatedFlushAndAsyncInitLoadFromDiskOnlyOnce() {
+        val reportsDir = Files.createTempDirectory("linkpoint-autobugreporter-dedupe-load-test").toFile()
+        try {
+            val prefs = Prefs(InMemorySharedPreferences()).apply {
+                bugUploadEndpoint = "https://example.invalid/report"
+            }
+            val first = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+            )
+            val _ = first.captureException(
+                throwable = IllegalStateException("startup boom"),
+                title = "Filament native init failed",
+                syncToDisk = true,
+            )
+            first.markPreUiCrash()
+
+            val deferredDispatcher = QueuedDispatcher()
+            val second = AutoBugReporter(
+                context = null,
+                prefs = prefs,
+                reportsDir = reportsDir,
+                installDefaultHandler = false,
+                ioDispatcher = deferredDispatcher,
+            )
+            second.flushPendingReportsBlocking()
+            assertEquals("Blocking startup flush should load from disk once", 1, second.diskLoadCount.get())
+
+            deferredDispatcher.drainAll()
+            assertEquals(
+                "Async init coroutine must not duplicate loadFromDisk after blocking flush",
+                1,
+                second.diskLoadCount.get(),
+            )
+        } finally {
+            reportsDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun startupFlushTimeoutIsCappedAt500Ms() {
+        assertTrue(
+            "STARTUP_FLUSH_TIMEOUT_MS must be capped to <= 500ms",
+            AutoBugReporter.STARTUP_FLUSH_TIMEOUT_MS <= 500L,
+        )
+    }
+
+    private class QueuedDispatcher : CoroutineDispatcher() {
+        private val queue = ConcurrentLinkedQueue<Runnable>()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            val _ = queue.add(block)
+        }
+
+        fun drainAll() {
+            while (true) {
+                val next = queue.poll() ?: break
+                next.run()
+            }
         }
     }
 
