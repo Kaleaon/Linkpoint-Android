@@ -1,11 +1,19 @@
 package app.linkpoint.viewer.data
 
+import android.content.Context
 import android.content.ContextWrapper
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
+import coil3.ImageLoader
+import coil3.SingletonImageLoader
+import coil3.annotation.DelicateCoilApi
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -24,9 +32,16 @@ class StreamingCacheControllerTest {
         tempRoot = Files.createTempDirectory("linkpoint-streaming-cache-test").toFile()
     }
 
+    @OptIn(DelicateCoilApi::class)
     @After
     fun tearDown() {
+        SingletonImageLoader.reset()
         val _ = tempRoot.deleteRecursively()
+    }
+
+    private fun testCacheContext(cacheDir: File): Context = object : ContextWrapper(null) {
+        override fun getApplicationContext(): Context = this
+        override fun getCacheDir(): File = cacheDir
     }
 
     @Test
@@ -228,6 +243,171 @@ class StreamingCacheControllerTest {
             assertFalse("Oldest streaming file should be deleted first", oldStream.exists())
             assertTrue("Newer streaming file should survive", newStream.exists())
             assertEquals(4096L, controller.streamingBytesUsed())
+        } finally {
+            controller.release()
+        }
+    }
+
+    @OptIn(DelicateCoilApi::class)
+    @Test
+    fun coilImageLoaderDisablesDiskCacheWhenDownloadsDisabledOrBelowThreshold() {
+        SingletonImageLoader.reset()
+        val appCacheDir = File(tempRoot, "app-cache-disk-policy").apply { mkdirs() }
+        val cacheRoot = File(tempRoot, "grid-disk-policy").apply { mkdirs() }
+        val ctx = testCacheContext(appCacheDir)
+
+        val controller = StreamingCacheController(
+            context = ctx,
+            initialRootDir = cacheRoot,
+            initialStreamingLimitBytes = 16L * 1024L * 1024L,
+            initialDownloadsLimitBytes = 12L * 1024L * 1024L,
+            initialStreamingEnabled = true,
+            initialDownloadsEnabled = false,
+        )
+        try {
+            controller.installCoilImageLoader()
+
+            // 1. Downloads disabled -> diskCache must be null (no fallback to cacheDir/image_cache).
+            val disabledLoader = SingletonImageLoader.get(ctx)
+            assertNull("Coil diskCache must be null when downloads are disabled", disabledLoader.diskCache)
+            assertFalse(File(appCacheDir, "image_cache").exists())
+
+            // 2. Downloads enabled but budget < 3 MiB (share < 1 MiB) -> diskCache must remain null.
+            controller.reconfigure(
+                newRootDir = cacheRoot,
+                newStreamingLimitBytes = 16L * 1024L * 1024L,
+                newDownloadsLimitBytes = 2L * 1024L * 1024L,
+                newStreamingEnabled = true,
+                newDownloadsEnabled = true,
+            )
+            val belowThresholdLoader = SingletonImageLoader.get(ctx)
+            assertNotSame(disabledLoader, belowThresholdLoader)
+            assertNull(
+                "Coil diskCache must be null when downloadsLimitBytes is below 3 MiB",
+                belowThresholdLoader.diskCache,
+            )
+            assertFalse(File(appCacheDir, "image_cache").exists())
+
+            // 3. Downloads enabled with budget >= 3 MiB -> diskCache points to <rootDir>/downloads_coil.
+            controller.reconfigure(
+                newRootDir = cacheRoot,
+                newStreamingLimitBytes = 16L * 1024L * 1024L,
+                newDownloadsLimitBytes = 12L * 1024L * 1024L,
+                newStreamingEnabled = true,
+                newDownloadsEnabled = true,
+            )
+            val enabledLoader = SingletonImageLoader.get(ctx)
+            val enabledDiskCache = enabledLoader.diskCache
+            assertNotNull("Coil diskCache must be enabled when budget >= 3 MiB", enabledDiskCache)
+            assertEquals(
+                File(cacheRoot, "downloads_coil").canonicalFile,
+                enabledDiskCache!!.directory.toFile().canonicalFile,
+            )
+            assertFalse(File(appCacheDir, "image_cache").exists())
+        } finally {
+            controller.release()
+        }
+    }
+
+    @OptIn(DelicateCoilApi::class)
+    @Test
+    fun coilImageLoaderShutsDownPreviousLoaderAfterSwapOnReconfigureAndOnRelease() {
+        SingletonImageLoader.reset()
+        val appCacheDir = File(tempRoot, "app-cache-shutdown").apply { mkdirs() }
+        val gridA = File(tempRoot, "grid-a").apply { mkdirs() }
+        val gridB = File(tempRoot, "grid-b").apply { mkdirs() }
+        val ctx = testCacheContext(appCacheDir)
+
+        val controller = StreamingCacheController(
+            context = ctx,
+            initialRootDir = gridA,
+            initialStreamingLimitBytes = 16L * 1024L * 1024L,
+            initialDownloadsLimitBytes = 12L * 1024L * 1024L,
+            initialStreamingEnabled = true,
+            initialDownloadsEnabled = true,
+        )
+        val shutdownEvents = CopyOnWriteArrayList<Pair<ImageLoader, ImageLoader>>()
+        val defaultShutdown = controller.coilImageLoaderShutdownAction
+        controller.coilImageLoaderShutdownAction = { loader ->
+            shutdownEvents.add(loader to SingletonImageLoader.get(ctx))
+            defaultShutdown(loader)
+        }
+
+        controller.installCoilImageLoader()
+        val firstLoader = SingletonImageLoader.get(ctx)
+        assertEquals(
+            File(gridA, "downloads_coil").canonicalFile,
+            firstLoader.diskCache!!.directory.toFile().canonicalFile,
+        )
+
+        // Reconfigure to another grid -> installs next loader first, then shuts down previous loader.
+        controller.reconfigure(
+            newRootDir = gridB,
+            newStreamingLimitBytes = 16L * 1024L * 1024L,
+            newDownloadsLimitBytes = 12L * 1024L * 1024L,
+            newStreamingEnabled = true,
+            newDownloadsEnabled = true,
+        )
+        val secondLoader = SingletonImageLoader.get(ctx)
+        assertNotSame(firstLoader, secondLoader)
+        assertEquals(
+            File(gridB, "downloads_coil").canonicalFile,
+            secondLoader.diskCache!!.directory.toFile().canonicalFile,
+        )
+        assertEquals("Previous loader should be shut down on reconfigure", 1, shutdownEvents.size)
+        assertSame(firstLoader, shutdownEvents[0].first)
+        assertSame(
+            "SingletonImageLoader must already point to nextLoader before previousLoader shuts down",
+            secondLoader,
+            shutdownEvents[0].second,
+        )
+
+        // Release -> shuts down the active tracked loader.
+        controller.release()
+        assertEquals("Active loader should be shut down on release", 2, shutdownEvents.size)
+        assertSame(secondLoader, shutdownEvents[1].first)
+    }
+
+    @OptIn(DelicateCoilApi::class)
+    @Test
+    fun legacyGlobalCoilImageCacheIsPurgedOnInstallAndClearDownloadsExtraCache() {
+        SingletonImageLoader.reset()
+        val appCacheDir = File(tempRoot, "app-cache-legacy").apply { mkdirs() }
+        val cacheRoot = File(tempRoot, "grid-legacy").apply { mkdirs() }
+        val legacyDir = File(appCacheDir, "image_cache").apply { mkdirs() }
+        val leakedTileOnInstall = File(legacyDir, "leaked-tile-1.bin").apply {
+            writeBytes(ByteArray(1024) { 7 })
+        }
+        assertTrue(leakedTileOnInstall.exists())
+
+        val ctx = testCacheContext(appCacheDir)
+        val controller = StreamingCacheController(
+            context = ctx,
+            initialRootDir = cacheRoot,
+            initialStreamingLimitBytes = 16L * 1024L * 1024L,
+            initialDownloadsLimitBytes = 12L * 1024L * 1024L,
+            initialStreamingEnabled = true,
+            initialDownloadsEnabled = true,
+        )
+        try {
+            controller.installCoilImageLoader()
+            assertFalse(
+                "installCoilImageLoader() should purge pre-existing cacheDir/image_cache",
+                legacyDir.exists(),
+            )
+
+            // Recreate stale legacy image_cache and verify clearDownloadsExtraCache() purges it.
+            val _ = legacyDir.mkdirs()
+            val leakedTileOnClear = File(legacyDir, "leaked-tile-2.bin").apply {
+                writeBytes(ByteArray(2048) { 9 })
+            }
+            assertTrue(leakedTileOnClear.exists())
+
+            controller.clearDownloadsExtraCache()
+            assertFalse(
+                "clearDownloadsExtraCache() should purge cacheDir/image_cache",
+                legacyDir.exists(),
+            )
         } finally {
             controller.release()
         }

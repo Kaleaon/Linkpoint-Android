@@ -696,7 +696,7 @@ class ProjectedWorldLabelsTest {
         val hudPass = SharedHudPassCoordinator(
             scene = store,
             knownName = { null },
-            touchObject = { _, _, _, _, _ -> },
+            touchObject = { _, _, _, _, _, _, _ -> },
             requestMesh = {},
             peekMesh = { _, _ -> null },
             hasMeshFailure = { false },

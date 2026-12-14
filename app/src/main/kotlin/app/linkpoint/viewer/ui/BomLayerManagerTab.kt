@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.TextureSlot
@@ -87,10 +89,20 @@ fun BomLayerManagerTab(
     var categoryFilter by remember { mutableStateOf(LayerManagerCategory.ALL) }
     var selectedBakeSlot by remember { mutableStateOf<Int?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
+    var statusIsError by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var pickerOpen by remember { mutableStateOf(false) }
     var pickerTargetSlot by remember { mutableStateOf<WearableType?>(null) }
     var pickerCategory by remember { mutableStateOf(LayerManagerCategory.ALL) }
+
+    LaunchedEffect(host.session) {
+        host.session.notices.collect { notice ->
+            if (notice is ViewerNotice.Error) {
+                status = notice.text
+                statusIsError = true
+            }
+        }
+    }
 
     val cofId = host.session.currentOutfitFolderId()
     val cofItems = cofId?.let { inv.items[it] }.orEmpty()
@@ -226,8 +238,10 @@ fun BomLayerManagerTab(
                                         val err = executeInventoryFolderFetch("Could not refresh Current Outfit folder.") {
                                             host.session.fetchInventoryFolder(cofId)
                                         }
+                                        statusIsError = err != null
                                         status = err ?: "Synced wearables & Current Outfit"
                                     } else {
+                                        statusIsError = false
                                         status = "Requested simulator wearables update"
                                     }
                                 } catch (e: CancellationException) {
@@ -260,8 +274,12 @@ fun BomLayerManagerTab(
                         enabled = !isSyncActive,
                         onClick = {
                             status = null
+                            statusIsError = false
                             val _ = runCatching { host.session.rebakeAvatarTextures() }
-                                .onFailure { status = it.message ?: "Rebake unavailable" }
+                                .onFailure {
+                                    statusIsError = true
+                                    status = it.message ?: "Rebake unavailable"
+                                }
                         },
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("bom_rebake_button"),
                     ) {
@@ -333,7 +351,7 @@ fun BomLayerManagerTab(
                     Text(
                         text = msg,
                         style = MaterialTheme.typography.labelMedium,
-                        color = cs.primary,
+                        color = if (statusIsError) cs.error else cs.primary,
                         modifier = Modifier.linkpointPoliteStatus(),
                     )
                 }
@@ -454,6 +472,7 @@ fun BomLayerManagerTab(
                         onClearSlot = {
                             val result = runCatching { host.session.takeOffWearableResult(stack.wearableType) }
                                 .getOrElse { OutfitActionResult.Failed(it.message ?: "Could not clear ${stack.wearableType.label}") }
+                            statusIsError = !result.isSuccess
                             status = InventoryActionLogic.formatOutfitActionResult(result) {
                                 "Cleared ${stack.wearableType.label}"
                             }
@@ -461,6 +480,7 @@ fun BomLayerManagerTab(
                         onMoveLayer = { itemId, delta ->
                             val result = runCatching { host.session.moveWearableLayerResult(itemId, delta) }
                                 .getOrElse { OutfitActionResult.Failed(it.message ?: "Could not reorder layer") }
+                            statusIsError = !result.isSuccess
                             status = InventoryActionLogic.formatOutfitActionResult(result) {
                                 "Updated layer order for ${stack.wearableType.label}"
                             }
@@ -468,6 +488,7 @@ fun BomLayerManagerTab(
                         onRemoveLayer = { layer ->
                             val result = runCatching { host.session.takeOffWearableItemResult(layer.itemId) }
                                 .getOrElse { OutfitActionResult.Failed(it.message ?: "Cannot remove ${stack.wearableType.label}") }
+                            statusIsError = !result.isSuccess
                             status = InventoryActionLogic.formatOutfitActionResult(result) {
                                 "Took off ${layer.name.ifBlank { stack.wearableType.label }}"
                             }
@@ -532,6 +553,7 @@ fun BomLayerManagerTab(
                             val result = runCatching {
                                 host.session.detachInventoryItemResult(detachId, pointName)
                             }.getOrElse { OutfitActionResult.Failed(it.message ?: "Could not detach ${att.name}") }
+                            statusIsError = !result.isSuccess
                             status = InventoryActionLogic.formatOutfitActionResult(result) {
                                 "Detached ${att.name}"
                             }
@@ -553,6 +575,7 @@ fun BomLayerManagerTab(
                 val result = runCatching {
                     host.session.wearItemResult(item, replace = replaceSlot)
                 }.getOrElse { OutfitActionResult.Failed(it.message ?: "Could not equip ${item.name}") }
+                statusIsError = !result.isSuccess
                 status = InventoryActionLogic.formatOutfitActionResult(result) {
                     if (replaceSlot) "Equipped ${item.name}" else "Added layer ${item.name}"
                 }

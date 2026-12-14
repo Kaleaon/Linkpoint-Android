@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -386,6 +387,44 @@ class WaterRefractionMaterialTest {
             "WorldRenderer binds null refraction map when culled or in battery saver and restores refractionPass.texture when visible",
             r.contains("bindWaterRefractionMap(null)") &&
                 r.contains("bindWaterRefractionMap(refractionPass.texture)"),
+        )
+    }
+
+    @Test fun refractionPassAllocatesLazilyAndReleasesTargetsAfterUnbind() {
+        val passSrc = renderer("RefractionPass.kt")
+        val resizeStart = passSrc.indexOf("fun resize(")
+        val ensureStart = passSrc.indexOf("private fun ensureTarget()")
+        val renderStart = passSrc.indexOf("fun render(")
+        val releaseStart = passSrc.indexOf("fun releaseTarget()")
+        assertTrue(
+            "RefractionPass defines resize(), ensureTarget(), render(), and releaseTarget()",
+            resizeStart in 0 until ensureStart && ensureStart < renderStart && renderStart < releaseStart,
+        )
+        val resizeBody = passSrc.substring(resizeStart, ensureStart)
+        assertFalse(
+            "RefractionPass.resize() must not eagerly build Texture or RenderTarget handles",
+            resizeBody.contains("Texture.Builder()") || resizeBody.contains("RenderTarget.Builder()"),
+        )
+        val renderBody = passSrc.substring(renderStart, releaseStart)
+        assertTrue(
+            "RefractionPass.render() lazily allocates targets via ensureTarget()",
+            renderBody.contains("ensureTarget()"),
+        )
+
+        val worldSrc = renderer("WorldRenderer.kt")
+        val releaseFnStart = worldSrc.indexOf("private fun releaseRefractionTargets()")
+        val updateGovStart = worldSrc.indexOf("private fun updateFrameGovernor(")
+        assertTrue("WorldRenderer defines releaseRefractionTargets()", releaseFnStart in 0 until updateGovStart)
+        val releaseFnBody = worldSrc.substring(releaseFnStart, updateGovStart)
+        val unbindIdx = releaseFnBody.indexOf("bindWaterRefractionMap(null)")
+        val releaseMonoIdx = releaseFnBody.indexOf("refractionPass.releaseTarget()")
+        assertTrue(
+            "releaseRefractionTargets() must unbind uRefractionMap before calling releaseTarget()",
+            unbindIdx in 0 until releaseMonoIdx,
+        )
+        assertTrue(
+            "WorldRenderer checks shouldReleaseRefractionTarget when refraction is inactive",
+            worldSrc.contains("FilamentRenderPolicy.shouldReleaseRefractionTarget(shadowDetail, powerPolicy)"),
         )
     }
 

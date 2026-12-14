@@ -109,6 +109,41 @@ class AdaptiveOptimizationPipelineTest {
         assertEquals(2, saver.sunCascadeReduction)
         assertFalse(saver.allowSpotShadows)
         assertFalse(saver.allowWaterRefraction)
+        assertFalse(saver.allowOptionalPostFx)
+        assertFalse(saver.allowDynamicIblRebuilds)
+
+        val saverPolicy = saver.toFilamentPowerLoadPolicy(batterySaverEnabled = true)
+        assertTrue(saverPolicy.isConstrained)
+        assertFalse(saverPolicy.allowOptionalPostFx)
+        assertFalse(saverPolicy.allowWaterRefraction)
+        assertFalse(saverPolicy.allowDynamicIblRebuilds)
+        assertFalse(saverPolicy.allowHighViewQuality)
+
+        // Restoring normal headroom recovers FULL budget and unconstrained power policy.
+        repeat(24) {
+            val _ = gov.recordFrameTimeNanos(8_000_000L, targetFps = 60f, batterySaverEnabled = false)
+        }
+        val recovered = gov.currentSnapshot
+        assertEquals(BudgetTier.FULL, recovered.tier)
+        assertTrue(recovered.allowOptionalPostFx)
+        assertTrue(recovered.allowDynamicIblRebuilds)
+        assertTrue(recovered.allowWaterRefraction)
+        val recoveredPolicy = recovered.toFilamentPowerLoadPolicy()
+        assertFalse(recoveredPolicy.isConstrained)
+        assertTrue(recoveredPolicy.allowOptionalPostFx)
+        assertTrue(recoveredPolicy.allowWaterRefraction)
+        assertTrue(recoveredPolicy.allowDynamicIblRebuilds)
+
+        // GPU overload or non-normal thermal throttling constrains even a FULL budget snapshot.
+        val gpuConstrained = recovered.toFilamentPowerLoadPolicy(gpuOverloaded = true)
+        assertFalse(gpuConstrained.allowOptionalPostFx)
+        assertFalse(gpuConstrained.allowWaterRefraction)
+        assertFalse(gpuConstrained.allowDynamicIblRebuilds)
+
+        val thermalConstrained = recovered.toFilamentPowerLoadPolicy(thermalThrottling = true)
+        assertFalse(thermalConstrained.allowOptionalPostFx)
+        assertFalse(thermalConstrained.allowWaterRefraction)
+        assertFalse(thermalConstrained.allowDynamicIblRebuilds)
     }
 
     @Test
@@ -731,7 +766,7 @@ class AdaptiveOptimizationPipelineTest {
             readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedPredictivePreloadCoordinator.kt")
         assertTrue(preloadCoordinatorSource.contains("prefetchTextureMipAsync("))
         assertTrue(preloadCoordinatorSource.contains("bgPrepWorker.schedulePredictivePreload("))
-        assertTrue(preloadCoordinatorSource.contains("bgPrepWorker.drainQueuedPreloadIds("))
+        assertTrue(preloadCoordinatorSource.contains("bgPrepWorker.drainQueuedPreloadRequests("))
         assertTrue(filamentSource.contains("session.scene.structuralVersion"))
         assertTrue(filamentSource.contains("drainMotionDirty(SceneStore.MotionConsumer.FILAMENT)"))
         assertTrue(filamentSource.contains("patchMovedDrawnTransforms("))

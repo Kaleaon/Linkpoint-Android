@@ -1,8 +1,17 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.Ringtone
+import android.media.RingtoneManager
+import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -14,6 +23,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.KeywordAlertConfig
 import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
@@ -32,6 +42,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadow.api.Shadow
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = TestLinkpointApp::class)
@@ -160,5 +173,118 @@ class KeywordAlertsUiTest {
 
         assertTrue(app.host.keywordAlertConfig.value.enabled)
         assertTrue(prefs.keywordAlertsEnabled)
+    }
+
+    @Test
+    @Config(
+        sdk = [35],
+        application = TestLinkpointApp::class,
+        shadows = [ShadowPreviewRingtoneManager::class, ShadowPreviewRingtone::class],
+    )
+    fun keywordAlertsTonePreviewRoutesThroughViewerHostPolicyAndStopsOnDispose() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val audioManager = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val previousRingerMode = audioManager.ringerMode
+        val wasInForeground = app.host.appInForeground.value
+
+        app.host.setKeywordAlertsEnabled(true)
+        app.host.setNotificationTone(BackgroundNotificationChannel.KEYWORD_ALERTS, null)
+        if (!wasInForeground) {
+            app.host.onActivityStarted()
+        }
+
+        var showPanel by mutableStateOf(true)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    if (showPanel) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            KeywordAlertsSettingsPanel(
+                                host = app.host,
+                                presetGroup = PaletteFamily.CONSOLE_AMBER,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Blocked by OS Silent ringer mode policy -> preview must be suppressed.
+            audioManager.ringerMode = AudioManager.RINGER_MODE_SILENT
+            app.host.systemAudioPolicyGate.invalidateCachedState()
+            app.host.systemAudioPolicyGate.warmUpAsync()
+            val _ = composeRule.onNodeWithTag("settings_keyword_alerts_preview_tone")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+            assertFalse(
+                "Keyword alert preview must be suppressed when OS ringer mode is Silent",
+                app.host.notificationTonePreview.isPreviewing.value,
+            )
+
+            // Permitted under normal ringer mode -> delegates to ViewerHost.notificationTonePreview.
+            audioManager.ringerMode = AudioManager.RINGER_MODE_NORMAL
+            app.host.systemAudioPolicyGate.invalidateCachedState()
+            app.host.systemAudioPolicyGate.warmUpAsync()
+            composeRule.waitUntil(timeoutMillis = 2_000L) {
+                app.host.systemAudioPolicyGate.allowsTonePreview()
+            }
+            val _ = composeRule.onNodeWithTag("settings_keyword_alerts_preview_tone")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+            assertTrue(
+                "Keyword alert preview must start via ViewerHost.notificationTonePreview when policy allows",
+                app.host.notificationTonePreview.isPreviewing.value,
+            )
+
+            // Disposing the panel stops the active preview cleanly.
+            showPanel = false
+            composeRule.waitForIdle()
+            assertFalse(
+                "Disposing KeywordAlertsSettingsPanel must stop ViewerHost.notificationTonePreview",
+                app.host.notificationTonePreview.isPreviewing.value,
+            )
+        } finally {
+            app.host.stopNotificationTonePreview()
+            audioManager.ringerMode = previousRingerMode
+            app.host.systemAudioPolicyGate.invalidateCachedState()
+            app.host.systemAudioPolicyGate.warmUpAsync()
+            if (!wasInForeground) {
+                app.host.onActivityStopped()
+            }
+        }
+    }
+
+    @Implements(RingtoneManager::class)
+    class ShadowPreviewRingtoneManager {
+        companion object {
+            @JvmStatic
+            @Implementation
+            fun getRingtone(
+                @Suppress("UNUSED_PARAMETER") context: Context,
+                @Suppress("UNUSED_PARAMETER") ringtoneUri: Uri,
+            ): Ringtone = Shadow.newInstanceOf(Ringtone::class.java)
+        }
+    }
+
+    @Implements(Ringtone::class)
+    class ShadowPreviewRingtone {
+        private var playing: Boolean = false
+
+        @Implementation
+        fun setAudioAttributes(@Suppress("UNUSED_PARAMETER") attributes: AudioAttributes) = Unit
+
+        @Implementation
+        fun play() {
+            playing = true
+        }
+
+        @Implementation
+        fun stop() {
+            playing = false
+        }
+
+        @Implementation
+        fun isPlaying(): Boolean = playing
     }
 }
