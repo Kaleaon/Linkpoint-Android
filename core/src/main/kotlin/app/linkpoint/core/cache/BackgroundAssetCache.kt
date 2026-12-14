@@ -140,10 +140,6 @@ class BackgroundAssetCacheEngine(
                     if (req.bucket == CacheBucket.GLTF_ASSETS) {
                         gltfCachedTotal.incrementAndGet()
                     }
-                    if (bytesSinceLastSweep.addAndGet(req.data.size.toLong()) >= writePurgeThresholdBytes) {
-                        bytesSinceLastSweep.set(0L)
-                        sweepSignals.trySend(false)
-                    }
                 } finally {
                     if (pendingWrites.remove(pk, req.data)) {
                         pendingWriteBytes.addAndGet(-req.data.size.toLong())
@@ -364,6 +360,11 @@ class BackgroundAssetCacheEngine(
         runSweepInternal(force = forceSweep)
     }
 
+    /** Schedule a non-blocking background purge sweep on the monitor loop. */
+    fun requestSweep(force: Boolean = false) {
+        val _ = sweepSignals.trySend(force)
+    }
+
     /** Suspend until initial background directory indexing has finished. */
     suspend fun awaitIndexed() {
         indexedSignal.await()
@@ -407,6 +408,7 @@ class BackgroundAssetCacheEngine(
         for ((bucket, cache) in cacheManager.allDiskCaches()) {
             cache.pendingReader = { key -> pendingWrites[PendingKey(cacheGeneration.get(), bucket, key)] }
             cache.backgroundWriter = { key, data, ts -> enqueueWrite(bucket, cache, key, data, ts) }
+            cache.onBytesWritten = ::recordPersistedBytes
         }
     }
 
@@ -414,6 +416,15 @@ class BackgroundAssetCacheEngine(
         for ((_, cache) in cacheManager.allDiskCaches()) {
             cache.pendingReader = null
             cache.backgroundWriter = null
+            cache.onBytesWritten = null
+        }
+    }
+
+    private fun recordPersistedBytes(bytesWritten: Long) {
+        if (bytesWritten <= 0L) return
+        if (bytesSinceLastSweep.addAndGet(bytesWritten) >= writePurgeThresholdBytes) {
+            bytesSinceLastSweep.set(0L)
+            val _ = sweepSignals.trySend(false)
         }
     }
 

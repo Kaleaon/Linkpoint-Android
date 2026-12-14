@@ -566,7 +566,8 @@
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA, and SSR are paused while Battery Saver is active.</string>
     <string name="world_phototools_quality_gles_note">Filament PBR is required for SSAO, TAA/MSAA, and SSR overrides.</string>
     <string name="world_quick_prefs_audio_section">Audio &amp; Chimes</string>
-    <string name="world_quick_prefs_audio_master_mute">Mute All</string>
+    <string name="world_quick_prefs_audio_master_mute">Mute World Audio</string>
+    <string name="world_quick_prefs_audio_ui_chimes">UI Chimes</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>
     <string name="world_quick_prefs_audio_im_groups">IM &amp; Groups</string>
     <string name="world_quick_prefs_audio_offers">Offers</string>

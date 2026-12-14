@@ -609,7 +609,8 @@
     <string name="world_confirm_derender_perm_message">Oculta \"%1$s\" permanentemente da sua visualização 3D e o adiciona à sua lista negra local de recursos até que você o remova.</string>
     <string name="world_confirm_derender_perm_action">Desrenderizar (Perm.)</string>
     <string name="world_quick_prefs_audio_section">Áudio e sinais</string>
-    <string name="world_quick_prefs_audio_master_mute">Silenciar tudo</string>
+    <string name="world_quick_prefs_audio_master_mute">Silenciar áudio do mundo</string>
+    <string name="world_quick_prefs_audio_ui_chimes">Sinos da interface</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>
     <string name="world_quick_prefs_audio_im_groups">MI e grupos</string>
     <string name="world_quick_prefs_audio_offers">Ofertas</string>

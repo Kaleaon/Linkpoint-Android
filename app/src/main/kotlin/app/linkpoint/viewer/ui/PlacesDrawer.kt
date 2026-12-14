@@ -73,7 +73,9 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
@@ -320,6 +322,7 @@ fun PlacesDrawer(
     }
 
     val placesTitle = stringResource(R.string.world_map_places)
+    val performUiAudio = rememberUiAudioPerformer()
 
     AccessibleModalOverlayHost(
         paneTitle = placesTitle,
@@ -349,7 +352,10 @@ fun PlacesDrawer(
                     title = placesTitle,
                     subtitle = "${favorites.size} ${stringResource(R.string.world_places_tab_favorites)} · ${allLandmarks.size} ${stringResource(R.string.world_places_tab_landmarks)}",
                     accentColor = cs.primary,
-                    onClose = onDismiss,
+                    onClose = {
+                        performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                        onDismiss()
+                    },
                     closeTestTag = "places_drawer_close",
                     closeContentDescription = "Close Places",
                     headerActions = {
