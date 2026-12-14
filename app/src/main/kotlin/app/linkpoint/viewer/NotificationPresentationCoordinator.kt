@@ -61,7 +61,11 @@ class NotificationPresentationCoordinator(
                     enqueueAlertToast(record)
                 }
             }
+
+            NotificationKind.GROUP_NOTICE -> enqueueAlertToast(record)
+
             NotificationKind.WEB_LINK -> enqueueWebLink(record)
+
             else -> Unit
         }
     }
@@ -134,8 +138,8 @@ class NotificationPresentationCoordinator(
         }
     }
 
-    /** Manually dismiss a floating toast card, cancelling its timer and marking it read. */
-    fun dismissAlertToast(id: String) {
+    /** Manually dismiss a floating toast card, cancelling its timer and optionally marking it read. */
+    fun dismissAlertToast(id: String, markRead: Boolean = true) {
         val idsToMarkRead = synchronized(lock) {
             cancelToastTimerLocked(id)
             toastKeyById.remove(id)
@@ -148,8 +152,10 @@ class NotificationPresentationCoordinator(
                 listOf(id) + extras
             }
         }
-        for (readId in idsToMarkRead) {
-            onMarkNotificationRead(readId)
+        if (markRead) {
+            for (readId in idsToMarkRead) {
+                onMarkNotificationRead(readId)
+            }
         }
     }
 
@@ -279,8 +285,7 @@ class NotificationPresentationCoordinator(
         }
     }
 
-    private fun coalesceKey(record: NotificationRecord): String =
-        "${record.title.trim()}\u0000${record.subtitle.trim()}\u0000${record.body.trim()}"
+    private fun coalesceKey(record: NotificationRecord): String = "${record.title.trim()}\u0000${record.subtitle.trim()}\u0000${record.body.trim()}"
 
     companion object {
         const val MAX_VISIBLE_TOASTS = 2

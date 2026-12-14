@@ -161,7 +161,43 @@ class McpWorldHudSafetyContractTest {
         )
         assertTrue(
             "Approval buttons must preserve 48.dp minimum touch target height",
-            Regex("""defaultMinSize\s*\(\s*minHeight\s*=\s*48\.dp\s*\)""").findAll(approvalFn).count() >= 4,
+            Regex("""defaultMinSize\s*\([^)]*minHeight\s*=\s*48\.dp[^)]*\)""").findAll(approvalFn).count() >= 5,
+        )
+        assertTrue(
+            "McpApprovalOverlayCard must expose a 48dp Extend button with mcp_extend_button tag",
+            approvalFn.contains("testTag(\"mcp_extend_button\")") &&
+                approvalFn.contains("onExtend(pending.id)"),
+        )
+        assertTrue(
+            "McpApprovalOverlayCard must announce timer extensions politely via linkpointPoliteStatus",
+            approvalFn.contains("linkpointPoliteStatus(extensionStatus)") &&
+                approvalFn.contains("testTag(\"mcp_approval_extension_status\")"),
+        )
+    }
+
+    @Test
+    fun onExtendIsWiredAtAllThreeApprovalCardCallSitesAndTimeoutPresetsAreExposed() {
+        val center = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/McpControlCenterScreen.kt")
+        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+
+        assertTrue(
+            "McpControlCenterScreen must wire onExtend to host.extendMcpApproval",
+            center.contains("onExtend = { id -> host.extendMcpApproval(id) }"),
+        )
+        assertTrue(
+            "WorldScreen must wire onExtend to host::extendMcpApproval",
+            world.contains("onExtend = host::extendMcpApproval"),
+        )
+        assertTrue(
+            "Root must wire onExtend to host.extendMcpApproval",
+            root.contains("onExtend = { id -> host.extendMcpApproval(id) }"),
+        )
+        assertTrue(
+            "McpControlCenterScreen must expose Approval Prompt Timeout presets backed by host.setMcpApprovalTimeoutMs",
+            center.contains("McpPolicyController.APPROVAL_TIMEOUT_PRESETS_MS") &&
+                center.contains("host.setMcpApprovalTimeoutMs(presetMs)") &&
+                center.contains("mcp_approval_timeout_"),
         )
     }
 }

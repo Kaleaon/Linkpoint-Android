@@ -821,4 +821,154 @@ class McpServerAndPolicyTest {
             }
         }
     }
+
+    @Test
+    fun `extendApproval extends expiresAtMs 10 times, rejects 11th extension, and still fails closed with TIMED_OUT`() = runBlocking {
+        var nowMs = 100_000L
+        val policy = McpPolicyController(
+            approvalTimeoutMs = 120L,
+            clock = { nowMs },
+            extensionIncrementMs = 45_000L,
+            maxApprovalExtensions = McpPolicyController.MAX_APPROVAL_EXTENSIONS,
+        )
+        policy.setPermission("rez_prim", McpToolPermission.ASK)
+        val bridge = FakeBridge()
+
+        val exec = Executors.newSingleThreadExecutor()
+        try {
+            val fut = exec.submit<McpExecutionResult> {
+                runBlocking {
+                    policy.authorizeAndExecuteTool(
+                        clientName = "AssistiveClient",
+                        toolName = "rez_prim",
+                        arguments = JsonObject(emptyMap()),
+                        bridge = bridge,
+                    )
+                }
+            }
+
+            val initial = withTimeout(3_000L) {
+                policy.pendingApprovals.first { it.isNotEmpty() }.first()
+            }
+            assertEquals(100_000L + 120L, initial.expiresAtMs)
+            assertEquals(0, initial.extensionsUsed)
+            assertTrue(initial.canExtend)
+
+            // Extend 10 times (WCAG SCR1: at least 10 extensions)
+            var expectedExpiresAt = initial.expiresAtMs
+            for (i in 1..10) {
+                assertTrue("Extension #$i should succeed", policy.extendApproval(initial.id))
+                expectedExpiresAt += 45_000L
+                val updated = policy.pendingApprovals.value.first { it.id == initial.id }
+                assertEquals(expectedExpiresAt, updated.expiresAtMs)
+                assertEquals(i, updated.extensionsUsed)
+                assertEquals(i < 10, updated.canExtend)
+            }
+
+            // 11th extension must be rejected
+            assertFalse("Extension #11 must be rejected after cap", policy.extendApproval(initial.id))
+            assertEquals(expectedExpiresAt, policy.pendingApprovals.value.first { it.id == initial.id }.expiresAtMs)
+
+            // Advance fake clock past final deadline so the dynamic deadline loop times out cleanly
+            nowMs = expectedExpiresAt + 1L
+            val result = fut.get(5, TimeUnit.SECONDS)
+            assertTrue("Unattended extended approval must still fail closed", result.isError)
+            assertTrue(
+                "Audit log must record TIMED_OUT",
+                policy.auditLog.value.any { it.action == "rez_prim" && it.decision == McpAuditDecision.TIMED_OUT },
+            )
+            assertTrue("Timed-out tool must never execute", bridge.executedTools.isEmpty())
+            assertTrue("Pending approval queue must be cleared", policy.pendingApprovals.value.isEmpty())
+        } finally {
+            exec.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `extendApproval keeps request alive past original deadline and allows late approval`() = runBlocking {
+        val policy = McpPolicyController(
+            approvalTimeoutMs = 150L,
+            extensionIncrementMs = 500L,
+            maxApprovalExtensions = McpPolicyController.MAX_APPROVAL_EXTENSIONS,
+        )
+        policy.setPermission("rez_prim", McpToolPermission.ASK)
+        val bridge = FakeBridge()
+
+        val exec = Executors.newSingleThreadExecutor()
+        try {
+            val fut = exec.submit<McpExecutionResult> {
+                runBlocking {
+                    policy.authorizeAndExecuteTool(
+                        clientName = "AssistiveClient",
+                        toolName = "rez_prim",
+                        arguments = JsonObject(emptyMap()),
+                        bridge = bridge,
+                    )
+                }
+            }
+
+            val pending = withTimeout(3_000L) {
+                policy.pendingApprovals.first { it.isNotEmpty() }.first()
+            }
+            assertTrue(policy.extendApproval(pending.id))
+
+            // Wait past the original 150ms deadline while still within the extended 650ms window
+            Thread.sleep(250L)
+            assertFalse("Request must still be pending past original deadline", fut.isDone)
+            assertTrue(policy.resolveApproval(pending.id, McpApprovalChoice.APPROVE_ONCE))
+
+            val result = fut.get(3, TimeUnit.SECONDS)
+            assertFalse("Late approval within extended deadline must succeed", result.isError)
+            assertEquals(1, bridge.executedTools.size)
+            assertTrue(
+                policy.auditLog.value.any {
+                    it.action == "rez_prim" && it.decision == McpAuditDecision.APPROVED_ONCE
+                },
+            )
+        } finally {
+            exec.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `setApprovalTimeoutMs clamps to 45s-450s presets and applies to new requests`() = runBlocking {
+        val fixedNow = 500_000L
+        val policy = McpPolicyController(clock = { fixedNow })
+        assertEquals(45_000L, policy.approvalTimeoutMs.value)
+        assertEquals(listOf(45_000L, 90_000L, 180_000L, 450_000L), McpPolicyController.APPROVAL_TIMEOUT_PRESETS_MS)
+
+        policy.setApprovalTimeoutMs(10_000L)
+        assertEquals(45_000L, policy.approvalTimeoutMs.value)
+
+        policy.setApprovalTimeoutMs(999_000L)
+        assertEquals(450_000L, policy.approvalTimeoutMs.value)
+
+        policy.setApprovalTimeoutMs(180_000L)
+        assertEquals(180_000L, policy.approvalTimeoutMs.value)
+
+        policy.setPermission("rez_prim", McpToolPermission.ASK)
+        val bridge = FakeBridge()
+        val exec = Executors.newSingleThreadExecutor()
+        try {
+            val fut = exec.submit<McpExecutionResult> {
+                runBlocking {
+                    policy.authorizeAndExecuteTool(
+                        clientName = "PresetClient",
+                        toolName = "rez_prim",
+                        arguments = JsonObject(emptyMap()),
+                        bridge = bridge,
+                    )
+                }
+            }
+            val pending = withTimeout(3_000L) {
+                policy.pendingApprovals.first { it.isNotEmpty() }.first()
+            }
+            assertEquals(fixedNow + 180_000L, pending.expiresAtMs)
+            assertTrue(policy.resolveApproval(pending.id, McpApprovalChoice.DENY))
+            val res = fut.get(3, TimeUnit.SECONDS)
+            assertTrue(res.isError)
+        } finally {
+            exec.shutdownNow()
+        }
+    }
 }
