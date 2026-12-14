@@ -2611,6 +2611,8 @@ class GlesWorldRenderer(
             )
         }
 
+        val shaderTimeSeconds = wrapGlesShaderTime(elapsedSeconds)
+
         // 1. Sky dome + night sky aurora (rotation-only view matrix)
         if (effectiveFilter.showSky && !studioOverride) {
             System.arraycopy(viewMat, 0, skyViewMat, 0, 16)
@@ -2621,7 +2623,7 @@ class GlesWorldRenderer(
             env.drawSky(
                 lib[GlesShaderProgramId.SKY],
                 skyViewProjMat,
-                elapsedSeconds,
+                shaderTimeSeconds,
                 aurora,
                 directToneMap = directToneMap,
             )
@@ -2645,7 +2647,7 @@ class GlesWorldRenderer(
                 lib[GlesShaderProgramId.WATER],
                 viewProjMat,
                 lighting.waterHeight,
-                elapsedSeconds,
+                shaderTimeSeconds,
                 lighting,
                 viewCamPos,
                 waterPrimMeshes,
@@ -2703,7 +2705,7 @@ class GlesWorldRenderer(
                 viewProj = viewProjMat,
                 frame = weatherFrame,
                 cameraPos = viewCamPos,
-                timeSeconds = elapsedSeconds,
+                timeSeconds = shaderTimeSeconds,
             )
         }
 
@@ -2712,7 +2714,7 @@ class GlesWorldRenderer(
             effectiveFilter.isolatedLocalId == null &&
             aurora.godRaysStrength > 0.004f
         ) {
-            post?.drawGodRays(lib[GlesShaderProgramId.GOD_RAYS], aurora, elapsedSeconds, vpAspect)
+            post?.drawGodRays(lib[GlesShaderProgramId.GOD_RAYS], aurora, shaderTimeSeconds, vpAspect)
         }
     }
 
@@ -3557,6 +3559,22 @@ class GlesWorldRenderer(
         const val WEATHER_SHELTER_CHECK_INTERVAL_NS = 350_000_000L
         val AVATAR_BODY_MESH_ASSET_ID: UUID = UUID(0x415641544152424FL, 0x44594D4553483031L)
     }
+}
+
+internal const val SHADER_TIME_WRAP_SECONDS: Float = 3600f
+
+/**
+ * Wraps monotonic [elapsedSeconds] into `[0f, periodSeconds)` for GPU shader `uTime` uniforms so
+ * trigonometric and texture-scroll phases stay within high-precision float range across multi-hour
+ * sessions (and avoid FP16 overflow on `mediump`-only ES 2.0 GPUs).
+ */
+internal fun wrapGlesShaderTime(
+    elapsedSeconds: Float,
+    periodSeconds: Float = SHADER_TIME_WRAP_SECONDS,
+): Float {
+    if (!elapsedSeconds.isFinite() || !periodSeconds.isFinite() || periodSeconds <= 0f) return 0f
+    val wrapped = elapsedSeconds % periodSeconds
+    return if (wrapped < 0f) wrapped + periodSeconds else wrapped
 }
 
 /**
