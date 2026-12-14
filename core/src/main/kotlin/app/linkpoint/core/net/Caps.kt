@@ -63,6 +63,7 @@ object Caps {
         "ServerReleaseNotes",
         "UploadBakedTexture",
         "SendUserReportWithScreenshot",
+        "GroupBanList",
     )
 
     private val LOCAL_WANTED = listOf(
