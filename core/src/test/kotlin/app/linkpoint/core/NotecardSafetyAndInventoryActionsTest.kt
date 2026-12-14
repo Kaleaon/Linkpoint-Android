@@ -23,6 +23,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 class NotecardSafetyAndInventoryActionsTest {
 
@@ -180,6 +181,99 @@ class NotecardSafetyAndInventoryActionsTest {
                 "Timed-out creation must not insert a synthetic item into inventory",
                 session.inventory.value.items[notecardsId].orEmpty().isEmpty(),
             )
+        } finally {
+            session.logout()
+            sim.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun createNotecardAsyncStopsFallbackPollingAfterFirstMatchAndKeepsItemOnLaterEmptySnapshots() = runBlocking {
+        val sim = FakeSim()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val createdNotecardId = UUID.fromString("eeeeeeee-1111-4111-8111-111111111111")
+        val fetchCount = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("POST", url, body, contentType, headers, timeoutMs)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "http://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
+                )
+
+                "http://sim.test/inv" -> {
+                    val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                    val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
+                    val items = if (folderId == notecardsId && fetchCount.incrementAndGet() == 1) {
+                        listOf(
+                            mapOf(
+                                "item_id" to createdNotecardId,
+                                "parent_id" to notecardsId,
+                                "name" to "Fallback Note",
+                                "type" to 7,
+                                "inv_type" to 7,
+                                "desc" to "",
+                                "asset_id" to Messages.NULL_UUID,
+                                "flags" to 0,
+                                "permissions" to mapOf(
+                                    "creator_id" to sim.agent,
+                                    "owner_id" to sim.agent,
+                                    "base_mask" to InventoryItem.PERM_ALL.toInt(),
+                                    "owner_mask" to InventoryItem.PERM_ALL.toInt(),
+                                    "group_mask" to 0,
+                                    "everyone_mask" to 0,
+                                    "next_owner_mask" to InventoryItem.PERM_ALL.toInt(),
+                                    "is_owner_group" to false,
+                                ),
+                            ),
+                        )
+                    } else {
+                        emptyList()
+                    }
+                    val resp = mapOf(
+                        "folders" to listOf(
+                            mapOf(
+                                "folder_id" to folderId,
+                                "owner_id" to sim.agent,
+                                "version" to 1,
+                                "descendents" to items.size,
+                                "categories" to emptyList<Any>(),
+                                "items" to items,
+                            ),
+                        ),
+                    )
+                    HttpResponse(200, Llsd.toXml(resp).toByteArray())
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val session = ViewerSession(http = http, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        try {
+            session.connect(buildLogin(sim, "http://sim.test/seed"))
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
+
+            val created = session.createNotecardAsync(
+                folderId = notecardsId,
+                name = "Fallback Note",
+                bodyText = "",
+            )
+
+            assertEquals(createdNotecardId, created.id)
+            assertEquals("Fallback Note", created.name)
+            assertEquals("Fallback polling should stop after the first matching folder fetch", 1, fetchCount.get())
         } finally {
             session.logout()
             sim.close()
