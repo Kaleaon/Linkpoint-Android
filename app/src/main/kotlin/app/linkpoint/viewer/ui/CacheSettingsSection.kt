@@ -67,6 +67,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -144,14 +145,18 @@ internal object CacheLimitInputCodec {
         return rounded.coerceIn(AssetCacheManager.MIN_TOTAL_CACHE_MB, AssetCacheManager.MAX_TOTAL_CACHE_MB)
     }
 
-    fun formatForInput(mb: Int, inGb: Boolean): String = if (!inGb) {
+    fun formatForInput(
+        mb: Int,
+        inGb: Boolean,
+        locale: Locale = Locale.getDefault(),
+    ): String = if (!inGb) {
         mb.toString()
     } else {
         val gb = mb.toDouble() / 1024.0
         if (mb % 1024 == 0) {
             (mb / 1024).toString()
         } else {
-            String.format(Locale.US, "%.2f", gb).trimEnd('0').trimEnd('.')
+            LocaleFormatters.formatTrimmedDecimal(gb, maxDecimals = 2, locale = locale)
         }
     }
 }

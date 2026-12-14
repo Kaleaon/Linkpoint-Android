@@ -11,18 +11,23 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.sim.LocalGridServer
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 class InventoryBatchFetchTest {
 
@@ -364,6 +369,279 @@ class InventoryBatchFetchTest {
                 assertTrue(folderB in inv.loaded)
                 assertEquals(listOf("Valid A"), inv.items[folderA].orEmpty().map { it.name })
                 assertEquals(listOf("Valid B"), inv.items[folderB].orEmpty().map { it.name })
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `startInventoryCrawl retries omitted folders from partial responses and stops at retry limit or bad_folders`(): Unit = runBlocking {
+        val transientOmittedId = UUID(0, 6501)
+        val persistentOmittedId = UUID(0, 6502)
+        val badFolderId = UUID(0, 6503)
+        val okFolderId = UUID(0, 6504)
+        val transientItemId = UUID(0, 6511)
+        val okItemId = UUID(0, 6514)
+
+        val grid = MockGrid().apply {
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(okFolderId, MockGrid.INV_ROOT, "OkFolder"),
+                MockGrid.MockInventoryFolderSpec(transientOmittedId, MockGrid.INV_ROOT, "TransientOmitted"),
+                MockGrid.MockInventoryFolderSpec(persistentOmittedId, MockGrid.INV_ROOT, "PersistentOmitted"),
+                MockGrid.MockInventoryFolderSpec(badFolderId, MockGrid.INV_ROOT, "BadFolder"),
+            )
+        }
+        grid.start().use {
+            val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    baseHttp,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "crawl-retry-bad"),
+                )
+                val requestCounts = ConcurrentHashMap<UUID, AtomicInteger>()
+                val interceptHttp = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = baseHttp.get(url, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (url.endsWith("/inv")) {
+                            val req = Llsd.parseXml(body) as? Map<*, *>
+                            val requested = (req?.get("folders") as? List<*>).orEmpty().mapNotNull { entry ->
+                                val fm = entry as? Map<*, *>
+                                when (val raw = fm?.get("folder_id")) {
+                                    is UUID -> raw
+                                    is String -> runCatching { UUID.fromString(raw) }.getOrNull()
+                                    else -> null
+                                }
+                            }
+                            val foldersOut = ArrayList<Map<String, Any>>()
+                            val badOut = ArrayList<Map<String, Any>>()
+                            for (fid in requested) {
+                                val attempt = requestCounts.computeIfAbsent(fid) { AtomicInteger(0) }.incrementAndGet()
+                                when (fid) {
+                                    badFolderId -> {
+                                        badOut += mapOf("folder_id" to fid, "error" to "Folder not found")
+                                    }
+
+                                    persistentOmittedId -> {
+                                        // Always omitted from partial batch responses.
+                                    }
+
+                                    transientOmittedId -> {
+                                        // Omitted on first attempt, returned on second attempt.
+                                        if (attempt >= 2) {
+                                            foldersOut += mapOf(
+                                                "folder_id" to fid,
+                                                "version" to 2,
+                                                "descendents" to 1,
+                                                "categories" to emptyList<Any>(),
+                                                "items" to listOf(
+                                                    mapOf("item_id" to transientItemId, "parent_id" to fid, "name" to "Recovered Note", "type" to 7),
+                                                ),
+                                            )
+                                        }
+                                    }
+
+                                    okFolderId -> {
+                                        foldersOut += mapOf(
+                                            "folder_id" to fid,
+                                            "version" to 1,
+                                            "descendents" to 1,
+                                            "categories" to emptyList<Any>(),
+                                            "items" to listOf(
+                                                mapOf("item_id" to okItemId, "parent_id" to fid, "name" to "Ok Note", "type" to 7),
+                                            ),
+                                        )
+                                    }
+
+                                    MockGrid.INV_ROOT -> {
+                                        foldersOut += mapOf(
+                                            "folder_id" to fid,
+                                            "version" to 1,
+                                            "descendents" to 4,
+                                            "categories" to listOf(
+                                                mapOf("category_id" to okFolderId, "parent_id" to fid, "name" to "OkFolder", "type_default" to -1),
+                                                mapOf("category_id" to transientOmittedId, "parent_id" to fid, "name" to "TransientOmitted", "type_default" to -1),
+                                                mapOf("category_id" to persistentOmittedId, "parent_id" to fid, "name" to "PersistentOmitted", "type_default" to -1),
+                                                mapOf("category_id" to badFolderId, "parent_id" to fid, "name" to "BadFolder", "type_default" to -1),
+                                            ),
+                                            "items" to emptyList<Any>(),
+                                        )
+                                    }
+
+                                    else -> {
+                                        foldersOut += mapOf(
+                                            "folder_id" to fid,
+                                            "version" to 1,
+                                            "descendents" to 0,
+                                            "categories" to emptyList<Any>(),
+                                            "items" to emptyList<Any>(),
+                                        )
+                                    }
+                                }
+                            }
+                            val payload = buildMap<String, Any> {
+                                put("folders", foldersOut)
+                                if (badOut.isNotEmpty()) {
+                                    put("bad_folders", badOut)
+                                }
+                            }
+                            return HttpResponse(200, Llsd.toXml(payload).toByteArray())
+                        }
+                        return baseHttp.post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+
+                val session = ViewerSession(interceptHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(login)
+                awaitCapabilities(session)
+
+                session.startInventoryCrawl(batchSize = 8, maxConcurrentBatches = 2, batchDelayMs = 10L)
+                val deadline = System.currentTimeMillis() + 6_000L
+                while (System.currentTimeMillis() < deadline) {
+                    val progress = session.inventoryCrawlProgress.value
+                    val transientLoaded = transientOmittedId in session.inventory.value.loaded
+                    if (!progress.isCrawling && transientLoaded && (requestCounts[persistentOmittedId]?.get() ?: 0) >= ViewerSession.MAX_INVENTORY_CRAWL_ATTEMPTS) {
+                        break
+                    }
+                    delay(20)
+                }
+
+                assertFalse("Crawler must finish once retry limits and bad_folders settle", session.inventoryCrawlProgress.value.isCrawling)
+                assertTrue("Normal folder must be loaded", okFolderId in session.inventory.value.loaded)
+                assertTrue("Transiently omitted folder must be retried and loaded", transientOmittedId in session.inventory.value.loaded)
+                assertEquals(listOf("Recovered Note"), session.inventory.value.items[transientOmittedId].orEmpty().map { it.name })
+                assertEquals("Transiently omitted folder should be requested twice", 2, requestCounts[transientOmittedId]?.get())
+                assertEquals(
+                    "Persistently omitted folder must stop after MAX_INVENTORY_CRAWL_ATTEMPTS",
+                    ViewerSession.MAX_INVENTORY_CRAWL_ATTEMPTS,
+                    requestCounts[persistentOmittedId]?.get(),
+                )
+                assertFalse("Persistently omitted folder must remain unloaded", persistentOmittedId in session.inventory.value.loaded)
+                assertEquals("bad_folders entry must not be retried", 1, requestCounts[badFolderId]?.get())
+                assertFalse("bad_folders entry must remain unloaded", badFolderId in session.inventory.value.loaded)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `concurrent fetchInventoryFolder and fetchInventoryFoldersBatch issue only one fetch`(): Unit = runBlocking {
+        val folderA = UUID(0, 6601)
+        val folderB = UUID(0, 6602)
+        val itemA = UUID(0, 6611)
+        val itemB = UUID(0, 6612)
+
+        val grid = MockGrid().apply {
+            extraSkeletonFolders += listOf(
+                MockGrid.MockInventoryFolderSpec(folderA, MockGrid.INV_ROOT, "ConcurrentA"),
+                MockGrid.MockInventoryFolderSpec(folderB, MockGrid.INV_ROOT, "ConcurrentB"),
+            )
+        }
+        grid.start().use {
+            val baseHttp = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    baseHttp,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "concurrent-inflight"),
+                )
+                val firstRequestStarted = CompletableDeferred<Unit>()
+                val releaseFirstRequest = CompletableDeferred<Unit>()
+                val secondRequestStarted = CompletableDeferred<Unit>()
+                val releaseSecondRequest = CompletableDeferred<Unit>()
+                val folderRequestCounts = ConcurrentHashMap<UUID, AtomicInteger>()
+
+                val interceptHttp = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = baseHttp.get(url, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (url.endsWith("/inv")) {
+                            val req = Llsd.parseXml(body) as? Map<*, *>
+                            val requested = (req?.get("folders") as? List<*>).orEmpty().mapNotNull { entry ->
+                                val fm = entry as? Map<*, *>
+                                when (val raw = fm?.get("folder_id")) {
+                                    is UUID -> raw
+                                    is String -> runCatching { UUID.fromString(raw) }.getOrNull()
+                                    else -> null
+                                }
+                            }
+                            for (fid in requested) {
+                                folderRequestCounts.computeIfAbsent(fid) { AtomicInteger(0) }.incrementAndGet()
+                            }
+                            if (folderA in requested) {
+                                firstRequestStarted.complete(Unit)
+                                releaseFirstRequest.await()
+                            }
+                            if (folderB in requested) {
+                                secondRequestStarted.complete(Unit)
+                                releaseSecondRequest.await()
+                            }
+                            val foldersOut = requested.map { fid ->
+                                val itemId = if (fid == folderA) itemA else itemB
+                                mapOf(
+                                    "folder_id" to fid,
+                                    "version" to 1,
+                                    "descendents" to 1,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to listOf(
+                                        mapOf("item_id" to itemId, "parent_id" to fid, "name" to "Item-$fid", "type" to 7),
+                                    ),
+                                )
+                            }
+                            return HttpResponse(200, Llsd.toXml(mapOf("folders" to foldersOut)).toByteArray())
+                        }
+                        return baseHttp.post(url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+
+                val session = ViewerSession(interceptHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(login)
+                awaitCapabilities(session)
+
+                // Case 1: batch starts first, manual fetchInventoryFolder joins in-flight batch
+                val batchJob = async { session.fetchInventoryFoldersBatch(listOf(folderA), requireAllRequested = false) }
+                firstRequestStarted.await()
+                val manualJob = async { session.fetchInventoryFolder(folderA) }
+                delay(50)
+                releaseFirstRequest.complete(Unit)
+                val batchResult = batchJob.await()
+                manualJob.await()
+                assertTrue(folderA in batchResult.loadedIds)
+                assertEquals("Batch + manual for folderA must issue only 1 fetch", 1, folderRequestCounts[folderA]?.get())
+                assertTrue(folderA in session.inventory.value.loaded)
+
+                // Case 2: manual fetchInventoryFolder starts first, batch joins in-flight manual fetch
+                val manualJob2 = async { session.fetchInventoryFolder(folderB) }
+                secondRequestStarted.await()
+                val batchJob2 = async { session.fetchInventoryFoldersBatch(listOf(folderB), requireAllRequested = false) }
+                delay(50)
+                releaseSecondRequest.complete(Unit)
+                manualJob2.await()
+                val batchResult2 = batchJob2.await()
+                assertTrue(folderB in batchResult2.loadedIds)
+                assertEquals("Manual + batch for folderB must issue only 1 fetch", 1, folderRequestCounts[folderB]?.get())
+                assertTrue(folderB in session.inventory.value.loaded)
 
                 session.logout()
             } finally {

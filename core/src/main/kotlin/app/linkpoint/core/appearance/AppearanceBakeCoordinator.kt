@@ -86,6 +86,8 @@ class AppearanceBakeCoordinator(
     private val regionGeneration = AtomicLong(0L)
     private val mutationMutex = Mutex()
     private val cofVersionStale = AtomicBoolean(false)
+    internal val isCofVersionStale: Boolean
+        get() = cofVersionStale.get()
 
     private val scheduleLock = Any()
     private var pendingMutations = 0
@@ -353,6 +355,31 @@ class AppearanceBakeCoordinator(
             immediate = immediate,
             forcedRebakeIndices = forcedRebakeIndices,
         )
+    }
+
+    /**
+     * Request an immediate legacy UDP appearance sync only if SSA is not enabled.
+     *
+     * Avoids a TOCTOU race where a caller checks `!isSsaEnabled` and then invokes [requestSync],
+     * only for SSA capabilities to arrive in between and trigger an unintended SSA bake.
+     */
+    fun requestLegacySyncIfNotSsa(
+        isRebake: Boolean = false,
+        forcedRebakeIndices: Set<Int> = emptySet(),
+    ) {
+        if (!isConnected() || isSsaEnabled) return
+        val (effectiveRebake, combinedIndices) = synchronized(scheduleLock) {
+            if (isSsaEnabled) return
+            bakeJob?.cancel()
+            bakeJob = null
+            val r = pendingRebake || isRebake
+            pendingRebake = false
+            val all = LinkedHashSet(pendingForcedRebakeIndices)
+            all.addAll(forcedRebakeIndices)
+            pendingForcedRebakeIndices.clear()
+            r to all
+        }
+        dispatchLegacyAppearance(effectiveRebake, combinedIndices)
     }
 
     private fun dispatchLegacyAppearance(isRebake: Boolean, forcedRebakeIndices: Set<Int>) {
