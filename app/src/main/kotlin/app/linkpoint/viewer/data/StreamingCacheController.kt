@@ -66,8 +66,14 @@ class StreamingCacheController(
     @Volatile
     internal var directorySizeScanner: (File) -> Long = ::directorySizeBytes
 
+    @Volatile
+    internal var coilImageLoaderShutdownAction: (ImageLoader) -> Unit = { loader ->
+        loader.shutdown()
+    }
+
     private var okHttpCache: Cache? = null
     private var coilDiskCache: CoilDiskCache? = null
+    private var activeCoilImageLoader: ImageLoader? = null
     private var coilInstalled: Boolean = false
 
     /** Direct OkHttp client for live audio/video transport (no double HTTP body caching on media chunks). */
@@ -139,10 +145,13 @@ class StreamingCacheController(
     fun installCoilImageLoader() {
         synchronized(lock) {
             coilInstalled = true
+            purgeLegacyCoilDiskCacheLocked()
         }
         SingletonImageLoader.setSafe { appCtx ->
             synchronized(lock) {
-                buildCoilImageLoaderLocked(appCtx)
+                buildCoilImageLoaderLocked(appCtx).also { created ->
+                    activeCoilImageLoader = created
+                }
             }
         }
     }
@@ -163,6 +172,8 @@ class StreamingCacheController(
             .apply {
                 if (disk != null) {
                     diskCache { disk }
+                } else {
+                    diskCache(null)
                 }
             }
             .build()
@@ -170,13 +181,16 @@ class StreamingCacheController(
 
     @kotlin.OptIn(coil3.annotation.DelicateCoilApi::class)
     private fun refreshCoilImageLoaderLocked() {
-        val appCtx = context.applicationContext
-        val _ = runCatching {
-            SingletonImageLoader.get(appCtx).memoryCache?.clear()
-        }
-        val nextLoader = buildCoilImageLoaderLocked(appCtx)
+        val appCtx = runCatching { context.applicationContext }.getOrNull() ?: context
+        val previousLoader = activeCoilImageLoader
+        val nextLoader = runCatching { buildCoilImageLoaderLocked(appCtx) }.getOrNull() ?: return
+        activeCoilImageLoader = nextLoader
         val _ = runCatching {
             SingletonImageLoader.setUnsafe(nextLoader)
+        }
+        if (previousLoader != null && previousLoader !== nextLoader) {
+            val _ = runCatching { previousLoader.memoryCache?.clear() }
+            val _ = runCatching { coilImageLoaderShutdownAction(previousLoader) }
         }
     }
 
@@ -283,6 +297,7 @@ class StreamingCacheController(
             val _ = runCatching { coilDiskCache?.clear() }
             DiskByteCache.deleteDirectoryContents(File(rootDir, HTTP_CACHE_DIR))
             DiskByteCache.deleteDirectoryContents(File(rootDir, COIL_CACHE_DIR))
+            purgeLegacyCoilDiskCacheLocked()
             rebuildDownloadClientsLocked()
             if (coilInstalled) {
                 refreshCoilImageLoaderLocked()
@@ -295,6 +310,24 @@ class StreamingCacheController(
             releaseSimpleCacheLocked(deleteDir = false)
             val _ = runCatching { okHttpCache?.close() }
             okHttpCache = null
+            val loader = activeCoilImageLoader
+            activeCoilImageLoader = null
+            if (loader != null) {
+                val _ = runCatching { loader.memoryCache?.clear() }
+                val _ = runCatching { coilImageLoaderShutdownAction(loader) }
+            }
+            coilDiskCache = null
+        }
+    }
+
+    private fun purgeLegacyCoilDiskCacheLocked() {
+        val _ = runCatching {
+            val appCtx = runCatching { context.applicationContext }.getOrNull() ?: context
+            val cacheDir = appCtx.cacheDir ?: return@runCatching
+            val legacyDir = File(cacheDir, LEGACY_COIL_CACHE_DIR)
+            if (legacyDir.exists()) {
+                val _ = legacyDir.deleteRecursively()
+            }
         }
     }
 
@@ -464,6 +497,7 @@ class StreamingCacheController(
         const val STREAMING_DIR = "streaming"
         const val HTTP_CACHE_DIR = "downloads_http"
         const val COIL_CACHE_DIR = "downloads_coil"
+        const val LEGACY_COIL_CACHE_DIR = "image_cache"
         const val MIN_SIMPLE_CACHE_BYTES = 1L * 1024L * 1024L
         const val MIN_DOWNLOAD_CACHE_BYTES = 1L * 1024L * 1024L
     }
