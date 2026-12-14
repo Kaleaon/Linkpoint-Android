@@ -548,6 +548,13 @@ class ViewerSession(
     @Volatile private var autoPilotStopDistance: Float = 2.5f
     private val _notices = MutableSharedFlow<ViewerNotice>(extraBufferCapacity = 32)
     val notices: SharedFlow<ViewerNotice> = _notices
+    private val _scriptTeleportRequests = MutableSharedFlow<ScriptTeleportRequestEvent>(
+        extraBufferCapacity = 16,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
+
+    /** Decoded `ScriptTeleportRequest` (`Low 195` / `llMapDestination`) map requests after mute filtering. */
+    val scriptTeleportRequests: SharedFlow<ScriptTeleportRequestEvent> = _scriptTeleportRequests.asSharedFlow()
     private val _inventoryCrawlProgress = MutableStateFlow(InventoryCrawlProgress())
 
     /** Live progress of the throttled background inventory folder crawler. */
@@ -4637,6 +4644,7 @@ class ViewerSession(
                     buttons = m.buttons,
                     ownerId = m.ownerId,
                     receivedAt = clock(),
+                    isFromWornHud = isWornHudObject(m.objectId),
                 )
                 _dialogs.update { queue ->
                     (queue + dialog).takeLast(MAX_PENDING_DIALOGS)
@@ -4656,6 +4664,10 @@ class ViewerSession(
 
             is Incoming.LoadURL -> {
                 onLoadUrl(m.objectName, m.objectId, m.ownerId, m.ownerIsGroup, m.message, m.url)
+            }
+
+            is Incoming.ScriptTeleportRequest -> {
+                onScriptTeleportRequest(m.objectName, m.simName, m.simPosition, m.lookAt)
             }
 
             is Incoming.RegionHandshake -> {
@@ -15624,6 +15636,54 @@ class ViewerSession(
         }
     }
 
+    private fun isWornHudObject(objectId: UUID): Boolean {
+        val sceneObj = scene.findByFullId(objectId) ?: return false
+        if (AttachmentPoints.isHud(sceneObj.attachmentPoint)) return true
+        val attachRoot = scene.attachmentRoot(sceneObj)
+        if (attachRoot != null && AttachmentPoints.isHud(attachRoot.attachmentPoint)) return true
+        var cur = sceneObj
+        var depth = 0
+        while (cur.parentId != 0L && depth++ < 8) {
+            val parent = scene.get(cur.parentId) ?: break
+            if (AttachmentPoints.isHud(parent.attachmentPoint)) return true
+            cur = parent
+        }
+        return false
+    }
+
+    private fun onScriptTeleportRequest(
+        objectName: String,
+        simName: String,
+        simPosition: FloatArray,
+        lookAt: FloatArray,
+    ) {
+        val cleanObjectName = objectName.trim()
+        if (cleanObjectName.isNotEmpty() && isMuted(null, cleanObjectName)) return
+        val cleanSimName = simName.trim()
+        if (cleanSimName.isEmpty()) return
+        val x = simPosition.getOrNull(0)?.takeIf { it.isFinite() }?.let { kotlin.math.round(it).toInt().coerceAtLeast(0) }
+            ?: app.linkpoint.core.tools.SlurlParser.DEFAULT_X
+        val y = simPosition.getOrNull(1)?.takeIf { it.isFinite() }?.let { kotlin.math.round(it).toInt().coerceAtLeast(0) }
+            ?: app.linkpoint.core.tools.SlurlParser.DEFAULT_Y
+        val z = simPosition.getOrNull(2)?.takeIf { it.isFinite() }?.let { kotlin.math.round(it).toInt().coerceAtLeast(0) }
+            ?: app.linkpoint.core.tools.SlurlParser.DEFAULT_Z
+        val lookAtX = lookAt.getOrNull(0)?.takeIf { it.isFinite() } ?: 0f
+        val lookAtY = lookAt.getOrNull(1)?.takeIf { it.isFinite() } ?: 0f
+        val lookAtZ = lookAt.getOrNull(2)?.takeIf { it.isFinite() } ?: 0f
+        val _ = _scriptTeleportRequests.tryEmit(
+            ScriptTeleportRequestEvent(
+                objectName = cleanObjectName,
+                simName = cleanSimName,
+                x = x,
+                y = y,
+                z = z,
+                lookAtX = lookAtX,
+                lookAtY = lookAtY,
+                lookAtZ = lookAtZ,
+            ),
+        )
+    }
+
     private fun onLoadUrl(
         objectName: String,
         objectId: UUID,
@@ -22453,6 +22513,7 @@ class ViewerSession(
         requestedGroupNames.clear()
         startedGroupSessions.clear()
         synchronized(groupSessionOrder) { groupSessionOrder.clear() }
+        _dialogs.value = emptyList()
         _scriptPermissions.value = emptyList()
         clearScriptControlState()
         avatarHealthCoordinator.clearSessionState()
