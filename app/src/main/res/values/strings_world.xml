@@ -408,6 +408,12 @@
     <string name="world_confirm_delete_object_title">Delete In-World Object?</string>
     <string name="world_confirm_delete_object_message">Deletes \"%1$s\" from the region and sends it to Trash if you have permission. This action runs on the simulator.</string>
     <string name="world_confirm_delete_action">Delete</string>
+    <string name="world_confirm_return_object_title">Return Object to Owner?</string>
+    <string name="world_confirm_return_object_message">Returns \"%1$s\" from the region to its owner\'s Lost and Found folder. This action runs on the simulator.</string>
+    <string name="world_confirm_return_action">Return</string>
+    <string name="world_confirm_derender_perm_title">Permanently Derender?</string>
+    <string name="world_confirm_derender_perm_message">Permanently hides \"%1$s\" from your 3D view and adds it to your local Asset Blacklist until you remove it.</string>
+    <string name="world_confirm_derender_perm_action">Derender (Perm)</string>
     <string name="world_ao_confirm_delete_set_title">Delete AO Set?</string>
     <string name="world_ao_confirm_delete_set_message">Permanently deletes the \"%1$s\" Animation Overrider set and its slot assignments.</string>
     <string name="world_poser_confirm_delete_preset_title">Delete Pose Preset?</string>

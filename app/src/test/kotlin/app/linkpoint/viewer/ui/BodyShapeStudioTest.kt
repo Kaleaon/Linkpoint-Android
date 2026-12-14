@@ -479,6 +479,74 @@ class BodyShapeStudioTest {
     }
 
     @Test
+    fun multiSlotSaveAndDiscardIsolatePerWearableParameters() {
+        val avatarId = UUID.fromString("11111111-2222-3333-4444-555555555563")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val skinSpec = VisualParams.slidersFor(WearableType.SKIN).first { it.paramIndex >= 0 }
+        val skinParamIdx = skinSpec.paramIndex
+
+        val serverParams = VisualParams.defaultParams().also {
+            it[VisualParams.IDX_HEIGHT] = 120.toByte()
+            it[skinParamIdx] = 90.toByte()
+        }
+        val baseShape = LLWearable.createDefault(WearableType.SHAPE, "Base Shape")
+            .withSliderNormalized(heightSpec, 120f / 255f)
+        val baseSkin = LLWearable.createDefault(WearableType.SKIN, "Base Skin")
+            .withSliderNormalized(skinSpec, 90f / 255f)
+
+        var state = BodyShapeEditorState.initial(
+            AvatarAppearanceState(avatarId = avatarId, visualParams = serverParams, revision = 1L),
+        )
+        state = state.onWearableLoaded(WearableType.SHAPE, baseShape)
+        state = state.onWearableLoaded(WearableType.SKIN, baseSkin)
+        val originalSkinByte = state.baselineParams!![skinParamIdx]
+
+        // Edit both Shape and Skin.
+        val editedShape = baseShape.withSliderNormalized(heightSpec, 0.90f)
+        val afterShapeParams = VisualParams.writeSlider(state.params, heightSpec, 0.90f)
+        state = state.onWearableEdited(WearableType.SHAPE, editedShape, afterShapeParams)
+        val savedHeightByte = state.params[VisualParams.IDX_HEIGHT]
+
+        val editedSkin = baseSkin.withSliderNormalized(skinSpec, 0.95f)
+        val afterSkinParams = VisualParams.writeSlider(state.params, skinSpec, 0.95f)
+        state = state.onWearableEdited(WearableType.SKIN, editedSkin, afterSkinParams)
+        val editedSkinByte = state.params[skinParamIdx]
+
+        assertEquals(setOf(WearableType.SHAPE, WearableType.SKIN), state.dirtySlots)
+
+        // Save Shape -> updates only Shape bytes in baselineParams and keeps Skin dirty.
+        state = state.onWearableSaved(WearableType.SHAPE, editedShape)
+        assertEquals(setOf(WearableType.SKIN), state.dirtySlots)
+        assertTrue("Skin must remain dirty after saving Shape", state.hasAnyDirty)
+        assertEquals(savedHeightByte, state.baselineParams!![VisualParams.IDX_HEIGHT])
+        assertEquals(
+            "Saving Shape must NOT copy unsaved Skin bytes into baselineParams",
+            originalSkinByte,
+            state.baselineParams[skinParamIdx],
+        )
+        assertEquals(
+            "Saving Shape must preserve unsaved Skin live preview bytes",
+            editedSkinByte,
+            state.params[skinParamIdx],
+        )
+
+        // Discard Skin -> restores only Skin bytes and preserves the saved Shape.
+        state = state.onWearableDiscarded(WearableType.SKIN)
+        assertTrue("Discarding last dirty slot must clear dirtySlots", state.dirtySlots.isEmpty())
+        assertFalse("Discarding last dirty slot must clear hasAnyDirty", state.hasAnyDirty)
+        assertEquals(
+            "Discarding Skin must restore Skin bytes to baseline",
+            originalSkinByte,
+            state.params[skinParamIdx],
+        )
+        assertEquals(
+            "Discarding Skin must preserve saved Shape bytes",
+            savedHeightByte,
+            state.params[VisualParams.IDX_HEIGHT],
+        )
+    }
+
+    @Test
     fun hoverHeightUiControlsSupportFullTwoMeterRangeAndAuthoritativeSync() {
         val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
         val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
@@ -502,6 +570,22 @@ class BodyShapeStudioTest {
         assertTrue("Prefs must clamp avatarHoverHeight to -2.0f..2.0f", prefsSrc.contains("coerceIn(-2.0f, 2.0f)"))
         assertTrue("ViewerHost must skip setLocalHoverHeight on connect when savedHover is near zero", hostSrc.contains("if (kotlin.math.abs(savedHover) > 0.005f)"))
         assertTrue("ViewerHost must collect session.authoritativeSelfHoverHeight", hostSrc.contains("session.authoritativeSelfHoverHeight.collect"))
+    }
+
+    @Test
+    fun saveAsNewAndFailedBakeContractsAreWired() {
+        val studioSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt")
+        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+
+        assertTrue("BodyShapeStudio must expose shape_error_save_as_new", studioSrc.contains("\"shape_error_save_as_new\""))
+        assertTrue("BodyShapeStudio must wire SaveShapeAsDialog", studioSrc.contains("SaveShapeAsDialog("))
+        assertTrue("BodyShapeStudio must check requiresSaveAsNew", studioSrc.contains("requiresSaveAsNew"))
+
+        assertTrue(
+            "OutfitsAppearanceScreen must check AppearanceSyncState.Failed after wearable saves",
+            outfitsSrc.contains("host.session.appearanceSyncState.value") &&
+                outfitsSrc.contains("is AppearanceSyncState.Failed"),
+        )
     }
 
     @Test
