@@ -32,6 +32,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -43,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -73,6 +76,40 @@ internal fun shouldRouteChatTriggerToDockedCockpit(
 ): Boolean = currentTab == Tab.WORLD && splitCockpitAvailable
 
 /**
+ * Resolves the live [ScreenSubViewRegistry] key for the active docked [SplitCockpitPane],
+ * returning `null` for panes that own their own tabs or have no sub-views.
+ */
+internal fun resolveSplitCockpitSubViewKey(
+    pane: SplitCockpitPane,
+    activePeopleHubTab: String? = null,
+): String? = when (pane) {
+    SplitCockpitPane.CHAT -> ScreenSubViewRegistry.SCREEN_CHAT
+
+    SplitCockpitPane.PEOPLE -> when (activePeopleHubTab) {
+        PeopleHubTab.NEARBY.name -> ScreenSubViewRegistry.SCREEN_RADAR
+        PeopleHubTab.GROUPS.name -> ScreenSubViewRegistry.SCREEN_GROUPS
+        PeopleHubTab.CONTACTS.name -> null
+        else -> ScreenSubViewRegistry.SCREEN_PEOPLE
+    }
+
+    SplitCockpitPane.INVENTORY -> ScreenSubViewRegistry.SCREEN_INVENTORY
+
+    SplitCockpitPane.MAP -> ScreenSubViewRegistry.SCREEN_MAP
+
+    SplitCockpitPane.SEARCH -> ScreenSubViewRegistry.SCREEN_SEARCH
+
+    SplitCockpitPane.OUTFITS -> ScreenSubViewRegistry.SCREEN_OUTFITS
+
+    SplitCockpitPane.OBJECTS -> ScreenSubViewRegistry.SCREEN_OBJECTS
+
+    SplitCockpitPane.PARCEL -> ScreenSubViewRegistry.SCREEN_PARCEL
+
+    SplitCockpitPane.VOICE,
+    SplitCockpitPane.SOUND,
+    -> null
+}
+
+/**
  * Adaptive Tablet & Foldable Split-Screen Cockpit supporting pane docked beside the live 3D
  * `WorldScreen`. Styled via [ThemedHudChip] and [LocalLinkpointLayout] so it matches all 6
  * Linkpoint Layout Packs (`LCARS`, `Metro`, `Terminal`, `Art Deco`, `Press`, `Polished`).
@@ -89,6 +126,11 @@ fun AdaptiveSplitCockpitPane(
     val cs = MaterialTheme.colorScheme
     val headerBg = look.headerBackground
     val tabBadges = LocalTabBadges.current
+    val activePeopleHubTab by host.activePeopleHubTab.collectAsState()
+    val cockpitSubViewKey = resolveSplitCockpitSubViewKey(
+        pane = selected,
+        activePeopleHubTab = activePeopleHubTab,
+    )
 
     Column(
         modifier = modifier
@@ -169,6 +211,14 @@ fun AdaptiveSplitCockpitPane(
             }
         }
         HorizontalDivider(color = cs.outlineVariant)
+        if (ScreenSubViewRegistry.hasLiveShellConsumer(cockpitSubViewKey)) {
+            SubViewBarHost(
+                host = host,
+                screenKey = cockpitSubViewKey,
+                hideOnLcars = false,
+            )
+            HorizontalDivider(color = cs.outlineVariant)
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (selected) {
                 SplitCockpitPane.CHAT -> ChatScreen(host)

@@ -19,7 +19,10 @@ import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.WaypointTarget
+import app.linkpoint.core.voice.VoiceController
+import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
@@ -36,6 +39,11 @@ import app.linkpoint.viewer.ui.TexturePreviewAccessibility
 import app.linkpoint.viewer.ui.TouchJoystickState
 import app.linkpoint.viewer.ui.VirtualJoystickAccessibility
 import app.linkpoint.viewer.ui.VirtualJoystickActionLabels
+import app.linkpoint.viewer.ui.shouldUseDirectHoldToTalkPill
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1888,6 +1896,9 @@ class AccessibleControlsTest {
         assertTrue("ContextualFireButton must preserve world_fire_button testTag", fireButtonFn.contains("world_fire_button"))
 
         val voiceSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt").readText()
+        val cockpitPillFn = voiceSrc.substringAfter("fun VoiceCockpitPill(").substringBefore("fun IncomingVoiceCallBanner(")
+        assertTrue("VoiceCockpitPill must delegate hold-to-talk to ThemedHoldActionButton", cockpitPillFn.contains("ThemedHoldActionButton("))
+        assertTrue("VoiceCockpitPill must preserve voice_cockpit_pill testTag", cockpitPillFn.contains("voice_cockpit_pill"))
         assertTrue("voice_ptt_hold_button must delegate to ThemedHoldActionButton", voiceSrc.contains("ThemedHoldActionButton("))
         assertFalse("VoiceUi must not use raw pointerInput", voiceSrc.contains(".pointerInput("))
         assertTrue("VoiceUi must preserve voice_ptt_hold_button testTag", voiceSrc.contains("voice_ptt_hold_button"))
@@ -1930,6 +1941,170 @@ class AccessibleControlsTest {
             "Interactive pointerInput controls must support keyboard focus and key events:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
         )
+    }
+
+    @Test
+    fun voiceCockpitPillHoldToTalkDelegatesToThemedHoldActionButtonAndUpdatesPttState() {
+        assertTrue(
+            shouldUseDirectHoldToTalkPill(
+                voiceState = VoiceSessionState.CONNECTED,
+                pttEnabled = true,
+                pttToggleMode = false,
+                listenOnly = false,
+                moderatorMuted = false,
+            ),
+        )
+        assertFalse(
+            shouldUseDirectHoldToTalkPill(
+                voiceState = VoiceSessionState.IDLE,
+                pttEnabled = true,
+                pttToggleMode = false,
+                listenOnly = false,
+                moderatorMuted = false,
+            ),
+        )
+        assertFalse(
+            shouldUseDirectHoldToTalkPill(
+                voiceState = VoiceSessionState.CONNECTING,
+                pttEnabled = true,
+                pttToggleMode = false,
+                listenOnly = false,
+                moderatorMuted = false,
+            ),
+        )
+        assertFalse(
+            shouldUseDirectHoldToTalkPill(
+                voiceState = VoiceSessionState.FAILED,
+                pttEnabled = true,
+                pttToggleMode = false,
+                listenOnly = false,
+                moderatorMuted = false,
+            ),
+        )
+        assertFalse(
+            shouldUseDirectHoldToTalkPill(
+                voiceState = VoiceSessionState.CONNECTED,
+                pttEnabled = false,
+                pttToggleMode = false,
+                listenOnly = false,
+                moderatorMuted = false,
+            ),
+        )
+        assertFalse(
+            shouldUseDirectHoldToTalkPill(
+                voiceState = VoiceSessionState.CONNECTED,
+                pttEnabled = true,
+                pttToggleMode = true,
+                listenOnly = false,
+                moderatorMuted = false,
+            ),
+        )
+        assertFalse(
+            shouldUseDirectHoldToTalkPill(
+                voiceState = VoiceSessionState.CONNECTED,
+                pttEnabled = true,
+                pttToggleMode = false,
+                listenOnly = true,
+                moderatorMuted = false,
+            ),
+        )
+        assertFalse(
+            shouldUseDirectHoldToTalkPill(
+                voiceState = VoiceSessionState.CONNECTED,
+                pttEnabled = true,
+                pttToggleMode = false,
+                listenOnly = false,
+                moderatorMuted = true,
+            ),
+        )
+
+        val voiceSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt").readText()
+        val cockpitPillFn = voiceSrc.substringAfter("fun VoiceCockpitPill(").substringBefore("fun IncomingVoiceCallBanner(")
+        assertTrue(cockpitPillFn.contains("ThemedHoldActionButton("))
+        assertFalse(cockpitPillFn.contains(".pointerInput("))
+        assertTrue(cockpitPillFn.contains("onHoldStart = { voice.setUserPttState(true) }"))
+        assertTrue(cockpitPillFn.contains("onHoldEnd = { voice.setUserPttState(false) }"))
+        assertTrue(cockpitPillFn.contains("onAccessibleActivate = { voice.toggleUserPttState() }"))
+        assertTrue(cockpitPillFn.contains("R.string.social_voice_pill_ptt"))
+        assertTrue(cockpitPillFn.contains("R.string.social_voice_ptt_transmitting"))
+        assertTrue(cockpitPillFn.contains("Icons.Filled.Mic"))
+        assertTrue(cockpitPillFn.contains("voice_cockpit_pill"))
+        assertTrue(cockpitPillFn.contains("voice_mixer_open"))
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val controller = VoiceController(UrlConnectionHttp(), scope) { emptyMap() }
+            controller.setPttEnabled(true)
+            assertFalse("VoiceController defaults PTT to hold mode", controller.pttToggleMode.value)
+            assertFalse(controller.pttActive.value)
+            assertTrue(controller.microphoneMuted.value)
+
+            var keyboardHeld = false
+            assertTrue(
+                HoldActionAccessibility.handleHoldKeyEvent(
+                    key = Key.Spacebar,
+                    type = KeyEventType.KeyDown,
+                    active = keyboardHeld,
+                    onHoldStart = {
+                        keyboardHeld = true
+                        controller.setUserPttState(true)
+                    },
+                    onHoldEnd = {
+                        keyboardHeld = false
+                        controller.setUserPttState(false)
+                    },
+                ),
+            )
+            assertTrue(controller.pttActive.value)
+            assertFalse(controller.microphoneMuted.value)
+
+            assertTrue(
+                HoldActionAccessibility.handleHoldKeyEvent(
+                    key = Key.Spacebar,
+                    type = KeyEventType.KeyUp,
+                    active = keyboardHeld,
+                    onHoldStart = {
+                        keyboardHeld = true
+                        controller.setUserPttState(true)
+                    },
+                    onHoldEnd = {
+                        keyboardHeld = false
+                        controller.setUserPttState(false)
+                    },
+                ),
+            )
+            assertFalse(controller.pttActive.value)
+            assertTrue(controller.microphoneMuted.value)
+
+            // Focus loss releases held transmission automatically.
+            controller.setUserPttState(true)
+            assertTrue(controller.pttActive.value)
+            HoldActionAccessibility.handleFocusChanged(
+                isFocused = false,
+                keyboardHeld = true,
+                onRelease = { controller.setUserPttState(false) },
+            )
+            assertFalse(controller.pttActive.value)
+            assertTrue(controller.microphoneMuted.value)
+
+            // Accessible activation toggles PTT for TalkBack / single-switch users.
+            val cfg = SemanticsConfiguration().apply(
+                HoldActionAccessibility.buildHoldActionSemantics(
+                    contentDescription = "PTT, Hold to Talk",
+                    stateDescription = "Idle",
+                    onAccessibleActivate = { controller.toggleUserPttState() },
+                ),
+            )
+            val clickAction = cfg[SemanticsActions.OnClick]
+            assertTrue(clickAction.action?.invoke() == true)
+            assertTrue(controller.pttActive.value)
+            assertFalse(controller.microphoneMuted.value)
+            assertTrue(clickAction.action?.invoke() == true)
+            assertFalse(controller.pttActive.value)
+            assertTrue(controller.microphoneMuted.value)
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test

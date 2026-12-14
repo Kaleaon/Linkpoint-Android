@@ -633,9 +633,26 @@ class AppearanceBakeCoordinatorTest {
                         200,
                         Llsd.toXml(
                             mapOf(
+                                "FetchInventoryDescendents2" to "http://sim.test/inv",
                                 "InventoryAPIv3" to "http://sim.test/ais",
                                 "UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance",
                                 "SimulatorFeatures" to mapOf("CentralBakeVersion" to 1),
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    url == "http://sim.test/inv" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "folders" to listOf(
+                                    mapOf(
+                                        "folder_id" to cofId,
+                                        "version" to cofVersionCounter.get(),
+                                        "categories" to emptyList<Any>(),
+                                        "items" to emptyList<Any>(),
+                                    ),
+                                ),
                             ),
                         ).toByteArray(),
                     )
@@ -1406,7 +1423,34 @@ class AppearanceBakeCoordinatorTest {
                             mapOf(
                                 "UpdateAvatarAppearance" to "http://sim.test/caps/update-appearance",
                                 "NewFileAgentInventory" to "http://sim.test/new-file-agent-inv",
+                                "FetchInventory2" to "http://sim.test/fetch-inv2",
                                 "SimulatorFeatures" to mapOf("CentralBakeVersion" to 0),
+                            ),
+                        ).toByteArray(),
+                    )
+
+                    "http://sim.test/fetch-inv2" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "items" to listOf(
+                                    mapOf(
+                                        "item_id" to UUID.fromString("44444444-0000-4000-8000-000000000001"),
+                                        "parent_id" to UUID.fromString("22222222-0000-4000-8000-000000000001"),
+                                        "name" to "OpenSim Shape",
+                                        "type" to 13,
+                                        "inv_type" to 18,
+                                        "desc" to "Authoritative OpenSim shape",
+                                        "asset_id" to UUID.fromString("55555555-0000-4000-8000-000000000001"),
+                                        "flags" to WearableType.SHAPE.code,
+                                        "permissions" to mapOf(
+                                            "creator_id" to sim.agent,
+                                            "owner_id" to sim.agent,
+                                            "base_mask" to InventoryItem.PERM_ALL.toInt(),
+                                            "owner_mask" to InventoryItem.PERM_ALL.toInt(),
+                                        ),
+                                    ),
+                                ),
                             ),
                         ).toByteArray(),
                     )
@@ -1725,6 +1769,178 @@ class AppearanceBakeCoordinatorTest {
         } finally {
             coordinator.onDisconnected()
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun onRegionChangingAndDisconnectCancelInFlightBakeAndEmitIdle() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val states = CopyOnWriteArrayList<AppearanceSyncState>()
+        val postStarted = CompletableDeferred<Unit>()
+        val postCancelled = CompletableDeferred<Unit>()
+        val holdPost = CompletableDeferred<Unit>()
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                postStarted.complete(Unit)
+                try {
+                    holdPost.await()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    postCancelled.complete(Unit)
+                    throw e
+                }
+                return HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
+            }
+        }
+        val coordinator = AppearanceBakeCoordinator(
+            http = http,
+            scope = scope,
+            cofVersionProvider = { 5 },
+            refreshCof = { 5 },
+            sendLegacyAppearance = {},
+            isConnected = { true },
+            debounceMs = 0L,
+            onBakeState = { states += it },
+        )
+        try {
+            coordinator.configureRegion("http://sim.test/caps/update-appearance", centralBakeVersion = 1)
+            coordinator.requestSync(isRebake = false, immediate = true)
+            postStarted.await()
+            eventually { states.lastOrNull()?.takeIf { it is AppearanceSyncState.Baking } }
+
+            coordinator.onRegionChanging()
+            postCancelled.await()
+            eventually { states.lastOrNull()?.takeIf { it == AppearanceSyncState.Idle } }
+            assertEquals(AppearanceSyncState.Idle, states.last())
+
+            // Verify executeSsaBake invoked directly via requestBakeAndAwait emits Idle on region change.
+            states.clear()
+            val directPostStarted = CompletableDeferred<Unit>()
+            val allowDirectPost = CompletableDeferred<Unit>()
+            val directHttp = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    directPostStarted.complete(Unit)
+                    allowDirectPost.await()
+                    return HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
+                }
+            }
+            val directCoordinator = AppearanceBakeCoordinator(
+                http = directHttp,
+                scope = scope,
+                cofVersionProvider = { 5 },
+                refreshCof = { 5 },
+                sendLegacyAppearance = {},
+                isConnected = { true },
+                debounceMs = 0L,
+                onBakeState = { states += it },
+            )
+            directCoordinator.configureRegion("http://sim.test/caps/update-appearance", centralBakeVersion = 1)
+            val directBake = async { directCoordinator.requestBakeAndAwait(emitBakeState = true) }
+            directPostStarted.await()
+            eventually { states.lastOrNull()?.takeIf { it is AppearanceSyncState.Baking } }
+            directCoordinator.onRegionChanging()
+            allowDirectPost.complete(Unit)
+            assertFalse(directBake.await())
+            assertEquals(AppearanceSyncState.Idle, states.last())
+
+            // Verify onDisconnected also emits Idle.
+            states.clear()
+            directCoordinator.onDisconnected()
+            assertEquals(listOf<AppearanceSyncState>(AppearanceSyncState.Idle), states.toList())
+        } finally {
+            coordinator.onDisconnected()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun optimisticLocalAppearanceUpdatesAllowNonSsaCofVersionZeroServerPacket() = runBlocking {
+        val localParams = VisualParams.defaultParams().also { it[33] = 200.toByte() }
+        val serverTextureId = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000001")
+        val applyLocalMethod = ViewerSession::class.java.getDeclaredMethod("applyLocalVisualParams", ByteArray::class.java).apply {
+            isAccessible = true
+        }
+
+        val paths = listOf<Pair<String, suspend (FakeSim, ViewerSession, CoroutineScope) -> Unit>>(
+            "syncAvatarAppearance" to { _, session, _ ->
+                session.syncAvatarAppearance(localParams)
+            },
+            "applyLocalVisualParams" to { _, session, _ ->
+                applyLocalMethod.invoke(session, localParams)
+            },
+            "saveAndSyncShape" to { sim, session, scope ->
+                val responder = launchUdpUploadResponder(sim, scope)
+                try {
+                    session.saveAndSyncShape(localParams)
+                } finally {
+                    responder.cancel()
+                }
+            },
+        )
+
+        for ((label, triggerOptimistic) in paths) {
+            FakeSim().use { sim ->
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+                val http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+                    override suspend fun post(
+                        url: String,
+                        body: ByteArray,
+                        contentType: String,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse = when (url) {
+                        "http://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                        else -> HttpResponse(404, ByteArray(0))
+                    }
+                }
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                try {
+                    session.connect(buildLogin(sim))
+                    if (label == "saveAndSyncShape") {
+                        syncInitialWearables(sim, session)
+                    }
+                    // No server AvatarAppearance has arrived yet.
+                    assertEquals("$label: preconditions require no prior avatar appearance", null, session.scene.avatarAppearance(sim.agent))
+
+                    triggerOptimistic(sim, session, scope)
+
+                    val localState = session.scene.avatarAppearance(sim.agent)
+                    assertNotNull("$label: optimistic update must populate local avatar appearance", localState)
+                    assertEquals("$label: optimistic update must default cofVersion to 0", 0, localState!!.cofVersion)
+                    assertFalse("$label: optimistic update must be non-authoritative", localState.authoritativeTexturesReceived)
+                    assertFalse("$label: optimistic update must not mark server visual params received", localState.serverVisualParamsReceived)
+
+                    // Inject a non-SSA server AvatarAppearance packet with cofVersion = 0.
+                    sim.inject(buildAvatarAppearancePacket(avatarId = sim.agent, textureId = serverTextureId, cofVersion = 0))
+                    val applied = eventually {
+                        session.scene.avatarAppearance(sim.agent)?.takeIf {
+                            it.textures?.default?.textureId == serverTextureId
+                        }
+                    }
+                    assertEquals("$label: server cofVersion=0 must apply cleanly", 0, applied.cofVersion)
+                    assertTrue("$label: server packet must mark authoritative textures received", applied.authoritativeTexturesReceived)
+                } finally {
+                    session.logout()
+                    scope.cancel()
+                }
+            }
         }
     }
 

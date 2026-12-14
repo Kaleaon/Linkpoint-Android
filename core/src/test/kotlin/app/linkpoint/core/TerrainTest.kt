@@ -2,18 +2,24 @@ package app.linkpoint.core
 
 import app.linkpoint.core.mock.TerrainEncoder
 import app.linkpoint.core.terrain.*
+import org.junit.Assert.*
+import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
-import org.junit.Assert.*
-import org.junit.Test
 
 class TerrainTest {
     @Test fun bitOrderMatchesTheReference() {
         val w = BitWriter()
-        w.bits(0x2A5, 10); w.bits(1, 1); w.bits(0xABCD, 16); w.float(123.5f)
+        w.bits(0x2A5, 10)
+        w.bits(1, 1)
+        w.bits(0xABCD, 16)
+        w.float(123.5f)
         val r = BitReader(w.toByteArray())
-        assertEquals(0x2A5, r.int(10)); assertEquals(1, r.int(1)); assertEquals(0xABCD, r.int(16)); assertEquals(123.5f, r.float(), 0f)
+        assertEquals(0x2A5, r.int(10))
+        assertEquals(1, r.int(1))
+        assertEquals(0xABCD, r.int(16))
+        assertEquals(123.5f, r.float(), 0f)
         // First 8 stream bits are the low byte of a wide value.
         assertEquals(0xCD, BitReader(byteArrayOf(0xCD.toByte(), 0xAB.toByte())).int(8))
         assertEquals(0xABCD, BitReader(byteArrayOf(0xCD.toByte(), 0xAB.toByte())).int(16))
@@ -22,11 +28,14 @@ class TerrainTest {
     @Test fun copyMatrixIsAPermutationStartingAtTheCorner() {
         val m = TerrainDecoder.copyMatrix
         assertEquals((0 until 256).toList(), m.sorted())
-        assertEquals(0, m[0]); assertEquals(1, m[1]); assertEquals(2, m[16])
+        assertEquals(0, m[0])
+        assertEquals(1, m[1])
+        assertEquals(2, m[16])
     }
 
     private fun surface(x0: Int, y0: Int) = FloatArray(256) { i ->
-        val x = x0 * 16 + i % 16; val y = y0 * 16 + i / 16
+        val x = x0 * 16 + i % 16
+        val y = y0 * 16 + i / 16
         20f + 0.15f * x + 8f * kotlin.math.sin(y / 17.0).toFloat()
     }
 
@@ -35,7 +44,8 @@ class TerrainTest {
         val g = TerrainDecoder.decode(TerrainEncoder.layer(src))
         assertEquals(3, g.patches.size)
         for ((p, s) in g.patches.zip(src)) {
-            assertEquals(s.first, p.x); assertEquals(s.second, p.y)
+            assertEquals(s.first, p.x)
+            assertEquals(s.second, p.y)
             val range = (s.third.max() - s.third.min()) + 1f
             val tolerance = range / 1024f * 40f // coarse: quantisation of the DCT coefficients
             var worst = 0f
@@ -51,10 +61,17 @@ class TerrainTest {
     }
 
     @Test fun nonLandLayersAndBadDataAreHandled() {
-        val w = BitWriter(); w.bits(264, 16); w.bits(16, 8); w.bits(0x57, 8); w.bits(97, 8)
+        val w = BitWriter()
+        w.bits(264, 16)
+        w.bits(16, 8)
+        w.bits(0x57, 8)
+        w.bits(97, 8)
         assertTrue(TerrainDecoder.decode(w.toByteArray()).patches.isEmpty())
         assertThrows(IllegalArgumentException::class.java) { TerrainDecoder.decode(byteArrayOf(1, 2)) }
-        val w2 = BitWriter(); w2.bits(264, 16); w2.bits(32, 8); w2.bits(0x4C, 8)
+        val w2 = BitWriter()
+        w2.bits(264, 16)
+        w2.bits(32, 8)
+        w2.bits(0x4C, 8)
         assertThrows(IllegalArgumentException::class.java) { TerrainDecoder.decode(w2.toByteArray()) }
     }
 
@@ -68,10 +85,42 @@ class TerrainTest {
         assertEquals(1, h.patchCount)
     }
 
+    @Test fun heightmapTracksDirtyPatchesOnPutAndClear() {
+        val h = Heightmap()
+        assertFalse(h.isPatchDirty(0, 0))
+        assertFalse(h.isPatchDirty(3, 5))
+
+        h.put(TerrainPatch(3, 5, FloatArray(256) { 42f }))
+        assertTrue(h.isPatchDirty(3, 5))
+        assertFalse(h.isPatchDirty(0, 0))
+
+        val consumed = h.consumeDirtyPatches()
+        assertEquals(1, consumed.count { it })
+        assertTrue(consumed[5 * Heightmap.PATCHES_PER_EDGE + 3])
+        assertFalse(h.isPatchDirty(3, 5))
+
+        h.put(TerrainPatch(15, 14, FloatArray(256) { 12.5f }))
+        val (heights, dirty) = h.snapshotHeightsAndConsumeDirty()
+        assertEquals(1, dirty.count { it })
+        assertTrue(dirty[14 * Heightmap.PATCHES_PER_EDGE + 15])
+        assertEquals(12.5f, heights[(14 * 16) * Heightmap.SIZE + (15 * 16)], 0f)
+        assertFalse(h.isPatchDirty(15, 14))
+
+        h.clear()
+        assertEquals(0, h.patchCount)
+        assertTrue(h.isPatchDirty(0, 0))
+        assertTrue(h.isPatchDirty(15, 15))
+        val clearedDirty = h.consumeDirtyPatches()
+        assertEquals(Heightmap.PATCHES_PER_EDGE * Heightmap.PATCHES_PER_EDGE, clearedDirty.count { it })
+        assertFalse(h.isPatchDirty(0, 0))
+    }
+
     @Test fun compositionRisesWithHeight() {
-        val low = FloatArray(256 * 256) { 5f }; val high = FloatArray(256 * 256) { 60f }
+        val low = FloatArray(256 * 256) { 5f }
+        val high = FloatArray(256 * 256) { 60f }
         val p = TerrainComposition.Params(floatArrayOf(10f, 10f, 10f, 10f), floatArrayOf(40f, 40f, 40f, 40f))
-        val lowV = TerrainComposition.compose(low, 256, p).average(); val highV = TerrainComposition.compose(high, 256, p).average()
+        val lowV = TerrainComposition.compose(low, 256, p).average()
+        val highV = TerrainComposition.compose(high, 256, p).average()
         assertTrue(lowV < 1.0 && highV > 2.0)
         assertTrue(TerrainComposition.compose(high, 256, p).all { it in 0f..3f })
         val b = TerrainComposition.toBytes(floatArrayOf(0f, 1.5f, 3f))

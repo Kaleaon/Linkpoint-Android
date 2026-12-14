@@ -399,6 +399,14 @@ class SystemDialogAndCsubTest {
         assertTrue("GridConsoleScreen must provide clear action", destinations.contains("grid_console_clear_button"))
         assertTrue("TransactionsScreen must wire SCREEN_TRANSACTIONS", destinations.contains("ScreenSubViewRegistry.SCREEN_TRANSACTIONS"))
         assertTrue("TeleportScreen must wire SCREEN_TELEPORT", destinations.contains("ScreenSubViewRegistry.SCREEN_TELEPORT"))
+
+        assertTrue("Root must extract shared SubViewBarHost", root.contains("internal fun SubViewBarHost("))
+        assertTrue("Root must gate shell and LCARS bars on hasLiveShellConsumer", root.contains("ScreenSubViewRegistry.hasLiveShellConsumer("))
+
+        val cockpit = readAppSource("app/linkpoint/viewer/ui/AdaptiveSplitCockpit.kt")
+        assertTrue("AdaptiveSplitCockpitPane must mount SubViewBarHost", cockpit.contains("SubViewBarHost("))
+        assertTrue("AdaptiveSplitCockpitPane must show SubViewBarHost on LCARS", cockpit.contains("hideOnLcars = false"))
+        assertTrue("AdaptiveSplitCockpitPane must resolve split cockpit sub-view keys", cockpit.contains("resolveSplitCockpitSubViewKey("))
     }
 
     @Test
@@ -412,7 +420,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_MUTE_LIST]?.map { it.id },
         )
         assertEquals(
-            listOf("general", "permissions", "access", "terraform", "estate"),
+            listOf("general", "permissions", "objects", "access", "terraform", "estate"),
             ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_PARCEL]?.map { it.id },
         )
         assertEquals(
@@ -502,11 +510,12 @@ class SystemDialogAndCsubTest {
         val gridSearchScreen = sourceCache.getValue("app/linkpoint/viewer/ui/GridSearchScreen.kt")
         assertFalse("GridSearchScreen must not render duplicate local GridSearchTab chips", gridSearchScreen.contains("grid_search_tab_"))
 
-        // Verify Root hosts the live Inventory Inbox badge and excludes WORLD/BUILD from top shell bar
+        // Verify Root hosts the live Inventory Inbox badge and gates shell bar on hasLiveShellConsumer (excluding WORLD/BUILD)
         val root = readAppSource("app/linkpoint/viewer/ui/Root.kt")
         assertTrue("Root must wire live inbox unread badge tag", root.contains("inventory_tab_inbox_badge"))
-        assertTrue("Root must exclude SCREEN_WORLD from top shell bar", root.contains("shellSubViewKey != ScreenSubViewRegistry.SCREEN_WORLD"))
-        assertTrue("Root must exclude SCREEN_BUILD from top shell bar", root.contains("shellSubViewKey != ScreenSubViewRegistry.SCREEN_BUILD"))
+        assertTrue("Root must gate shell sub-view bar on hasLiveShellConsumer", root.contains("ScreenSubViewRegistry.hasLiveShellConsumer("))
+        assertFalse("SCREEN_WORLD must be excluded from top shell bar", ScreenSubViewRegistry.hasLiveShellConsumer(ScreenSubViewRegistry.SCREEN_WORLD))
+        assertFalse("SCREEN_BUILD must be excluded from top shell bar", ScreenSubViewRegistry.hasLiveShellConsumer(ScreenSubViewRegistry.SCREEN_BUILD))
     }
 
     @Test
@@ -551,5 +560,136 @@ class SystemDialogAndCsubTest {
         assertFalse(matchesDiagnosticsGridProfile("Second Life Beta (Aditi)", "agni"))
         assertTrue(matchesDiagnosticsGridProfile("Second Life Beta (Aditi)", "aditi"))
         assertFalse(matchesDiagnosticsGridProfile("Second Life (Agni)", "aditi"))
+    }
+
+    @Test
+    fun `live shell consumer gating includes all wired shell consumers and excludes self-managed or non-shell keys`() {
+        val expectedLive = setOf(
+            ScreenSubViewRegistry.SCREEN_CHAT,
+            ScreenSubViewRegistry.SCREEN_PEOPLE,
+            ScreenSubViewRegistry.SCREEN_RADAR,
+            ScreenSubViewRegistry.SCREEN_GROUPS,
+            ScreenSubViewRegistry.SCREEN_MAP,
+            ScreenSubViewRegistry.SCREEN_INVENTORY,
+            ScreenSubViewRegistry.SCREEN_OUTFITS,
+            ScreenSubViewRegistry.SCREEN_OBJECTS,
+            ScreenSubViewRegistry.SCREEN_PARCEL,
+            ScreenSubViewRegistry.SCREEN_TRANSACTIONS,
+            ScreenSubViewRegistry.SCREEN_MUTE_LIST,
+            ScreenSubViewRegistry.SCREEN_SEARCH,
+            ScreenSubViewRegistry.SCREEN_TELEPORT,
+            ScreenSubViewRegistry.SCREEN_SETTINGS,
+            ScreenSubViewRegistry.SCREEN_DIAGNOSTICS,
+            ScreenSubViewRegistry.SCREEN_OFFLINE_GRID,
+            ScreenSubViewRegistry.SCREEN_GRID_CONSOLE,
+        )
+        assertEquals(expectedLive, ScreenSubViewRegistry.LIVE_SHELL_SCREENS)
+
+        for (liveKey in expectedLive) {
+            assertTrue("$liveKey must be a live shell consumer", ScreenSubViewRegistry.hasLiveShellConsumer(liveKey))
+            assertTrue(
+                "$liveKey must match case-insensitively",
+                ScreenSubViewRegistry.hasLiveShellConsumer(liveKey.lowercase()),
+            )
+            assertTrue("$liveKey must remain in CSUB", !ScreenSubViewRegistry.CSUB[liveKey].isNullOrEmpty())
+        }
+
+        val excludedKeys = listOf(
+            ScreenSubViewRegistry.SCREEN_WORLD,
+            ScreenSubViewRegistry.SCREEN_BUILD,
+            ScreenSubViewRegistry.SCREEN_PROFILE,
+            ScreenSubViewRegistry.SCREEN_NOTICES,
+            ScreenSubViewRegistry.SCREEN_CACHE,
+        )
+        for (excludedKey in excludedKeys) {
+            assertFalse(
+                "$excludedKey must NOT render a shell or LCARS spine sub-view bar",
+                ScreenSubViewRegistry.hasLiveShellConsumer(excludedKey),
+            )
+        }
+        assertFalse(ScreenSubViewRegistry.hasLiveShellConsumer(null))
+        assertFalse(ScreenSubViewRegistry.hasLiveShellConsumer("UNKNOWN"))
+    }
+
+    @Test
+    fun `resolveSplitCockpitSubViewKey maps live panes and hides bar for non-live panes`() {
+        assertEquals(
+            ScreenSubViewRegistry.SCREEN_CHAT,
+            resolveSplitCockpitSubViewKey(SplitCockpitPane.CHAT),
+        )
+        assertEquals(
+            ScreenSubViewRegistry.SCREEN_PEOPLE,
+            resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, null),
+        )
+        assertEquals(
+            ScreenSubViewRegistry.SCREEN_PEOPLE,
+            resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, PeopleHubTab.FRIENDS.name),
+        )
+        assertEquals(
+            ScreenSubViewRegistry.SCREEN_RADAR,
+            resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, PeopleHubTab.NEARBY.name),
+        )
+        assertEquals(
+            ScreenSubViewRegistry.SCREEN_GROUPS,
+            resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, PeopleHubTab.GROUPS.name),
+        )
+        assertNull(resolveSplitCockpitSubViewKey(SplitCockpitPane.PEOPLE, PeopleHubTab.CONTACTS.name))
+        assertEquals(
+            ScreenSubViewRegistry.SCREEN_INVENTORY,
+            resolveSplitCockpitSubViewKey(SplitCockpitPane.INVENTORY),
+        )
+        assertEquals(
+            ScreenSubViewRegistry.SCREEN_MAP,
+            resolveSplitCockpitSubViewKey(SplitCockpitPane.MAP),
+        )
+        assertEquals(
+            ScreenSubViewRegistry.SCREEN_SEARCH,
+            resolveSplitCockpitSubViewKey(SplitCockpitPane.SEARCH),
+        )
+        assertEquals(
+            ScreenSubViewRegistry.SCREEN_OUTFITS,
+            resolveSplitCockpitSubViewKey(SplitCockpitPane.OUTFITS),
+        )
+        assertEquals(
+            ScreenSubViewRegistry.SCREEN_OBJECTS,
+            resolveSplitCockpitSubViewKey(SplitCockpitPane.OBJECTS),
+        )
+        assertEquals(
+            ScreenSubViewRegistry.SCREEN_PARCEL,
+            resolveSplitCockpitSubViewKey(SplitCockpitPane.PARCEL),
+        )
+
+        val nonLivePanes = listOf(
+            SplitCockpitPane.VOICE,
+            SplitCockpitPane.SOUND,
+        )
+        for (pane in nonLivePanes) {
+            val resolved = resolveSplitCockpitSubViewKey(pane)
+            assertNull("Pane $pane must not resolve a split-cockpit sub-view key", resolved)
+            assertFalse(ScreenSubViewRegistry.hasLiveShellConsumer(resolved))
+        }
+
+        // Verify every live split-cockpit key is accepted by hasLiveShellConsumer
+        for (pane in listOf(
+            SplitCockpitPane.CHAT,
+            SplitCockpitPane.PEOPLE,
+            SplitCockpitPane.INVENTORY,
+            SplitCockpitPane.MAP,
+            SplitCockpitPane.SEARCH,
+            SplitCockpitPane.OUTFITS,
+            SplitCockpitPane.OBJECTS,
+            SplitCockpitPane.PARCEL,
+        )) {
+            val resolved = resolveSplitCockpitSubViewKey(pane)
+            assertTrue("Pane $pane must resolve a live consumer key", ScreenSubViewRegistry.hasLiveShellConsumer(resolved))
+        }
+
+        // Verify Outfits <-> Appearance round-trip in the shared registry
+        val registry = ScreenSubViewRegistry()
+        assertEquals("outfits", registry.activeSubView(ScreenSubViewRegistry.SCREEN_OUTFITS))
+        registry.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "appearance")
+        assertEquals("appearance", registry.activeSubView(ScreenSubViewRegistry.SCREEN_OUTFITS))
+        registry.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "outfits")
+        assertEquals("outfits", registry.activeSubView(ScreenSubViewRegistry.SCREEN_OUTFITS))
     }
 }

@@ -54,8 +54,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelFlags
+import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.model.ParcelLandingType
+import app.linkpoint.core.model.ParcelObjectOwner
+import app.linkpoint.core.model.ParcelUpdateFlags
 import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
@@ -64,6 +69,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -80,6 +86,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Locale
 import java.util.UUID
 
 // Uses ResidentPicker.kt helpers (resolveResidentDisplayName falls back to "Loading resident...").
@@ -89,6 +96,7 @@ private enum class ParcelAdminTab(
 ) {
     GENERAL("General"),
     PERMISSIONS("Options"),
+    OBJECTS("Objects"),
     ACCESS("Access & Return"),
     TERRAFORM("Terraform"),
     ESTATE("Land & Estate"),
@@ -133,6 +141,8 @@ fun ParcelAdminScreen(host: ViewerHost) {
     val estateCovenant by host.session.estateCovenant.collectAsState()
     val allowedList by host.session.parcelAllowedList.collectAsState()
     val bannedList by host.session.parcelBannedList.collectAsState()
+    val objectOwners by host.session.parcelObjectOwners.collectAsState()
+    val agentPosition by host.session.agentPosition.collectAsState()
     val audioState by host.parcelAudio.state.collectAsState()
     val audioSettings by host.audioSettings.collectAsState()
     val knownNames by host.session.knownNames.collectAsState()
@@ -143,6 +153,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_PARCEL] ?: "general"
     val activeTab = when (activeSubView) {
         "permissions" -> ParcelAdminTab.PERMISSIONS
+        "objects" -> ParcelAdminTab.OBJECTS
         "access" -> ParcelAdminTab.ACCESS
         "terraform" -> ParcelAdminTab.TERRAFORM
         "estate" -> ParcelAdminTab.ESTATE
@@ -159,6 +170,20 @@ fun ParcelAdminScreen(host: ViewerHost) {
     var musicUrl by remember(p?.localId, p?.musicUrl) { mutableStateOf(p?.musicUrl.orEmpty()) }
     var mediaUrl by remember(p?.localId, p?.mediaUrl) { mutableStateOf(p?.mediaUrl.orEmpty()) }
     var flags by remember(p?.localId, p?.parcelFlags) { mutableLongStateOf(p?.parcelFlags ?: 0L) }
+    var landingType by remember(p?.localId, p?.landingType) {
+        mutableStateOf(ParcelLandingType.fromCode(p?.landingType ?: 0))
+    }
+    var landingLocation by remember(p?.localId, p?.userLocation) {
+        mutableStateOf(p?.userLocation ?: Vec3.ZERO)
+    }
+    var landingLookAt by remember(p?.localId, p?.userLookAt) {
+        mutableStateOf(p?.userLookAt ?: Vec3(1f, 0f, 0f))
+    }
+    var autoReturnText by remember(p?.localId, p?.otherCleanTime) {
+        mutableStateOf((p?.otherCleanTime ?: 0).toString())
+    }
+    var autoReturnError by remember { mutableStateOf<String?>(null) }
+    var selectedOwnerIds by remember(p?.localId) { mutableStateOf<Set<UUID>>(emptySet()) }
     var residentQuery by remember { mutableStateOf("") }
     var addUuidText by remember { mutableStateOf("") }
     var showUuidFallback by remember { mutableStateOf(false) }
@@ -168,22 +193,16 @@ fun ParcelAdminScreen(host: ViewerHost) {
     var statusText by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var pendingReturnType by remember { mutableStateOf<Long?>(null) }
+    var pendingReturnSelectedIds by remember { mutableStateOf<List<UUID>?>(null) }
 
     var terraformAction by remember { mutableStateOf(TerraformAction.FLATTEN) }
     var brushSize by remember { mutableIntStateOf(1) }
     var brushRadius by remember { mutableFloatStateOf(4f) }
 
-    fun saveParcelProperties(confirmedMessageRes: Int) {
-        if (!canManage) {
-            statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
-            return
-        }
-        val revBefore = host.session.parcelPropertiesRevision.value
-        val sent = host.session.updateParcelProperties(name, description, musicUrl, mediaUrl, flags)
-        if (!sent) {
-            statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
-            return
-        }
+    fun awaitParcelConfirmation(
+        revBefore: Long,
+        confirmedMessageRes: Int,
+    ) {
         saving = true
         statusText = ctx.getString(R.string.settings_parcel_admin_saving_changes)
         scope.launch {
@@ -206,6 +225,56 @@ fun ParcelAdminScreen(host: ViewerHost) {
         }
     }
 
+    fun saveParcelProperties(
+        updateFlags: Long,
+        confirmedMessageRes: Int,
+        overrideLandingLocation: Vec3 = p?.userLocation ?: Vec3.ZERO,
+        overrideLandingLookAt: Vec3 = p?.userLookAt ?: Vec3(1f, 0f, 0f),
+        overrideLandingType: Int = p?.landingType ?: 0,
+    ) {
+        if (!canManage) {
+            statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
+            return
+        }
+        val revBefore = host.session.parcelPropertiesRevision.value
+        val sent =
+            host.session.updateParcelProperties(
+                name = name,
+                description = description,
+                musicUrl = musicUrl,
+                mediaUrl = mediaUrl,
+                parcelFlags = flags,
+                updateFlags = updateFlags,
+                userLocation = overrideLandingLocation,
+                userLookAt = overrideLandingLookAt,
+                landingType = overrideLandingType,
+            )
+        if (!sent) {
+            statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
+            return
+        }
+        awaitParcelConfirmation(revBefore, confirmedMessageRes)
+    }
+
+    fun applyAutoReturnTimer() {
+        if (!canManage) {
+            statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
+            return
+        }
+        val minutes = autoReturnText.trim().toIntOrNull()?.takeIf { it >= 0 }
+        if (minutes == null) {
+            autoReturnError = ctx.getString(R.string.settings_parcel_admin_auto_return_invalid)
+            return
+        }
+        autoReturnError = null
+        val revBefore = host.session.parcelPropertiesRevision.value
+        if (!host.session.setParcelAutoReturn(minutes)) {
+            statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
+            return
+        }
+        awaitParcelConfirmation(revBefore, R.string.settings_parcel_admin_auto_return_confirmed)
+    }
+
     DisposableEffect(host.worldInput) {
         onDispose {
             host.worldInput.textInputFocused = false
@@ -213,8 +282,25 @@ fun ParcelAdminScreen(host: ViewerHost) {
     }
 
     LaunchedEffect(activeTab, p?.localId) {
-        if (activeTab == ParcelAdminTab.ACCESS && p != null && p.localId >= 0) {
-            val _ = runCatching { host.session.requestParcelAccessLists() }
+        if (p != null && p.localId >= 0) {
+            when (activeTab) {
+                ParcelAdminTab.ACCESS -> {
+                    val _ = runCatching { host.session.requestParcelAccessLists() }
+                }
+
+                ParcelAdminTab.OBJECTS -> {
+                    val _ = runCatching { host.session.requestParcelObjectOwners() }
+                }
+
+                else -> Unit
+            }
+        }
+    }
+
+    LaunchedEffect(objectOwners) {
+        val validIds = objectOwners.map { it.ownerId }.toSet()
+        if (selectedOwnerIds.any { it !in validIds }) {
+            selectedOwnerIds = selectedOwnerIds.intersect(validIds)
         }
     }
 
@@ -515,7 +601,12 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 .worldTextInputFocus(host.worldInput),
                         )
                         ThemedButton(
-                            onClick = { saveParcelProperties(R.string.settings_parcel_admin_saved_confirmed) },
+                            onClick = {
+                                saveParcelProperties(
+                                    updateFlags = ParcelUpdateFlags.GENERAL,
+                                    confirmedMessageRes = R.string.settings_parcel_admin_saved_confirmed,
+                                )
+                            },
                             enabled = canManage && !saving,
                             modifier =
                             Modifier
@@ -529,6 +620,143 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     }
 
                     ParcelAdminTab.PERMISSIONS -> {
+                        val cs = MaterialTheme.colorScheme
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = cs.surfaceContainerLow,
+                            border = BorderStroke(1.dp, cs.outlineVariant),
+                            modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .testTag("parcel_landing_card"),
+                        ) {
+                            Column(
+                                modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_landing_title))
+                                Row(
+                                    modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState())
+                                        .selectableGroup(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    ThemedChip(
+                                        selected = landingType == ParcelLandingType.NONE,
+                                        enabled = canManage,
+                                        onClick = { if (canManage) landingType = ParcelLandingType.NONE },
+                                        label = {
+                                            Text(stringResource(R.string.settings_parcel_admin_landing_blocked))
+                                        },
+                                        modifier = Modifier.testTag("parcel_landing_blocked"),
+                                    )
+                                    ThemedChip(
+                                        selected = landingType == ParcelLandingType.LANDING_POINT,
+                                        enabled = canManage,
+                                        onClick = { if (canManage) landingType = ParcelLandingType.LANDING_POINT },
+                                        label = {
+                                            Text(stringResource(R.string.settings_parcel_admin_landing_point))
+                                        },
+                                        modifier = Modifier.testTag("parcel_landing_point"),
+                                    )
+                                    ThemedChip(
+                                        selected = landingType == ParcelLandingType.DIRECT,
+                                        enabled = canManage,
+                                        onClick = { if (canManage) landingType = ParcelLandingType.DIRECT },
+                                        label = {
+                                            Text(stringResource(R.string.settings_parcel_admin_landing_anywhere))
+                                        },
+                                        modifier = Modifier.testTag("parcel_landing_anywhere"),
+                                    )
+                                }
+                                val hasLandingPoint =
+                                    landingLocation.x != 0f || landingLocation.y != 0f || landingLocation.z != 0f
+                                Text(
+                                    text =
+                                    if (hasLandingPoint) {
+                                        stringResource(
+                                            R.string.settings_parcel_admin_landing_coords,
+                                            String.format(Locale.US, "%.1f", landingLocation.x),
+                                            String.format(Locale.US, "%.1f", landingLocation.y),
+                                            String.format(Locale.US, "%.1f", landingLocation.z),
+                                        )
+                                    } else {
+                                        stringResource(R.string.settings_parcel_admin_landing_not_set)
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.testTag("parcel_landing_coords"),
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    ThemedButton(
+                                        onClick = {
+                                            val pos = agentPosition
+                                            if (pos == null) {
+                                                statusText =
+                                                    ctx.getString(
+                                                        R.string.settings_parcel_admin_landing_position_unavailable,
+                                                    )
+                                            } else {
+                                                landingLocation = pos
+                                                landingLookAt = host.session.currentAvatarLookAt()
+                                                if (landingType == ParcelLandingType.NONE) {
+                                                    landingType = ParcelLandingType.LANDING_POINT
+                                                }
+                                            }
+                                        },
+                                        enabled = canManage,
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                        modifier =
+                                        Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("parcel_landing_set_here"),
+                                    ) {
+                                        Text(stringResource(R.string.settings_parcel_admin_landing_set_here))
+                                    }
+                                    ThemedButton(
+                                        onClick = {
+                                            landingLocation = Vec3.ZERO
+                                            landingLookAt = Vec3(1f, 0f, 0f)
+                                        },
+                                        enabled = canManage,
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                        modifier =
+                                        Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("parcel_landing_clear"),
+                                    ) {
+                                        Text(stringResource(R.string.settings_parcel_admin_landing_clear))
+                                    }
+                                }
+                                ThemedButton(
+                                    onClick = {
+                                        saveParcelProperties(
+                                            updateFlags = ParcelUpdateFlags.LANDING,
+                                            confirmedMessageRes = R.string.settings_parcel_admin_landing_confirmed,
+                                            overrideLandingLocation = landingLocation,
+                                            overrideLandingLookAt = landingLookAt,
+                                            overrideLandingType = landingType.code,
+                                        )
+                                    },
+                                    enabled = canManage && !saving,
+                                    modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("parcel_landing_apply"),
+                                ) {
+                                    Text(stringResource(R.string.settings_parcel_admin_landing_apply))
+                                }
+                            }
+                        }
+
                         ThemedSectionTitle("Parcel Rights & Flags")
                         val flagDefs =
                             listOf(
@@ -559,7 +787,12 @@ fun ParcelAdminScreen(host: ViewerHost) {
                             )
                         }
                         ThemedButton(
-                            onClick = { saveParcelProperties(R.string.settings_parcel_admin_permissions_confirmed) },
+                            onClick = {
+                                saveParcelProperties(
+                                    updateFlags = ParcelUpdateFlags.OPTIONS_FLAGS,
+                                    confirmedMessageRes = R.string.settings_parcel_admin_permissions_confirmed,
+                                )
+                            },
                             enabled = canManage && !saving,
                             modifier =
                             Modifier
@@ -570,6 +803,47 @@ fun ParcelAdminScreen(host: ViewerHost) {
                         ) {
                             Text(stringResource(R.string.settings_parcel_admin_apply_permissions))
                         }
+                    }
+
+                    ParcelAdminTab.OBJECTS -> {
+                        ParcelObjectsSection(
+                            parcel = p,
+                            host = host,
+                            canManage = canManage,
+                            saving = saving,
+                            autoReturnText = autoReturnText,
+                            autoReturnError = autoReturnError,
+                            onAutoReturnTextChange = {
+                                if (canManage) {
+                                    autoReturnText = it
+                                    autoReturnError = null
+                                }
+                            },
+                            onApplyAutoReturn = { applyAutoReturnTimer() },
+                            objectOwners = objectOwners,
+                            knownNames = knownNames,
+                            selectedOwnerIds = selectedOwnerIds,
+                            onToggleOwner = { ownerId, checked ->
+                                if (canManage) {
+                                    selectedOwnerIds =
+                                        if (checked) {
+                                            selectedOwnerIds + ownerId
+                                        } else {
+                                            selectedOwnerIds - ownerId
+                                        }
+                                }
+                            },
+                            onRefreshOwners = {
+                                val _ = runCatching { host.session.requestParcelObjectOwners() }
+                            },
+                            onRequestReturnSelected = {
+                                if (canManage && selectedOwnerIds.isNotEmpty()) {
+                                    pendingReturnSelectedIds = selectedOwnerIds.toList()
+                                }
+                            },
+                            onRequestReturnOthers = { pendingReturnType = 8L },
+                            onRequestReturnGroup = { pendingReturnType = 4L },
+                        )
                     }
 
                     ParcelAdminTab.ACCESS -> {
@@ -867,33 +1141,6 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 )
                             }
                         }
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        ThemedSectionTitle("Return Objects on Parcel")
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ThemedButton(
-                                onClick = { pendingReturnType = 8L },
-                                enabled = canManage,
-                                modifier =
-                                Modifier
-                                    .weight(
-                                        1f,
-                                    ).defaultMinSize(minHeight = 48.dp)
-                                    .testTag("parcel_return_others"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) { Text(stringResource(R.string.settings_parcel_admin_return_others)) }
-                            ThemedButton(
-                                onClick = { pendingReturnType = 4L },
-                                enabled = canManage,
-                                modifier =
-                                Modifier
-                                    .weight(
-                                        1f,
-                                    ).defaultMinSize(minHeight = 48.dp)
-                                    .testTag("parcel_return_group"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) { Text(stringResource(R.string.settings_parcel_admin_return_group)) }
-                        }
                     }
 
                     ParcelAdminTab.TERRAFORM -> {
@@ -1014,11 +1261,17 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 pendingReturnType = null
                 if (host.session.returnParcelObjects(returnTypeToConfirm)) {
                     statusText =
-                        if (isOthers) {
-                            "Requested return of non-owner objects."
-                        } else {
-                            "Requested return of group objects."
-                        }
+                        ctx.getString(
+                            if (isOthers) {
+                                R.string.settings_parcel_admin_return_others_requested
+                            } else {
+                                R.string.settings_parcel_admin_return_group_requested
+                            },
+                        )
+                    scope.launch {
+                        delay(500L)
+                        val _ = runCatching { host.session.requestParcelObjectOwners() }
+                    }
                 } else {
                     statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
                 }
@@ -1026,5 +1279,215 @@ fun ParcelAdminScreen(host: ViewerHost) {
             onDismiss = { pendingReturnType = null },
             confirmTestTag = if (isOthers) "parcel_confirm_return_others" else "parcel_confirm_return_group",
         )
+    }
+
+    val selectedIdsToReturn = pendingReturnSelectedIds
+    if (!selectedIdsToReturn.isNullOrEmpty()) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.settings_parcel_admin_confirm_return_selected_title),
+            message =
+            stringResource(
+                R.string.settings_parcel_admin_confirm_return_selected_message,
+                selectedIdsToReturn.size,
+            ),
+            confirmLabel = stringResource(R.string.settings_parcel_admin_confirm_return_selected_action),
+            onConfirm = {
+                pendingReturnSelectedIds = null
+                if (host.session.returnParcelObjects(16L, selectedIdsToReturn)) {
+                    selectedOwnerIds = selectedOwnerIds - selectedIdsToReturn.toSet()
+                    statusText = ctx.getString(R.string.settings_parcel_admin_return_selected_requested)
+                    scope.launch {
+                        delay(500L)
+                        val _ = runCatching { host.session.requestParcelObjectOwners() }
+                    }
+                } else {
+                    statusText = ctx.getString(R.string.settings_parcel_admin_not_authorized)
+                }
+            },
+            onDismiss = { pendingReturnSelectedIds = null },
+            confirmTestTag = "parcel_confirm_return_selected",
+        )
+    }
+}
+
+@Composable
+private fun ParcelObjectsSection(
+    parcel: ParcelInfo,
+    host: ViewerHost,
+    canManage: Boolean,
+    saving: Boolean,
+    autoReturnText: String,
+    autoReturnError: String?,
+    onAutoReturnTextChange: (String) -> Unit,
+    onApplyAutoReturn: () -> Unit,
+    objectOwners: List<ParcelObjectOwner>,
+    knownNames: Map<UUID, String>,
+    selectedOwnerIds: Set<UUID>,
+    onToggleOwner: (UUID, Boolean) -> Unit,
+    onRefreshOwners: () -> Unit,
+    onRequestReturnSelected: () -> Unit,
+    onRequestReturnOthers: () -> Unit,
+    onRequestReturnGroup: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val primFraction = computePrimUsageFraction(parcel.totalPrims, parcel.maxPrims)
+
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+        modifier = Modifier.fillMaxWidth().testTag("parcel_objects_prim_summary"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text =
+                    stringResource(
+                        R.string.parcel_prim_usage_label,
+                        parcel.totalPrims?.toString() ?: "—",
+                        parcel.maxPrims?.toString() ?: "—",
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                )
+                Text(
+                    text = stringResource(R.string.parcel_area_sqm_label, parcel.areaSqm.toString()),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            LinearProgressIndicator(
+                progress = { primFraction },
+                modifier = Modifier.fillMaxWidth().height(8.dp),
+                color = if (primFraction >= 0.90f) cs.error else cs.primary,
+                trackColor = cs.surfaceContainerHighest,
+            )
+        }
+    }
+
+    ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_objects_section_title))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ThemedTextField(
+            value = autoReturnText,
+            onValueChange = onAutoReturnTextChange,
+            readOnly = !canManage,
+            label = { Text(stringResource(R.string.settings_parcel_admin_auto_return_label)) },
+            isError = autoReturnError != null,
+            supportingText = autoReturnError?.let { err -> { Text(err) } },
+            singleLine = true,
+            modifier =
+            Modifier
+                .weight(1f)
+                .worldTextInputFocus(host.worldInput)
+                .linkpointFieldError(autoReturnError)
+                .testTag("parcel_auto_return_input"),
+        )
+        ThemedButton(
+            onClick = onApplyAutoReturn,
+            enabled = canManage && !saving,
+            modifier =
+            Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("parcel_auto_return_apply"),
+        ) {
+            Text(stringResource(R.string.settings_parcel_admin_auto_return_apply))
+        }
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_object_owners_title))
+        ThemedButton(
+            onClick = onRefreshOwners,
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier =
+            Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("parcel_owners_refresh"),
+        ) {
+            Text(stringResource(R.string.settings_parcel_admin_refresh_owners))
+        }
+    }
+
+    if (objectOwners.isEmpty()) {
+        Text(
+            text = stringResource(R.string.settings_parcel_admin_no_object_owners),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.linkpointPoliteStatus(),
+        )
+    } else {
+        for (owner in objectOwners) {
+            val ownerLabel =
+                resolveResidentDisplayName(
+                    owner.name,
+                    if (!owner.isGroupOwned) knownNames[owner.ownerId] else null,
+                )
+            val summary =
+                if (owner.isGroupOwned) {
+                    stringResource(R.string.settings_parcel_admin_owner_group_prim_summary, owner.count)
+                } else {
+                    stringResource(R.string.settings_parcel_admin_owner_prim_summary, owner.count)
+                }
+            ThemedCheckboxRow(
+                title = ownerLabel,
+                summary = summary,
+                checked = owner.ownerId in selectedOwnerIds,
+                onCheckedChange = { checked -> onToggleOwner(owner.ownerId, checked) },
+                enabled = canManage,
+                modifier = Modifier.testTag("parcel_owner_row_${owner.ownerId}"),
+            )
+        }
+    }
+
+    ThemedButton(
+        onClick = onRequestReturnSelected,
+        enabled = canManage && selectedOwnerIds.isNotEmpty(),
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("parcel_return_selected"),
+    ) {
+        Text(stringResource(R.string.settings_parcel_admin_return_selected, selectedOwnerIds.size))
+    }
+
+    HorizontalDivider(color = cs.outlineVariant)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ThemedButton(
+            onClick = onRequestReturnOthers,
+            enabled = canManage,
+            modifier =
+            Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("parcel_return_others"),
+            variant = ThemedButtonVariant.OUTLINED,
+        ) { Text(stringResource(R.string.settings_parcel_admin_return_others)) }
+        ThemedButton(
+            onClick = onRequestReturnGroup,
+            enabled = canManage,
+            modifier =
+            Modifier
+                .weight(1f)
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("parcel_return_group"),
+            variant = ThemedButtonVariant.OUTLINED,
+        ) { Text(stringResource(R.string.settings_parcel_admin_return_group)) }
     }
 }
