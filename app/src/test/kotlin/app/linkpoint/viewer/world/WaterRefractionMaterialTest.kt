@@ -72,70 +72,102 @@ class WaterRefractionMaterialTest {
     private fun renderer(name: String): String {
         // Resolved from the materials dir's parent (the repo root) in both
         // the sandbox and Gradle layouts.
-        val f = File(materialsDir().parentFile,
-            "app/src/main/kotlin/app/linkpoint/viewer/world/$name")
+        val f = File(
+            materialsDir().parentFile,
+            "app/src/main/kotlin/app/linkpoint/viewer/world/$name",
+        )
         assertTrue("$name found under ${materialsDir().parentFile}", f.isFile)
         return f.readText()
     }
 
     @Test fun refractionUniformsDeclared() {
-        assertTrue("uRefractionMap declared as sampler2d",
-            src.contains("{ type : sampler2d, name : uRefractionMap },"))
-        assertTrue("uUseRefraction declared as float with default 0.0",
-            src.contains("{ type : float,  name : uUseRefraction, default : 0.0 },"))
-        assertTrue("uRefractionOffset declared as float with default 0.0",
-            src.contains("{ type : float,  name : uRefractionOffset, default : 0.0 },"))
-        assertTrue("uRefractionEta declared as float with default 0.0",
-            src.contains("{ type : float,  name : uRefractionEta, default : 0.0 },"))
-        assertTrue("uRefractionDispersion declared as float with default 0.0",
-            src.contains("{ type : float,  name : uRefractionDispersion, default : 0.0 },"))
-        assertTrue("uRefractionDepth declared as float with default 1.0",
-            src.contains("{ type : float,  name : uRefractionDepth, default : 1.0 }"))
+        assertTrue(
+            "uRefractionMap declared as sampler2d",
+            src.contains("{ type : sampler2d, name : uRefractionMap },"),
+        )
+        assertTrue(
+            "uUseRefraction declared as float with default 0.0",
+            src.contains("{ type : float,  name : uUseRefraction, default : 0.0 },"),
+        )
+        assertTrue(
+            "uRefractionOffset declared as float with default 0.0",
+            src.contains("{ type : float,  name : uRefractionOffset, default : 0.0 },"),
+        )
+        assertTrue(
+            "uRefractionEta declared as float with default 0.0",
+            src.contains("{ type : float,  name : uRefractionEta, default : 0.0 },"),
+        )
+        assertTrue(
+            "uRefractionDispersion declared as float with default 0.0",
+            src.contains("{ type : float,  name : uRefractionDispersion, default : 0.0 },"),
+        )
+        assertTrue(
+            "uRefractionDepth declared as float with default 1.0",
+            src.contains("{ type : float,  name : uRefractionDepth, default : 1.0 }"),
+        )
     }
 
     @Test fun refractionSampleUsesScreenUv() {
         // The sample coordinate is the fragment's own screen position —
         // the refraction texture holds the scene from this camera.
-        assertTrue("screen UV from getNormalizedViewportCoord",
-            src.contains("vec2 refractUv = getNormalizedViewportCoord().xy;"))
+        assertTrue(
+            "screen UV from getNormalizedViewportCoord",
+            src.contains("vec2 refractUv = getNormalizedViewportCoord().xy;"),
+        )
     }
 
     @Test fun simpleModeOffsetsByWaveNormal() {
         // SIMPLE mode: the offset direction is the post-wake wave normal.
-        assertTrue("offset direction defaults to the wave normal",
-            src.contains("vec2 offsetDir = normal.xy;"))
-        assertTrue("green channel sampled at the clamped base offset",
+        assertTrue(
+            "offset direction defaults to the wave normal",
+            src.contains("vec2 offsetDir = normal.xy;"),
+        )
+        assertTrue(
+            "green channel sampled at the clamped base offset",
             src.contains("vec2 uvG = clamp(refractUv + offsetDir * refractOff, vec2(0.002), vec2(0.998));") &&
-                src.contains("sampled.g = texture(materialParams_uRefractionMap, uvG).g;"))
+                src.contains("sampled.g = texture(materialParams_uRefractionMap, uvG).g;"),
+        )
     }
 
     @Test fun iorModeRefractsViewRay() {
         // IOR mode: Snell's law on the view ray; the zero vector on total
         // internal reflection falls back to the wave normal.
-        assertTrue("IOR path refracts the view ray",
-            src.contains("vec3 refr = refract(-viewDir, normal, materialParams.uRefractionEta);"))
-        assertTrue("zero refracted ray falls back to the wave normal",
-            src.contains("if (dot(refr, refr) > 0.0001) offsetDir = refr.xy;"))
+        assertTrue(
+            "IOR path refracts the view ray",
+            src.contains("vec3 refr = refract(-viewDir, normal, materialParams.uRefractionEta);"),
+        )
+        assertTrue(
+            "zero refracted ray falls back to the wave normal",
+            src.contains("if (dot(refr, refr) > 0.0001) offsetDir = refr.xy;"),
+        )
     }
 
     @Test fun dispersionSpreadsChannels() {
         // Per-channel spread (1 + P, 1, 1 - P) — the resolver's
         // channelScales, applied at the sample.
-        assertTrue("red channel sampled at clamped (1 + P) the offset",
+        assertTrue(
+            "red channel sampled at clamped (1 + P) the offset",
             src.contains("vec2 uvR = clamp(refractUv + offsetDir * refractOff * (1.0 + refractDisp), vec2(0.002), vec2(0.998));") &&
-                src.contains("sampled.r = texture(materialParams_uRefractionMap, uvR).r;"))
-        assertTrue("blue channel sampled at clamped (1 - P) the offset",
+                src.contains("sampled.r = texture(materialParams_uRefractionMap, uvR).r;"),
+        )
+        assertTrue(
+            "blue channel sampled at clamped (1 - P) the offset",
             src.contains("vec2 uvB = clamp(refractUv + offsetDir * refractOff * (1.0 - refractDisp), vec2(0.002), vec2(0.998));") &&
-                src.contains("sampled.b = texture(materialParams_uRefractionMap, uvB).b;"))
+                src.contains("sampled.b = texture(materialParams_uRefractionMap, uvB).b;"),
+        )
     }
 
     @Test fun depthFogsSampleTowardAnalyticTint() {
         // The sample is fogged toward the analytic tint by the refracted
         // ray's path through the water column (resolved depth D).
-        assertTrue("fog factor from density and depth",
-            src.contains("float refractFog = 1.0 - exp(-materialParams.uFogDensity * 0.6 * max(materialParams.uRefractionDepth, 0.01));"))
-        assertTrue("sample mixed toward the analytic tint by the fog factor",
-            src.contains("refracted = mix(sampled, refracted, refractFog);"))
+        assertTrue(
+            "fog factor from density and depth",
+            src.contains("float refractFog = 1.0 - exp(-materialParams.uFogDensity * 0.6 * max(materialParams.uRefractionDepth, 0.01));"),
+        )
+        assertTrue(
+            "sample mixed toward the analytic tint by the fog factor",
+            src.contains("refracted = mix(sampled, refracted, refractFog);"),
+        )
     }
 
     @Test fun refractionBlockOrdering() {
@@ -160,45 +192,71 @@ class WaterRefractionMaterialTest {
 
     @Test fun sharedDriverBindsAndResolvesRefraction() {
         val d = renderer("WaterMaterialDriver.kt")
-        assertTrue("shared driver binds the refraction texture",
-            d.contains("fun bindRefractionMap(texture: Texture?)"))
-        assertTrue("shared driver gates refraction bind with resolveEnvironmentMapBind",
-            d.contains("resolveEnvironmentMapBind(texture, appliedRefractionMap)"))
-        assertTrue("shared driver resolves the plan per sync",
-            d.contains("WaterPrimRefraction.resolve("))
-        assertTrue("shared driver sets uRefractionOffset from the plan",
-            d.contains("waterMi.setParameter(\"uRefractionOffset\", refraction.offsetScale)"))
-        assertTrue("shared driver sets uRefractionEta from the plan",
-            d.contains("waterMi.setParameter(\"uRefractionEta\", refraction.eta ?: 0f)"))
-        assertTrue("shared driver sets uRefractionDispersion from the plan",
-            d.contains("waterMi.setParameter(\"uRefractionDispersion\", refraction.dispersion)"))
-        assertTrue("shared driver sets uRefractionDepth from the plan",
-            d.contains("waterMi.setParameter(\"uRefractionDepth\", refraction.depthMeters)"))
+        assertTrue(
+            "shared driver binds the refraction texture",
+            d.contains("fun bindRefractionMap(texture: Texture?)"),
+        )
+        assertTrue(
+            "shared driver gates refraction bind with resolveEnvironmentMapBind",
+            d.contains("resolveEnvironmentMapBind(texture, appliedRefractionMap)"),
+        )
+        assertTrue(
+            "shared driver resolves the plan per sync",
+            d.contains("WaterPrimRefraction.resolve("),
+        )
+        assertTrue(
+            "shared driver sets uRefractionOffset from the plan",
+            d.contains("waterMi.setParameter(\"uRefractionOffset\", refraction.offsetScale)"),
+        )
+        assertTrue(
+            "shared driver sets uRefractionEta from the plan",
+            d.contains("waterMi.setParameter(\"uRefractionEta\", refraction.eta ?: 0f)"),
+        )
+        assertTrue(
+            "shared driver sets uRefractionDispersion from the plan",
+            d.contains("waterMi.setParameter(\"uRefractionDispersion\", refraction.dispersion)"),
+        )
+        assertTrue(
+            "shared driver sets uRefractionDepth from the plan",
+            d.contains("waterMi.setParameter(\"uRefractionDepth\", refraction.depthMeters)"),
+        )
     }
 
     @Test fun primRendererBindsAndResolvesRefraction() {
         val r = renderer("WaterPrimRenderer.kt")
-        assertTrue("prim renderer binds the refraction texture",
-            r.contains("fun bindRefractionMap(texture: Texture?)"))
-        assertTrue("prim renderer delegates refraction binds to WaterMaterialDriver",
-            r.contains("pw.water.bindRefractionMap(texture)"))
-        assertTrue("prim renderer delegates refraction uniforms to WaterMaterialDriver",
+        assertTrue(
+            "prim renderer binds the refraction texture",
+            r.contains("fun bindRefractionMap(texture: Texture?)"),
+        )
+        assertTrue(
+            "prim renderer delegates refraction binds to WaterMaterialDriver",
+            r.contains("pw.water.bindRefractionMap(texture)"),
+        )
+        assertTrue(
+            "prim renderer delegates refraction uniforms to WaterMaterialDriver",
             r.contains("refractionAbove = p.refractionAbove") &&
                 r.contains("refractionBelow = p.refractionBelow") &&
                 r.contains("refractionMode = p.refractionMode") &&
                 r.contains("refractionDepth = p.refractionDepth") &&
-                r.contains("dispersion = p.dispersion"))
+                r.contains("dispersion = p.dispersion"),
+        )
     }
 
     @Test fun regionRendererBindsAndResolvesRefraction() {
         val r = renderer("EnvironmentRenderer.kt")
-        assertTrue("region renderer binds the refraction texture",
-            r.contains("fun bindRefractionMap(texture: Texture?)"))
-        assertTrue("region renderer delegates refraction binds to WaterMaterialDriver",
-            r.contains("waterDriver.bindRefractionMap(texture)"))
-        assertTrue("region renderer delegates refraction scales to WaterMaterialDriver",
+        assertTrue(
+            "region renderer binds the refraction texture",
+            r.contains("fun bindRefractionMap(texture: Texture?)"),
+        )
+        assertTrue(
+            "region renderer delegates refraction binds to WaterMaterialDriver",
+            r.contains("waterDriver.bindRefractionMap(texture)"),
+        )
+        assertTrue(
+            "region renderer delegates refraction scales to WaterMaterialDriver",
             r.contains("refractionAbove = w.scaleAbove.toFloat()") &&
-                r.contains("refractionBelow = w.scaleBelow.toFloat()"))
+                r.contains("refractionBelow = w.scaleBelow.toFloat()"),
+        )
     }
 
     @Test fun refractionPassDisablesPostProcessing() {
@@ -210,20 +268,30 @@ class WaterRefractionMaterialTest {
         // be the wrong fix (it leaves FXAA/dithering/gamma-encoding
         // running on the target).
         val r = renderer("RefractionPass.kt")
-        assertTrue("refraction View disables post-processing",
-            r.contains("view.isPostProcessingEnabled = false"))
+        assertTrue(
+            "refraction View disables post-processing",
+            r.contains("view.isPostProcessingEnabled = false"),
+        )
     }
 
     @Test fun worldRendererBindsRefractionTextureToBothWaters() {
         val r = renderer("WorldRenderer.kt")
-        assertTrue("syncEnvironment dispatches mono refraction via bindWaterRefractionMap",
-            r.contains("bindWaterRefractionMap(activeMonoRefraction)"))
-        assertTrue("bindWaterRefractionMap forwards to EnvironmentRenderer",
-            r.contains("environmentRenderer.bindRefractionMap(texture)"))
-        assertTrue("bindWaterRefractionMap forwards to WaterPrimRenderer",
-            r.contains("waterPrimRenderer.bindRefractionMap(texture)"))
-        assertTrue("mono refraction target bound after rendering refraction pass",
-            r.contains("bindWaterRefractionMap(refractionPass.texture)"))
+        assertTrue(
+            "syncEnvironment dispatches mono refraction via bindWaterRefractionMap",
+            r.contains("bindWaterRefractionMap(activeMonoRefraction)"),
+        )
+        assertTrue(
+            "bindWaterRefractionMap forwards to EnvironmentRenderer",
+            r.contains("environmentRenderer.bindRefractionMap(texture)"),
+        )
+        assertTrue(
+            "bindWaterRefractionMap forwards to WaterPrimRenderer",
+            r.contains("waterPrimRenderer.bindRefractionMap(texture)"),
+        )
+        assertTrue(
+            "mono refraction target bound after rendering refraction pass",
+            r.contains("bindWaterRefractionMap(refractionPass.texture)"),
+        )
     }
 
     @Test fun refractionSamplerClampsToEdgeWithoutMipmaps() {
@@ -268,8 +336,10 @@ class WaterRefractionMaterialTest {
         val stereoResetAt = body.indexOf("stereoRefractionWidth = 0")
         assertTrue("unbinds before resize", unbindAt in 0 until resizeAt)
         assertTrue("defers stereo target resize until stereo mode is active", stereoResetAt > resizeAt)
-        assertTrue("rebinds mono refraction target in doFrame after live pass render",
-            r.contains("refractionPass.render(renderer)") && r.contains("bindWaterRefractionMap(refractionPass.texture)"))
+        assertTrue(
+            "rebinds mono refraction target in doFrame after live pass render",
+            r.contains("refractionPass.render(renderer)") && r.contains("bindWaterRefractionMap(refractionPass.texture)"),
+        )
     }
 
     @Test fun refractionPassDisablesShadowing() {
@@ -302,6 +372,18 @@ class WaterRefractionMaterialTest {
             "WorldRenderer binds null refraction map when culled or in battery saver and restores refractionPass.texture when visible",
             r.contains("bindWaterRefractionMap(null)") &&
                 r.contains("bindWaterRefractionMap(refractionPass.texture)"),
+        )
+    }
+
+    @Test fun activeRefractionOutputsUnitAlphaToPreventGhosting() {
+        assertTrue(
+            "water.mat tracks refractionActive inside the uUseRefraction block",
+            src.contains("bool refractionActive = false;") && src.contains("refractionActive = true;"),
+        )
+        assertTrue(
+            "water.mat outputs alpha = 1.0 when refraction is active and preserves analytic opacity/reflectance fallback",
+            src.contains("float opacity = clamp(1.0 - exp(-materialParams.uFogDensity * 0.6 / facing), 0.45, 0.97);") &&
+                src.contains("float alpha = refractionActive ? 1.0 : clamp(max(opacity, reflectance), 0.0, 1.0);"),
         )
     }
 }
