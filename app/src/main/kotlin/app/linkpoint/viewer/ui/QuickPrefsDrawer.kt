@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.Sky
@@ -39,10 +40,12 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.world.FrameRateCap
 import kotlin.math.roundToInt
 
 /**
@@ -65,11 +68,13 @@ fun QuickPrefsDrawer(
     val cs = MaterialTheme.colorScheme
     val thumbstickPlacement by host.thumbstickPlacement.collectAsState()
     val joystickHorizontalMode by host.joystickHorizontalMode.collectAsState()
+    val hudOverlayLayout by host.hudOverlayLayoutSettings.collectAsState()
     val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
     val drawDistance by host.drawDistanceMeters.collectAsState()
     val maxComplexity by host.maxAvatarComplexity.collectAsState()
     val glowOn by host.glowOn.collectAsState()
     val batterySaver by host.batterySaverEnabled.collectAsState()
+    val frameRateCap by host.frameRateCap.collectAsState()
     val showHoverText by host.showHoverText.collectAsState()
     val showAvatarNameplates by host.showAvatarNameplates.collectAsState()
     val presenceCfg by host.session.presenceConfig.collectAsState()
@@ -126,6 +131,21 @@ fun QuickPrefsDrawer(
         ) {
             // Curated on-device Quick Routines strip
             QuickRoutinesSection(host = host)
+
+            HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+
+            // Global HUD Overlays Scaling & Viewport Edge Padding
+            ThemedSectionTitle(stringResource(R.string.hud_layout_section_title))
+            HudOverlayLayoutControls(
+                settings = hudOverlayLayout,
+                onGlobalScaleChange = host::setGlobalHudScale,
+                onHorizontalPaddingChange = host::setHudHorizontalPadding,
+                onTopPaddingChange = host::setHudTopPadding,
+                onBottomPaddingChange = host::setHudBottomPadding,
+                onSelectPreset = host::applyHudPaddingPreset,
+                onReset = host::resetHudOverlayLayoutSettings,
+                tagPrefix = "quick_prefs_hud_layout",
+            )
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
@@ -195,6 +215,12 @@ fun QuickPrefsDrawer(
                 onCheckedChange = { muted -> host.setAudio { it.copy(masterMuted = muted) } },
                 modifier = Modifier.testTag("quick_prefs_audio_master_mute"),
             )
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_quick_prefs_audio_ui_chimes),
+                checked = audioCfg.uiSoundsOn,
+                onCheckedChange = { enabled -> host.setAudio { it.copy(uiSoundsOn = enabled) } },
+                modifier = Modifier.testTag("quick_prefs_audio_ui_chimes"),
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -211,7 +237,7 @@ fun QuickPrefsDrawer(
                 for ((category, labelRes, tagSuffix) in quickAudioCategories) {
                     val enabled = audioCfg.isCategoryEnabled(category)
                     ThemedChip(
-                        selected = enabled && !audioCfg.masterMuted && audioCfg.uiSoundsOn,
+                        selected = enabled && audioCfg.uiSoundsOn,
                         onClick = { host.setAudio { it.withCategoryEnabled(category, !enabled) } },
                         label = { Text(stringResource(labelRes)) },
                         modifier = Modifier
@@ -366,6 +392,25 @@ fun QuickPrefsDrawer(
                 onCheckedChange = host::setBatterySaverEnabled,
                 modifier = Modifier.testTag("quick_prefs_battery_saver"),
             )
+            ThemedSectionTitle(stringResource(R.string.frame_rate_cap_title))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (cap in FrameRateCap.entries) {
+                    ThemedHudChip(
+                        label = stringResource(cap.labelRes()),
+                        selected = frameRateCap == cap,
+                        accent = cs.primary,
+                        role = Role.RadioButton,
+                        onClick = { host.setFrameRateCap(cap) },
+                        modifier = Modifier.testTag("quick_prefs_frame_rate_cap_${cap.key}"),
+                    )
+                }
+            }
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 

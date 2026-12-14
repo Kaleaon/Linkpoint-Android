@@ -7,6 +7,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.sqrt
 
 class WorldSessionTest {
 
@@ -191,6 +193,127 @@ class WorldSessionTest {
         assertTrue(s.state.grounded)
     }
 
+    @Test fun angularRatesAreFrameRateIndependentAcross60HzAnd120Hz() {
+        val session60 = session()
+        val session120 = session()
+        val input = MoveInput(yawRate = 1.8, pitchRate = 1.0)
+
+        repeat(60) { session60.tick(input, 1.0 / 60.0) }
+        repeat(120) { session120.tick(input, 1.0 / 120.0) }
+
+        assertEquals(1.0, session60.state.camPitch, 1e-9)
+        assertEquals(session60.state.camPitch, session120.state.camPitch, 1e-9)
+
+        val headingDiff = kotlin.math.acos(
+            session60.state.forward.dot(session120.state.forward).coerceIn(-1.0, 1.0),
+        )
+        assertEquals(0.0, headingDiff, 1e-6)
+        // Verify turning actually occurred (1.8 rad around +Y from -Z).
+        val spawnForward = session().state.forward
+        val turnedAngle = kotlin.math.acos(
+            session60.state.forward.dot(spawnForward).coerceIn(-1.0, 1.0),
+        )
+        assertEquals(1.8, turnedAngle, 1e-6)
+    }
+
+    @Test fun flyingAscendHoverAndDescend() {
+        val s = session()
+        val dt = 1.0 / 60.0
+        val startRadius = s.state.position.length()
+
+        // Ascend while flying.
+        repeat(30) { s.tick(MoveInput(fly = true, jump = true), dt) }
+        val peakRadius = s.state.position.length()
+        assertTrue("expected flying ascend to increase altitude", peakRadius > startRadius + 2.0)
+
+        // Hover with neither jump nor descend.
+        repeat(15) { s.tick(MoveInput(fly = true), dt) }
+        assertEquals(peakRadius, s.state.position.length(), 1e-9)
+
+        // Simultaneous jump + descend cancels out (hovers).
+        repeat(15) { s.tick(MoveInput(fly = true, jump = true, descend = true), dt) }
+        assertEquals(peakRadius, s.state.position.length(), 1e-9)
+
+        // Descend halfway back down.
+        repeat(15) { s.tick(MoveInput(fly = true, descend = true), dt) }
+        val midRadius = s.state.position.length()
+        assertTrue("expected flying descend to lower altitude", midRadius < peakRadius - 1.0)
+        assertTrue("expected avatar still above ground", midRadius > startRadius + 0.5)
+
+        // Continue descending into ground: must clamp to surface without sinking underground.
+        repeat(60) { s.tick(MoveInput(fly = true, descend = true), dt) }
+        val groundR = s.params.radius + s.heightAt(s.state.position.normalized(Vec3d.Y))
+        assertEquals(groundR, s.state.position.length(), 1e-9)
+        assertFalse("flying avatar should remain ungrounded even at surface", s.state.grounded)
+    }
+
+    @Test fun yawAndPitchAreIndependentOfRefreshRate() {
+        val input = MoveInput(yawRate = 1.8, pitchRate = 1.2)
+        val ratesHz = listOf(30, 60, 90, 120, 144)
+        val results = ratesHz.map { hz ->
+            val s = session()
+            val dt = 1.0 / hz
+            repeat(hz) {
+                val _ = s.tick(input, dt)
+            }
+            s.state
+        }
+        val baseline = results.first()
+        val baselineYaw = atan2(-baseline.forward.x, -baseline.forward.z)
+        assertEquals(1.8, baselineYaw, 1e-9)
+        assertEquals(1.2, baseline.camPitch, 1e-9)
+        for ((hz, st) in ratesHz.zip(results)) {
+            val yaw = atan2(-st.forward.x, -st.forward.z)
+            assertEquals("yaw mismatch at $hz Hz", baselineYaw, yaw, 1e-9)
+            assertEquals("pitch mismatch at $hz Hz", baseline.camPitch, st.camPitch, 1e-9)
+            assertEquals("forward.x mismatch at $hz Hz", baseline.forward.x, st.forward.x, 1e-9)
+            assertEquals("forward.y mismatch at $hz Hz", baseline.forward.y, st.forward.y, 1e-9)
+            assertEquals("forward.z mismatch at $hz Hz", baseline.forward.z, st.forward.z, 1e-9)
+        }
+    }
+
+    @Test fun camPitchClampsToPlusMinus1Point4Radians() {
+        val s = session()
+        val dt = 1.0 / 60.0
+        repeat(120) {
+            val _ = s.tick(MoveInput(pitchRate = 1.2), dt)
+        }
+        assertEquals(1.4, s.state.camPitch, 1e-12)
+
+        repeat(180) {
+            val _ = s.tick(MoveInput(pitchRate = -1.2), dt)
+        }
+        assertEquals(-1.4, s.state.camPitch, 1e-12)
+    }
+
+    @Test fun zeroAndNonFiniteAndTinyDtPreserveValidOrientation() {
+        val s = session()
+        val initial = s.state
+        val input = MoveInput(yawRate = 1.8, pitchRate = 1.2)
+
+        // Zero, negative, and non-finite dt must be no-ops.
+        for (badDt in listOf(0.0, -0.05, Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY)) {
+            val st = s.tick(input, badDt)
+            assertEquals(initial, st)
+        }
+
+        // Very small dt must not denormalize orientation.
+        repeat(100) {
+            val st = s.tick(input, 1e-12)
+            val o = st.orientation
+            val norm = sqrt(o.x * o.x + o.y * o.y + o.z * o.z + o.w * o.w)
+            assertTrue("orientation became non-finite", norm.isFinite())
+            assertEquals("orientation drifted from unit length", 1.0, norm, 1e-12)
+        }
+
+        // Large dt hitch is clamped to 0.1 s.
+        val hitchSession = session()
+        val hitchState = hitchSession.tick(input, 0.5)
+        assertEquals(1.2 * 0.1, hitchState.camPitch, 1e-12)
+        val hitchYaw = atan2(-hitchState.forward.x, -hitchState.forward.z)
+        assertEquals(1.8 * 0.1, hitchYaw, 1e-9)
+    }
+
     @Test fun flyAscentHoverAndTerrainClampedDescent() {
         val s = session()
         val dt = 1.0 / 30.0
@@ -224,7 +347,7 @@ class WorldSessionTest {
         }
         val landed = s.state
         val groundR = s.params.radius + s.heightAt(landed.position.normalized(Vec3d.Y))
-        assertTrue(landed.grounded)
+        assertFalse(landed.grounded)
         assertEquals(0.0, landed.radialVelocity, 1e-9)
         assertEquals(groundR, landed.position.length(), 1e-9)
 

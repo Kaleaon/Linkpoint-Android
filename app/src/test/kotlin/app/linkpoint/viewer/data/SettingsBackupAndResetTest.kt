@@ -157,6 +157,10 @@ class SettingsBackupAndResetTest {
         // Verify no duplicate exact keys in registry
         val exactKeys = PrefsKeyRegistry.EXACT_KEYS.map { it.key }
         assertEquals("Duplicate exact keys in PrefsKeyRegistry", exactKeys.size, exactKeys.toSet().size)
+        val frameRateCapSpec = PrefsKeyRegistry.resolve("frame_rate_cap")
+        assertNotNull("Expected frame_rate_cap in PrefsKeyRegistry", frameRateCapSpec)
+        assertEquals(SettingsCategory.GRAPHICS_PHOTOTOOLS, frameRateCapSpec?.category)
+        assertEquals(PrefValueType.STRING, frameRateCapSpec?.valueType)
 
         // Verify all excluded keys and prefixes resolve to null
         val forbiddenSamples = listOf(
@@ -512,5 +516,60 @@ class SettingsBackupAndResetTest {
         prefs.restoreSettingsRollback(rollback)
         assertTrue("Migration sentinel must survive rollback restore", prefs.appLocaleMigratedToPlatform)
         assertEquals("fr", prefs.appLanguageTag)
+    }
+
+    @Test
+    fun notificationToneUrisAreBackedUpRestoredResetAndRolledBackWhileRevisionsStayExcluded() {
+        val toneResolved = PrefsKeyRegistry.resolve("${Prefs.KEY_NOTIFY_TONE_PREFIX}private_im")
+        assertNotNull(toneResolved)
+        assertEquals(SettingsCategory.SOCIAL_AO, toneResolved!!.category)
+        assertEquals(PrefValueType.STRING, toneResolved.valueType)
+
+        val revKey = "${Prefs.KEY_NOTIFY_REVISION_PREFIX}private_im"
+        assertTrue(PrefsKeyRegistry.isExcludedKey(revKey))
+        assertNull(PrefsKeyRegistry.resolve(revKey))
+
+        val sourceSp = BackupTestSharedPreferences()
+        val sourcePrefs = Prefs(sourceSp)
+        sourcePrefs.setNotificationToneUri("private_im", "content://media/internal/audio/media/42")
+        sourcePrefs.setNotificationToneUri("group_chat", "content://media/internal/audio/media/77")
+        sourcePrefs.setNotificationChannelRevision("private_im", 5)
+        sourcePrefs.setNotificationChannelRevision("group_chat", 3)
+
+        val exported = sourcePrefs.exportSettingsBackup(
+            appVersion = "2.5.0",
+            categories = setOf(SettingsCategory.SOCIAL_AO),
+            now = Instant.parse("2026-12-14T12:00:00Z"),
+        )
+        val json = SettingsBackupCodec.encode(exported)
+        assertTrue(json.contains("${Prefs.KEY_NOTIFY_TONE_PREFIX}private_im"))
+        assertTrue(json.contains("${Prefs.KEY_NOTIFY_TONE_PREFIX}group_chat"))
+        assertFalse("Device-local revisions must never be exported", json.contains(Prefs.KEY_NOTIFY_REVISION_PREFIX))
+
+        val decoded = (SettingsBackupCodec.decode(json) as SettingsBackupParseResult.Success).document
+        val targetSp = BackupTestSharedPreferences()
+        val targetPrefs = Prefs(targetSp)
+        targetPrefs.setNotificationChannelRevision("private_im", 2)
+        targetPrefs.setNotificationChannelRevision("group_chat", 1)
+
+        val _ = targetPrefs.importSettingsBackup(decoded, setOf(SettingsCategory.SOCIAL_AO))
+        assertEquals("content://media/internal/audio/media/42", targetPrefs.notificationToneUri("private_im"))
+        assertEquals("content://media/internal/audio/media/77", targetPrefs.notificationToneUri("group_chat"))
+        assertEquals(2, targetPrefs.notificationChannelRevision("private_im"))
+        assertEquals(1, targetPrefs.notificationChannelRevision("group_chat"))
+
+        // Scoped reset of SOCIAL_AO clears tone URIs while preserving device-local revisions
+        val rollback = targetPrefs.resetSettingsCategories(setOf(SettingsCategory.SOCIAL_AO))
+        assertNull(targetPrefs.notificationToneUri("private_im"))
+        assertNull(targetPrefs.notificationToneUri("group_chat"))
+        assertEquals(2, targetPrefs.notificationChannelRevision("private_im"))
+        assertEquals(1, targetPrefs.notificationChannelRevision("group_chat"))
+
+        // Undo restores custom tone URIs without overwriting device-local revisions
+        targetPrefs.restoreSettingsRollback(rollback)
+        assertEquals("content://media/internal/audio/media/42", targetPrefs.notificationToneUri("private_im"))
+        assertEquals("content://media/internal/audio/media/77", targetPrefs.notificationToneUri("group_chat"))
+        assertEquals(2, targetPrefs.notificationChannelRevision("private_im"))
+        assertEquals(1, targetPrefs.notificationChannelRevision("group_chat"))
     }
 }

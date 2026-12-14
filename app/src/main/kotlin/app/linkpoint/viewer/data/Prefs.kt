@@ -3,6 +3,7 @@ package app.linkpoint.viewer.data
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
@@ -19,8 +20,14 @@ import app.linkpoint.viewer.world.SsaoQuality
 import java.util.UUID
 
 /** Small on-device settings store. Saved passwords & MFA device hashes are encrypted via Android Keystore AES-GCM. */
-class Prefs(private val sp: SharedPreferences) {
-    constructor(context: Context) : this(context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE))
+class Prefs(
+    private val sp: SharedPreferences,
+    val deviceTierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
+) {
+    constructor(
+        context: Context,
+        deviceTierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
+    ) : this(context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE), deviceTierDefaults)
 
     var paletteKey: String
         get() = sp.getString("palette", "ink") ?: "ink"
@@ -51,12 +58,12 @@ class Prefs(private val sp: SharedPreferences) {
 
     /** Optional CRT scanline & subtle phosphor vignette overlay when Pip-Boy layout is active. */
     var crtEffectsEnabled: Boolean
-        get() = sp.getBoolean("crt_effects_enabled", true)
+        get() = sp.getBoolean("crt_effects_enabled", deviceTierDefaults.crtEffectsEnabled)
         set(v) = sp.edit { putBoolean("crt_effects_enabled", v) }
 
     /** Optional Liquid Glass AGSL refractive shader, frosted blur, and wave atmosphere effects. */
     var glassEffectsEnabled: Boolean
-        get() = sp.getBoolean("glass_effects_enabled", true)
+        get() = sp.getBoolean("glass_effects_enabled", deviceTierDefaults.glassEffectsEnabled)
         set(v) = sp.edit { putBoolean("glass_effects_enabled", v) }
     var gridKey: String
         get() {
@@ -224,7 +231,7 @@ class Prefs(private val sp: SharedPreferences) {
     // reflections cubemap + skybox follow the resolved region sky. Default on; off
     // restores the flat-colour skybox and the legacy ambient/directional lighting.
     var dynamicSkyIbl: Boolean
-        get() = sp.getBoolean("dynamic_sky_ibl", true)
+        get() = sp.getBoolean("dynamic_sky_ibl", deviceTierDefaults.dynamicSkyIbl)
         set(v) = sp.edit { putBoolean("dynamic_sky_ibl", v) }
 
     // Shadow detail (design §6, E-3 spot shadows): the viewer's
@@ -232,7 +239,7 @@ class Prefs(private val sp: SharedPreferences) {
     // Default 2 (viewer default); spot shadows run iff >= 2. Level 1 is
     // currently a no-op in the trunk (sun shadows are a later gap).
     var shadowDetail: Int
-        get() = sp.getInt("shadow_detail", app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT)
+        get() = sp.getInt("shadow_detail", deviceTierDefaults.shadowDetail)
         set(v) = sp.edit { putInt("shadow_detail", v.coerceIn(0, 2)) }
 
     // Glow / bloom (design §6, E-5): the viewer's RenderGlow — the bloom
@@ -240,7 +247,7 @@ class Prefs(private val sp: SharedPreferences) {
     // the post-processing-off view (materials already output display-ready
     // colour, so nothing else changes).
     var glowOn: Boolean
-        get() = sp.getBoolean("glow_on", app.linkpoint.core.scene.GLOW_DEFAULT)
+        get() = sp.getBoolean("glow_on", deviceTierDefaults.glowOn)
         set(v) = sp.edit { putBoolean("glow_on", v) }
 
     /** Show projected in-world `llSetText` object hover text labels over the 3D viewport. */
@@ -258,7 +265,7 @@ class Prefs(private val sp: SharedPreferences) {
         set(v) = sp.edit { putString("anti_aliasing_mode", v.key) }
 
     var ssaoQuality: SsaoQuality
-        get() = SsaoQuality.byKey(sp.getString("ssao_quality", SsaoQuality.DEFAULT.key))
+        get() = SsaoQuality.byKey(sp.getString("ssao_quality", deviceTierDefaults.ssaoQualityKey))
         set(v) = sp.edit { putString("ssao_quality", v.key) }
 
     var ssrEnabled: Boolean
@@ -385,6 +392,8 @@ class Prefs(private val sp: SharedPreferences) {
         internal const val KEY_NOTIFY_TONE_PREFIX = "notify_tone_"
         internal const val KEY_NOTIFY_REVISION_PREFIX = "notify_channel_rev_"
         internal const val KEY_NOTIFY_CHAT_BUBBLES = "notify_chat_bubbles"
+        internal const val KEY_CACHED_GPU_RENDERER = "cached_gpu_renderer"
+        internal const val KEY_CACHED_GPU_RENDERER_FINGERPRINT = "cached_gpu_renderer_fingerprint"
 
         /** Tri-state notification tone sentinel representing an explicitly silent channel. */
         const val NOTIFICATION_TONE_SILENT = "silent"
@@ -560,7 +569,7 @@ class Prefs(private val sp: SharedPreferences) {
 
     /** Configurable GPU texture VRAM budget in megabytes (64..1024 MB, default 256 MB). */
     var vramBudgetMb: Int
-        get() = sp.getInt("vram_budget_mb", 256).coerceIn(64, 1024)
+        get() = sp.getInt("vram_budget_mb", deviceTierDefaults.vramBudgetMb).coerceIn(64, 1024)
         set(v) = sp.edit { putInt("vram_budget_mb", v.coerceIn(64, 1024)) }
 
     /** Max avatar render complexity (ARC) before JellyDoll fallback (20k..350k, default 120k). */
@@ -588,7 +597,7 @@ class Prefs(private val sp: SharedPreferences) {
     var drawDistanceMeters: Float
         get() = sp.getFloat(
             "draw_distance_meters",
-            app.linkpoint.viewer.world.WorldRenderOptimization.DEFAULT_DRAW_DISTANCE_METERS,
+            deviceTierDefaults.drawDistanceMeters,
         ).coerceIn(
             app.linkpoint.viewer.world.WorldRenderOptimization.MIN_DRAW_DISTANCE_METERS,
             app.linkpoint.viewer.world.WorldRenderOptimization.MAX_DRAW_DISTANCE_METERS,
@@ -604,7 +613,7 @@ class Prefs(private val sp: SharedPreferences) {
     var maxDrawnObjects: Int
         get() = sp.getInt(
             "max_drawn_objects",
-            app.linkpoint.viewer.world.WorldRenderOptimization.DEFAULT_DRAWN_OBJECTS,
+            deviceTierDefaults.maxDrawnObjects,
         ).coerceIn(
             app.linkpoint.viewer.world.WorldRenderOptimization.MIN_DRAWN_OBJECTS,
             app.linkpoint.viewer.world.WorldRenderOptimization.MAX_DRAWN_OBJECTS,
@@ -648,9 +657,15 @@ class Prefs(private val sp: SharedPreferences) {
             ?: app.linkpoint.viewer.world.VSyncMode.DEFAULT.key
         set(v) = sp.edit { putString("vsync_mode", app.linkpoint.viewer.world.VSyncMode.byKey(v).key) }
 
+    /** Decoupled user frame-rate cap (`auto`, `24`, `30`, `45`, `60`; default `auto`). */
+    var frameRateCapKey: String
+        get() = sp.getString("frame_rate_cap", app.linkpoint.viewer.world.FrameRateCap.DEFAULT.key)
+            ?: app.linkpoint.viewer.world.FrameRateCap.DEFAULT.key
+        set(v) = sp.edit { putString("frame_rate_cap", app.linkpoint.viewer.world.FrameRateCap.byKey(v).key) }
+
     /** Predictive frustum mipmap preloading: preloads low-res mipmaps before objects enter the viewport. */
     var predictiveTexturePreloading: Boolean
-        get() = sp.getBoolean("predictive_texture_preloading", true)
+        get() = sp.getBoolean("predictive_texture_preloading", deviceTierDefaults.predictiveTexturePreloading)
         set(v) = sp.edit { putBoolean("predictive_texture_preloading", v) }
 
     /** User-saved named Second Life–style graphics presets (JSON). */
@@ -874,7 +889,7 @@ class Prefs(private val sp: SharedPreferences) {
 
     /** Total disk cache cap across sounds, streaming, textures, meshes/assets, & downloads (256 MB .. 100 GB). */
     var cacheTotalLimitMb: Int
-        get() = sp.getInt("cache_total_limit_mb", AssetCacheManager.DEFAULT_TOTAL_CACHE_MB)
+        get() = sp.getInt("cache_total_limit_mb", deviceTierDefaults.cacheTotalLimitMb)
             .coerceIn(AssetCacheManager.MIN_TOTAL_CACHE_MB, AssetCacheManager.MAX_TOTAL_CACHE_MB)
         set(v) = sp.edit {
             putInt(
@@ -1024,7 +1039,7 @@ class Prefs(private val sp: SharedPreferences) {
 
     /** Keep the 3D Filament scene warm in the background when switching to Chat, Map, or other tabs. */
     var keepWorldSceneInBackground: Boolean
-        get() = sp.getBoolean("keep_world_scene_in_background", true)
+        get() = sp.getBoolean("keep_world_scene_in_background", deviceTierDefaults.keepWorldSceneInBackground)
         set(v) = sp.edit { putBoolean("keep_world_scene_in_background", v) }
 
     /** Opt-in Android Picture-in-Picture mode when leaving the live 3D World viewport (default off). */
@@ -1052,6 +1067,16 @@ class Prefs(private val sp: SharedPreferences) {
         set(v) = sp.edit {
             putString("filament_graphics_api", app.linkpoint.viewer.world.FilamentGraphicsApi.byKey(v).key)
         }
+
+    /** Cached EGL `GL_RENDERER` string probed on this device, invalidated when `Build.FINGERPRINT` changes. */
+    var cachedGpuRenderer: String
+        get() = sp.getString(KEY_CACHED_GPU_RENDERER, "") ?: ""
+        set(v) = sp.edit { putString(KEY_CACHED_GPU_RENDERER, v) }
+
+    /** `Build.FINGERPRINT` associated with [cachedGpuRenderer]. */
+    var cachedGpuRendererFingerprint: String
+        get() = sp.getString(KEY_CACHED_GPU_RENDERER_FINGERPRINT, "") ?: ""
+        set(v) = sp.edit { putString(KEY_CACHED_GPU_RENDERER_FINGERPRINT, v) }
 
     /** Sun/moon radial god rays shader pass toggle. */
     var auroraGodRaysEnabled: Boolean
@@ -1110,6 +1135,24 @@ class Prefs(private val sp: SharedPreferences) {
     var thumbstickPlacement: ThumbstickPlacement
         get() = ThumbstickPlacement.fromKey(sp.getString("thumbstick_placement", null))
         set(v) = sp.edit { putString("thumbstick_placement", v.name) }
+
+    /** Global HUD overlay scale (0.50..1.75) and viewport edge padding (0.00..0.30) settings. */
+    var hudOverlayLayoutSettings: HudOverlayLayoutSettings
+        get() = HudOverlayLayoutSettings(
+            globalScale = sp.getFloat("hud_global_scale", HudOverlayLayoutSettings.DEFAULT_GLOBAL_SCALE),
+            horizontalPadding = sp.getFloat("hud_padding_horizontal", HudOverlayLayoutSettings.DEFAULT_PADDING),
+            topPadding = sp.getFloat("hud_padding_top", HudOverlayLayoutSettings.DEFAULT_PADDING),
+            bottomPadding = sp.getFloat("hud_padding_bottom", HudOverlayLayoutSettings.DEFAULT_PADDING),
+        ).normalized()
+        set(v) {
+            val normalized = v.normalized()
+            sp.edit {
+                putFloat("hud_global_scale", normalized.globalScale)
+                putFloat("hud_padding_horizontal", normalized.horizontalPadding)
+                putFloat("hud_padding_top", normalized.topPadding)
+                putFloat("hud_padding_bottom", normalized.bottomPadding)
+            }
+        }
 
     /** Persist incoming/outgoing local chat, IMs, and group messages to app-private chat logs. */
     var chatLogsEnabled: Boolean
