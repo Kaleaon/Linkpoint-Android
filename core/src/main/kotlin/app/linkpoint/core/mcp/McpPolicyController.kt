@@ -269,12 +269,30 @@ class McpPolicyController(
         _auditLog.value = emptyList()
     }
 
+    /** Record an explicit governance or local-routine lifecycle event in the live audit trail. */
+    fun recordAuditEvent(
+        clientName: String,
+        action: String,
+        summary: String,
+        decision: McpAuditDecision,
+        note: String = "",
+    ) {
+        recordAudit(
+            clientName = clientName,
+            action = action,
+            summary = summary,
+            decision = decision,
+            note = note,
+        )
+    }
+
     /** Authorize and execute an MCP `tools/call` invocation with synchronous confirmation if required. */
     suspend fun authorizeAndExecuteTool(
         clientName: String,
         toolName: String,
         arguments: JsonObject,
         bridge: McpSessionBridge,
+        userInitiated: Boolean = false,
     ): McpExecutionResult {
         val summary = summarizeArguments(arguments)
         val def = McpCatalog.TOOLS_BY_NAME[toolName]
@@ -305,6 +323,9 @@ class McpPolicyController(
         val decisionForAudit: McpAuditDecision
         if (effectiveAutoAllow) {
             decisionForAudit = McpAuditDecision.ALLOWED
+        } else if (userInitiated && !def.requireConfirmationFloor) {
+            // The user directly tapped a curated on-device Quick Routine for a safe, non-floor tool.
+            decisionForAudit = McpAuditDecision.APPROVED_ONCE
         } else {
             val reqId = UUID.randomUUID().toString().take(12)
             val now = clock()

@@ -1,0 +1,134 @@
+package app.linkpoint.core.worlds
+
+import app.linkpoint.core.login.DestinationKind
+import app.linkpoint.core.login.Grid
+import kotlin.math.abs
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WorldSessionTest {
+
+    private fun session(seed: Long = 42L) = LocalWorldSession(PlanetParams(seed = seed), "Tester")
+
+    @Test fun generationIsDeterministicPerSeed() {
+        val a = session(42L)
+        val b = session(42L)
+        val c = session(43L)
+        val dirs = listOf(Vec3d.Y, Vec3d.X, Vec3d(1.0, 2.0, 3.0), Vec3d(-0.5, 0.25, 0.75))
+        for (d in dirs) assertEquals(a.heightAt(d), b.heightAt(d), 0.0)
+        assertTrue(dirs.any { abs(a.heightAt(it) - c.heightAt(it)) > 1e-6 })
+    }
+
+    @Test fun spawnStandsOnSurface() {
+        val s = session()
+        val st = s.state
+        val groundR = s.params.radius + s.heightAt(st.position.normalized(Vec3d.Y))
+        assertEquals(groundR, st.position.length(), 1e-9)
+        assertTrue(st.grounded)
+    }
+
+    @Test fun walkingOverPoleDoesNotFlip() {
+        val s = session()
+        // Face -Z from spawn (up +Y) and walk forward a full circumference:
+        // passes over both poles. Orientation must stay finite, up must
+        // track the surface normal, and heading must not snap 180 degrees
+        // in a single tick (the pole-flip failure mode).
+        var prevForward = s.state.forward
+        var maxHeadingStep = 0.0
+        val dt = 1.0 / 30.0
+        val steps = (2.0 * Math.PI * s.params.radius / LocalWorldSession.WALK_SPEED / dt).toInt() + 60
+        repeat(steps) {
+            val st = s.tick(MoveInput(forward = 1.0), dt)
+            assertTrue(st.position.length().isFinite())
+            val upDot = st.orientation.rotate(Vec3d.Y).dot(st.up)
+            assertTrue("up drifted from surface normal: $upDot", upDot > 0.999)
+            val step = kotlin.math.acos(st.forward.dot(prevForward).coerceIn(-1.0, 1.0))
+            if (step > maxHeadingStep) maxHeadingStep = step
+            prevForward = st.forward
+        }
+        assertTrue("heading snapped $maxHeadingStep rad in one tick", maxHeadingStep < 0.2)
+        // Roughly back near spawn after a full loop (terrain slope aside).
+        val spawn = session().state.position
+        assertTrue("did not complete the loop", s.state.position.minus(spawn).length() < 12.0)
+    }
+
+    @Test fun jumpLeavesAndReturnsToGround() {
+        val s = session()
+        s.tick(MoveInput(jump = true), 1.0 / 30.0)
+        var sawAirborne = false
+        repeat(120) {
+            val st = s.tick(MoveInput.NONE, 1.0 / 30.0)
+            if (!st.grounded) sawAirborne = true
+        }
+        assertTrue(sawAirborne)
+        assertTrue(s.state.grounded)
+    }
+
+    @Test fun cameraPoseIsBehindAndAbove() {
+        val s = session()
+        val (camPos, _) = s.cameraPose()
+        val st = s.state
+        val behind = camPos.minus(st.position).dot(st.forward)
+        assertTrue("camera not behind avatar: $behind", behind < 0.0)
+        assertTrue(camPos.length() > st.position.length())
+    }
+
+    @Test fun planetMeshMatchesHeightFunctionAndFacesOutward() {
+        val s = session()
+        val mesh = PlanetMesh.generate(s, resolution = 16)
+        assertEquals(6 * 17 * 17, mesh.vertexCount)
+        for (v in 0 until mesh.vertexCount step 97) {
+            val p = Vec3d(
+                mesh.positions[v * 3].toDouble(),
+                mesh.positions[v * 3 + 1].toDouble(),
+                mesh.positions[v * 3 + 2].toDouble(),
+            )
+            val expected = s.params.radius + s.heightAt(p.normalized(Vec3d.Y))
+            assertEquals(expected, p.length(), 1e-3)
+        }
+        // First triangle of each face must wind outward (normal . centroid > 0).
+        for (f in 0 until 6) {
+            val i0 = mesh.indices[f * 16 * 16 * 6]
+            val i1 = mesh.indices[f * 16 * 16 * 6 + 1]
+            val i2 = mesh.indices[f * 16 * 16 * 6 + 2]
+            fun vert(i: Int) = Vec3d(
+                mesh.positions[i * 3].toDouble(),
+                mesh.positions[i * 3 + 1].toDouble(),
+                mesh.positions[i * 3 + 2].toDouble(),
+            )
+            val a = vert(i0); val b = vert(i1); val c = vert(i2)
+            val n = b.minus(a).cross(c.minus(a))
+            val centroid = a.plus(b).plus(c)
+            assertTrue("face $f winds inward", n.dot(centroid) > 0.0)
+        }
+    }
+
+    @Test fun storedCustomGridsDecodeIdenticallyWithoutKindField() {
+        // Pre-Worlds stored JSON: no kind/worldSeed/worldTicket fields.
+        val legacy = """[{"key":"mygrid","label":"My Grid","loginUrl":"http://login.example.org/","splashUrl":"","destinationsUrl":"","gridInfoUrl":"","statusApiUrl":"","termsUrl":""}]"""
+        val decoded = Grid.decodeCustomList(legacy)
+        assertEquals(1, decoded.size)
+        assertEquals(DestinationKind.LINDEN_GRID, decoded[0].kind)
+        assertEquals("mygrid", decoded[0].key)
+        assertEquals("http://login.example.org/", decoded[0].loginUrl)
+        assertEquals(0L, decoded[0].worldSeed)
+        assertEquals("", decoded[0].worldTicket)
+    }
+
+    @Test fun storedWorldDestinationDecodesAndRoundTrips() {
+        val world = Grid(
+            key = "world:home", label = "Home Planet", loginUrl = "",
+            kind = DestinationKind.LINKPOINT_WORLD, worldTicket = "ticket-abc", worldSeed = 7L,
+        )
+        val encoded = Grid.encodeCustomList(listOf(world, Grid.AGNI))
+        val decoded = Grid.decodeCustomList(encoded)
+        assertEquals(1, decoded.size) // preset filtered out
+        assertEquals(world, decoded[0])
+        // Non-namespaced world keys and preset keys are rejected.
+        val bad = """[{"key":"home","label":"X","loginUrl":"","kind":"LINKPOINT_WORLD","worldSeed":1}]"""
+        assertTrue(Grid.decodeCustomList(bad).isEmpty())
+        assertEquals(DestinationKind.LINKPOINT_WORLD, Grid.MY_WORLD.kind)
+        assertEquals(Grid.MY_WORLD, Grid.byKey(Grid.MY_WORLD.key))
+    }
+}

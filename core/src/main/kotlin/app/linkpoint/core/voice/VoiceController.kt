@@ -87,6 +87,14 @@ class VoiceController(
     /** The active session's state (IDLE when there is none). */
     val state: StateFlow<VoiceSessionState> = _state
 
+    private val _voiceContinuityActive = MutableStateFlow(false)
+
+    /**
+     * Whether voice continuity intent is active across live sessions, transient region/parcel
+     * transitions, ICE reprovision retries, or deferred offline handover recovery.
+     */
+    val voiceContinuityActive: StateFlow<Boolean> = _voiceContinuityActive
+
     private val _failure = MutableStateFlow<String?>(null)
 
     /** Why the last session failed, when it did. */
@@ -141,6 +149,17 @@ class VoiceController(
 
     @Volatile
     private var pendingMultiagentForRejoin: VoiceChannelSpec.Multiagent? = null
+
+    private data class PendingOfflineRecovery(
+        val spec: VoiceChannelSpec,
+        val primary: Boolean,
+        val regionGeneration: Long,
+    )
+
+    private val offlineRecoveryLock = Any()
+
+    @Volatile
+    private var pendingOfflineRecovery: PendingOfflineRecovery? = null
 
     private val regionGeneration = AtomicLong(0L)
 
@@ -218,6 +237,9 @@ class VoiceController(
     ) {
         val gen = regionGeneration.incrementAndGet()
         pendingParcelForRejoin = null
+        synchronized(offlineRecoveryLock) {
+            pendingOfflineRecovery = null
+        }
         if (activeSpec !is VoiceChannelSpec.Multiagent) {
             leaveInternal(clearSpatialIntent = false)
         }
@@ -279,6 +301,9 @@ class VoiceController(
      */
     fun onDisconnected(preserveIntent: Boolean = false) {
         regionGeneration.incrementAndGet()
+        synchronized(offlineRecoveryLock) {
+            pendingOfflineRecovery = null
+        }
         if (preserveIntent) {
             when (val current = activeSpec) {
                 is VoiceChannelSpec.Multiagent -> {
@@ -322,8 +347,39 @@ class VoiceController(
         _parcelVoice.value = null
     }
 
-    /** Notify the active voice session of a network handover so it can restart ICE. */
+    /** Notify the active voice session of a network handover so it can restart ICE, or recover a deferred offline failure. */
     fun onNetworkHandover() {
+        val pending = synchronized(offlineRecoveryLock) {
+            val current = pendingOfflineRecovery
+            if (current != null && isOnline()) {
+                pendingOfflineRecovery = null
+                if (current.regionGeneration == regionGeneration.get()) current else null
+            } else {
+                null
+            }
+        }
+        if (pending != null) {
+            iceRetryJob?.cancel()
+            iceRetryJob = scope.launch {
+                try {
+                    if (regionGeneration.get() != pending.regionGeneration) return@launch
+                    if (!isOnline()) {
+                        synchronized(offlineRecoveryLock) {
+                            if (pendingOfflineRecovery == null && regionGeneration.get() == pending.regionGeneration) {
+                                pendingOfflineRecovery = pending
+                            }
+                        }
+                        return@launch
+                    }
+                    joinInternal(pending.spec, pending.primary, iceRetryAttempt = 0)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Failure state is mirrored from the retried session.
+                }
+            }
+            return
+        }
         session?.onNetworkHandover()
     }
 
@@ -371,6 +427,7 @@ class VoiceController(
                 if (activeSpec is VoiceChannelSpec.Local) {
                     leaveInternal(clearSpatialIntent = false)
                 }
+                _voiceContinuityActive.value = false
             }
         }
         return info
@@ -386,6 +443,9 @@ class VoiceController(
         spatialJoinDesired = spec is VoiceChannelSpec.Local
         pendingParcelForRejoin = null
         pendingMultiagentForRejoin = null
+        synchronized(offlineRecoveryLock) {
+            pendingOfflineRecovery = null
+        }
         val resolvedLabel = callLabel?.takeIf { it.isNotBlank() } ?: when (spec) {
             is VoiceChannelSpec.Local -> "Spatial Voice"
             is VoiceChannelSpec.Multiagent -> "Voice Call"
@@ -500,6 +560,7 @@ class VoiceController(
             if (activeSpec is VoiceChannelSpec.Local) {
                 leaveInternal(clearSpatialIntent = false)
             }
+            _voiceContinuityActive.value = false
             return
         }
         val curSession = session
@@ -553,6 +614,9 @@ class VoiceController(
             s.state.collect {
                 if (session !== s) return@collect
                 _state.value = it
+                if (it == VoiceSessionState.CONNECTING || it == VoiceSessionState.CONNECTED) {
+                    _voiceContinuityActive.value = true
+                }
             }
         }
         mirrorJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -637,31 +701,49 @@ class VoiceController(
                 _events.tryEmit(event)
                 if (event is VoiceEvent.IceConnectionFailed &&
                     session === s &&
-                    currentIceRetryAttempt < MAX_ICE_REPROVISION_ATTEMPTS &&
-                    isOnline() &&
-                    regionGeneration.get() == joinGen &&
-                    retryTriggered.compareAndSet(false, true)
+                    regionGeneration.get() == joinGen
                 ) {
-                    val nextAttempt = currentIceRetryAttempt + 1
-                    val immediateTurnRetry = currentIceRetryAttempt == 0 &&
-                        !startedWithCachedIceServers &&
-                        cachedIceServers.isNotEmpty()
-                    val backoffMs = if (immediateTurnRetry) {
-                        0L
-                    } else {
-                        val shift = (if (currentIceRetryAttempt > 0) currentIceRetryAttempt - 1 else 0).coerceAtMost(4)
-                        iceRetryBaseBackoffMs * (1L shl shift)
-                    }
-                    iceRetryJob = scope.launch {
-                        try {
-                            if (backoffMs > 0L) delay(backoffMs)
-                            if (!isOnline() || regionGeneration.get() != joinGen || session !== s) return@launch
-                            joinInternal(spec, primary, iceRetryAttempt = nextAttempt)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            // Failure state is mirrored from the retried session.
+                    if (!isOnline()) {
+                        synchronized(offlineRecoveryLock) {
+                            pendingOfflineRecovery = PendingOfflineRecovery(spec, primary, joinGen)
                         }
+                        _voiceContinuityActive.value = true
+                    } else if (currentIceRetryAttempt < MAX_ICE_REPROVISION_ATTEMPTS &&
+                        retryTriggered.compareAndSet(false, true)
+                    ) {
+                        val nextAttempt = currentIceRetryAttempt + 1
+                        val immediateTurnRetry = currentIceRetryAttempt == 0 &&
+                            !startedWithCachedIceServers &&
+                            cachedIceServers.isNotEmpty()
+                        val backoffMs = if (immediateTurnRetry) {
+                            0L
+                        } else {
+                            val shift = (if (currentIceRetryAttempt > 0) currentIceRetryAttempt - 1 else 0).coerceAtMost(4)
+                            iceRetryBaseBackoffMs * (1L shl shift)
+                        }
+                        iceRetryJob = scope.launch {
+                            try {
+                                if (backoffMs > 0L) delay(backoffMs)
+                                if (regionGeneration.get() != joinGen || session !== s) return@launch
+                                if (!isOnline()) {
+                                    synchronized(offlineRecoveryLock) {
+                                        pendingOfflineRecovery = PendingOfflineRecovery(spec, primary, joinGen)
+                                    }
+                                    _voiceContinuityActive.value = true
+                                    return@launch
+                                }
+                                joinInternal(spec, primary, iceRetryAttempt = nextAttempt)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                // Failure state is mirrored from the retried session.
+                            }
+                        }
+                    } else if (currentIceRetryAttempt >= MAX_ICE_REPROVISION_ATTEMPTS) {
+                        synchronized(offlineRecoveryLock) {
+                            pendingOfflineRecovery = null
+                        }
+                        _voiceContinuityActive.value = false
                     }
                 }
             }
@@ -689,6 +771,12 @@ class VoiceController(
         } catch (e: Exception) {
             // The session object stays reachable through the flows so the
             // app can read the failure; a later join replaces it.
+            if (session === s) {
+                val hasPendingOffline = synchronized(offlineRecoveryLock) { pendingOfflineRecovery != null }
+                if (!hasPendingOffline && iceRetryJob?.isActive != true) {
+                    _voiceContinuityActive.value = false
+                }
+            }
             throw e
         }
     }
@@ -706,6 +794,10 @@ class VoiceController(
             spatialJoinDesired = false
             pendingParcelForRejoin = null
             pendingMultiagentForRejoin = null
+            synchronized(offlineRecoveryLock) {
+                pendingOfflineRecovery = null
+            }
+            _voiceContinuityActive.value = false
         }
         val retryJob = iceRetryJob
         if (retryJob != null && retryJob !== currentJob) {

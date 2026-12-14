@@ -278,6 +278,37 @@ fun McpControlCenterScreen(
             }
         }
 
+        // ---- Curated On-Device Quick Routines ----
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = cs.surfaceContainer),
+                border = BorderStroke(1.dp, cs.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("mcp_quick_routines_card"),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.quick_routines_section_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(R.string.quick_routines_mcp_card_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                    QuickRoutinesSection(
+                        host = host,
+                        showSectionTitle = false,
+                    )
+                }
+            }
+        }
+
         // ---- Server Endpoint, Internet Access & Security Card ----
         item {
             Card(
