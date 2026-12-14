@@ -4673,6 +4673,7 @@ class ViewerHost(
         notifyPrivateIm.value = prefs.notifyPrivateIm
         notifyGroupChat.value = prefs.notifyGroupChat
         notifyLocalChat.value = prefs.notifyLocalChat
+        notifyInventoryOffers.value = prefs.notifyInventoryOffers
         notifyWorldAlerts.value = prefs.notifyWorldAlerts
         rlvaEnabled.value = prefs.rlvaEnabled
         rlvaOwnerVerificationMode.value = prefs.rlvaOwnerVerificationMode
