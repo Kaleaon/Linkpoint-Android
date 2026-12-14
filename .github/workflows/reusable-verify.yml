@@ -62,9 +62,11 @@ jobs:
         with:
           fetch-depth: 2
 
-      - name: Run CI helper unit tests
+      - name: Run CI and OpenSim helper unit tests
         if: needs.preflight.outputs.code == 'true'
-        run: python3 -m unittest discover -s tools/ci
+        run: |
+          python3 -m unittest discover -s tools/ci
+          python3 -m unittest discover -s tools/opensim
 
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
       # (class file version 65), so Gradle and JVM unit tests must run on JDK 21+ (compiled bytecode still targets Java 17).

@@ -13,7 +13,7 @@ Pull requests and GitHub Merge Queue runs are verified by `.github/workflows/ci.
 
 - Repository guardrails & local tooling scripts:
   - Unified repository guardrails (verifies existence, on-disk execute bits, and Git index mode `100755` for `gradlew`, `.githooks/pre-commit`, `.githooks/pre-push`, `tools/compile_materials.sh`, `tools/ci/setup_filament_matc.sh`, `tools/ci/check_pinned_actions.sh`, `tools/ci/check_repo_guardrails.sh`, and `tools/ci/apply_main_ruleset.sh`, runs the action-pinning check, and validates `.github/dependabot.yml` and `.github/rulesets/main-protection.json`): `./tools/ci/check_repo_guardrails.sh`
-  - CI helper unit tests (verifies the shared read-only JUnit reporter in `tools/ci/report_junit.py`): `python3 -m unittest discover -s tools/ci`
+  - CI & OpenSim helper unit tests (both run in `core-and-mockgrid`; verifies `tools/ci/detect_ci_changes.py`, the shared read-only JUnit reporter in `tools/ci/report_junit.py`, and OpenSim harness helpers): `python3 -m unittest discover -s tools/ci && python3 -m unittest discover -s tools/opensim`
   - GitHub Actions SHA-pinning check (verifies all external `uses:` references in `.github/workflows/*.yml` are pinned to 40-character commit SHAs): `./tools/ci/check_pinned_actions.sh`
   - Filament material compiler (compiles `materials/*.mat` into `app/src/main/assets/materials/*.filamat` using Filament `matc`): `MATC=/path/to/matc ./tools/compile_materials.sh` (or `./tools/compile_materials.sh` when `matc` is on `PATH`)
 - Full CI check suite (Kotlin style + design token parity + all modules + AAR metadata + lint + debug & release APKs) with strict dependency verification:
@@ -41,7 +41,7 @@ Pull requests and GitHub Merge Queue runs are verified by `.github/workflows/ci.
     3. Re-verify offline with `--dependency-verification=strict`.
 - Against a REAL OpenSim, fully automated (downloads and configures OpenSim, creates an account, loads an OAR, runs the tests, stops it):
   `python3 tools/opensim/live.py` (add `--big` for a 770 MB real-world OAR, `--prefetch-big-oar` to download, verify SHA-256, and index that OAR into `~/.cache/linkpoint-opensim` without booting OpenSim, `--oar PATH` for your own, `--keep` to leave OpenSim up).
-  Run `python3 -m unittest discover -s tools/opensim` to verify the helper script's SHA-256, OAR prefetch, and safe ZIP extraction tests.
+  Run `python3 -m unittest discover -s tools/opensim` to verify the helper script's SHA-256, OAR prefetch, JUnit wrapper, and safe ZIP extraction tests (also run in `core-and-mockgrid` and `opensim-live` in CI).
   Needs `dotnet-sdk-8.0` and `libgdiplus`. Exit code is the result; `LIVE ...` lines in the Gradle output show what was measured.
 - Live tests are in `core/src/liveTest/kotlin/app/linkpoint/core/` (run via `./gradlew :core:liveTest` or `python3 tools/opensim/live.py`, excluded from `:core:test` and `:core:check`) and skip themselves unless `OPENSIM_LOGIN_URL` (or `SL_USERNAME`/`SL_PASSWORD` for `SecondLifeLiveTest`) is set.
 

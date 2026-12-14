@@ -40,8 +40,79 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": False,
+                "opensim": True,
             },
         )
+
+    def test_test_vectors_triggers_core_only(self) -> None:
+        flags = detector.classify_changed_files(["test-vectors/protocol/master_message_template_vectors.json"])
+        self.assertEqual(
+            flags,
+            {
+                "code": True,
+                "spotless": False,
+                "core": True,
+                "mockgrid": False,
+                "jvm_gradle": True,
+                "jvm_tests": True,
+                "app": False,
+                "filament_matc": False,
+                "app_build": False,
+                "app_instrumentation": False,
+                "opensim": False,
+            },
+        )
+
+    def test_report_junit_sets_code_and_opensim_only(self) -> None:
+        flags = detector.classify_changed_files(["tools/ci/report_junit.py"])
+        self.assertEqual(
+            flags,
+            {
+                "code": True,
+                "spotless": False,
+                "core": False,
+                "mockgrid": False,
+                "jvm_gradle": False,
+                "jvm_tests": False,
+                "app": False,
+                "filament_matc": False,
+                "app_build": False,
+                "app_instrumentation": False,
+                "opensim": True,
+            },
+        )
+
+    def test_opensim_flag_matches_expected_paths_only(self) -> None:
+        opensim_paths = [
+            "core/src/test/kotlin/app/linkpoint/core/FooTest.kt",
+            "mockgrid/src/main/kotlin/MockGridMain.kt",
+            "tools/opensim/live.py",
+            "tools/opensim/report_junit.py",
+            "tools/ci/report_junit.py",
+            "tools/ci/detect_ci_changes.py",
+            "gradle/libs.versions.toml",
+            "gradlew",
+            "build.gradle.kts",
+            "settings.gradle.kts",
+            "gradle.properties",
+            ".github/workflows/opensim-live.yml",
+        ]
+        for path in opensim_paths:
+            with self.subTest(opensim_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["opensim"], f"Expected opensim=True for {path}")
+
+        non_opensim_paths = [
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt",
+            ".github/workflows/ci.yml",
+            ".github/workflows/reusable-verify.yml",
+            "tools/ci/check_pinned_actions.sh",
+            "docs/AUTO-PUBLISH.md",
+        ]
+        for path in non_opensim_paths:
+            with self.subTest(non_opensim_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertFalse(flags["opensim"], f"Expected opensim=False for {path}")
 
     def test_core_test_only_runs_spotless_and_core_but_skips_mockgrid_and_app(self) -> None:
         flags = detector.classify_changed_files(["core/src/test/kotlin/app/linkpoint/core/FooTest.kt"])
@@ -58,6 +129,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": False,
+                "opensim": True,
             },
         )
 
@@ -86,6 +158,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": True,
                 "app_instrumentation": True,
+                "opensim": True,
             },
         )
 
@@ -113,6 +186,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": False,
+                "opensim": True,
             },
         )
 
@@ -131,6 +205,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": False,
+                "opensim": False,
             },
         )
 
@@ -149,6 +224,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": False,
                 "app_instrumentation": True,
+                "opensim": False,
             },
         )
 
@@ -167,6 +243,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": True,
                 "app_instrumentation": True,
+                "opensim": False,
             },
         )
 
@@ -185,6 +262,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": False,
                 "app_build": True,
                 "app_instrumentation": True,
+                "opensim": False,
             },
         )
 
@@ -211,6 +289,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "filament_matc": True,
                 "app_build": True,
                 "app_instrumentation": True,
+                "opensim": False,
             },
         )
 
@@ -337,6 +416,7 @@ class DetectFlagsGitIntegrationTest(unittest.TestCase):
         self.assertEqual(outputs["core"], "false")
         self.assertEqual(outputs["mockgrid"], "false")
         self.assertEqual(outputs["filament_matc"], "false")
+        self.assertEqual(outputs["opensim"], "false")
 
     def test_non_pr_events_always_run_everything(self) -> None:
         shallow = self._create_shallow_pr_merge_repo({"docs/notes.md": "docs only\n"})
@@ -356,6 +436,84 @@ class DetectFlagsGitIntegrationTest(unittest.TestCase):
 
         flags, _ = detector.detect_flags("pull_request", repo_root=str(repo))
         self.assertEqual(flags, detector.ALL_TRUE_FLAGS)
+
+    def _create_linear_repo(self, head_files: dict[str, str]) -> tuple[Path, str, str]:
+        repo = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self._git(repo, "init", "-b", "main")
+        self._git(repo, "config", "user.email", "ci@example.com")
+        self._git(repo, "config", "user.name", "CI")
+
+        (repo / "README.md").write_text("base\n", encoding="utf-8")
+        self._git(repo, "add", ".")
+        self._git(repo, "commit", "-m", "base")
+        base_sha = self._git(repo, "rev-parse", "HEAD")
+
+        for rel_path, content in head_files.items():
+            target = repo / rel_path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, encoding="utf-8")
+        self._git(repo, "add", ".")
+        self._git(repo, "commit", "-m", "head change")
+        head_sha = self._git(repo, "rev-parse", "HEAD")
+        return repo, base_sha, head_sha
+
+    def test_merge_group_with_base_sha_skips_opensim_for_ui_only_changes(self) -> None:
+        repo, base_sha, _ = self._create_linear_repo({"app/src/main/kotlin/Hud.kt": "class Hud\n"})
+        out_file = repo / "github_output.txt"
+
+        rc = detector.main([
+            "--event",
+            "merge_group",
+            "--base-sha",
+            base_sha,
+            "--job",
+            "opensim-live",
+            "--repo-root",
+            str(repo),
+            "--github-output",
+            str(out_file),
+        ])
+        self.assertEqual(rc, 0)
+        outputs = dict(line.split("=", 1) for line in out_file.read_text(encoding="utf-8").splitlines())
+        self.assertEqual(outputs["code"], "true")
+        self.assertEqual(outputs["app"], "true")
+        self.assertEqual(outputs["opensim"], "false")
+
+    def test_merge_group_with_base_sha_enables_opensim_for_report_junit(self) -> None:
+        repo, base_sha, _ = self._create_linear_repo({"tools/ci/report_junit.py": "# updated\n"})
+        out_file = repo / "github_output.txt"
+
+        rc = detector.main([
+            "--event",
+            "merge_group",
+            "--base-sha",
+            base_sha,
+            "--job",
+            "opensim-live",
+            "--repo-root",
+            str(repo),
+            "--github-output",
+            str(out_file),
+        ])
+        self.assertEqual(rc, 0)
+        outputs = dict(line.split("=", 1) for line in out_file.read_text(encoding="utf-8").splitlines())
+        self.assertEqual(outputs["code"], "true")
+        self.assertEqual(outputs["opensim"], "true")
+        self.assertEqual(outputs["core"], "false")
+        self.assertEqual(outputs["app"], "false")
+
+    def test_merge_group_fails_open_when_base_sha_unavailable_or_empty_diff(self) -> None:
+        repo, _, head_sha = self._create_linear_repo({"app/src/main/kotlin/Hud.kt": "class Hud\n"})
+        for label, base_sha in (
+            ("missing", None),
+            ("empty", ""),
+            ("all-zero", "0000000000000000000000000000000000000000"),
+            ("unknown-commit", "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"),
+            ("empty-diff", head_sha),
+        ):
+            with self.subTest(case=label):
+                flags, _ = detector.detect_flags("merge_group", repo_root=str(repo), base_sha=base_sha)
+                self.assertEqual(flags, detector.ALL_TRUE_FLAGS)
 
 
 if __name__ == "__main__":

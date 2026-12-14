@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Module-scoped changed-file detector for .github/workflows/reusable-verify.yml.
+"""Module-scoped changed-file detector for CI and OpenSim live workflows.
 
 On ``pull_request`` events, inspects ``git diff --name-only --no-renames HEAD^1 HEAD``
 (when ``HEAD^2`` is present) and emits boolean outputs to ``$GITHUB_OUTPUT`` so each
-job in ``reusable-verify.yml`` can skip unrelated SDK/Gradle work while preserving all
-required status check job names.
+job in ``reusable-verify.yml`` and ``opensim-live.yml`` can skip unrelated SDK/Gradle
+or simulator work while preserving all required status check job names.
 
-On non-PR events (``merge_group``, ``push``, ``workflow_dispatch``) or whenever the PR
-merge commit diff cannot be determined, fails open with all flags set to ``true``.
+On ``merge_group`` events when ``--base-sha`` is provided and resolvable, inspects
+``git diff --name-only --no-renames <base-sha> HEAD``. On other non-PR events
+(``push``, ``workflow_dispatch``, or ``merge_group`` without ``--base-sha``) or whenever
+the diff cannot be determined, fails open with all flags set to ``true``.
 """
 
 from __future__ import annotations
@@ -35,7 +37,7 @@ SHARED_BUILD_CI_RE = re.compile(
 
 SPOTLESS_RE = re.compile(r"(\.kts?$|^\.editorconfig$)")
 
-CORE_RE = re.compile(r"^core/")
+CORE_RE = re.compile(r"^(core/|test-vectors/)")
 
 MOCKGRID_RE = re.compile(
     r"^("
@@ -95,6 +97,22 @@ APP_INSTRUMENTATION_RE = re.compile(
     r")"
 )
 
+OPENSIM_RE = re.compile(
+    r"^("
+    r"core/"
+    r"|mockgrid/"
+    r"|tools/opensim/"
+    r"|tools/ci/report_junit\.py$"
+    r"|tools/ci/detect_ci_changes\.py$"
+    r"|gradle/"
+    r"|gradlew$"
+    r"|build\.gradle(\.kts)?$"
+    r"|settings\.gradle(\.kts)?$"
+    r"|gradle\.properties$"
+    r"|\.github/workflows/opensim-live\.yml$"
+    r")"
+)
+
 ALL_TRUE_FLAGS: dict[str, bool] = {
     "code": True,
     "spotless": True,
@@ -106,6 +124,7 @@ ALL_TRUE_FLAGS: dict[str, bool] = {
     "filament_matc": True,
     "app_build": True,
     "app_instrumentation": True,
+    "opensim": True,
 }
 
 
@@ -127,6 +146,7 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
     filament_matc = any(FILAMENT_MATC_RE.search(path) for path in non_doc_files)
     app_build = shared_build or any(APP_BUILD_RE.search(path) for path in non_doc_files)
     app_instrumentation = shared_build or any(APP_INSTRUMENTATION_RE.search(path) for path in non_doc_files)
+    opensim = any(OPENSIM_RE.search(path) for path in non_doc_files)
 
     return {
         "code": True,
@@ -139,6 +159,7 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
         "filament_matc": filament_matc,
         "app_build": app_build,
         "app_instrumentation": app_instrumentation,
+        "opensim": opensim,
     }
 
 
@@ -168,20 +189,68 @@ def get_pr_changed_files(repo_root: str = ".") -> list[str] | None:
     return files or None
 
 
-def detect_flags(event_name: str, repo_root: str = ".") -> tuple[dict[str, bool], str]:
+def get_base_sha_changed_files(base_sha: str, repo_root: str = ".") -> list[str] | None:
+    """Return changed files between base_sha and HEAD, or None to fail open."""
+    sha = base_sha.strip()
+    if not sha or sha == "0000000000000000000000000000000000000000":
+        return None
+
+    verify = subprocess.run(
+        ["git", "cat-file", "-e", f"{sha}^{{commit}}"],
+        cwd=repo_root,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    if verify.returncode != 0:
+        return None
+
+    diff = subprocess.run(
+        ["git", "-c", "core.quotepath=false", "diff", "--name-only", "--no-renames", sha, "HEAD"],
+        cwd=repo_root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if diff.returncode != 0:
+        return None
+
+    files = [line.strip() for line in diff.stdout.splitlines() if line.strip()]
+    return files or None
+
+
+def detect_flags(
+    event_name: str,
+    repo_root: str = ".",
+    base_sha: str | None = None,
+) -> tuple[dict[str, bool], str]:
     """Compute CI flags and a human-readable reason for the current event."""
-    if event_name != "pull_request":
-        return dict(ALL_TRUE_FLAGS), f"Non-PR event ({event_name or 'unknown'}); running full verification."
+    if event_name == "pull_request":
+        changed_files = get_pr_changed_files(repo_root)
+        if changed_files is None:
+            return dict(ALL_TRUE_FLAGS), "Could not determine PR merge-commit diff; running full verification."
 
-    changed_files = get_pr_changed_files(repo_root)
-    if changed_files is None:
-        return dict(ALL_TRUE_FLAGS), "Could not determine PR merge-commit diff; running full verification."
+        flags = classify_changed_files(changed_files)
+        if not flags["code"]:
+            return flags, "Docs-only pull request detected."
 
-    flags = classify_changed_files(changed_files)
-    if not flags["code"]:
-        return flags, "Docs-only pull request detected."
+        return flags, f"Detected {len(changed_files)} changed file(s) in pull request."
 
-    return flags, f"Detected {len(changed_files)} changed file(s) in pull request."
+    if event_name == "merge_group" and base_sha:
+        changed_files = get_base_sha_changed_files(base_sha, repo_root)
+        if changed_files is None:
+            return (
+                dict(ALL_TRUE_FLAGS),
+                f"Could not determine merge_group diff against base commit '{base_sha}'; running full verification.",
+            )
+
+        flags = classify_changed_files(changed_files)
+        if not flags["code"]:
+            return flags, "Docs-only merge_group detected."
+
+        return flags, f"Detected {len(changed_files)} changed file(s) in merge_group."
+
+    return dict(ALL_TRUE_FLAGS), f"Non-PR event ({event_name or 'unknown'}); running full verification."
 
 
 def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
@@ -193,7 +262,7 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
         elif not flags["jvm_gradle"]:
             lines.append(
                 "No Kotlin/Gradle, core, or mockgrid changes detected; "
-                "skipping JDK/Gradle setup and JVM Gradle tasks (still running guardrails and tools/ci unit tests)."
+                "skipping JDK/Gradle setup and JVM Gradle tasks (still running guardrails and tools/ci + tools/opensim unit tests)."
             )
         else:
             enabled = [name for name in ("spotless", "core", "mockgrid") if flags[name]]
@@ -224,6 +293,11 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             )
         else:
             lines.append("Running Android SDK/GMD setup and Gradle Managed Device instrumentation tests.")
+    elif job == "opensim-live":
+        if not flags["opensim"]:
+            lines.append("No OpenSim-relevant paths changed; skipping simulator boot.")
+        else:
+            lines.append("OpenSim-relevant paths changed; enabling OpenSim live tests.")
     return "\n".join(lines)
 
 
@@ -245,9 +319,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--job",
-        choices=("core-and-mockgrid", "app-test-and-lint", "app-build", "app-instrumentation"),
+        choices=("core-and-mockgrid", "app-test-and-lint", "app-build", "app-instrumentation", "opensim-live"),
         default="",
         help="Optional job name for tailored skip/run log output.",
+    )
+    parser.add_argument(
+        "--base-sha",
+        default="",
+        help="Optional base commit SHA for merge_group diffing (fails open when omitted or unavailable).",
     )
     parser.add_argument(
         "--repo-root",
@@ -261,7 +340,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    flags, reason = detect_flags(args.event, repo_root=args.repo_root)
+    flags, reason = detect_flags(args.event, repo_root=args.repo_root, base_sha=args.base_sha or None)
     print(format_job_summary(args.job, flags, reason))
     for key, value in flags.items():
         print(f"  {key}={'true' if value else 'false'}")
