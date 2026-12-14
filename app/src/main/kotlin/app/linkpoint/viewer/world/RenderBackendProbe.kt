@@ -10,6 +10,7 @@ import android.opengl.EGLSurface
 import android.opengl.GLES20
 import android.os.Build
 import android.util.Log
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureMemoryTier
@@ -595,6 +596,7 @@ object RenderBackendProbe {
         preloadedCorePayloads: Map<String, PreparedMaterialPayload>? = null,
         deferOptionalMaterials: Boolean = preloadedCorePayloads != null,
         filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.DEFAULT,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): Pair<WorldRenderEngine, RenderBackendStatus> {
         val (major, minor) = detectDeviceGlEsVersion(context)
         val vulkanCapability = detectDeviceVulkanCapability(context)
@@ -638,6 +640,7 @@ object RenderBackendProbe {
                 preloadedCorePayloads = preloadedCorePayloads,
                 deferOptionalMaterials = deferOptionalMaterials,
                 requestedFilamentApi = preFlight.activeFilamentApi,
+                deviceTier = deviceTier,
             )
             val resolvedStatus = filament.vulkanFallbackReason?.let { reason ->
                 Log.w(TAG, "Filament Vulkan fell back to OpenGL ES: $reason")

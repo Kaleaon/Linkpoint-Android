@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.StatFs
 import android.os.SystemClock
 import app.linkpoint.core.BackgroundPowerProfile
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.TransportRecoveryTrigger
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.SoundFetcher
@@ -623,6 +624,10 @@ class ViewerHost(
     val bugReporter: AutoBugReporter = AutoBugReporter(app, prefs),
 ) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + bugReporter.coroutineExceptionHandler)
+    val deviceTier: DeviceTier
+        get() = prefs.deviceTierDefaults.tier
+    val recommendedGraphicsPreset: GraphicsPreset
+        get() = GraphicsPreset.byKey(prefs.deviceTierDefaults.recommendedGraphicsPresetKey)
     val networkMonitor = BasicNetworkMonitor()
     private val connectivityObserver = AndroidConnectivityObserver(app, networkMonitor)
     val errorRecoveryManager = ErrorRecoveryManager(networkMonitor, scope)
@@ -4882,7 +4887,7 @@ class ViewerHost(
     }
 
     fun resetGraphicsToRecommended() {
-        applyGraphicsPreset(GraphicsPreset.RECOMMENDED)
+        applyGraphicsPreset(recommendedGraphicsPreset)
     }
 
     fun saveGraphicsPreset(rawName: String): Boolean {
