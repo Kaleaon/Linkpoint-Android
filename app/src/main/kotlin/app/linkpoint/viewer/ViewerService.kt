@@ -1324,7 +1324,7 @@ open class ViewerService : Service() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
             val statusOverride = statusText?.takeIf {
-                it.isNotBlank() && it != DEFAULT_STATUS
+                it.isNotBlank() && it != DEFAULT_STATUS && it != DISCONNECTING_STATUS
             }
             val connStrings = ConnectionNotificationStrings.fromContext(localized)
             val info = ConnectionNotificationInfo(

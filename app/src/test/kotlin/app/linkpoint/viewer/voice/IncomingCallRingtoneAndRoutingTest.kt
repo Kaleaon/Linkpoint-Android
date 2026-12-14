@@ -384,4 +384,54 @@ class IncomingCallRingtoneAndRoutingTest {
         assertEquals(0, focusBridge.ringtoneRequestCount)
         assertTrue(coordinator.isVoiceFocusActive)
     }
+
+    @Test
+    fun `foreground ringtone is suppressed during MODE_RINGTONE and other non-normal audio modes without ducking parcel music`() = runTest {
+        val policyBridge = object : SystemAudioPolicyGate.PolicyBridge {
+            var currentAudioMode: Int = AudioManager.MODE_NORMAL
+            override fun getAudioMode(): Int = currentAudioMode
+            override fun getRingerMode(): Int = AudioManager.RINGER_MODE_NORMAL
+            override fun getCurrentInterruptionFilter(): Int = NotificationManager.INTERRUPTION_FILTER_ALL
+            override fun isSoundEffectsEnabled(): Boolean = true
+        }
+        val policyGate = SystemAudioPolicyGate(policyBridge)
+        val focusBridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(focusBridge)
+        val ringtoneBridge = FakeRingtoneBridge(isNativeLoopingSupported = true)
+        val controller = IncomingCallRingtoneController(
+            scope = this,
+            audioFocusCoordinator = coordinator,
+            bridge = ringtoneBridge,
+            policyGate = policyGate,
+        )
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertTrue(coordinator.isMediaFocusHeld)
+
+        for (blockedMode in listOf(
+            AudioManager.MODE_RINGTONE,
+            AudioManager.MODE_IN_CALL,
+            AudioManager.MODE_IN_COMMUNICATION,
+            AudioManager.MODE_CALL_SCREENING,
+        )) {
+            policyBridge.currentAudioMode = blockedMode
+            assertFalse("Expected audio mode $blockedMode to suppress incoming ringtone", policyGate.allowsIncomingRingtone())
+            controller.start("call-mode-$blockedMode")
+        }
+
+        assertFalse(controller.isRinging.value)
+        assertFalse(coordinator.isRingtoneFocusActive)
+        assertEquals(0, ringtoneBridge.playCalls)
+        assertEquals(0, focusBridge.ringtoneRequestCount)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+        assertTrue(coordinator.isMediaFocusHeld)
+
+        // Normal mode allows incoming ringtone again.
+        policyBridge.currentAudioMode = AudioManager.MODE_NORMAL
+        assertTrue(policyGate.allowsIncomingRingtone())
+        controller.start("call-mode-normal")
+        assertTrue(controller.isRinging.value)
+        assertEquals(1, ringtoneBridge.playCalls)
+        controller.stop()
+    }
 }
