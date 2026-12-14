@@ -768,7 +768,7 @@ class ShapeSaveAndBakeStatusTest {
                         )
                         var nextPkt = 0
                         while (true) {
-                            val pkt = sim.awaitState(what = "SendXferPacket #$nextPkt for xfer $xferId") { s ->
+                            val pkt = sim.awaitState(what = "SendXferPacket $xferId#$nextPkt") { s ->
                                 s.packets.asSequence()
                                     .filter { it.first == Msg.SendXferPacket }
                                     .map { Messages.parse(Msg.SendXferPacket, it.second) as app.linkpoint.core.net.Incoming.SendXferPacket }
@@ -785,14 +785,12 @@ class ShapeSaveAndBakeStatusTest {
             }
             try {
                 session.connect(buildLogin(sim, rootId, cofId, bodyPartsId).copy(secureSessionId = secureId.toString()))
-                val _ = session.capabilities.awaitStateValue(what = "UpdateAvatarAppearance cap") {
-                    it["UpdateAvatarAppearance"]
-                }
+                val _ = session.capabilities.awaitStateValue(what = "UpdateAvatarAppearance cap") { it["UpdateAvatarAppearance"] }
                 syncInitialWearables(sim, session)
                 session.fetchInventoryFolder(bodyPartsId)
                 assertTrue(session.wearItem(session.inventory.value.findItem(shapeItemId)!!))
                 assertTrue(session.wearItem(session.inventory.value.findItem(skinItemId)!!))
-                val _ = session.wornWearables.awaitStateValue(what = "worn skin $skinItemId") {
+                val _ = session.wornWearables.awaitStateValue(what = "worn skin") {
                     it[WearableType.SKIN]?.firstOrNull { w -> w.itemId == skinItemId }
                 }
 

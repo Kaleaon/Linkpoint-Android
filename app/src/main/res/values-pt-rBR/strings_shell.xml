@@ -445,16 +445,16 @@
     <string name="shell_more_mute_flag_voice">Voz</string>
     <string name="shell_more_mute_flag_particles">Partículas</string>
     <string name="shell_more_mute_flag_sounds">Sons</string>
-    <string name="shell_more_block_search_residents">Pesquisar residentes</string>
-    <string name="shell_more_block_search_objects">Pesquisar objetos próximos</string>
-    <string name="shell_more_block_exact_name">Nome exato do objeto ou residente</string>
+    <string name="shell_more_block_search_residents">Buscar residentes</string>
+    <string name="shell_more_block_search_objects">Buscar objetos próximos</string>
+    <string name="shell_more_block_exact_name">Nome exato do objeto/residente</string>
     <string name="shell_more_block_uuid_optional">UUID (opcional)</string>
-    <string name="shell_more_block_no_residents">Nenhum residente correspondente encontrado. Digite um nome ou informe um UUID abaixo.</string>
-    <string name="shell_more_block_no_objects">Nenhum objeto próximo correspondente encontrado. Informe um UUID abaixo.</string>
-    <string name="shell_more_block_error_select_resident">Selecione um residente ou informe um UUID válido não nulo.</string>
-    <string name="shell_more_block_error_select_object">Selecione um objeto próximo ou informe um UUID válido não nulo.</string>
+    <string name="shell_more_block_no_residents">Nenhum residente correspondente encontrado. Tente digitar um nome ou inserir um UUID abaixo.</string>
+    <string name="shell_more_block_no_objects">Nenhum objeto próximo correspondente encontrado. Tente inserir um UUID abaixo.</string>
+    <string name="shell_more_block_error_select_resident">Selecione um residente ou insira um UUID válido não nulo.</string>
+    <string name="shell_more_block_error_select_object">Selecione um objeto próximo ou insira um UUID válido não nulo.</string>
     <string name="shell_more_block_error_self">Você não pode bloquear a si mesmo.</string>
-    <string name="shell_more_block_error_invalid_uuid">Informe um UUID válido não nulo.</string>
-    <string name="shell_more_block_error_empty_name">Informe um nome para bloquear.</string>
+    <string name="shell_more_block_error_invalid_uuid">Insira um UUID válido não nulo.</string>
+    <string name="shell_more_block_error_empty_name">Digite um nome para bloquear.</string>
     <string name="shell_notification_center_call_back">Retornar chamada</string>
 </resources>

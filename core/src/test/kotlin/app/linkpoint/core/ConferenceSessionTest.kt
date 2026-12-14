@@ -48,11 +48,12 @@ class ConferenceSessionTest {
         val agent: UUID = UUID.fromString("11111111-2222-3333-4444-555555555555")
         val imsReceived = CopyOnWriteArrayList<Incoming.InstantMessage>()
 
+        val imsSignal = TestSignal()
+
         @Volatile private var running = true
 
         @Volatile private var client: SocketAddress? = null
         private var seq = 0
-        val imSignal = TestSignal()
 
         private val thread = Thread {
             val buf = ByteArray(4096)
@@ -105,7 +106,7 @@ class ConferenceSessionTest {
                         val parsed = Messages.parse(Msg.ImprovedInstantMessage, pkt.body)
                         if (parsed is Incoming.InstantMessage) {
                             imsReceived += parsed
-                            imSignal.signal()
+                            imsSignal.signal()
                         }
                     }
                 }
@@ -161,7 +162,7 @@ class ConferenceSessionTest {
     private class FakeCapHttp : Http {
         val eqEvents = LinkedBlockingQueue<Map<String, Any?>>()
         val chatSessionPosts = CopyOnWriteArrayList<Map<String, Any?>>()
-        val chatSessionSignal = TestSignal()
+        val postsSignal = TestSignal()
         private var eqId = 0
 
         override suspend fun get(
@@ -209,7 +210,7 @@ class ConferenceSessionTest {
                 val parsed = Llsd.parseXml(body).asLlsdMap()
                 if (parsed != null) {
                     chatSessionPosts += parsed
-                    chatSessionSignal.signal()
+                    postsSignal.signal()
                 }
                 HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray())
             }
@@ -267,7 +268,7 @@ class ConferenceSessionTest {
             val session = ViewerSession(FakeCapHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(login(sim))
-                val _ = session.region.awaitStateValue(timeoutMs = 5_000L, what = "region") { it }
+                val _ = session.region.awaitStateValue(what = "region") { it }
 
                 val alice = UUID.fromString("aaaaaaaa-0000-4000-8000-000000000001")
                 val bob = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000002")
@@ -284,7 +285,7 @@ class ConferenceSessionTest {
                 assertNotNull(confId)
                 confId!!
 
-                val startIm = sim.imSignal.awaitValue(timeoutMs = 5_000L, what = "SESSION_CONFERENCE_START IM") {
+                val startIm = sim.imsSignal.awaitValue(what = "SESSION_CONFERENCE_START") {
                     sim.imsReceived.firstOrNull {
                         it.dialog == ImDialog.SESSION_CONFERENCE_START && it.sessionId == confId
                     }
@@ -296,7 +297,7 @@ class ConferenceSessionTest {
                 assertTrue(session.groupChat.value.isEmpty())
 
                 session.sendConferenceChat(confId, "Hello conference")
-                val sendIm = sim.imSignal.awaitValue(timeoutMs = 5_000L, what = "SESSION_SEND IM") {
+                val sendIm = sim.imsSignal.awaitValue(what = "SESSION_SEND") {
                     sim.imsReceived.firstOrNull {
                         it.dialog == ImDialog.SESSION_SEND && it.sessionId == confId && it.message == "Hello conference"
                     }
@@ -305,7 +306,7 @@ class ConferenceSessionTest {
                 assertEquals(1, session.conferenceChat.value[confId]?.size)
 
                 session.leaveConferenceSession(confId)
-                val leaveIm = sim.imSignal.awaitValue(timeoutMs = 5_000L, what = "SESSION_LEAVE IM") {
+                val leaveIm = sim.imsSignal.awaitValue(what = "SESSION_LEAVE") {
                     sim.imsReceived.firstOrNull {
                         it.dialog == ImDialog.SESSION_LEAVE && it.sessionId == confId
                     }
@@ -327,9 +328,7 @@ class ConferenceSessionTest {
             val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(login(sim, seedCap = "http://caps.test/seed"))
-                val _ = session.capabilities.awaitStateValue(timeoutMs = 5_000L, what = "ChatSessionRequest cap") {
-                    it["ChatSessionRequest"]
-                }
+                val _ = session.capabilities.awaitStateValue(what = "ChatSessionRequest cap") { it["ChatSessionRequest"] }
 
                 val confId = UUID.fromString("cccccccc-0000-4000-8000-000000000010")
                 val hostId = UUID.fromString("dddddddd-0000-4000-8000-000000000011")
@@ -356,9 +355,9 @@ class ConferenceSessionTest {
                     ),
                 )
 
-                val invite = session.offers.awaitStateValue(timeoutMs = 5_000L, what = "ConferenceInvitation offer") {
-                    it.filterIsInstance<PendingOffer.ConferenceInvitation>()
-                        .firstOrNull { offer -> offer.sessionId == confId }
+                val invite = session.offers.awaitStateValue(what = "ConferenceInvitation") { offers ->
+                    offers.filterIsInstance<PendingOffer.ConferenceInvitation>()
+                        .firstOrNull { it.sessionId == confId }
                 }
                 assertEquals("Design Sync", invite.sessionName)
                 assertEquals("Host Resident", invite.fromName)
@@ -367,7 +366,7 @@ class ConferenceSessionTest {
 
                 // Accept invitation -> posts ChatSessionRequest("accept invitation") and activates conference.
                 session.acceptConferenceInvitation(invite)
-                val post = http.chatSessionSignal.awaitValue(timeoutMs = 5_000L, what = "accept invitation POST") {
+                val post = http.postsSignal.awaitValue(what = "accept invitation POST") {
                     http.chatSessionPosts.firstOrNull { it["method"] == "accept invitation" }
                 }
                 assertEquals(confId, post["session-id"])
@@ -386,7 +385,7 @@ class ConferenceSessionTest {
                         ),
                     ),
                 )
-                val _ = session.conferenceSessions.awaitState(timeoutMs = 5_000L, what = "guestId entered conference") {
+                val _ = session.conferenceSessions.awaitState(what = "guest entered conference") {
                     it[confId]?.participantIds?.contains(guestId) == true
                 }
 
@@ -398,11 +397,11 @@ class ConferenceSessionTest {
                     sessionId = confId,
                     message = "Welcome everyone!",
                 )
-                val _ = session.conferenceChat.awaitStateValue(timeoutMs = 5_000L, what = "Welcome everyone! message") {
-                    it[confId]?.firstOrNull { msg -> msg.text == "Welcome everyone!" }
+                val _ = session.conferenceChat.awaitStateValue(what = "conference message") {
+                    it[confId]?.firstOrNull { m -> m.text == "Welcome everyone!" }
                 }
                 assertTrue(session.groupChat.value.isEmpty())
-                val _ = session.chatUnreadState.awaitState(timeoutMs = 5_000L, what = "conference unread count == 1") {
+                val _ = session.chatUnreadState.awaitState(what = "conference unread count 1") {
                     it.conferenceCounts[confId] == 1
                 }
                 assertEquals(1, session.chatUnreadState.value.conferenceCounts[confId])
@@ -424,9 +423,9 @@ class ConferenceSessionTest {
                         ),
                     ),
                 )
-                val _ = session.conferenceSessions.awaitState(timeoutMs = 5_000L, what = "guestId left conference") {
-                    val participants = it[confId]?.participantIds
-                    participants != null && guestId !in participants
+                val _ = session.conferenceSessions.awaitState(what = "guest left conference") {
+                    val participants = it[confId]?.participantIds ?: return@awaitState false
+                    guestId !in participants
                 }
 
                 // ChatterBoxForceClose removes the active conference session.
@@ -439,7 +438,7 @@ class ConferenceSessionTest {
                         ),
                     ),
                 )
-                val _ = session.conferenceSessions.awaitState(timeoutMs = 5_000L, what = "conference force closed") {
+                val _ = session.conferenceSessions.awaitState(what = "conference closed") {
                     confId !in it
                 }
             } finally {
@@ -456,7 +455,7 @@ class ConferenceSessionTest {
             val session = ViewerSession(FakeCapHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(login(sim))
-                val _ = session.region.awaitStateValue(timeoutMs = 5_000L, what = "region") { it }
+                val _ = session.region.awaitStateValue(what = "region") { it }
 
                 val mutedResident = UUID.fromString("12121212-0000-4000-8000-000000000001")
                 val friendlyResident = UUID.fromString("34343434-0000-4000-8000-000000000002")
@@ -485,9 +484,9 @@ class ConferenceSessionTest {
                     binaryBucket = "Builders Conf\u0000".toByteArray(Charsets.UTF_8),
                 )
 
-                val offer = session.offers.awaitStateValue(timeoutMs = 5_000L, what = "UDP conference invite offer") {
-                    it.filterIsInstance<PendingOffer.ConferenceInvitation>()
-                        .firstOrNull { o -> o.sessionId == openConfId }
+                val offer = session.offers.awaitStateValue(what = "open conference invite") { offers ->
+                    offers.filterIsInstance<PendingOffer.ConferenceInvitation>()
+                        .firstOrNull { it.sessionId == openConfId }
                 }
                 assertEquals("Builders Conf", offer.sessionName)
                 assertTrue(
@@ -517,8 +516,8 @@ class ConferenceSessionTest {
                     sessionId = activeConfId,
                     message = "Visible message",
                 )
-                val _ = session.conferenceChat.awaitStateValue(timeoutMs = 5_000L, what = "Visible message") {
-                    it[activeConfId]?.firstOrNull { msg -> msg.text == "Visible message" }
+                val _ = session.conferenceChat.awaitStateValue(what = "visible conference message") {
+                    it[activeConfId]?.firstOrNull { m -> m.text == "Visible message" }
                 }
                 val messages = session.conferenceChat.value[activeConfId].orEmpty()
                 assertTrue(messages.none { it.text == "Should be muted" })

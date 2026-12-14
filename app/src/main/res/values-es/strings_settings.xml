@@ -505,9 +505,9 @@
         <item quantity="many">%1$d activas</item>
         <item quantity="other">%1$d activas</item>
     </plurals>
-    <string name="settings_notifications_panel_subtitle_blocked">Bloqueadas en ajustes de Android</string>
+    <string name="settings_notifications_panel_subtitle_blocked">Bloqueadas en los ajustes de Android</string>
     <string name="settings_notifications_blocked_title">Las notificaciones de Android están desactivadas</string>
-    <string name="settings_notifications_blocked_body">Los MI en segundo plano, las alertas del mundo y las llamadas de voz entrantes no pueden mostrarse hasta que actives las notificaciones para Linkpoint.</string>
+    <string name="settings_notifications_blocked_body">Los MI en segundo plano, las alertas del mundo y las llamadas de voz entrantes no pueden mostrarse hasta que se activen las notificaciones para Linkpoint.</string>
     <string name="settings_notifications_allow_button">Permitir notificaciones</string>
     <string name="settings_notifications_open_settings_button">Abrir ajustes de Android</string>
     <string name="settings_auto_send_dictated_chat_title">Enviar automáticamente mensajes dictados</string>

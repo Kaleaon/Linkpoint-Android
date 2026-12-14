@@ -618,16 +618,22 @@
     <string name="world_sound_world_audio_master">Audio principal du monde</string>
     <string name="world_sound_world_audio_muted">AUDIO DU MONDE COUPÉ</string>
     <string name="world_sound_world_master_percent">Principal du monde %1$d%%</string>
-    <string name="world_sound_unmute_world_audio">Réactiver l\'audio du monde</string>
+    <string name="world_sound_unmute_world_audio">Rétablir l\'audio du monde</string>
     <string name="world_sound_mute_world_audio">Couper l\'audio du monde</string>
     <string name="world_sound_world_master_volume">Volume principal du monde</string>
-    <string name="world_sound_world_master_note">Coupe le son 3D, la musique et les médias de la parcelle. Les sons d\'interface restent indépendants.</string>
+    <string name="world_sound_world_master_note">Coupe le son 3D, la musique et les médias de la parcelle. Les sons de l\'interface restent indépendants.</string>
     <string name="world_sound_stereo_test">Test stéréo G→D</string>
-    <string name="world_world_chat_bar_dictate_start">Dicter dans le chat local</string>
+    <string name="world_world_chat_bar_dictate_start">Dicter le chat local</string>
     <string name="world_world_chat_bar_dictate_stop">Arrêter la dictée vocale</string>
-    <string name="world_world_chat_bar_dictate_state_listening">Écoute en cours</string>
+    <string name="world_world_chat_bar_dictate_state_listening">Écoute</string>
     <string name="world_world_chat_bar_dictate_state_idle">Inactif</string>
     <string name="world_world_chat_bar_dictate_listening">Écoute du chat local…</string>
     <string name="world_world_chat_bar_dictate_listening_voice_muted">Écoute… Voix spatiale temporairement coupée</string>
     <string name="world_world_chat_bar_dictate_permission_denied">L\'autorisation du microphone est requise pour la dictée vocale.</string>
+    <string name="world_quick_prefs_camera_motion_section">Mouvement de caméra</string>
+    <string name="world_quick_prefs_gyro_look_title">Regard gyroscopique</string>
+    <string name="world_quick_prefs_gyro_look_summary">Inclinez le téléphone pour regarder autour en mode portable</string>
+    <string name="world_quick_prefs_gyro_unavailable">Capteur de rotation indisponible sur cet appareil</string>
+    <string name="world_quick_prefs_gyro_paused_stereo">En pause lorsque le suivi de tête VR stéréo est actif</string>
+    <string name="world_gyro_recenter_chip">Recentrer le gyro</string>
 </resources>
