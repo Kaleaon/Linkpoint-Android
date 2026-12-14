@@ -135,6 +135,8 @@ class LookTokenAndControlContractTest {
                 }
                 assertEquals("$tag surfaceTreatment must match CardStyle", expectedTreatment, resolved.surfaceTreatment)
                 assertNotNull("$tag controlTrackShape must be resolved", resolved.controlTrackShape)
+                assertNotNull("$tag progressTrackShape must be resolved", resolved.progressTrackShape)
+                assertTrue("$tag controlBorderWidth must be >= 1dp", resolved.controlBorderWidth >= 1.dp)
                 assertNotNull("$tag controlThumbShape must be resolved", resolved.controlThumbShape)
                 assertNotNull("$tag checkboxShape must be resolved", resolved.checkboxShape)
                 assertNotNull("$tag radioShape must be resolved", resolved.radioShape)
@@ -337,6 +339,7 @@ class LookTokenAndControlContractTest {
             "segActiveContent",
             "segInactiveContainer",
             "segInactiveContent",
+            "progressTrackShape",
             "measure",
         )
         for (token in requiredTokens) {
@@ -477,6 +480,7 @@ class LookTokenAndControlContractTest {
             assertEquals("${pack.key} inputShape must be RectangleShape", RectangleShape, resolved.inputShape)
             assertEquals("${pack.key} cardShape must be RectangleShape", RectangleShape, resolved.cardShape)
             assertEquals("${pack.key} panelShape must be RectangleShape", RectangleShape, resolved.panelShape)
+            assertEquals("${pack.key} progressTrackShape must be RectangleShape", RectangleShape, resolved.progressTrackShape)
         }
 
         // RULE and QUIET cards must be transparent with no 4-sided border and single hairline rule
@@ -529,6 +533,102 @@ class LookTokenAndControlContractTest {
         assertTrue("ThemedButton must apply bevel3DFrame", buttonBody.contains("bevel3DFrame("))
         assertTrue("ThemedButton must check WIN95_CLASSIC", buttonBody.contains("NavChrome.WIN95_CLASSIC"))
         assertTrue("ThemedButton must check WINAMP_CLASSIC", buttonBody.contains("NavChrome.WINAMP_CLASSIC"))
+    }
+
+    @Test
+    fun all21LayoutPacksResolveProgressTrackShapeConsistentWithPackGeometry() {
+        val palette = Palettes.ALL.first()
+        val sharpKeys = setOf(
+            LayoutPacks.METRO.key,
+            LayoutPacks.SWISS.key,
+            LayoutPacks.BRUTALIST.key,
+            LayoutPacks.RULE_RAIL.key,
+            LayoutPacks.WIN95.key,
+            LayoutPacks.WINAMP.key,
+        )
+        val chamferKeys = setOf(
+            LayoutPacks.CYBERPUNK.key,
+            LayoutPacks.STARGATE.key,
+        )
+        for (pack in LayoutPacks.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val resolved = LookResolver.resolve(pack, scheme, extra)
+            assertEquals(LookResolver.trackShapeFor(pack), resolved.progressTrackShape)
+            when (pack.key) {
+                in sharpKeys -> assertEquals(
+                    "${pack.key} progressTrackShape must be RectangleShape",
+                    RectangleShape,
+                    resolved.progressTrackShape,
+                )
+
+                in chamferKeys -> assertTrue(
+                    "${pack.key} progressTrackShape must be CutCornerShape",
+                    resolved.progressTrackShape is CutCornerShape,
+                )
+
+                else -> assertTrue(
+                    "${pack.key} progressTrackShape must be RoundedCornerShape",
+                    resolved.progressTrackShape is RoundedCornerShape,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun sharedTracksAndMigratedKitsUseLookTokensWithoutRawBorderedSurfaceCards() {
+        val chrome = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
+        val linearTrackBody = chrome.substringAfter("fun ThemedLinearTrack(").substringBefore("fun ThemedStackedTrack(")
+        val stackedTrackBody = chrome.substringAfter("fun ThemedStackedTrack(")
+        assertTrue("ThemedLinearTrack must keep shape optional", linearTrackBody.contains("shape: Shape? = null"))
+        assertTrue("ThemedLinearTrack must default to progressTrackShape", linearTrackBody.contains("look.progressTrackShape"))
+        assertTrue("ThemedLinearTrack must use controlBorderWidth", linearTrackBody.contains("look.controlBorderWidth"))
+        assertTrue("ThemedStackedTrack must keep shape optional", stackedTrackBody.contains("shape: Shape? = null"))
+        assertTrue("ThemedStackedTrack must default to progressTrackShape", stackedTrackBody.contains("look.progressTrackShape"))
+        assertTrue("ThemedStackedTrack must use controlBorderWidth", stackedTrackBody.contains("look.controlBorderWidth"))
+
+        val trackOverridePattern = Regex("""Themed(?:Linear|Stacked)Track\s*\([^)]*shape\s*=\s*MaterialTheme\.shapes\.""", RegexOption.DOT_MATCHES_ALL)
+        for (path in listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/CacheSettingsSection.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportModalSheet.kt",
+        )) {
+            val src = readAppSource(path)
+            assertFalse(
+                "$path must not override ThemedLinearTrack/ThemedStackedTrack with MaterialTheme.shapes.*",
+                trackOverridePattern.containsMatchIn(src),
+            )
+        }
+
+        val borderedSurfacePattern = Regex("""(?<![A-Za-z0-9_])Surface\s*\([^)]*border\s*=""", RegexOption.DOT_MATCHES_ALL)
+        val rawSurfacePattern = Regex("""(?<![A-Za-z0-9_])Surface\s*\(""")
+        val migratedFiles = listOf(
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/StatePrimitives.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/components/LinkpointAsyncStateView.kt",
+            "src/main/kotlin/app/linkpoint/viewer/ui/DestinationScreens.kt",
+        )
+        for (path in migratedFiles) {
+            val src = readAppSource(path)
+            assertTrue("$path must use ThemedCard", src.contains("ThemedCard("))
+            assertTrue("$path must consume LocalLinkpointLook", src.contains("LocalLinkpointLook.current"))
+            assertFalse(
+                "$path must contain zero raw bordered Surface card calls",
+                borderedSurfacePattern.containsMatchIn(src),
+            )
+        }
+        assertFalse(
+            "StatePrimitives.kt must contain zero raw Surface calls",
+            rawSurfacePattern.containsMatchIn(readAppSource(migratedFiles[0])),
+        )
+        assertFalse(
+            "LinkpointAsyncStateView.kt must contain zero raw Surface calls",
+            rawSurfacePattern.containsMatchIn(readAppSource(migratedFiles[1])),
+        )
+        val destSrc = readAppSource(migratedFiles[2])
+        assertEquals(
+            "Grid Console severity counters must use look.badgeShape",
+            3,
+            Regex("""shape\s*=\s*look\.badgeShape""").findAll(destSrc).count(),
+        )
     }
 
     private fun assertMinContrast(

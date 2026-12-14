@@ -145,6 +145,7 @@ data class ResolvedLook(
     val controlThumbOff: Color,
     val controlBorder: Color,
     val controlTrackShape: Shape,
+    val progressTrackShape: Shape,
     val controlThumbShape: Shape,
     val checkboxShape: Shape,
     val radioShape: Shape,
@@ -271,6 +272,26 @@ object LookResolver {
 
         CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL ->
             RoundedCornerShape(layout.cornerSmall.coerceAtLeast(10.dp))
+    }
+
+    /** Resolves semantic linear/stacked progress track shape purely from a [LayoutPack] and its [LayoutLook]. */
+    fun trackShapeFor(layout: LayoutPack): Shape = when (layout.look.card) {
+        CardStyle.FLAT -> RectangleShape
+
+        CardStyle.CAP, CardStyle.TONAL -> RoundedCornerShape(999.dp)
+
+        CardStyle.CHAMFER -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
+
+        CardStyle.BOX -> if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
+
+        CardStyle.RULE, CardStyle.QUIET ->
+            if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
+
+        CardStyle.SOFT -> if (layout.cornerSmall >= 10.dp) {
+            RoundedCornerShape(999.dp)
+        } else {
+            RoundedCornerShape(layout.cornerSmall.coerceAtLeast(6.dp))
+        }
     }
 
     /**
@@ -940,6 +961,7 @@ object LookResolver {
             controlThumbOff = controlThumbOff,
             controlBorder = controlBorder,
             controlTrackShape = controlTrackShapeFor(layout),
+            progressTrackShape = trackShapeFor(layout),
             controlThumbShape = controlThumbShapeFor(layout),
             checkboxShape = checkboxShapeFor(layout),
             radioShape = radioShapeFor(layout),
