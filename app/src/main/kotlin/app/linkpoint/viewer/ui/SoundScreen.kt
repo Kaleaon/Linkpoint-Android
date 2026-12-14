@@ -6,6 +6,7 @@ import android.media.AudioAttributes
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
@@ -79,6 +80,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -1056,7 +1058,11 @@ private fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
                     Uri::class.java,
                 )
             }
-            host.setNotificationTone(channel, pickedUri?.toString())
+            val mappedTone = mapPickedNotificationToneUri(
+                pickedUriString = pickedUri?.toString(),
+                defaultUriString = Settings.System.DEFAULT_NOTIFICATION_URI?.toString(),
+            )
+            host.setNotificationTone(channel, mappedTone)
         }
     }
 
@@ -1064,18 +1070,23 @@ private fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
         pendingPickerChannel = channel
         val defaultUri = runCatching {
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        }.getOrNull()
-        val existingUri = toneUris[channel]?.takeIf { it.isNotBlank() }?.let { raw ->
-            runCatching { raw.toUri() }.getOrNull()
-        } ?: defaultUri
+        }.getOrNull() ?: Settings.System.DEFAULT_NOTIFICATION_URI
+        val storedTone = toneUris[channel]
+        val isSilent = Prefs.isSilentNotificationTone(storedTone)
+        val existingUri: Uri? = when {
+            isSilent -> null
+            !storedTone.isNullOrBlank() -> runCatching { storedTone.toUri() }.getOrNull() ?: defaultUri
+            else -> defaultUri
+        }
         val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
             putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
             putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+            putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
             putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, pickerTitle)
-            if (existingUri != null) {
-                putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
+            if (defaultUri != null) {
+                putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, defaultUri)
             }
+            putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, existingUri)
         }
         val launched = runCatching { ringtonePickerLauncher.launch(intent) }
         if (launched.isFailure) {
@@ -1086,10 +1097,12 @@ private fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     fun previewTone(channel: BackgroundNotificationChannel) {
         val _ = runCatching { activePreviewRingtone?.stop() }
         activePreviewRingtone = null
+        val storedTone = toneUris[channel]
+        if (Prefs.isSilentNotificationTone(storedTone)) return
         val defaultUri = runCatching {
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         }.getOrNull()
-        val requestedUri = toneUris[channel]?.takeIf { it.isNotBlank() }?.let { raw ->
+        val requestedUri = storedTone?.takeIf { it.isNotBlank() }?.let { raw ->
             runCatching { raw.toUri() }.getOrNull()
         }
         val ringtone = runCatching {
@@ -1124,6 +1137,7 @@ private fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     }
 
     val defaultToneLabel = stringResource(R.string.sound_notif_tone_default)
+    val silentToneLabel = stringResource(R.string.sound_notif_tone_silent)
     val categories = listOf(
         NotificationCategoryRowSpec(
             channel = BackgroundNotificationChannel.PRIVATE_IM,
@@ -1174,8 +1188,9 @@ private fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
             val title = stringResource(spec.titleRes)
             val desc = stringResource(spec.descRes)
             val storedUri = toneUris[spec.channel]
-            val resolvedToneTitle = remember(ctx, storedUri, defaultToneLabel) {
-                resolveNotificationToneTitle(ctx, storedUri, defaultToneLabel)
+            val isSilent = Prefs.isSilentNotificationTone(storedUri)
+            val resolvedToneTitle = remember(ctx, storedUri, defaultToneLabel, silentToneLabel) {
+                resolveNotificationToneTitle(ctx, storedUri, defaultToneLabel, silentToneLabel)
             }
             val pickerTitle = stringResource(R.string.sound_notif_picker_title, title)
             val previewCd = stringResource(R.string.sound_notif_preview_cd, title)
@@ -1214,7 +1229,7 @@ private fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
                     }
                     ThemedButton(
                         onClick = { previewTone(spec.channel) },
-                        enabled = spec.enabled,
+                        enabled = spec.enabled && !isSilent,
                         variant = ThemedButtonVariant.OUTLINED,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                         modifier = Modifier.testTag("sound_notif_${spec.channel.channelId}_preview"),
@@ -1251,11 +1266,26 @@ private fun NotificationAlertsAndTonesPanel(host: ViewerHost) {
     }
 }
 
-private fun resolveNotificationToneTitle(
+internal fun mapPickedNotificationToneUri(
+    pickedUriString: String?,
+    defaultUriString: String?,
+): String? {
+    val cleanPicked = pickedUriString?.trim()?.takeIf { it.isNotEmpty() }
+        ?: return Prefs.NOTIFICATION_TONE_SILENT
+    val cleanDefault = defaultUriString?.trim()?.takeIf { it.isNotEmpty() }
+    if (cleanDefault != null && cleanPicked == cleanDefault) {
+        return null
+    }
+    return Prefs.normalizeNotificationToneUri(cleanPicked)
+}
+
+internal fun resolveNotificationToneTitle(
     context: android.content.Context,
     toneUri: String?,
     defaultLabel: String,
+    silentLabel: String,
 ): String {
+    if (Prefs.isSilentNotificationTone(toneUri)) return silentLabel
     val parsed = toneUri?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
         runCatching { raw.toUri() }.getOrNull()
     } ?: return defaultLabel
