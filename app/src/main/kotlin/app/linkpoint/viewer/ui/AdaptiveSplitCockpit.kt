@@ -207,19 +207,24 @@ internal fun resolveSplitCockpitSubViewKey(
 
     SplitCockpitPane.PEOPLE -> when (activePeopleHubTab) {
         PeopleHubTab.NEARBY.name -> ScreenSubViewRegistry.SCREEN_RADAR
-        PeopleHubTab.GROUPS.name, PeopleHubTab.CONTACTS.name -> null
+        PeopleHubTab.GROUPS.name -> ScreenSubViewRegistry.SCREEN_GROUPS
+        PeopleHubTab.CONTACTS.name -> null
         else -> ScreenSubViewRegistry.SCREEN_PEOPLE
     }
 
+    SplitCockpitPane.INVENTORY -> ScreenSubViewRegistry.SCREEN_INVENTORY
+
     SplitCockpitPane.MAP -> ScreenSubViewRegistry.SCREEN_MAP
+
+    SplitCockpitPane.SEARCH -> ScreenSubViewRegistry.SCREEN_SEARCH
 
     SplitCockpitPane.OUTFITS -> ScreenSubViewRegistry.SCREEN_OUTFITS
 
-    SplitCockpitPane.INVENTORY,
-    SplitCockpitPane.SEARCH,
+    SplitCockpitPane.OBJECTS -> ScreenSubViewRegistry.SCREEN_OBJECTS
+
+    SplitCockpitPane.PARCEL -> ScreenSubViewRegistry.SCREEN_PARCEL
+
     SplitCockpitPane.VOICE,
-    SplitCockpitPane.OBJECTS,
-    SplitCockpitPane.PARCEL,
     SplitCockpitPane.SOUND,
     -> null
 }

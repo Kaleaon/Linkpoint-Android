@@ -50,6 +50,40 @@ data class TextureTransform(
 )
 
 /**
+ * Per-field override for a single slot's [TextureTransform] (`ti` entry in a 0x4175
+ * override payload). Every field is nullable: null means "leave the base asset's
+ * value untouched" when merged in [ResolvedPbr.resolve].
+ */
+data class TextureTransformOverride(
+    val offsetU: Float? = null,
+    val offsetV: Float? = null,
+    val scaleU: Float? = null,
+    val scaleV: Float? = null,
+    val rotation: Float? = null,
+) {
+    val isEmpty: Boolean
+        get() = offsetU == null && offsetV == null && scaleU == null && scaleV == null && rotation == null
+
+    fun applyTo(base: TextureTransform): TextureTransform = TextureTransform(
+        offsetU = offsetU ?: base.offsetU,
+        offsetV = offsetV ?: base.offsetV,
+        scaleU = scaleU ?: base.scaleU,
+        scaleV = scaleV ?: base.scaleV,
+        rotation = rotation ?: base.rotation,
+    )
+
+    companion object {
+        fun from(transform: TextureTransform): TextureTransformOverride = TextureTransformOverride(
+            offsetU = transform.offsetU,
+            offsetV = transform.offsetV,
+            scaleU = transform.scaleU,
+            scaleV = transform.scaleV,
+            rotation = transform.rotation,
+        )
+    }
+}
+
+/**
  * A parsed PBR material asset (LLGLTFMaterial). Factors default to the pinned
  * sDefault values (session 182): metallic/roughness 1.0, base colour (1,1,1,1),
  * emissive (0,0,0), alpha cutoff 0.5, OPAQUE, single-sided. A null texture id
@@ -264,7 +298,7 @@ data class MaterialOverride(
     val doubleSided: Boolean? = null,
     /** Texture UUIDs by slot index (GLTF_TEXTURE_INFO order); null entries are untouched. */
     val textures: List<UUID?> = emptyList(),
-    val transforms: Map<TextureSlot, TextureTransform> = emptyMap(),
+    val transforms: Map<TextureSlot, TextureTransformOverride> = emptyMap(),
 ) {
     companion object {
         /** Parse one per-face override map (an element of the 0x4175 `od` array). */
@@ -301,20 +335,23 @@ data class MaterialOverride(
                     else -> null
                 }
             } ?: emptyList()
-            val transforms = LinkedHashMap<TextureSlot, TextureTransform>()
+            val transforms = LinkedHashMap<TextureSlot, TextureTransformOverride>()
             val ti = map["ti"] as? List<*>
             if (ti != null) {
                 for ((i, slot) in TextureSlot.entries.withIndex()) {
                     val entry = ti.getOrNull(i) as? Map<*, *> ?: continue
-                    val o = (entry["o"] as? List<*>)?.mapNotNull { (it as? Number)?.toFloat() }
-                    val s = (entry["s"] as? List<*>)?.mapNotNull { (it as? Number)?.toFloat() }
-                    transforms[slot] = TextureTransform(
-                        offsetU = o?.getOrNull(0) ?: 0f,
-                        offsetV = o?.getOrNull(1) ?: 0f,
-                        scaleU = s?.getOrNull(0) ?: 1f,
-                        scaleV = s?.getOrNull(1) ?: 1f,
-                        rotation = (entry["r"] as? Number)?.toFloat() ?: 0f,
+                    val oList = entry["o"] as? List<*>
+                    val sList = entry["s"] as? List<*>
+                    val overrideXform = TextureTransformOverride(
+                        offsetU = (oList?.getOrNull(0) as? Number)?.toFloat(),
+                        offsetV = (oList?.getOrNull(1) as? Number)?.toFloat(),
+                        scaleU = (sList?.getOrNull(0) as? Number)?.toFloat(),
+                        scaleV = (sList?.getOrNull(1) as? Number)?.toFloat(),
+                        rotation = (entry["r"] as? Number)?.toFloat(),
                     )
+                    if (!overrideXform.isEmpty) {
+                        transforms[slot] = overrideXform
+                    }
                 }
             }
             return MaterialOverride(
@@ -450,7 +487,12 @@ data class ResolvedPbr(
             }
             val transforms = LinkedHashMap<TextureSlot, TextureTransform>()
             transforms.putAll(base?.transforms ?: emptyMap())
-            transforms.putAll(o?.transforms ?: emptyMap())
+            o?.transforms?.forEach { (slot, xformOverride) ->
+                if (!xformOverride.isEmpty) {
+                    val baseXform = transforms[slot] ?: TextureTransform()
+                    transforms[slot] = xformOverride.applyTo(baseXform)
+                }
+            }
             return ResolvedPbr(
                 baseColor = o?.baseColor ?: base?.baseColor ?: floatArrayOf(1f, 1f, 1f, 1f),
                 metallic = (o?.metallicFactor ?: base?.metallicFactor ?: 1f).coerceIn(0f, 1f),
