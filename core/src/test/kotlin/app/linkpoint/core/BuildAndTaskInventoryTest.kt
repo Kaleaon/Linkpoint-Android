@@ -618,6 +618,82 @@ class BuildAndTaskInventoryTest {
         }
     }
 
+    @Test
+    fun taskInventoryXferRejectsOversizedDeclaredSizeAndAccumulatedPayload() = runBlocking {
+        val taskIdDeclared = UUID.fromString("ffffffff-2222-4222-8222-222222222222")
+        TaskInvSim(
+            taskId = taskIdDeclared,
+            onXferRequest = { sim, xferId ->
+                // Packet 0 declares size larger than maxTaskInventoryXferBytes.
+                sim.send(
+                    Messages.sendXferPacket(
+                        xferId = xferId,
+                        packetNum = 0,
+                        payload = "abc".toByteArray(Charsets.UTF_8),
+                        isLast = true,
+                        totalSizePrefix = 1024,
+                    ),
+                )
+            },
+        ).use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            session.maxTaskInventoryXferBytes = 64
+            try {
+                session.connect(sim.login())
+                session.requestTaskInventory(43L)
+                val failed = eventually {
+                    session.taskInventoryStates.value[taskIdDeclared] as? TaskInventoryLoadState.Failed
+                }
+                assertTrue(failed.reason.contains("maximum allowed size", ignoreCase = true))
+                assertTrue("Oversized packet 0 must not be confirmed", sim.xferConfirms.isEmpty())
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+
+        val taskIdAccum = UUID.fromString("ffffffff-3333-4333-8333-333333333333")
+        TaskInvSim(
+            taskId = taskIdAccum,
+            onXferRequest = { sim, xferId ->
+                sim.send(
+                    Messages.sendXferPacket(
+                        xferId = xferId,
+                        packetNum = 0,
+                        payload = ByteArray(24) { 'a'.code.toByte() },
+                        isLast = false,
+                        totalSizePrefix = 32,
+                    ),
+                )
+                sim.send(
+                    Messages.sendXferPacket(
+                        xferId = xferId,
+                        packetNum = 1,
+                        payload = ByteArray(24) { 'b'.code.toByte() },
+                        isLast = true,
+                        totalSizePrefix = null,
+                    ),
+                )
+            },
+        ).use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            session.maxTaskInventoryXferBytes = 32
+            try {
+                session.connect(sim.login())
+                session.requestTaskInventory(44L)
+                val failed = eventually {
+                    session.taskInventoryStates.value[taskIdAccum] as? TaskInventoryLoadState.Failed
+                }
+                assertTrue(failed.reason.contains("maximum allowed size", ignoreCase = true))
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
     private val noHttp = object : Http {
         override suspend fun get(
             url: String,

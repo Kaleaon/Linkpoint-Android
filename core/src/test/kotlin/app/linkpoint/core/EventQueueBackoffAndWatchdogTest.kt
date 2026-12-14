@@ -706,4 +706,35 @@ class EventQueueBackoffAndWatchdogTest {
             }
         }
     }
+
+    @Test
+    fun stackOverflowErrorInEventQueueUsesTransientFailureBackoffPath(): Unit = runBlocking {
+        val transientFailures = CopyOnWriteArrayList<Pair<Int, String?>>()
+        var errorMsg: String? = null
+        val http = FakeHttp { _, _ ->
+            throw StackOverflowError("deep xml")
+        }
+        val sc = scope()
+        try {
+            val exit = withTimeout(5_000L) {
+                EventQueue(
+                    http = http,
+                    url = "http://caps.test/eq",
+                    maxTransientFailures = 3,
+                    baseBackoffMs = 10L,
+                ).run(
+                    scope = sc,
+                    onEvent = {},
+                    onError = { errorMsg = it },
+                    onTransientFailure = { count, reason -> transientFailures += (count to reason) },
+                )
+            }
+            assertEquals(EventQueueExit.MAX_FAILURES, exit)
+            assertEquals(listOf(1, 2, 3), transientFailures.map { it.first })
+            assertTrue(transientFailures.all { it.second?.contains("deep xml") == true })
+            assertTrue(errorMsg?.contains("deep xml") == true)
+        } finally {
+            sc.cancel()
+        }
+    }
 }
