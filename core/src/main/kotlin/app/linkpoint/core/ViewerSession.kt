@@ -86,7 +86,9 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -211,6 +213,7 @@ class ViewerSession(
     private val muteCacheStore: MuteCacheStore = InMemoryMuteCacheStore(),
     private val notificationStore: NotificationStore = InMemoryNotificationStore(),
     private val assetDiskCache: DiskByteCache? = null,
+    private val textureDiskCache: DiskByteCache? = null,
     private val networkMonitor: NetworkMonitor? = null,
     private val errorRecoveryManager: ErrorRecoveryManager? = null,
     private val teleportTimeoutMs: Long = 45_000L,
@@ -617,15 +620,30 @@ class ViewerSession(
     /** Blocked / muted resident and object UUIDs. */
     val mutedIds: StateFlow<Set<UUID>> = _mutedIds
 
+    internal var muteXferTimeoutMs: Long = MUTE_XFER_TIMEOUT_MS
+    internal var maxTaskInventoryXferBytes: Int = MAX_TASK_INVENTORY_XFER_BYTES
+    internal var maxMuteListXferBytes: Int = MAX_MUTE_LIST_XFER_BYTES
+
     private class PendingMuteXfer(
         val xferId: Long,
         val filename: String,
         var expectedPacket: Int = 0,
         var declaredSize: Int = -1,
         val buffer: java.io.ByteArrayOutputStream = java.io.ByteArrayOutputStream(),
+        var timeoutJob: Job? = null,
     )
     private val activeMuteXfers = java.util.concurrent.ConcurrentHashMap<Long, PendingMuteXfer>()
     private val nextXferId = AtomicLong(0x4D555445_00000001L)
+
+    internal fun activeMuteXferCount(): Int = activeMuteXfers.size
+
+    private fun clearMuteXfers() {
+        val entries = activeMuteXfers.values.toList()
+        activeMuteXfers.clear()
+        for (xfer in entries) {
+            xfer.timeoutJob?.cancel()
+        }
+    }
 
     @Volatile private var muteListSyncedFromServer = false
     private val _alwaysRun = MutableStateFlow(false)
@@ -772,6 +790,8 @@ class ViewerSession(
     val parcelAllowedList: StateFlow<List<ParcelAccessEntry>> = _parcelAllowedList
     private val _parcelBannedList = MutableStateFlow<List<ParcelAccessEntry>>(emptyList())
     val parcelBannedList: StateFlow<List<ParcelAccessEntry>> = _parcelBannedList
+    private val _parcelObjectOwners = MutableStateFlow<List<ParcelObjectOwner>>(emptyList())
+    val parcelObjectOwners: StateFlow<List<ParcelObjectOwner>> = _parcelObjectOwners
     private val _activeGroupId = MutableStateFlow<UUID?>(null)
     val activeGroupId: StateFlow<UUID?> = _activeGroupId
     private val _groupProfiles = MutableStateFlow<Map<UUID, GroupProfile>>(emptyMap())
@@ -1741,6 +1761,7 @@ class ViewerSession(
         _gridSearch.value = GridSearchState()
         _parcelAllowedList.value = emptyList()
         _parcelBannedList.value = emptyList()
+        _parcelObjectOwners.value = emptyList()
         requestedObjectProps.clear()
         resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
         _activeGroupId.value = null
@@ -1796,7 +1817,7 @@ class ViewerSession(
         activeSearchQueryId = null
         mediaImpls.clear()
         mediaFrameQueue.clear()
-        activeMuteXfers.clear()
+        clearMuteXfers()
         clearTaskInventoryXfers()
         udpAssetUploader.cancelAll("Session reset during connect.")
         muteListSyncedFromServer = false
@@ -1922,7 +1943,11 @@ class ViewerSession(
     )
     private val inventoryCallbackSeq = AtomicLong(1L)
     private val pendingCreations = java.util.concurrent.CopyOnWriteArrayList<PendingInventoryCreation>()
-    private val pendingDeRezFolders = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
+    private data class PendingDeRez(
+        val destFolderId: UUID?,
+        val destFolderType: Int,
+    )
+    private val pendingDeRezFolders = java.util.concurrent.ConcurrentHashMap<UUID, PendingDeRez>()
     private val inFlightFolderFetches = java.util.concurrent.ConcurrentHashMap<UUID, CompletableDeferred<Unit>>()
 
     private fun nextInventoryCallbackId(): Long {
@@ -2278,6 +2303,7 @@ class ViewerSession(
         // simulator begins streaming terrain and objects as soon as it accepts us, and those must not be wiped.
         previousJobs.forEach { it.cancel() }
         appearanceBakeCoordinator.onRegionChanging()
+        lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
         // Release RLVa restrictions from non-attached scene objects before wiping the old region,
         // while preserving worn attachment restrictions across region crossings and teleports.
         var releasedRlvaOnRegionChange = false
@@ -2586,6 +2612,7 @@ class ViewerSession(
             regionEnvironment = RegionEnvironment.FALLBACK
             environmentBaseUrl = null
             appearanceBakeCoordinator.onRegionChanging()
+            lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
         }
         val initialCaps = if (reuseExistingCaps && _capabilities.value.isNotEmpty()) _capabilities.value else null
         if (seed.isBlank() && initialCaps == null) {
@@ -3256,8 +3283,16 @@ class ViewerSession(
                 }
                 val authBuyerId = (d["AuthBuyerID"] as? UUID)
                     ?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+                val userLocation = parseLlsdVec3(d["UserLocation"])?.let { Vec3(it[0], it[1], it[2]) } ?: Vec3.ZERO
+                val userLookAt = parseLlsdVec3(d["UserLookAt"])?.let { Vec3(it[0], it[1], it[2]) } ?: Vec3(1f, 0f, 0f)
+                val otherCleanTime = int("OtherCleanTime") ?: 0
+                val prevLocalId = _parcel.value?.localId
+                val nextLocalId = int("LocalID") ?: -1
+                if (prevLocalId != null && prevLocalId != nextLocalId) {
+                    _parcelObjectOwners.value = emptyList()
+                }
                 _parcel.value = ParcelInfo(
-                    localId = int("LocalID") ?: -1,
+                    localId = nextLocalId,
                     name = d["Name"]?.toString() ?: "",
                     description = d["Desc"]?.toString() ?: "",
                     areaSqm = int("Area") ?: 0,
@@ -3276,6 +3311,9 @@ class ViewerSession(
                     authBuyerId = authBuyerId,
                     ownerIsGroup = ownerIsGroup,
                     isGroupOwned = ownerIsGroup || d["IsGroupOwned"] == true || (d["IsGroupOwned"] as? Number)?.toInt() == 1,
+                    userLocation = userLocation,
+                    userLookAt = userLookAt,
+                    otherCleanTime = otherCleanTime,
                 ).also { info ->
                     _parcelPropertiesRevision.update { it + 1L }
                     _parcelAllowsFly.value = (info.parcelFlags and ParcelFlags.ALLOW_FLY) != 0L
@@ -3671,6 +3709,9 @@ class ViewerSession(
                 backfillOutgoingImPeerNames()
                 _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
                 _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
+                _parcelObjectOwners.update { list ->
+                    list.map { o -> if (!o.isGroupOwned) names[o.ownerId]?.let { o.copy(name = it) } ?: o else o }
+                }
                 _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
                 _meanCollisions.update { list ->
                     list.map { ev ->
@@ -4083,6 +4124,20 @@ class ViewerSession(
                 requestNames(resolved.map { it.agentId })
             }
 
+            is Incoming.ParcelObjectOwnersReply -> {
+                val resolved = m.owners
+                    .map { o ->
+                        val cachedName = if (o.isGroupOwned) resolveGroupNameOrNull(o.ownerId) else names[o.ownerId]
+                        if (!cachedName.isNullOrBlank()) o.copy(name = cachedName) else o
+                    }
+                    .sortedByDescending { it.count }
+                _parcelObjectOwners.value = resolved
+                val residentIds = resolved.filter { !it.isGroupOwned && it.name.isBlank() }.map { it.ownerId }
+                val groupIds = resolved.filter { it.isGroupOwned && it.name.isBlank() }.map { it.ownerId }
+                if (residentIds.isNotEmpty()) requestNames(residentIds)
+                if (groupIds.isNotEmpty()) requestGroupNames(groupIds)
+            }
+
             is Incoming.MuteListUpdate -> onMuteListUpdate(m)
 
             is Incoming.UseCachedMuteList -> onUseCachedMuteList(m)
@@ -4101,7 +4156,7 @@ class ViewerSession(
 
             is Incoming.AbortXfer -> {
                 udpAssetUploader.onAbortXfer(m)
-                activeMuteXfers.remove(m.xferId)
+                activeMuteXfers.remove(m.xferId)?.timeoutJob?.cancel()
                 val abortedTask = activeTaskInvXfers.remove(m.xferId)
                 if (abortedTask != null) {
                     abortedTask.timeoutJob?.cancel()
@@ -4352,10 +4407,31 @@ class ViewerSession(
             }
 
             is Incoming.DeRezAck -> {
-                val destFolder = pendingDeRezFolders.remove(m.transactionId)
-                if (m.success) {
-                    val target = destFolder ?: _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id
-                    markInventoryFolderStale(target)
+                val pending = pendingDeRezFolders.remove(m.transactionId)
+                if (!m.success) {
+                    val actionLabel = when (pending?.destFolderType) {
+                        14 -> "move object to Trash"
+                        6 -> "take object"
+                        else -> "derez object"
+                    }
+                    system("Could not $actionLabel: simulator rejected the request.")
+                } else {
+                    val folderType = pending?.destFolderType ?: 6
+                    val target = pending?.destFolderId
+                        ?: _inventory.value.folders.values.firstOrNull { it.typeDefault == folderType }?.id
+                        ?: _inventory.value.rootId
+                    if (target != null && target != Messages.NULL_UUID) {
+                        markInventoryFolderStale(target)
+                        scope.launch {
+                            try {
+                                fetchInventoryFolder(target, force = true)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Throwable) {
+                                // Best-effort refresh; folder remains marked stale for next open.
+                            }
+                        }
+                    }
                 }
             }
 
@@ -5037,6 +5113,9 @@ class ViewerSession(
         backfillOutgoingImPeerNames()
         _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
         _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
+        _parcelObjectOwners.update { list ->
+            list.map { o -> if (!o.isGroupOwned) names[o.ownerId]?.let { o.copy(name = it) } ?: o else o }
+        }
         _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
         coarse?.let { applyCoarse(it) }
     }
@@ -5052,6 +5131,9 @@ class ViewerSession(
         _friends.update { list -> list.map { f -> names[f.id]?.let { f.copy(name = it) } ?: f } }
         _parcelAllowedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
         _parcelBannedList.update { list -> list.map { e -> names[e.agentId]?.let { e.copy(name = it) } ?: e } }
+        _parcelObjectOwners.update { list ->
+            list.map { o -> if (!o.isGroupOwned) names[o.ownerId]?.let { o.copy(name = it) } ?: o else o }
+        }
         _muteList.update { list -> list.map { e -> if (e.name.isBlank()) names[e.id]?.let { e.copy(name = it) } ?: e else e } }
         coarse?.let { applyCoarse(it) }
     }
@@ -5167,6 +5249,9 @@ class ViewerSession(
             list.map { n ->
                 if (updates.containsKey(n.groupId)) n.copy(groupName = updates.getValue(n.groupId)) else n
             }
+        }
+        _parcelObjectOwners.update { list ->
+            list.map { o -> if (o.isGroupOwned) updates[o.ownerId]?.let { o.copy(name = it) } ?: o else o }
         }
     }
 
@@ -5718,11 +5803,14 @@ class ViewerSession(
         salePrice: Int = _parcel.value?.salePrice ?: 0,
         passPrice: Int = _parcel.value?.passPrice ?: 0,
         passHours: Float = _parcel.value?.passHours ?: 0f,
+        updateFlags: Long = ParcelUpdateFlags.GENERAL or ParcelUpdateFlags.OPTIONS_FLAGS,
+        userLocation: Vec3 = _parcel.value?.userLocation ?: Vec3.ZERO,
+        userLookAt: Vec3 = _parcel.value?.userLookAt ?: Vec3(1f, 0f, 0f),
+        landingType: Int = _parcel.value?.landingType ?: 0,
     ): Boolean {
         val cur = _parcel.value ?: return false
         if (cur.localId < 0 || !canManageParcel(cur)) return false
         requireConnected()
-        val updateFlags = 0xFFFFFFFFL
         circuit!!.send(
             Messages.parcelPropertiesUpdate(
                 agentId = agentId,
@@ -5740,7 +5828,10 @@ class ViewerSession(
                 groupId = cur.groupId ?: UUID(0L, 0L),
                 passPrice = passPrice,
                 passHours = passHours,
-                landingType = cur.landingType,
+                landingType = landingType,
+                userLocation = userLocation,
+                userLookAt = userLookAt,
+                authBuyerId = cur.authBuyerId ?: UUID(0L, 0L),
             ),
         )
         return true
@@ -5764,15 +5855,36 @@ class ViewerSession(
         return true
     }
 
-    /** Return objects on the current parcel (returnType: 2=Owner, 4=Group, 8=Other). */
-    fun returnParcelObjects(returnType: Long): Boolean {
+    /** Return objects on the current parcel (returnType: 2=Owner, 4=Group, 8=Other, 16=Selected owner list). */
+    fun returnParcelObjects(returnType: Long, ownerIds: List<UUID> = emptyList()): Boolean {
         val cur = _parcel.value ?: return false
         if (cur.localId < 0 || !canManageParcel(cur)) return false
         requireConnected()
-        circuit!!.send(Messages.parcelReturnObjects(agentId, sessionId, cur.localId, returnType))
+        val effectiveReturnType = if (ownerIds.isNotEmpty()) 16L else returnType
+        circuit!!.send(Messages.parcelReturnObjects(agentId, sessionId, cur.localId, effectiveReturnType, ownerIds))
         system("Requested object return on parcel")
         return true
     }
+
+    /** Request per-owner prim counts for the current parcel (`ParcelObjectOwnersRequest`, Low 56). */
+    fun requestParcelObjectOwners() {
+        requireConnected()
+        val localId = _parcel.value?.localId ?: return
+        if (localId < 0) return
+        circuit!!.send(Messages.parcelObjectOwnersRequest(agentId, sessionId, localId))
+    }
+
+    /** Set the parcel's auto-return timer in minutes (`ParcelSetOtherCleanTime`, Low 200; 0 disables). */
+    fun setParcelAutoReturn(minutes: Int): Boolean {
+        val cur = _parcel.value ?: return false
+        if (cur.localId < 0 || !canManageParcel(cur)) return false
+        requireConnected()
+        circuit!!.send(Messages.parcelSetOtherCleanTime(agentId, sessionId, cur.localId, minutes.coerceAtLeast(0)))
+        return true
+    }
+
+    /** Unit forward look direction derived from the avatar's current body yaw. */
+    fun currentAvatarLookAt(): Vec3 = Vec3(kotlin.math.cos(bodyYaw), kotlin.math.sin(bodyYaw), 0f)
 
     /** Apply a terraform brush centered on our avatar's current region position. */
     fun terraformLand(action: TerraformAction, brushSize: Int = 1, seconds: Float = 0.25f, radiusMeters: Float = 4f) {
@@ -8470,8 +8582,11 @@ class ViewerSession(
         val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: UUID(0, 0)
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         val txId = UUID.randomUUID()
+        pendingDeRezFolders[txId] = PendingDeRez(
+            destFolderId = objFolder.takeIf { it != Messages.NULL_UUID },
+            destFolderType = 6,
+        )
         if (objFolder != Messages.NULL_UUID) {
-            pendingDeRezFolders[txId] = objFolder
             markInventoryFolderStale(objFolder)
         }
         circuit!!.send(
@@ -8493,8 +8608,11 @@ class ViewerSession(
         val objFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id ?: UUID(0, 0)
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         val txId = UUID.randomUUID()
+        pendingDeRezFolders[txId] = PendingDeRez(
+            destFolderId = objFolder.takeIf { it != Messages.NULL_UUID },
+            destFolderType = 6,
+        )
         if (objFolder != Messages.NULL_UUID) {
-            pendingDeRezFolders[txId] = objFolder
             markInventoryFolderStale(objFolder)
         }
         circuit!!.send(
@@ -8532,8 +8650,11 @@ class ViewerSession(
         val trashFolder = _inventory.value.folders.values.firstOrNull { it.typeDefault == 14 }?.id ?: UUID(0, 0)
         val activeGroup = _activeGroupId.value ?: UUID(0, 0)
         val txId = UUID.randomUUID()
+        pendingDeRezFolders[txId] = PendingDeRez(
+            destFolderId = trashFolder.takeIf { it != Messages.NULL_UUID },
+            destFolderType = 14,
+        )
         if (trashFolder != Messages.NULL_UUID) {
-            pendingDeRezFolders[txId] = trashFolder
             markInventoryFolderStale(trashFolder)
         }
         circuit!!.send(
@@ -9027,6 +9148,20 @@ class ViewerSession(
         appearanceBakeJob.getAndSet(nextJob)?.cancel()
     }
 
+    private data class PendingLegacyBakeLayer(
+        val bakeIdx: Int,
+        val hashId: UUID,
+        val layer: BakedTextureLayer,
+    )
+
+    private data class LegacyBakeLayerOutcome(
+        val bakeIdx: Int,
+        val hashId: UUID,
+        val layer: BakedTextureLayer,
+        val emptyBom: Boolean,
+        val uploadedId: UUID?,
+    )
+
     private suspend fun performLegacyBake(
         forcedRebakeIndices: Set<Int>,
         visualParamsOverride: ByteArray? = null,
@@ -9070,50 +9205,205 @@ class ViewerSession(
         }
 
         val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
-        val parsedWearablesByAsset = HashMap<UUID, LLWearable?>()
-        val hasSkirt = !wearablesSnapshot[WearableType.SKIRT].isNullOrEmpty() ||
-            hasValidTextureForLayer(BakedTextureLayer.SKIRT, WearableType.UNIVERSAL, wearablesSnapshot, parsedWearablesByAsset, viewerAssetCap)
+        val textureCap = (_capabilities.value["GetTexture"] ?: viewerAssetCap)?.takeIf { it.isNotBlank() }
+        val universalWearables = wearablesSnapshot[WearableType.UNIVERSAL].orEmpty()
+        val hasUniversal = universalWearables.isNotEmpty()
+        val httpFetchSemaphore = Semaphore(LEGACY_BAKE_HTTP_FETCH_CONCURRENCY)
+        val cpuCompositeSemaphore = Semaphore(LEGACY_BAKE_CPU_COMPOSITE_CONCURRENCY)
+        val httpUploadSemaphore = Semaphore(LEGACY_BAKE_HTTP_UPLOAD_CONCURRENCY)
+
+        // Stage 1-3: deduplicated bounded-parallel pipeline inside a single coroutineScope so
+        // wearable fetches, texture fetches, CPU compositing, and uploads overlap cleanly without
+        // inter-stage barrier stalls while strictly honoring the 6/2/4 semaphore bounds and
+        // structured cancellation.
+        val hasSkirt: Boolean
+        val preResolvedByIndex = HashMap<Int, UUID>()
+        val bakedOutcomesByIndex: Map<Int, LegacyBakeLayerOutcome> = coroutineScope {
+            val wearableDeferreds = LinkedHashMap<UUID, Deferred<LLWearable?>>()
+            fun startWearableFetch(worn: WornWearable) {
+                if (worn.assetId == Messages.NULL_UUID) return
+                if (!wearableDeferreds.containsKey(worn.assetId)) {
+                    wearableDeferreds[worn.assetId] = async(Dispatchers.IO) {
+                        httpFetchSemaphore.withPermit {
+                            currentCoroutineContext().ensureActive()
+                            fetchWearableAsset(worn, viewerAssetCap)
+                        }
+                    }
+                }
+            }
+
+            if (hasUniversal) {
+                for (worn in universalWearables) {
+                    startWearableFetch(worn)
+                }
+            }
+            for ((bakeIdx, _) in hashes) {
+                val layer = BakedTextureLayer.fromBakeIndex(bakeIdx) ?: continue
+                if (layer == BakedTextureLayer.SKIRT && wearablesSnapshot[WearableType.SKIRT].isNullOrEmpty() && !hasUniversal) {
+                    continue
+                }
+                if (layer.isBomOnly && !hasUniversal) {
+                    continue
+                }
+                val cachedId = cachedByIndex[bakeIdx]
+                if (cachedId != null && cachedId != Messages.NULL_UUID) {
+                    continue
+                }
+                for (wType in layer.contributingWearables) {
+                    if (layer.textureSlotsFor(wType).isEmpty()) continue
+                    for (worn in wearablesSnapshot[wType].orEmpty()) {
+                        startWearableFetch(worn)
+                    }
+                }
+            }
+
+            // If UNIVERSAL wearables are worn, await only them to resolve skirt/BoM eligibility
+            // while all other wearables continue downloading concurrently.
+            val parsedUniversalByAsset: Map<UUID, LLWearable?> = if (hasUniversal) {
+                val resolved = HashMap<UUID, LLWearable?>()
+                for (worn in universalWearables) {
+                    if (worn.assetId != Messages.NULL_UUID && !resolved.containsKey(worn.assetId)) {
+                        resolved[worn.assetId] = wearableDeferreds[worn.assetId]?.await()
+                    }
+                }
+                resolved
+            } else {
+                emptyMap()
+            }
+
+            hasSkirt = !wearablesSnapshot[WearableType.SKIRT].isNullOrEmpty() ||
+                hasValidTextureForLayer(BakedTextureLayer.SKIRT, WearableType.UNIVERSAL, wearablesSnapshot, parsedUniversalByAsset)
+
+            val missingLayers = ArrayList<PendingLegacyBakeLayer>()
+            for ((bakeIdx, hashId) in hashes) {
+                val layer = BakedTextureLayer.fromBakeIndex(bakeIdx) ?: continue
+                if (layer == BakedTextureLayer.SKIRT && !hasSkirt) {
+                    preResolvedByIndex[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
+                    continue
+                }
+                if (layer.isBomOnly && !hasValidTextureForLayer(layer, WearableType.UNIVERSAL, wearablesSnapshot, parsedUniversalByAsset)) {
+                    preResolvedByIndex[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
+                    continue
+                }
+                val cachedId = cachedByIndex[bakeIdx]
+                if (cachedId != null && cachedId != Messages.NULL_UUID) {
+                    preResolvedByIndex[bakeIdx] = cachedId
+                    continue
+                }
+                missingLayers += PendingLegacyBakeLayer(bakeIdx = bakeIdx, hashId = hashId, layer = layer)
+            }
+
+            if (missingLayers.isEmpty()) {
+                emptyMap()
+            } else {
+                val textureDeferreds = java.util.concurrent.ConcurrentHashMap<UUID, Deferred<ByteArray?>>()
+                fun getOrFetchTexture(texId: UUID): Deferred<ByteArray?> = textureDeferreds.computeIfAbsent(texId) {
+                    async(Dispatchers.IO, start = CoroutineStart.LAZY) {
+                        httpFetchSemaphore.withPermit {
+                            currentCoroutineContext().ensureActive()
+                            fetchRawTextureBytes(textureCap, texId)
+                        }
+                    }
+                }.also {
+                    val _ = it.start()
+                }
+
+                missingLayers.map { pending ->
+                    async(Dispatchers.Default) {
+                        currentCoroutineContext().ensureActive()
+                        val layer = pending.layer
+                        val layerParsedWearables = HashMap<UUID, LLWearable?>()
+                        val layerTextureDeferreds = LinkedHashMap<UUID, Deferred<ByteArray?>>()
+                        for (wType in layer.contributingWearables) {
+                            val slotsForWearable = layer.textureSlotsFor(wType)
+                            if (slotsForWearable.isEmpty()) continue
+                            for (worn in wearablesSnapshot[wType].orEmpty()) {
+                                val cacheKey = if (worn.assetId != Messages.NULL_UUID) worn.assetId else worn.itemId
+                                val parsed = if (layerParsedWearables.containsKey(cacheKey)) {
+                                    layerParsedWearables[cacheKey]
+                                } else {
+                                    val resolved = wearableDeferreds[cacheKey]?.await()
+                                    layerParsedWearables[cacheKey] = resolved
+                                    resolved
+                                } ?: continue
+                                val textures = parsed.textures
+                                if (textures.isEmpty()) continue
+                                for (slotEntry in slotsForWearable) {
+                                    val texId = textures[slotEntry.teIndex] ?: continue
+                                    if (!AvatarTextureSlots.isUnsetTexture(texId)) {
+                                        layerTextureDeferreds.putIfAbsent(texId, getOrFetchTexture(texId))
+                                    }
+                                }
+                            }
+                        }
+
+                        val layerRawTextures = HashMap<UUID, ByteArray?>(layerTextureDeferreds.size)
+                        for ((texId, deferred) in layerTextureDeferreds) {
+                            layerRawTextures[texId] = deferred.await()
+                        }
+
+                        val j2kBytes: ByteArray? = cpuCompositeSemaphore.withPermit {
+                            currentCoroutineContext().ensureActive()
+                            val layerInputs = assembleWearableLayerInputs(
+                                layer = layer,
+                                wearables = wearablesSnapshot,
+                                parsedCache = layerParsedWearables,
+                                rawTextures = layerRawTextures,
+                            )
+                            if (layer.isBomOnly && layerInputs.isEmpty()) {
+                                null
+                            } else {
+                                AvatarLayerCompositor.compositeToJ2k(layer, layerInputs)
+                            }
+                        }
+                        if (j2kBytes == null) {
+                            LegacyBakeLayerOutcome(
+                                bakeIdx = pending.bakeIdx,
+                                hashId = pending.hashId,
+                                layer = layer,
+                                emptyBom = true,
+                                uploadedId = null,
+                            )
+                        } else {
+                            val uploadedId = withContext(Dispatchers.IO) {
+                                uploadLegacyBakedTexture(layer, j2kBytes, httpUploadSemaphore)
+                            }
+                            LegacyBakeLayerOutcome(
+                                bakeIdx = pending.bakeIdx,
+                                hashId = pending.hashId,
+                                layer = layer,
+                                emptyBom = false,
+                                uploadedId = uploadedId,
+                            )
+                        }
+                    }
+                }.awaitAll().associateBy { it.bakeIdx }
+            }
+        }
+
+        // Stage 4: commit resolvedBaked, lastBakedTextures, and lastBakeCacheHashes in deterministic hashes order.
+        currentCoroutineContext().ensureActive()
         val resolvedBaked = LinkedHashMap<Int, UUID>()
         val failedLayers = ArrayList<BakedTextureLayer>()
         val existingTe = appearance?.textures
 
         for ((bakeIdx, hashId) in hashes) {
-            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             val layer = BakedTextureLayer.fromBakeIndex(bakeIdx) ?: continue
-            if (layer == BakedTextureLayer.SKIRT && !hasSkirt) {
-                resolvedBaked[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
-                lastBakedTextures[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
+            val preResolved = preResolvedByIndex[bakeIdx]
+            if (preResolved != null) {
+                resolvedBaked[bakeIdx] = preResolved
+                lastBakedTextures[bakeIdx] = preResolved
                 lastBakeCacheHashes[bakeIdx] = hashId
                 continue
             }
-            if (layer.isBomOnly && !hasValidTextureForLayer(layer, WearableType.UNIVERSAL, wearablesSnapshot, parsedWearablesByAsset, viewerAssetCap)) {
-                resolvedBaked[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
-                lastBakedTextures[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
+            val outcome = bakedOutcomesByIndex[bakeIdx] ?: continue
+            if (outcome.emptyBom) {
+                resolvedBaked[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
+                lastBakedTextures[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
                 lastBakeCacheHashes[bakeIdx] = hashId
-                continue
-            }
-
-            val cachedId = cachedByIndex[bakeIdx]
-            if (cachedId != null && cachedId != Messages.NULL_UUID) {
-                resolvedBaked[bakeIdx] = cachedId
-                lastBakedTextures[bakeIdx] = cachedId
-                lastBakeCacheHashes[bakeIdx] = hashId
-                continue
-            }
-
-            // Cache miss or forced rebake: composite wearable textures off UI thread and upload baked J2K.
-            val layerInputs = collectWearableLayerInputs(layer, wearablesSnapshot, parsedWearablesByAsset)
-            if (layer.isBomOnly && layerInputs.isEmpty()) {
-                resolvedBaked[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
-                lastBakedTextures[bakeIdx] = app.linkpoint.core.scene.AvatarTextureSlots.IMG_INVISIBLE
-                lastBakeCacheHashes[bakeIdx] = hashId
-                continue
-            }
-            val j2kBytes = AvatarLayerCompositor.compositeToJ2k(layer, layerInputs)
-            val uploadedId = uploadLegacyBakedTexture(layer, j2kBytes)
-            if (uploadedId != null) {
-                resolvedBaked[bakeIdx] = uploadedId
-                lastBakedTextures[bakeIdx] = uploadedId
+            } else if (outcome.uploadedId != null) {
+                resolvedBaked[bakeIdx] = outcome.uploadedId
+                lastBakedTextures[bakeIdx] = outcome.uploadedId
                 lastBakeCacheHashes[bakeIdx] = hashId
             } else {
                 failedLayers += layer
@@ -9130,7 +9420,7 @@ class ViewerSession(
             }
         }
 
-        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        currentCoroutineContext().ensureActive()
         val teBytes = AvatarLayerCompositor.buildBakedTextureEntry(resolvedBaked, hasSkirt).serialize()
         val avatarSize = VisualParams.computeAvatarSize(params)
         val appSerial = appearanceSerial.getAndIncrement()
@@ -9154,12 +9444,11 @@ class ViewerSession(
         }
     }
 
-    private suspend fun hasValidTextureForLayer(
+    private fun hasValidTextureForLayer(
         layer: BakedTextureLayer,
         wearableType: WearableType,
         wearables: Map<WearableType, List<WornWearable>>,
-        parsedCache: MutableMap<UUID, LLWearable?>,
-        viewerAssetCap: String?,
+        parsedCache: Map<UUID, LLWearable?>,
     ): Boolean {
         val wornList = wearables[wearableType].orEmpty()
         if (wornList.isEmpty()) return false
@@ -9167,13 +9456,11 @@ class ViewerSession(
         if (slots.isEmpty()) return false
         for (worn in wornList) {
             val cacheKey = if (worn.assetId != Messages.NULL_UUID) worn.assetId else worn.itemId
-            val textures = parsedCache.getOrPut(cacheKey) {
-                fetchWearableAsset(worn, viewerAssetCap)
-            }?.textures ?: continue
+            val textures = parsedCache[cacheKey]?.textures ?: continue
             for (slotEntry in slots) {
                 val texId = textures[slotEntry.teIndex] ?: continue
-                if (!app.linkpoint.core.scene.AvatarTextureSlots.isUnsetTexture(texId) &&
-                    !app.linkpoint.core.scene.AvatarTextureSlots.isInvisibleTexture(texId)
+                if (!AvatarTextureSlots.isUnsetTexture(texId) &&
+                    !AvatarTextureSlots.isInvisibleTexture(texId)
                 ) {
                     return true
                 }
@@ -9182,29 +9469,26 @@ class ViewerSession(
         return false
     }
 
-    private suspend fun collectWearableLayerInputs(
+    private fun assembleWearableLayerInputs(
         layer: BakedTextureLayer,
         wearables: Map<WearableType, List<WornWearable>>,
-        parsedCache: MutableMap<UUID, LLWearable?>,
+        parsedCache: Map<UUID, LLWearable?>,
+        rawTextures: Map<UUID, ByteArray?>,
     ): List<AvatarLayerCompositor.LayerInput> {
         val inputs = ArrayList<AvatarLayerCompositor.LayerInput>()
-        val viewerAssetCap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
-        val textureCap = (_capabilities.value["GetTexture"] ?: viewerAssetCap)?.takeIf { it.isNotBlank() }
         for (wType in layer.contributingWearables) {
             val slotsForWearable = layer.textureSlotsFor(wType)
             if (slotsForWearable.isEmpty()) continue
             for (worn in wearables[wType].orEmpty()) {
                 val cacheKey = if (worn.assetId != Messages.NULL_UUID) worn.assetId else worn.itemId
-                val parsed = parsedCache.getOrPut(cacheKey) {
-                    fetchWearableAsset(worn, viewerAssetCap)
-                } ?: continue
+                val parsed = parsedCache[cacheKey] ?: continue
                 val textures = parsed.textures
-                if (textures.isEmpty() || textureCap == null) continue
+                if (textures.isEmpty()) continue
                 val (tintR, tintG, tintB) = AvatarLayerCompositor.extractWearableTint(wType, parsed.parameters)
                 for (slotEntry in slotsForWearable) {
                     val texId = textures[slotEntry.teIndex] ?: continue
-                    if (app.linkpoint.core.scene.AvatarTextureSlots.isUnsetTexture(texId)) continue
-                    val j2k = fetchRawTextureBytes(textureCap, texId) ?: continue
+                    if (AvatarTextureSlots.isUnsetTexture(texId)) continue
+                    val j2k = rawTextures[texId] ?: continue
                     val decoded = AvatarLayerCompositor.decodeBounded(j2k) ?: continue
                     inputs += AvatarLayerCompositor.LayerInput(
                         image = decoded,
@@ -9224,8 +9508,9 @@ class ViewerSession(
         viewerAssetCap: String?,
     ): LLWearable? {
         if (worn.assetId == Messages.NULL_UUID) return null
+        val cacheKey = wearableAssetCacheKey(worn.wearableType, worn.assetId)
         val cachedBytes = withContext(Dispatchers.IO) {
-            assetDiskCache?.get(wearableAssetCacheKey(worn.wearableType, worn.assetId))
+            assetDiskCache?.get(cacheKey)
         }
         if (cachedBytes != null && cachedBytes.isNotEmpty()) {
             runCatching { LLWearable.parse(cachedBytes) }.getOrNull()?.let { return it }
@@ -9234,78 +9519,144 @@ class ViewerSession(
         val paramName = if (worn.wearableType.isBodyPart) "bodypart_id" else "clothing_id"
         val sep = if ('?' in viewerAssetCap) '&' else '?'
         val url = "${viewerAssetCap}${sep}$paramName=${worn.assetId}"
-        val resp = runCatching {
+        val resp = try {
             http.get(url, mapOf("Accept" to "application/octet-stream"), 15_000)
-        }.getOrNull() ?: return null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return null
+        }
         if (!resp.ok || resp.body.isEmpty()) return null
-        return runCatching { LLWearable.parse(resp.body) }.getOrNull()
+        val parsed = runCatching { LLWearable.parse(resp.body) }.getOrNull() ?: return null
+        withContext(Dispatchers.IO) {
+            assetDiskCache?.put(cacheKey, resp.body)
+        }
+        return parsed
     }
 
-    private suspend fun fetchRawTextureBytes(textureCap: String, textureId: UUID): ByteArray? {
+    private fun textureAssetCacheKey(textureId: UUID): String = "tex_$textureId"
+
+    private suspend fun fetchRawTextureBytes(textureCap: String?, textureId: UUID): ByteArray? {
+        val cacheKey = textureAssetCacheKey(textureId)
+        val cachedBytes = withContext(Dispatchers.IO) {
+            textureDiskCache?.get(cacheKey)
+        }
+        if (cachedBytes != null && cachedBytes.isNotEmpty()) {
+            return cachedBytes
+        }
+        if (textureCap == null) return null
         val sep = if ('?' in textureCap) '&' else '?'
         val url = "${textureCap}${sep}texture_id=$textureId"
-        val resp = runCatching {
+        val resp = try {
             http.get(url, mapOf("Accept" to "image/x-j2c, application/octet-stream"), 15_000)
-        }.getOrNull() ?: return null
-        return if (resp.ok && resp.body.isNotEmpty()) resp.body else null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return null
+        }
+        if (!resp.ok || resp.body.isEmpty()) return null
+        withContext(Dispatchers.IO) {
+            textureDiskCache?.put(cacheKey, resp.body)
+        }
+        return resp.body
     }
 
     private suspend fun uploadLegacyBakedTexture(
         layer: BakedTextureLayer,
         j2kBytes: ByteArray,
+        uploadSemaphore: Semaphore,
     ): UUID? {
         val uploadBakedCap = _capabilities.value["UploadBakedTexture"]?.takeIf { it.isNotBlank() }
         if (uploadBakedCap != null) {
-            val uploaded = runCatching {
-                val step1 = http.post(
-                    uploadBakedCap,
-                    Llsd.toXml(emptyMap<String, Any?>()).toByteArray(Charsets.UTF_8),
-                    "application/llsd+xml",
-                    mapOf("Accept" to "application/llsd+xml"),
-                    20_000,
-                )
-                if (!step1.ok) return@runCatching null
-                val m1 = Llsd.parseXml(step1.body).asLlsdMap() ?: return@runCatching null
-                val uploader = m1["uploader"]?.toString()?.takeIf { it.isNotBlank() } ?: return@runCatching null
-                val step2 = http.post(
-                    uploader,
-                    j2kBytes,
-                    "application/octet-stream",
-                    mapOf("Accept" to "application/llsd+xml"),
-                    30_000,
-                )
-                if (!step2.ok) return@runCatching null
-                val m2 = Llsd.parseXml(step2.body).asLlsdMap()
-                (m2?.get("new_asset") as? UUID) ?: (m2?.get("asset_id") as? UUID)
-            }.getOrNull()
+            val uploaded = try {
+                val step1 = uploadSemaphore.withPermit {
+                    currentCoroutineContext().ensureActive()
+                    http.post(
+                        uploadBakedCap,
+                        Llsd.toXml(emptyMap<String, Any?>()).toByteArray(Charsets.UTF_8),
+                        "application/llsd+xml",
+                        mapOf("Accept" to "application/llsd+xml"),
+                        20_000,
+                    )
+                }
+                if (!step1.ok) {
+                    null
+                } else {
+                    val m1 = Llsd.parseXml(step1.body).asLlsdMap()
+                    val uploader = m1?.get("uploader")?.toString()?.takeIf { it.isNotBlank() }
+                    if (uploader == null) {
+                        null
+                    } else {
+                        val step2 = uploadSemaphore.withPermit {
+                            currentCoroutineContext().ensureActive()
+                            http.post(
+                                uploader,
+                                j2kBytes,
+                                "application/octet-stream",
+                                mapOf("Accept" to "application/llsd+xml"),
+                                30_000,
+                            )
+                        }
+                        if (!step2.ok) {
+                            null
+                        } else {
+                            val m2 = Llsd.parseXml(step2.body).asLlsdMap()
+                            (m2?.get("new_asset") as? UUID) ?: (m2?.get("asset_id") as? UUID)
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
             if (uploaded != null && uploaded != Messages.NULL_UUID) return uploaded
         }
 
         if (!_capabilities.value["NewFileAgentInventory"].isNullOrBlank()) {
-            val uploaded = runCatching {
-                val quote = requestAssetUploadQuote(
-                    assetType = "texture",
-                    inventoryType = "texture",
-                    assetTypeCode = 0,
-                    invTypeCode = 0,
-                    typeDefaultFolder = 0,
-                    name = "baked_${layer.name.lowercase()}",
-                    description = "Legacy baked avatar texture",
-                    expectedCost = 0,
-                )
-                if (quote.uploadPrice > 0) return@runCatching null
-                val step2 = http.post(
-                    quote.uploaderUrl,
-                    j2kBytes,
-                    "application/octet-stream",
-                    mapOf("Accept" to "application/llsd+xml"),
-                    30_000,
-                )
-                if (!step2.ok) return@runCatching null
-                val m2 = Llsd.parseXml(step2.body).asLlsdMap()
-                if (m2?.get("state")?.toString() != "complete") return@runCatching null
-                (m2["new_asset"] as? UUID) ?: (m2["asset_id"] as? UUID)
-            }.getOrNull()
+            val uploaded = try {
+                val quote = uploadSemaphore.withPermit {
+                    currentCoroutineContext().ensureActive()
+                    requestAssetUploadQuote(
+                        assetType = "texture",
+                        inventoryType = "texture",
+                        assetTypeCode = 0,
+                        invTypeCode = 0,
+                        typeDefaultFolder = 0,
+                        name = "baked_${layer.name.lowercase()}",
+                        description = "Legacy baked avatar texture",
+                        expectedCost = 0,
+                    )
+                }
+                if (quote.uploadPrice > 0) {
+                    null
+                } else {
+                    val step2 = uploadSemaphore.withPermit {
+                        currentCoroutineContext().ensureActive()
+                        http.post(
+                            quote.uploaderUrl,
+                            j2kBytes,
+                            "application/octet-stream",
+                            mapOf("Accept" to "application/llsd+xml"),
+                            30_000,
+                        )
+                    }
+                    if (!step2.ok) {
+                        null
+                    } else {
+                        val m2 = Llsd.parseXml(step2.body).asLlsdMap()
+                        if (m2?.get("state")?.toString() != "complete") {
+                            null
+                        } else {
+                            (m2["new_asset"] as? UUID) ?: (m2["asset_id"] as? UUID)
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
             if (uploaded != null && uploaded != Messages.NULL_UUID) return uploaded
         }
         return null
@@ -10420,8 +10771,9 @@ class ViewerSession(
                 textureEntryBytes = ByteArray(0),
                 visualParams = visualParams.copyOf(),
                 appearanceVersion = prev?.appearanceVersion ?: 1,
-                cofVersion = prev?.cofVersion ?: 1,
+                cofVersion = prev?.cofVersion ?: 0,
                 hoverHeight = prev?.hoverHeight ?: Vec3.ZERO,
+                authoritative = false,
             )
         }
 
@@ -10721,8 +11073,9 @@ class ViewerSession(
                     textureEntryBytes = ByteArray(0),
                     visualParams = visualParams.copyOf(),
                     appearanceVersion = prev?.appearanceVersion ?: 1,
-                    cofVersion = prev?.cofVersion ?: 1,
+                    cofVersion = prev?.cofVersion ?: 0,
                     hoverHeight = prev?.hoverHeight ?: Vec3.ZERO,
+                    authoritative = false,
                 )
             }
             sendAgentSetAppearance(visualParams)
@@ -10894,8 +11247,9 @@ class ViewerSession(
             textureEntryBytes = ByteArray(0),
             visualParams = visualParams.copyOf(),
             appearanceVersion = prev?.appearanceVersion ?: 1,
-            cofVersion = prev?.cofVersion ?: 1,
+            cofVersion = prev?.cofVersion ?: 0,
             hoverHeight = prev?.hoverHeight ?: Vec3.ZERO,
+            authoritative = false,
         )
     }
 
@@ -13016,8 +13370,18 @@ class ViewerSession(
         if (!::agentId.isInitialized || m.agentId != agentId) return
         val cleanFilename = m.filename.substringAfterLast('/').substringAfterLast('\\').trim()
         if (cleanFilename.isEmpty()) return
+        while (activeMuteXfers.size >= MAX_ACTIVE_MUTE_XFERS) {
+            val oldestId = activeMuteXfers.keys.minOrNull() ?: break
+            activeMuteXfers.remove(oldestId)?.timeoutJob?.cancel()
+        }
         val xferId = nextXferId.getAndIncrement()
-        activeMuteXfers[xferId] = PendingMuteXfer(xferId, cleanFilename)
+        val pending = PendingMuteXfer(xferId, cleanFilename)
+        val timeoutMs = muteXferTimeoutMs
+        pending.timeoutJob = scope.launch {
+            delay(timeoutMs)
+            activeMuteXfers.remove(xferId, pending)
+        }
+        activeMuteXfers[xferId] = pending
         circuit?.send(
             Messages.requestXfer(
                 xferId = xferId,
@@ -13104,6 +13468,7 @@ class ViewerSession(
                     }
                     return
                 }
+                val maxTaskBytes = maxTaskInventoryXferBytes
                 var current: Incoming.SendXferPacket? = m
                 while (current != null) {
                     if (current.packetNum == 0) {
@@ -13115,9 +13480,27 @@ class ViewerSession(
                             }
                             return
                         }
-                        taskXfer.declaredSize = WireReader(current.data).s32()
-                        taskXfer.buffer.write(current.data, 4, current.data.size - 4)
+                        val declaredSize = WireReader(current.data).s32()
+                        val payloadLen = current.data.size - 4
+                        if (declaredSize < 0 || declaredSize > maxTaskBytes || payloadLen > maxTaskBytes) {
+                            activeTaskInvXfers.remove(m.xferId, taskXfer)
+                            taskXfer.timeoutJob?.cancel()
+                            _taskInventoryStates.update {
+                                it + (taskXfer.taskId to TaskInventoryLoadState.Failed("Task inventory transfer exceeded maximum allowed size."))
+                            }
+                            return
+                        }
+                        taskXfer.declaredSize = declaredSize
+                        taskXfer.buffer.write(current.data, 4, payloadLen)
                     } else {
+                        if (current.data.size > maxTaskBytes - taskXfer.buffer.size()) {
+                            activeTaskInvXfers.remove(m.xferId, taskXfer)
+                            taskXfer.timeoutJob?.cancel()
+                            _taskInventoryStates.update {
+                                it + (taskXfer.taskId to TaskInventoryLoadState.Failed("Task inventory transfer exceeded maximum allowed size."))
+                            }
+                            return
+                        }
                         taskXfer.buffer.write(current.data)
                     }
                     taskXfer.expectedPacket++
@@ -13141,38 +13524,56 @@ class ViewerSession(
         }
 
         val xfer = activeMuteXfers[m.xferId] ?: return
-        val pktNum = m.packetNum
-        if (pktNum != xfer.expectedPacket) {
-            if (pktNum == xfer.expectedPacket - 1) {
-                circuit?.send(Messages.confirmXferPacket(m.xferId, pktNum.toLong()))
-            }
-            return
-        }
-        if (pktNum == 0) {
-            if (m.data.size < 4) {
-                activeMuteXfers.remove(m.xferId)
+        synchronized(xfer) {
+            if (activeMuteXfers[m.xferId] !== xfer) return
+            val pktNum = m.packetNum
+            if (pktNum != xfer.expectedPacket) {
+                if (pktNum == xfer.expectedPacket - 1) {
+                    circuit?.send(Messages.confirmXferPacket(m.xferId, pktNum.toLong()))
+                }
                 return
             }
-            xfer.declaredSize = WireReader(m.data).s32()
-            xfer.buffer.write(m.data, 4, m.data.size - 4)
-        } else {
-            xfer.buffer.write(m.data)
-        }
-        xfer.expectedPacket++
-        circuit?.send(Messages.confirmXferPacket(m.xferId, pktNum.toLong()))
-        if (m.isLastPacket) {
-            activeMuteXfers.remove(m.xferId)
-            val assembled = xfer.buffer.toByteArray().let { bytes ->
-                if (xfer.declaredSize in 0 until bytes.size) bytes.copyOf(xfer.declaredSize) else bytes
+            val maxMuteBytes = maxMuteListXferBytes
+            if (pktNum == 0) {
+                if (m.data.size < 4) {
+                    activeMuteXfers.remove(m.xferId, xfer)
+                    xfer.timeoutJob?.cancel()
+                    return
+                }
+                val declaredSize = WireReader(m.data).s32()
+                val payloadLen = m.data.size - 4
+                if (declaredSize < 0 || declaredSize > maxMuteBytes || payloadLen > maxMuteBytes) {
+                    activeMuteXfers.remove(m.xferId, xfer)
+                    xfer.timeoutJob?.cancel()
+                    return
+                }
+                xfer.declaredSize = declaredSize
+                xfer.buffer.write(m.data, 4, payloadLen)
+            } else {
+                if (m.data.size > maxMuteBytes - xfer.buffer.size()) {
+                    activeMuteXfers.remove(m.xferId, xfer)
+                    xfer.timeoutJob?.cancel()
+                    return
+                }
+                xfer.buffer.write(m.data)
             }
-            val rawText = String(assembled, Charsets.UTF_8)
-            val parsed = MuteListCodec.parse(rawText)
-            val crc = MuteListCodec.crc32(assembled)
-            if (::agentId.isInitialized) {
-                muteCacheStore.save(agentId, rawText, crc)
+            xfer.expectedPacket++
+            circuit?.send(Messages.confirmXferPacket(m.xferId, pktNum.toLong()))
+            if (m.isLastPacket) {
+                activeMuteXfers.remove(m.xferId, xfer)
+                xfer.timeoutJob?.cancel()
+                val assembled = xfer.buffer.toByteArray().let { bytes ->
+                    if (xfer.declaredSize in 0 until bytes.size) bytes.copyOf(xfer.declaredSize) else bytes
+                }
+                val rawText = String(assembled, Charsets.UTF_8)
+                val parsed = MuteListCodec.parse(rawText)
+                val crc = MuteListCodec.crc32(assembled)
+                if (::agentId.isInitialized) {
+                    muteCacheStore.save(agentId, rawText, crc)
+                }
+                muteListSyncedFromServer = true
+                applyMuteEntries(parsed, persistToCache = false)
             }
-            muteListSyncedFromServer = true
-            applyMuteEntries(parsed, persistToCache = false)
         }
     }
 
@@ -14148,8 +14549,32 @@ class ViewerSession(
     fun copyInventoryToTask(localId: Long, item: InventoryItem) {
         requireConnected()
         circuit!!.send(Messages.updateTaskInventory(agentId, sessionId, localId, item))
-        circuit!!.send(Messages.requestTaskInventory(agentId, sessionId, localId))
-        system("Added \"${item.name}\" to object #$localId")
+        if (!item.canOwnerCopy) {
+            updateInventoryState { st, index ->
+                index.remove(item.id)
+                val updatedItems = st.items.mapValues { (_, list) ->
+                    if (list.any { it.id == item.id }) {
+                        list.filterNot { it.id == item.id }
+                    } else {
+                        list
+                    }
+                }
+                st.copy(items = updatedItems)
+            }
+        }
+        scope.launch {
+            delay(250L)
+            if (state.value == ConnectionState.CONNECTED) {
+                circuit?.send(Messages.requestTaskInventory(agentId, sessionId, localId))
+            }
+        }
+        system(
+            if (item.canOwnerCopy) {
+                "Added \"${item.name}\" to object #$localId"
+            } else {
+                "Moved \"${item.name}\" to object #$localId"
+            },
+        )
     }
 
     fun removeTaskInventoryItem(localId: Long, objectId: UUID, itemId: UUID) {
@@ -17958,6 +18383,7 @@ class ViewerSession(
         _gridSearch.value = GridSearchState()
         _parcelAllowedList.value = emptyList()
         _parcelBannedList.value = emptyList()
+        _parcelObjectOwners.value = emptyList()
         requestedObjectProps.clear()
         resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
         _activeGroupId.value = null
@@ -18010,7 +18436,7 @@ class ViewerSession(
         pendingLinkRequests.values.forEach { it.deferred.complete(null) }
         pendingLinkRequests.clear()
         activeSearchQueryId = null
-        activeMuteXfers.clear()
+        clearMuteXfers()
         clearTaskInventoryXfers()
         udpAssetUploader.cancelAll()
         clearOfferProvenance()
@@ -18732,6 +19158,10 @@ class ViewerSession(
         internal const val DEFAULT_MAX_EVENT_QUEUE_WATCHDOG_RECOVERIES = 2
         internal const val MAX_BUFFERED_TASK_XFER_PACKETS = 64
         internal const val TASK_INVENTORY_XFER_TIMEOUT_MS = 10_000L
+        internal const val MUTE_XFER_TIMEOUT_MS = 10_000L
+        internal const val MAX_ACTIVE_MUTE_XFERS = 8
+        internal const val MAX_TASK_INVENTORY_XFER_BYTES = 4 * 1024 * 1024
+        internal const val MAX_MUTE_LIST_XFER_BYTES = 1 * 1024 * 1024
 
         /** Minimum interval between ObjectGrabUpdate packets (50ms = max 20 updates/sec). */
         const val TOUCH_GRAB_UPDATE_MIN_INTERVAL_MS = 50L
@@ -18740,6 +19170,9 @@ class ViewerSession(
 
         /** Maximum time to wait for `AgentCachedTextureResponse` during legacy baking before falling back to local compositing. */
         private const val LEGACY_CACHE_WAIT_MS = 1_200L
+        private const val LEGACY_BAKE_HTTP_FETCH_CONCURRENCY = 6
+        private const val LEGACY_BAKE_CPU_COMPOSITE_CONCURRENCY = 2
+        private const val LEGACY_BAKE_HTTP_UPLOAD_CONCURRENCY = 4
         private const val MAX_INCOMING_OFFER_IDS = 512
         private const val MAX_LOCAL_INVENTORY_TX_IDS = 128
     }

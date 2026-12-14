@@ -362,6 +362,7 @@
     <string name="snapshot_preview_title">Snapshot Preview</string>
     <string name="snapshot_preview_retake">Retake</string>
     <string name="snapshot_preview_close_cd">Close Snapshot Preview</string>
+    <string name="capture_status_dismiss_cd">Dismiss capture status</string>
     <string name="snapshot_preview_image_cd">Frozen 3D viewport snapshot preview</string>
     <string name="snapshot_preview_capturing">Capturing viewport…</string>
     <string name="snapshot_preview_name_label">Snapshot Name</string>
