@@ -129,12 +129,12 @@ class PeopleHubAndBadgesTest {
 
         assertTrue(rootSrc.contains("LocalTabBadges"))
         assertTrue(rootSrc.contains("PeopleHubScreen(host)"))
-        assertTrue(rootSrc.contains("BadgedTabIcon"))
+        assertTrue(rootSrc.contains("ShellBadgedTabIcon"))
         assertTrue(rootSrc.contains("LinkpointBadge"))
         assertTrue(designPacksSrc.contains("LocalTabBadges"))
-        assertTrue(designPacksSrc.contains("BadgedTabIcon"))
+        assertTrue(designPacksSrc.contains("ShellBadgedTabIcon"))
         assertTrue(classicSrc.contains("LocalTabBadges"))
-        assertTrue(classicSrc.contains("BadgedTabIcon"))
+        assertTrue(classicSrc.contains("ShellBadgedTabIcon"))
     }
 
     @Test

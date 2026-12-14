@@ -20,6 +20,11 @@
     <string name="voice_status_listen_only">Solo escucha.</string>
     <string name="service_action_return">Volver</string>
     <string name="service_action_disconnect">Desconectar</string>
+    <string name="media_notification_channel">Audio de la parcela</string>
+    <string name="media_action_play">Reproducir</string>
+    <string name="media_action_pause">Pausar</string>
+    <string name="media_action_stop">Detener</string>
+    <string name="media_default_title">Audio de la parcela</string>
     <string name="loading_state_default">Cargando…</string>
     <string name="loading_folder_contents">Contenido de la carpeta</string>
     <plurals name="inventory_folder_item_count">

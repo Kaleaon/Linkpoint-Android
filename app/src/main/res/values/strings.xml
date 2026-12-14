@@ -20,6 +20,11 @@
     <string name="voice_status_listen_only">Listen-only</string>
     <string name="service_action_return">Return</string>
     <string name="service_action_disconnect">Disconnect</string>
+    <string name="media_notification_channel">Parcel Audio</string>
+    <string name="media_action_play">Play</string>
+    <string name="media_action_pause">Pause</string>
+    <string name="media_action_stop">Stop</string>
+    <string name="media_default_title">Parcel audio</string>
     <string name="loading_state_default">Loading…</string>
     <string name="loading_folder_contents">Loading folder contents</string>
     <plurals name="inventory_folder_item_count">

@@ -43,6 +43,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
+import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.login.LoginClient
@@ -99,6 +100,12 @@ internal fun rememberGridLiveInfoState(
     var refreshNonce by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(grid.key, refreshNonce) {
+        if (grid.kind == DestinationKind.LINKPOINT_WORLD) {
+            liveInfo = null
+            infoError = null
+            loadingInfo = false
+            return@LaunchedEffect
+        }
         loadingInfo = true
         infoError = null
         try {

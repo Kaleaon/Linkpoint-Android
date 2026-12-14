@@ -20,6 +20,11 @@
     <string name="voice_status_listen_only">듣기만</string>
     <string name="service_action_return">돌아가기</string>
     <string name="service_action_disconnect">연결 해제</string>
+    <string name="media_notification_channel">토지 오디오</string>
+    <string name="media_action_play">재생</string>
+    <string name="media_action_pause">일시중지</string>
+    <string name="media_action_stop">정지</string>
+    <string name="media_default_title">토지 오디오</string>
     <string name="loading_state_default">제품 정보</string>
     <string name="loading_folder_contents">관련 상품</string>
     <plurals name="inventory_folder_item_count">
