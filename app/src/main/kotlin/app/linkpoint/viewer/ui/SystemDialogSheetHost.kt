@@ -71,6 +71,7 @@ import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -224,10 +225,10 @@ fun AutoPilotFloatingChip(
     val cs = MaterialTheme.colorScheme
     val label = when (autoPilot) {
         is AutoPilotState.Following ->
-            "Following ${autoPilot.targetName} · ${"%.1f".format(Locale.US, autoPilot.distanceMeters)} m"
+            "Following ${autoPilot.targetName} · ${LocaleFormatters.formatMeters(autoPilot.distanceMeters)}"
 
         is AutoPilotState.WalkingTo ->
-            "Walking to ${autoPilot.label} · ${"%.1f".format(Locale.US, autoPilot.distanceMeters)} m"
+            "Walking to ${autoPilot.label} · ${LocaleFormatters.formatMeters(autoPilot.distanceMeters)}"
 
         AutoPilotState.Idle -> ""
     }

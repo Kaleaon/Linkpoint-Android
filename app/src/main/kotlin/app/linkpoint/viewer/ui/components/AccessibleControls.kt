@@ -113,7 +113,6 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import java.util.Locale
 import java.util.UUID
 import java.util.WeakHashMap
 import kotlin.math.roundToInt
@@ -199,13 +198,13 @@ object AccessibleControlsDefaults {
 
     fun formatMegabytes(megabytes: Float): String = "${megabytes.roundToInt()} MB"
 
-    fun formatMillimeters(millimeters: Float): String = String.format(Locale.US, "%.1f mm", millimeters)
+    fun formatMillimeters(millimeters: Float): String = LocaleFormatters.formatMillimeters(millimeters)
 
-    fun formatMeters(meters: Float): String = String.format(Locale.US, "%.1f m", meters)
+    fun formatMeters(meters: Float): String = LocaleFormatters.formatMeters(meters)
 
-    fun formatSignedMeters(meters: Float): String = String.format(Locale.US, "%+.2f m", meters)
+    fun formatSignedMeters(meters: Float): String = LocaleFormatters.formatSignedMeters(meters)
 
-    fun formatMultiplier(multiplier: Float): String = String.format(Locale.US, "%.2fx", multiplier)
+    fun formatMultiplier(multiplier: Float): String = LocaleFormatters.formatMultiplier(multiplier)
 
     fun formatInteger(value: Float): String = "${value.roundToInt()}"
 
