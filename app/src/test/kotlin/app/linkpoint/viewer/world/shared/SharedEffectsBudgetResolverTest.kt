@@ -248,7 +248,7 @@ class SharedEffectsBudgetResolverTest {
               {
                 "name": "Legacy Low",
                 "draw": 64.0,
-                "objs": 500,
+                "objs": 350,
                 "lod": 0.75,
                 "dynRes": true,
                 "shadows": 0,
@@ -258,11 +258,15 @@ class SharedEffectsBudgetResolverTest {
                 "adaptExp": false,
                 "skyIbl": false,
                 "gpuSkin": true,
-                "vram": 128,
-                "arc": 50000,
-                "aa": "fxaa",
+                "vram": 64,
+                "arc": 35000,
+                "aa": "none",
                 "ssao": "off",
-                "ssr": false
+                "ssr": false,
+                "bgScene": false,
+                "preloadTex": false,
+                "auroraGodRays": false,
+                "auroraSky": false
               }
             ]
         """.trimIndent()

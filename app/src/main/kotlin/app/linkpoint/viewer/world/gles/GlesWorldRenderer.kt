@@ -93,6 +93,7 @@ import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.MultiHudState
 import app.linkpoint.viewer.world.NativeTextureCompressor
+import app.linkpoint.viewer.world.PendingGpuCacheFlushSignal
 import app.linkpoint.viewer.world.PendingTrimSignal
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderThreadTrimDispatcher
@@ -195,6 +196,7 @@ class GlesWorldRenderer(
     private var lastRegionHandle = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pendingTrim = PendingTrimSignal()
+    private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()
     private val trimDispatcher = RenderThreadTrimDispatcher(
         pendingTrim = pendingTrim,
         mainHandler = mainHandler,
@@ -603,10 +605,17 @@ class GlesWorldRenderer(
     )
 
     override fun setVramBudgetMb(mb: Int) {
-        val bytes = effectiveVramBudgetMb(mb, Runtime.getRuntime().maxMemory()).toLong() * 1024L * 1024L
+        val (totalMemBytes, isLowRam) = app.linkpoint.viewer.world.DeviceCapabilityProbe.probeMemory(context)
+        val bytes = effectiveVramBudgetMb(
+            requestedMb = mb,
+            maxHeapBytes = Runtime.getRuntime().maxMemory(),
+            totalMemBytes = totalMemBytes,
+            isLowRamDevice = isLowRam,
+        ).toLong() * 1024L * 1024L
         pendingVramBudgetBytes = bytes
         textures?.budgetBytes = bytes
-        sharedPool.updateVramBudgetMb(mb)
+        sharedPool.configureDeviceMemory(totalMemBytes, isLowRam)
+        sharedPool.updateVramBudgetMb(mb, totalMemBytes, isLowRam)
     }
 
     override fun setAvatarComplexitySettings(
@@ -903,6 +912,7 @@ class GlesWorldRenderer(
     }
 
     private fun handleContextLost(recoverySurface: Surface?) {
+        pendingGpuCacheFlush.clear()
         drawn.clear()
         dynamicDrawnIndex.clear()
         readyAttachmentsVersion++
@@ -1065,6 +1075,7 @@ class GlesWorldRenderer(
             }
         }
         drainPendingTrim()
+        drainPendingGpuCacheFlush()
         val selfId = session.selfId
         val selfAv = selfId?.let { session.scene.findByFullId(it)?.takeIf { o -> o.isAvatar } }
         ownLocalId = selfAv?.localId
@@ -3579,6 +3590,11 @@ class GlesWorldRenderer(
         trimDispatcher.requestTrim(tier)
     }
 
+    override fun invalidateGpuCaches(flushTextures: Boolean, flushGeometry: Boolean) {
+        if (destroyed) return
+        pendingGpuCacheFlush.request(flushTextures = flushTextures, flushGeometry = flushGeometry)
+    }
+
     private fun drainPendingTrimWhenStopped() {
         if (destroyed || !pendingTrim.isPending) return
         if (!glInitialized) {
@@ -3615,6 +3631,35 @@ class GlesWorldRenderer(
         if (aggressive) {
             pickingSupport.clearSculptFaceCache()
         }
+    }
+
+    private fun drainPendingGpuCacheFlush() {
+        val request = pendingGpuCacheFlush.consume() ?: return
+        if (request.flushTextures) {
+            predictivePreloadCoordinator.clearWarmQueue()
+            textures?.flushCachedTextures()
+        }
+        if (request.flushGeometry) {
+            val it = drawn.entries.iterator()
+            while (it.hasNext()) {
+                val entry = it.next()
+                val d = entry.value
+                if (d.geometryKind == "LLMesh" || d.geometryKind == "Sculpt") {
+                    d.destroy()
+                    it.remove()
+                    dynamicDrawnIndex.remove(entry.key)
+                    readyAttachmentsVersion++
+                }
+            }
+            meshCache.evictAll()
+            sculptCache.evictAll()
+            val activeBuffers = collectActiveMeshBuffers()
+            meshCache.sweepPending(activeBuffers) { it.destroy() }
+            sculptCache.sweepPending(activeBuffers) { it.destroy() }
+            pickingSupport.clearSculptFaceCache()
+        }
+        retainedDrawCache.invalidate()
+        forceSync = true
     }
 
     private fun evictInactiveCachesOnRegionChange() {

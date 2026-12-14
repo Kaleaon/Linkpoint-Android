@@ -575,6 +575,7 @@ class WorldRenderer(
 
     private var lastLightRegionHandle = 0L
     private val pendingTrim = PendingTrimSignal()
+    private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()
     private val trimDispatcher = RenderThreadTrimDispatcher(
         pendingTrim = pendingTrim,
         mainHandler = mainHandler,
@@ -912,10 +913,17 @@ class WorldRenderer(
 
     /** Configure GPU texture VRAM cap in megabytes. */
     override fun setVramBudgetMb(mb: Int) {
-        // Heap-clamped like the CPU pools: an unclamped 256MB GPU budget on a
-        // 256MB-heap device is the LMK shape of issue #37.
-        gpuTextures.budgetBytes = effectiveVramBudgetMb(mb, Runtime.getRuntime().maxMemory()).toLong() * 1024L * 1024L
-        sharedPool.updateVramBudgetMb(mb)
+        // Heap- and physical-RAM-clamped like the CPU pools: an unclamped 256MB GPU budget on a
+        // 256MB-heap or 2–4 GB physical-RAM device is the LMK shape of issue #37.
+        val (totalMemBytes, isLowRam) = DeviceCapabilityProbe.probeMemory(context)
+        gpuTextures.budgetBytes = effectiveVramBudgetMb(
+            requestedMb = mb,
+            maxHeapBytes = Runtime.getRuntime().maxMemory(),
+            totalMemBytes = totalMemBytes,
+            isLowRamDevice = isLowRam,
+        ).toLong() * 1024L * 1024L
+        sharedPool.configureDeviceMemory(totalMemBytes, isLowRam)
+        sharedPool.updateVramBudgetMb(mb, totalMemBytes, isLowRam)
     }
 
     /** Configure max avatar complexity (ARC) and per-avatar JellyDoll overrides. */
@@ -1594,6 +1602,10 @@ class WorldRenderer(
         val previous = attachedSurface
         if (previous != null && previous !== sv) {
             previous.holder.removeCallback(this)
+            surfaceFrameRateApplier.reset()
+            swapChainCoordinator.onSurfaceDestroyed()
+            viewportWidth = 0
+            viewportHeight = 0
         }
         attachedSurface = sv
         displayPowerMonitor.updateDisplay(sv.display)
@@ -1646,6 +1658,11 @@ class WorldRenderer(
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         if (destroyed) return
+        if (width <= 0 || height <= 0) {
+            viewportWidth = 0
+            viewportHeight = 0
+            return
+        }
         view.viewport = Viewport(0, 0, width, height)
         viewportWidth = width
         viewportHeight = height
@@ -1720,6 +1737,12 @@ class WorldRenderer(
             } else if (swapChainCoordinator.headlessSwapChain != null) {
                 swapChainCoordinator.retireHeadlessSwapChain()
             }
+            return
+        }
+        val surfaceReady = attachedSurface?.let {
+            it.visibility == android.view.View.VISIBLE && it.holder.surface?.isValid == true
+        } == true
+        if (!surfaceReady || viewportWidth <= 0 || viewportHeight <= 0) {
             return
         }
         syncVSyncAndDisplayInfo()
@@ -2140,6 +2163,7 @@ class WorldRenderer(
 
         gpuTextures.beginFrame(currentBudget)
         drainPendingTrim()
+        drainPendingGpuCacheFlush()
         applyReadyReflections()
         gpuTextures.drainPriorityQueue(currentBudget.maxUploadsPerFrame)
         gpuTextures.pruneMediaTextures(System.currentTimeMillis())
@@ -6178,6 +6202,11 @@ class WorldRenderer(
         trimDispatcher.requestTrim(tier)
     }
 
+    override fun invalidateGpuCaches(flushTextures: Boolean, flushGeometry: Boolean) {
+        if (destroyed) return
+        pendingGpuCacheFlush.request(flushTextures = flushTextures, flushGeometry = flushGeometry)
+    }
+
     private fun drainPendingTrim(fromStoppedHandler: Boolean = false) {
         if (destroyed) return
         val tier = pendingTrim.consumeTier() ?: return
@@ -6198,6 +6227,34 @@ class WorldRenderer(
         if (fromStoppedHandler) {
             engine.flushAndWait()
         }
+    }
+
+    private fun drainPendingGpuCacheFlush() {
+        val request = pendingGpuCacheFlush.consume() ?: return
+        if (request.flushTextures) {
+            predictivePreloadCoordinator.clearWarmQueue()
+            gpuTextures.flushCachedTextures()
+        }
+        if (request.flushGeometry) {
+            staticInstancePool.destroyAll()
+            val it = drawn.entries.iterator()
+            while (it.hasNext()) {
+                val d = it.next().value
+                if (d.geometryKind == "LLMesh" || d.geometryKind == "Sculpt") {
+                    destroyDrawn(d)
+                    it.remove()
+                    readyAttachmentsVersion++
+                }
+            }
+            meshCache.evictAll()
+            sculptCache.evictAll()
+            val activeFaces = collectActiveGpuFaces()
+            meshCache.sweepPending(activeFaces) { it.destroy(engine) }
+            sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
+            pickingSupport.clearSculptFaceCache()
+        }
+        reclaimUnusedRetiredMaterials()
+        forceSync = true
     }
 
     private fun evictInactiveCachesOnRegionChange() {
