@@ -87,20 +87,18 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-core
+          key: gradle-build-cache-v2-${{ runner.os }}-core-${{ github.sha }}
           restore-keys: |
-            gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-
-            gradle-build-cache-v1-${{ runner.os }}-
+            gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Restore shared Gradle build cache (core, read-only)
         if: needs.preflight.outputs.jvm_gradle == 'true' && github.event_name == 'pull_request'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-core
+          key: gradle-build-cache-v2-${{ runner.os }}-core-${{ github.sha }}
           restore-keys: |
-            gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-
-            gradle-build-cache-v1-${{ runner.os }}-
+            gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Run Spotless check
         if: needs.preflight.outputs.spotless == 'true'
@@ -255,20 +253,18 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-app
+          key: gradle-build-cache-v2-${{ runner.os }}-app-test-${{ github.sha }}
           restore-keys: |
-            gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-
-            gradle-build-cache-v1-${{ runner.os }}-
+            gradle-build-cache-v2-${{ runner.os }}-app-test-
 
       - name: Restore shared Gradle build cache (app, read-only)
         if: needs.preflight.outputs.app == 'true' && github.event_name == 'pull_request'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-app
+          key: gradle-build-cache-v2-${{ runner.os }}-app-test-${{ github.sha }}
           restore-keys: |
-            gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-
-            gradle-build-cache-v1-${{ runner.os }}-
+            gradle-build-cache-v2-${{ runner.os }}-app-test-
 
       - name: Run design token parity check, app unit tests, debug AAR metadata check, and Android Lint
         id: app-tests
@@ -348,20 +344,18 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-app-build
+          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}
           restore-keys: |
-            gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-
-            gradle-build-cache-v1-${{ runner.os }}-
+            gradle-build-cache-v2-${{ runner.os }}-app-build-
 
       - name: Restore shared Gradle build cache (app-build, read-only)
         if: needs.preflight.outputs.app_build == 'true' && github.event_name == 'pull_request'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-app-build
+          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}
           restore-keys: |
-            gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-
-            gradle-build-cache-v1-${{ runner.os }}-
+            gradle-build-cache-v2-${{ runner.os }}-app-build-
 
       - name: Run release AAR metadata check and assemble release APK
         if: needs.preflight.outputs.app_build == 'true'
@@ -437,20 +431,18 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-app-instrumentation
+          key: gradle-build-cache-v2-${{ runner.os }}-app-instrumentation-${{ github.sha }}
           restore-keys: |
-            gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-
-            gradle-build-cache-v1-${{ runner.os }}-
+            gradle-build-cache-v2-${{ runner.os }}-app-instrumentation-
 
       - name: Restore shared Gradle build cache (app-instrumentation, read-only)
         if: needs.preflight.outputs.app_instrumentation == 'true' && github.event_name == 'pull_request'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-app-instrumentation
+          key: gradle-build-cache-v2-${{ runner.os }}-app-instrumentation-${{ github.sha }}
           restore-keys: |
-            gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-
-            gradle-build-cache-v1-${{ runner.os }}-
+            gradle-build-cache-v2-${{ runner.os }}-app-instrumentation-
 
       - name: Run Gradle Managed Device instrumentation and JNI tests
         id: app-instrumentation-tests
