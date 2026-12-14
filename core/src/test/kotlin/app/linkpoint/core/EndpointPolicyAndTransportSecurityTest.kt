@@ -16,15 +16,6 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.SimEvent
 import app.linkpoint.core.net.UrlConnectionHttp
 import com.sun.net.httpserver.HttpServer
-import java.io.IOException
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.net.URI
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,6 +29,15 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.IOException
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.URI
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicReference
 
 class EndpointPolicyAndTransportSecurityTest {
 
@@ -177,7 +177,10 @@ class EndpointPolicyAndTransportSecurityTest {
                     if (localUdp.isClosed) break
                 }
             }
-        }.apply { isDaemon = true; start() }
+        }.apply {
+            isDaemon = true
+            start()
+        }
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {

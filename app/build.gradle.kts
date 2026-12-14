@@ -340,6 +340,7 @@ dependencies {
     implementation(libs.media3.exoplayer.hls)
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.media3.ui)
+    implementation(libs.media3.session)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.okhttp)
@@ -666,6 +667,90 @@ abstract class VerifyDesignTokensParityTask : org.gradle.api.DefaultTask() {
     }
 }
 
+abstract class TestNativeTexcompTask
+@javax.inject.Inject
+constructor(
+    private val execOperations: org.gradle.process.ExecOperations,
+) : org.gradle.api.DefaultTask() {
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val headerFile: org.gradle.api.file.RegularFileProperty
+
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val sourceFile: org.gradle.api.file.RegularFileProperty
+
+    @get:org.gradle.api.tasks.InputFile
+    @get:org.gradle.api.tasks.PathSensitive(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    abstract val testSourceFile: org.gradle.api.file.RegularFileProperty
+
+    @get:org.gradle.api.tasks.Input
+    abstract val compilerExecutable: org.gradle.api.provider.Property<String>
+
+    @get:org.gradle.api.tasks.OutputDirectory
+    abstract val outputDir: org.gradle.api.file.DirectoryProperty
+
+    @org.gradle.api.tasks.TaskAction
+    fun runNativeTests() {
+        val header = headerFile.get().asFile
+        val source = sourceFile.get().asFile
+        val testSource = testSourceFile.get().asFile
+        val compiler = compilerExecutable.get()
+        val outDir = outputDir.get().asFile
+        outDir.mkdirs()
+
+        val binaryName =
+            if (System.getProperty("os.name").lowercase().contains("win")) {
+                "linkpoint_texcomp_test.exe"
+            } else {
+                "linkpoint_texcomp_test"
+            }
+        val binary = outDir.resolve(binaryName)
+        binary.delete()
+
+        val compileResult =
+            try {
+                execOperations.exec {
+                    commandLine(
+                        compiler,
+                        "-std=c++17",
+                        "-O2",
+                        "-Wall",
+                        "-Wextra",
+                        "-I${header.parentFile.absolutePath}",
+                        source.absolutePath,
+                        testSource.absolutePath,
+                        "-o",
+                        binary.absolutePath,
+                    )
+                    isIgnoreExitValue = true
+                }
+            } catch (e: Exception) {
+                throw org.gradle.api.GradleException(
+                    "C++ compiler '$compiler' was not found on PATH or could not be executed. " +
+                        "Install a host C++17 compiler (c++) or set the CXX environment variable.",
+                    e,
+                )
+            }
+        if (compileResult.exitValue != 0) {
+            throw org.gradle.api.GradleException(
+                "Failed to compile linkpoint_texcomp_test with '$compiler' (exit code ${compileResult.exitValue}).",
+            )
+        }
+
+        val testResult =
+            execOperations.exec {
+                commandLine(binary.absolutePath)
+                isIgnoreExitValue = true
+            }
+        if (testResult.exitValue != 0) {
+            throw org.gradle.api.GradleException(
+                "linkpoint_texcomp_test failed (exit code ${testResult.exitValue}).",
+            )
+        }
+    }
+}
+
 val canonicalTokensSnapshot = layout.projectDirectory.file("src/main/design-tokens/canonical-tokens.json")
 val generatedLayoutPacksKt =
     layout.projectDirectory.file(
@@ -697,6 +782,22 @@ val verifyDesignTokensParity =
         mustRunAfter(generateDesignTokens)
     }
 
+val testNativeTexcomp =
+    tasks.register<TestNativeTexcompTask>("testNativeTexcomp") {
+        group = "verification"
+        description = "Compiles and runs host C++17 tests for linkpoint_texcomp using CXX or c++."
+        headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_texcomp.h"))
+        sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_texcomp.cpp"))
+        testSourceFile.set(layout.projectDirectory.file("src/test/cpp/linkpoint_texcomp_test.cpp"))
+        compilerExecutable.set(
+            providers
+                .environmentVariable("CXX")
+                .map { it.trim().ifEmpty { "c++" } }
+                .orElse("c++"),
+        )
+        outputDir.set(layout.buildDirectory.dir("native-tests/texcomp"))
+    }
+
 tasks.named("check") {
-    dependsOn(verifyDesignTokensParity)
+    dependsOn(verifyDesignTokensParity, testNativeTexcomp)
 }

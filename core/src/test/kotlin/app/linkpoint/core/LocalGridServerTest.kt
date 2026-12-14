@@ -780,6 +780,121 @@ class LocalGridServerTest {
         val stoodFromGround = LocalSimPhysics.step(afterGroundWalk, LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.STAND_UP), colliders, LocalGridServer.TERRAIN_HEIGHT)
         org.junit.Assert.assertFalse(stoodFromGround.isSeated)
         assertEquals(LocalGridServer.SPAWN_Z, stoodFromGround.z, 1e-4f)
+        assertTrue(stoodFromGround.grounded)
+
+        // Elevated prim ground sit and stand up use prim top support height (West Platform, localId = 3, top = 26m).
+        val platform = colliders.first { it.localId == 3L }
+        val onPlatform = LocalSimPhysics.AvatarPhysicsState(
+            x = platform.x,
+            y = platform.y,
+            z = platform.maxZ + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            grounded = true,
+        )
+        val platformGroundSat = LocalSimPhysics.step(
+            onPlatform,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.SIT_ON_GROUND),
+            colliders,
+            LocalGridServer.TERRAIN_HEIGHT,
+        )
+        assertTrue(platformGroundSat.sittingOnGround)
+        assertTrue(platformGroundSat.grounded)
+        assertEquals(platform.maxZ + LocalSimPhysics.SIT_GROUND_HALF_HEIGHT, platformGroundSat.z, 1e-4f)
+        assertEquals(platform.maxZ + LocalSimPhysics.STANDING_HALF_HEIGHT, platformGroundSat.standZ, 1e-4f)
+
+        val platformStood = LocalSimPhysics.step(
+            platformGroundSat,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.STAND_UP),
+            colliders,
+            LocalGridServer.TERRAIN_HEIGHT,
+        )
+        org.junit.Assert.assertFalse(platformStood.isSeated)
+        assertTrue(platformStood.grounded)
+        assertEquals(platform.maxZ + LocalSimPhysics.STANDING_HALF_HEIGHT, platformStood.z, 1e-4f)
+
+        // Switching directly from ground sit on an elevated prim to sitting on another prim preserves standZ.
+        val primFromGroundSit = LocalSimPhysics.sitOnPrim(platformGroundSat, prim2)
+        assertEquals(prim2.localId, primFromGroundSit.seatedOnLocalId)
+        assertEquals(platform.x, primFromGroundSit.standX, 1e-4f)
+        assertEquals(platform.y, primFromGroundSit.standY, 1e-4f)
+        assertEquals(platform.maxZ + LocalSimPhysics.STANDING_HALF_HEIGHT, primFromGroundSit.standZ, 1e-4f)
+        val stoodBackToPlatform = LocalSimPhysics.step(
+            primFromGroundSit,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.STAND_UP),
+            colliders,
+            LocalGridServer.TERRAIN_HEIGHT,
+        )
+        org.junit.Assert.assertFalse(stoodBackToPlatform.isSeated)
+        assertTrue(stoodBackToPlatform.grounded)
+        assertEquals(platform.maxZ + LocalSimPhysics.STANDING_HALF_HEIGHT, stoodBackToPlatform.z, 1e-4f)
+
+        // Crouching avatar sitting on an elevated prim aligns to prim top and saves full standing height.
+        val crouchingOnPlatform = LocalSimPhysics.step(
+            onPlatform,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.UP_NEG),
+            colliders,
+            LocalGridServer.TERRAIN_HEIGHT,
+        )
+        assertTrue(crouchingOnPlatform.crouching)
+        assertEquals(platform.maxZ + LocalSimPhysics.CROUCH_HALF_HEIGHT, crouchingOnPlatform.z, 1e-4f)
+
+        val crouchGroundSat = LocalSimPhysics.step(
+            crouchingOnPlatform,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.SIT_ON_GROUND),
+            colliders,
+            LocalGridServer.TERRAIN_HEIGHT,
+        )
+        assertTrue(crouchGroundSat.sittingOnGround)
+        org.junit.Assert.assertFalse(crouchGroundSat.crouching)
+        assertEquals(platform.maxZ + LocalSimPhysics.SIT_GROUND_HALF_HEIGHT, crouchGroundSat.z, 1e-4f)
+        assertEquals(platform.maxZ + LocalSimPhysics.STANDING_HALF_HEIGHT, crouchGroundSat.standZ, 1e-4f)
+
+        val stoodFromCrouchSit = LocalSimPhysics.step(
+            crouchGroundSat,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.STAND_UP),
+            colliders,
+            LocalGridServer.TERRAIN_HEIGHT,
+        )
+        org.junit.Assert.assertFalse(stoodFromCrouchSit.isSeated)
+        assertTrue(stoodFromCrouchSit.grounded)
+        assertEquals(platform.maxZ + LocalSimPhysics.STANDING_HALF_HEIGHT, stoodFromCrouchSit.z, 1e-4f)
+
+        // Airborne and flying avatars must ignore SIT_ON_GROUND instead of freezing in mid-air.
+        val airborne = LocalSimPhysics.AvatarPhysicsState(
+            x = LocalGridServer.SPAWN_X,
+            y = LocalGridServer.SPAWN_Y,
+            z = LocalGridServer.SPAWN_Z + 4f,
+            vz = 0f,
+            grounded = false,
+            flying = false,
+        )
+        val airborneAttempt = LocalSimPhysics.step(
+            airborne,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.SIT_ON_GROUND),
+            colliders,
+            LocalGridServer.TERRAIN_HEIGHT,
+        )
+        org.junit.Assert.assertFalse(airborneAttempt.sittingOnGround)
+        org.junit.Assert.assertFalse(airborneAttempt.grounded)
+        assertTrue("Airborne avatar should continue falling under gravity", airborneAttempt.vz < 0f)
+        assertTrue("Airborne avatar should descend instead of freezing", airborneAttempt.z < airborne.z)
+
+        val flying = LocalSimPhysics.AvatarPhysicsState(
+            x = LocalGridServer.SPAWN_X,
+            y = LocalGridServer.SPAWN_Y,
+            z = LocalGridServer.SPAWN_Z + 8f,
+            grounded = false,
+            flying = true,
+        )
+        val flyingAttempt = LocalSimPhysics.step(
+            flying,
+            LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.FLY or app.linkpoint.core.net.AgentControl.SIT_ON_GROUND),
+            colliders,
+            LocalGridServer.TERRAIN_HEIGHT,
+        )
+        org.junit.Assert.assertFalse(flyingAttempt.sittingOnGround)
+        assertTrue(flyingAttempt.flying)
+        org.junit.Assert.assertFalse(flyingAttempt.grounded)
+        assertEquals(flying.z, flyingAttempt.z, 1e-4f)
     }
 
     @Test
@@ -1566,6 +1681,142 @@ class LocalGridServerTest {
             val _ = runCatching { idleClient.close() }
             server.close()
             dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun activityTimestampUpdatesOnHttpAndUdpTraffic() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-grid-activity").toFile()
+        var nowMs = 1_000L
+        val server = LocalGridServer(
+            dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+            bindAddress = "127.0.0.1",
+            clock = { nowMs },
+        ).start()
+        try {
+            assertEquals(1_000L, server.lastActivityAtMs)
+            assertEquals(0, server.connectedPeerCount)
+
+            nowMs = 5_000L
+            val info = rawHttpRequest(server.endpoint.httpPort, "GET", "/get_grid_info")
+            assertEquals(200, info.status)
+            assertEquals(5_000L, server.lastActivityAtMs)
+
+            nowMs = 9_000L
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val login = LoginClient.login(
+                http,
+                LoginRequest(Grid("local", "Local Region", server.endpoint.loginUrl), "Ada Resident", "local", deviceId = "test-device"),
+            )
+            assertEquals(9_000L, server.lastActivityAtMs)
+
+            nowMs = 15_000L
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 3_000
+                val target = InetAddress.getByName(login.simIp)
+                val msg = Messages.useCircuitCode(
+                    login.circuitCode,
+                    UUID.fromString(login.sessionId),
+                    UUID.fromString(login.agentId),
+                )
+                val bytes = PacketCodec.encode(1, PacketFlags.RELIABLE, msg.id, msg.body)
+                socket.send(DatagramPacket(bytes, bytes.size, target, login.simPort))
+
+                val buf = ByteArray(65_507)
+                val deadline = System.currentTimeMillis() + 3_000L
+                var acked = false
+                while (System.currentTimeMillis() < deadline && !acked) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    socket.receive(dp)
+                    val packet = PacketCodec.decode(buf, dp.length)
+                    if (packet.messageId == Msg.PacketAck) {
+                        acked = true
+                    }
+                }
+                assertTrue("Expected PacketAck for UseCircuitCode", acked)
+            }
+            assertEquals(1, server.connectedPeerCount)
+            assertEquals(15_000L, server.lastActivityAtMs)
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun physicsLoopRunsOnlyWhilePeersAreConnected() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-grid-physics-gate").toFile()
+        val server = LocalGridServer(
+            dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+            bindAddress = "127.0.0.1",
+        ).start()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+        try {
+            assertEquals(0, server.connectedPeerCount)
+            assertFalse("Physics loop must stay paused with zero peers", server.isPhysicsLoopActive)
+
+            suspend fun connectAndThenLogout(name: String) {
+                val login = LoginClient.login(http, LoginRequest(grid, name, "local", deviceId = "test-device"))
+                val agentId = UUID.fromString(login.agentId)
+                val sessionId = UUID.fromString(login.sessionId)
+                DatagramSocket().use { socket ->
+                    socket.soTimeout = 3_000
+                    val target = InetAddress.getByName(login.simIp)
+                    val buf = ByteArray(65_507)
+                    val connectMsg = Messages.useCircuitCode(login.circuitCode, sessionId, agentId)
+                    val connectBytes = PacketCodec.encode(1, PacketFlags.RELIABLE, connectMsg.id, connectMsg.body)
+                    socket.send(DatagramPacket(connectBytes, connectBytes.size, target, login.simPort))
+
+                    val connectDeadline = System.currentTimeMillis() + 3_000L
+                    var connected = false
+                    while (System.currentTimeMillis() < connectDeadline && !connected) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        socket.receive(dp)
+                        val packet = PacketCodec.decode(buf, dp.length)
+                        if (packet.messageId == Msg.PacketAck) {
+                            connected = true
+                        }
+                    }
+                    assertTrue("Expected PacketAck for UseCircuitCode", connected)
+                    assertEquals(1, server.connectedPeerCount)
+                    assertTrue("Physics loop must start when a peer connects", server.isPhysicsLoopActive)
+
+                    val logoutMsg = Messages.logoutRequest(agentId, sessionId)
+                    val logoutBytes = PacketCodec.encode(2, PacketFlags.RELIABLE, logoutMsg.id, logoutMsg.body)
+                    socket.send(DatagramPacket(logoutBytes, logoutBytes.size, target, login.simPort))
+
+                    val logoutDeadline = System.currentTimeMillis() + 3_000L
+                    var loggedOut = false
+                    while (System.currentTimeMillis() < logoutDeadline && !loggedOut) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        socket.receive(dp)
+                        val packet = PacketCodec.decode(buf, dp.length)
+                        if (packet.messageId == Msg.LogoutReply) {
+                            loggedOut = true
+                        }
+                    }
+                    assertTrue("Expected LogoutReply for LogoutRequest", loggedOut)
+                    assertEquals(0, server.connectedPeerCount)
+                    assertFalse("Physics loop must pause when the last peer leaves", server.isPhysicsLoopActive)
+                }
+            }
+
+            connectAndThenLogout("First Visitor")
+            connectAndThenLogout("Reconnecting Visitor")
+
+            server.close()
+            assertFalse("Physics loop must remain inactive after close", server.isPhysicsLoopActive)
+            assertEquals(0, server.connectedPeerCount)
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
         }
     }
 }

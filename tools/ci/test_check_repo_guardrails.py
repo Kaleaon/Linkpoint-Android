@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -14,15 +16,19 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURE_DIRS = (
     ".githooks",
     ".github",
+    "app/src/main/res",
     "gradle/wrapper",
     "tools/ci",
 )
 
 FIXTURE_FILES = (
+    ".coderabbit.yaml",
     "AGENTS.md",
+    "app/src/main/AndroidManifest.xml",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
     "gradle/libs.versions.toml",
+    "gradle/verification-metadata.xml",
     "gradlew",
     "tools/compile_materials.sh",
 )
@@ -98,16 +104,22 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
     def test_fails_when_downstream_job_omits_preflight_need(self) -> None:
         downstream_jobs = (
-            ("core-and-mockgrid", "    name: Core & MockGrid JVM Tests\n"),
-            ("app-test-and-lint", "    name: Android App Unit Tests & Lint\n"),
-            ("app-build", "    name: Android App Debug & Release APKs\n"),
+            ("core-and-mockgrid", "    name: Core & MockGrid JVM Tests\n", "    needs: [preflight]\n"),
+            ("app-test-and-lint", "    name: Android App Unit Tests & Lint\n", "    needs: [preflight]\n"),
+            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [preflight]\n"),
+            ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [preflight]\n"),
+            (
+                "verify-gate",
+                "    name: Verify Gate\n",
+                "    needs: [preflight, core-and-mockgrid, app-test-and-lint, app-build, app-instrumentation]\n",
+            ),
         )
-        for job_id, name_line in downstream_jobs:
+        for job_id, name_line, needs_line in downstream_jobs:
             with self.subTest(job_id=job_id):
                 fixture = self._create_repo_fixture()
                 workflow_path = fixture / ".github/workflows/reusable-verify.yml"
                 content = workflow_path.read_text(encoding="utf-8")
-                target = f"{name_line}    needs: [preflight]\n"
+                target = f"{name_line}{needs_line}"
                 self.assertIn(target, content)
                 workflow_path.write_text(content.replace(target, name_line, 1), encoding="utf-8")
 
@@ -189,22 +201,38 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result.stderr,
         )
 
-    def test_fails_when_publish_build_exports_artifact_name_output(self) -> None:
-        fixture = self._create_repo_fixture()
-        workflow_path = fixture / ".github/workflows/publish.yml"
-        content = workflow_path.read_text(encoding="utf-8")
-        target = "      version_name: ${{ steps.version.outputs.name }}\n"
-        replacement = (
-            "      version_name: ${{ steps.version.outputs.name }}\n"
-            "      artifact_name: ${{ steps.apk.outputs.artifact_name }}\n"
-        )
-        self.assertIn(target, content)
-        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+    def test_fails_when_publish_build_exports_any_job_output(self) -> None:
+        for output_key, output_expr in (
+            ("artifact_name", "${{ steps.apk.outputs.artifact_name }}"),
+            ("apk_sha256", "${{ steps.apk.outputs.sha256 }}"),
+            ("version_name", "${{ steps.version.outputs.name }}"),
+        ):
+            with self.subTest(output_key=output_key):
+                fixture = self._create_repo_fixture()
+                workflow_path = fixture / ".github/workflows/publish.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                target = (
+                    "    timeout-minutes: 60\n"
+                    "    permissions:\n"
+                    "      contents: read\n"
+                    "    steps:\n"
+                )
+                replacement = (
+                    "    timeout-minutes: 60\n"
+                    "    permissions:\n"
+                    "      contents: read\n"
+                    "    outputs:\n"
+                    f"      {output_key}: {output_expr}\n"
+                    "    steps:\n"
+                )
+                self.assertIn(target, content)
+                workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
 
-        result = self._run_guardrails(fixture)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("publish.yml (job build)", result.stderr)
-        self.assertIn("must not export artifact_name in outputs", result.stderr)
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("publish.yml (job build)", result.stderr)
+                self.assertIn("must not export job outputs", result.stderr)
+                self.assertIn(output_key, result.stderr)
 
     def test_fails_when_publish_release_download_uses_build_outputs(self) -> None:
         fixture = self._create_repo_fixture()
@@ -227,6 +255,43 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("publish.yml (job release", result.stderr)
         self.assertIn("must not reference needs.build.outputs.", result.stderr)
+
+    def test_fails_when_publish_release_step_references_build_outputs_in_env_run_or_if(self) -> None:
+        cases = (
+            (
+                "env",
+                "          VERSION_CODE: ${{ steps.metadata.outputs.version_code }}\n",
+                "          VERSION_CODE: ${{ needs.build.outputs.version_code }}\n",
+                "env.VERSION_CODE",
+            ),
+            (
+                "run",
+                '            echo "Automatic build of \\`main\\` at ${COMMIT_SHA}."\n',
+                '            echo "Version: ${{ needs.build.outputs.version_name }}"\n',
+                "run must not reference needs.build.outputs.",
+            ),
+            (
+                "if",
+                "      - name: Prepare GitHub Release notes\n"
+                "        if: steps.release-guard.outputs.should_publish == 'true'\n",
+                "      - name: Prepare GitHub Release notes\n"
+                "        if: needs.build.outputs.has_native_symbols == 'true'\n",
+                "if must not reference needs.build.outputs.",
+            ),
+        )
+        for field_name, target, replacement, expected_msg in cases:
+            with self.subTest(field=field_name):
+                fixture = self._create_repo_fixture()
+                workflow_path = fixture / ".github/workflows/publish.yml"
+                content = workflow_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("publish.yml (job release", result.stderr)
+                self.assertIn("must not reference needs.build.outputs.", result.stderr)
+                self.assertIn(expected_msg, result.stderr)
 
     def test_fails_when_publish_upload_and_download_artifact_names_mismatch(self) -> None:
         fixture = self._create_repo_fixture()
@@ -284,6 +349,236 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("all actions/cache* references must pin one uniform commit SHA", result.stderr)
         self.assertIn("caa296126883cff596d87d8935842f9db880ef25", result.stderr)
+
+    def test_fails_when_main_ruleset_disables_review_thread_resolution(self) -> None:
+        fixture = self._create_repo_fixture()
+        ruleset_path = fixture / ".github/rulesets/main-protection.json"
+        content = ruleset_path.read_text(encoding="utf-8")
+        target = '"required_review_thread_resolution": true'
+        self.assertIn(target, content)
+        ruleset_path.write_text(
+            content.replace(target, '"required_review_thread_resolution": false', 1),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("pull_request.required_review_thread_resolution must be true", result.stderr)
+
+    def test_fails_when_main_ruleset_disables_dismiss_stale_reviews(self) -> None:
+        fixture = self._create_repo_fixture()
+        ruleset_path = fixture / ".github/rulesets/main-protection.json"
+        content = ruleset_path.read_text(encoding="utf-8")
+        target = '"dismiss_stale_reviews_on_push": true'
+        self.assertIn(target, content)
+        ruleset_path.write_text(
+            content.replace(target, '"dismiss_stale_reviews_on_push": false', 1),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("pull_request.dismiss_stale_reviews_on_push must be true", result.stderr)
+
+    def test_fails_when_shared_branches_ruleset_includes_deletion_or_pull_request(self) -> None:
+        for forbidden_rule in ("deletion", "pull_request"):
+            with self.subTest(forbidden_rule=forbidden_rule):
+                fixture = self._create_repo_fixture()
+                ruleset_path = fixture / ".github/rulesets/shared-branches-protection.json"
+                content = ruleset_path.read_text(encoding="utf-8")
+                target = '    {\n      "type": "non_fast_forward"\n    }'
+                replacement = (
+                    '    {\n      "type": "non_fast_forward"\n    },\n'
+                    f'    {{\n      "type": "{forbidden_rule}"\n    }}'
+                )
+                self.assertIn(target, content)
+                ruleset_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f'shared-branches-protection.json: must exclude rule "{forbidden_rule}"',
+                    result.stderr,
+                )
+
+    def test_fails_when_shared_branches_ruleset_omits_non_fast_forward(self) -> None:
+        fixture = self._create_repo_fixture()
+        ruleset_path = fixture / ".github/rulesets/shared-branches-protection.json"
+        content = ruleset_path.read_text(encoding="utf-8")
+        target = '    {\n      "type": "non_fast_forward"\n    }'
+        self.assertIn(target, content)
+        ruleset_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            'shared-branches-protection.json: missing required rule "non_fast_forward"',
+            result.stderr,
+        )
+
+    def test_fails_when_coderabbit_disables_request_changes_workflow(self) -> None:
+        fixture = self._create_repo_fixture()
+        config_path = fixture / ".coderabbit.yaml"
+        content = config_path.read_text(encoding="utf-8")
+        target = "  request_changes_workflow: true"
+        self.assertIn(target, content)
+        config_path.write_text(
+            content.replace(target, "  request_changes_workflow: false", 1),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(".coderabbit.yaml: reviews.request_changes_workflow must be true", result.stderr)
+
+    def test_fails_when_pre_push_omits_ancestry_check(self) -> None:
+        fixture = self._create_repo_fixture()
+        hook_path = fixture / ".githooks/pre-push"
+        content = hook_path.read_text(encoding="utf-8")
+        target = "git merge-base --is-ancestor"
+        self.assertIn(target, content)
+        hook_path.write_text(content.replace(target, "true", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            ".githooks/pre-push: must enforce non-fast-forward ancestry checks with git merge-base --is-ancestor",
+            result.stderr,
+        )
+
+    def test_fails_when_main_protection_omits_merge_queue_rule(self) -> None:
+        fixture = self._create_repo_fixture()
+        ruleset_path = fixture / ".github/rulesets/main-protection.json"
+        ruleset = json.loads(ruleset_path.read_text(encoding="utf-8"))
+        ruleset["rules"] = [rule for rule in ruleset["rules"] if rule.get("type") != "merge_queue"]
+        ruleset_path.write_text(json.dumps(ruleset, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('main-protection.json: missing required rule "merge_queue"', result.stderr)
+
+    def test_fails_when_merge_queue_parameters_mismatch(self) -> None:
+        fixture = self._create_repo_fixture()
+        ruleset_path = fixture / ".github/rulesets/main-protection.json"
+        ruleset = json.loads(ruleset_path.read_text(encoding="utf-8"))
+        for rule in ruleset["rules"]:
+            if rule.get("type") == "merge_queue":
+                rule["parameters"]["grouping_strategy"] = "HEADGREEN"
+                rule["parameters"]["merge_method"] = "MERGE"
+                rule["parameters"]["check_response_timeout_minutes"] = 30
+        ruleset_path.write_text(json.dumps(ruleset, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("merge_queue.grouping_strategy", result.stderr)
+        self.assertIn("merge_queue.merge_method", result.stderr)
+        self.assertIn("merge_queue.check_response_timeout_minutes", result.stderr)
+
+    def test_fails_when_android_manifest_has_duplicate_attributes(self) -> None:
+        fixture = self._create_repo_fixture()
+        manifest_path = fixture / "app/src/main/AndroidManifest.xml"
+        content = manifest_path.read_text(encoding="utf-8")
+        target = '        android:enableOnBackInvokedCallback="true"\n'
+        replacement = (
+            '        android:enableOnBackInvokedCallback="true"\n'
+            '        android:enableOnBackInvokedCallback="true"\n'
+        )
+        self.assertIn(target, content)
+        manifest_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("app/src/main/AndroidManifest.xml is not well-formed XML", result.stderr)
+        self.assertIn("duplicate attribute", result.stderr)
+
+    def test_fails_when_android_manifest_is_missing(self) -> None:
+        fixture = self._create_repo_fixture()
+        (fixture / "app/src/main/AndroidManifest.xml").unlink()
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("required file 'app/src/main/AndroidManifest.xml' is missing", result.stderr)
+
+    def test_fails_when_res_xml_is_malformed(self) -> None:
+        fixture = self._create_repo_fixture()
+        res_xml = sorted((fixture / "app/src/main/res").rglob("*.xml"))[0]
+        rel = res_xml.relative_to(fixture).as_posix()
+        res_xml.write_text("<resources><string name=\"broken\">unclosed</resources>\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"{rel} is not well-formed XML", result.stderr)
+        self.assertIn("line 1, column", result.stderr)
+
+    def test_fails_when_verification_metadata_xml_is_malformed(self) -> None:
+        fixture = self._create_repo_fixture()
+        metadata_path = fixture / "gradle/verification-metadata.xml"
+        metadata_path.write_text("<verification-metadata><unclosed></verification-metadata>\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("gradle/verification-metadata.xml is not well-formed XML", result.stderr)
+        self.assertIn("line 1, column", result.stderr)
+
+    def test_fails_when_required_xml_paths_are_missing(self) -> None:
+        with self.subTest(missing="gradle/verification-metadata.xml"):
+            fixture = self._create_repo_fixture()
+            (fixture / "gradle/verification-metadata.xml").unlink()
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("required file 'gradle/verification-metadata.xml' is missing", result.stderr)
+
+        with self.subTest(missing="app/src/main/res"):
+            fixture = self._create_repo_fixture()
+            shutil.rmtree(fixture / "app/src/main/res")
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("required directory 'app/src/main/res' is missing", result.stderr)
+
+    def test_reports_all_malformed_xml_files_in_sorted_order(self) -> None:
+        fixture = self._create_repo_fixture()
+        manifest_path = fixture / "app/src/main/AndroidManifest.xml"
+        res_xml = sorted((fixture / "app/src/main/res").rglob("*.xml"))[0]
+        res_rel = res_xml.relative_to(fixture).as_posix()
+        metadata_path = fixture / "gradle/verification-metadata.xml"
+
+        manifest_path.write_text("<manifest><unclosed></manifest>\n", encoding="utf-8")
+        res_xml.write_text("<resources><unclosed></resources>\n", encoding="utf-8")
+        metadata_path.write_text("<verification-metadata><unclosed></verification-metadata>\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        manifest_idx = result.stderr.find("app/src/main/AndroidManifest.xml is not well-formed XML")
+        res_idx = result.stderr.find(f"{res_rel} is not well-formed XML")
+        metadata_idx = result.stderr.find("gradle/verification-metadata.xml is not well-formed XML")
+        self.assertNotEqual(manifest_idx, -1, msg=result.stderr)
+        self.assertNotEqual(res_idx, -1, msg=result.stderr)
+        self.assertNotEqual(metadata_idx, -1, msg=result.stderr)
+        self.assertLess(manifest_idx, res_idx)
+        self.assertLess(res_idx, metadata_idx)
+
+    def test_fails_with_clear_error_when_python3_is_missing(self) -> None:
+        fixture = self._create_repo_fixture()
+        fake_bin = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for tool in ("awk", "bash", "dirname", "env", "git", "sed", "sha256sum", "shasum", "tail", "tr"):
+            resolved = shutil.which(tool)
+            if resolved:
+                (fake_bin / tool).symlink_to(resolved)
+
+        env = dict(os.environ)
+        env["PATH"] = str(fake_bin)
+        result = subprocess.run(
+            ["/bin/bash", str(fixture / "tools/ci/check_repo_guardrails.sh")],
+            cwd=fixture,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("python3 is required to validate XML files", result.stderr)
 
 
 if __name__ == "__main__":

@@ -14,6 +14,17 @@
     <string name="world_area_search_hover_text">Hover テキスト</string>
     <string name="world_area_search_lights">ライトライト</string>
     <string name="world_area_search_no_matching_objects_or_residents">近隣の対象物や居住者をマッチングしない。</string>
+    <string name="world_area_search_action_focus">フォーカス</string>
+    <string name="world_area_search_action_beacon">ビーコン</string>
+    <string name="world_area_search_action_clear_beacon">ビーコンを解除</string>
+    <string name="world_area_search_action_touch">タッチ</string>
+    <string name="world_area_search_action_sit">座る</string>
+    <string name="world_area_search_action_stand">立ち上がる</string>
+    <string name="world_area_search_action_more">その他の操作</string>
+    <string name="world_area_search_action_inspect">オブジェクトを調査</string>
+    <string name="world_area_search_action_owner_profile">所有者のプロフィール</string>
+    <string name="world_area_search_action_resident_profile">住人のプロフィール</string>
+    <string name="world_area_search_action_pay">L$を支払う</string>
     <string name="world_build_studio_name">お名前 (必須)</string>
     <string name="world_build_studio_description">説明:</string>
     <string name="world_build_studio_update_name_description">更新名と説明</string>
@@ -648,4 +659,39 @@
     <string name="world_planet_leave">退出</string>
     <string name="world_planet_leave_confirm_title">ワールドを退出しますか？</string>
     <string name="world_planet_leave_confirm_message">%1$s を退出してログイン画面に戻りますか？</string>
+
+    <!-- Offline PlanetScreen HUD & movement controls -->
+    <string name="planet_readout_grounded">接地</string>
+    <string name="planet_readout_airborne">空中</string>
+    <string name="planet_readout_position">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
+    <string name="planet_status_subtitle">%1$s · シード %2$d · %3$s</string>
+    <string name="planet_action_leave">退出</string>
+    <string name="planet_action_look_up">視点 ↑</string>
+    <string name="planet_action_look_up_cd">上を見る</string>
+    <string name="planet_action_look_down">視点 ↓</string>
+    <string name="planet_action_look_down_cd">下を見る</string>
+    <string name="planet_action_turn_left_cd">左に回転</string>
+    <string name="planet_action_turn_right_cd">右に回転</string>
+    <string name="planet_action_strafe_left_cd">左へ移動</string>
+    <string name="planet_action_strafe_right_cd">右へ移動</string>
+    <string name="planet_action_forward_cd">前進</string>
+    <string name="planet_action_backward_cd">後退</string>
+    <string name="planet_action_jump">ジャンプ</string>
+    <string name="planet_action_fly">飛行</string>
+    <string name="planet_action_fly_active">飛行 ✓</string>
+    <string name="planet_fly_state_on">飛行中</string>
+    <string name="planet_fly_state_off">歩行中</string>
+    <string name="planet_hold_state_held">長押し中</string>
+    <string name="planet_hold_state_released">解除</string>
+
+    <string name="world_places_tab_destinations">行き先</string>
+    <string name="world_places_destinations_hint">SLurlリンクをタップしてワールド内へテレポート</string>
+    <string name="world_places_destinations_open_fullscreen">全画面で開く</string>
+    <string name="world_places_destinations_reload">再読み込み</string>
+    <string name="world_places_destinations_reload_cd">行き先ガイドを再読み込み</string>
+    <string name="teleport_maturity_account_summary">アカウントのレーティング: %1$s · 上限 %2$s</string>
+    <string name="teleport_maturity_account_current_only">アカウントのレーティング: %1$s</string>
+    <string name="teleport_maturity_raise_and_retry">レーティングを上げて再試行</string>
+    <string name="teleport_maturity_raising">レーティングを更新中…</string>
+    <string name="teleport_maturity_settings">レーティング設定</string>
 </resources>

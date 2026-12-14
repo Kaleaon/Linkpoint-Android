@@ -14,6 +14,17 @@
     <string name="world_area_search_hover_text">Texto de Hover</string>
     <string name="world_area_search_lights">Luzes</string>
     <string name="world_area_search_no_matching_objects_or_residents">Sem objetos correspondentes ou residentes por perto.</string>
+    <string name="world_area_search_action_focus">Focar</string>
+    <string name="world_area_search_action_beacon">Sinalizador</string>
+    <string name="world_area_search_action_clear_beacon">Limpar sinalizador</string>
+    <string name="world_area_search_action_touch">Tocar</string>
+    <string name="world_area_search_action_sit">Sentar</string>
+    <string name="world_area_search_action_stand">Levantar</string>
+    <string name="world_area_search_action_more">Mais ações</string>
+    <string name="world_area_search_action_inspect">Inspecionar objeto</string>
+    <string name="world_area_search_action_owner_profile">Perfil do proprietário</string>
+    <string name="world_area_search_action_resident_profile">Perfil do residente</string>
+    <string name="world_area_search_action_pay">Pagar L$</string>
     <string name="world_build_studio_name">Nome</string>
     <string name="world_build_studio_description">Descrição</string>
     <string name="world_build_studio_update_name_description">Atualizar Nome e Descrição</string>
@@ -670,4 +681,39 @@
     <string name="world_planet_leave">Sair</string>
     <string name="world_planet_leave_confirm_title">Sair do mundo?</string>
     <string name="world_planet_leave_confirm_message">Sair de %1$s e voltar para a tela de login?</string>
+
+    <!-- Offline PlanetScreen HUD & movement controls -->
+    <string name="planet_readout_grounded">No solo</string>
+    <string name="planet_readout_airborne">No ar</string>
+    <string name="planet_readout_position">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
+    <string name="planet_status_subtitle">%1$s · Semente %2$d · %3$s</string>
+    <string name="planet_action_leave">Sair</string>
+    <string name="planet_action_look_up">Olhar ↑</string>
+    <string name="planet_action_look_up_cd">Olhar para cima</string>
+    <string name="planet_action_look_down">Olhar ↓</string>
+    <string name="planet_action_look_down_cd">Olhar para baixo</string>
+    <string name="planet_action_turn_left_cd">Girar para a esquerda</string>
+    <string name="planet_action_turn_right_cd">Girar para a direita</string>
+    <string name="planet_action_strafe_left_cd">Mover para a esquerda</string>
+    <string name="planet_action_strafe_right_cd">Mover para a direita</string>
+    <string name="planet_action_forward_cd">Avançar</string>
+    <string name="planet_action_backward_cd">Recuar</string>
+    <string name="planet_action_jump">Pular</string>
+    <string name="planet_action_fly">Voar</string>
+    <string name="planet_action_fly_active">Voar ✓</string>
+    <string name="planet_fly_state_on">Voando</string>
+    <string name="planet_fly_state_off">Andando</string>
+    <string name="planet_hold_state_held">Pressionado</string>
+    <string name="planet_hold_state_released">Solto</string>
+
+    <string name="world_places_tab_destinations">Destinos</string>
+    <string name="world_places_destinations_hint">Toque em qualquer link SLurl para teletransportar</string>
+    <string name="world_places_destinations_open_fullscreen">Abrir em tela cheia</string>
+    <string name="world_places_destinations_reload">Recarregar</string>
+    <string name="world_places_destinations_reload_cd">Recarregar guia de destinos</string>
+    <string name="teleport_maturity_account_summary">Classificação da conta: %1$s · Elegível até %2$s</string>
+    <string name="teleport_maturity_account_current_only">Classificação da conta: %1$s</string>
+    <string name="teleport_maturity_raise_and_retry">Aumentar classificação e tentar novamente</string>
+    <string name="teleport_maturity_raising">Atualizando classificação…</string>
+    <string name="teleport_maturity_settings">Configurações de maturidade</string>
 </resources>

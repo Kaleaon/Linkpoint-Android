@@ -679,6 +679,52 @@
     <string name="teleport_error_in_progress">Другая телепортация уже выполняется.</string>
     <string name="teleport_error_cancelled">Телепортация отменена.</string>
     <string name="world_planet_leave">Выйти</string>
-    <string name="world_planet_leave_confirm_title">Покинуть мир?</string>
-    <string name="world_planet_leave_confirm_message">Покинуть %1$s и вернуться на экран входа?</string>
+    <string name="world_planet_leave_confirm_title">Выйти из мира?</string>
+    <string name="world_planet_leave_confirm_message">Выйти из %1$s и вернуться на экран входа?</string>
+
+    <!-- Offline PlanetScreen HUD & movement controls -->
+    <string name="planet_readout_grounded">На земле</string>
+    <string name="planet_readout_airborne">В воздухе</string>
+    <string name="planet_readout_position">%1$.1f, %2$.1f, %3$.1f м · %4$s</string>
+    <string name="planet_status_subtitle">%1$s · Зерно %2$d · %3$s</string>
+    <string name="planet_action_leave">Выйти</string>
+    <string name="planet_action_look_up">Взгляд ↑</string>
+    <string name="planet_action_look_up_cd">Смотреть вверх</string>
+    <string name="planet_action_look_down">Взгляд ↓</string>
+    <string name="planet_action_look_down_cd">Смотреть вниз</string>
+    <string name="planet_action_turn_left_cd">Повернуть влево</string>
+    <string name="planet_action_turn_right_cd">Повернуть вправо</string>
+    <string name="planet_action_strafe_left_cd">Шаг влево</string>
+    <string name="planet_action_strafe_right_cd">Шаг вправо</string>
+    <string name="planet_action_forward_cd">Идти вперёд</string>
+    <string name="planet_action_backward_cd">Идти назад</string>
+    <string name="planet_action_jump">Прыжок</string>
+    <string name="planet_action_fly">Полёт</string>
+    <string name="planet_action_fly_active">Полёт ✓</string>
+    <string name="planet_fly_state_on">В полёте</string>
+    <string name="planet_fly_state_off">Пешком</string>
+    <string name="planet_hold_state_held">Удерживается</string>
+    <string name="planet_hold_state_released">Отпущено</string>
+
+    <string name="world_places_tab_destinations">Места</string>
+    <string name="world_places_destinations_hint">Нажмите на ссылку SLurl для телепортации</string>
+    <string name="world_places_destinations_open_fullscreen">Открыть на весь экран</string>
+    <string name="world_places_destinations_reload">Обновить</string>
+    <string name="world_places_destinations_reload_cd">Обновить путеводитель</string>
+    <string name="teleport_maturity_account_summary">Рейтинг аккаунта: %1$s · Доступно до %2$s</string>
+    <string name="teleport_maturity_account_current_only">Рейтинг аккаунта: %1$s</string>
+    <string name="teleport_maturity_raise_and_retry">Повысить рейтинг и повторить</string>
+    <string name="teleport_maturity_raising">Обновление рейтинга…</string>
+    <string name="teleport_maturity_settings">Настройки рейтинга</string>
+    <string name="world_area_search_action_focus">Фокус</string>
+    <string name="world_area_search_action_beacon">Маяк</string>
+    <string name="world_area_search_action_clear_beacon">Убрать маяк</string>
+    <string name="world_area_search_action_touch">Коснуться</string>
+    <string name="world_area_search_action_sit">Сесть</string>
+    <string name="world_area_search_action_stand">Встать</string>
+    <string name="world_area_search_action_more">Ещё действия</string>
+    <string name="world_area_search_action_inspect">Осмотреть объект</string>
+    <string name="world_area_search_action_owner_profile">Профиль владельца</string>
+    <string name="world_area_search_action_resident_profile">Профиль жителя</string>
+    <string name="world_area_search_action_pay">Оплатить L$</string>
 </resources>

@@ -1,9 +1,9 @@
 package app.linkpoint.viewer.ui
 
-import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /**
  * Guardrail tests ensuring every navigation shell, Zen Mode, chat composer, and custom modal

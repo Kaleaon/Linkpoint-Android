@@ -144,7 +144,7 @@ jobs:
           sudo apt-get install -y libgdiplus
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
@@ -171,7 +171,9 @@ jobs:
 
       - name: Prepare big real-world OAR archive
         if: needs.changes.outputs.big_oar == 'true' && steps.restore-big-oar.outputs.cache-hit != 'true'
-        timeout-minutes: 15
+        timeout-minutes: 25
+        env:
+          OPENSIM_BIG_OAR_MIRROR_URLS: ${{ vars.OPENSIM_BIG_OAR_MIRROR_URLS }}
         run: python3 tools/opensim/live.py --prepare-big-oar
 
       - name: Save big real-world OAR archive and index to cache
@@ -185,9 +187,10 @@ jobs:
 
       - name: Run OpenSim live test suite
         id: run-opensim-live
-        timeout-minutes: ${{ needs.changes.outputs.big_oar == 'true' && 105 || 50 }}
+        timeout-minutes: ${{ needs.changes.outputs.big_oar == 'true' && 95 || 50 }}
         env:
           BIG_OAR: ${{ needs.changes.outputs.big_oar }}
+          OPENSIM_BIG_OAR_MIRROR_URLS: ${{ vars.OPENSIM_BIG_OAR_MIRROR_URLS }}
         run: |
           if [ "$BIG_OAR" = "true" ]; then
             python3 tools/opensim/live.py --big

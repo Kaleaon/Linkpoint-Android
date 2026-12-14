@@ -242,7 +242,7 @@ class WorldHudCoordinatorTest {
         // TopEnd minimap uses measured topClearance and Top-Center priority banner slot (hosting MCP approval & autopilot) uses hudTopClearance
         val hudFnBody = world.substringAfter("private fun BoxScope.WorldMinimapHud(")
         assertTrue(
-            "WorldMinimapHud must default endPadding to 10.dp and apply measured topClearance",
+            "WorldMinimapHud must apply measured topClearance",
             hudFnBody.contains("endPadding: Dp = 10.dp") &&
                 hudFnBody.contains(".padding(top = topClearance, end = endPadding)"),
         )
