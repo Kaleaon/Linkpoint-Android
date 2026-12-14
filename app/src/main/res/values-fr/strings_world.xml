@@ -154,6 +154,10 @@
     <string name="world_eep_editor_peek_expand">Expand EEP Editor</string>
     <string name="world_tool_dock_collapse">Panneau d\'outils d\'effondrement</string>
     <string name="world_tool_dock_expand">Élargir le panneau d\'outils</string>
+    <string name="world_tool_dock_drag_handle_cd">Redimensionner le panneau d\'outils ancré</string>
+    <string name="world_tool_dock_detent_peek">Aperçu de l\'en-tête</string>
+    <string name="world_tool_dock_detent_compact">Hauteur compacte</string>
+    <string name="world_tool_dock_detent_expanded">Hauteur étendue</string>
     <string name="world_gestures_no_active_gestures_yet_activate">Pas encore de gestes actifs. Activez un geste de votre inventaire ci-dessous.</string>
     <string name="world_gestures_open_your_gestures_folder_in">Ouvrez votre dossier Gestures dans Inventory si vos gestes n\'ont pas encore été chargés.</string>
     <string name="world_lsl_script_editor_reset">Réinitialiser</string>

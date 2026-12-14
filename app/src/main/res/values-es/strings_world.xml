@@ -154,6 +154,10 @@
     <string name="world_eep_editor_peek_expand">Expandir EEP Editor</string>
     <string name="world_tool_dock_collapse">Panel de herramientas de colapso</string>
     <string name="world_tool_dock_expand">Ampliar el panel de herramientas</string>
+    <string name="world_tool_dock_drag_handle_cd">Cambiar tamaño del panel de herramientas acoplado</string>
+    <string name="world_tool_dock_detent_peek">Vista rápida del encabezado</string>
+    <string name="world_tool_dock_detent_compact">Altura compacta</string>
+    <string name="world_tool_dock_detent_expanded">Altura expandida</string>
     <string name="world_gestures_no_active_gestures_yet_activate">Aún no hay gestos activos. Activar un gesto de tu inventario a continuación.</string>
     <string name="world_gestures_open_your_gestures_folder_in">Abra su carpeta Gestures en Inventory si sus gestos no han cargado todavía.</string>
     <string name="world_lsl_script_editor_reset">Reset</string>
