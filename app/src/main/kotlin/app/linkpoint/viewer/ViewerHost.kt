@@ -865,7 +865,7 @@ class ViewerHost(
         }
         return current
     }
-    val textureMemoryTier: TextureMemoryTier = RenderBackendProbe.detectTextureMemoryTier(app)
+    val textureMemoryTier: TextureMemoryTier = TextureMemoryTier.fromDeviceTier(deviceTier)
     val textures = TextureFetcher.forMemoryTier(
         tier = textureMemoryTier,
         http = http,

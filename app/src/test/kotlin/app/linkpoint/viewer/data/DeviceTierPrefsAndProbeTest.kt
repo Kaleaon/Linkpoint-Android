@@ -3,14 +3,18 @@ package app.linkpoint.viewer.data
 import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.DeviceTierThresholds
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.image.TextureMemoryTier
 import app.linkpoint.core.scene.GLOW_DEFAULT
 import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
+import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.world.DeviceCapabilityProbe
@@ -130,23 +134,105 @@ class DeviceTierPrefsAndProbeTest {
 
         // Low-RAM device -> CONSTRAINED.
         shadowAm.setIsLowRamDevice(true)
+        shadowAm.setMemoryClass(256)
         shadowAm.setMemoryInfo(ActivityManager.MemoryInfo().apply { totalMem = 8L * DeviceTierThresholds.BYTES_PER_GIB })
         val lowRamProfile = DeviceCapabilityProbe.probeHardwareProfile(context)
         assertTrue(lowRamProfile.isLowRamDevice)
         assertEquals(DeviceTier.CONSTRAINED, DeviceCapabilityProbe.probeDeviceTier(context))
 
-        // 3 GiB non-low-RAM device -> CONSTRAINED.
+        // 4 GiB non-low-RAM device with 256 MiB memory class -> CONSTRAINED.
         shadowAm.setIsLowRamDevice(false)
-        shadowAm.setMemoryInfo(ActivityManager.MemoryInfo().apply { totalMem = 3L * DeviceTierThresholds.BYTES_PER_GIB })
+        shadowAm.setMemoryClass(256)
+        shadowAm.setMemoryInfo(ActivityManager.MemoryInfo().apply { totalMem = 4L * DeviceTierThresholds.BYTES_PER_GIB })
         assertEquals(DeviceTier.CONSTRAINED, DeviceCapabilityProbe.probeDeviceTier(context))
 
-        // 6 GiB non-low-RAM device -> STANDARD.
+        // 6 GiB non-low-RAM device with 192 MiB memory class -> CONSTRAINED.
+        shadowAm.setMemoryClass(192)
+        shadowAm.setMemoryInfo(ActivityManager.MemoryInfo().apply { totalMem = 6L * DeviceTierThresholds.BYTES_PER_GIB })
+        assertEquals(DeviceTier.CONSTRAINED, DeviceCapabilityProbe.probeDeviceTier(context))
+
+        // 6 GiB non-low-RAM device with 256 MiB memory class -> STANDARD.
+        shadowAm.setMemoryClass(256)
         shadowAm.setMemoryInfo(ActivityManager.MemoryInfo().apply { totalMem = 6L * DeviceTierThresholds.BYTES_PER_GIB })
         assertEquals(DeviceTier.STANDARD, DeviceCapabilityProbe.probeDeviceTier(context))
 
-        // 12 GiB non-low-RAM device -> HIGH_END.
+        // 12 GiB non-low-RAM device with 256 MiB memory class -> HIGH_END.
+        shadowAm.setMemoryClass(256)
         shadowAm.setMemoryInfo(ActivityManager.MemoryInfo().apply { totalMem = 12L * DeviceTierThresholds.BYTES_PER_GIB })
         assertEquals(DeviceTier.HIGH_END, DeviceCapabilityProbe.probeDeviceTier(context))
+    }
+
+    @Test
+    fun `ViewerHost derives textureMemoryTier from deviceTier without re-probing ActivityManager`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val am = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val shadowAm = shadowOf(am)
+
+        // Configure ActivityManager as a flagship device, then verify a CONSTRAINED host still gets CONSTRAINED.
+        shadowAm.setIsLowRamDevice(false)
+        shadowAm.setMemoryClass(512)
+        shadowAm.setMemoryInfo(ActivityManager.MemoryInfo().apply { totalMem = 12L * DeviceTierThresholds.BYTES_PER_GIB })
+        val constrainedHost = ViewerHost(app, Prefs(freshSharedPreferences("tex_tier_constrained"), DeviceTierDefaults.CONSTRAINED))
+        assertEquals(TextureMemoryTier.CONSTRAINED, constrainedHost.textureMemoryTier)
+        assertEquals(TextureMemoryTier.fromDeviceTier(constrainedHost.deviceTier), constrainedHost.textureMemoryTier)
+
+        // Configure ActivityManager as a low-RAM device, then verify STANDARD and HIGH_END hosts still get STANDARD.
+        shadowAm.setIsLowRamDevice(true)
+        shadowAm.setMemoryClass(128)
+        shadowAm.setMemoryInfo(ActivityManager.MemoryInfo().apply { totalMem = 2L * DeviceTierThresholds.BYTES_PER_GIB })
+        val standardHost = ViewerHost(app, Prefs(freshSharedPreferences("tex_tier_standard"), DeviceTierDefaults.STANDARD))
+        assertEquals(TextureMemoryTier.STANDARD, standardHost.textureMemoryTier)
+        assertEquals(TextureMemoryTier.fromDeviceTier(standardHost.deviceTier), standardHost.textureMemoryTier)
+
+        val highEndHost = ViewerHost(app, Prefs(freshSharedPreferences("tex_tier_high_end"), DeviceTierDefaults.HIGH_END))
+        assertEquals(TextureMemoryTier.STANDARD, highEndHost.textureMemoryTier)
+        assertEquals(TextureMemoryTier.fromDeviceTier(highEndHost.deviceTier), highEndHost.textureMemoryTier)
+    }
+
+    @Test
+    fun `Prefs(context) inherits LinkpointApp deviceTierDefaults without writing to SharedPreferences`() {
+        val baseContext = ApplicationProvider.getApplicationContext<Context>()
+        val constrainedApp = object : LinkpointApp() {
+            override fun probeDeviceHardwareProfile(): DeviceHardwareProfile = DeviceHardwareProfile(
+                isLowRamDevice = false,
+                totalRamBytes = 4L * DeviceTierThresholds.BYTES_PER_GIB,
+                memoryClassMb = 256,
+                largeMemoryClassMb = 512,
+                maxHeapBytes = 512L * DeviceTierThresholds.BYTES_PER_MIB,
+            )
+
+            override fun initNativeGraphics() {}
+
+            override fun getApplicationContext(): Context = this
+
+            fun attachAndCreate(base: Context) {
+                attachBaseContext(base)
+                onCreate()
+            }
+        }
+        constrainedApp.attachAndCreate(baseContext)
+        assertEquals(DeviceTier.CONSTRAINED, constrainedApp.deviceTier)
+        assertEquals(DeviceTierDefaults.CONSTRAINED, constrainedApp.deviceTierDefaults)
+
+        val sp = constrainedApp.getSharedPreferences("linkpoint", Context.MODE_PRIVATE)
+        sp.edit().clear().commit()
+
+        val secondaryPrefs = Prefs(ContextWrapper(constrainedApp))
+        assertEquals(DeviceTierDefaults.CONSTRAINED, secondaryPrefs.deviceTierDefaults)
+        assertEquals(DeviceTierDefaults.CONSTRAINED, Prefs(constrainedApp).deviceTierDefaults)
+        assertEquals(0, secondaryPrefs.shadowDetail)
+        assertEquals(SsaoQuality.OFF, secondaryPrefs.ssaoQuality)
+        assertFalse(secondaryPrefs.glowOn)
+        assertFalse(secondaryPrefs.dynamicSkyIbl)
+        assertEquals(64f, secondaryPrefs.drawDistanceMeters, 0.001f)
+        assertEquals(500, secondaryPrefs.maxDrawnObjects)
+        assertEquals(128, secondaryPrefs.vramBudgetMb)
+        assertFalse(secondaryPrefs.predictiveTexturePreloading)
+        assertFalse(secondaryPrefs.keepWorldSceneInBackground)
+        assertFalse(secondaryPrefs.crtEffectsEnabled)
+        assertFalse(secondaryPrefs.glassEffectsEnabled)
+        assertEquals(512, secondaryPrefs.cacheTotalLimitMb)
+        assertTrue(sp.all.isEmpty())
     }
 
     @Test

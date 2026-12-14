@@ -9,7 +9,7 @@ import app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT
  * without persisting hardware-specific choices into user preferences.
  */
 enum class DeviceTier {
-    /** Low-RAM, Android Go, <= 3 GiB RAM, or <= 256 MiB JVM heap cap devices. */
+    /** Low-RAM, Android Go, <= 4 GiB RAM, <= 192 MiB app memory class, or <= 256 MiB JVM heap cap devices. */
     CONSTRAINED,
 
     /** Mid-range Android devices with standard memory and heap headroom. */
@@ -123,7 +123,8 @@ data class DeviceTierDefaults(
 object DeviceTierThresholds {
     const val BYTES_PER_MIB: Long = 1024L * 1024L
     const val BYTES_PER_GIB: Long = 1024L * 1024L * 1024L
-    const val CONSTRAINED_MAX_RAM_BYTES: Long = 3L * BYTES_PER_GIB
+    const val CONSTRAINED_MAX_RAM_BYTES: Long = 4L * BYTES_PER_GIB
+    const val CONSTRAINED_MAX_MEMORY_CLASS_MB: Int = 192
     const val CONSTRAINED_MAX_HEAP_BYTES: Long = 256L * BYTES_PER_MIB
     const val HIGH_END_MIN_RAM_BYTES: Long = 8L * BYTES_PER_GIB
     const val HIGH_END_MIN_MEDIA_PERFORMANCE_CLASS: Int = 33
@@ -133,9 +134,9 @@ object DeviceTierThresholds {
  * Deterministic pure-JVM classifier mapping a [DeviceHardwareProfile] to a [DeviceTier].
  *
  * Precedence:
- * 1. Constrained signals (`isLowRamDevice`, positive `totalRamBytes <= 3 GiB`, or positive
- *    `maxHeapBytes <= 256 MiB`) always win so heap-capped or Android Go devices never get
- *    promoted to higher tiers.
+ * 1. Constrained signals (`isLowRamDevice`, positive `totalRamBytes <= 4 GiB`, positive
+ *    `memoryClassMb <= 192 MiB`, or positive `maxHeapBytes <= 256 MiB`) always win so
+ *    heap-capped, low memory-class, or Android Go devices never get promoted to higher tiers.
  * 2. High-end signals (`totalRamBytes >= 8 GiB` or `mediaPerformanceClass >= 33`) classify
  *    non-constrained devices as [DeviceTier.HIGH_END].
  * 3. Everything else (including unknown/zero metrics) classifies as [DeviceTier.STANDARD].
@@ -143,9 +144,11 @@ object DeviceTierThresholds {
 fun classifyDeviceTier(profile: DeviceHardwareProfile): DeviceTier {
     val isConstrainedRam =
         profile.totalRamBytes in 1L..DeviceTierThresholds.CONSTRAINED_MAX_RAM_BYTES
+    val isConstrainedMemoryClass =
+        profile.memoryClassMb in 1..DeviceTierThresholds.CONSTRAINED_MAX_MEMORY_CLASS_MB
     val isConstrainedHeap =
         profile.maxHeapBytes in 1L..DeviceTierThresholds.CONSTRAINED_MAX_HEAP_BYTES
-    if (profile.isLowRamDevice || isConstrainedRam || isConstrainedHeap) {
+    if (profile.isLowRamDevice || isConstrainedRam || isConstrainedMemoryClass || isConstrainedHeap) {
         return DeviceTier.CONSTRAINED
     }
     val isHighEndRam = profile.totalRamBytes >= DeviceTierThresholds.HIGH_END_MIN_RAM_BYTES
