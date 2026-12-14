@@ -19,10 +19,13 @@ import java.nio.ByteOrder
 class NativeBufferPool(
     private val minSlabBytes: Int = DEFAULT_MIN_SLAB_BYTES,
     private val maxRetainedSlabBytes: Int = DEFAULT_MAX_RETAINED_SLAB_BYTES,
-    private val maxTotalRetainedBytes: Long = DEFAULT_MAX_TOTAL_RETAINED_BYTES,
+    maxTotalRetainedBytes: Long = DEFAULT_MAX_TOTAL_RETAINED_BYTES,
 ) {
     private val buckets = HashMap<Int, ArrayDeque<ByteBuffer>>()
     private val lock = Any()
+
+    @Volatile var maxTotalRetainedBytes: Long = maxTotalRetainedBytes.coerceAtLeast(minSlabBytes.toLong())
+        private set
 
     var pooledBytes: Long = 0L
         private set
@@ -98,6 +101,17 @@ class NativeBufferPool(
             block(buf)
         } finally {
             release(buf)
+        }
+    }
+
+    /** Update the retained direct-buffer byte cap and immediately evict excess slabs. */
+    fun updateMaxTotalRetainedBytes(newLimitBytes: Long) {
+        val clamped = newLimitBytes.coerceAtLeast(minSlabBytes.toLong())
+        synchronized(lock) {
+            maxTotalRetainedBytes = clamped
+            if (pooledBytes > maxTotalRetainedBytes) {
+                evictLargestLocked(0L)
+            }
         }
     }
 

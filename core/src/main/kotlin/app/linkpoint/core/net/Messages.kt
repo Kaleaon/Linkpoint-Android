@@ -320,14 +320,14 @@ sealed class Incoming {
         val questions: Int,
     ) : Incoming()
 
-    /** One Data block entry in a ScriptControlChange (Low 193) packet. */
+    /** One Data block entry in a ScriptControlChange (Low 189) packet. */
     data class ScriptControlChangeEntry(
         val takeControls: Boolean,
         val controls: Long,
         val passToAgent: Boolean,
     )
 
-    /** ScriptControlChange (Low 193): simulator notification that a script took or released avatar controls. */
+    /** ScriptControlChange (Low 189): simulator notification that a script took or released avatar controls. */
     data class ScriptControlChange(
         val entries: List<ScriptControlChangeEntry>,
     ) : Incoming()
@@ -1525,7 +1525,7 @@ object Messages {
         )
     }
 
-    /** Reply to a ScriptQuestion permission prompt (ScriptAnswerYes, Low 189). */
+    /** Reply to a ScriptQuestion permission prompt (ScriptAnswerYes, Low 132). */
     fun scriptAnswerYes(
         agentId: UUID,
         sessionId: UUID,
