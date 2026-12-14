@@ -742,8 +742,8 @@ class ShapeSaveAndBakeStatusTest {
             val uploadResponder = scope.launch {
                 var nextXferId = 7001L
                 while (true) {
-                    val req = eventually {
-                        sim.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(handledUploads)
+                    val req = sim.awaitState(what = "AssetUploadRequest #$handledUploads") { s ->
+                        s.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(handledUploads)
                     }
                     handledUploads++
                     val r = WireReader(req.second)
@@ -768,8 +768,8 @@ class ShapeSaveAndBakeStatusTest {
                         )
                         var nextPkt = 0
                         while (true) {
-                            val pkt = eventually {
-                                sim.packets.asSequence()
+                            val pkt = sim.awaitState(what = "SendXferPacket $xferId#$nextPkt") { s ->
+                                s.packets.asSequence()
                                     .filter { it.first == Msg.SendXferPacket }
                                     .map { Messages.parse(Msg.SendXferPacket, it.second) as app.linkpoint.core.net.Incoming.SendXferPacket }
                                     .firstOrNull { it.xferId == xferId && it.packetNum == nextPkt }
@@ -785,12 +785,16 @@ class ShapeSaveAndBakeStatusTest {
             }
             try {
                 session.connect(buildLogin(sim, rootId, cofId, bodyPartsId).copy(secureSessionId = secureId.toString()))
-                eventually { session.capabilities.value["UpdateAvatarAppearance"] }
+                val _ = session.capabilities.awaitStateValue(what = "UpdateAvatarAppearance capability") {
+                    it["UpdateAvatarAppearance"]
+                }
                 syncInitialWearables(sim, session)
                 session.fetchInventoryFolder(bodyPartsId)
                 assertTrue(session.wearItem(session.inventory.value.findItem(shapeItemId)!!))
                 assertTrue(session.wearItem(session.inventory.value.findItem(skinItemId)!!))
-                eventually { session.wornWearables.value[WearableType.SKIN]?.firstOrNull { it.itemId == skinItemId } }
+                val _ = session.wornWearables.awaitStateValue(what = "worn skin") {
+                    it[WearableType.SKIN]?.firstOrNull { w -> w.itemId == skinItemId }
+                }
 
                 val params = VisualParams.defaultParams()
 

@@ -12,7 +12,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,15 +43,6 @@ class GridSearchTimeoutTest {
         mfaHash = null,
         raw = emptyMap(),
     )
-
-    private suspend fun <T> eventually(timeoutMs: Long = 3_000, predicate: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            predicate()?.let { return it }
-            delay(15)
-        }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
-    }
 
     private fun dirPeopleReplyPacket(
         agentId: UUID,
@@ -101,8 +91,8 @@ class GridSearchTimeoutTest {
                 assertEquals(GridSearchTab.PEOPLE, initial.tab)
                 assertEquals("Alice", initial.query)
 
-                val timedOut = eventually(timeoutMs = 2_000) {
-                    session.gridSearch.value.takeIf { !it.searching && it.timedOut }
+                val timedOut = session.gridSearch.awaitState(timeoutMs = 2_000, what = "grid search timeout") {
+                    !it.searching && it.timedOut
                 }
                 assertTrue(timedOut.hasSearched)
                 assertTrue(timedOut.timedOut)
@@ -121,8 +111,8 @@ class GridSearchTimeoutTest {
                 val foundAgent = UUID.randomUUID()
                 sim.inject(dirPeopleReplyPacket(sim.agent, qid!!, foundAgent, "Alice", "Resident"))
 
-                val loaded = eventually(timeoutMs = 2_000) {
-                    session.gridSearch.value.takeIf { !it.searching && it.people.isNotEmpty() }
+                val loaded = session.gridSearch.awaitState(timeoutMs = 2_000, what = "grid search people results") {
+                    !it.searching && it.people.isNotEmpty()
                 }
                 assertFalse(loaded.timedOut)
                 assertTrue(loaded.hasSearched)

@@ -153,4 +153,9 @@
     <string name="commerce_notecard_discard_body">Suas edições em \"%1$s\" ainda não foram salvas. Fechar agora irá descartá-las.</string>
     <string name="commerce_inventory_properties_discard_title">Descartar alterações não salvas?</string>
     <string name="commerce_inventory_properties_discard_body">Suas alterações de propriedades para \"%1$s\" ainda não foram salvas. Fechar agora irá descartá-las.</string>
+    <string name="commerce_grid_search_show_on_map">Mostrar no mapa</string>
+    <string name="commerce_grid_search_filters">Filtros</string>
+    <string name="commerce_grid_search_filters_count">Filtros (%1$d)</string>
+    <string name="commerce_grid_search_max_price">Preço máximo (L$)</string>
+    <string name="commerce_grid_search_min_area">Área mínima (m²)</string>
 </resources>

@@ -428,4 +428,27 @@
     <string name="social_alt_switch_biometric_subtitle">تحقق من هويتك لتسجيل الدخول باسم %1$s</string>
     <string name="social_alt_switch_biometric_cancelled">تم إلغاء الفتح بالقياسات الحيوية. تم إلغاء تبديل الحساب.</string>
     <string name="social_alt_switch_biometric_failed">فشل الفتح بالقياسات الحيوية: %1$s</string>
+    <string name="chat_conference_invite_title">دعوة إلى مؤتمر</string>
+    <string name="chat_conference_invite_from">بدعوة من %1$s</string>
+    <string name="chat_conference_join">انضمام</string>
+    <string name="chat_conference_decline">رفض</string>
+    <string name="chat_conference_leave">مغادرة</string>
+    <string name="chat_conference_roster">المشاركون</string>
+    <string name="chat_conference_roster_title">المشاركون في المؤتمر</string>
+    <string name="chat_conference_roster_empty">لا يوجد مشاركون مدرجون بعد.</string>
+    <string name="chat_conference_empty_transcript">لا توجد رسائل في هذا المؤتمر بعد.</string>
+    <string name="chat_conference_tap_to_open">اضغط لفتح المؤتمر</string>
+    <string name="social_conference_select">مؤتمر</string>
+    <string name="social_conference_cancel">إلغاء</string>
+    <string name="social_conference_selected_hint">اختر ساكنين أو أكثر</string>
+    <string name="social_conference_start">بدء المؤتمر</string>
+    <string name="social_conference_start_count">بدء المؤتمر (%1$d)</string>
+    <plurals name="chat_conference_participant_count">
+        <item quantity="zero">%1$d مشارك</item>
+        <item quantity="one">مشارك واحد (%1$d)</item>
+        <item quantity="two">مشاركان (%1$d)</item>
+        <item quantity="few">%1$d مشاركين</item>
+        <item quantity="many">%1$d مشاركًا</item>
+        <item quantity="other">%1$d مشارك</item>
+    </plurals>
 </resources>

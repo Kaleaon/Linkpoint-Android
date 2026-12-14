@@ -1287,10 +1287,18 @@ fun MapScreen(host: ViewerHost) {
                     val sel = selectedTarget
                     val selIsSameRegion = sel != null && sel.gridX == r.gridX && sel.gridY == r.gridY
                     val selBlock = sel?.let { mapBlocks[it.gridX to it.gridY] }
+                    var selectedTargetAgentZ by remember { mutableStateOf<Float?>(null) }
+                    LaunchedEffect(sel, selIsSameRegion) {
+                        selectedTargetAgentZ = if (selIsSameRegion) {
+                            host.session.agentPosition.value?.z
+                        } else {
+                            null
+                        }
+                    }
                     val defaultSelectedZ = if (sel != null) {
                         MapScreenAccessibility.resolveLandingAltitude(
                             isSameRegion = selIsSameRegion,
-                            agentZ = host.session.agentPosition.value?.z,
+                            agentZ = selectedTargetAgentZ,
                             targetWaterHeight = selBlock?.waterHeight,
                         )
                     } else {

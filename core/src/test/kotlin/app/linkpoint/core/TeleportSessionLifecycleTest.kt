@@ -420,9 +420,8 @@ class TeleportSessionLifecycleTest {
             session.setLocalHoverHeight(-1.10f, syncToGrid = true)
             assertEquals(-1.10f, session.scene.avatarAppearance(sim.agent)!!.hoverHeight.z, 1e-4f)
 
-            val deadline1 = System.currentTimeMillis() + 5_000L
-            while (sim.packets.count { it.first == Msg.AgentSetAppearance } <= beforeCount && System.currentTimeMillis() < deadline1) {
-                delay(20)
+            sim.awaitCondition(timeoutMs = 5_000L, what = "AgentSetAppearance packet #1") {
+                it.packets.count { p -> p.first == Msg.AgentSetAppearance } > beforeCount
             }
             val pkt1 = sim.packets.last { it.first == Msg.AgentSetAppearance }
             assertEquals(-1.10f, readHoverZFromAppearancePacket(pkt1.second), 1e-4f)
@@ -432,9 +431,8 @@ class TeleportSessionLifecycleTest {
             session.setLocalHoverHeight(3.25f, syncToGrid = true)
             assertEquals(2.0f, session.scene.avatarAppearance(sim.agent)!!.hoverHeight.z, 1e-4f)
 
-            val deadline2 = System.currentTimeMillis() + 5_000L
-            while (sim.packets.count { it.first == Msg.AgentSetAppearance } <= beforeCount2 && System.currentTimeMillis() < deadline2) {
-                delay(20)
+            sim.awaitCondition(timeoutMs = 5_000L, what = "AgentSetAppearance packet #2") {
+                it.packets.count { p -> p.first == Msg.AgentSetAppearance } > beforeCount2
             }
             val pkt2 = sim.packets.last { it.first == Msg.AgentSetAppearance }
             assertEquals(2.0f, readHoverZFromAppearancePacket(pkt2.second), 1e-4f)
@@ -448,7 +446,7 @@ class TeleportSessionLifecycleTest {
     @Test
     fun incomingAvatarAppearanceAppliesImmediatelyAndClearsPendingHoverOverrideOnConfirmGraceAndRegionChange() = runBlocking {
         val sim = FakeSim()
-        val sim2 = FakeSim()
+        val sim2 = FakeSim("DestRegion", 3000, 3001)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         var fakeClockMs = 10_000L
         val session = ViewerSession(DummyHttp(), scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
@@ -559,9 +557,8 @@ class TeleportSessionLifecycleTest {
                 .u32(0)
                 .toByteArray()
             sim.inject(Outgoing(Msg.TeleportFinish, tpFinishBody, true))
-            val d6 = System.currentTimeMillis() + 5_000L
-            while (session.hasPendingHoverHeightOverride && System.currentTimeMillis() < d6) {
-                delay(20)
+            val _ = session.region.awaitState(timeoutMs = 5_000L, what = "DestRegion after TeleportFinish") {
+                it?.name == "DestRegion"
             }
             assertFalse("enterSimulator must clear pending localHoverHeightOverride on region change", session.hasPendingHoverHeightOverride)
         } finally {
