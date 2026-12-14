@@ -100,6 +100,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -125,6 +126,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
+
+/** Idle timeout after the last keystroke before sending `STOP_TYPING` / `ImDialog.TYPING_STOP`. */
+internal const val TYPING_IDLE_TIMEOUT_MS = 5_000L
 
 /** Second Life local chat transmission range modes (`ChatFromViewer` type byte). */
 enum class LocalChatRange(
@@ -811,6 +815,7 @@ fun WorldChatBar(
     compactLayout: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val context = LocalContext.current
@@ -861,6 +866,25 @@ fun WorldChatBar(
     var commandError by rememberSaveable { mutableStateOf<String?>(null) }
     var dictationBaseText by rememberSaveable { mutableStateOf("") }
     var lastHandledDictationSeq by remember(dictationController) { mutableLongStateOf(0L) }
+
+    LaunchedEffect(text, inputFocused, connState) {
+        val shouldType = connState == ConnectionState.CONNECTED &&
+            inputFocused &&
+            text.isNotBlank() &&
+            !text.trimStart().startsWith("/")
+        if (shouldType) {
+            host.session.setLocalChatTyping(true)
+            delay(TYPING_IDLE_TIMEOUT_MS)
+            host.session.setLocalChatTyping(false)
+        } else {
+            host.session.setLocalChatTyping(false)
+        }
+    }
+    DisposableEffect(host) {
+        onDispose {
+            host.session.setLocalChatTyping(false)
+        }
+    }
 
     val coalescer = remember { ChatAnnouncementCoalescer() }
     var liveChatAnnouncement by remember { mutableStateOf("") }
@@ -956,6 +980,7 @@ fun WorldChatBar(
             dictationController.cancel()
         }
         if (connState != ConnectionState.CONNECTED) return
+        host.session.setLocalChatTyping(false)
         when (val result = dispatchChatOrSlashCommand(host, overrideText, range, scope)) {
             SlashCommandDispatchResult.Ignored -> {
                 commandError = validateSlashCommandError(overrideText, range)
@@ -1408,7 +1433,7 @@ fun WorldChatBar(
                             Text(
                                 text = range.placeholder,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant.copy(alpha = 0.8f),
+                                color = lp.mutedOnSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
