@@ -361,6 +361,7 @@
     <string name="notif_direct_reply_you">你个</string>
     <string name="notif_direct_reply_disconnected_text">未发送回复 —— 已断开 。 连接 。</string>
     <string name="notif_direct_reply_disconnected_action">重新连接</string>
+    <string name="notif_direct_reply_session_changed_text">未发送回复 — 当前网格或账号已更改。</string>
     <plurals name="radar_avatar_census">
         <item quantity="other">%1$d 变相器 ^ %2$d 在聊天范围内</item>
     </plurals>

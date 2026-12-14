@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.StatFs
 import android.os.SystemClock
 import app.linkpoint.core.BackgroundPowerProfile
+import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.OutboundChatFlushReport
 import app.linkpoint.core.OutboundChatQueue
@@ -1127,6 +1128,9 @@ class ViewerHost(
     /** Enter an offline manifold world destination. No password, MFA or ToS — that is SL-only. */
     fun enterWorld(grid: Grid, displayName: String) {
         require(grid.kind == DestinationKind.LINKPOINT_WORLD) { "not a world destination" }
+        autoReconnectController.cancel()
+        outboundChatQueue.clear()
+        clearSessionNotifications()
         prefs.gridKey = grid.key
         refreshActiveGrid()
         worldSession.value = LocalWorldSession(
@@ -1469,6 +1473,7 @@ class ViewerHost(
         },
         notifyChatBubbles = notifyChatBubbles,
         keywordMatcherProvider = ::currentKeywordMatcher,
+        sessionScopeProvider = ::activeDirectReplySessionScope,
     )
 
     /** Called from Activity.onStart() to keep foreground state and AgentPause/AgentResume in sync. */
@@ -2512,6 +2517,7 @@ class ViewerHost(
                             lastDisconnectWasKick = true
                             userWantsConnected = false
                             autoReconnectController.cancel()
+                            outboundChatQueue.clear()
                             stopViewerService()
                             clearSessionNotifications()
                             session.clearReconnectSnapshot()
@@ -2967,6 +2973,20 @@ class ViewerHost(
             )
             return
         }
+        val previousGridKey = retainedGrid?.key ?: activeSessionGridKey
+        val previousResident = retainedName.takeIf { it.isNotBlank() } ?: activeSessionResidentName
+        if (shouldClearSessionStateOnLogin(
+                isAutoReconnect = isAutoReconnect,
+                previousGridKey = previousGridKey,
+                targetGridKey = grid.key,
+                previousResidentName = previousResident,
+                targetResidentName = name,
+            )
+        ) {
+            autoReconnectController.cancel()
+            outboundChatQueue.clear()
+            clearSessionNotifications()
+        }
         userWantsConnected = true
         lastDisconnectWasKick = false
         autoReconnectController.resetIfExhausted()
@@ -3067,6 +3087,16 @@ class ViewerHost(
                     )
                 }
                 savedPasswordCount.value = prefs.savedPasswordCount()
+                val priorSessionGridKey = OutboundChatQueue.normalizeGridKey(activeSessionGridKey)
+                val nextSessionGridKey = OutboundChatQueue.normalizeGridKey(grid.key)
+                val priorSelfId = session.selfId
+                val nextSelfId = runCatching { UUID.fromString(result.agentId) }.getOrNull()
+                if ((priorSessionGridKey != null && nextSessionGridKey != null && priorSessionGridKey != nextSessionGridKey) ||
+                    (priorSelfId != null && nextSelfId != null && priorSelfId != nextSelfId)
+                ) {
+                    outboundChatQueue.clear()
+                    clearSessionNotifications()
+                }
                 activeSessionGridKey = grid.key
                 activeSessionResidentName = name.trim().ifEmpty { "${result.firstName} ${result.lastName}".trim() }
                 switchActiveGridCache(grid)
@@ -3141,6 +3171,7 @@ class ViewerHost(
         loginJob?.cancel()
         loginJob = null
         loginUi.value = LoginUi.Idle
+        outboundChatQueue.clear()
         clearSessionNotifications()
         session.clearReconnectSnapshot()
         if (session.state.value == ConnectionState.CONNECTING || session.state.value == ConnectionState.LOGGING_OUT) {
@@ -3253,6 +3284,8 @@ class ViewerHost(
             activeGridCacheKey.value = targetKey
             return
         }
+        outboundChatQueue.clear()
+        clearSessionNotifications()
         withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
         withContext(Dispatchers.IO) {
             backgroundCache.resetPendingWrites()
@@ -3516,11 +3549,13 @@ class ViewerHost(
                         connectionState = { session.state.value },
                         loginUiState = { loginUi.value },
                         onNeedsMfa = {
+                            outboundChatQueue.clear()
                             stopViewerService()
                             clearSessionNotifications()
                             session.clearReconnectSnapshot()
                         },
                         onPermanentFailure = {
+                            outboundChatQueue.clear()
                             stopViewerService()
                             clearSessionNotifications()
                             session.clearReconnectSnapshot()
@@ -4087,47 +4122,79 @@ class ViewerHost(
             isAutoReconnectActive()
     }
 
+    internal fun activeChatSessionGridKey(): String? = OutboundChatQueue.normalizeGridKey(
+        activeSessionGridKey.takeIf { it.isNotBlank() } ?: retainedGrid?.key ?: prefs.gridKey,
+    )
+
+    internal fun activeDirectReplySessionScope(): ChatSessionScope? {
+        val state = session.state.value
+        val sessionLiveOrReconnecting = state == ConnectionState.CONNECTED || canQueueOutboundChat()
+        if (!sessionLiveOrReconnecting) return null
+        return ChatSessionScope.ofOrNull(
+            gridKey = activeChatSessionGridKey(),
+            accountId = session.selfId,
+        )
+    }
+
     /** Enqueues a 1:1 IM into [outboundChatQueue] while reconnecting. */
     fun enqueuePrivateIm(
         peerId: UUID,
         text: String,
         peerName: String? = null,
         sessionId: UUID? = null,
-    ): QueuedChatMessage? = outboundChatQueue.enqueue(
-        target = OutboundChatTarget.PrivateIm(
-            peerId = peerId,
-            peerName = peerName?.takeIf { it.isNotBlank() },
-            sessionId = sessionId,
-        ),
-        text = text,
-    )
+    ): QueuedChatMessage? {
+        val gridKey = activeChatSessionGridKey() ?: return null
+        val accountId = session.selfId ?: return null
+        return outboundChatQueue.enqueue(
+            target = OutboundChatTarget.PrivateIm(
+                peerId = peerId,
+                peerName = peerName?.takeIf { it.isNotBlank() },
+                sessionId = sessionId,
+            ),
+            text = text,
+            gridKey = gridKey,
+            accountId = accountId,
+        )
+    }
 
     /** Enqueues a group chat message into [outboundChatQueue] while reconnecting. */
     fun enqueueGroupChat(
         groupId: UUID,
         text: String,
         groupName: String? = null,
-    ): QueuedChatMessage? = outboundChatQueue.enqueue(
-        target = OutboundChatTarget.GroupChat(
-            groupId = groupId,
-            groupName = groupName?.takeIf { it.isNotBlank() },
-        ),
-        text = text,
-    )
+    ): QueuedChatMessage? {
+        val gridKey = activeChatSessionGridKey() ?: return null
+        val accountId = session.selfId ?: return null
+        return outboundChatQueue.enqueue(
+            target = OutboundChatTarget.GroupChat(
+                groupId = groupId,
+                groupName = groupName?.takeIf { it.isNotBlank() },
+            ),
+            text = text,
+            gridKey = gridKey,
+            accountId = accountId,
+        )
+    }
 
     /** Enqueues a local chat message tagged with the current/last-known region name. */
     fun enqueueLocalChat(
         text: String,
         chatType: Int = 1,
         channel: Int = 0,
-    ): QueuedChatMessage? = outboundChatQueue.enqueue(
-        target = OutboundChatTarget.LocalChat(
-            chatType = chatType,
-            channel = channel,
-            regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName,
-        ),
-        text = text,
-    )
+    ): QueuedChatMessage? {
+        val gridKey = activeChatSessionGridKey() ?: return null
+        val accountId = session.selfId ?: return null
+        return outboundChatQueue.enqueue(
+            target = OutboundChatTarget.LocalChat(
+                chatType = chatType,
+                channel = channel,
+                regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName,
+            ),
+            text = text,
+            gridKey = gridKey,
+            accountId = accountId,
+        )
+    }
 
     /** Cancels a pending or failed queued chat message by [clientId] before delivery. */
     fun cancelQueuedChatMessage(clientId: String): Boolean = outboundChatQueue.cancel(clientId)
@@ -4135,8 +4202,12 @@ class ViewerHost(
     /** Flushes queued outbound chat and IM messages once in strict FIFO order on reconnect. */
     internal fun flushOutboundChatQueueOnConnect(): OutboundChatFlushReport {
         val currentRegionName = session.region.value?.name?.takeIf { it.isNotBlank() }
+        val currentGridKey = activeChatSessionGridKey()
+        val currentAccountId = session.selfId
         return outboundChatQueue.flush(
             currentRegionName = currentRegionName,
+            currentGridKey = currentGridKey,
+            currentAccountId = currentAccountId,
             isStillConnected = { session.state.value == ConnectionState.CONNECTED },
         ) { queued ->
             when (val target = queued.target) {
@@ -7248,4 +7319,27 @@ internal suspend fun runAoStandCycleLoop(
         if (pausedDuringWait) continue
         onTick()
     }
+}
+
+/**
+ * Returns `true` when starting a login should immediately clear queued outbound chat and session
+ * notifications because the target grid or resident differs from the previous session.
+ * Same-grid, same-account auto-reconnect returns `false` so queued messages survive transient drops.
+ */
+internal fun shouldClearSessionStateOnLogin(
+    isAutoReconnect: Boolean,
+    previousGridKey: String?,
+    targetGridKey: String?,
+    previousResidentName: String?,
+    targetResidentName: String?,
+): Boolean {
+    if (isAutoReconnect) return false
+    val prevGrid = OutboundChatQueue.normalizeGridKey(previousGridKey)
+    val nextGrid = OutboundChatQueue.normalizeGridKey(targetGridKey)
+    if (prevGrid != null && nextGrid != null && prevGrid != nextGrid) {
+        return true
+    }
+    val prevName = previousResidentName?.trim().orEmpty()
+    val nextName = targetResidentName?.trim().orEmpty()
+    return prevName.isNotEmpty() && nextName.isNotEmpty() && !prevName.equals(nextName, ignoreCase = true)
 }

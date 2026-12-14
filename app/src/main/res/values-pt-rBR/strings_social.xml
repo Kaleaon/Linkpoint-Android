@@ -377,6 +377,7 @@
     <string name="notif_direct_reply_you">Você.</string>
     <string name="notif_direct_reply_disconnected_text">Resposta não enviada, desconectada.</string>
     <string name="notif_direct_reply_disconnected_action">Reconectar</string>
+    <string name="notif_direct_reply_session_changed_text">Resposta não enviada — a grade ou conta ativa mudou.</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d avatar · %2$d em alcance de bate-papo</item>
         <item quantity="many">%1$d avatars · %2$d em alcance de bate-papo</item>

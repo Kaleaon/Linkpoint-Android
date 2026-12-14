@@ -401,6 +401,7 @@
     <string name="notif_direct_reply_you">أنت</string>
     <string name="notif_direct_reply_disconnected_text">الرد لم يُرسَل - مُنقطع -</string>
     <string name="notif_direct_reply_disconnected_action">إعادة الاتصال</string>
+    <string name="notif_direct_reply_session_changed_text">لم يُرسَل الرد — تغيّرت الشبكة أو الحساب النشط.</string>
     <plurals name="radar_avatar_census">
         <item quantity="zero">لا توجد صور رمزية (%1$d) · %2$d في نطاق الدردشة</item>
         <item quantity="one">صورة رمزية واحدة (%1$d) · %2$d في نطاق الدردشة</item>

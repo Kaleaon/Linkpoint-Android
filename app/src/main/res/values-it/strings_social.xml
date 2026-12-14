@@ -377,6 +377,7 @@
     <string name="notif_direct_reply_you">Tu</string>
     <string name="notif_direct_reply_disconnected_text">Risposta non inviata — disconnesso. Tocca per riconnetterti.</string>
     <string name="notif_direct_reply_disconnected_action">Riconnetti</string>
+    <string name="notif_direct_reply_session_changed_text">Risposta non inviata — la griglia o l\'account attivo è cambiato.</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d avatar · %2$d a portata di chat</item>
         <item quantity="many">%1$d avatar · %2$d a portata di chat</item>

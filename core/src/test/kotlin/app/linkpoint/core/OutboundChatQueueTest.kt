@@ -213,4 +213,118 @@ class OutboundChatQueueTest {
         queue.clear()
         assertTrue(queue.pendingMessages.value.isEmpty())
     }
+
+    @Test
+    fun flushDiscardsCrossGridMessagesAndNormalizesGridKeyCaseAndWhitespace() {
+        val queue = OutboundChatQueue(clock = { 2_000L })
+        val peerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val accountId = UUID.randomUUID()
+
+        val gridAIm = queue.enqueue(
+            target = OutboundChatTarget.PrivateIm(peerId, "Alice"),
+            text = "From Grid A",
+            gridKey = "  AGNI ",
+            accountId = accountId,
+        )!!
+        val gridBGroup = queue.enqueue(
+            target = OutboundChatTarget.GroupChat(groupId, "Builders"),
+            text = "From Grid B",
+            gridKey = "aditi",
+            accountId = accountId,
+        )!!
+        assertEquals("agni", gridAIm.gridKey)
+        assertEquals(accountId, gridAIm.accountId)
+
+        val sent = mutableListOf<String>()
+        val report = queue.flush(
+            currentGridKey = "  Aditi  ",
+            currentAccountId = accountId,
+        ) { sent += it.text }
+
+        assertEquals(listOf(gridAIm.clientId), report.discardedScopeMismatchIds)
+        assertEquals(listOf(gridBGroup.clientId), report.sentIds)
+        assertEquals(listOf("From Grid B"), sent)
+        assertTrue(queue.pendingMessages.value.isEmpty())
+    }
+
+    @Test
+    fun flushDiscardsCrossAccountAndUnscopedMessagesWhenFlushingIntoScopedSession() {
+        val queue = OutboundChatQueue(clock = { 3_000L })
+        val peerId = UUID.randomUUID()
+        val accountA = UUID.randomUUID()
+        val accountB = UUID.randomUUID()
+
+        val wrongAccount = queue.enqueue(
+            target = OutboundChatTarget.PrivateIm(peerId, "Alice"),
+            text = "Account A draft",
+            gridKey = "agni",
+            accountId = accountA,
+        )!!
+        val missingScope = queue.enqueue(
+            target = OutboundChatTarget.PrivateIm(peerId, "Alice"),
+            text = "Legacy unscoped draft",
+        )!!
+        val matchingAccount = queue.enqueue(
+            target = OutboundChatTarget.PrivateIm(peerId, "Alice"),
+            text = "Account B draft",
+            gridKey = "agni",
+            accountId = accountB,
+        )!!
+
+        val sent = mutableListOf<String>()
+        val report = queue.flush(
+            currentGridKey = "agni",
+            currentAccountId = accountB,
+        ) { sent += it.text }
+
+        assertEquals(listOf(wrongAccount.clientId, missingScope.clientId), report.discardedScopeMismatchIds)
+        assertEquals(listOf(matchingAccount.clientId), report.sentIds)
+        assertEquals(listOf("Account B draft"), sent)
+        assertTrue(queue.pendingMessages.value.isEmpty())
+    }
+
+    @Test
+    fun sameGridAutoReconnectDeliversScopedMessagesInStrictFifoOrder() {
+        var seq = 0
+        val queue = OutboundChatQueue(
+            clock = { 4_000L },
+            idGenerator = { "reconnect-${++seq}" },
+        )
+        val peerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val accountId = UUID.randomUUID()
+
+        val first = queue.enqueue(
+            target = OutboundChatTarget.PrivateIm(peerId, "Alice"),
+            text = "IM 1",
+            gridKey = "osgrid",
+            accountId = accountId,
+        )!!
+        val second = queue.enqueue(
+            target = OutboundChatTarget.GroupChat(groupId, "Builders"),
+            text = "Group 2",
+            gridKey = " OSGRID ",
+            accountId = accountId,
+        )!!
+        val third = queue.enqueue(
+            target = OutboundChatTarget.LocalChat(regionName = "Sandbox"),
+            text = "Local 3",
+            gridKey = "osgrid",
+            accountId = accountId,
+        )!!
+
+        val sent = mutableListOf<String>()
+        val report = queue.flush(
+            currentRegionName = "Sandbox",
+            currentGridKey = "OsGrid",
+            currentAccountId = accountId,
+        ) { sent += "${it.clientId}:${it.text}" }
+
+        assertTrue(report.discardedScopeMismatchIds.isEmpty())
+        assertTrue(report.discardedRegionMismatchIds.isEmpty())
+        assertEquals(listOf(first.clientId, second.clientId, third.clientId), report.sentIds)
+        assertEquals(listOf("reconnect-1:IM 1", "reconnect-2:Group 2", "reconnect-3:Local 3"), sent)
+        assertTrue(queue.pendingMessages.value.isEmpty())
+    }
 }

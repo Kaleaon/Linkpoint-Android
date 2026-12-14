@@ -361,6 +361,7 @@
     <string name="notif_direct_reply_you">お問い合わせ</string>
     <string name="notif_direct_reply_disconnected_text">返信が送信されない — 切断。 タップして再接続します。</string>
     <string name="notif_direct_reply_disconnected_action">再接続</string>
+    <string name="notif_direct_reply_session_changed_text">返信は送信されませんでした — アクティブなグリッドまたはアカウントが変更されました。</string>
     <plurals name="radar_avatar_census">
         <item quantity="other">%1$d アバター・%2$dチャット範囲</item>
     </plurals>

@@ -37,6 +37,7 @@ private class DirectReplyRecordingPoster : BackgroundNotificationPoster {
     val sentUpdates = mutableListOf<Triple<DirectReplyRequest, String, Long>>()
     val queuedUpdates = mutableListOf<Triple<DirectReplyRequest, String, Long>>()
     val disconnectedFailures = mutableListOf<DirectReplyRequest>()
+    val staleSessionFailures = mutableListOf<DirectReplyRequest>()
     val cancelled = mutableListOf<Int>()
 
     override fun ensureChannelsRegistered() = Unit
@@ -70,6 +71,10 @@ private class DirectReplyRecordingPoster : BackgroundNotificationPoster {
 
     override fun postDirectReplyDisconnected(request: DirectReplyRequest) {
         disconnectedFailures += request
+    }
+
+    override fun postDirectReplyStaleSession(request: DirectReplyRequest) {
+        staleSessionFailures += request
     }
 }
 
@@ -682,5 +687,189 @@ class ChatDirectReplyTest {
         assertNotNull(parsedGroup)
         assertEquals("", parsedGroup!!.channelId)
         assertEquals(BackgroundNotificationChannel.GROUP_CHAT, parsedGroup.target.toNotificationChannel())
+    }
+
+    // --- 7. Session-Scoped Direct Replies (Grid & Account Isolation) ---
+
+    @Test
+    fun extrasRoundTripPreservesNormalizedGridKeyAndAccountId() {
+        val peerId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val accountId = UUID.randomUUID()
+        val target = DirectReplyTarget.PrivateIm(peerId, sessionId, "Alice")
+
+        val extras = ChatDirectReply.toExtrasMap(
+            target = target,
+            notificationId = 2200,
+            channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+            gridKey = "  AGNI ",
+            accountId = accountId,
+        )
+        assertEquals("agni", extras[ChatDirectReply.EXTRA_GRID_KEY])
+        assertEquals(accountId.toString(), extras[ChatDirectReply.EXTRA_ACCOUNT_ID])
+
+        val parsed = ChatDirectReply.parseExtras(
+            targetType = extras[ChatDirectReply.EXTRA_TARGET_TYPE] as? String,
+            peerId = extras[ChatDirectReply.EXTRA_PEER_ID] as? String,
+            sessionId = extras[ChatDirectReply.EXTRA_SESSION_ID] as? String,
+            groupId = extras[ChatDirectReply.EXTRA_GROUP_ID] as? String,
+            conversationTitle = extras[ChatDirectReply.EXTRA_CONVERSATION_TITLE] as? String,
+            notificationId = extras[ChatDirectReply.EXTRA_NOTIFICATION_ID] as Int,
+            channelId = extras[ChatDirectReply.EXTRA_CHANNEL_ID] as? String,
+            groupKey = extras[ChatDirectReply.EXTRA_GROUP_KEY] as? String,
+            rawReplyText = "Hello!",
+            gridKey = extras[ChatDirectReply.EXTRA_GRID_KEY] as? String,
+            accountId = extras[ChatDirectReply.EXTRA_ACCOUNT_ID] as? String,
+        )
+        assertNotNull(parsed)
+        assertEquals("agni", parsed!!.gridKey)
+        assertEquals(accountId, parsed.accountId)
+        assertEquals(DirectReplySessionScope("agni", accountId), parsed.sessionScope)
+    }
+
+    @Test
+    fun dispatcherRejectsCrossGridCrossAccountAndUnscopedRepliesWithoutSendingOrQueueing() {
+        val peerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val accountA = UUID.randomUUID()
+        val accountB = UUID.randomUUID()
+
+        var connected = true
+        var canQueue = false
+        var activeScope: DirectReplySessionScope? = DirectReplySessionScope("aditi", accountB)
+        val sentIms = mutableListOf<String>()
+        val sentGroups = mutableListOf<String>()
+        val queuedIms = mutableListOf<String>()
+        val queuedGroups = mutableListOf<String>()
+        val markedRead = mutableListOf<UUID>()
+        val staleCallbacks = mutableListOf<DirectReplyRequest>()
+
+        val dispatcher = ChatDirectReplyDispatcher(
+            isConnected = { connected },
+            resolvePeerIdForSession = { peerId },
+            sendPrivateIm = { _, text, _ -> sentIms += text },
+            sendGroupChat = { _, text -> sentGroups += text },
+            onReplySent = { throw AssertionError("Stale reply must never report Sent") },
+            onReplyDisconnected = { throw AssertionError("Active stale reply should invoke stale callback") },
+            markImRead = { pid, _ -> markedRead += pid },
+            markGroupRead = { gid -> markedRead += gid },
+            canQueueWhileReconnecting = { canQueue },
+            enqueuePrivateIm = { _, text, _, _ ->
+                queuedIms += text
+                "queued-im"
+            },
+            enqueueGroupChat = { _, text, _ ->
+                queuedGroups += text
+                "queued-group"
+            },
+            onReplyQueued = { _, _ -> throw AssertionError("Stale reply must never report Queued") },
+            activeSessionScope = { activeScope },
+            onReplyStaleSession = { staleCallbacks += it },
+        )
+
+        // 1. Cross-grid reply while connected to Grid B
+        val crossGridRequest = DirectReplyRequest(
+            target = DirectReplyTarget.PrivateIm(peerId, peerId, "Alice"),
+            replyText = "Still on Grid A?",
+            notificationId = 4600,
+            channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+            gridKey = "agni",
+            accountId = accountB,
+        )
+        assertEquals(DirectReplyOutcome.StaleSession(crossGridRequest), dispatcher.dispatch(crossGridRequest))
+
+        // 2. Cross-account reply on the same grid while connected
+        val crossAccountRequest = DirectReplyRequest(
+            target = DirectReplyTarget.GroupChat(groupId, "Builders"),
+            replyText = "Wrong account",
+            notificationId = 4601,
+            channelId = BackgroundNotificationChannel.GROUP_CHAT.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+            gridKey = "aditi",
+            accountId = accountA,
+        )
+        assertEquals(DirectReplyOutcome.StaleSession(crossAccountRequest), dispatcher.dispatch(crossAccountRequest))
+
+        // 3. Legacy broadcast missing grid/account scope while connected
+        val legacyUnscopedRequest = DirectReplyRequest(
+            target = DirectReplyTarget.PrivateIm(peerId, peerId, "Alice"),
+            replyText = "Legacy broadcast",
+            notificationId = 4602,
+            channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+        assertEquals(DirectReplyOutcome.StaleSession(legacyUnscopedRequest), dispatcher.dispatch(legacyUnscopedRequest))
+
+        // 4. Cross-grid reply while reconnecting on Grid B must NOT enqueue
+        connected = false
+        canQueue = true
+        assertEquals(DirectReplyOutcome.StaleSession(crossGridRequest), dispatcher.dispatch(crossGridRequest))
+
+        // 5. Unverifiable live scope while reconnecting must NOT enqueue
+        activeScope = null
+        val matchingGridRequest = DirectReplyRequest(
+            target = DirectReplyTarget.GroupChat(groupId, "Builders"),
+            replyText = "Cannot verify session",
+            notificationId = 4603,
+            channelId = BackgroundNotificationChannel.GROUP_CHAT.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+            gridKey = "aditi",
+            accountId = accountB,
+        )
+        assertEquals(DirectReplyOutcome.StaleSession(matchingGridRequest), dispatcher.dispatch(matchingGridRequest))
+
+        assertTrue(sentIms.isEmpty())
+        assertTrue(sentGroups.isEmpty())
+        assertTrue(queuedIms.isEmpty())
+        assertTrue(queuedGroups.isEmpty())
+        assertTrue(markedRead.isEmpty())
+        assertEquals(5, staleCallbacks.size)
+    }
+
+    @Test
+    fun dispatcherAllowsMatchingNormalizedScopeForSendAndReconnectQueueing() {
+        val peerId = UUID.randomUUID()
+        val accountId = UUID.randomUUID()
+        var connected = true
+        var canQueue = false
+        val sentIms = mutableListOf<String>()
+        val queuedIms = mutableListOf<String>()
+
+        val dispatcher = ChatDirectReplyDispatcher(
+            isConnected = { connected },
+            resolvePeerIdForSession = { peerId },
+            sendPrivateIm = { _, text, _ -> sentIms += text },
+            sendGroupChat = { _, _ -> },
+            onReplySent = {},
+            onReplyDisconnected = { throw AssertionError("Matching scope should not disconnect") },
+            canQueueWhileReconnecting = { canQueue },
+            enqueuePrivateIm = { _, text, _, _ ->
+                queuedIms += text
+                "q-1"
+            },
+            onReplyQueued = { _, _ -> },
+            activeSessionScope = { DirectReplySessionScope("  AGNI ", accountId) },
+            onReplyStaleSession = { throw AssertionError("Matching scope must not trigger stale session") },
+        )
+
+        val request = DirectReplyRequest(
+            target = DirectReplyTarget.PrivateIm(peerId, peerId, "Alice"),
+            replyText = "Same grid reply",
+            notificationId = 4700,
+            channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+            gridKey = "agni",
+            accountId = accountId,
+        )
+        assertEquals(DirectReplyOutcome.Sent(request), dispatcher.dispatch(request))
+        assertEquals(listOf("Same grid reply"), sentIms)
+
+        connected = false
+        canQueue = true
+        val queuedRequest = request.copy(replyText = "Queued while reconnecting")
+        assertEquals(DirectReplyOutcome.Queued(queuedRequest, "q-1"), dispatcher.dispatch(queuedRequest))
+        assertEquals(listOf("Queued while reconnecting"), queuedIms)
     }
 }

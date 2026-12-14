@@ -368,6 +368,7 @@
     <string name="notif_direct_reply_you">You</string>
     <string name="notif_direct_reply_disconnected_text">Reply not sent — disconnected. Tap to reconnect.</string>
     <string name="notif_direct_reply_disconnected_action">Reconnect</string>
+    <string name="notif_direct_reply_session_changed_text">Reply not sent — active grid or account changed.</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d avatar · %2$d in chat range</item>
         <item quantity="other">%1$d avatars · %2$d in chat range</item>
