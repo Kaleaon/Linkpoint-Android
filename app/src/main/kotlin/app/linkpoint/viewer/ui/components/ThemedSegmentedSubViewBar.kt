@@ -87,6 +87,7 @@ fun ThemedSegmentedSubViewBar(
     if (entries.isEmpty()) return
     val look = LocalLinkpointLook.current
     if (hideOnLcars && look.navChrome == NavChrome.LCARS_SPLIT_FRAME) return
+    val performUiAudio = rememberUiAudioPerformer()
 
     val segStyle = look.look.seg
     val segShape = look.segShape
@@ -261,7 +262,12 @@ fun ThemedSegmentedSubViewBar(
                             .then(underlineModifier)
                             .selectable(
                                 selected = selected,
-                                onClick = { onSelect(entry.id) },
+                                onClick = {
+                                    if (!selected) {
+                                        performUiAudio(UiInteractionSound.TAB_SWITCH)
+                                    }
+                                    onSelect(entry.id)
+                                },
                                 role = Role.Tab,
                             )
                             .padding(horizontal = horizontalItemPad, vertical = 6.dp)
