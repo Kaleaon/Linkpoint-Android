@@ -654,6 +654,7 @@ fun WorldScreen(
     var movementPadRevealed by remember { mutableStateOf(false) }
     var showToolsTeleports by remember { mutableStateOf(false) }
     var diagnosticPickMode by remember { mutableStateOf(false) }
+    var chatMiniFeedExpanded by remember { mutableStateOf(false) }
     var topHudHeightPx by remember { mutableIntStateOf(0) }
     var topEndHudWidthPx by remember { mutableIntStateOf(0) }
     var topBannerHeightPx by remember { mutableIntStateOf(0) }
@@ -675,6 +676,7 @@ fun WorldScreen(
         hudMenuOpen = hudMenuOpen,
         hudEditLayoutMode = hudEditLayoutMode,
         diagnosticPickMode = diagnosticPickMode,
+        chatMiniFeedExpanded = chatMiniFeedExpanded,
     )
 
     fun applyOverlayState(next: WorldHudOverlayState, nextPick: PickHit? = selectedPick) {
@@ -684,6 +686,7 @@ fun WorldScreen(
         hudMenuOpen = next.hudMenuOpen
         hudEditLayoutMode = next.hudEditLayoutMode
         diagnosticPickMode = next.diagnosticPickMode
+        chatMiniFeedExpanded = next.chatMiniFeedExpanded
     }
 
     fun openTool(tool: ActiveWorldTool) {
@@ -730,6 +733,7 @@ fun WorldScreen(
             hudEditLayoutMode = false
             hudPanExpanded = false
             diagnosticPickMode = false
+            chatMiniFeedExpanded = false
             quickTouchBanner = null
             showSnapshotPreview = false
             snapshotPreviewBitmap = null
@@ -815,6 +819,7 @@ fun WorldScreen(
         camControlsExpanded ||
         hudMenuOpen ||
         hudEditLayoutMode ||
+        chatMiniFeedExpanded ||
         showSnapshotPreview ||
         capturing360 ||
         pendingTeleportPrompt != null ||
@@ -1024,8 +1029,8 @@ fun WorldScreen(
         }
     }
 
-    // Back button closes diagnostic pick mode, HUD Adjust mode, snapshot preview, HUD menu, Cam sheet, shared media sheet, pick sheet, or active bottom sheet first.
-    BackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || sharedMediaTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE)) {
+    // Back button closes diagnostic pick mode, HUD Adjust mode, snapshot preview, HUD menu, Cam sheet, shared media sheet, pick sheet, active bottom sheet, or expanded chat mini-feed first.
+    BackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || sharedMediaTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || chatMiniFeedExpanded)) {
         when {
             diagnosticPickMode -> diagnosticPickMode = false
 
@@ -1044,7 +1049,9 @@ fun WorldScreen(
 
             selectedPick != null -> selectedPick = null
 
-            else -> activeTool = ActiveWorldTool.NONE
+            activeTool != ActiveWorldTool.NONE -> activeTool = ActiveWorldTool.NONE
+
+            else -> chatMiniFeedExpanded = false
         }
     }
 
@@ -1901,13 +1908,24 @@ fun WorldScreen(
                 val isCompactMinimap = maxWidth < HUD_COMPACT_MINIMAP_MAX_WIDTH
                 val isCompactChatBar = maxWidth < HUD_COMPACT_CHAT_BAR_MAX_WIDTH
                 val viewportMaxHeight = maxHeight
-                val joystickDiameter = if (isCompactPhone) 112.dp else 136.dp
+                val joystickDiameter = computeJoystickDiameter(
+                    viewportWidthDp = maxWidth,
+                    viewportHeightDp = maxHeight,
+                )
+                val topStartAvailableWidth = computeTopStartAvailableWidth(
+                    viewportWidthDp = maxWidth,
+                    topStartEndPadding = topStartEndPadding,
+                )
                 val bottomSlots = WorldHudSlotLayout.resolve(thumbstickPlacement)
                 val pick = selectedPick
                 val banner = quickTouchBanner
                 val chatBarVisible = !zenMode && pick == null
                 val hudBottomClearance = if (chatBarVisible) 70.dp else 16.dp
-                val anyBottomSheetExpanded = camControlsExpanded || activeTool != ActiveWorldTool.NONE || pick != null || sharedMediaTarget != null
+                val anyBottomSheetExpanded = camControlsExpanded ||
+                    activeTool != ActiveWorldTool.NONE ||
+                    pick != null ||
+                    sharedMediaTarget != null ||
+                    chatMiniFeedExpanded
 
                 // Slot 1 (Top-Start): Compact 3-pill essentials bar (Voice, Quick, Tools) + optional stats strip
                 if (!zenMode) {
@@ -2059,6 +2077,7 @@ fun WorldScreen(
                             vramBudgetMb = vramBudgetMb,
                             developerMode = developerMode,
                             onDisablePerfMonitor = { host.setPerformanceMonitorEnabled(false) },
+                            maxOverlayWidth = topStartAvailableWidth,
                         )
                     }
                 }
@@ -2180,6 +2199,30 @@ fun WorldScreen(
                     isCompactPhone = isCompactPhone,
                     bannerActive = activeTopBanner != null,
                 )
+                val measuredRightBottomClusterHeight = if (bottomSlots.camFlyHorizontalAlignment == Alignment.End) {
+                    with(density) { actionClusterHeightPx.toDp() }
+                } else {
+                    with(density) { movementPadHeightPx.toDp() }
+                }
+                val fallbackRightBottomHeight = if (bottomSlots.camFlyHorizontalAlignment == Alignment.End) {
+                    if (isNarrowActionStack) 156.dp else 102.dp
+                } else {
+                    joystickDiameter + 56.dp
+                }
+                val bottomReservedForMinimap = if (!zenMode && !imeVisible) {
+                    hudBottomClearance + maxOf(measuredRightBottomClusterHeight, fallbackRightBottomHeight) + HUD_SLOT_VERTICAL_GUTTER
+                } else {
+                    hudBottomClearance + HUD_SLOT_VERTICAL_GUTTER
+                }
+                val minimapBudget = computeMinimapBudget(
+                    viewportWidthDp = maxWidth,
+                    availableHeightDp = (viewportMaxHeight - minimapTopClearance - bottomReservedForMinimap).coerceAtLeast(0.dp),
+                )
+                val topBannerMaxWidth = computeTopBannerMaxWidth(
+                    viewportWidthDp = maxWidth,
+                    minimapVisible = !zenMode && miniMapState.visible && !anyBottomSheetExpanded,
+                    minimapWidthDp = minimapBudget.widthDp,
+                )
                 if (activeTopBanner != null) {
                     Box(
                         modifier = Modifier
@@ -2189,7 +2232,7 @@ fun WorldScreen(
                                 start = 12.dp,
                                 end = 12.dp,
                             )
-                            .widthIn(max = 460.dp)
+                            .widthIn(max = topBannerMaxWidth)
                             .onSizeChanged { topBannerHeightPx = it.height }
                             .testTag("world_top_center_banner_slot"),
                         contentAlignment = Alignment.TopCenter,
@@ -2474,6 +2517,7 @@ fun WorldScreen(
                         hardwareActiveFlow = host.worldInput.hardwareActive,
                         hudEditLayoutMode = hudEditLayoutMode,
                         hardwareInputEnabled = inputConfig.keyboardEnabled || inputConfig.gamepadEnabled,
+                        chatMiniFeedExpanded = chatMiniFeedExpanded,
                     ) { padAlpha ->
                         Column(
                             horizontalAlignment = bottomSlots.movementPadHorizontalAlignment,
@@ -2511,10 +2555,7 @@ fun WorldScreen(
                                     )
                                 }
                             } else {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
+                                val styleToggleButton: @Composable () -> Unit = {
                                     // Non-overlapping 48dp circular tonal toggle above the movement pad
                                     FilledTonalIconButton(
                                         onClick = {
@@ -2546,96 +2587,137 @@ fun WorldScreen(
                                             modifier = Modifier.size(22.dp),
                                         )
                                     }
-                                    if (movementControlStyle == MovementControlStyle.JOYSTICK) {
-                                        AlwaysRunToggleButton(
-                                            alwaysRun = alwaysRun,
-                                            onToggle = {
-                                                val nextRun = !alwaysRun
-                                                LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
-                                                host.session.setAlwaysRun(nextRun)
-                                            },
-                                        )
-                                        val isStrafe = joystickHorizontalMode == JoystickHorizontalMode.STRAFE
-                                        val modeStateText = stringResource(
-                                            if (isStrafe) {
-                                                R.string.world_joystick_mode_strafe
+                                }
+                                val alwaysRunButton: @Composable () -> Unit = {
+                                    AlwaysRunToggleButton(
+                                        alwaysRun = alwaysRun,
+                                        onToggle = {
+                                            val nextRun = !alwaysRun
+                                            LinkpointHaptics.performToggle(hostWindowView, nextRun, hapticsEnabled)
+                                            host.session.setAlwaysRun(nextRun)
+                                        },
+                                    )
+                                }
+                                val horizontalModeButton: @Composable () -> Unit = {
+                                    val isStrafe = joystickHorizontalMode == JoystickHorizontalMode.STRAFE
+                                    val modeStateText = stringResource(
+                                        if (isStrafe) {
+                                            R.string.world_joystick_mode_strafe
+                                        } else {
+                                            R.string.world_joystick_mode_turn
+                                        },
+                                    )
+                                    FilledTonalIconButton(
+                                        onClick = {
+                                            val nextMode = if (isStrafe) {
+                                                JoystickHorizontalMode.TURN
                                             } else {
-                                                R.string.world_joystick_mode_turn
-                                            },
-                                        )
-                                        FilledTonalIconButton(
-                                            onClick = {
-                                                val nextMode = if (isStrafe) {
-                                                    JoystickHorizontalMode.TURN
-                                                } else {
-                                                    JoystickHorizontalMode.STRAFE
-                                                }
-                                                LinkpointHaptics.performToggle(
-                                                    hostWindowView,
-                                                    nextMode == JoystickHorizontalMode.STRAFE,
-                                                    hapticsEnabled,
-                                                )
-                                                host.setJoystickHorizontalMode(nextMode)
-                                            },
-                                            shape = CircleShape,
-                                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                                containerColor = if (isStrafe) {
-                                                    cs.primaryContainer
-                                                } else {
-                                                    cs.surfaceContainerLow.copy(alpha = 0.78f)
-                                                },
-                                                contentColor = if (isStrafe) cs.onPrimaryContainer else cs.onSurface,
-                                            ),
-                                            modifier = Modifier
-                                                .size(48.dp)
-                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .border(
-                                                    width = layout.borderWidth.coerceAtLeast(1.dp),
-                                                    color = if (isStrafe) {
-                                                        cs.primary.copy(alpha = 0.7f)
-                                                    } else {
-                                                        cs.outlineVariant.copy(alpha = 0.7f)
-                                                    },
-                                                    shape = CircleShape,
-                                                )
-                                                .semantics {
-                                                    stateDescription = modeStateText
-                                                }
-                                                .testTag("world_joystick_horizontal_mode_toggle"),
-                                        ) {
-                                            Icon(
-                                                imageVector = if (isStrafe) Icons.Filled.SwapHoriz else Icons.AutoMirrored.Filled.RotateRight,
-                                                contentDescription = stringResource(
-                                                    if (isStrafe) {
-                                                        R.string.world_joystick_mode_strafe_cd
-                                                    } else {
-                                                        R.string.world_joystick_mode_turn_cd
-                                                    },
-                                                ),
-                                                modifier = Modifier.size(22.dp),
+                                                JoystickHorizontalMode.STRAFE
+                                            }
+                                            LinkpointHaptics.performToggle(
+                                                hostWindowView,
+                                                nextMode == JoystickHorizontalMode.STRAFE,
+                                                hapticsEnabled,
                                             )
+                                            host.setJoystickHorizontalMode(nextMode)
+                                        },
+                                        shape = CircleShape,
+                                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                            containerColor = if (isStrafe) {
+                                                cs.primaryContainer
+                                            } else {
+                                                cs.surfaceContainerLow.copy(alpha = 0.78f)
+                                            },
+                                            contentColor = if (isStrafe) cs.onPrimaryContainer else cs.onSurface,
+                                        ),
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .border(
+                                                width = layout.borderWidth.coerceAtLeast(1.dp),
+                                                color = if (isStrafe) {
+                                                    cs.primary.copy(alpha = 0.7f)
+                                                } else {
+                                                    cs.outlineVariant.copy(alpha = 0.7f)
+                                                },
+                                                shape = CircleShape,
+                                            )
+                                            .semantics {
+                                                stateDescription = modeStateText
+                                            }
+                                            .testTag("world_joystick_horizontal_mode_toggle"),
+                                    ) {
+                                        Icon(
+                                            imageVector = if (isStrafe) Icons.Filled.SwapHoriz else Icons.AutoMirrored.Filled.RotateRight,
+                                            contentDescription = stringResource(
+                                                if (isStrafe) {
+                                                    R.string.world_joystick_mode_strafe_cd
+                                                } else {
+                                                    R.string.world_joystick_mode_turn_cd
+                                                },
+                                            ),
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
+                                }
+                                val hideMovementPadButton: @Composable () -> Unit = {
+                                    FilledTonalIconButton(
+                                        onClick = {
+                                            touchJoystickState = TouchJoystickState.NEUTRAL
+                                            movementPadRevealed = false
+                                        },
+                                        shape = CircleShape,
+                                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                            containerColor = cs.surfaceContainerLow.copy(alpha = 0.78f),
+                                            contentColor = cs.onSurface,
+                                        ),
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("world_movement_hide_button"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Close,
+                                            contentDescription = stringResource(R.string.world_movement_hide_cd),
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                                if (isNarrowActionStack && movementControlStyle == MovementControlStyle.JOYSTICK) {
+                                    // Narrow widths (< 430dp): 2-column compact toggle grid keeps toolbar <= 102dp wide inside pad column
+                                    Column(
+                                        horizontalAlignment = bottomSlots.movementPadHorizontalAlignment,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.testTag("world_joystick_toolbar_grid"),
+                                    ) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            styleToggleButton()
+                                            alwaysRunButton()
+                                        }
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            horizontalModeButton()
+                                            if (bottomSlots.autoHideWhenIdle) {
+                                                hideMovementPadButton()
+                                            }
                                         }
                                     }
-                                    if (bottomSlots.autoHideWhenIdle) {
-                                        FilledTonalIconButton(
-                                            onClick = {
-                                                touchJoystickState = TouchJoystickState.NEUTRAL
-                                                movementPadRevealed = false
-                                            },
-                                            shape = CircleShape,
-                                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                                containerColor = cs.surfaceContainerLow.copy(alpha = 0.78f),
-                                                contentColor = cs.onSurface,
-                                            ),
-                                            modifier = Modifier
-                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                .testTag("world_movement_hide_button"),
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Filled.Close,
-                                                contentDescription = stringResource(R.string.world_movement_hide_cd),
-                                                modifier = Modifier.size(20.dp),
-                                            )
+                                } else {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        styleToggleButton()
+                                        if (movementControlStyle == MovementControlStyle.JOYSTICK) {
+                                            alwaysRunButton()
+                                            horizontalModeButton()
+                                        }
+                                        if (bottomSlots.autoHideWhenIdle) {
+                                            hideMovementPadButton()
                                         }
                                     }
                                 }
@@ -2728,7 +2810,8 @@ fun WorldScreen(
                         Modifier
                             .align(bottomSlots.camFlyAlignment)
                             .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = hudBottomClearance)
-                            .onSizeChanged { actionClusterHeightPx = it.height },
+                            .onSizeChanged { actionClusterHeightPx = it.height }
+                            .alpha(if (chatMiniFeedExpanded) 0.3f else 1f),
                         horizontalAlignment = bottomSlots.camFlyHorizontalAlignment,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
@@ -3906,7 +3989,7 @@ fun WorldScreen(
                     }
                 }
 
-                // Floating 3D Mini-Map HUD (automatically hidden while any bottom sheet is expanded)
+                // Floating 3D Mini-Map HUD (automatically hidden while any bottom sheet or chat mini-feed is expanded)
                 if (!zenMode) {
                     WorldMinimapHud(
                         host = host,
@@ -3916,6 +3999,8 @@ fun WorldScreen(
                         showMinimap = !anyBottomSheetExpanded,
                         topClearance = minimapTopClearance,
                         compact = isCompactMinimap,
+                        canvasSizeOverride = minimapBudget.canvasSizeDp,
+                        collapsedToPill = minimapBudget.collapsedToPill,
                         minimapRestoreFocusRequester = toolsMenuTriggerFocusRequester,
                     )
                 }
@@ -4341,6 +4426,10 @@ fun WorldScreen(
                             }
                         },
                         compactLayout = isCompactChatBar,
+                        feedExpanded = chatMiniFeedExpanded,
+                        onFeedExpandedChange = { expanded ->
+                            applyOverlayState(currentOverlayState().setChatMiniFeedExpanded(expanded))
+                        },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .padding(horizontal = 8.dp, vertical = 6.dp)
@@ -4549,6 +4638,7 @@ internal fun WorldStatsAndPerformanceOverlay(
     developerMode: Boolean,
     onDisablePerfMonitor: () -> Unit,
     modifier: Modifier = Modifier,
+    maxOverlayWidth: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
 ) {
     if (!perfMonitorEnabled && !showRenderStats) return
     val stats by latestWorldStatsFlow.collectAsState()
@@ -4560,6 +4650,7 @@ internal fun WorldStatsAndPerformanceOverlay(
             diagnosticHudEnabled = developerMode,
             onDisableOverlay = onDisablePerfMonitor,
             modifier = modifier,
+            maxOverlayWidth = maxOverlayWidth,
         )
     } else if (showRenderStats) {
         val cs = MaterialTheme.colorScheme
@@ -4570,7 +4661,9 @@ internal fun WorldStatsAndPerformanceOverlay(
             color = cs.surface.copy(alpha = 0.78f),
             contentColor = cs.onSurface,
             border = if (layout.borderWidth > 0.dp) BorderStroke(layout.borderWidth, cs.outlineVariant.copy(alpha = 0.75f)) else null,
-            modifier = modifier.testTag("world_render_stats_overlay"),
+            modifier = modifier
+                .widthIn(max = maxOverlayWidth)
+                .testTag("world_render_stats_overlay"),
         ) {
             Column(Modifier.padding(horizontal = 8.dp, vertical = 5.dp)) {
                 val cullSuffix = if (stats.culled > 0) " (${stats.culled} culled)" else ""
@@ -4633,6 +4726,7 @@ private fun WorldScopedPerformanceMonitorOverlay(
     diagnosticHudEnabled: Boolean,
     onDisableOverlay: () -> Unit,
     modifier: Modifier = Modifier,
+    maxOverlayWidth: Dp = HUD_PERF_OVERLAY_MAX_WIDTH,
 ) {
     val preloadTelemetry by preloadTelemetryFlow.collectAsState()
     WorldPerformanceMonitorOverlay(
@@ -4642,6 +4736,7 @@ private fun WorldScopedPerformanceMonitorOverlay(
         diagnosticHudEnabled = diagnosticHudEnabled,
         onDisableOverlay = onDisableOverlay,
         modifier = modifier,
+        maxWidth = maxOverlayWidth,
     )
 }
 
@@ -4654,6 +4749,8 @@ private fun BoxScope.WorldMinimapHud(
     showMinimap: Boolean,
     topClearance: Dp,
     compact: Boolean = false,
+    canvasSizeOverride: Dp? = null,
+    collapsedToPill: Boolean = false,
     minimapRestoreFocusRequester: FocusRequester? = null,
 ) {
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
@@ -4706,6 +4803,8 @@ private fun BoxScope.WorldMinimapHud(
         onToggleRotate = host::toggleMiniMapRotation,
         onClose = { host.setMiniMapVisible(false) },
         compact = compact,
+        canvasSizeOverride = canvasSizeOverride,
+        collapsedToPill = collapsedToPill,
         restoreFocusRequester = minimapRestoreFocusRequester,
         modifier = Modifier
             .align(Alignment.TopEnd)
@@ -4875,10 +4974,12 @@ private fun WorldMovementPadContainer(
     hardwareActiveFlow: StateFlow<Boolean>,
     hudEditLayoutMode: Boolean,
     hardwareInputEnabled: Boolean,
+    chatMiniFeedExpanded: Boolean = false,
     content: @Composable (padAlpha: Float) -> Unit,
 ) {
     val hardwareActive by hardwareActiveFlow.collectAsState()
     val padAlpha = when {
+        chatMiniFeedExpanded -> 0.3f
         hudEditLayoutMode -> 0.45f
         hardwareActive && hardwareInputEnabled -> 0.45f
         else -> 1f
