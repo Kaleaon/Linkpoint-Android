@@ -9,11 +9,48 @@ import android.service.quicksettings.TileService
 import androidx.annotation.DrawableRes
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.LinkpointApp
+import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ViewerService
+
+/**
+ * Localized string model for Quick Settings tiles so [mapVoiceMuteTileState] and
+ * [mapAwayTileState] stay pure and JVM-testable while Android resolves resources via
+ * [LocalizedContextProvider].
+ */
+internal data class QuickSettingsTileStrings(
+    val voiceLabel: String = "Linkpoint Voice",
+    val awayLabel: String = "Linkpoint Away",
+    val busyLabel: String = "Linkpoint Busy",
+    val subtitleOffline: String = "Offline",
+    val subtitleVoiceOff: String = "Voice off",
+    val subtitleMuted: String = "Muted",
+    val subtitleMicLive: String = "Mic live",
+    val subtitleOnline: String = "Online",
+    val subtitleAway: String = "Away",
+    val subtitleBusy: String = "Busy",
+) {
+    companion object {
+        fun fromContext(context: Context): QuickSettingsTileStrings {
+            val localized = LocalizedContextProvider.wrap(context)
+            return QuickSettingsTileStrings(
+                voiceLabel = localized.getString(R.string.qs_tile_voice_mute_label),
+                awayLabel = localized.getString(R.string.qs_tile_away_label),
+                busyLabel = localized.getString(R.string.qs_tile_busy_label),
+                subtitleOffline = localized.getString(R.string.qs_tile_subtitle_offline),
+                subtitleVoiceOff = localized.getString(R.string.qs_tile_subtitle_voice_off),
+                subtitleMuted = localized.getString(R.string.qs_tile_subtitle_muted),
+                subtitleMicLive = localized.getString(R.string.qs_tile_subtitle_mic_live),
+                subtitleOnline = localized.getString(R.string.qs_tile_subtitle_online),
+                subtitleAway = localized.getString(R.string.qs_tile_subtitle_away),
+                subtitleBusy = localized.getString(R.string.qs_tile_subtitle_busy),
+            )
+        }
+    }
+}
 
 /** Pure, JVM-testable representation of an Android Quick Settings [Tile] update. */
 internal data class QuickSettingsTileModel(
@@ -31,36 +68,39 @@ internal data class QuickSettingsTileModel(
  * - Live voice session, microphone unmuted -> [Tile.STATE_ACTIVE] ("Mic live")
  * - Live voice session, microphone muted -> [Tile.STATE_INACTIVE] ("Muted")
  */
-internal fun mapVoiceMuteTileState(snapshot: SessionPresenceSnapshot): QuickSettingsTileModel {
+internal fun mapVoiceMuteTileState(
+    snapshot: SessionPresenceSnapshot,
+    strings: QuickSettingsTileStrings = QuickSettingsTileStrings(),
+): QuickSettingsTileModel {
     val normalized = snapshot.normalized()
     if (!normalized.connected) {
         return QuickSettingsTileModel(
             state = Tile.STATE_UNAVAILABLE,
-            label = "Linkpoint Voice",
-            subtitle = "Offline",
+            label = strings.voiceLabel,
+            subtitle = strings.subtitleOffline,
             iconRes = R.drawable.ic_qs_voice_mic_off,
         )
     }
     if (!normalized.voiceActive) {
         return QuickSettingsTileModel(
             state = Tile.STATE_UNAVAILABLE,
-            label = "Linkpoint Voice",
-            subtitle = "Voice off",
+            label = strings.voiceLabel,
+            subtitle = strings.subtitleVoiceOff,
             iconRes = R.drawable.ic_qs_voice_mic_off,
         )
     }
     return if (normalized.voiceMuted) {
         QuickSettingsTileModel(
             state = Tile.STATE_INACTIVE,
-            label = "Linkpoint Voice",
-            subtitle = "Muted",
+            label = strings.voiceLabel,
+            subtitle = strings.subtitleMuted,
             iconRes = R.drawable.ic_qs_voice_mic_off,
         )
     } else {
         QuickSettingsTileModel(
             state = Tile.STATE_ACTIVE,
-            label = "Linkpoint Voice",
-            subtitle = "Mic live",
+            label = strings.voiceLabel,
+            subtitle = strings.subtitleMicLive,
             iconRes = R.drawable.ic_qs_voice_mic,
         )
     }
@@ -74,35 +114,38 @@ internal fun mapVoiceMuteTileState(snapshot: SessionPresenceSnapshot): QuickSett
  * - Connected & [PresenceStatus.AWAY] -> [Tile.STATE_ACTIVE] ("Away")
  * - Connected & [PresenceStatus.BUSY] -> [Tile.STATE_ACTIVE] ("Busy")
  */
-internal fun mapAwayTileState(snapshot: SessionPresenceSnapshot): QuickSettingsTileModel {
+internal fun mapAwayTileState(
+    snapshot: SessionPresenceSnapshot,
+    strings: QuickSettingsTileStrings = QuickSettingsTileStrings(),
+): QuickSettingsTileModel {
     val normalized = snapshot.normalized()
     if (!normalized.connected) {
         return QuickSettingsTileModel(
             state = Tile.STATE_UNAVAILABLE,
-            label = "Linkpoint Away",
-            subtitle = "Offline",
+            label = strings.awayLabel,
+            subtitle = strings.subtitleOffline,
             iconRes = R.drawable.ic_qs_presence_away,
         )
     }
     return when (normalized.presenceStatus) {
         PresenceStatus.ONLINE -> QuickSettingsTileModel(
             state = Tile.STATE_INACTIVE,
-            label = "Linkpoint Away",
-            subtitle = "Online",
+            label = strings.awayLabel,
+            subtitle = strings.subtitleOnline,
             iconRes = R.drawable.ic_qs_presence_online,
         )
 
         PresenceStatus.AWAY -> QuickSettingsTileModel(
             state = Tile.STATE_ACTIVE,
-            label = "Linkpoint Away",
-            subtitle = "Away",
+            label = strings.awayLabel,
+            subtitle = strings.subtitleAway,
             iconRes = R.drawable.ic_qs_presence_away,
         )
 
         PresenceStatus.BUSY -> QuickSettingsTileModel(
             state = Tile.STATE_ACTIVE,
-            label = "Linkpoint Busy",
-            subtitle = "Busy",
+            label = strings.busyLabel,
+            subtitle = strings.subtitleBusy,
             iconRes = R.drawable.ic_qs_presence_away,
         )
     }
@@ -194,7 +237,8 @@ class LinkpointVoiceMuteTileService : TileService() {
             val updatedMuted = host?.session?.voice?.microphoneMuted?.value ?: !current.voiceMuted
             val updated = current.copy(voiceMuted = updatedMuted)
             val _ = SessionPresenceStore.publish(this, updated, forceImmediate = true)
-            qsTile?.applyModel(this, mapVoiceMuteTileState(updated))
+            val strings = QuickSettingsTileStrings.fromContext(this)
+            qsTile?.applyModel(this, mapVoiceMuteTileState(updated, strings))
         } else {
             syncTile()
         }
@@ -202,7 +246,8 @@ class LinkpointVoiceMuteTileService : TileService() {
 
     private fun syncTile() {
         val snapshot = resolveEffectiveSnapshot()
-        qsTile?.applyModel(this, mapVoiceMuteTileState(snapshot))
+        val strings = QuickSettingsTileStrings.fromContext(this)
+        qsTile?.applyModel(this, mapVoiceMuteTileState(snapshot, strings))
     }
 }
 
@@ -226,7 +271,8 @@ class LinkpointAwayTileService : TileService() {
         if (nextStatus != null) {
             val updated = current.copy(presenceStatus = nextStatus)
             val _ = SessionPresenceStore.publish(this, updated, forceImmediate = true)
-            qsTile?.applyModel(this, mapAwayTileState(updated))
+            val strings = QuickSettingsTileStrings.fromContext(this)
+            qsTile?.applyModel(this, mapAwayTileState(updated, strings))
         } else {
             syncTile()
         }
@@ -234,6 +280,7 @@ class LinkpointAwayTileService : TileService() {
 
     private fun syncTile() {
         val snapshot = resolveEffectiveSnapshot()
-        qsTile?.applyModel(this, mapAwayTileState(snapshot))
+        val strings = QuickSettingsTileStrings.fromContext(this)
+        qsTile?.applyModel(this, mapAwayTileState(snapshot, strings))
     }
 }

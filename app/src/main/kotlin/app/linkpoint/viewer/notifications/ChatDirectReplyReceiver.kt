@@ -14,6 +14,7 @@ import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.LinkpointApp
+import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.R
@@ -23,13 +24,29 @@ import java.util.UUID
 sealed interface DirectReplyTarget {
     val conversationTitle: String
 
+    fun resolveConversationTitle(
+        residentFallback: String = "Resident",
+        groupFallback: String = "Group",
+    ): String = when (this) {
+        is PrivateIm -> peerName.ifBlank { residentFallback }
+        is GroupChat -> groupName.ifBlank { groupFallback }
+    }
+
+    fun resolveConversationTitle(context: Context): String {
+        val localized = LocalizedContextProvider.wrap(context)
+        return resolveConversationTitle(
+            residentFallback = localized.getString(R.string.notif_fallback_resident),
+            groupFallback = localized.getString(R.string.notif_fallback_group),
+        )
+    }
+
     data class PrivateIm(
         val peerId: UUID?,
         val sessionId: UUID?,
         val peerName: String,
     ) : DirectReplyTarget {
         override val conversationTitle: String
-            get() = peerName.ifBlank { "Resident" }
+            get() = resolveConversationTitle()
     }
 
     data class GroupChat(
@@ -37,7 +54,7 @@ sealed interface DirectReplyTarget {
         val groupName: String,
     ) : DirectReplyTarget {
         override val conversationTitle: String
-            get() = groupName.ifBlank { "Group" }
+            get() = resolveConversationTitle()
     }
 
     fun toDeepLink(reconnect: Boolean = false): NotificationDeepLink = when (this) {
@@ -288,10 +305,8 @@ object ChatDirectReply {
             channelId = channelId,
             groupKey = groupKey,
         ) ?: return null
-        val replyLabel = runCatching { context.getString(R.string.notif_action_reply) }
-            .getOrNull()
-            ?.takeIf { it.isNotBlank() }
-            ?: "Reply"
+        val localized = LocalizedContextProvider.wrap(context)
+        val replyLabel = localized.getString(R.string.notif_action_reply)
         val remoteInput = RemoteInput.Builder(KEY_TEXT_REPLY)
             .setLabel(replyLabel)
             .build()
@@ -368,14 +383,13 @@ class ChatDirectReplyDispatcher(
 class ChatDirectReplyReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val request = ChatDirectReply.parseIntent(intent) ?: return
-        val app = context.applicationContext as? LinkpointApp
+        val appContext = context.applicationContext ?: context
+        val localizedContext = LocalizedContextProvider.wrap(appContext)
+        val app = appContext as? LinkpointApp
         val host = app?.let { runCatching { it.host }.getOrNull() }
-        val poster = AndroidBackgroundNotificationPoster(context.applicationContext)
+        val poster = AndroidBackgroundNotificationPoster(localizedContext)
         val nowMs = System.currentTimeMillis()
-        val selfName = runCatching { context.getString(R.string.notif_direct_reply_you) }
-            .getOrNull()
-            ?.takeIf { it.isNotBlank() }
-            ?: "You"
+        val selfName = localizedContext.getString(R.string.notif_direct_reply_you)
 
         val dispatcher = ChatDirectReplyDispatcher(
             isConnected = { host?.session?.state?.value == ConnectionState.CONNECTED },

@@ -714,6 +714,7 @@ open class ViewerService : Service() {
             listenOnlyText: String = "Listen-only",
             muteActionLabel: String = "Mute",
             unmuteActionLabel: String = "Unmute",
+            musicPlayingText: String = "Music playing",
         ): ViewerForegroundState {
             val fgsType = resolveForegroundServiceType(
                 sdkInt = sdkInt,
@@ -732,7 +733,7 @@ open class ViewerService : Service() {
                     } else if (voiceMuted) {
                         add(mutedText)
                     }
-                    if (mediaActive) add(nowPlaying ?: "Music playing")
+                    if (mediaActive) add(nowPlaying ?: musicPlayingText)
                 }
                 return ViewerForegroundState(
                     foregroundServiceType = fgsType,
@@ -745,7 +746,7 @@ open class ViewerService : Service() {
             }
             val statusParts = buildList {
                 add(statusText ?: connectedText)
-                if (mediaActive) add(nowPlaying ?: "Music playing")
+                if (mediaActive) add(nowPlaying ?: musicPlayingText)
             }
             return ViewerForegroundState(
                 foregroundServiceType = fgsType,
@@ -762,13 +763,34 @@ open class ViewerService : Service() {
             voiceActive: Boolean,
             mediaActive: Boolean,
             nowPlaying: String?,
+            defaultStatusText: String = DEFAULT_STATUS,
+            voiceActiveText: String = "Voice active",
+            musicPlayingText: String = "Music playing",
         ): String {
             val statusParts = buildList {
-                add(statusText?.takeIf { it.isNotBlank() } ?: DEFAULT_STATUS)
-                if (voiceActive) add("Voice active")
-                if (mediaActive) add(nowPlaying?.takeIf { it.isNotBlank() } ?: "Music playing")
+                add(statusText?.takeIf { it.isNotBlank() } ?: defaultStatusText)
+                if (voiceActive) add(voiceActiveText)
+                if (mediaActive) add(nowPlaying?.takeIf { it.isNotBlank() } ?: musicPlayingText)
             }
             return statusParts.joinToString(" • ")
+        }
+
+        fun ensureNotificationChannel(context: Context) {
+            val localized = LocalizedContextProvider.wrap(context)
+            val nm = localized.getSystemService(NotificationManager::class.java) ?: return
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL,
+                    localized.getString(R.string.service_channel),
+                    NotificationManager.IMPORTANCE_LOW,
+                ),
+            )
+            VoiceCallNotifications.ensureChannels(localized, nm)
+        }
+
+        fun refreshActiveNotification(context: Context) {
+            if (!isRunning) return
+            val _ = updateNotification(context = context)
         }
 
         internal fun createSessionNotification(
@@ -787,13 +809,8 @@ open class ViewerService : Service() {
             hasRecordAudioPermission: Boolean = true,
             sdkInt: Int = Build.VERSION.SDK_INT,
         ): Notification {
-            val nm = context.getSystemService(NotificationManager::class.java)
-            nm?.createNotificationChannel(
-                NotificationChannel(CHANNEL, context.getString(R.string.service_channel), NotificationManager.IMPORTANCE_LOW),
-            )
-            if (nm != null) {
-                VoiceCallNotifications.ensureChannels(context, nm)
-            }
+            val localized = LocalizedContextProvider.wrap(context)
+            ensureNotificationChannel(localized)
             if (voiceActive) {
                 val state = computeForegroundState(
                     sdkInt = sdkInt,
@@ -805,16 +822,17 @@ open class ViewerService : Service() {
                     nowPlaying = nowPlaying,
                     statusText = statusText,
                     hasRecordAudioPermission = hasRecordAudioPermission,
-                    defaultServiceTitle = context.getString(R.string.service_title),
-                    defaultVoiceTitle = context.getString(R.string.voice_active_call_default_title),
-                    connectingText = context.getString(R.string.voice_status_connecting),
-                    connectedText = context.getString(R.string.voice_status_connected),
-                    mutedText = context.getString(R.string.voice_status_muted),
-                    listenOnlyText = context.getString(R.string.voice_status_listen_only),
-                    muteActionLabel = context.getString(R.string.voice_action_mute),
-                    unmuteActionLabel = context.getString(R.string.voice_action_unmute),
+                    defaultServiceTitle = localized.getString(R.string.service_title),
+                    defaultVoiceTitle = localized.getString(R.string.voice_active_call_default_title),
+                    connectingText = localized.getString(R.string.voice_status_connecting),
+                    connectedText = localized.getString(R.string.voice_status_connected),
+                    mutedText = localized.getString(R.string.voice_status_muted),
+                    listenOnlyText = localized.getString(R.string.voice_status_listen_only),
+                    muteActionLabel = localized.getString(R.string.voice_action_mute),
+                    unmuteActionLabel = localized.getString(R.string.voice_action_unmute),
+                    musicPlayingText = localized.getString(R.string.service_status_music_playing),
                 )
-                return NotificationCompat.Builder(context, VoiceCallNotifications.CHANNEL_ACTIVE_CALL)
+                return NotificationCompat.Builder(localized, VoiceCallNotifications.CHANNEL_ACTIVE_CALL)
                     .setContentTitle(state.contentTitle)
                     .setContentText(state.contentText)
                     .setSmallIcon(android.R.drawable.stat_sys_headset)
@@ -825,12 +843,12 @@ open class ViewerService : Service() {
                     .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                     .addAction(
                         if (voiceMuted) android.R.drawable.ic_lock_silent_mode_off else android.R.drawable.ic_lock_silent_mode,
-                        state.muteActionLabel ?: context.getString(R.string.voice_action_mute),
+                        state.muteActionLabel ?: localized.getString(R.string.voice_action_mute),
                         VoiceCallNotifications.actionBroadcastPendingIntent(context, VoiceCallNotifications.ACTION_TOGGLE_MUTE),
                     )
                     .addAction(
                         android.R.drawable.ic_menu_close_clear_cancel,
-                        context.getString(R.string.voice_action_hang_up),
+                        localized.getString(R.string.voice_action_hang_up),
                         VoiceCallNotifications.actionBroadcastPendingIntent(context, VoiceCallNotifications.ACTION_HANG_UP),
                     )
                     .build()
@@ -850,7 +868,9 @@ open class ViewerService : Service() {
             } else {
                 android.R.drawable.ic_lock_silent_mode
             }
-            val muteActionLabel = if (masterMuted) "Unmute audio" else "Mute audio"
+            val muteActionLabel = localized.getString(
+                if (masterMuted) R.string.service_action_unmute_audio else R.string.service_action_mute_audio,
+            )
             val openPending = PendingIntent.getActivity(
                 context,
                 REQ_RETURN,
@@ -866,7 +886,10 @@ open class ViewerService : Service() {
                 disconnectIntent,
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            val statusOverride = statusText?.takeIf { it.isNotBlank() && (regionName.isNullOrBlank() || it != DEFAULT_STATUS) }
+            val statusOverride = statusText?.takeIf {
+                it.isNotBlank() && it != DEFAULT_STATUS
+            }
+            val connStrings = ConnectionNotificationStrings.fromContext(localized)
             val info = ConnectionNotificationInfo(
                 connectionState = connectionState,
                 gridName = gridName,
@@ -877,14 +900,9 @@ open class ViewerService : Service() {
                 statusOverride = statusOverride,
                 masterMuted = masterMuted,
             )
-            return NotificationCompat.Builder(context, CHANNEL)
-                .setContentTitle(
-                    info.formatTitle(
-                        appName = context.getString(R.string.app_name),
-                        connectedFallbackTitle = context.getString(R.string.service_title),
-                    ),
-                )
-                .setContentText(info.formatContentText())
+            return NotificationCompat.Builder(localized, CHANNEL)
+                .setContentTitle(info.formatTitle(connStrings))
+                .setContentText(info.formatContentText(connStrings))
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
                 .setContentIntent(openPending)
                 .setOngoing(true)
@@ -893,12 +911,12 @@ open class ViewerService : Service() {
                 .addAction(muteActionIcon, muteActionLabel, toggleMutePi)
                 .addAction(
                     android.R.drawable.ic_menu_view,
-                    context.getString(R.string.service_action_return),
+                    localized.getString(R.string.service_action_return),
                     openPending,
                 )
                 .addAction(
                     android.R.drawable.ic_menu_close_clear_cancel,
-                    context.getString(R.string.service_action_disconnect),
+                    localized.getString(R.string.service_action_disconnect),
                     disconnectPending,
                 )
                 .build()

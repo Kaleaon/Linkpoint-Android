@@ -335,7 +335,12 @@ private fun NotificationCategorySettingRow(
                 modifier = Modifier.size(16.dp),
             )
             Spacer(Modifier.size(6.dp))
-            Text(stringResource(R.string.settings_notification_channel_shortcut, channel.displayName))
+            Text(
+                stringResource(
+                    R.string.settings_notification_channel_shortcut,
+                    stringResource(channel.displayNameRes),
+                ),
+            )
         }
     }
 }
