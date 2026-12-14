@@ -17,6 +17,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
@@ -667,5 +668,127 @@ class AndroidConnectivityObserverAndHandoverTest {
             listOf("evict", "rebind", "voice", "parcel"),
             events,
         )
+    }
+
+    @Test
+    fun offlineToOnlineRestoreCallsVoiceHandoverOnceAfterDebounceAndTransportRecovery() = runTest {
+        val monitor = BasicNetworkMonitor(initialOnline = false)
+        val observer =
+            AndroidConnectivityObserver(
+                connectivityAccess = null,
+                networkMonitor = monitor,
+                registrar = null,
+            )
+        val fakeWake = FakeWakeLockHandle()
+        val locks = PowerAndWifiLockManager(wifiLockFactory = { null }, wakeLockFactory = { fakeWake })
+
+        val onlineAtGenerationEmit = mutableListOf<Boolean>()
+        val generationObserverJob =
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+                var first = true
+                monitor.networkGeneration.collect {
+                    if (first) {
+                        first = false
+                    } else {
+                        val _ = onlineAtGenerationEmit.add(monitor.isOnline.value)
+                    }
+                }
+            }
+
+        val events = mutableListOf<String>()
+        val probeCalls = AtomicInteger(0)
+        val voiceCalls = AtomicInteger(0)
+        val parcelCalls = AtomicInteger(0)
+        val wakeLockHeldDuringVoice = mutableListOf<Boolean>()
+        var probeGate = CompletableDeferred<Unit>()
+
+        val coordinator =
+            NetworkHandoverCoordinator(
+                scope = backgroundScope,
+                networkMonitor = monitor,
+                debounceMs = 300L,
+                connectionStateProvider = { ConnectionState.CONNECTED },
+                withWakeLock = { reason, block -> locks.withWakeLock(reason) { block() } },
+                probeOrReconnect = {
+                    val _ = probeCalls.incrementAndGet()
+                    val _ = events.add("probe_start")
+                    probeGate.await()
+                    val _ = events.add("probe_done")
+                },
+                rebindTransport = {},
+                onVoiceHandover = {
+                    val _ = voiceCalls.incrementAndGet()
+                    val _ = wakeLockHeldDuringVoice.add(locks.isWakeLockHeld)
+                    val _ = events.add("voice")
+                },
+                onParcelAudioReconnect = {
+                    val _ = parcelCalls.incrementAndGet()
+                    val _ = events.add("parcel")
+                },
+            )
+        coordinator.start()
+        runCurrent()
+
+        // 1. Offline -> online via setOnlineStatus(true) must update isOnline before emitting
+        //    networkGeneration and invoke onVoiceHandover once after debounce and transport probe.
+        monitor.setOnlineStatus(true)
+        assertTrue(monitor.isOnline.value)
+        assertEquals(1L, monitor.networkGeneration.value)
+        assertEquals(listOf(true), onlineAtGenerationEmit)
+
+        advanceTimeBy(299L)
+        runCurrent()
+        assertEquals(0, probeCalls.get())
+        assertEquals(0, voiceCalls.get())
+        assertFalse(locks.isWakeLockHeld)
+
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals(1, probeCalls.get())
+        assertEquals(0, voiceCalls.get())
+        assertTrue(locks.isWakeLockHeld)
+
+        val _ = probeGate.complete(Unit)
+        runCurrent()
+        assertEquals(1, voiceCalls.get())
+        assertEquals(1, parcelCalls.get())
+        assertEquals(listOf(true), wakeLockHeldDuringVoice)
+        assertEquals(listOf("probe_start", "probe_done", "voice", "parcel"), events)
+        assertFalse(locks.isWakeLockHeld)
+
+        // 2. Drop offline, then restore via AndroidConnectivityObserver.onNetworkSnapshot:
+        //    must again invoke onVoiceHandover once after debounce and transport recovery.
+        observer.onNetworkSnapshot(networkHandle = 4242L, online = false)
+        assertFalse(monitor.isOnline.value)
+        probeGate = CompletableDeferred()
+        events.clear()
+
+        observer.onNetworkSnapshot(networkHandle = 4242L, online = true)
+        assertTrue(monitor.isOnline.value)
+        assertEquals(2L, monitor.networkGeneration.value)
+        assertEquals(listOf(true, true), onlineAtGenerationEmit)
+
+        advanceTimeBy(299L)
+        runCurrent()
+        assertEquals(1, probeCalls.get())
+        assertEquals(1, voiceCalls.get())
+
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals(2, probeCalls.get())
+        assertEquals(1, voiceCalls.get())
+        assertTrue(locks.isWakeLockHeld)
+
+        val _ = probeGate.complete(Unit)
+        runCurrent()
+        assertEquals(2, voiceCalls.get())
+        assertEquals(2, parcelCalls.get())
+        assertEquals(listOf(true, true), wakeLockHeldDuringVoice)
+        assertEquals(listOf("probe_start", "probe_done", "voice", "parcel"), events)
+        assertFalse(locks.isWakeLockHeld)
+        assertEquals(2, fakeWake.acquireCalls.get())
+        assertEquals(2, fakeWake.releaseCalls.get())
+
+        generationObserverJob.cancel()
     }
 }

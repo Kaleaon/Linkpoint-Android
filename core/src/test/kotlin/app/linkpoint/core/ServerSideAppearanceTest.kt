@@ -2,7 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.inventory.AisClient
 import app.linkpoint.core.inventory.AisHttpResponse
-import app.linkpoint.core.inventory.OkHttpAisTransport
+import app.linkpoint.core.inventory.FakeAisTransport
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.LoginResult
@@ -228,7 +228,7 @@ class ServerSideAppearanceTest {
 
         // 1. JSON link creation with _updated_category_versions
         val jsonCreateClient = AisClient(
-            OkHttpAisTransport { _, _, _, _ ->
+            FakeAisTransport { _, _, _, _ ->
                 AisHttpResponse(
                     200,
                     """
@@ -261,7 +261,7 @@ class ServerSideAppearanceTest {
             ),
         )
         val xmlCreateClient = AisClient(
-            OkHttpAisTransport { _, _, _, _ -> AisHttpResponse(200, xmlCreateBody) },
+            FakeAisTransport { _, _, _, _ -> AisHttpResponse(200, xmlCreateBody) },
             "https://sim.test/ais",
         )
         val xmlCreateResult = xmlCreateClient.createLinkWithVersions(cofId, targetId, name = "Red Pants")
@@ -270,7 +270,7 @@ class ServerSideAppearanceTest {
 
         // 3. JSON item deletion with _updated_category_versions
         val jsonDeleteClient = AisClient(
-            OkHttpAisTransport { _, _, _, _ ->
+            FakeAisTransport { _, _, _, _ ->
                 AisHttpResponse(200, """{"_updated_category_versions":{"$cofId":14}}""")
             },
             "https://sim.test/ais",
@@ -282,7 +282,7 @@ class ServerSideAppearanceTest {
         // 4. LLSD XML item deletion with _updated_category_versions
         val xmlDeleteBody = Llsd.toXml(mapOf("_updated_category_versions" to mapOf(cofId to 15)))
         val xmlDeleteClient = AisClient(
-            OkHttpAisTransport { _, _, _, _ -> AisHttpResponse(200, xmlDeleteBody) },
+            FakeAisTransport { _, _, _, _ -> AisHttpResponse(200, xmlDeleteBody) },
             "https://sim.test/ais",
         )
         val xmlDeleteResult = xmlDeleteClient.deleteItemWithVersions(linkId2)

@@ -14,6 +14,17 @@
     <string name="world_area_search_hover_text">Schwebetext</string>
     <string name="world_area_search_lights">Lichter</string>
     <string name="world_area_search_no_matching_objects_or_residents">Keine passenden Objekte oder Bewohner in der Nähe.</string>
+    <string name="world_area_search_action_focus">Fokussieren</string>
+    <string name="world_area_search_action_beacon">Leuchtfeuer</string>
+    <string name="world_area_search_action_clear_beacon">Leuchtfeuer löschen</string>
+    <string name="world_area_search_action_touch">Berühren</string>
+    <string name="world_area_search_action_sit">Sitzen</string>
+    <string name="world_area_search_action_stand">Aufstehen</string>
+    <string name="world_area_search_action_more">Weitere Aktionen</string>
+    <string name="world_area_search_action_inspect">Objekt untersuchen</string>
+    <string name="world_area_search_action_owner_profile">Besitzerprofil</string>
+    <string name="world_area_search_action_resident_profile">Bewohnerprofil</string>
+    <string name="world_area_search_action_pay">L$ bezahlen</string>
     <string name="world_build_studio_name">Name</string>
     <string name="world_build_studio_description">Beschreibung</string>
     <string name="world_build_studio_update_name_description">Update Name &amp; Beschreibung</string>
@@ -683,4 +694,15 @@
     <string name="planet_fly_state_off">Gehend</string>
     <string name="planet_hold_state_held">Gehalten</string>
     <string name="planet_hold_state_released">Losgelassen</string>
+
+    <string name="world_places_tab_destinations">Reiseziele</string>
+    <string name="world_places_destinations_hint">Tippe auf einen SLurl-Link zum Teleportieren</string>
+    <string name="world_places_destinations_open_fullscreen">Vollbild öffnen</string>
+    <string name="world_places_destinations_reload">Neu laden</string>
+    <string name="world_places_destinations_reload_cd">Reiseführer neu laden</string>
+    <string name="teleport_maturity_account_summary">Konto-Einstufung: %1$s · Berechtigt bis %2$s</string>
+    <string name="teleport_maturity_account_current_only">Konto-Einstufung: %1$s</string>
+    <string name="teleport_maturity_raise_and_retry">Einstufung erhöhen &amp; erneut versuchen</string>
+    <string name="teleport_maturity_raising">Einstufung wird aktualisiert…</string>
+    <string name="teleport_maturity_settings">Altersfreigabe-Einstellungen</string>
 </resources>

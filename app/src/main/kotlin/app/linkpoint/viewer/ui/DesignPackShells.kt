@@ -158,7 +158,7 @@ internal fun PipBoyConsoleShell(
                         ) {
                             ShellBadgedTabIcon(
                                 destination = dest,
-                                badgeCount = maxOf(state.badgeCount(dest), dest.badgeCount(LocalTabBadges.current)),
+                                badgeCount = state.badgeCount(dest),
                                 tint = if (active) cs.primary else cs.onSurfaceVariant,
                                 iconSize = 16.dp,
                                 active = active,

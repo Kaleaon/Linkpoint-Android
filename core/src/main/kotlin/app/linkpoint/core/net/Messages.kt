@@ -3263,6 +3263,13 @@ object Messages {
         true,
     )
 
+    /** Permanently abandon/release an owned parcel (`ParcelRelease`, Low 212). */
+    fun parcelRelease(agentId: UUID, sessionId: UUID, localId: Int): Outgoing = Outgoing(
+        Msg.ParcelRelease,
+        agentData(agentId, sessionId).s32(localId).toByteArray(),
+        true,
+    )
+
     fun estateCovenantRequest(agentId: UUID, sessionId: UUID): Outgoing = Outgoing(
         Msg.EstateCovenantRequest,
         agentData(agentId, sessionId).toByteArray(),

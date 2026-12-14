@@ -19,13 +19,17 @@ data class Vec3(val x: Float, val y: Float, val z: Float) {
         val l = length()
         return if (l > eps) Vec3(x / l, y / l, z / l) else fallback
     }
-    companion object { val ZERO = Vec3(0f, 0f, 0f) }
+    companion object {
+        val ZERO = Vec3(0f, 0f, 0f)
+    }
 }
 
 /** 4-component vector, used for simulator collision planes `(nx, ny, nz, d)` where `n · p + d = 0`. */
 data class Vec4(val x: Float, val y: Float, val z: Float, val w: Float) {
     fun normalLength(): Float = sqrt(x * x + y * y + z * z)
-    companion object { val ZERO = Vec4(0f, 0f, 0f, 0f) }
+    companion object {
+        val ZERO = Vec4(0f, 0f, 0f, 0f)
+    }
 }
 
 data class Quat(val x: Float, val y: Float, val z: Float, val w: Float) {
@@ -331,9 +335,15 @@ fun computeSmoothNormals(
             val nx = uy * vz - uz * vy
             val ny = uz * vx - ux * vz
             val nz = ux * vy - uy * vx
-            normals[a] += nx; normals[a + 1] += ny; normals[a + 2] += nz
-            normals[b] += nx; normals[b + 1] += ny; normals[b + 2] += nz
-            normals[c] += nx; normals[c + 1] += ny; normals[c + 2] += nz
+            normals[a] += nx
+            normals[a + 1] += ny
+            normals[a + 2] += nz
+            normals[b] += nx
+            normals[b + 1] += ny
+            normals[b + 2] += nz
+            normals[c] += nx
+            normals[c + 1] += ny
+            normals[c + 2] += nz
         }
         i += 3
     }

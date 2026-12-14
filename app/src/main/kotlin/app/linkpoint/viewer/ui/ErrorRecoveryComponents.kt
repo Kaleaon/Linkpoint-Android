@@ -108,7 +108,7 @@ fun ErrorRecoveryBanner(host: ViewerHost, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
+fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (NavDestination) -> Unit) {
     val activeError by host.errorRecoveryManager.activeError.collectAsState()
     val telemetryLogs by host.errorRecoveryManager.telemetryLogs.collectAsState()
     val endpoint by host.bugReporter.uploadEndpoint.collectAsState()
@@ -231,7 +231,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                             if (host.session.state.value == ConnectionState.CONNECTED) {
                                 val _ = runCatching { host.session.teleportHome() }
                             } else {
-                                onNavigateFallback(Tab.CHAT)
+                                onNavigateFallback(NavDestination.CHAT)
                             }
                         },
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
@@ -247,7 +247,7 @@ fun ErrorRecoveryModal(host: ViewerHost, onNavigateFallback: (Tab) -> Unit) {
                 ThemedButton(
                     onClick = {
                         host.errorRecoveryManager.clearActiveError()
-                        onNavigateFallback(Tab.CHAT)
+                        onNavigateFallback(NavDestination.CHAT)
                     },
                     modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
                     variant = ThemedButtonVariant.OUTLINED,
