@@ -14,13 +14,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Public
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,12 +60,15 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
-import app.linkpoint.viewer.world.FilamentRuntimeState
 import app.linkpoint.viewer.world.NativeGraphicsLoader
-import app.linkpoint.viewer.world.PlanetRenderer
+import app.linkpoint.viewer.world.PlanetRenderSettings
+import app.linkpoint.viewer.world.PlanetRenderSurface
+import app.linkpoint.viewer.world.RenderBackendProbe
+import app.linkpoint.viewer.world.RenderEngineBackend
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -244,13 +251,49 @@ fun PlanetScreen(
         )
     }
     var showLeaveConfirm by remember(session) { mutableStateOf(false) }
-    var rendererErrorDetail by remember {
-        NativeGraphicsLoader.ensureInitialized(host.bugReporter)
-        mutableStateOf(
-            FilamentRuntimeState.initError?.let { err ->
-                err.message?.trim()?.takeIf { it.isNotEmpty() }?.take(120) ?: err::class.java.simpleName
-            },
+    var rendererErrorDetail by remember { mutableStateOf<String?>(null) }
+    var activeRenderer by remember { mutableStateOf<PlanetRenderSurface?>(null) }
+
+    val drawDistanceMeters by host.drawDistanceMeters.collectAsState()
+    val maxDrawnObjects by host.maxDrawnObjects.collectAsState()
+    val lodFactor by host.lodFactor.collectAsState()
+    val dynamicResolutionEnabled by host.dynamicResolutionEnabled.collectAsState()
+    val antiAliasingMode by host.antiAliasingMode.collectAsState()
+    val batterySaverEnabled by host.batterySaverEnabled.collectAsState()
+    val vsyncMode by host.vsyncMode.collectAsState()
+    val renderEngineBackend by host.renderEngineBackend.collectAsState()
+    val filamentGraphicsApi by host.filamentGraphicsApi.collectAsState()
+
+    val renderSettings = remember(
+        drawDistanceMeters,
+        maxDrawnObjects,
+        lodFactor,
+        dynamicResolutionEnabled,
+        antiAliasingMode,
+        batterySaverEnabled,
+        vsyncMode,
+        renderEngineBackend,
+        filamentGraphicsApi,
+    ) {
+        PlanetRenderSettings(
+            drawDistanceMeters = drawDistanceMeters,
+            maxDrawnObjects = maxDrawnObjects,
+            lodFactor = lodFactor,
+            dynamicResolutionEnabled = dynamicResolutionEnabled,
+            antiAliasingMode = antiAliasingMode,
+            batterySaverEnabled = batterySaverEnabled,
+            vsyncMode = vsyncMode,
+            renderEngineBackend = renderEngineBackend,
+            filamentGraphicsApi = filamentGraphicsApi,
         )
+    }
+
+    LaunchedEffect(activeRenderer, renderSettings) {
+        activeRenderer?.updateSettings(renderSettings)
+    }
+
+    LaunchedEffect(renderEngineBackend, filamentGraphicsApi) {
+        rendererErrorDetail = null
     }
 
     LaunchedEffect(session, fly) {
@@ -381,9 +424,8 @@ fun PlanetScreen(
     Box(Modifier.fillMaxSize()) {
         val initErrorDetail = rendererErrorDetail
         if (initErrorDetail != null) {
-            Surface(
-                shape = look.panelShape,
-                tonalElevation = 2.dp,
+            ThemedCard(
+                contentPadding = PaddingValues(16.dp),
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(horizontal = 24.dp)
@@ -392,38 +434,50 @@ fun PlanetScreen(
                 Text(
                     text = stringResource(R.string.render_fallback_filament_init_failed, initErrorDetail),
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(16.dp),
                 )
             }
         } else {
-            AndroidView(
-                factory = { ctx ->
-                    SurfaceView(ctx).also { sv ->
-                        try {
-                            val renderer = PlanetRenderer(ctx, session) { inputController.consumeForTick() }
-                            sv.holder.addCallback(renderer)
-                            sv.tag = renderer
-                        } catch (t: Throwable) {
-                            val _ = host.bugReporter.captureException(
-                                throwable = t,
-                                severity = BugReportSeverity.RENDERER_ERROR,
-                                title = "PlanetRenderer init failed",
-                            )
-                            rendererErrorDetail = t.message?.trim()?.takeIf { it.isNotEmpty() }?.take(120)
-                                ?: t::class.java.simpleName
+            key(renderEngineBackend, filamentGraphicsApi) {
+                AndroidView(
+                    factory = { ctx ->
+                        SurfaceView(ctx).also { sv ->
+                            try {
+                                if (renderSettings.renderEngineBackend == RenderEngineBackend.FILAMENT) {
+                                    NativeGraphicsLoader.ensureInitialized(host.bugReporter)
+                                }
+                                val (renderer, _) = RenderBackendProbe.createPlanetRendererWithFallback(
+                                    context = ctx,
+                                    session = session,
+                                    settings = renderSettings,
+                                ) { inputController.consumeForTick() }
+                                sv.holder.addCallback(renderer)
+                                sv.tag = renderer
+                                activeRenderer = renderer
+                            } catch (t: Throwable) {
+                                val _ = host.bugReporter.captureException(
+                                    throwable = t,
+                                    severity = BugReportSeverity.RENDERER_ERROR,
+                                    title = "PlanetRenderer init failed",
+                                )
+                                rendererErrorDetail = t.message?.trim()?.takeIf { it.isNotEmpty() }?.take(120)
+                                    ?: t::class.java.simpleName
+                            }
                         }
-                    }
-                },
-                onRelease = { sv ->
-                    val renderer = sv.tag as? PlanetRenderer
-                    if (renderer != null) {
-                        sv.holder.removeCallback(renderer)
-                        sv.tag = null
-                        renderer.destroy()
-                    }
-                },
-                modifier = Modifier.fillMaxSize().testTag("planet_surface"),
-            )
+                    },
+                    onRelease = { sv ->
+                        val renderer = sv.tag as? PlanetRenderSurface
+                        if (renderer != null) {
+                            if (activeRenderer === renderer) {
+                                activeRenderer = null
+                            }
+                            sv.holder.removeCallback(renderer)
+                            sv.tag = null
+                            renderer.destroy()
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize().testTag("planet_surface"),
+                )
+            }
         }
 
         if (!isInPip) {
@@ -443,6 +497,11 @@ fun PlanetScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        Icon(
+                            imageVector = Icons.Filled.Public,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = session.params.name,
@@ -475,7 +534,7 @@ fun PlanetScreen(
                     }
                 }
 
-                val flyStateDesc = stringResource(
+                val flyStateDescription = stringResource(
                     if (fly) R.string.planet_fly_state_on else R.string.planet_fly_state_off,
                 )
                 val pillBorder = BorderStroke(look.controlBorderWidth, look.outlinedButtonBorder)
@@ -568,7 +627,7 @@ fun PlanetScreen(
                                 contentPadding = upperPillPadding,
                                 modifier = mod
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .semantics { stateDescription = flyStateDesc }
+                                    .semantics { stateDescription = flyStateDescription }
                                     .testTag("planet_fly"),
                             ) {
                                 Text(
@@ -731,6 +790,7 @@ private fun PlanetHoldAction(
     contentPadding: PaddingValues = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
     onHeld: (Boolean) -> Unit,
 ) {
+    val look = LocalLinkpointLook.current
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
     var held by remember { mutableStateOf(false) }
@@ -782,7 +842,7 @@ private fun PlanetHoldAction(
         stateDescription = stateDesc,
         shape = shape,
         border = border,
-        tonalElevation = 4.dp,
+        tonalElevation = look.cardElevation,
         pointerInputKey = tag,
         modifier = modifier.testTag(tag),
     ) {
