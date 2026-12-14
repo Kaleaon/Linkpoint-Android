@@ -25,6 +25,8 @@
 #   9. Rejects any .github/workflows/*.yml declaring pull_request_target under on.
 #  10. Verifies every workflow installing or caching Android SDK packages uses
 #      ./.github/actions/setup-android-sdk instead of inline sdkmanager/cache steps.
+#  11. Verifies all actions/cache* references across .github/workflows/*.yml and
+#      .github/actions/*/action.yml pin one uniform 40-character commit SHA.
 
 set -euo pipefail
 
@@ -710,10 +712,56 @@ workflow_paths.each do |wf_path|
   end
 end
 
+# 7. Enforce one uniform 40-character commit SHA across all actions/cache* references.
+cache_shas = Hash.new { |h, k| h[k] = [] }
+action_paths = Dir.glob(File.join(repo_root, ".github", "actions", "*", "action.yml")).sort
+(workflow_paths + action_paths).each do |file_path|
+  rel_path = file_path.delete_prefix("#{repo_root}/")
+  doc = YAML.safe_load(File.read(file_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  next unless doc.is_a?(Hash)
+
+  step_groups = []
+  if doc["jobs"].is_a?(Hash)
+    doc["jobs"].each do |job_id, job|
+      next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+      step_groups << ["job #{job_id}", job["steps"]]
+    end
+  end
+  if doc["runs"].is_a?(Hash) && doc["runs"]["steps"].is_a?(Array)
+    step_groups << ["composite", doc["runs"]["steps"]]
+  end
+
+  step_groups.each do |group_label, steps|
+    steps.each_with_index do |step, idx|
+      next unless step.is_a?(Hash)
+
+      uses = step["uses"].to_s.strip
+      next unless uses =~ /\Aactions\/cache(?:\/[^@]+)?@(.+)\z/
+
+      sha = Regexp.last_match(1)
+      step_label = step["name"] || "step ##{idx + 1}"
+      loc = "#{rel_path} (#{group_label}, #{step_label.inspect})"
+      if sha =~ /\A[0-9a-f]{40}\z/
+        cache_shas[sha] << loc
+      else
+        errors << "#{loc}: actions/cache reference #{uses.inspect} must pin a 40-character lowercase hex commit SHA"
+      end
+    end
+  end
+end
+
+if cache_shas.empty?
+  errors << "actions/cache: no actions/cache* references found across .github/workflows/*.yml and .github/actions/*/action.yml"
+elsif cache_shas.keys.length > 1
+  details = cache_shas.map { |sha, locs| "#{sha} (#{locs.join(", ")})" }.join("; ")
+  errors << "actions/cache: all actions/cache* references must pin one uniform commit SHA, found #{cache_shas.keys.length} distinct SHAs: #{details}"
+end
+
 unless errors.empty?
   errors.each { |e| STDERR.puts "check_repo_guardrails error: #{e}" }
   exit 1
 end
 
-puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, workflow trigger/cache/artifact guardrails, pre-push hook, pre-commit/docs CI parity, publish.yml build gate, and shared Android SDK action verified."
+puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, workflow trigger/cache/artifact guardrails, pre-push hook, pre-commit/docs CI parity, publish.yml build gate, shared Android SDK action, and uniform actions/cache SHA pin verified."
 ' "$REPO_ROOT"

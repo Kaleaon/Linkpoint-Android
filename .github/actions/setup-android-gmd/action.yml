@@ -1,0 +1,81 @@
+name: Set up Android GMD API 34 ATD system image
+description: >-
+  Prepares a user-owned cache directory ($HOME/.cache/android-gmd-api34-atd),
+  caches system-images;android-34;aosp_atd;x86_64 under key
+  android-gmd-linux-api34-aosp-atd-x86_64-v1, installs the package via
+  sdkmanager on cache miss, and symlinks it into ANDROID_HOME.
+
+outputs:
+  dir:
+    description: 'Path to the Android SDK root directory (ANDROID_HOME)'
+    value: ${{ steps.locate-android-gmd.outputs.dir }}
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare Android GMD system image directories
+      id: locate-android-gmd
+      shell: bash
+      run: |
+        set -euo pipefail
+        SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+        CACHE_DIR="${HOME}/.cache/android-gmd-api34-atd"
+        if command -v sudo >/dev/null 2>&1; then
+          sudo mkdir -p \
+            "$SDK_DIR/system-images/android-34/aosp_atd" \
+            "$SDK_DIR/licenses" 2>/dev/null || true
+          sudo chown "$(id -u):$(id -g)" \
+            "$SDK_DIR/system-images" \
+            "$SDK_DIR/system-images/android-34" \
+            "$SDK_DIR/system-images/android-34/aosp_atd" 2>/dev/null || true
+          sudo chown -R "$(id -u):$(id -g)" \
+            "$SDK_DIR/licenses" 2>/dev/null || true
+        else
+          mkdir -p \
+            "$SDK_DIR/system-images/android-34/aosp_atd" \
+            "$SDK_DIR/licenses"
+        fi
+        mkdir -p "$CACHE_DIR"
+        echo "dir=$SDK_DIR" >> "$GITHUB_OUTPUT"
+        echo "cache_dir=$CACHE_DIR" >> "$GITHUB_OUTPUT"
+
+    - name: Cache Android API 34 ATD x86_64 system image
+      id: cache-android-gmd
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.locate-android-gmd.outputs.cache_dir }}/system-images/android-34/aosp_atd/x86_64
+        key: android-gmd-linux-api34-aosp-atd-x86_64-v1
+
+    - name: Install or link Android API 34 ATD x86_64 system image
+      shell: bash
+      env:
+        GMD_CACHE_HIT: ${{ steps.cache-android-gmd.outputs.cache-hit }}
+        SDK_DIR: ${{ steps.locate-android-gmd.outputs.dir }}
+        GMD_CACHE_DIR: ${{ steps.locate-android-gmd.outputs.cache_dir }}
+      run: |
+        set -euo pipefail
+        SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -1)
+        echo "sdkmanager: $SDKMANAGER"
+        test -n "$SDKMANAGER"
+        yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+        IMAGE_SUBPATH="system-images/android-34/aosp_atd/x86_64"
+        if [ "$GMD_CACHE_HIT" != "true" ] || [ ! -f "$GMD_CACHE_DIR/$IMAGE_SUBPATH/source.properties" ]; then
+          if command -v sudo >/dev/null 2>&1; then
+            sudo rm -rf "$SDK_DIR/$IMAGE_SUBPATH" 2>/dev/null || true
+          else
+            rm -rf "$SDK_DIR/$IMAGE_SUBPATH" 2>/dev/null || true
+          fi
+          "$SDKMANAGER" "system-images;android-34;aosp_atd;x86_64"
+          test -f "$SDK_DIR/$IMAGE_SUBPATH/source.properties"
+          rm -rf "$GMD_CACHE_DIR/$IMAGE_SUBPATH"
+          mkdir -p "$GMD_CACHE_DIR/system-images/android-34/aosp_atd"
+          mv "$SDK_DIR/$IMAGE_SUBPATH" "$GMD_CACHE_DIR/$IMAGE_SUBPATH"
+        else
+          echo "Using cached Android API 34 ATD x86_64 system image"
+        fi
+        if command -v sudo >/dev/null 2>&1; then
+          sudo rm -rf "$SDK_DIR/$IMAGE_SUBPATH" 2>/dev/null || true
+        else
+          rm -rf "$SDK_DIR/$IMAGE_SUBPATH" 2>/dev/null || true
+        fi
+        ln -s "$GMD_CACHE_DIR/$IMAGE_SUBPATH" "$SDK_DIR/$IMAGE_SUBPATH"
