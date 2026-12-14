@@ -44,6 +44,7 @@ import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.login.LoginRetryClassifier
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpApprovalChoice
 import app.linkpoint.core.mcp.McpExecutionResult
@@ -2067,9 +2068,10 @@ class ViewerHost(
                     placesDrawerOpen.value = false
                     assetBlacklistStore.clearTemporary()
                     pendingMapRegionQuery.value = null
-                    notificationPresentation.reset()
+                    if (!willAutoReconnect) {
+                        clearSessionNotifications()
+                    }
                     uiSoundPolicy.resetCooldowns()
-                    backgroundNotifications.cancelAllBackgroundNotifications()
                     silencedIncomingCallId.value = null
                     incomingCallRingtone.stop()
                     VoiceCallNotifications.dismissIncomingCall(app)
@@ -2340,6 +2342,8 @@ class ViewerHost(
                             userWantsConnected = false
                             autoReconnectController.cancel()
                             stopViewerService()
+                            clearSessionNotifications()
+                            session.clearReconnectSnapshot()
                         }
                         if (!userInitiatedLogout) {
                             lastDisconnectNotice.value = DisconnectNotice(
@@ -2742,6 +2746,7 @@ class ViewerHost(
         mfaToken: String,
         savePassword: Boolean = prefs.savePasswordEnabled,
         tosAccepted: Boolean = prefs.tosAccepted(grid.key),
+        isAutoReconnect: Boolean = false,
     ) {
         if (loginUi.value is LoginUi.Working || session.state.value != ConnectionState.DISCONNECTED) return
         val isLocalGrid = grid.key == Grid.LOCAL.key
@@ -2810,7 +2815,11 @@ class ViewerHost(
                     // The real CI-stamped build version, so the grid sees the actual build.
                     viewerVersion = AppVersion.read(app).versionName,
                     tosAccepted = true,
-                    criticalRead = criticalMessageSeenGridKey == grid.key,
+                    criticalRead = resolveCriticalReadFlag(
+                        isAutoReconnect = isAutoReconnect,
+                        criticalMessageSeenGridKey = criticalMessageSeenGridKey,
+                        gridKey = grid.key,
+                    ),
                 )
                 val result = LoginClient.login(http, req)
                 if (remember) {
@@ -2854,9 +2863,11 @@ class ViewerHost(
                 throw e
             } catch (e: LoginFailure) {
                 // A critical-message refusal has now actually displayed the grid's message to
-                // the user (LoginUi.Failed shows it), so the next attempt for this grid may
-                // honestly assert read_critical.
-                if (e.code == "critical_message") criticalMessageSeenGridKey = grid.key
+                // the user (LoginUi.Failed shows it) on an interactive login, so the next
+                // interactive attempt for this grid may honestly assert read_critical.
+                if (shouldRecordCriticalMessageSeen(isAutoReconnect = isAutoReconnect, failureCode = e.code)) {
+                    criticalMessageSeenGridKey = grid.key
+                }
                 if (e.mfaRequired) {
                     // Purge any stale or expired trusted-device hash so retries submit cleanly.
                     prefs.clearMfaHash(grid.key, name)
@@ -2899,6 +2910,8 @@ class ViewerHost(
         loginJob?.cancel()
         loginJob = null
         loginUi.value = LoginUi.Idle
+        clearSessionNotifications()
+        session.clearReconnectSnapshot()
         if (session.state.value == ConnectionState.CONNECTING || session.state.value == ConnectionState.LOGGING_OUT) {
             userInitiatedLogout = true
             scope.launch {
@@ -3248,16 +3261,26 @@ class ViewerHost(
                         mfaToken = "",
                         savePassword = prefs.savePasswordEnabled,
                         tosAccepted = true,
+                        isAutoReconnect = true,
                     )
                     awaitReconnectAttempt(
                         isUserWantingConnected = { userWantsConnected },
                         connectionState = { session.state.value },
                         loginUiState = { loginUi.value },
-                        onNeedsMfa = { stopViewerService() },
+                        onNeedsMfa = {
+                            stopViewerService()
+                            clearSessionNotifications()
+                            session.clearReconnectSnapshot()
+                        },
+                        onPermanentFailure = {
+                            stopViewerService()
+                            clearSessionNotifications()
+                            session.clearReconnectSnapshot()
+                        },
                         onTimeoutCleanup = {
                             loginJob?.cancel()
                             loginJob = null
-                            session.cancelConnection()
+                            session.cancelConnection(preserveReconnectState = true)
                             loginUi.value = LoginUi.Idle
                         },
                     )
@@ -3268,6 +3291,8 @@ class ViewerHost(
                 if (session.state.value == ConnectionState.DISCONNECTED) {
                     stopViewerService()
                 }
+                clearSessionNotifications()
+                session.clearReconnectSnapshot()
             },
         )
     }
@@ -3397,13 +3422,17 @@ class ViewerHost(
         placesDrawerOpen.value = false
         assetBlacklistStore.clearTemporary()
         pendingMapRegionQuery.value = null
-        notificationPresentation.reset()
-        backgroundNotifications.cancelAllBackgroundNotifications()
+        clearSessionNotifications()
         silencedIncomingCallId.value = null
         incomingCallRingtone.stop()
         VoiceCallNotifications.dismissIncomingCall(app)
         subViews.reset()
         appearanceDraft.reset(selfId = null, appearance = null)
+    }
+
+    private fun clearSessionNotifications() {
+        notificationPresentation.reset()
+        backgroundNotifications.cancelAllBackgroundNotifications()
     }
 
     fun logout() {
@@ -6586,11 +6615,23 @@ internal fun canAutoReconnectCredentials(
  * [onTimeoutCleanup] to cancel the stalled login job, abort the session connection, and reset
  * `loginUi` to [LoginUi.Idle] so the next retry starts cleanly from [ConnectionState.DISCONNECTED].
  */
+internal fun resolveCriticalReadFlag(
+    isAutoReconnect: Boolean,
+    criticalMessageSeenGridKey: String?,
+    gridKey: String,
+): Boolean = !isAutoReconnect && criticalMessageSeenGridKey == gridKey
+
+internal fun shouldRecordCriticalMessageSeen(
+    isAutoReconnect: Boolean,
+    failureCode: String?,
+): Boolean = !isAutoReconnect && failureCode == "critical_message"
+
 internal suspend fun awaitReconnectAttempt(
     isUserWantingConnected: () -> Boolean,
     connectionState: () -> ConnectionState,
     loginUiState: () -> LoginUi,
     onNeedsMfa: () -> Unit,
+    onPermanentFailure: (code: String?) -> Unit = { _ -> onNeedsMfa() },
     onTimeoutCleanup: suspend () -> Unit,
     timeoutMs: Long = 45_000L,
     pollIntervalMs: Long = 500L,
@@ -6606,6 +6647,10 @@ internal suspend fun awaitReconnectAttempt(
             return ReconnectAttemptResult.ABORT
         }
         if (ui is LoginUi.Failed && connectionState() == ConnectionState.DISCONNECTED) {
+            if (LoginRetryClassifier.classify(ui.code) == ReconnectAttemptResult.ABORT) {
+                onPermanentFailure(ui.code)
+                return ReconnectAttemptResult.ABORT
+            }
             return ReconnectAttemptResult.RETRY
         }
         delay(pollIntervalMs)
