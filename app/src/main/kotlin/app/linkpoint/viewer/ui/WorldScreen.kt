@@ -240,10 +240,12 @@ import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
@@ -316,8 +318,11 @@ fun WorldScreen(
     var engineSelection by remember { mutableStateOf<Pair<WorldRenderEngine, RenderBackendStatus>?>(null) }
 
     LaunchedEffect(renderEngineBackend, filamentGraphicsApi) {
-        val (glesMajor, glesMinor) = RenderBackendProbe.detectDeviceGlEsVersion(ctx)
-        val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(ctx)
+        val (glesMajor, glesMinor, vulkanCapability) = withContext(Dispatchers.Default) {
+            val (major, minor) = RenderBackendProbe.detectDeviceGlEsVersion(ctx)
+            val capability = RenderBackendProbe.detectDeviceVulkanCapability(ctx)
+            Triple(major, minor, capability)
+        }
         val preFlight = RenderBackendProbe.evaluatePreFlight(
             requested = renderEngineBackend,
             glesMajor = glesMajor,
@@ -347,6 +352,7 @@ fun WorldScreen(
                     preloadedCorePayloads = corePayloads,
                     deferOptionalMaterials = corePayloads != null,
                     filamentApiPreference = filamentGraphicsApi,
+                    deviceTier = host.deviceTier,
                 ).also { (engine, _) ->
                     engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
                         host.soundController.updateCameraPose(eye, center, avatarPos)
@@ -505,6 +511,8 @@ fun WorldScreen(
     LaunchedEffect(renderer, isInPip) { renderer.pictureInPictureMode = isInPip }
     val vsyncMode by host.vsyncMode.collectAsState()
     LaunchedEffect(renderer, vsyncMode) { renderer.vsyncMode = vsyncMode }
+    val frameRateCap by host.frameRateCap.collectAsState()
+    LaunchedEffect(renderer, frameRateCap) { renderer.frameRateCap = frameRateCap }
     val predictivePreloading by host.predictiveTexturePreloading.collectAsState()
     LaunchedEffect(renderer, predictivePreloading) { renderer.predictiveTexturePreloadingEnabled = predictivePreloading }
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
@@ -544,36 +552,6 @@ fun WorldScreen(
         onDispose {
             xrManager.stopTracking()
             xrManager.onHeadPose = null
-        }
-    }
-    val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
-    val gyroController = remember(ctx) { GyroCameraController(ctx) }
-    val gyroLifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(gyroController, renderer, gyroLifecycleOwner, isActive, handheldGyroEnabled, stereoEnabled) {
-        val shouldTrack = isActive && handheldGyroEnabled && !stereoEnabled
-        gyroController.onGyroDelta = { deltaYaw, deltaPitch ->
-            renderer.cameraRig.applyGyroDelta(deltaYaw, deltaPitch)
-        }
-        fun syncGyroTracking(resumed: Boolean) {
-            if (shouldTrack && resumed) {
-                gyroController.startTracking()
-            } else {
-                gyroController.stopTracking()
-            }
-        }
-        syncGyroTracking(gyroLifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> syncGyroTracking(true)
-                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> gyroController.stopTracking()
-                else -> Unit
-            }
-        }
-        gyroLifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            gyroLifecycleOwner.lifecycle.removeObserver(observer)
-            gyroController.stopTracking()
-            gyroController.onGyroDelta = null
         }
     }
     val activeBeacon by host.activeBeacon.collectAsState()
@@ -731,6 +709,13 @@ fun WorldScreen(
     var camControlsExpanded by remember { mutableStateOf(false) }
     var prevCamControlsExpanded by remember { mutableStateOf(false) }
     LaunchedEffect(camControlsExpanded) {
+        if (camControlsExpanded != prevCamControlsExpanded) {
+            if (camControlsExpanded) {
+                performUiAudio(UiInteractionSound.DRAWER_OPEN)
+            } else {
+                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+            }
+        }
         if (camControlsExpanded) {
             val _ = runCatching { activeDrawerFocusRequester.requestFocus() }
         } else if (prevCamControlsExpanded && activeTool == ActiveWorldTool.NONE && !showSnapshotPreview) {
@@ -1234,6 +1219,40 @@ fun WorldScreen(
             gyroViewfinder.stopTracking()
             gyroViewfinder.onCameraDelta = null
             renderer.cameraRig.endGyroViewfinder()
+        }
+    }
+    val handheldGyroEnabled by host.handheldGyroEnabled.collectAsState()
+    val gyroController = remember(ctx) { GyroCameraController(ctx) }
+    val phototoolsGyroViewfinderActive = activeTool == ActiveWorldTool.PHOTOTOOLS &&
+        gyroViewfinderState.enabled
+    val shouldTrackHandheldGyro = isActive && handheldGyroEnabled && !stereoEnabled &&
+        !phototoolsGyroViewfinderActive &&
+        !isInPip &&
+        !capturing360
+    DisposableEffect(gyroController, renderer, owner, shouldTrackHandheldGyro) {
+        gyroController.onGyroDelta = { deltaYaw, deltaPitch ->
+            renderer.cameraRig.applyGyroDelta(deltaYaw, deltaPitch)
+        }
+        fun syncGyroTracking(resumed: Boolean) {
+            if (shouldTrackHandheldGyro && resumed) {
+                gyroController.startTracking()
+            } else {
+                gyroController.stopTracking()
+            }
+        }
+        syncGyroTracking(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> syncGyroTracking(true)
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> gyroController.stopTracking()
+                else -> Unit
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            gyroController.stopTracking()
+            gyroController.onGyroDelta = null
         }
     }
     val syncWorldRenderState = remember(owner, isActive, renderer, keepWorldInBackground, batterySaver) {
@@ -2168,6 +2187,7 @@ fun WorldScreen(
                                 icon = Icons.Filled.Tune,
                                 checked = activeTool == ActiveWorldTool.QUICK_PREFS,
                                 accent = cs.primary,
+                                playInteractionSound = false,
                                 onClick = {
                                     selectedPick = null
                                     camControlsExpanded = false
@@ -2184,6 +2204,7 @@ fun WorldScreen(
                                 icon = Icons.Filled.Apps,
                                 checked = secondaryToolActive,
                                 accent = cs.tertiary,
+                                playInteractionSound = false,
                                 onClick = {
                                     selectedPick = null
                                     camControlsExpanded = false
@@ -3398,6 +3419,7 @@ fun WorldScreen(
                         val renderCamChip: @Composable () -> Unit = {
                             ThemedChip(
                                 selected = camControlsExpanded || abs(localHoverHeight) > 0.004f,
+                                playInteractionSound = false,
                                 onClick = {
                                     performHaptic(HapticEffect.CHIP_TAP)
                                     setCameraControlsExpanded(!camControlsExpanded)
@@ -3892,6 +3914,7 @@ fun WorldScreen(
                                                     subtitle = camModeLabel,
                                                     accentColor = cs.primary,
                                                     onClose = { camControlsExpanded = false },
+                                                    playCloseSound = false,
                                                     closeTestTag = "world_cam_sheet_close",
                                                     closeContentDescription = stringResource(R.string.world_cam_sheet_close_cd),
                                                     showBody = !dockedPeekCollapsed,

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import android.app.Activity
 import android.content.ClipData
+import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -1464,7 +1465,7 @@ object SnapshotCapture {
         return out
     }
 
-    private fun saveImageToMediaStore(
+    internal fun saveImageToMediaStore(
         context: Context,
         imageBytes: ByteArray,
         fileName: String,
@@ -1480,13 +1481,34 @@ object SnapshotCapture {
             }
         }
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
-        resolver.openOutputStream(uri)?.use { it.write(imageBytes) } ?: return null
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            values.clear()
-            values.put(MediaStore.Images.Media.IS_PENDING, 0)
-            resolver.update(uri, values, null, null)
+        try {
+            val outputStream = resolver.openOutputStream(uri)
+            if (outputStream == null) {
+                deleteMediaStoreUriQuietly(resolver, uri)
+                return null
+            }
+            outputStream.use { it.write(imageBytes) }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+            }
+            return fileName
+        } catch (_: Exception) {
+            deleteMediaStoreUriQuietly(resolver, uri)
+            return null
         }
-        return fileName
+    }
+
+    private fun deleteMediaStoreUriQuietly(
+        resolver: ContentResolver,
+        uri: Uri,
+    ) {
+        try {
+            resolver.delete(uri, null, null)
+        } catch (_: Exception) {
+            // Best-effort cleanup so no IS_PENDING = 1 MediaStore row is orphaned.
+        }
     }
 
     private fun timestamp(): String = Instant.now().atZone(ZoneId.systemDefault()).format(snapshotTimestampFmt)

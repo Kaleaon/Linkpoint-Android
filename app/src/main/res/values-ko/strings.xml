@@ -639,7 +639,6 @@
     <string name="transactions_buy_lindex_error">LindeX 결제 페이지를 열 수 없습니다.</string>
     <string name="transactions_no_matches">현재 필터와 일치하는 거래가 없습니다.</string>
     <string name="diagnostics_live_telemetry_title">실시간 시뮬레이터 텔레메트리</string>
-    <string name="diagnostics_live_telemetry_subtitle">실시간 UDP SimStats 및 회선 상태 (1 Hz)</string>
     <string name="diagnostics_sim_fps_label">Sim FPS</string>
     <string name="diagnostics_time_dilation_label">시간 지연율</string>
     <string name="diagnostics_ping_rtt_label">Ping RTT</string>
@@ -672,4 +671,11 @@
     <string name="notices_mark_all_read">모두 읽음으로 표시</string>
     <string name="profile_open_editor">전체 프로필 편집기 열기</string>
     <string name="profile_picks_empty">이 거주민의 추천 장소가 아직 로드되지 않았습니다.</string>
+    <string name="frame_rate_cap_title">프레임 속도 제한</string>
+    <string name="frame_rate_cap_summary">배터리 절약 모드와 별개로 렌더링 해상도나 시각 효과를 낮추지 않고 뷰포트 FPS를 제한합니다. 더 낮은 전력 제한이 우선 적용됩니다.</string>
+    <string name="frame_rate_cap_auto">자동</string>
+    <string name="frame_rate_cap_24">24 FPS</string>
+    <string name="frame_rate_cap_30">30 FPS</string>
+    <string name="frame_rate_cap_45">45 FPS</string>
+    <string name="frame_rate_cap_60">60 FPS</string>
 </resources>

@@ -719,7 +719,6 @@
     <string name="transactions_buy_lindex_error">تعذر فتح صفحة فوترة LindeX.</string>
     <string name="transactions_no_matches">لا توجد تحويلات تطابق الفلتر الحالي.</string>
     <string name="diagnostics_live_telemetry_title">قياس المحاكي المباشر</string>
-    <string name="diagnostics_live_telemetry_subtitle">إحصاءات SimStats UDP المباشرة وصحة الدائرة (1 هرتز)</string>
     <string name="diagnostics_sim_fps_label">إطارات المحاكي</string>
     <string name="diagnostics_time_dilation_label">تمدد الزمن</string>
     <string name="diagnostics_ping_rtt_label">زمن استجابة Ping</string>
@@ -752,4 +751,11 @@
     <string name="notices_mark_all_read">تحديد الكل كمقروء</string>
     <string name="profile_open_editor">فتح محرر الملف الشخصي الكامل</string>
     <string name="profile_picks_empty">لم يتم تحميل أي مفضلات لهذا المقيم بعد.</string>
+    <string name="frame_rate_cap_title">الحد الأقصى لمعدل الإطارات</string>
+    <string name="frame_rate_cap_summary">يحد من معدل إطارات العرض بشكل مستقل عن موفر البطارية دون تقليل دقة العرض أو التأثيرات البصرية. تظل حدود الطاقة الأقل ذات أولوية.</string>
+    <string name="frame_rate_cap_auto">تلقائي</string>
+    <string name="frame_rate_cap_24">24 FPS</string>
+    <string name="frame_rate_cap_30">30 FPS</string>
+    <string name="frame_rate_cap_45">45 FPS</string>
+    <string name="frame_rate_cap_60">60 FPS</string>
 </resources>
