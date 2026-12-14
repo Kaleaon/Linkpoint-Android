@@ -426,6 +426,75 @@ object FilamentRenderPolicy {
         return true
     }
 
+    // --- Offscreen Refraction Pass Adaptive Cadence & Camera-Delta Throttling ---
+
+    /** Minimum eye translation (meters) before a stationary camera triggers a refraction redraw. */
+    const val REFRACTION_CAMERA_POS_EPSILON_METERS: Float = 0.08f
+
+    /** Minimum forward-direction delta (`1 - dot`) before a stationary camera triggers a refraction redraw. */
+    const val REFRACTION_CAMERA_DIR_EPSILON: Float = 0.0004f
+
+    /** Large camera jump (meters) that bypasses cadence throttling to avoid visible refraction lag. */
+    const val REFRACTION_CAMERA_SNAP_METERS: Float = 2.0f
+
+    /** Large camera rotation (`1 - dot`, ~18 deg) that bypasses cadence throttling. */
+    const val REFRACTION_CAMERA_SNAP_DIR_DELTA: Float = 0.05f
+
+    /** Offscreen refraction redraw cadence during steady camera motion (every 2nd frame = 50% draw reduction). */
+    const val REFRACTION_STEADY_CADENCE_FRAMES: Int = 2
+
+    /** Reduced offscreen refraction redraw cadence under moderate load (every 3rd frame). */
+    const val REFRACTION_MODERATE_LOAD_CADENCE_FRAMES: Int = 3
+
+    /** Maximum frames to hold a cached refraction target before refreshing animated behind-water content. */
+    const val REFRACTION_MAX_STALE_FRAMES: Int = 12
+
+    /**
+     * Decide whether to re-render the offscreen [RefractionPass] on the current frame when
+     * refraction is enabled and water is visible, or reuse the previously rendered offscreen
+     * texture to avoid redundant full-scene draws.
+     */
+    fun shouldRedrawRefractionPass(
+        hasValidTarget: Boolean,
+        wasActivePreviousFrame: Boolean,
+        framesSinceLastRedraw: Int,
+        previousPose: CameraPose?,
+        currentPose: CameraPose,
+        moderateLoad: Boolean,
+        waterVisibilityChanged: Boolean = false,
+    ): Boolean {
+        if (!hasValidTarget || !wasActivePreviousFrame || previousPose == null || waterVisibilityChanged) {
+            return true
+        }
+        val dx = currentPose.eye.x - previousPose.eye.x
+        val dy = currentPose.eye.y - previousPose.eye.y
+        val dz = currentPose.eye.z - previousPose.eye.z
+        val posDeltaSq = dx * dx + dy * dy + dz * dz
+        val prevFwd = (previousPose.center - previousPose.eye).normalized()
+        val currFwd = (currentPose.center - currentPose.eye).normalized()
+        val dirDelta = 1f - prevFwd.dot(currFwd).coerceIn(-1f, 1f)
+
+        if (posDeltaSq >= REFRACTION_CAMERA_SNAP_METERS * REFRACTION_CAMERA_SNAP_METERS ||
+            dirDelta >= REFRACTION_CAMERA_SNAP_DIR_DELTA
+        ) {
+            return true
+        }
+
+        val cameraMoved = posDeltaSq >= REFRACTION_CAMERA_POS_EPSILON_METERS * REFRACTION_CAMERA_POS_EPSILON_METERS ||
+            dirDelta >= REFRACTION_CAMERA_DIR_EPSILON
+
+        if (!cameraMoved) {
+            return framesSinceLastRedraw >= REFRACTION_MAX_STALE_FRAMES
+        }
+
+        val cadence = if (moderateLoad) {
+            REFRACTION_MODERATE_LOAD_CADENCE_FRAMES
+        } else {
+            REFRACTION_STEADY_CADENCE_FRAMES
+        }
+        return framesSinceLastRedraw >= cadence
+    }
+
     /** Half-thickness (meters) of the region-water slab tested against the camera frustum. */
     const val REGION_WATER_SLAB_HALF_Z_METERS: Float = 0.5f
 
