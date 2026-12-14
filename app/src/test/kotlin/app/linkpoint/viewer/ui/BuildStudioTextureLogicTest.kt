@@ -14,9 +14,8 @@ import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.core.scene.TextureTransformOverride
 import app.linkpoint.core.scene.resolveEditorState
-import java.io.File
-import java.util.UUID
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,6 +23,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.util.UUID
 
 class BuildStudioTextureLogicTest {
 
@@ -110,7 +111,7 @@ class BuildStudioTextureLogicTest {
     fun allTwelveMaterialEditsPrepareMergedOverrideAndPreserveTransforms() {
         val existingTransform = TextureTransform(offsetU = 0.25f, scaleU = 2f, scaleV = 3f, rotation = 0.5f)
         val initialOverride = MaterialOverride(
-            transforms = mapOf(TextureSlot.NORMAL to existingTransform),
+            transforms = mapOf(TextureSlot.NORMAL to TextureTransformOverride.from(existingTransform)),
         )
         var state = resolveEditorState(GltfMaterial(), initialOverride, materialId)
         assertEquals(MaterialFaceState.OVERRIDE, state.faceState)

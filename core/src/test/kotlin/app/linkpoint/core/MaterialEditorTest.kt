@@ -11,14 +11,15 @@ import app.linkpoint.core.scene.MaterialFaceState
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
+import app.linkpoint.core.scene.TextureTransformOverride
 import app.linkpoint.core.scene.alphaFromTransparency
 import app.linkpoint.core.scene.applyEdit
 import app.linkpoint.core.scene.buildOverrideDocument
 import app.linkpoint.core.scene.resolveEditorState
 import app.linkpoint.core.scene.transparencyFromAlpha
-import java.util.UUID
 import org.junit.Assert.*
 import org.junit.Test
+import java.util.UUID
 
 /**
  * Live material editor state model (design §6, Phase 4 shell; pinned official
@@ -183,7 +184,7 @@ class MaterialEditorTest {
 
     @Test fun transformsSurviveTheMerge() {
         val override = MaterialOverride(
-            transforms = mapOf(TextureSlot.NORMAL to TextureTransform(scaleU = 2f, scaleV = 3f)),
+            transforms = mapOf(TextureSlot.NORMAL to TextureTransformOverride(scaleU = 2f, scaleV = 3f)),
         )
         val state = resolveEditorState(baseMaterial(), override, materialId)
         assertEquals(2f, state.material.transforms[TextureSlot.NORMAL]!!.scaleU, 0.001f)

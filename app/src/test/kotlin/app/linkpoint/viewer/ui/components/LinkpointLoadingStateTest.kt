@@ -117,7 +117,7 @@ class LinkpointLoadingStateTest {
         val config = SemanticsConfiguration().apply(
             LinkpointLoadingStateDefaults.buildStatusSemantics(
                 resolvedDescription = "Loading folder contents",
-            )
+            ),
         )
         assertEquals(LiveRegionMode.Polite, config[SemanticsProperties.LiveRegion])
         assertEquals(listOf("Loading folder contents"), config[SemanticsProperties.ContentDescription])
@@ -139,8 +139,8 @@ class LinkpointLoadingStateTest {
         assertTrue(stringsXml.contains("name=\"loading_state_default\">Loading…<"))
         assertTrue(stringsXml.contains("name=\"loading_folder_contents\">Loading folder contents<"))
         assertTrue(stringsXml.contains("name=\"inventory_folder_item_count\""))
-        assertTrue(stringsXml.contains("quantity=\"one\">%d item<"))
-        assertTrue(stringsXml.contains("quantity=\"other\">%d items<"))
+        assertTrue(stringsXml.contains("quantity=\"one\">%1\$d item<"))
+        assertTrue(stringsXml.contains("quantity=\"other\">%1\$d items<"))
         assertTrue(stringsXml.contains("name=\"loading_profile\">Loading profile…<"))
         assertTrue(stringsXml.contains("name=\"error_recovery_reconnecting\">Network disconnected. Reconnecting automatically…<"))
         assertTrue(stringsXml.contains("name=\"error_recovery_retrying\">Retrying failed requests…<"))
