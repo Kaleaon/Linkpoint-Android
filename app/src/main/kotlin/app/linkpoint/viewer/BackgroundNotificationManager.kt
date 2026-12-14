@@ -1510,7 +1510,7 @@ class BackgroundNotificationManager internal constructor(
             var firstEmission = true
             session.notifications.collect { records ->
                 val unreadByKey = records
-                    .filter { it.status == NotificationStatus.UNREAD }
+                    .filter { it.status == NotificationStatus.UNREAD && it.kind != NotificationKind.GROUP_NOTICE }
                     .associateBy { recordAlertKey(it) }
                 if (firstEmission) {
                     firstEmission = false
@@ -1568,6 +1568,8 @@ class BackgroundNotificationManager internal constructor(
             NotificationKind.SCRIPT_DIALOG -> record.referenceId ?: "notif:${record.id}"
 
             NotificationKind.SCRIPT_PERMISSION -> record.referenceId ?: "notif:${record.id}"
+
+            NotificationKind.GROUP_NOTICE -> "notice:${record.referenceId ?: record.id}"
 
             NotificationKind.SIMULATOR_ALERT,
             NotificationKind.WEB_LINK,
