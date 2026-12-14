@@ -26,8 +26,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,7 +42,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -65,7 +62,6 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.DevicePerformanceTier
-import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -284,26 +280,14 @@ internal fun GraphicsSettingsPanel(
     val renderBackendStatus by host.renderBackendStatus.collectAsState()
     val predictiveTelemetry by host.predictivePreloadTelemetry.collectAsState()
     val vramBudgetMb by host.vramBudgetMb.collectAsState()
+    val maxTextureDimension by host.maxTextureDimension.collectAsState()
     val maxArc by host.maxAvatarComplexity.collectAsState()
     val savedPresets by host.savedGraphicsPresets.collectAsState()
     val stereoPreview by host.stereoPreviewEnabled.collectAsState()
     val xrIpdMm by host.xrIpdMm.collectAsState()
     val xrHeadTracking by host.xrHeadTrackingEnabled.collectAsState()
     val xrStatus = remember(ctx) { OpenXrSessionManager(ctx).status.value }
-    val displayPowerMonitor = remember(ctx) { DevicePowerDisplayMonitor(ctx) }
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, displayPowerMonitor) {
-        val unbind = bindLifecycleStartStop(
-            lifecycle = lifecycleOwner.lifecycle,
-            onStart = { displayPowerMonitor.start() },
-            onStop = { displayPowerMonitor.stop() },
-        )
-        onDispose { unbind() }
-    }
-    LaunchedEffect(batterySaver) {
-        displayPowerMonitor.updateAppBatterySaver(batterySaver)
-    }
-    val displayTelemetry by displayPowerMonitor.telemetry.collectAsState()
+    val displayTelemetry by host.displayPowerMonitor.telemetry.collectAsState()
     val previewVSyncDecision = remember(vsyncMode, frameRateCap, displayTelemetry) {
         AdaptiveVSyncController().resolve(
             mode = vsyncMode,
@@ -344,6 +328,7 @@ internal fun GraphicsSettingsPanel(
         skyIbl,
         gpuSkinning,
         vramBudgetMb,
+        maxTextureDimension,
         maxArc,
         antiAliasingMode,
         ssaoQuality,
@@ -370,6 +355,7 @@ internal fun GraphicsSettingsPanel(
             antiAliasingMode = antiAliasingMode,
             ssaoQuality = ssaoQuality,
             ssrEnabled = ssrEnabled,
+            maxTextureDimension = maxTextureDimension,
             keepWorldSceneInBackground = keepWorldInBackground,
             predictiveTexturePreloading = predictivePreloading,
             auroraGodRaysEnabled = auroraSettings.godRaysEnabled,
@@ -1145,6 +1131,32 @@ internal fun GraphicsSettingsPanel(
                     unit = SliderValueUnit.MEGABYTES,
                     sliderModifier = Modifier.testTag("settings_vram_slider"),
                 )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ThemedSectionTitle(stringResource(R.string.settings_graphics_max_texture_res_title))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        for (dim in WorldRenderOptimization.TEXTURE_RESOLUTION_TIERS) {
+                            ThemedHudChip(
+                                label = "${dim}px",
+                                selected = maxTextureDimension == dim,
+                                accent = panelAccent,
+                                role = Role.RadioButton,
+                                onClick = { host.setMaxTextureDimension(dim) },
+                                modifier = Modifier.testTag("settings_max_texture_dim_$dim"),
+                            )
+                        }
+                    }
+                    Text(
+                        text = stringResource(R.string.settings_graphics_max_texture_res_summary),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
                 ThemedSwitchRow(
                     title = "OpenXR / Stereo Dual-Eye Mode",
                     summary = "Runtime: ${xrStatus.runtimeName}" +

@@ -6,8 +6,6 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
-import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
@@ -33,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -86,7 +85,7 @@ internal const val SETTINGS_KEYWORD_ALERTS_PANEL_KEY = "settings_keyword_alerts_
 internal const val SETTINGS_NOTIFICATIONS_PANEL_KEY = "settings_notifications_panel"
 internal const val SETTINGS_CONNECTION_PANEL_KEY = "settings_connection_panel"
 
-private const val TOTAL_NOTIFICATION_CHANNELS = 6
+private const val TOTAL_NOTIFICATION_CHANNELS = 7
 
 @Composable
 internal fun resolveKeywordHighlightColor(style: KeywordHighlightStyle): Color {
@@ -129,11 +128,17 @@ internal fun KeywordAlertsSettingsPanel(
         resolveNotificationToneTitle(ctx, storedTone, defaultToneLabel, silentToneLabel)
     }
 
-    var activePreviewRingtone by remember { mutableStateOf<Ringtone?>(null) }
-    DisposableEffect(Unit) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                host.stopNotificationTonePreview()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
-            val _ = runCatching { activePreviewRingtone?.stop() }
-            activePreviewRingtone = null
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            host.stopNotificationTonePreview()
         }
     }
 
@@ -161,6 +166,7 @@ internal fun KeywordAlertsSettingsPanel(
     val previewCd = stringResource(R.string.sound_notif_preview_cd, keywordAlertsTitle)
 
     fun launchTonePicker() {
+        host.stopNotificationTonePreview()
         val defaultUri = runCatching {
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         }.getOrNull() ?: Settings.System.DEFAULT_NOTIFICATION_URI
@@ -183,28 +189,7 @@ internal fun KeywordAlertsSettingsPanel(
     }
 
     fun previewTone() {
-        val _ = runCatching { activePreviewRingtone?.stop() }
-        activePreviewRingtone = null
-        if (isSilent) return
-        val defaultUri = runCatching {
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        }.getOrNull()
-        val requestedUri = storedTone?.takeIf { it.isNotBlank() }?.let { raw ->
-            runCatching { raw.toUri() }.getOrNull()
-        }
-        val ringtone = runCatching {
-            requestedUri?.let { RingtoneManager.getRingtone(ctx, it) }
-        }.getOrNull() ?: runCatching {
-            defaultUri?.let { RingtoneManager.getRingtone(ctx, it) }
-        }.getOrNull() ?: return
-        val _ = runCatching {
-            ringtone.audioAttributes = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-            ringtone.play()
-            activePreviewRingtone = ringtone
-        }
+        val _ = host.previewNotificationTone(channel)
     }
 
     fun openChannelSettings() {
@@ -470,6 +455,13 @@ internal fun NotificationsSettingsPanel(
     val notifyInventoryOffers by host.notifyInventoryOffers.collectAsState()
     val notifyWorldAlerts by host.notifyWorldAlerts.collectAsState()
     val notifyLocalChat by host.notifyLocalChat.collectAsState()
+    val notifyRadarAlerts by host.notifyRadarAlerts.collectAsState()
+    val radarAlertChatRange by host.radarAlertChatRange.collectAsState()
+    val radarAlertDrawDistance by host.radarAlertDrawDistance.collectAsState()
+    val radarAlertRegion by host.radarAlertRegion.collectAsState()
+    val radarAlertLocalChat by host.radarAlertLocalChat.collectAsState()
+    val radarAlertToast by host.radarAlertToast.collectAsState()
+    val radarAlertSound by host.radarAlertSound.collectAsState()
     val keywordAlertConfig by host.keywordAlertConfig.collectAsState()
     val notifyChatBubbles by host.notifyChatBubbles.collectAsState()
     val permissionVersion by host.notificationPermissionVersion.collectAsState()
@@ -505,6 +497,7 @@ internal fun NotificationsSettingsPanel(
         if (notifyInventoryOffers) add(stringResource(R.string.sound_notif_channel_inventory_offers_title))
         if (notifyWorldAlerts) add(stringResource(R.string.sound_notif_channel_world_alerts_title))
         if (notifyLocalChat) add(stringResource(R.string.sound_notif_channel_local_chat_title))
+        if (notifyRadarAlerts) add(stringResource(R.string.sound_notif_channel_radar_alerts_title))
         if (keywordAlertConfig.enabled) add(stringResource(R.string.sound_notif_channel_keyword_alerts_title))
     }
 
@@ -693,6 +686,59 @@ internal fun NotificationsSettingsPanel(
             checked = notifyChatBubbles,
             onCheckedChange = { host.setNotifyChatBubbles(it) },
             modifier = Modifier.testTag("settings_notify_chat_bubbles_toggle"),
+        )
+        HorizontalDivider(color = cs.outlineVariant)
+        Text(
+            text = stringResource(R.string.radar_alerts_sheet_title),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = cs.primary,
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.radar_alert_chat_range_title),
+            summary = stringResource(R.string.radar_alert_chat_range_desc),
+            checked = radarAlertChatRange,
+            onCheckedChange = { host.setRadarAlertChatRange(it) },
+            modifier = Modifier.testTag("settings_radar_alert_chat_range_toggle"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.radar_alert_draw_distance_title),
+            summary = stringResource(R.string.radar_alert_draw_distance_desc),
+            checked = radarAlertDrawDistance,
+            onCheckedChange = { host.setRadarAlertDrawDistance(it) },
+            modifier = Modifier.testTag("settings_radar_alert_draw_distance_toggle"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.radar_alert_region_title),
+            summary = stringResource(R.string.radar_alert_region_desc),
+            checked = radarAlertRegion,
+            onCheckedChange = { host.setRadarAlertRegion(it) },
+            modifier = Modifier.testTag("settings_radar_alert_region_toggle"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.radar_alert_local_chat_title),
+            checked = radarAlertLocalChat,
+            onCheckedChange = { host.setRadarAlertLocalChat(it) },
+            modifier = Modifier.testTag("settings_radar_alert_local_chat_toggle"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.radar_alert_toast_title),
+            checked = radarAlertToast,
+            onCheckedChange = { host.setRadarAlertToast(it) },
+            modifier = Modifier.testTag("settings_radar_alert_toast_toggle"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.radar_alert_sound_title),
+            checked = radarAlertSound,
+            onCheckedChange = { host.setRadarAlertSound(it) },
+            modifier = Modifier.testTag("settings_radar_alert_sound_toggle"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.radar_alert_background_title),
+            summary = stringResource(R.string.radar_alert_background_desc),
+            checked = notifyRadarAlerts,
+            onCheckedChange = { host.setNotifyRadarAlerts(it) },
+            modifier = Modifier.testTag("settings_radar_alert_background_toggle"),
         )
     }
 }

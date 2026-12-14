@@ -59,9 +59,11 @@ jobs:
           test -x tools/ci/check_repo_guardrails.sh
           ./tools/ci/check_repo_guardrails.sh
 
-      - name: Run CI helper unit tests
+      - name: Run CI and OpenSim helper unit tests
         if: steps.changes.outputs.code == 'true'
-        run: python3 -m unittest discover -s tools/ci
+        run: |
+          python3 -m unittest discover -s tools/ci
+          python3 -m unittest discover -s tools/opensim
 
   sensitive-path-gate:
     name: Sensitive Path Gate
