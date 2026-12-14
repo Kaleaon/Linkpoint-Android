@@ -20,6 +20,11 @@
     <string name="voice_status_listen_only">Écoute-toi bien.</string>
     <string name="service_action_return">Retour</string>
     <string name="service_action_disconnect">Déconnecter</string>
+    <string name="media_notification_channel">Audio de la parcelle</string>
+    <string name="media_action_play">Lire</string>
+    <string name="media_action_pause">Pause</string>
+    <string name="media_action_stop">Arrêter</string>
+    <string name="media_default_title">Audio de la parcelle</string>
     <string name="loading_state_default">Chargement…</string>
     <string name="loading_folder_contents">Chargement du contenu du dossier</string>
     <plurals name="inventory_folder_item_count">

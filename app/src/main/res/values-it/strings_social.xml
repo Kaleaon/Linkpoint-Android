@@ -498,4 +498,6 @@
     <string name="social_chat_model_download_body">La traduzione tra %1$s e %2$s richiede il download di un pacchetto lingua offline (~%3$d MB). Le traduzioni vengono eseguite in privato sul tuo dispositivo.</string>
     <string name="social_chat_model_download_confirm">Scarica</string>
     <string name="social_chat_model_download_cancel">Annulla</string>
+    <string name="notif_channel_keyword_alerts_name">Avvisi parole chiave</string>
+    <string name="notif_channel_keyword_alerts_desc">Avvisi ad alta priorità quando le parole chiave personalizzate compaiono nei canali chat monitorati in background</string>
 </resources>

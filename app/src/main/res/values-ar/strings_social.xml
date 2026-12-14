@@ -546,4 +546,6 @@
     <string name="social_chat_model_download_body">تتطلب الترجمة بين %1$s و%2$s تنزيل حزمة لغة غير متصلة (~%3$d ميغابايت). تعمل الترجمة بخصوصية على جهازك.</string>
     <string name="social_chat_model_download_confirm">تنزيل</string>
     <string name="social_chat_model_download_cancel">إلغاء</string>
+    <string name="notif_channel_keyword_alerts_name">تنبيهات الكلمات المفتاحية</string>
+    <string name="notif_channel_keyword_alerts_desc">تنبيهات عالية الأولوية عند ظهور الكلمات المفتاحية المخصصة في قنوات الدردشة المراقبة أثناء عمل Linkpoint في الخلفية</string>
 </resources>

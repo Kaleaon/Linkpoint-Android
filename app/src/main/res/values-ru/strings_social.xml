@@ -514,4 +514,6 @@
     <string name="social_chat_model_download_body">Для перевода между %1$s и %2$s требуется загрузить офлайн-пакет языка (~%3$d МБ). Переводы выполняются приватно на вашем устройстве.</string>
     <string name="social_chat_model_download_confirm">Загрузить</string>
     <string name="social_chat_model_download_cancel">Отмена</string>
+    <string name="notif_channel_keyword_alerts_name">Уведомления по ключевым словам</string>
+    <string name="notif_channel_keyword_alerts_desc">Уведомления высокого приоритета при появлении заданных ключевых слов в отслеживаемых каналах чата в фоновом режиме</string>
 </resources>

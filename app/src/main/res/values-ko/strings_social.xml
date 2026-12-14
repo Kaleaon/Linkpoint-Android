@@ -466,4 +466,6 @@
     <string name="social_chat_model_download_body">%1$s 및 %2$s 간 번역에는 오프라인 언어 팩(~%3$d MB) 다운로드가 필요합니다. 번역은 기기에서 안전하게 실행됩니다.</string>
     <string name="social_chat_model_download_confirm">다운로드</string>
     <string name="social_chat_model_download_cancel">취소</string>
+    <string name="notif_channel_keyword_alerts_name">키워드 알림</string>
+    <string name="notif_channel_keyword_alerts_desc">Linkpoint가 백그라운드에 있을 때 감시 중인 채팅 채널에 사용자 지정 키워드가 나타나면 높은 우선순위로 알립니다</string>
 </resources>

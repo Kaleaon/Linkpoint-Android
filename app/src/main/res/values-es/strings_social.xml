@@ -498,4 +498,6 @@
     <string name="social_chat_model_download_body">Traducir entre %1$s y %2$s requiere descargar un paquete de idioma sin conexión (~%3$d MB). Las traducciones se ejecutan de forma privada en tu dispositivo.</string>
     <string name="social_chat_model_download_confirm">Descargar</string>
     <string name="social_chat_model_download_cancel">Cancelar</string>
+    <string name="notif_channel_keyword_alerts_name">Alertas de palabras clave</string>
+    <string name="notif_channel_keyword_alerts_desc">Alertas de alta prioridad cuando aparecen palabras clave personalizadas en canales de chat supervisados en segundo plano</string>
 </resources>

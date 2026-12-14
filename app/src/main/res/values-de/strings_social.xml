@@ -482,4 +482,6 @@
     <string name="social_chat_model_download_body">Für die Übersetzung zwischen %1$s und %2$s muss ein Offline-Sprachpaket (~%3$d MB) heruntergeladen werden. Übersetzungen laufen privat auf deinem Gerät.</string>
     <string name="social_chat_model_download_confirm">Herunterladen</string>
     <string name="social_chat_model_download_cancel">Abbrechen</string>
+    <string name="notif_channel_keyword_alerts_name">Schlüsselwort-Benachrichtigungen</string>
+    <string name="notif_channel_keyword_alerts_desc">Benachrichtigungen mit hoher Priorität, wenn benutzerdefinierte Schlüsselwörter im Hintergrund in überwachten Chat-Kanälen erscheinen</string>
 </resources>

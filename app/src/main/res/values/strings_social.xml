@@ -488,4 +488,6 @@
     <string name="social_chat_model_download_body">Translating between %1$s and %2$s requires downloading an offline language pack (~%3$d MB). Translations run privately on your device.</string>
     <string name="social_chat_model_download_confirm">Download</string>
     <string name="social_chat_model_download_cancel">Cancel</string>
+    <string name="notif_channel_keyword_alerts_name">Keyword Alerts</string>
+    <string name="notif_channel_keyword_alerts_desc">High-priority alerts when custom keywords appear in watched chat channels while Linkpoint is in the background</string>
 </resources>
