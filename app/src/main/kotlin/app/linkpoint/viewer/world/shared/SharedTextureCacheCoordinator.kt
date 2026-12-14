@@ -577,6 +577,24 @@ class SharedTextureCacheCoordinator<T : Any>(
         }
     }
 
+    fun flushCachedTextures() {
+        loadQueue.clear()
+        queuedHints.clear()
+        val evicted = textures.entries.toList()
+        textures.clear()
+        residentFullKeys.clear()
+        val it = residentFullIds.iterator()
+        while (it.hasNext()) {
+            if (!mediaTextures.containsKey(it.next())) {
+                it.remove()
+            }
+        }
+        lru.clear()
+        for ((key, texture) in evicted) {
+            backend.destroyEvictedTexture(key.id, texture)
+        }
+    }
+
     fun destroy() {
         loadQueue.clear()
         queuedHints.clear()

@@ -3073,6 +3073,7 @@ class ViewerHost(
         sounds.clear()
         session.settingsAssets.clear()
         sharedRenderPool.clear()
+        activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = true)
         streamingCache.clearMemoryCache()
         if (clearStagedSoundFiles) {
             soundController.clearStagedSounds()
@@ -3140,6 +3141,7 @@ class ViewerHost(
                 CacheBucket.TEXTURES -> {
                     textures.clear()
                     sharedRenderPool.clear()
+                    activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false)
                 }
 
                 CacheBucket.MESHES_ASSETS -> {
@@ -3147,6 +3149,7 @@ class ViewerHost(
                     sculpts.clear()
                     animations.clear()
                     sharedRenderPool.clear()
+                    activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = false, flushGeometry = true)
                 }
 
                 CacheBucket.GLTF_ASSETS -> {

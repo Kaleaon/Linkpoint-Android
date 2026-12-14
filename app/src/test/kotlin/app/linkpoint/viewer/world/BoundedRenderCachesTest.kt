@@ -73,6 +73,7 @@ class BoundedRenderCachesTest {
 
     private class RecordingRenderEngine(override val backend: RenderEngineBackend = RenderEngineBackend.FILAMENT) : WorldRenderEngine {
         val trimCalls = CopyOnWriteArrayList<Boolean>()
+        val flushCalls = CopyOnWriteArrayList<Pair<Boolean, Boolean>>()
 
         override val cameraRig = CameraRig()
         override var yaw: Float = 0f
@@ -170,6 +171,9 @@ class BoundedRenderCachesTest {
         override fun trimMemory(aggressive: Boolean) {
             trimCalls.add(aggressive)
         }
+        override fun invalidateGpuCaches(flushTextures: Boolean, flushGeometry: Boolean) {
+            flushCalls.add(flushTextures to flushGeometry)
+        }
         override fun destroy() = Unit
     }
 
@@ -266,6 +270,40 @@ class BoundedRenderCachesTest {
         assertEquals(1, f1.destroyCount)
         assertEquals(0, f2.destroyCount)
         assertEquals(1, f3.destroyCount)
+    }
+
+    @Test
+    fun `bounded geometry cache evictAll moves every entry to pendingRetirement and defers active faces on sweepPending`() {
+        val cache = BoundedGpuGeometryCache<String, FakeGpuFace>(
+            maxEntries = 10,
+            maxEstimatedBytes = 10_000L,
+            estimateFaceBytes = { it.bytes },
+        )
+        val activeFace = FakeGpuFace("active", 1024L)
+        val detachedFace = FakeGpuFace("detached", 2048L)
+
+        cache["k1"] = listOf(activeFace)
+        cache["k2"] = listOf(detachedFace)
+        assertEquals(2, cache.size)
+        assertEquals(3072L, cache.totalEstimatedBytes)
+
+        cache.evictAll()
+        assertEquals(0, cache.size)
+        assertEquals(0L, cache.totalEstimatedBytes)
+        assertEquals(2, cache.pendingRetirementCount)
+        assertNull(cache["k1"])
+        assertNull(cache["k2"])
+
+        val active = identitySetOf(activeFace)
+        assertEquals(1, cache.sweepPending(active) { it.destroy() })
+        assertEquals(0, activeFace.destroyCount)
+        assertEquals(1, detachedFace.destroyCount)
+        assertEquals(1, cache.pendingRetirementCount)
+
+        active.clear()
+        assertEquals(1, cache.sweepPending(active) { it.destroy() })
+        assertEquals(1, activeFace.destroyCount)
+        assertEquals(0, cache.pendingRetirementCount)
     }
 
     // ---- 2. Materials LRU eviction, texture rebinding on retired entries, and sweep shrinkage --
@@ -385,6 +423,61 @@ class BoundedRenderCachesTest {
         registry.unregister(glesEngine)
         assertNull(registry.current())
         assertFalse(registry.dispatchTrimMemory(aggressive = true))
+    }
+
+    @Test
+    fun `pendingGpuCacheFlushSignal coalesces texture and geometry bits and supports clear`() {
+        val signal = PendingGpuCacheFlushSignal()
+        assertFalse(signal.isPending)
+        assertNull(signal.consume())
+
+        // No-op request must leave signal idle.
+        signal.request(flushTextures = false, flushGeometry = false)
+        assertFalse(signal.isPending)
+        assertNull(signal.consume())
+
+        // Back-to-back Settings clears (textures then meshes) must OR-coalesce without losing either flag.
+        signal.request(flushTextures = true, flushGeometry = false)
+        signal.request(flushTextures = false, flushGeometry = true)
+        assertTrue(signal.isPending)
+        val coalesced = signal.consume()
+        assertEquals(PendingGpuCacheFlushSignal.Request(flushTextures = true, flushGeometry = true), coalesced)
+        assertFalse(signal.isPending)
+        assertNull(signal.consume())
+
+        // Single-flag requests stay scoped.
+        signal.request(flushTextures = true, flushGeometry = false)
+        assertEquals(PendingGpuCacheFlushSignal.Request(flushTextures = true, flushGeometry = false), signal.consume())
+
+        // Context loss clear drops pending work.
+        signal.request(flushTextures = true, flushGeometry = true)
+        assertTrue(signal.isPending)
+        signal.clear()
+        assertFalse(signal.isPending)
+        assertNull(signal.consume())
+    }
+
+    @Test
+    fun `activeRenderEngineRegistry forwards invalidateGpuCaches cleanly`() {
+        val registry = ActiveRenderEngineRegistry()
+        assertFalse(registry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = true))
+
+        val filamentEngine = RecordingRenderEngine(RenderEngineBackend.FILAMENT)
+        val glesEngine = RecordingRenderEngine(RenderEngineBackend.OPENGL_ES)
+
+        registry.register(filamentEngine)
+        assertFalse(registry.dispatchInvalidateGpuCaches(flushTextures = false, flushGeometry = false))
+        assertTrue(registry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false))
+        assertTrue(registry.dispatchInvalidateGpuCaches(flushTextures = false, flushGeometry = true))
+        assertEquals(listOf(true to false, false to true), filamentEngine.flushCalls)
+
+        registry.register(glesEngine)
+        registry.unregister(filamentEngine)
+        assertTrue(registry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = true))
+        assertEquals(listOf(true to true), glesEngine.flushCalls)
+
+        registry.unregister(glesEngine)
+        assertFalse(registry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = true))
     }
 
     // ---- 4. Before-and-after 5,000-entry multi-region benchmark --------------------------------
@@ -538,6 +631,31 @@ class BoundedRenderCachesTest {
 
         assertTrue("ViewerHost registers active render engine", host.contains("fun registerActiveRenderEngine(engine: WorldRenderEngine)"))
         assertTrue("ViewerHost forwards trimMemory to active engine", host.contains("activeRenderEngineRegistry.dispatchTrimMemory(aggressive)"))
+        assertTrue(
+            "ViewerHost flushes live GPU textures and geometry on full cache clears and grid switches",
+            host.contains("activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = true)"),
+        )
+        assertTrue(
+            "ViewerHost flushes live GPU textures on TEXTURES bucket clear",
+            host.contains("activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false)"),
+        )
+        assertTrue(
+            "ViewerHost flushes live GPU geometry on MESHES_ASSETS bucket clear",
+            host.contains("activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = false, flushGeometry = true)"),
+        )
+        assertTrue(
+            "WorldRenderer uses PendingGpuCacheFlushSignal and drains it on the render thread",
+            worldRenderer.contains("private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()") &&
+                worldRenderer.contains("drainPendingGpuCacheFlush()") &&
+                worldRenderer.contains("gpuTextures.flushCachedTextures()"),
+        )
+        assertTrue(
+            "GlesWorldRenderer uses PendingGpuCacheFlushSignal, drains it on the GL thread, and clears on context loss",
+            glesRenderer.contains("private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()") &&
+                glesRenderer.contains("drainPendingGpuCacheFlush()") &&
+                glesRenderer.contains("textures?.flushCachedTextures()") &&
+                glesRenderer.contains("pendingGpuCacheFlush.clear()"),
+        )
         assertTrue("WorldScreen registers renderer with host", worldScreen.contains("host.registerActiveRenderEngine(renderer)"))
         assertTrue("WorldScreen unregisters renderer on dispose", worldScreen.contains("host.unregisterActiveRenderEngine(renderer)"))
     }

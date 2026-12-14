@@ -525,6 +525,7 @@ class WorldRenderer(
 
     private var lastLightRegionHandle = 0L
     private val pendingTrim = PendingTrimSignal()
+    private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()
     private val primCache = BoundedGpuGeometryCache<PrimCacheKey, GpuFace>(
         maxEntries = MAX_PRIM_CACHE_ENTRIES,
         maxEstimatedBytes = MAX_PRIM_CACHE_BYTES,
@@ -2023,6 +2024,7 @@ class WorldRenderer(
 
         gpuTextures.beginFrame(currentBudget)
         drainPendingTrim()
+        drainPendingGpuCacheFlush()
         applyReadyReflections()
         gpuTextures.drainPriorityQueue(currentBudget.maxUploadsPerFrame)
         gpuTextures.pruneMediaTextures(System.currentTimeMillis())
@@ -6054,6 +6056,11 @@ class WorldRenderer(
         pendingTrim.request(aggressive)
     }
 
+    override fun invalidateGpuCaches(flushTextures: Boolean, flushGeometry: Boolean) {
+        if (destroyed) return
+        pendingGpuCacheFlush.request(flushTextures = flushTextures, flushGeometry = flushGeometry)
+    }
+
     private fun drainPendingTrim() {
         val aggressive = pendingTrim.consume() ?: return
         materials.trimCaches(aggressive)
@@ -6068,6 +6075,34 @@ class WorldRenderer(
         if (aggressive) {
             pickingSupport.clearSculptFaceCache()
         }
+    }
+
+    private fun drainPendingGpuCacheFlush() {
+        val request = pendingGpuCacheFlush.consume() ?: return
+        if (request.flushTextures) {
+            predictivePreloadCoordinator.clearWarmQueue()
+            gpuTextures.flushCachedTextures()
+        }
+        if (request.flushGeometry) {
+            staticInstancePool.destroyAll()
+            val it = drawn.entries.iterator()
+            while (it.hasNext()) {
+                val d = it.next().value
+                if (d.geometryKind == "LLMesh" || d.geometryKind == "Sculpt") {
+                    destroyDrawn(d)
+                    it.remove()
+                    readyAttachmentsVersion++
+                }
+            }
+            meshCache.evictAll()
+            sculptCache.evictAll()
+            val activeFaces = collectActiveGpuFaces()
+            meshCache.sweepPending(activeFaces) { it.destroy(engine) }
+            sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
+            pickingSupport.clearSculptFaceCache()
+        }
+        reclaimUnusedRetiredMaterials()
+        forceSync = true
     }
 
     private fun evictInactiveCachesOnRegionChange() {

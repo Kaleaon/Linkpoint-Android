@@ -85,6 +85,7 @@ import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.MultiHudState
+import app.linkpoint.viewer.world.PendingGpuCacheFlushSignal
 import app.linkpoint.viewer.world.PendingTrimSignal
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.VSyncDecision
@@ -181,6 +182,7 @@ class GlesWorldRenderer(
 
     private var lastRegionHandle = 0L
     private val pendingTrim = PendingTrimSignal()
+    private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()
     private val drawn = HashMap<Long, GlesDrawnObject>()
     private val dynamicDrawnIndex = GlesDynamicDrawnIndex()
     private val animatedDrawnIds: MutableSet<Long> get() = dynamicDrawnIndex.animatedDrawnIds
@@ -857,6 +859,7 @@ class GlesWorldRenderer(
     }
 
     private fun handleContextLost(recoverySurface: Surface?) {
+        pendingGpuCacheFlush.clear()
         drawn.clear()
         dynamicDrawnIndex.clear()
         readyAttachmentsVersion++
@@ -1018,6 +1021,7 @@ class GlesWorldRenderer(
             }
         }
         drainPendingTrim()
+        drainPendingGpuCacheFlush()
         val selfId = session.selfId
         val selfAv = selfId?.let { session.scene.findByFullId(it)?.takeIf { o -> o.isAvatar } }
         ownLocalId = selfAv?.localId
@@ -3451,6 +3455,11 @@ class GlesWorldRenderer(
         pendingTrim.request(aggressive)
     }
 
+    override fun invalidateGpuCaches(flushTextures: Boolean, flushGeometry: Boolean) {
+        if (destroyed) return
+        pendingGpuCacheFlush.request(flushTextures = flushTextures, flushGeometry = flushGeometry)
+    }
+
     private fun drainPendingTrim() {
         val aggressive = pendingTrim.consume() ?: return
         val activeBuffers = collectActiveMeshBuffers()
@@ -3463,6 +3472,35 @@ class GlesWorldRenderer(
         if (aggressive) {
             pickingSupport.clearSculptFaceCache()
         }
+    }
+
+    private fun drainPendingGpuCacheFlush() {
+        val request = pendingGpuCacheFlush.consume() ?: return
+        if (request.flushTextures) {
+            predictivePreloadCoordinator.clearWarmQueue()
+            textures?.flushCachedTextures()
+        }
+        if (request.flushGeometry) {
+            val it = drawn.entries.iterator()
+            while (it.hasNext()) {
+                val entry = it.next()
+                val d = entry.value
+                if (d.geometryKind == "LLMesh" || d.geometryKind == "Sculpt") {
+                    d.destroy()
+                    it.remove()
+                    dynamicDrawnIndex.remove(entry.key)
+                    readyAttachmentsVersion++
+                }
+            }
+            meshCache.evictAll()
+            sculptCache.evictAll()
+            val activeBuffers = collectActiveMeshBuffers()
+            meshCache.sweepPending(activeBuffers) { it.destroy() }
+            sculptCache.sweepPending(activeBuffers) { it.destroy() }
+            pickingSupport.clearSculptFaceCache()
+        }
+        retainedDrawCache.invalidate()
+        forceSync = true
     }
 
     private fun evictInactiveCachesOnRegionChange() {
