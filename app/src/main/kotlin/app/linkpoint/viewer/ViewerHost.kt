@@ -31,6 +31,7 @@ import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridInfoClient
 import app.linkpoint.core.login.GridLiveInfo
@@ -112,6 +113,9 @@ import app.linkpoint.core.tools.ZhaoAoImportResult
 import app.linkpoint.core.tools.ZhaoAoNotecardParser
 import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.core.voice.VoiceSessionState
+import app.linkpoint.core.worlds.LocalWorldSession
+import app.linkpoint.core.worlds.PlanetParams
+import app.linkpoint.core.worlds.WorldSession
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.audio.LocalUiSounds
@@ -737,7 +741,10 @@ class ViewerHost(
     val voiceEngine = AndroidWebRtcVoiceEngine(app, audioFocusCoordinator)
 
     /** Unified hardware keyboard (SL defaults) + game controller input controller. */
-    val worldInput = WorldInputController(InputConfig.parse(prefs.inputConfigRaw))
+    val worldInput = WorldInputController(
+        initialConfig = InputConfig.parse(prefs.inputConfigRaw),
+        expiryScope = scope,
+    )
     val audioSettings = MutableStateFlow(AudioSettings.load(prefs))
 
     /** Places object sounds in 3D around the camera or avatar. */
@@ -835,6 +842,28 @@ class ViewerHost(
     /** Grid key whose critical login message has actually been shown to the user this session. */
     @Volatile private var criticalMessageSeenGridKey: String? = null
     val customGrids = MutableStateFlow(prefs.loadCustomGrids())
+
+    /**
+     * Active Linkpoint Worlds (Track B) session, beside the Linden [session].
+     * Exactly one is active at a time. Worlds identity/cache stay segregated
+     * from SL credentials/cache; entering a world reads no SL state.
+     */
+    val worldSession = MutableStateFlow<WorldSession?>(null)
+
+    /** Enter an offline manifold world destination. No password, MFA or ToS — that is SL-only. */
+    fun enterWorld(grid: Grid, displayName: String) {
+        require(grid.kind == DestinationKind.LINKPOINT_WORLD) { "not a world destination" }
+        prefs.gridKey = grid.key
+        worldSession.value = LocalWorldSession(
+            params = PlanetParams(seed = grid.worldSeed, name = grid.label.substringBefore(" (")),
+            displayName = displayName.trim().ifEmpty { "Traveller" },
+        )
+    }
+
+    fun leaveWorld() {
+        worldSession.value?.leave()
+        worldSession.value = null
+    }
     val savedAccounts = MutableStateFlow(prefs.loadSavedAccounts())
     val contacts = MutableStateFlow(prefs.loadContacts())
     val movementControlStyle = MutableStateFlow(prefs.movementControlStyle)
