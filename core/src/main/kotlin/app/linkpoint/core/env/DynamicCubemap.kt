@@ -2,6 +2,7 @@ package app.linkpoint.core.env
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -46,18 +47,20 @@ import kotlin.math.sqrt
  * tests exactly as written here, so a device check that finds it flipped changes one
  * sign, not the structure.
  *
- * MIP CHAIN — level 0 is rendered from the sky function; each higher level is the 2x2
- * box average of its parent in linear float space, then packed. This is a box-filtered
- * approximation of cmgen's roughness convolution, not a GGX prefilter: the chain gets
- * smoother with roughness the way a reflections map must, but the per-level blur is
- * not the GGX lobe a cmgen run would produce. A cmgen-quality convolution is a later
- * refinement; the structure — one texture, levels as roughness — is the load-bearing
- * part, and it is what the first lit material needs.
+ * MIP CHAIN — level 0 is rendered from the sky function in linear float RGB; each higher
+ * level (1..levels-1) is GGX importance-sampled roughness prefiltered (split-sum filtered
+ * importance sampling over a temporary 2x2 box-filtered pyramid of level 0) using
+ * single-precision Float arithmetic, cached immutable per-size Hammersley/GGX sample tables,
+ * and cached per-texel orthonormal tangent basis tables for [BASE_SIZE] (64x64). This gives
+ * monotonically smoother roughness lobes with energy conservation across mip levels matching
+ * Filament's IndirectLight reflections expectations.
  *
- * COST — 6 faces x 64 x 64 texels at level 0 (~25k sky evaluations, each two pow calls)
- * plus ~8k for the mip chain; the app rebuilds only when [DynamicSH.fingerprint]
- * moves, at most once per environment sync (1 Hz), so this is negligible next to a
- * frame.
+ * COST — 6 faces x 64 x 64 texels at level 0 (~25k sky evaluations) plus 8,190 GGX-filtered
+ * texels across mips 1..6 (16/32/64 samples per texel via cached Float tables). Worker
+ * threads can pass a reusable [Scratch] context to avoid per-rebuild float-array allocations
+ * and pack all 6 faces of each mip level contiguously via [Cubemap.packLevelInto] for batched
+ * upload. The app rebuilds asynchronously only when [DynamicSH.fingerprint] moves (at most
+ * once per 1 Hz environment sync).
  */
 object DynamicCubemap {
     /** Faces in Filament Texture.CubemapFace / KTX1 order: +X -X +Y -Y +Z -Z. */
@@ -85,6 +88,9 @@ object DynamicCubemap {
             val s = levelSize(level)
             return s * s * 4
         }
+
+        /** Bytes of all 6 faces at [level] packed contiguously (4 bytes per texel). */
+        fun levelBytes(level: Int): Int = FACE_COUNT * faceBytes(level)
 
         /** Total bytes of all faces at all levels. */
         fun totalBytes(): Int {
@@ -132,20 +138,38 @@ object DynamicCubemap {
         }
 
         /**
+         * Packs all 6 faces at [level] contiguously (+X -X +Y -Y +Z -Z) as R11F_G11F_B10F words
+         * into caller-owned [dst] in native byte order, clearing and flipping [dst] to match
+         * [faceOffsets] with zero direct-buffer allocations.
+         */
+        fun packLevelInto(level: Int, dst: ByteBuffer): ByteBuffer {
+            val s = levelSize(level)
+            val texels = s * s
+            val bytes = FACE_COUNT * texels * 4
+            require(dst.capacity() >= bytes) {
+                "destination buffer capacity ${dst.capacity()} < required $bytes"
+            }
+            val _ = dst.order(ByteOrder.nativeOrder())
+            val _ = dst.clear()
+            val _ = dst.limit(bytes)
+            for (face in 0 until FACE_COUNT) {
+                val src = data[level][face]
+                for (i in 0 until texels) {
+                    val _ = dst.putInt(packPixel(src[i * 3], src[i * 3 + 1], src[i * 3 + 2]))
+                }
+            }
+            val _ = dst.flip()
+            return dst
+        }
+
+        /**
          * All 6 faces at [level] packed contiguously (+X -X +Y -Y +Z -Z) in a fresh direct
          * buffer in native byte order, matching [faceOffsets].
          */
-        fun levelBuffer(level: Int): ByteBuffer {
-            val s = levelSize(level)
-            val texels = s * s
-            val buf = ByteBuffer.allocateDirect(FACE_COUNT * texels * 4).order(ByteOrder.nativeOrder())
-            for (face in 0 until FACE_COUNT) {
-                val src = data[level][face]
-                for (i in 0 until texels) buf.putInt(packPixel(src[i * 3], src[i * 3 + 1], src[i * 3 + 2]))
-            }
-            buf.flip()
-            return buf
-        }
+        fun levelBuffer(level: Int): ByteBuffer = packLevelInto(
+            level,
+            ByteBuffer.allocateDirect(levelBytes(level)).order(ByteOrder.nativeOrder()),
+        )
 
         /** The packed word of one texel (for tests; the packed form is the stored form). */
         fun packedTexel(level: Int, face: Int, x: Int, y: Int): Int {
@@ -228,154 +252,698 @@ object DynamicCubemap {
     }
 
     /**
-     * Renders the resolved sky into a cubemap. [size] is the level-0 edge (power of two,
-     * 64 by default); [levels] follows as log2(size) + 1. Never throws for a usable
-     * sky/state (the sky function never throws; a non-power-of-two size is rejected).
+     * Reusable worker-local scratch buffers for [generate], eliminating per-rebuild float-array
+     * allocations for the output mip pyramid and temporary box-filtered pyramid.
+     *
+     * Not thread-safe: a [Scratch] instance must be owned by a single worker thread and its
+     * returned [Cubemap] must be fully consumed (e.g. packed into direct buffers via
+     * [Cubemap.packLevelInto]) before the next [generate] call reuses the same [Scratch].
      */
-    fun generate(sky: Sky, state: SkyState, size: Int = BASE_SIZE): Cubemap {
-        require(size >= 1 && size and (size - 1) == 0) { "cubemap size must be a power of two >= 1, got $size" }
-        val levels = levelsFor(size)
-        val data = Array(levels) { level ->
+    class Scratch(val size: Int = BASE_SIZE) {
+        val levels: Int = levelsFor(size)
+        internal val outputData: Array<Array<FloatArray>> = Array(levels) { level ->
             val s = size shr level
             Array(FACE_COUNT) { FloatArray(s * s * 3) }
         }
-        // Level 0: the sky function, linearised (reuses scratch arrays — zero per-texel heap allocs).
-        val dir = DoubleArray(3)
-        val disp = DoubleArray(3)
-        val invSize = 1.0 / size
-        for (face in 0 until FACE_COUNT) {
-            val dst = data[0][face]
-            for (y in 0 until size) {
-                val v = (y + 0.5) * invSize
-                for (x in 0 until size) {
-                    faceDirectionInto(face, (x + 0.5) * invSize, v, dir)
-                    DynamicSH.skyRadiance(sky, state, dir[0], dir[1], dir[2], disp)
-                    val i = (y * size + x) * 3
-                    dst[i] = DynamicSH.srgbToLinear(disp[0]).toFloat()
-                    dst[i + 1] = DynamicSH.srgbToLinear(disp[1]).toFloat()
-                    dst[i + 2] = DynamicSH.srgbToLinear(disp[2]).toFloat()
-                }
+        internal val boxPyramid: Array<Array<FloatArray>> = Array(levels) { level ->
+            if (level == 0) {
+                outputData[0]
+            } else {
+                val s = size shr level
+                Array(FACE_COUNT) { FloatArray(s * s * 3) }
             }
         }
-        // Mip chain: GGX importance-sampled roughness prefiltering (split-sum, filtered
-        // importance sampling over a temporary box-filtered pyramid of level 0).
-        if (levels > 1) {
-            val boxPyramid = buildBoxPyramid(data[0], size, levels)
-            val normal = DoubleArray(3)
-            val sampleRgb = DoubleArray(3)
-            val invLn2 = 1.0 / ln(2.0)
-            val omegaP = 4.0 * PI / (6.0 * size.toDouble() * size.toDouble())
-            val maxMip = (levels - 1).toDouble()
+        internal val dir: DoubleArray = DoubleArray(3)
+        internal val disp: DoubleArray = DoubleArray(3)
+        internal val sampleRgb: FloatArray = FloatArray(3)
+        internal val cubemap: Cubemap = Cubemap(size, levels, outputData)
+    }
 
-            for (level in 1 until levels) {
+    /** Immutable precomputed GGX importance-sampling table for one mip level. */
+    private class GgxLevelTable(
+        val validCount: Int,
+        val hTanX: FloatArray,
+        val hTanY: FloatArray,
+        val hTanZ: FloatArray,
+        val lodLo: IntArray,
+        val lodHi: IntArray,
+        val lodFrac: FloatArray,
+        val normalizedWeight: FloatArray,
+        val hasWeights: Boolean,
+    )
+
+    private val ggxTablesBySize = ConcurrentHashMap<Int, Array<GgxLevelTable?>>()
+
+    /**
+     * Lazily cached immutable level-0 sky directions for [BASE_SIZE] (64x64), 6 faces x 4,096
+     * texels x 3 doubles (`[dx, dy, dz]`). Avoids repeating 24,576 normalizations on rebuilds.
+     */
+    private val baseLevel0Directions: Array<DoubleArray> by lazy {
+        val invSize = 1.0 / BASE_SIZE
+        val dir = DoubleArray(3)
+        Array(FACE_COUNT) { face ->
+            val dirs = DoubleArray(BASE_SIZE * BASE_SIZE * 3)
+            var outIdx = 0
+            for (y in 0 until BASE_SIZE) {
+                val v = (y + 0.5) * invSize
+                for (x in 0 until BASE_SIZE) {
+                    faceDirectionInto(face, (x + 0.5) * invSize, v, dir)
+                    dirs[outIdx] = dir[0]
+                    dirs[outIdx + 1] = dir[1]
+                    dirs[outIdx + 2] = dir[2]
+                    outIdx += 3
+                }
+            }
+            dirs
+        }
+    }
+
+    /**
+     * Lazily cached immutable per-texel orthonormal tangent bases for [BASE_SIZE] (64x64),
+     * levels 1..6 across all 6 faces (8,190 texels total, 9 floats per texel:
+     * `[nx, ny, nz, tx, ty, tz, bx, by, bz]`). Avoids repeating 8,190 normalizations and
+     * tangent-frame `sqrt` calls on every rebuild.
+     */
+    private val baseTangentBasis: Array<Array<FloatArray>> by lazy {
+        buildTangentBasisTable(BASE_SIZE)
+    }
+
+    private fun ggxTablesFor(size: Int, levels: Int): Array<GgxLevelTable?> = ggxTablesBySize.computeIfAbsent(size) { buildGgxTables(size, levels) }
+
+    private fun buildGgxTables(size: Int, levels: Int): Array<GgxLevelTable?> {
+        val tables = arrayOfNulls<GgxLevelTable>(levels)
+        if (levels <= 1) return tables
+        val invLn2 = 1.0 / ln(2.0)
+        val omegaP = 4.0 * PI / (6.0 * size.toDouble() * size.toDouble())
+        val maxMip = (levels - 1).toDouble()
+        for (level in 1 until levels) {
+            val perceptualRoughness = level.toDouble() / maxMip
+            val a = perceptualRoughness * perceptualRoughness
+            val a2 = a * a
+            val sampleCount = ggxSampleCountForLevel(level)
+
+            val hTanX = FloatArray(sampleCount)
+            val hTanY = FloatArray(sampleCount)
+            val hTanZ = FloatArray(sampleCount)
+            val lodLo = IntArray(sampleCount)
+            val lodHi = IntArray(sampleCount)
+            val lodFrac = FloatArray(sampleCount)
+            val rawWeights = DoubleArray(sampleCount)
+            var validCount = 0
+            var totalWeight = 0.0
+            for (si in 0 until sampleCount) {
+                val u1 = (si + 0.5) / sampleCount.toDouble()
+                val u2 = radicalInverseVdC(si)
+                val phi = 2.0 * PI * u1
+                val cosTheta = sqrt(((1.0 - u2) / (1.0 + (a2 - 1.0) * u2)).coerceIn(0.0, 1.0))
+                val sinTheta = sqrt((1.0 - cosTheta * cosTheta).coerceAtLeast(0.0))
+                // For V = N, nDotH = cosTheta and nDotL = 2 * cosTheta^2 - 1.
+                val nDotL = 2.0 * cosTheta * cosTheta - 1.0
+                if (nDotL <= 0.0) continue
+                val dDenom = cosTheta * cosTheta * (a2 - 1.0) + 1.0
+                val ndf = a2 / (PI * dDenom * dDenom).coerceAtLeast(1e-12)
+                val pdf = (ndf * 0.25).coerceAtLeast(1e-12)
+                val omegaS = 1.0 / (sampleCount.toDouble() * pdf)
+                val clampedLod = (0.5 * ln(omegaS / omegaP) * invLn2).coerceIn(0.0, maxMip)
+                val lo = floor(clampedLod).toInt()
+                val rawHi = min(lo + 1, levels - 1)
+                val frac = (clampedLod - lo).toFloat()
+                hTanX[validCount] = (cos(phi) * sinTheta).toFloat()
+                hTanY[validCount] = (sin(phi) * sinTheta).toFloat()
+                hTanZ[validCount] = cosTheta.toFloat()
+                lodLo[validCount] = lo
+                lodHi[validCount] = if (rawHi != lo && frac > 1e-4f) rawHi else lo
+                lodFrac[validCount] = frac
+                rawWeights[validCount] = nDotL
+                totalWeight += nDotL
+                validCount++
+            }
+            val hasWeights = totalWeight > 0.0
+            val invTotalWeight = if (hasWeights) 1.0 / totalWeight else 0.0
+            val normalizedWeight = FloatArray(validCount) { k ->
+                (rawWeights[k] * invTotalWeight).toFloat()
+            }
+            tables[level] = GgxLevelTable(
+                validCount = validCount,
+                hTanX = hTanX.copyOf(validCount),
+                hTanY = hTanY.copyOf(validCount),
+                hTanZ = hTanZ.copyOf(validCount),
+                lodLo = lodLo.copyOf(validCount),
+                lodHi = lodHi.copyOf(validCount),
+                lodFrac = lodFrac.copyOf(validCount),
+                normalizedWeight = normalizedWeight,
+                hasWeights = hasWeights,
+            )
+        }
+        return tables
+    }
+
+    private fun buildTangentBasisTable(size: Int): Array<Array<FloatArray>> {
+        val levels = levelsFor(size)
+        val normal = DoubleArray(3)
+        return Array(levels) { level ->
+            if (level == 0) {
+                emptyArray()
+            } else {
                 val s = size shr level
                 val invS = 1.0 / s
-                val perceptualRoughness = level.toDouble() / maxMip
-                val a = perceptualRoughness * perceptualRoughness
-                val a2 = a * a
-                val sampleCount = ggxSampleCountForLevel(level)
-
-                // Precompute tangent-space GGX half-vectors, weights, and filtered-importance
-                // sampling mip LODs once per level (independent of face/texel).
-                val hTanX = DoubleArray(sampleCount)
-                val hTanY = DoubleArray(sampleCount)
-                val hTanZ = DoubleArray(sampleCount)
-                val sampleLod = DoubleArray(sampleCount)
-                val sampleWeight = DoubleArray(sampleCount)
-                var validCount = 0
-                for (si in 0 until sampleCount) {
-                    val u1 = (si + 0.5) / sampleCount.toDouble()
-                    val u2 = radicalInverseVdC(si)
-                    val phi = 2.0 * PI * u1
-                    val cosTheta = sqrt(((1.0 - u2) / (1.0 + (a2 - 1.0) * u2)).coerceIn(0.0, 1.0))
-                    val sinTheta = sqrt((1.0 - cosTheta * cosTheta).coerceAtLeast(0.0))
-                    // For V = N, nDotH = cosTheta and nDotL = 2 * cosTheta^2 - 1.
-                    val nDotL = 2.0 * cosTheta * cosTheta - 1.0
-                    if (nDotL <= 0.0) continue
-                    val dDenom = cosTheta * cosTheta * (a2 - 1.0) + 1.0
-                    val ndf = a2 / (PI * dDenom * dDenom).coerceAtLeast(1e-12)
-                    val pdf = (ndf * 0.25).coerceAtLeast(1e-12)
-                    val omegaS = 1.0 / (sampleCount.toDouble() * pdf)
-                    val lod = (0.5 * ln(omegaS / omegaP) * invLn2).coerceIn(0.0, maxMip)
-                    hTanX[validCount] = cos(phi) * sinTheta
-                    hTanY[validCount] = sin(phi) * sinTheta
-                    hTanZ[validCount] = cosTheta
-                    sampleLod[validCount] = lod
-                    sampleWeight[validCount] = nDotL
-                    validCount++
-                }
-
-                for (face in 0 until FACE_COUNT) {
-                    val dst = data[level][face]
+                Array(FACE_COUNT) { face ->
+                    val basis = FloatArray(s * s * 9)
+                    var outIdx = 0
                     for (y in 0 until s) {
                         val v = (y + 0.5) * invS
                         for (x in 0 until s) {
                             faceDirectionInto(face, (x + 0.5) * invS, v, normal)
-                            val nx = normal[0]
-                            val ny = normal[1]
-                            val nz = normal[2]
-
-                            // Orthonormal tangent basis (T, B, N).
-                            val tx: Double
-                            val ty: Double
-                            val tz: Double
-                            if (abs(nz) < 0.999) {
-                                val invT = 1.0 / sqrt(nx * nx + ny * ny)
+                            val nx = normal[0].toFloat()
+                            val ny = normal[1].toFloat()
+                            val nz = normal[2].toFloat()
+                            val tx: Float
+                            val ty: Float
+                            val tz: Float
+                            if (abs(nz) < 0.999f) {
+                                val invT = 1f / sqrt(nx * nx + ny * ny)
                                 tx = -ny * invT
                                 ty = nx * invT
-                                tz = 0.0
+                                tz = 0f
                             } else {
-                                val invT = 1.0 / sqrt(ny * ny + nz * nz)
-                                tx = 0.0
+                                val invT = 1f / sqrt(ny * ny + nz * nz)
+                                tx = 0f
                                 ty = -nz * invT
                                 tz = ny * invT
                             }
                             val bx = ny * tz - nz * ty
                             val by = nz * tx - nx * tz
                             val bz = nx * ty - ny * tx
-
-                            var sumR = 0.0
-                            var sumG = 0.0
-                            var sumB = 0.0
-                            var totalWeight = 0.0
-
-                            for (k in 0 until validCount) {
-                                val htx = hTanX[k]
-                                val hty = hTanY[k]
-                                val htz = hTanZ[k]
-                                val hx = tx * htx + bx * hty + nx * htz
-                                val hy = ty * htx + by * hty + ny * htz
-                                val hz = tz * htx + bz * hty + nz * htz
-                                val twoNdotH = 2.0 * htz
-                                val lx = twoNdotH * hx - nx
-                                val ly = twoNdotH * hy - ny
-                                val lz = twoNdotH * hz - nz
-                                sampleCubemapTrilinear(boxPyramid, size, levels, lx, ly, lz, sampleLod[k], sampleRgb)
-                                val w = sampleWeight[k]
-                                sumR += sampleRgb[0] * w
-                                sumG += sampleRgb[1] * w
-                                sumB += sampleRgb[2] * w
-                                totalWeight += w
-                            }
-
-                            val di = (y * s + x) * 3
-                            if (totalWeight > 0.0) {
-                                val invW = 1.0 / totalWeight
-                                dst[di] = (sumR * invW).toFloat()
-                                dst[di + 1] = (sumG * invW).toFloat()
-                                dst[di + 2] = (sumB * invW).toFloat()
-                            } else {
-                                sampleCubemapTrilinear(boxPyramid, size, levels, nx, ny, nz, level.toDouble(), sampleRgb)
-                                dst[di] = sampleRgb[0].toFloat()
-                                dst[di + 1] = sampleRgb[1].toFloat()
-                                dst[di + 2] = sampleRgb[2].toFloat()
-                            }
+                            basis[outIdx] = nx
+                            basis[outIdx + 1] = ny
+                            basis[outIdx + 2] = nz
+                            basis[outIdx + 3] = tx
+                            basis[outIdx + 4] = ty
+                            basis[outIdx + 5] = tz
+                            basis[outIdx + 6] = bx
+                            basis[outIdx + 7] = by
+                            basis[outIdx + 8] = bz
+                            outIdx += 9
                         }
+                    }
+                    basis
+                }
+            }
+        }
+    }
+
+    /**
+     * Renders the resolved sky into a fresh cubemap. [size] is the level-0 edge (power of two,
+     * 64 by default); [levels] follows as log2(size) + 1. Never throws for a usable
+     * sky/state (the sky function never throws; a non-power-of-two size is rejected).
+     */
+    fun generate(sky: Sky, state: SkyState, size: Int = BASE_SIZE): Cubemap = generate(sky, state, Scratch(size))
+
+    /**
+     * Renders the resolved sky into [scratch]'s reusable buffers without allocating new float
+     * arrays. Returns [scratch]'s [Cubemap] view backed by [scratch]'s buffers.
+     */
+    fun generate(sky: Sky, state: SkyState, scratch: Scratch): Cubemap {
+        val size = scratch.size
+        val levels = scratch.levels
+        val data = scratch.outputData
+        val dir = scratch.dir
+        val disp = scratch.disp
+        // Level 0: the sky function, linearised (reuses scratch arrays — zero per-texel heap allocs).
+        if (size == BASE_SIZE) {
+            val cachedDirs = baseLevel0Directions
+            val texelCount = BASE_SIZE * BASE_SIZE
+            for (face in 0 until FACE_COUNT) {
+                val dst = data[0][face]
+                val faceDirs = cachedDirs[face]
+                var i = 0
+                for (t in 0 until texelCount) {
+                    DynamicSH.skyRadiance(sky, state, faceDirs[i], faceDirs[i + 1], faceDirs[i + 2], disp)
+                    dst[i] = DynamicSH.srgbToLinear(disp[0]).toFloat()
+                    dst[i + 1] = DynamicSH.srgbToLinear(disp[1]).toFloat()
+                    dst[i + 2] = DynamicSH.srgbToLinear(disp[2]).toFloat()
+                    i += 3
+                }
+            }
+        } else {
+            val invSize = 1.0 / size
+            for (face in 0 until FACE_COUNT) {
+                val dst = data[0][face]
+                for (y in 0 until size) {
+                    val v = (y + 0.5) * invSize
+                    for (x in 0 until size) {
+                        faceDirectionInto(face, (x + 0.5) * invSize, v, dir)
+                        DynamicSH.skyRadiance(sky, state, dir[0], dir[1], dir[2], disp)
+                        val i = (y * size + x) * 3
+                        dst[i] = DynamicSH.srgbToLinear(disp[0]).toFloat()
+                        dst[i + 1] = DynamicSH.srgbToLinear(disp[1]).toFloat()
+                        dst[i + 2] = DynamicSH.srgbToLinear(disp[2]).toFloat()
                     }
                 }
             }
         }
-        return Cubemap(size, levels, data)
+
+        // Mip chain: Float-precision GGX importance-sampled roughness prefiltering (split-sum,
+        // filtered importance sampling over a reusable box-filtered pyramid of level 0).
+        if (levels > 1) {
+            val boxPyramid = scratch.boxPyramid
+            fillBoxPyramid(boxPyramid, size, levels)
+            val ggxTables = ggxTablesFor(size, levels)
+            val cachedBasis = if (size == BASE_SIZE) baseTangentBasis else null
+            val sampleRgb = scratch.sampleRgb
+
+            for (level in 1 until levels) {
+                val s = size shr level
+                val table = ggxTables[level]!!
+                if (cachedBasis != null) {
+                    prefilterLevelWithCachedBasis(
+                        boxPyramid = boxPyramid,
+                        size = size,
+                        level = level,
+                        levelSize = s,
+                        table = table,
+                        levelBasis = cachedBasis[level],
+                        dstLevel = data[level],
+                        sampleRgb = sampleRgb,
+                    )
+                } else {
+                    prefilterLevelDynamic(
+                        boxPyramid = boxPyramid,
+                        size = size,
+                        level = level,
+                        levelSize = s,
+                        table = table,
+                        dstLevel = data[level],
+                        dir = dir,
+                        sampleRgb = sampleRgb,
+                    )
+                }
+            }
+        }
+        return scratch.cubemap
+    }
+
+    private fun prefilterLevelWithCachedBasis(
+        boxPyramid: Array<Array<FloatArray>>,
+        size: Int,
+        level: Int,
+        levelSize: Int,
+        table: GgxLevelTable,
+        levelBasis: Array<FloatArray>,
+        dstLevel: Array<FloatArray>,
+        sampleRgb: FloatArray,
+    ) {
+        val validCount = table.validCount
+        val hTanX = table.hTanX
+        val hTanY = table.hTanY
+        val hTanZ = table.hTanZ
+        val lodLo = table.lodLo
+        val lodHi = table.lodHi
+        val lodFrac = table.lodFrac
+        val weights = table.normalizedWeight
+        val hasWeights = table.hasWeights
+        val texelCount = levelSize * levelSize
+
+        for (face in 0 until FACE_COUNT) {
+            val dst = dstLevel[face]
+            val faceBasis = levelBasis[face]
+            if (!hasWeights) {
+                var basisIdx = 0
+                var di = 0
+                for (t in 0 until texelCount) {
+                    sampleCubemapTrilinear(
+                        boxPyramid,
+                        size,
+                        faceBasis[basisIdx],
+                        faceBasis[basisIdx + 1],
+                        faceBasis[basisIdx + 2],
+                        level,
+                        level,
+                        0f,
+                        sampleRgb,
+                    )
+                    dst[di] = sampleRgb[0]
+                    dst[di + 1] = sampleRgb[1]
+                    dst[di + 2] = sampleRgb[2]
+                    basisIdx += 9
+                    di += 3
+                }
+                continue
+            }
+
+            dst.fill(0f)
+            // Loop interchange: sample k outer, texel t inner. Hoists mip-level lookups out of the
+            // inner loop and sweeps sample directions smoothly across each face for high branch
+            // prediction accuracy and L1 cache locality.
+            for (k in 0 until validCount) {
+                val htx = hTanX[k]
+                val hty = hTanY[k]
+                val htz = hTanZ[k]
+                val twoNdotH = 2f * htz
+                val lo = lodLo[k]
+                val hi = lodHi[k]
+                val loFaces = boxPyramid[lo]
+                val sLo = size shr lo
+                val maxLo = sLo - 1
+                val maxLoF = maxLo.toFloat()
+                val w = weights[k]
+
+                if (hi != lo) {
+                    val hiFaces = boxPyramid[hi]
+                    val sHi = size shr hi
+                    val maxHi = sHi - 1
+                    val maxHiF = maxHi.toFloat()
+                    val frac = lodFrac[k]
+                    val wLo = w * (1f - frac)
+                    val wHi = w * frac
+                    var basisIdx = 0
+                    var di = 0
+                    for (t in 0 until texelCount) {
+                        val nx = faceBasis[basisIdx]
+                        val ny = faceBasis[basisIdx + 1]
+                        val nz = faceBasis[basisIdx + 2]
+                        val tx = faceBasis[basisIdx + 3]
+                        val ty = faceBasis[basisIdx + 4]
+                        val tz = faceBasis[basisIdx + 5]
+                        val bx = faceBasis[basisIdx + 6]
+                        val by = faceBasis[basisIdx + 7]
+                        val bz = faceBasis[basisIdx + 8]
+                        basisIdx += 9
+
+                        val hx = tx * htx + bx * hty + nx * htz
+                        val hy = ty * htx + by * hty + ny * htz
+                        val hz = tz * htx + bz * hty + nz * htz
+                        val lx = twoNdotH * hx - nx
+                        val ly = twoNdotH * hy - ny
+                        val lz = twoNdotH * hz - nz
+
+                        val ax = if (lx < 0f) -lx else lx
+                        val ay = if (ly < 0f) -ly else ly
+                        val az = if (lz < 0f) -lz else lz
+                        val sampleFace: Int
+                        val sc: Float
+                        val tc: Float
+                        val ma: Float
+                        if (ax >= ay && ax >= az) {
+                            ma = ax
+                            if (lx >= 0f) {
+                                sampleFace = FACE_POS_X
+                                sc = -lz
+                            } else {
+                                sampleFace = FACE_NEG_X
+                                sc = lz
+                            }
+                            tc = -ly
+                        } else if (ay >= az) {
+                            ma = ay
+                            sc = lx
+                            if (ly >= 0f) {
+                                sampleFace = FACE_POS_Y
+                                tc = lz
+                            } else {
+                                sampleFace = FACE_NEG_Y
+                                tc = -lz
+                            }
+                        } else {
+                            ma = az
+                            if (lz >= 0f) {
+                                sampleFace = FACE_POS_Z
+                                sc = lx
+                            } else {
+                                sampleFace = FACE_NEG_Z
+                                sc = -lx
+                            }
+                            tc = -ly
+                        }
+                        val halfInv = 0.5f / (if (ma > 1e-12f) ma else 1e-12f)
+                        val u = sc * halfInv + 0.5f
+                        val v = tc * halfInv + 0.5f
+
+                        val loData = loFaces[sampleFace]
+                        var fx0 = u * sLo - 0.5f
+                        if (fx0 < 0f) {
+                            fx0 = 0f
+                        } else if (fx0 > maxLoF) {
+                            fx0 = maxLoF
+                        }
+                        var fy0 = v * sLo - 0.5f
+                        if (fy0 < 0f) {
+                            fy0 = 0f
+                        } else if (fy0 > maxLoF) {
+                            fy0 = maxLoF
+                        }
+                        val x0 = fx0.toInt()
+                        val y0 = fy0.toInt()
+                        val x1 = if (x0 < maxLo) x0 + 1 else maxLo
+                        val y1 = if (y0 < maxLo) y0 + 1 else maxLo
+                        val ftx0 = fx0 - x0
+                        val fty0 = fy0 - y0
+                        val omt0 = 1f - ftx0
+                        val omy0 = 1f - fty0
+                        val w00 = omt0 * omy0
+                        val w10 = ftx0 * omy0
+                        val w01 = omt0 * fty0
+                        val w11 = ftx0 * fty0
+                        val i00 = (y0 * sLo + x0) * 3
+                        val i10 = (y0 * sLo + x1) * 3
+                        val i01 = (y1 * sLo + x0) * 3
+                        val i11 = (y1 * sLo + x1) * 3
+
+                        val hiData = hiFaces[sampleFace]
+                        var fx1 = u * sHi - 0.5f
+                        if (fx1 < 0f) {
+                            fx1 = 0f
+                        } else if (fx1 > maxHiF) {
+                            fx1 = maxHiF
+                        }
+                        var fy1 = v * sHi - 0.5f
+                        if (fy1 < 0f) {
+                            fy1 = 0f
+                        } else if (fy1 > maxHiF) {
+                            fy1 = maxHiF
+                        }
+                        val x0b = fx1.toInt()
+                        val y0b = fy1.toInt()
+                        val x1b = if (x0b < maxHi) x0b + 1 else maxHi
+                        val y1b = if (y0b < maxHi) y0b + 1 else maxHi
+                        val ftx1 = fx1 - x0b
+                        val fty1 = fy1 - y0b
+                        val omt1 = 1f - ftx1
+                        val omy1 = 1f - fty1
+                        val wb00 = omt1 * omy1
+                        val wb10 = ftx1 * omy1
+                        val wb01 = omt1 * fty1
+                        val wb11 = ftx1 * fty1
+                        val j00 = (y0b * sHi + x0b) * 3
+                        val j10 = (y0b * sHi + x1b) * 3
+                        val j01 = (y1b * sHi + x0b) * 3
+                        val j11 = (y1b * sHi + x1b) * 3
+
+                        dst[di] += (loData[i00] * w00 + loData[i10] * w10 + loData[i01] * w01 + loData[i11] * w11) * wLo +
+                            (hiData[j00] * wb00 + hiData[j10] * wb10 + hiData[j01] * wb01 + hiData[j11] * wb11) * wHi
+                        dst[di + 1] += (loData[i00 + 1] * w00 + loData[i10 + 1] * w10 + loData[i01 + 1] * w01 + loData[i11 + 1] * w11) * wLo +
+                            (hiData[j00 + 1] * wb00 + hiData[j10 + 1] * wb10 + hiData[j01 + 1] * wb01 + hiData[j11 + 1] * wb11) * wHi
+                        dst[di + 2] += (loData[i00 + 2] * w00 + loData[i10 + 2] * w10 + loData[i01 + 2] * w01 + loData[i11 + 2] * w11) * wLo +
+                            (hiData[j00 + 2] * wb00 + hiData[j10 + 2] * wb10 + hiData[j01 + 2] * wb01 + hiData[j11 + 2] * wb11) * wHi
+                        di += 3
+                    }
+                } else {
+                    var basisIdx = 0
+                    var di = 0
+                    for (t in 0 until texelCount) {
+                        val nx = faceBasis[basisIdx]
+                        val ny = faceBasis[basisIdx + 1]
+                        val nz = faceBasis[basisIdx + 2]
+                        val tx = faceBasis[basisIdx + 3]
+                        val ty = faceBasis[basisIdx + 4]
+                        val tz = faceBasis[basisIdx + 5]
+                        val bx = faceBasis[basisIdx + 6]
+                        val by = faceBasis[basisIdx + 7]
+                        val bz = faceBasis[basisIdx + 8]
+                        basisIdx += 9
+
+                        val hx = tx * htx + bx * hty + nx * htz
+                        val hy = ty * htx + by * hty + ny * htz
+                        val hz = tz * htx + bz * hty + nz * htz
+                        val lx = twoNdotH * hx - nx
+                        val ly = twoNdotH * hy - ny
+                        val lz = twoNdotH * hz - nz
+
+                        val ax = if (lx < 0f) -lx else lx
+                        val ay = if (ly < 0f) -ly else ly
+                        val az = if (lz < 0f) -lz else lz
+                        val sampleFace: Int
+                        val sc: Float
+                        val tc: Float
+                        val ma: Float
+                        if (ax >= ay && ax >= az) {
+                            ma = ax
+                            if (lx >= 0f) {
+                                sampleFace = FACE_POS_X
+                                sc = -lz
+                            } else {
+                                sampleFace = FACE_NEG_X
+                                sc = lz
+                            }
+                            tc = -ly
+                        } else if (ay >= az) {
+                            ma = ay
+                            sc = lx
+                            if (ly >= 0f) {
+                                sampleFace = FACE_POS_Y
+                                tc = lz
+                            } else {
+                                sampleFace = FACE_NEG_Y
+                                tc = -lz
+                            }
+                        } else {
+                            ma = az
+                            if (lz >= 0f) {
+                                sampleFace = FACE_POS_Z
+                                sc = lx
+                            } else {
+                                sampleFace = FACE_NEG_Z
+                                sc = -lx
+                            }
+                            tc = -ly
+                        }
+                        val halfInv = 0.5f / (if (ma > 1e-12f) ma else 1e-12f)
+                        val u = sc * halfInv + 0.5f
+                        val v = tc * halfInv + 0.5f
+
+                        val loData = loFaces[sampleFace]
+                        var fx0 = u * sLo - 0.5f
+                        if (fx0 < 0f) {
+                            fx0 = 0f
+                        } else if (fx0 > maxLoF) {
+                            fx0 = maxLoF
+                        }
+                        var fy0 = v * sLo - 0.5f
+                        if (fy0 < 0f) {
+                            fy0 = 0f
+                        } else if (fy0 > maxLoF) {
+                            fy0 = maxLoF
+                        }
+                        val x0 = fx0.toInt()
+                        val y0 = fy0.toInt()
+                        val x1 = if (x0 < maxLo) x0 + 1 else maxLo
+                        val y1 = if (y0 < maxLo) y0 + 1 else maxLo
+                        val ftx0 = fx0 - x0
+                        val fty0 = fy0 - y0
+                        val omt0 = 1f - ftx0
+                        val omy0 = 1f - fty0
+                        val w00 = omt0 * omy0
+                        val w10 = ftx0 * omy0
+                        val w01 = omt0 * fty0
+                        val w11 = ftx0 * fty0
+                        val i00 = (y0 * sLo + x0) * 3
+                        val i10 = (y0 * sLo + x1) * 3
+                        val i01 = (y1 * sLo + x0) * 3
+                        val i11 = (y1 * sLo + x1) * 3
+
+                        dst[di] += (loData[i00] * w00 + loData[i10] * w10 + loData[i01] * w01 + loData[i11] * w11) * w
+                        dst[di + 1] += (loData[i00 + 1] * w00 + loData[i10 + 1] * w10 + loData[i01 + 1] * w01 + loData[i11 + 1] * w11) * w
+                        dst[di + 2] += (loData[i00 + 2] * w00 + loData[i10 + 2] * w10 + loData[i01 + 2] * w01 + loData[i11 + 2] * w11) * w
+                        di += 3
+                    }
+                }
+            }
+        }
+    }
+
+    private fun prefilterLevelDynamic(
+        boxPyramid: Array<Array<FloatArray>>,
+        size: Int,
+        level: Int,
+        levelSize: Int,
+        table: GgxLevelTable,
+        dstLevel: Array<FloatArray>,
+        dir: DoubleArray,
+        sampleRgb: FloatArray,
+    ) {
+        val validCount = table.validCount
+        val hTanX = table.hTanX
+        val hTanY = table.hTanY
+        val hTanZ = table.hTanZ
+        val lodLo = table.lodLo
+        val lodHi = table.lodHi
+        val lodFrac = table.lodFrac
+        val weights = table.normalizedWeight
+        val hasWeights = table.hasWeights
+        val invS = 1.0 / levelSize
+
+        for (face in 0 until FACE_COUNT) {
+            val dst = dstLevel[face]
+            var di = 0
+            for (y in 0 until levelSize) {
+                val v = (y + 0.5) * invS
+                for (x in 0 until levelSize) {
+                    faceDirectionInto(face, (x + 0.5) * invS, v, dir)
+                    val nx = dir[0].toFloat()
+                    val ny = dir[1].toFloat()
+                    val nz = dir[2].toFloat()
+                    val tx: Float
+                    val ty: Float
+                    val tz: Float
+                    if (abs(nz) < 0.999f) {
+                        val invT = 1f / sqrt(nx * nx + ny * ny)
+                        tx = -ny * invT
+                        ty = nx * invT
+                        tz = 0f
+                    } else {
+                        val invT = 1f / sqrt(ny * ny + nz * nz)
+                        tx = 0f
+                        ty = -nz * invT
+                        tz = ny * invT
+                    }
+                    val bx = ny * tz - nz * ty
+                    val by = nz * tx - nx * tz
+                    val bz = nx * ty - ny * tx
+
+                    if (hasWeights) {
+                        var sumR = 0f
+                        var sumG = 0f
+                        var sumB = 0f
+                        for (k in 0 until validCount) {
+                            val htx = hTanX[k]
+                            val hty = hTanY[k]
+                            val htz = hTanZ[k]
+                            val hx = tx * htx + bx * hty + nx * htz
+                            val hy = ty * htx + by * hty + ny * htz
+                            val hz = tz * htx + bz * hty + nz * htz
+                            val twoNdotH = 2f * htz
+                            val lx = twoNdotH * hx - nx
+                            val ly = twoNdotH * hy - ny
+                            val lz = twoNdotH * hz - nz
+                            sampleCubemapTrilinear(
+                                boxPyramid,
+                                size,
+                                lx,
+                                ly,
+                                lz,
+                                lodLo[k],
+                                lodHi[k],
+                                lodFrac[k],
+                                sampleRgb,
+                            )
+                            val w = weights[k]
+                            sumR += sampleRgb[0] * w
+                            sumG += sampleRgb[1] * w
+                            sumB += sampleRgb[2] * w
+                        }
+                        dst[di] = sumR
+                        dst[di + 1] = sumG
+                        dst[di + 2] = sumB
+                    } else {
+                        sampleCubemapTrilinear(boxPyramid, size, nx, ny, nz, level, level, 0f, sampleRgb)
+                        dst[di] = sampleRgb[0]
+                        dst[di + 1] = sampleRgb[1]
+                        dst[di + 2] = sampleRgb[2]
+                    }
+                    di += 3
+                }
+            }
+        }
     }
 
     private fun ggxSampleCountForLevel(level: Int): Int = when {
@@ -395,20 +963,12 @@ object DynamicCubemap {
         return (bits.toLong() and 0xFFFFFFFFL).toDouble() * 2.3283064365386963e-10
     }
 
-    /** Builds a fast linear box-filtered mip pyramid of [level0] for filtered importance sampling. */
-    private fun buildBoxPyramid(
-        level0: Array<FloatArray>,
+    /** Populates a linear box-filtered mip pyramid in-place from `pyramid[0]` for filtered importance sampling. */
+    private fun fillBoxPyramid(
+        pyramid: Array<Array<FloatArray>>,
         size: Int,
         levels: Int,
-    ): Array<Array<FloatArray>> {
-        val pyramid = Array(levels) { level ->
-            if (level == 0) {
-                level0
-            } else {
-                val s = size shr level
-                Array(FACE_COUNT) { FloatArray(s * s * 3) }
-            }
-        }
+    ) {
         for (level in 1 until levels) {
             val parentSize = size shr (level - 1)
             val s = size shr level
@@ -433,105 +993,95 @@ object DynamicCubemap {
                 }
             }
         }
-        return pyramid
     }
 
-    /** Trilinear cubemap lookup matching [faceDirectionInto]'s OpenGL face convention. */
+    /** Float-precision trilinear cubemap lookup matching [faceDirectionInto]'s OpenGL face convention. */
     private fun sampleCubemapTrilinear(
         pyramid: Array<Array<FloatArray>>,
         baseSize: Int,
-        levels: Int,
-        dx: Double,
-        dy: Double,
-        dz: Double,
-        lod: Double,
-        outRgb: DoubleArray,
+        dx: Float,
+        dy: Float,
+        dz: Float,
+        lo: Int,
+        hi: Int,
+        frac: Float,
+        outRgb: FloatArray,
     ) {
         val ax = abs(dx)
         val ay = abs(dy)
         val az = abs(dz)
         val face: Int
-        val sc: Double
-        val tc: Double
+        val sc: Float
+        val tc: Float
+        val ma: Float
         if (ax >= ay && ax >= az) {
-            val inv = 1.0 / max(ax, 1e-12)
-            if (dx >= 0.0) {
+            ma = ax
+            if (dx >= 0f) {
                 face = FACE_POS_X
-                sc = -dz * inv
-                tc = -dy * inv
+                sc = -dz
             } else {
                 face = FACE_NEG_X
-                sc = dz * inv
-                tc = -dy * inv
+                sc = dz
             }
-        } else if (ay >= ax && ay >= az) {
-            val inv = 1.0 / max(ay, 1e-12)
-            if (dy >= 0.0) {
+            tc = -dy
+        } else if (ay >= az) {
+            ma = ay
+            sc = dx
+            if (dy >= 0f) {
                 face = FACE_POS_Y
-                sc = dx * inv
-                tc = dz * inv
+                tc = dz
             } else {
                 face = FACE_NEG_Y
-                sc = dx * inv
-                tc = -dz * inv
+                tc = -dz
             }
         } else {
-            val inv = 1.0 / max(az, 1e-12)
-            if (dz >= 0.0) {
+            ma = az
+            if (dz >= 0f) {
                 face = FACE_POS_Z
-                sc = dx * inv
-                tc = -dy * inv
+                sc = dx
             } else {
                 face = FACE_NEG_Z
-                sc = -dx * inv
-                tc = -dy * inv
+                sc = -dx
             }
+            tc = -dy
         }
-        val u = ((sc + 1.0) * 0.5).coerceIn(0.0, 1.0)
-        val v = ((tc + 1.0) * 0.5).coerceIn(0.0, 1.0)
-
-        val clampedLod = lod.coerceIn(0.0, (levels - 1).toDouble())
-        val lo = floor(clampedLod).toInt()
-        val hi = min(lo + 1, levels - 1)
-        val frac = clampedLod - lo
+        val halfInv = 0.5f / max(ma, 1e-12f)
+        val u = sc * halfInv + 0.5f
+        val v = tc * halfInv + 0.5f
 
         sampleFaceBilinear(pyramid[lo][face], baseSize shr lo, u, v, outRgb)
-        if (hi != lo && frac > 1e-4) {
+        if (hi != lo) {
             val r0 = outRgb[0]
             val g0 = outRgb[1]
             val b0 = outRgb[2]
             sampleFaceBilinear(pyramid[hi][face], baseSize shr hi, u, v, outRgb)
-            val invFrac = 1.0 - frac
-            outRgb[0] = r0 * invFrac + outRgb[0] * frac
-            outRgb[1] = g0 * invFrac + outRgb[1] * frac
-            outRgb[2] = b0 * invFrac + outRgb[2] * frac
+            outRgb[0] = r0 + (outRgb[0] - r0) * frac
+            outRgb[1] = g0 + (outRgb[1] - g0) * frac
+            outRgb[2] = b0 + (outRgb[2] - b0) * frac
         }
     }
 
     private fun sampleFaceBilinear(
         faceData: FloatArray,
         s: Int,
-        u: Double,
-        v: Double,
-        outRgb: DoubleArray,
+        u: Float,
+        v: Float,
+        outRgb: FloatArray,
     ) {
-        if (s <= 1) {
-            outRgb[0] = faceData[0].toDouble()
-            outRgb[1] = faceData[1].toDouble()
-            outRgb[2] = faceData[2].toDouble()
-            return
-        }
-        val fx = (u * s - 0.5).coerceIn(0.0, (s - 1).toDouble())
-        val fy = (v * s - 0.5).coerceIn(0.0, (s - 1).toDouble())
-        val x0 = floor(fx).toInt()
-        val y0 = floor(fy).toInt()
-        val x1 = min(x0 + 1, s - 1)
-        val y1 = min(y0 + 1, s - 1)
+        val maxIdx = s - 1
+        val fx = max(0f, min(u * s - 0.5f, maxIdx.toFloat()))
+        val fy = max(0f, min(v * s - 0.5f, maxIdx.toFloat()))
+        val x0 = fx.toInt()
+        val y0 = fy.toInt()
+        val x1 = min(x0 + 1, maxIdx)
+        val y1 = min(y0 + 1, maxIdx)
         val tx = fx - x0
         val ty = fy - y0
-        val w00 = (1.0 - tx) * (1.0 - ty)
-        val w10 = tx * (1.0 - ty)
-        val w01 = (1.0 - tx) * ty
+        val omt = 1f - tx
+        val omy = 1f - ty
+        val w00 = omt * omy
+        val w10 = tx * omy
+        val w01 = omt * ty
         val w11 = tx * ty
         val i00 = (y0 * s + x0) * 3
         val i10 = (y0 * s + x1) * 3

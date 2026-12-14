@@ -26,6 +26,7 @@ class SharedStateAndParityTest {
         assertEquals(LiveRegionMode.Polite, StatePrimitivesDefaults.liveRegionMode(StateBlockKind.EMPTY))
         assertEquals(LiveRegionMode.Polite, StatePrimitivesDefaults.liveRegionMode(StateBlockKind.LOADING))
         assertEquals(LiveRegionMode.Polite, StatePrimitivesDefaults.liveRegionMode(StateBlockKind.OFFLINE))
+        assertEquals(LiveRegionMode.Polite, StatePrimitivesDefaults.liveRegionMode(StateBlockKind.STALE))
     }
 
     @Test

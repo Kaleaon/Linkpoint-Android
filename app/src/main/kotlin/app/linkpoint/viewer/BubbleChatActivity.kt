@@ -1,8 +1,10 @@
 package app.linkpoint.viewer
 
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import androidx.activity.ComponentActivity
@@ -21,10 +23,18 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.lifecycleScope
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.locale.AppLanguages
+import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -32,6 +42,11 @@ import app.linkpoint.viewer.ui.BubbleChatPanel
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.ThemedButton
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
 
 /**
  * Lightweight, embeddable floating chat bubble activity for Android 11+ (API 30+).
@@ -56,38 +71,68 @@ class BubbleChatActivity : ComponentActivity() {
         }
     }
 
+    override fun attachBaseContext(newBase: Context) {
+        val languageTag = Prefs.readAppLanguageTag(newBase)
+        val wrapped = if (languageTag.isNotEmpty()) {
+            AppLocaleController.wrapContext(newBase, languageTag)
+        } else {
+            LocalizedContextProvider.wrap(newBase)
+        }
+        super.attachBaseContext(wrapped)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         deepLinkState.value = NotificationDeepLink.parseFromIntent(intent)
         hostState.value = resolveApplicationHost()
+        observeAppLanguageChanges()
 
         setContent {
             val host = hostState.value
             val deepLink = deepLinkState.value
+            val appLanguageTag = if (host != null) {
+                host.appLanguageTag.collectAsState().value
+            } else {
+                remember { Prefs.readAppLanguageTag(this@BubbleChatActivity) }
+            }
+            val systemLayoutDirection = LocalLayoutDirection.current
+            val resolvedLayoutDirection = remember(appLanguageTag, systemLayoutDirection) {
+                if (appLanguageTag.isBlank()) {
+                    systemLayoutDirection
+                } else if (AppLanguages.isRtl(appLanguageTag)) {
+                    LayoutDirection.Rtl
+                } else {
+                    LayoutDirection.Ltr
+                }
+            }
             if (host == null) {
-                LinkpointTheme(palette = Palettes.byKey("")) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .systemBarsPadding()
-                            .imePadding(),
-                        color = MaterialTheme.colorScheme.background,
-                    ) {
-                        Column(
+                CompositionLocalProvider(
+                    LocalLayoutDirection provides resolvedLayoutDirection,
+                ) {
+                    LinkpointTheme(palette = Palettes.byKey("")) {
+                        Surface(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(24.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-                            horizontalAlignment = Alignment.CenterHorizontally,
+                                .systemBarsPadding()
+                                .imePadding(),
+                            color = MaterialTheme.colorScheme.background,
                         ) {
-                            Text(
-                                text = stringResource(R.string.bubble_chat_unavailable),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            ThemedButton(onClick = { openInMainApp(deepLink) }) {
-                                Text(stringResource(R.string.bubble_chat_open_in_app))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(24.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.bubble_chat_unavailable),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                ThemedButton(onClick = { openInMainApp(deepLink) }) {
+                                    Text(stringResource(R.string.bubble_chat_open_in_app))
+                                }
                             }
                         }
                     }
@@ -103,6 +148,7 @@ class BubbleChatActivity : ComponentActivity() {
                 CompositionLocalProvider(
                     LocalHapticsEnabled provides hapticsEnabled,
                     LocalReduceMotionPreference provides reduceMotionEnabled,
+                    LocalLayoutDirection provides resolvedLayoutDirection,
                 ) {
                     LinkpointTheme(
                         palette = Palettes.byKey(paletteKey),
@@ -126,6 +172,20 @@ class BubbleChatActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    private fun observeAppLanguageChanges() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return
+        lifecycleScope.launch {
+            snapshotFlow { hostState.value }
+                .filterNotNull()
+                .distinctUntilChanged()
+                .collectLatest { host ->
+                    host.appLanguageTag.drop(1).collect {
+                        recreate()
+                    }
+                }
         }
     }
 
