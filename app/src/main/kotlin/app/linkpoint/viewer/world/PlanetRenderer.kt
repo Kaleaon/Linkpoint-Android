@@ -25,6 +25,12 @@ import com.google.android.filament.Viewport
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
+/** Pre-generated cubesphere terrain and sea meshes built off the UI thread. */
+data class PlanetMeshes(
+    val terrain: PlanetMesh,
+    val sea: PlanetMesh,
+)
+
 /**
  * B0 planet renderer: Filament surface + seeded cubesphere terrain + sea
  * sphere + avatar marker, driven by a [WorldSession].
@@ -39,17 +45,19 @@ import java.nio.ByteOrder
 class PlanetRenderer(
     context: Context,
     private val session: WorldSession,
+    meshes: PlanetMeshes,
     /** Current control intent, read each frame; pads write, renderer consumes. */
     val input: () -> MoveInput,
-) : SurfaceHolder.Callback, Choreographer.FrameCallback {
+) : SurfaceHolder.Callback,
+    Choreographer.FrameCallback {
 
     private val engine: Engine = Engine.create(Engine.Backend.OPENGL)
-    private val renderer: Renderer = engine.createRenderer()
-    private val scene: Scene = engine.createScene()
-    private val view: View = engine.createView()
-    private val cameraEntity = EntityManager.get().create()
-    private val camera: Camera = engine.createCamera(cameraEntity)
-    private val materials = Materials(engine, context)
+    private var renderer: Renderer? = null
+    private var scene: Scene? = null
+    private var view: View? = null
+    private var cameraEntity = 0
+    private var camera: Camera? = null
+    private var materials: Materials? = null
     private var swapChain: SwapChain? = null
     private var width = 1
     private var height = 1
@@ -64,16 +72,28 @@ class PlanetRenderer(
     private var skybox: Skybox? = null
 
     init {
-        view.scene = scene
-        view.camera = camera
-        skybox = Skybox.Builder().color(0.35f, 0.55f, 0.85f, 1f).build(engine).also { scene.skybox = it }
-        buildTerrain()
-        buildSea()
-        avatarEntity = buildAvatarMarker()
+        try {
+            renderer = engine.createRenderer()
+            val sc = engine.createScene().also { scene = it }
+            val v = engine.createView().also { view = it }
+            val camEnt = EntityManager.get().create().also { cameraEntity = it }
+            val cam = engine.createCamera(camEnt).also { camera = it }
+            materials = Materials(engine, context)
+            v.scene = sc
+            v.camera = cam
+            skybox = Skybox.Builder().color(0.35f, 0.55f, 0.85f, 1f).build(engine).also { sc.skybox = it }
+            buildTerrain(meshes.terrain)
+            buildSea(meshes.sea)
+            avatarEntity = buildAvatarMarker()
+        } catch (t: Throwable) {
+            destroy()
+            throw t
+        }
     }
 
-    private fun primInstance(r: Float, g: Float, b: Float, a: Float = 1f): MaterialInstance =
-        materials.prim.createInstance().also { mi ->
+    private fun primInstance(r: Float, g: Float, b: Float, a: Float = 1f): MaterialInstance {
+        val mats = checkNotNull(materials) { "PlanetRenderer materials not initialized" }
+        return mats.prim.createInstance().also { mi ->
             mi.setParameter("uColor", r, g, b, a)
             mi.setParameter("uLightDir", 0.4f, 0.8f, 0.45f)
             mi.setParameter("uLightColor", 0.85f, 0.82f, 0.75f)
@@ -83,18 +103,23 @@ class PlanetRenderer(
             mi.setParameter("uFullbright", 0f)
             mi.setParameter("uUvXform", 1f, 1f, 0f, 0f)
             mi.setParameter("uRotation", 0f)
-            mi.setParameter("uTexture", materials.white, materials.sampler)
+            mi.setParameter("uTexture", mats.white, mats.sampler)
             instances += mi
         }
+    }
 
     /** Upload interleaved position + tangent-quat + uv (the prim material layout). */
     private fun upload(positions: FloatArray, normals: FloatArray, uvs: FloatArray, indices: IntArray, mi: MaterialInstance, bounds: Float): Int {
+        val sc = checkNotNull(scene) { "PlanetRenderer scene not initialized" }
         val vertexCount = positions.size / 3
         val data = ByteBuffer.allocateDirect(vertexCount * Geometry.STRIDE).order(ByteOrder.nativeOrder())
         for (v in 0 until vertexCount) {
-            data.putFloat(positions[v * 3]); data.putFloat(positions[v * 3 + 1]); data.putFloat(positions[v * 3 + 2])
+            data.putFloat(positions[v * 3])
+            data.putFloat(positions[v * 3 + 1])
+            data.putFloat(positions[v * 3 + 2])
             Geometry.packNormalToTangentQuatShort4(normals[v * 3], normals[v * 3 + 1], normals[v * 3 + 2], data)
-            data.putFloat(uvs[v * 2]); data.putFloat(uvs[v * 2 + 1])
+            data.putFloat(uvs[v * 2])
+            data.putFloat(uvs[v * 2 + 1])
         }
         data.flip()
         val vb = VertexBuffer.Builder().bufferCount(1).vertexCount(vertexCount)
@@ -117,23 +142,20 @@ class PlanetRenderer(
             .material(0, mi)
             .culling(false).castShadows(false).receiveShadows(false)
             .build(engine, entity)
-        scene.addEntity(entity)
-        entities += entity; vertexBuffers += vb; indexBuffers += ib
+        sc.addEntity(entity)
+        entities += entity
+        vertexBuffers += vb
+        indexBuffers += ib
         return entity
     }
 
-    private fun buildTerrain() {
-        val mesh = PlanetMesh.generate(session, resolution = 48)
+    private fun buildTerrain(mesh: PlanetMesh) {
         upload(mesh.positions, mesh.normals, mesh.uvs, mesh.indices, primInstance(0.32f, 0.62f, 0.30f), (session.params.radius + 8.0).toFloat())
     }
 
-    private fun buildSea() {
-        // Sea-level sphere: terrain below radius reads as ocean floor.
-        val sea = object : WorldSession by session {
-            override fun heightAt(direction: Vec3d): Double = 0.0
-        }
-        val mesh = PlanetMesh.generate(sea, resolution = 32)
-        val mi = materials.flat.createInstance().also {
+    private fun buildSea(mesh: PlanetMesh) {
+        val mats = checkNotNull(materials) { "PlanetRenderer materials not initialized" }
+        val mi = mats.flat.createInstance().also {
             it.setParameter("uColor", 0.10f, 0.35f, 0.75f, 0.72f)
             instances += it
         }
@@ -158,29 +180,36 @@ class PlanetRenderer(
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
+        if (destroyed) return
         if (swapChain == null) swapChain = engine.createSwapChain(holder.surface)
         Choreographer.getInstance().postFrameCallback(this)
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        if (destroyed) return
         this.width = width.coerceAtLeast(1)
         this.height = height.coerceAtLeast(1)
-        view.viewport = Viewport(0, 0, this.width, this.height)
-        camera.setProjection(60.0, this.width.toDouble() / this.height.toDouble(), 0.1, 2000.0, Camera.Fov.VERTICAL)
+        view?.viewport = Viewport(0, 0, this.width, this.height)
+        camera?.setProjection(60.0, this.width.toDouble() / this.height.toDouble(), 0.1, 2000.0, Camera.Fov.VERTICAL)
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         Choreographer.getInstance().removeFrameCallback(this)
-        swapChain?.let { engine.destroySwapChain(it) }
-        swapChain = null
+        if (!destroyed) {
+            swapChain?.let { engine.destroySwapChain(it) }
+            swapChain = null
+        }
     }
 
     override fun doFrame(frameTimeNs: Long) {
         if (destroyed) return
+        val activeRenderer = renderer ?: return
+        val activeView = view ?: return
+        val activeCamera = camera ?: return
         Choreographer.getInstance().postFrameCallback(this)
         val dt = if (lastFrameNs == 0L) 0.0 else (frameTimeNs - lastFrameNs) / 1e9
         lastFrameNs = frameTimeNs
-        session.tick(input(), dt)
+        val _ = session.tick(input(), dt)
 
         // Avatar marker transform from f64 state, converted at upload.
         val st = session.state
@@ -191,21 +220,30 @@ class PlanetRenderer(
             val m = FloatArray(16)
             // Column-major T * R.
             val (x, y, z, w) = listOf(o.x, o.y, o.z, o.w)
-            m[0] = (1 - 2 * (y * y + z * z)).toFloat(); m[1] = (2 * (x * y + z * w)).toFloat(); m[2] = (2 * (x * z - y * w)).toFloat()
-            m[4] = (2 * (x * y - z * w)).toFloat(); m[5] = (1 - 2 * (x * x + z * z)).toFloat(); m[6] = (2 * (y * z + x * w)).toFloat()
-            m[8] = (2 * (x * z + y * w)).toFloat(); m[9] = (2 * (y * z - x * w)).toFloat(); m[10] = (1 - 2 * (x * x + y * y)).toFloat()
-            m[12] = st.position.x.toFloat(); m[13] = st.position.y.toFloat(); m[14] = st.position.z.toFloat(); m[15] = 1f
+            m[0] = (1 - 2 * (y * y + z * z)).toFloat()
+            m[1] = (2 * (x * y + z * w)).toFloat()
+            m[2] = (2 * (x * z - y * w)).toFloat()
+            m[4] = (2 * (x * y - z * w)).toFloat()
+            m[5] = (1 - 2 * (x * x + z * z)).toFloat()
+            m[6] = (2 * (y * z + x * w)).toFloat()
+            m[8] = (2 * (x * z + y * w)).toFloat()
+            m[9] = (2 * (y * z - x * w)).toFloat()
+            m[10] = (1 - 2 * (x * x + y * y)).toFloat()
+            m[12] = st.position.x.toFloat()
+            m[13] = st.position.y.toFloat()
+            m[14] = st.position.z.toFloat()
+            m[15] = 1f
             tm.setTransform(inst, m)
         }
 
         val (camPos, _) = session.cameraPose()
         val look = st.position + st.up * 1.6
-        camera.lookAt(camPos.x, camPos.y, camPos.z, look.x, look.y, look.z, st.up.x, st.up.y, st.up.z)
+        activeCamera.lookAt(camPos.x, camPos.y, camPos.z, look.x, look.y, look.z, st.up.x, st.up.y, st.up.z)
 
         val sc = swapChain ?: return
-        if (renderer.beginFrame(sc, frameTimeNs)) {
-            renderer.render(view)
-            renderer.endFrame()
+        if (activeRenderer.beginFrame(sc, frameTimeNs)) {
+            activeRenderer.render(activeView)
+            activeRenderer.endFrame()
         }
     }
 
@@ -215,22 +253,53 @@ class PlanetRenderer(
         Choreographer.getInstance().removeFrameCallback(this)
         swapChain?.let { engine.destroySwapChain(it) }
         swapChain = null
+        val sc = scene
         entities.forEach { e ->
-            scene.remove(e)
+            sc?.remove(e)
             engine.destroyEntity(e)
             EntityManager.get().destroy(e)
         }
+        entities.clear()
         vertexBuffers.forEach { engine.destroyVertexBuffer(it) }
+        vertexBuffers.clear()
         indexBuffers.forEach { engine.destroyIndexBuffer(it) }
+        indexBuffers.clear()
         instances.forEach { engine.destroyMaterialInstance(it) }
+        instances.clear()
         skybox?.let { engine.destroySkybox(it) }
-        materials.destroy()
-        engine.destroyCameraComponent(cameraEntity)
-        EntityManager.get().destroy(cameraEntity)
-        engine.destroyView(view)
-        engine.destroyScene(scene)
-        engine.destroyRenderer(renderer)
+        skybox = null
+        materials?.destroy()
+        materials = null
+        if (cameraEntity != 0) {
+            if (camera != null) {
+                engine.destroyCameraComponent(cameraEntity)
+                camera = null
+            }
+            EntityManager.get().destroy(cameraEntity)
+            cameraEntity = 0
+        }
+        view?.let { engine.destroyView(it) }
+        view = null
+        scene?.let { engine.destroyScene(it) }
+        scene = null
+        renderer?.let { engine.destroyRenderer(it) }
+        renderer = null
         engine.destroy()
     }
 
+    companion object {
+        const val TERRAIN_RESOLUTION = 48
+        const val SEA_RESOLUTION = 32
+
+        /** Build terrain and sea meshes off the UI thread before constructing [PlanetRenderer]. */
+        fun generateMeshes(session: WorldSession): PlanetMeshes {
+            val terrain = PlanetMesh.generate(session, resolution = TERRAIN_RESOLUTION)
+            // Sea-level sphere: terrain below radius reads as ocean floor.
+            val sea = object : WorldSession by session {
+                override fun heightAt(direction: Vec3d): Double = 0.0
+            }
+            val seaMesh = PlanetMesh.generate(sea, resolution = SEA_RESOLUTION)
+            return PlanetMeshes(terrain = terrain, sea = seaMesh)
+        }
+    }
 }
