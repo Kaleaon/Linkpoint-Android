@@ -109,6 +109,10 @@ class AdaptiveOptimizationPipelineTest {
         assertEquals(2, saver.sunCascadeReduction)
         assertFalse(saver.allowSpotShadows)
         assertFalse(saver.allowWaterRefraction)
+        assertEquals(0.25f, saver.localLightScale, 0.001f)
+        assertFalse(saver.allowProjectorPrefetch)
+        assertEquals(0.0f, saver.weatherDropScale, 0.001f)
+        assertEquals(4.0f, saver.weatherShelterCheckIntervalScale, 0.001f)
     }
 
     @Test
@@ -121,6 +125,10 @@ class AdaptiveOptimizationPipelineTest {
         assertEquals(0, full.sunCascadeReduction)
         assertTrue(full.allowSpotShadows)
         assertTrue(full.allowWaterRefraction)
+        assertEquals(1.0f, full.localLightScale, 0.001f)
+        assertTrue(full.allowProjectorPrefetch)
+        assertEquals(1.0f, full.weatherDropScale, 0.001f)
+        assertEquals(1.0f, full.weatherShelterCheckIntervalScale, 0.001f)
 
         // ELEVATED thermal pressure immediately caps FULL -> BALANCED and holds there on fast frames.
         val elevated = gov.recordFrameTimeNanos(
@@ -136,6 +144,10 @@ class AdaptiveOptimizationPipelineTest {
         assertEquals(1, elevated.sunCascadeReduction)
         assertFalse(elevated.allowSpotShadows)
         assertFalse(elevated.allowWaterRefraction)
+        assertEquals(0.5f, elevated.localLightScale, 0.001f)
+        assertTrue(elevated.allowProjectorPrefetch)
+        assertEquals(0.5f, elevated.weatherDropScale, 0.001f)
+        assertEquals(2.0f, elevated.weatherShelterCheckIntervalScale, 0.001f)
 
         repeat(10) {
             val _ = gov.recordFrameTimeNanos(

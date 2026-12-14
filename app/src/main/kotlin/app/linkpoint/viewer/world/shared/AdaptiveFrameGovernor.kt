@@ -43,6 +43,10 @@ class AdaptiveFrameGovernor(
         val sunCascadeReduction: Int,
         val allowSpotShadows: Boolean,
         val allowWaterRefraction: Boolean,
+        val localLightScale: Float = 1.0f,
+        val allowProjectorPrefetch: Boolean = true,
+        val weatherDropScale: Float = 1.0f,
+        val weatherShelterCheckIntervalScale: Float = 1.0f,
     )
 
     private var currentTier: BudgetTier = BudgetTier.FULL
@@ -151,6 +155,10 @@ class AdaptiveFrameGovernor(
             sunCascadeReduction = 0,
             allowSpotShadows = true,
             allowWaterRefraction = true,
+            localLightScale = 1.0f,
+            allowProjectorPrefetch = true,
+            weatherDropScale = 1.0f,
+            weatherShelterCheckIntervalScale = 1.0f,
         )
 
         BudgetTier.BALANCED -> BudgetSnapshot(
@@ -174,6 +182,10 @@ class AdaptiveFrameGovernor(
             sunCascadeReduction = 1,
             allowSpotShadows = false,
             allowWaterRefraction = false,
+            localLightScale = 0.5f,
+            allowProjectorPrefetch = true,
+            weatherDropScale = 0.5f,
+            weatherShelterCheckIntervalScale = 2.0f,
         )
 
         BudgetTier.CONSERVE -> BudgetSnapshot(
@@ -197,6 +209,10 @@ class AdaptiveFrameGovernor(
             sunCascadeReduction = 2,
             allowSpotShadows = false,
             allowWaterRefraction = false,
+            localLightScale = 0.25f,
+            allowProjectorPrefetch = false,
+            weatherDropScale = 0.0f,
+            weatherShelterCheckIntervalScale = 4.0f,
         )
     }
 

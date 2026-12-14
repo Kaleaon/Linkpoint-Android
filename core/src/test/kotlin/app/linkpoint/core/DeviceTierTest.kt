@@ -124,6 +124,10 @@ class DeviceTierTest {
         assertFalse(constrained.glassEffectsEnabled)
         assertEquals(512, constrained.cacheTotalLimitMb)
         assertEquals("low", constrained.recommendedGraphicsPresetKey)
+        assertEquals(6, constrained.maxFilamentLocalLights)
+        assertEquals(2, constrained.maxGlesLocalLights)
+        assertEquals(256, constrained.maxParticles)
+        assertEquals(256, constrained.maxWeatherDrops)
 
         for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
             val defaults = DeviceTierDefaults.forTier(tier)
@@ -142,6 +146,15 @@ class DeviceTierTest {
             assertEquals(AssetCacheManager.DEFAULT_TOTAL_CACHE_MB, defaults.cacheTotalLimitMb)
         }
         assertEquals("mid", DeviceTierDefaults.STANDARD.recommendedGraphicsPresetKey)
+        assertEquals(16, DeviceTierDefaults.STANDARD.maxFilamentLocalLights)
+        assertEquals(6, DeviceTierDefaults.STANDARD.maxGlesLocalLights)
+        assertEquals(1024, DeviceTierDefaults.STANDARD.maxParticles)
+        assertEquals(640, DeviceTierDefaults.STANDARD.maxWeatherDrops)
+
         assertEquals("high", DeviceTierDefaults.HIGH_END.recommendedGraphicsPresetKey)
+        assertEquals(24, DeviceTierDefaults.HIGH_END.maxFilamentLocalLights)
+        assertEquals(8, DeviceTierDefaults.HIGH_END.maxGlesLocalLights)
+        assertEquals(1536, DeviceTierDefaults.HIGH_END.maxParticles)
+        assertEquals(1024, DeviceTierDefaults.HIGH_END.maxWeatherDrops)
     }
 }

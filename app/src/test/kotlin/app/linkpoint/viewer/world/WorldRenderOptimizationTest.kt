@@ -50,6 +50,29 @@ class WorldRenderOptimizationTest {
             assertTrue("${curr.label} shadow detail should not regress", curr.shadowDetail >= prev.shadowDetail)
             assertTrue("${curr.label} bounce light should not regress", curr.bounceLightLevel >= prev.bounceLightLevel)
             assertTrue("${curr.label} adaptive exposure should not regress", !prev.adaptiveExposure || curr.adaptiveExposure)
+            assertTrue(
+                "${curr.label} Filament local lights should not regress",
+                curr.maxFilamentLocalLights >= prev.maxFilamentLocalLights,
+            )
+            assertTrue(
+                "${curr.label} GLES local lights should not regress",
+                curr.maxGlesLocalLights >= prev.maxGlesLocalLights,
+            )
+            assertTrue(
+                "${curr.label} particle cap should not regress",
+                curr.maxParticles >= prev.maxParticles,
+            )
+            assertTrue(
+                "${curr.label} weather drop cap should not regress",
+                curr.maxWeatherDrops >= prev.maxWeatherDrops,
+            )
+        }
+
+        for (preset in listOf(GraphicsPreset.HIGH, GraphicsPreset.HIGH_ULTRA, GraphicsPreset.ULTRA)) {
+            assertEquals(24, preset.maxFilamentLocalLights)
+            assertEquals(8, preset.maxGlesLocalLights)
+            assertEquals(1536, preset.maxParticles)
+            assertEquals(1024, preset.maxWeatherDrops)
         }
 
         for (preset in GraphicsPreset.entries) {

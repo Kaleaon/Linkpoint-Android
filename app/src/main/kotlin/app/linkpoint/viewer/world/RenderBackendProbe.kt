@@ -622,6 +622,7 @@ object RenderBackendProbe {
                 predictivePreloader = predictivePreloader,
                 sharedPool = sharedResourcePool,
                 legacyMaterialFetcher = legacyMaterialFetcher,
+                deviceTier = deviceTier,
             )
             return gles to preFlight
         }
@@ -675,6 +676,7 @@ object RenderBackendProbe {
                 predictivePreloader = predictivePreloader,
                 sharedPool = sharedResourcePool,
                 legacyMaterialFetcher = legacyMaterialFetcher,
+                deviceTier = deviceTier,
             )
             gles to fallbackStatus
         }

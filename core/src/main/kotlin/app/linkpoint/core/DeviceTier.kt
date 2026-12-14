@@ -53,6 +53,10 @@ data class DeviceTierDefaults(
     val glassEffectsEnabled: Boolean,
     val cacheTotalLimitMb: Int,
     val recommendedGraphicsPresetKey: String,
+    val maxFilamentLocalLights: Int = DEFAULT_STANDARD_FILAMENT_LOCAL_LIGHTS,
+    val maxGlesLocalLights: Int = DEFAULT_STANDARD_GLES_LOCAL_LIGHTS,
+    val maxParticles: Int = DEFAULT_STANDARD_MAX_PARTICLES,
+    val maxWeatherDrops: Int = DEFAULT_STANDARD_MAX_WEATHER_DROPS,
 ) {
     companion object {
         private const val SSAO_OFF_KEY = "off"
@@ -60,6 +64,18 @@ data class DeviceTierDefaults(
         private const val DEFAULT_DRAW_DISTANCE_METERS = 128f
         private const val DEFAULT_DRAWN_OBJECTS = 1000
         private const val DEFAULT_VRAM_BUDGET_MB = 256
+        private const val DEFAULT_CONSTRAINED_FILAMENT_LOCAL_LIGHTS = 6
+        private const val DEFAULT_CONSTRAINED_GLES_LOCAL_LIGHTS = 2
+        private const val DEFAULT_CONSTRAINED_MAX_PARTICLES = 256
+        private const val DEFAULT_CONSTRAINED_MAX_WEATHER_DROPS = 256
+        private const val DEFAULT_STANDARD_FILAMENT_LOCAL_LIGHTS = 16
+        private const val DEFAULT_STANDARD_GLES_LOCAL_LIGHTS = 6
+        private const val DEFAULT_STANDARD_MAX_PARTICLES = 1024
+        private const val DEFAULT_STANDARD_MAX_WEATHER_DROPS = 640
+        private const val DEFAULT_HIGH_END_FILAMENT_LOCAL_LIGHTS = 24
+        private const val DEFAULT_HIGH_END_GLES_LOCAL_LIGHTS = 8
+        private const val DEFAULT_HIGH_END_MAX_PARTICLES = 1536
+        private const val DEFAULT_HIGH_END_MAX_WEATHER_DROPS = 1024
 
         val CONSTRAINED: DeviceTierDefaults = DeviceTierDefaults(
             tier = DeviceTier.CONSTRAINED,
@@ -76,6 +92,10 @@ data class DeviceTierDefaults(
             glassEffectsEnabled = false,
             cacheTotalLimitMb = 512,
             recommendedGraphicsPresetKey = "low",
+            maxFilamentLocalLights = DEFAULT_CONSTRAINED_FILAMENT_LOCAL_LIGHTS,
+            maxGlesLocalLights = DEFAULT_CONSTRAINED_GLES_LOCAL_LIGHTS,
+            maxParticles = DEFAULT_CONSTRAINED_MAX_PARTICLES,
+            maxWeatherDrops = DEFAULT_CONSTRAINED_MAX_WEATHER_DROPS,
         )
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
@@ -93,6 +113,10 @@ data class DeviceTierDefaults(
             glassEffectsEnabled = true,
             cacheTotalLimitMb = AssetCacheManager.DEFAULT_TOTAL_CACHE_MB,
             recommendedGraphicsPresetKey = "mid",
+            maxFilamentLocalLights = DEFAULT_STANDARD_FILAMENT_LOCAL_LIGHTS,
+            maxGlesLocalLights = DEFAULT_STANDARD_GLES_LOCAL_LIGHTS,
+            maxParticles = DEFAULT_STANDARD_MAX_PARTICLES,
+            maxWeatherDrops = DEFAULT_STANDARD_MAX_WEATHER_DROPS,
         )
 
         val HIGH_END: DeviceTierDefaults = DeviceTierDefaults(
@@ -110,6 +134,10 @@ data class DeviceTierDefaults(
             glassEffectsEnabled = true,
             cacheTotalLimitMb = AssetCacheManager.DEFAULT_TOTAL_CACHE_MB,
             recommendedGraphicsPresetKey = "high",
+            maxFilamentLocalLights = DEFAULT_HIGH_END_FILAMENT_LOCAL_LIGHTS,
+            maxGlesLocalLights = DEFAULT_HIGH_END_GLES_LOCAL_LIGHTS,
+            maxParticles = DEFAULT_HIGH_END_MAX_PARTICLES,
+            maxWeatherDrops = DEFAULT_HIGH_END_MAX_WEATHER_DROPS,
         )
 
         fun forTier(tier: DeviceTier): DeviceTierDefaults = when (tier) {

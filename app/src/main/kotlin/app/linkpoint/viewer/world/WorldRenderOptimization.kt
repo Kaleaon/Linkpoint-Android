@@ -87,6 +87,10 @@ enum class GraphicsPreset(
     val antiAliasingMode: AntiAliasingMode,
     val ssaoQuality: SsaoQuality,
     val ssrEnabled: Boolean,
+    val maxFilamentLocalLights: Int,
+    val maxGlesLocalLights: Int,
+    val maxParticles: Int,
+    val maxWeatherDrops: Int,
 ) {
     LOW(
         level = 0,
@@ -111,6 +115,10 @@ enum class GraphicsPreset(
         antiAliasingMode = AntiAliasingMode.FXAA,
         ssaoQuality = SsaoQuality.OFF,
         ssrEnabled = false,
+        maxFilamentLocalLights = 6,
+        maxGlesLocalLights = 2,
+        maxParticles = 256,
+        maxWeatherDrops = 256,
     ),
     LOW_MID(
         level = 1,
@@ -135,6 +143,10 @@ enum class GraphicsPreset(
         antiAliasingMode = AntiAliasingMode.FXAA,
         ssaoQuality = SsaoQuality.LOW,
         ssrEnabled = false,
+        maxFilamentLocalLights = 10,
+        maxGlesLocalLights = 4,
+        maxParticles = 512,
+        maxWeatherDrops = 384,
     ),
     MID(
         level = 2,
@@ -159,6 +171,10 @@ enum class GraphicsPreset(
         antiAliasingMode = AntiAliasingMode.FXAA,
         ssaoQuality = SsaoQuality.MEDIUM,
         ssrEnabled = false,
+        maxFilamentLocalLights = 16,
+        maxGlesLocalLights = 6,
+        maxParticles = 1024,
+        maxWeatherDrops = 640,
     ),
     MID_HIGH(
         level = 3,
@@ -183,6 +199,10 @@ enum class GraphicsPreset(
         antiAliasingMode = AntiAliasingMode.FXAA,
         ssaoQuality = SsaoQuality.MEDIUM,
         ssrEnabled = false,
+        maxFilamentLocalLights = 20,
+        maxGlesLocalLights = 7,
+        maxParticles = 1280,
+        maxWeatherDrops = 768,
     ),
     HIGH(
         level = 4,
@@ -207,6 +227,10 @@ enum class GraphicsPreset(
         antiAliasingMode = AntiAliasingMode.TAA,
         ssaoQuality = SsaoQuality.HIGH,
         ssrEnabled = true,
+        maxFilamentLocalLights = 24,
+        maxGlesLocalLights = 8,
+        maxParticles = 1536,
+        maxWeatherDrops = 1024,
     ),
     HIGH_ULTRA(
         level = 5,
@@ -231,6 +255,10 @@ enum class GraphicsPreset(
         antiAliasingMode = AntiAliasingMode.TAA,
         ssaoQuality = SsaoQuality.HIGH,
         ssrEnabled = true,
+        maxFilamentLocalLights = 24,
+        maxGlesLocalLights = 8,
+        maxParticles = 1536,
+        maxWeatherDrops = 1024,
     ),
     ULTRA(
         level = 6,
@@ -255,6 +283,10 @@ enum class GraphicsPreset(
         antiAliasingMode = AntiAliasingMode.TAA,
         ssaoQuality = SsaoQuality.HIGH,
         ssrEnabled = true,
+        maxFilamentLocalLights = 24,
+        maxGlesLocalLights = 8,
+        maxParticles = 1536,
+        maxWeatherDrops = 1024,
     ),
     ;
 
