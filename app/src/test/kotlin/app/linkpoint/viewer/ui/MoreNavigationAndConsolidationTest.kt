@@ -214,5 +214,93 @@ class MoreNavigationAndConsolidationTest {
             "AreaSearchResultRow must hide overflow trigger when no secondary actions exist",
             rowSrc.contains("hasOverflowActions"),
         )
+        assertTrue(
+            "AreaSearchPanel must resolve the current seat object from scene parentId per row",
+            areaSrc.contains("resolveSeatedObjectLocalId(") &&
+                rowSrc.contains("isSeatedOnItem"),
+        )
+    }
+
+    @Test
+    fun areaSearchResolveSeatedObjectLocalIdMatchesCurrentSeatAndLinksetRootOnly() {
+        val scene = app.linkpoint.core.scene.SceneStore()
+        val selfId = java.util.UUID.randomUUID()
+        val chairId = java.util.UUID.randomUUID()
+        val sofaRootId = java.util.UUID.randomUUID()
+        val sofaCushionId = java.util.UUID.randomUUID()
+
+        fun sendUpdate(spec: app.linkpoint.core.mock.ObjectSpec) {
+            scene.process(
+                app.linkpoint.core.net.Received(
+                    app.linkpoint.core.net.Msg.ObjectUpdate,
+                    app.linkpoint.core.mock.ObjectPackets.full(spec),
+                ),
+            )
+        }
+
+        sendUpdate(
+            app.linkpoint.core.mock.ObjectSpec(
+                localId = 100L,
+                fullId = chairId,
+                parent = 0L,
+                pcode = app.linkpoint.core.scene.PCode.PRIM,
+                position = app.linkpoint.core.scene.Vec3(128f, 128f, 25f),
+            ),
+        )
+        sendUpdate(
+            app.linkpoint.core.mock.ObjectSpec(
+                localId = 200L,
+                fullId = sofaRootId,
+                parent = 0L,
+                pcode = app.linkpoint.core.scene.PCode.PRIM,
+                position = app.linkpoint.core.scene.Vec3(130f, 128f, 25f),
+            ),
+        )
+        sendUpdate(
+            app.linkpoint.core.mock.ObjectSpec(
+                localId = 201L,
+                fullId = sofaCushionId,
+                parent = 200L,
+                pcode = app.linkpoint.core.scene.PCode.PRIM,
+                position = app.linkpoint.core.scene.Vec3(0f, 0f, 0.5f),
+            ),
+        )
+
+        // Ground-sitting: avatar has parentId == 0 -> no object row matches.
+        sendUpdate(
+            app.linkpoint.core.mock.ObjectSpec(
+                localId = 1L,
+                fullId = selfId,
+                parent = 0L,
+                pcode = app.linkpoint.core.scene.PCode.AVATAR,
+                position = app.linkpoint.core.scene.Vec3(128f, 128f, 25f),
+            ),
+        )
+        org.junit.Assert.assertEquals(null, resolveSeatedObjectLocalId(scene, selfId, isSeated = true))
+
+        // Seated on chair root prim #100 -> matches 100L only.
+        sendUpdate(
+            app.linkpoint.core.mock.ObjectSpec(
+                localId = 1L,
+                fullId = selfId,
+                parent = 100L,
+                pcode = app.linkpoint.core.scene.PCode.AVATAR,
+                position = app.linkpoint.core.scene.Vec3(0f, 0f, 0.5f),
+            ),
+        )
+        org.junit.Assert.assertEquals(100L, resolveSeatedObjectLocalId(scene, selfId, isSeated = true))
+        org.junit.Assert.assertEquals(null, resolveSeatedObjectLocalId(scene, selfId, isSeated = false))
+
+        // Seated on child prim #201 of sofa linkset #200 -> resolves to root prim #200.
+        sendUpdate(
+            app.linkpoint.core.mock.ObjectSpec(
+                localId = 1L,
+                fullId = selfId,
+                parent = 201L,
+                pcode = app.linkpoint.core.scene.PCode.AVATAR,
+                position = app.linkpoint.core.scene.Vec3(0f, 0f, 0.5f),
+            ),
+        )
+        org.junit.Assert.assertEquals(200L, resolveSeatedObjectLocalId(scene, selfId, isSeated = true))
     }
 }
