@@ -1268,6 +1268,59 @@ class ViewerSession(
     /** Region generation for ExtEnvironment fetches; a fetch applies only to the region it was requested from. */
     private var environmentGeneration = 0
 
+    private fun resetEnvironmentState() {
+        environmentJob?.cancel()
+        environmentJob = null
+        environmentTracker.reset()
+        environmentGeneration++
+        environmentBaseUrl = null
+        localEnvironment = null
+        regionEnvironment = RegionEnvironment.FALLBACK
+        _environmentSelection.value = EnvironmentSelection.REGION
+        _fixedSkyAssetId.value = null
+        _environment.value = RegionEnvironment.FALLBACK
+    }
+
+    private fun cancelProfileWaits() {
+        profileWaits.values.forEach { it.cancel() }
+        profileWaits.clear()
+    }
+
+    private fun resetSessionState() {
+        resetEnvironmentState()
+        _viewerTime.value = null
+        cancelProfileWaits()
+        setDisplayNameWait?.cancel()
+        setDisplayNameWait = null
+        updateInventoryState { _, index ->
+            index.clear()
+            folderChildrenIndex.clear()
+            folderParentIndex.clear()
+            folderIndexDirty = true
+            InventoryState()
+        }
+        _friends.value = emptyList()
+        _groups.value = emptyList()
+        names.clear()
+        requestedNames.clear()
+        knownNamesDirty.set(false)
+        _knownNames.value = emptyMap()
+        _avatarNames.value = emptyMap()
+        _avatarGroups.value = emptyMap()
+        displayNameCache.clear()
+        _chat.value = emptyList()
+        resetUnreadCounts()
+        applyMuteEntries(emptyList(), persistToCache = false)
+        _region.value = null
+        _balance.value = null
+        _parcel.value = null
+        _offers.value = emptyList()
+        _dialogs.value = emptyList()
+        scene.clear()
+        heightmap.clear()
+        _terrainVersion.value = 0
+    }
+
     private suspend fun fetchEnvironmentOnce(base: String, parcelLocalId: Int?, generation: Int) {
         val r = http.get(ParcelEnvironment.environmentUrl(base, parcelLocalId), mapOf("Accept" to "application/llsd+xml"), 30_000)
         if (r.status == 404 || r.status == 410) throw CapabilityGoneException(r.status, "ExtEnvironment")
@@ -1557,7 +1610,13 @@ class ViewerSession(
         cancelActiveCapsJob()
         currentSeedCapability = ""
         seedCapabilityConsumed = false
-        environmentBaseUrl = null
+        if (_state.value == ConnectionState.DISCONNECTED) {
+            resetSessionState()
+        } else {
+            resetEnvironmentState()
+            _viewerTime.value = null
+            cancelProfileWaits()
+        }
         val profile = capabilitySeparator.switchGrid(grid, resetTargetSessionCaps = true)
         _capabilities.value = emptyMap()
         _gridCapabilityProfile.value = profile
@@ -2087,7 +2146,9 @@ class ViewerSession(
         cancelActiveCapsJob()
         currentSeedCapability = ""
         seedCapabilityConsumed = false
-        environmentBaseUrl = null
+        resetEnvironmentState()
+        _viewerTime.value = null
+        cancelProfileWaits()
         val baselineProfile = if (grid != null) {
             resetVoiceForGrid(grid.key)
             capabilitySeparator.switchGrid(grid, resetTargetSessionCaps = true)
@@ -21974,7 +22035,6 @@ class ViewerSession(
         pendingUdpFolderFetches.values.forEach { it.deferred.cancel() }
         pendingUdpFolderFetches.clear()
         _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
-        environmentBaseUrl = null
         settingsAssets.clear()
         rlvaSharedEffectsChannel?.close()
         rlvaSharedEffectsChannel = null
@@ -21986,16 +22046,14 @@ class ViewerSession(
         circuit?.close()
         circuit = null
         closeChildren()
+        resetSessionState()
         _nearby.value = emptyList()
         _agentPosition.value = null
         _payPrices.value = emptyMap()
         _paymentNotices.value = emptyList()
-        names.clear()
-        requestedNames.clear()
         resetObjectMetadataState()
         payPriceWaits.values.forEach { it.cancel() }
         payPriceWaits.clear()
-        _chat.update { list -> list.filterNot { it.isHistorical } }
         _groupChat.value = emptyMap()
         _activeGroupSessions.value = emptySet()
         _conferenceSessions.value = emptyMap()

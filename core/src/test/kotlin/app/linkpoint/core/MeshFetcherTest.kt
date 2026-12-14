@@ -192,4 +192,35 @@ class MeshFetcherTest {
             scope.cancel()
         }
     }
+
+    @Test fun peekTriangleCountCachesDecodedTotalsAndBumpsDecodeCompletionVersion() = runBlocking {
+        val gets = intArrayOf(0)
+        val (f, scope) = fetcher(gets = gets)
+        try {
+            assertEquals(0L, f.decodeCompletionVersion)
+            assertNull("Before any decode, peekTriangleCount must return null without downloading", f.peekTriangleCount(id))
+            assertEquals("peekTriangleCount must never trigger a download", 0, gets[0])
+
+            val _ = f.request(id, preferredLod = "lowest_lod")!!.await().getOrThrow()
+            assertEquals(1, f.peekTriangleCount(id))
+            val v1 = f.decodeCompletionVersion
+            assertTrue("decodeCompletionVersion must advance after first decode", v1 > 0L)
+
+            val _ = f.request(id, preferredLod = "high_lod")!!.await().getOrThrow()
+            assertEquals(2, f.peekTriangleCount(id))
+            val v2 = f.decodeCompletionVersion
+            assertTrue("decodeCompletionVersion must advance when higher-detail LOD raises triangle count", v2 > v1)
+
+            // Re-peeking lower LOD must not regress the cached count or spuriously bump version.
+            assertNotNull(f.peek(id, "lowest_lod"))
+            assertEquals(2, f.peekTriangleCount(id))
+            assertEquals(v2, f.decodeCompletionVersion)
+
+            f.clear()
+            assertNull("clear() must drop cached triangle counts", f.peekTriangleCount(id))
+            assertTrue("clear() must advance decodeCompletionVersion", f.decodeCompletionVersion > v2)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

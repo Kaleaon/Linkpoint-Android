@@ -457,6 +457,7 @@
     <string name="shell_login_crt_off">CRT:オフ</string>
     <string name="shell_login_world_seed">ワールド · シード %1$d</string>
     <string name="shell_login_delete_grid_cd">%1$s を削除</string>
+    <string name="shell_login_remove_account_cd">保存されたアカウント %1$s を削除</string>
     <string name="shell_login_world_display_name">表示名</string>
     <string name="shell_login_world_offline_planet_desc">シード %1$d から生成されたあなた専用のオフライン惑星です。両極を越えて一周できます。アカウント不要です。</string>
     <string name="shell_login_world_enter">マイワールドに入る</string>
