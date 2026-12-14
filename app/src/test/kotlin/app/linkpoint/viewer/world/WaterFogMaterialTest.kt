@@ -50,6 +50,7 @@ class WaterFogMaterialTest {
     private val blend get() = mat("prim_blend.mat")
     private val masked get() = mat("prim_lit_mask.mat")
     private val litBlend get() = mat("prim_lit_blend.mat")
+    private val terrain get() = mat("terrain.mat")
     private val opaqueLit get() = mat("prim_lit.mat")
     private val opaqueUnlit get() = mat("prim.mat")
 
@@ -57,6 +58,7 @@ class WaterFogMaterialTest {
         "prim_blend.mat" to blend,
         "prim_lit_mask.mat" to masked,
         "prim_lit_blend.mat" to litBlend,
+        "terrain.mat" to terrain,
     )
 
     // The NoClip core (waterFogF.glsl:40-73) — the same five lines in all
@@ -147,16 +149,19 @@ class WaterFogMaterialTest {
         // underwater fog must execute inside `material(inout MaterialInputs)`.
         assertFalse("prim_lit_mask.mat must not define uninvoked postLighting()", masked.contains("void postLighting("))
         assertFalse("prim_lit_blend.mat must not define uninvoked postLighting()", litBlend.contains("void postLighting("))
+        assertFalse("terrain.mat must not define uninvoked postLighting()", terrain.contains("void postLighting("))
 
-        // Masked lit: postLightingBlending : transparent blends
+        // Masked lit and terrain: postLightingBlending : transparent blends
         // `post.rgb + lit.rgb * (1 - post.a)` = `(lit + postAdd) * D + fogAdd`.
-        assertTrue("prim_lit_mask.mat: postLightingBlending : transparent", masked.contains("postLightingBlending : transparent,"))
-        assertTrue("prim_lit_mask.mat: above-water postLightingColor", masked.contains("material.postLightingColor = vec4(postAdd, 0.0);"))
-        assertTrue(
-            "prim_lit_mask.mat: underwater postLightingColor blends (lit + postAdd) * D + fogAdd",
-            masked.contains("postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L,") &&
-                masked.contains("clamp(1.0 - D, 0.0, 1.0)"),
-        )
+        for ((name, src) in listOf("prim_lit_mask.mat" to masked, "terrain.mat" to terrain)) {
+            assertTrue("$name: postLightingBlending : transparent", src.contains("postLightingBlending : transparent,"))
+            assertTrue("$name: above-water postLightingColor", src.contains("material.postLightingColor = vec4(postAdd, 0.0);"))
+            assertTrue(
+                "$name: underwater postLightingColor blends (lit + postAdd) * D + fogAdd",
+                src.contains("postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L,") &&
+                    src.contains("clamp(1.0 - D, 0.0, 1.0)"),
+            )
+        }
 
         // Blended lit: postLightingBlending : add preserves translucent alpha;
         // scale pre-lighting baseColor/emissive/reflectance by D and add fog in-scatter.
