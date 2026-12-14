@@ -242,7 +242,7 @@ class InventoryRepository(
 
         val mergedVersions = LinkedHashMap<String, Int>()
         val finalValues = BooleanArray(itemIds.size)
-        var usedUdp = false
+        var allUsedAis = true
         var firstPropagatedError: Throwable? = null
 
         for (idx in itemIds.indices) {
@@ -250,10 +250,13 @@ class InventoryRepository(
                 is DeleteItemOutcome.AisSuccess -> {
                     finalValues[idx] = outcome.result.value
                     mergeCategoryVersions(mergedVersions, outcome.result.updatedCategoryVersions)
+                    if (!outcome.result.usedAis) {
+                        allUsedAis = false
+                    }
                 }
 
                 DeleteItemOutcome.FallbackToUdp -> {
-                    usedUdp = true
+                    allUsedAis = false
                     val deleted = udpDataSource.deleteItem(itemIds[idx])
                     if (deleted && parentFolderId != null) {
                         onUdpFolderMutated?.invoke(parentFolderId)
@@ -274,7 +277,7 @@ class InventoryRepository(
         return AisMutationResult(
             value = finalValues.toList(),
             categoryVersions = mergedVersions,
-            usedAis = !usedUdp,
+            usedAis = allUsedAis,
         )
     }
 

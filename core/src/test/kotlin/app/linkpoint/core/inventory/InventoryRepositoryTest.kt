@@ -282,6 +282,62 @@ class InventoryRepositoryTest {
     }
 
     @Test
+    fun testDeleteItemsWithVersionsIsolatesPerItemIoFailureAndPreservesCategoryVersions() = runBlocking {
+        val udp = UdpInventoryDataSource()
+        val mutatedFolders = mutableListOf<String>()
+        val partialAis = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = parentId
+            override suspend fun deleteFolder(folderId: String): Boolean = true
+            override suspend fun deleteItem(itemId: String): Boolean = deleteItemWithVersions(itemId).value
+            override suspend fun deleteItemWithVersions(itemId: String): AisMutationResult<Boolean> = when (itemId) {
+                "item-1" -> AisMutationResult(
+                    value = true,
+                    categoryVersions = mapOf("cof" to 11, "extra" to 4),
+                    usedAis = true,
+                )
+
+                "item-2" -> throw java.io.IOException("Connection reset")
+
+                "item-3" -> AisMutationResult(
+                    value = true,
+                    categoryVersions = mapOf("cof" to 12),
+                    usedAis = true,
+                )
+
+                else -> AisMutationResult(value = true, categoryVersions = emptyMap(), usedAis = true)
+            }
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
+        }
+
+        val repository = InventoryRepository(
+            aisClient = partialAis,
+            udpDataSource = udp,
+            onUdpFolderMutated = { mutatedFolders += it },
+        )
+        val result = repository.deleteItemsWithVersions(
+            itemIds = listOf("item-1", "item-2", "item-3"),
+            maxConcurrency = 3,
+            parentFolderId = "cof",
+        )
+
+        assertEquals("all 3 deletes should complete", listOf(true, true, true), result.value)
+        assertEquals(
+            "UDP delete must run only for failed item-2",
+            listOf("UDP:RemoveInventoryItem(itemId=item-2)"),
+            udp.operationLog,
+        )
+        assertEquals(
+            "updatedCategoryVersions from items 1 and 3 must be preserved",
+            mapOf("cof" to 12, "extra" to 4),
+            result.updatedCategoryVersions,
+        )
+        assertFalse("transient per-item failure must keep AIS enabled", repository.isAisDisabled)
+        assertEquals(listOf("cof"), mutatedFolders)
+    }
+
+    @Test
     fun testDeleteItemsRunsWithBoundedConcurrencyAndFallsBackSequentiallyToUdp() = runBlocking {
         val active = java.util.concurrent.atomic.AtomicInteger(0)
         val peak = java.util.concurrent.atomic.AtomicInteger(0)
