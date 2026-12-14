@@ -3,8 +3,9 @@ package app.linkpoint.viewer.audio
 import app.linkpoint.viewer.data.Prefs
 
 /**
- * Full Second Life-style audio mixer settings: master gain/mute, 3D in-world object sounds
- * (with Ears at Camera vs Avatar), parcel music stream, parcel media, and local UI sounds.
+ * Full Second Life-style audio mixer settings: world master gain/mute (3D in-world object sounds
+ * with Ears at Camera vs Avatar, parcel music stream, and parcel media) plus an independent local
+ * UI & feedback sound bus.
  */
 data class AudioSettings(
     val masterMuted: Boolean = false,
@@ -36,8 +37,8 @@ data class AudioSettings(
     val effectiveMediaOn: Boolean get() = !masterMuted && mediaOn
     val effectiveMediaVolume: Float get() = if (effectiveMediaOn) (masterVolume * mediaVolume).coerceIn(0f, 1f) else 0f
 
-    val effectiveUiOn: Boolean get() = !masterMuted && uiSoundsOn
-    val effectiveUiVolume: Float get() = if (effectiveUiOn) (masterVolume * uiSoundsVolume).coerceIn(0f, 1f) else 0f
+    val effectiveUiOn: Boolean get() = uiSoundsOn
+    val effectiveUiVolume: Float get() = if (uiSoundsOn) uiSoundsVolume.coerceIn(0f, 1f) else 0f
 
     fun isCategoryEnabled(category: UiSoundCategory): Boolean = when (category) {
         UiSoundCategory.CHAT -> chatSoundsOn
@@ -59,7 +60,7 @@ data class AudioSettings(
 
     val effectiveUiInteractionOn: Boolean get() = effectiveUiOn && uiInteractionSoundsOn
     val effectiveUiInteractionVolume: Float
-        get() = if (effectiveUiInteractionOn) (masterVolume * uiSoundsVolume).coerceIn(0f, 1f) else 0f
+        get() = if (effectiveUiInteractionOn) effectiveUiVolume else 0f
 
     companion object {
         fun load(p: Prefs) = AudioSettings(

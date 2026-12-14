@@ -27,6 +27,7 @@ import androidx.core.net.toUri
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NotificationKind
@@ -105,6 +106,7 @@ data class BackgroundNotificationChannelConfig(
 /** Deep-link target destinations encoded into background notification [PendingIntent]s. */
 enum class NotificationDestination(val wireValue: String) {
     PRIVATE_IM("private_im"),
+    CONFERENCE_CHAT("conference_chat"),
     GROUP_CHAT("group_chat"),
     LOCAL_CHAT("local_chat"),
     WORLD_ALERTS("world_alerts"),
@@ -614,7 +616,7 @@ internal interface BackgroundNotificationPoster {
         newRevision: Int,
         toneUri: String?,
     ) = Unit
-    fun postConversation(snapshot: UnreadConversationSnapshot, silent: Boolean = false)
+    fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean = false)
     fun postSummary(snapshot: UnreadSummarySnapshot)
     fun cancel(notificationId: Int)
     fun postDirectReplySent(request: DirectReplyRequest, senderName: String, timestampMs: Long) = Unit
@@ -704,7 +706,7 @@ internal class AndroidBackgroundNotificationPoster(
         channelsRegistered = true
     }
 
-    override fun postConversation(snapshot: UnreadConversationSnapshot, silent: Boolean) {
+    override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
         if (!canPostNotifications()) return
         ensureChannelsRegistered()
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
@@ -778,6 +780,7 @@ internal class AndroidBackgroundNotificationPoster(
             .setNumber(snapshot.totalUnreadCount)
             .setWhen(snapshot.latestTimestampMs)
             .setShowWhen(true)
+            .setOnlyAlertOnce(onlyAlertOnce)
             .setCategory(category)
             .setGroup(BackgroundNotificationManager.GROUP_KEY_MESSAGES)
             .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
@@ -794,11 +797,6 @@ internal class AndroidBackgroundNotificationPoster(
                         .build(),
                 )
         }
-
-        if (silent) {
-            builder.setOnlyAlertOnce(true)
-        }
-
         if (replyTarget != null) {
             ChatDirectReply.buildReplyAction(
                 context = context,
@@ -1165,8 +1163,10 @@ class BackgroundNotificationManager internal constructor(
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val groupChatFlow: StateFlow<Map<UUID, List<GroupChatEntry>>> = session.groupChat,
     private val groupNoticesFlow: StateFlow<List<GroupNotice>> = session.groupNotices,
+    private val conferenceChatFlow: StateFlow<Map<UUID, List<ConferenceChatEntry>>> = session.conferenceChat,
     private val notifyInventoryOffers: StateFlow<Boolean> = MutableStateFlow(true),
     private val offersFlow: StateFlow<List<PendingOffer>> = session.offers,
+    private val alertCooldownMs: Long = DEFAULT_ALERT_COOLDOWN_MS,
     private val notifyChatBubbles: StateFlow<Boolean> = MutableStateFlow(true),
 ) {
     constructor(
@@ -1201,6 +1201,7 @@ class BackgroundNotificationManager internal constructor(
     )
 
     private val seenWorldAlertKeys = LinkedHashSet<String>()
+    private val lastAlertTimeByConversation = HashMap<String, Long>()
 
     @Volatile
     private var started = false
@@ -1234,6 +1235,7 @@ class BackgroundNotificationManager internal constructor(
         started = true
         poster.ensureChannelsRegistered()
         observeChat()
+        observeConferenceChat()
         observeGroupChat()
         observeGroupNotices()
         observeOffers()
@@ -1258,10 +1260,17 @@ class BackgroundNotificationManager internal constructor(
         synchronized(seenWorldAlertKeys) {
             seenWorldAlertKeys.clear()
         }
+        synchronized(lastAlertTimeByConversation) {
+            lastAlertTimeByConversation.clear()
+        }
     }
 
     fun clearPrivateIm(targetId: UUID) {
         clearConversation(privateImKey(targetId))
+    }
+
+    fun clearConferenceChat(sessionId: UUID) {
+        clearConversation(conferenceChatKey(sessionId))
     }
 
     fun clearGroupChat(groupId: UUID) {
@@ -1281,6 +1290,7 @@ class BackgroundNotificationManager internal constructor(
     }
 
     internal fun clearConversation(conversationKey: String) {
+        clearAlertCooldown(conversationKey)
         val removedId = store.clearConversation(conversationKey) ?: return
         poster.cancel(removedId)
         syncSummary()
@@ -1303,7 +1313,7 @@ class BackgroundNotificationManager internal constructor(
             text = request.replyText,
             timestampMs = timestampMs,
         ) ?: return false
-        poster.postConversation(updated, silent = true)
+        poster.postConversation(updated, onlyAlertOnce = true)
         syncSummary()
         return true
     }
@@ -1338,7 +1348,7 @@ class BackgroundNotificationManager internal constructor(
                     replyPeerId = entry.fromId,
                     replySessionId = entry.sessionId,
                 ) ?: return
-                poster.postConversation(snapshot)
+                postIncomingConversation(snapshot)
                 syncSummary()
             }
 
@@ -1359,7 +1369,7 @@ class BackgroundNotificationManager internal constructor(
                         displayName = objectName,
                     ),
                 ) ?: return
-                poster.postConversation(snapshot)
+                postIncomingConversation(snapshot)
                 syncSummary()
             }
 
@@ -1377,12 +1387,33 @@ class BackgroundNotificationManager internal constructor(
                         displayName = "Local Chat",
                     ),
                 ) ?: return
-                poster.postConversation(snapshot)
+                postIncomingConversation(snapshot)
                 syncSummary()
             }
 
             ChatKind.SYSTEM -> Unit
         }
+    }
+
+    internal fun onIncomingConferenceMessage(sessionId: UUID, title: String, entry: ConferenceChatEntry) {
+        if (appInForeground.value || session.doNotDisturb.value || entry.outgoing || !notifyPrivateIm.value) return
+        val cleanTitle = title.ifBlank { "Conference" }
+        val sender = entry.fromName.ifBlank { "Resident" }
+        val snapshot = store.appendMessage(
+            conversationKey = conferenceChatKey(sessionId),
+            channel = BackgroundNotificationChannel.PRIVATE_IM,
+            title = cleanTitle,
+            lineText = "$sender: ${entry.text}",
+            timestampMs = entry.timestampMs.takeIf { it > 0L } ?: clock(),
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.CONFERENCE_CHAT,
+                targetId = sessionId,
+                displayName = cleanTitle,
+            ),
+            senderName = sender,
+        ) ?: return
+        poster.postConversation(snapshot)
+        syncSummary()
     }
 
     internal fun onIncomingGroupMessage(groupId: UUID, groupName: String, entry: GroupChatEntry) {
@@ -1402,7 +1433,7 @@ class BackgroundNotificationManager internal constructor(
             ),
             senderName = sender,
         ) ?: return
-        poster.postConversation(snapshot)
+        postIncomingConversation(snapshot)
         syncSummary()
     }
 
@@ -1427,7 +1458,7 @@ class BackgroundNotificationManager internal constructor(
             ),
             entryKey = groupNoticeKey(notice),
         ) ?: return
-        poster.postConversation(snapshot)
+        postIncomingConversation(snapshot)
         syncSummary()
     }
 
@@ -1447,7 +1478,7 @@ class BackgroundNotificationManager internal constructor(
             ),
             entryKey = alertKey,
         ) ?: return
-        poster.postConversation(snapshot)
+        postIncomingConversation(snapshot)
         syncSummary()
     }
 
@@ -1467,7 +1498,7 @@ class BackgroundNotificationManager internal constructor(
             ),
             entryKey = alertKey,
         ) ?: return
-        poster.postConversation(snapshot)
+        postIncomingConversation(snapshot)
         syncSummary()
     }
 
@@ -1486,15 +1517,40 @@ class BackgroundNotificationManager internal constructor(
                 entryKey = alertKey,
             )
             if (cancelledId != null) {
+                clearAlertCooldown(conversationKey)
                 poster.cancel(cancelledId)
                 changed = true
             } else if (updatedSnapshot != null) {
-                poster.postConversation(updatedSnapshot)
+                poster.postConversation(updatedSnapshot, onlyAlertOnce = true)
                 changed = true
             }
         }
         if (changed) {
             syncSummary()
+        }
+    }
+
+    private fun postIncomingConversation(snapshot: UnreadConversationSnapshot) {
+        val onlyAlertOnce = shouldSilenceBurst(snapshot.conversationKey, clock())
+        poster.postConversation(snapshot, onlyAlertOnce = onlyAlertOnce)
+    }
+
+    private fun shouldSilenceBurst(conversationKey: String, nowMs: Long): Boolean {
+        if (alertCooldownMs <= 0L) return false
+        return synchronized(lastAlertTimeByConversation) {
+            val lastAlertMs = lastAlertTimeByConversation[conversationKey]
+            val withinCooldown = lastAlertMs != null && nowMs >= lastAlertMs && (nowMs - lastAlertMs) < alertCooldownMs
+            if (!withinCooldown) {
+                lastAlertTimeByConversation[conversationKey] = nowMs
+            }
+            withinCooldown
+        }
+    }
+
+    private fun clearAlertCooldown(conversationKey: String) {
+        synchronized(lastAlertTimeByConversation) {
+            lastAlertTimeByConversation.remove(conversationKey)
+            Unit
         }
     }
 
@@ -1526,6 +1582,43 @@ class BackgroundNotificationManager internal constructor(
                 live.maxOfOrNull { it.id }?.let { lastChatId = maxOf(lastChatId, it) }
                 for (entry in fresh) {
                     onIncomingChatEntry(entry)
+                }
+            }
+        }
+    }
+
+    private fun observeConferenceChat() {
+        scope.launch {
+            val lastIdsByConference = HashMap<UUID, Long>()
+            var firstEmission = true
+            conferenceChatFlow.collect { byConference ->
+                if (firstEmission) {
+                    firstEmission = false
+                    for ((sid, list) in byConference) {
+                        if (list.isNotEmpty()) {
+                            lastIdsByConference[sid] = list.maxOf { it.id }
+                        }
+                    }
+                    return@collect
+                }
+                if (byConference.isEmpty()) {
+                    lastIdsByConference.clear()
+                    return@collect
+                }
+                lastIdsByConference.keys.retainAll(byConference.keys)
+                for ((sid, list) in byConference) {
+                    if (list.isEmpty()) {
+                        lastIdsByConference.remove(sid)
+                        continue
+                    }
+                    val lastId = lastIdsByConference[sid] ?: -1L
+                    val fresh = list.filter { it.id > lastId }
+                    lastIdsByConference[sid] = maxOf(lastId, list.maxOf { it.id })
+                    if (fresh.isEmpty()) continue
+                    val title = session.conferenceSessions.value[sid]?.title ?: "Conference"
+                    for (entry in fresh) {
+                        onIncomingConferenceMessage(sid, title, entry)
+                    }
                 }
             }
         }
@@ -1697,6 +1790,7 @@ class BackgroundNotificationManager internal constructor(
 
     companion object {
         const val GROUP_KEY_MESSAGES = "linkpoint_messages"
+        const val DEFAULT_ALERT_COOLDOWN_MS = 5_000L
 
         /** Legacy camelCase channel IDs from the retired parallel chat notification manager. */
         val RETIRED_LEGACY_CHANNEL_IDS: List<String> = listOf(
@@ -1718,6 +1812,7 @@ class BackgroundNotificationManager internal constructor(
         val LEGACY_CHANNEL_IDS: List<String> = RETIRED_LEGACY_CHANNEL_IDS + LEGACY_UNVERSIONED_CHANNEL_IDS
 
         fun privateImKey(targetId: UUID): String = "im:$targetId"
+        fun conferenceChatKey(sessionId: UUID): String = "conference:$sessionId"
         fun groupChatKey(groupId: UUID): String = "group:$groupId"
         internal fun groupNoticeKey(notice: GroupNotice): String = "notice:${notice.id}"
 
@@ -1767,6 +1862,9 @@ class BackgroundNotificationManager internal constructor(
 
             is PendingOffer.GroupInvitation ->
                 "Group invite to ${offer.groupName.ifBlank { "Group" }} from ${offer.fromName.ifBlank { "Resident" }}"
+
+            is PendingOffer.ConferenceInvitation ->
+                "Conference invite to ${offer.sessionName.ifBlank { "Conference" }} from ${offer.fromName.ifBlank { "Resident" }}"
         }
 
         internal fun formatDialogLine(dialog: ScriptDialog): String {

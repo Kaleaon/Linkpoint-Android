@@ -434,7 +434,7 @@ class SharedHudPassCoordinator(
     }
 
     companion object {
-        const val HUD_LAYER_Z_STEP = 0.02f
-        const val HUD_LAYER_MAX_DEPTH = 0.015f
+        const val HUD_LAYER_Z_STEP = HudLayout.LAYER_Z_STEP
+        const val HUD_LAYER_MAX_DEPTH = HudLayout.LAYER_Z_SLAB
     }
 }

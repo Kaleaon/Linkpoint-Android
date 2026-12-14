@@ -114,6 +114,8 @@
     </plurals>
     <string name="inventory_bulk_move">Move</string>
     <string name="inventory_bulk_delete">Delete</string>
+    <string name="inventory_bulk_restore">Restore</string>
+    <string name="inventory_bulk_delete_permanently">Delete Permanently</string>
     <string name="inventory_bulk_wear_add">Wear / Add</string>
     <string name="inventory_bulk_detach">Detach</string>
     <string name="inventory_bulk_share">Share</string>
@@ -124,6 +126,13 @@
         <item quantity="other">Move %1$d selected items to Trash?</item>
     </plurals>
     <string name="inventory_bulk_delete_confirm">Move to Trash</string>
+    <string name="inventory_bulk_permanent_delete_title">Delete permanently?</string>
+    <plurals name="inventory_bulk_permanent_delete_body">
+        <item quantity="one">Permanently delete %1$d selected item? This cannot be undone.</item>
+        <item quantity="other">Permanently delete %1$d selected items? This cannot be undone.</item>
+    </plurals>
+    <string name="inventory_bulk_permanent_delete_confirm">Delete Permanently</string>
+    <string name="inventory_bulk_errors_heading">Some items could not be updated:</string>
     <plurals name="inventory_bulk_move_title">
         <item quantity="one">Move %1$d item</item>
         <item quantity="other">Move %1$d items</item>
@@ -139,11 +148,15 @@
     <string name="inventory_bulk_protected_hint">System folders cannot be moved or deleted.</string>
     <string name="inventory_bulk_verb_moving">Moving</string>
     <string name="inventory_bulk_verb_deleting">Moving to Trash</string>
+    <string name="inventory_bulk_verb_restoring">Restoring</string>
+    <string name="inventory_bulk_verb_purging">Deleting permanently</string>
     <string name="inventory_bulk_verb_wearing">Wearing</string>
     <string name="inventory_bulk_verb_detaching">Detaching</string>
     <string name="inventory_bulk_verb_sharing">Sharing</string>
     <string name="inventory_bulk_past_moved">Moved</string>
     <string name="inventory_bulk_past_trashed">Moved to Trash</string>
+    <string name="inventory_bulk_past_restored">Restored</string>
+    <string name="inventory_bulk_past_deleted">Deleted permanently</string>
     <string name="inventory_bulk_past_worn">Wore/added</string>
     <string name="inventory_bulk_past_detached">Detached</string>
     <string name="inventory_bulk_past_shared">Shared</string>
@@ -171,6 +184,14 @@
     <string name="hover_height_decrease_cd">Lower hover height by 0.01 meters</string>
     <string name="hover_height_increase_cd">Raise hover height by 0.01 meters</string>
     <string name="hover_height_reset">Reset</string>
+    <string name="appearance_grid_hover_title">Grid Hover Offset</string>
+    <string name="appearance_grid_hover_subtitle">Ground clearance synced to the grid without changing shape bytes</string>
+    <string name="appearance_grid_hover_min">-2.00 m</string>
+    <string name="appearance_grid_hover_max">+2.00 m</string>
+    <string name="appearance_grid_hover_step_minus">-0.01 m</string>
+    <string name="appearance_grid_hover_step_plus">+0.01 m</string>
+    <string name="appearance_wearable_shape_hover_label">Wearable Shape Hover</string>
+    <string name="appearance_wearable_shape_hover_summary">Preserved separately while Grid Hover Offset is active</string>
     <string name="camera_mode_follow">Follow</string>
     <string name="camera_mode_free_orbit">Free Orbit</string>
     <string name="camera_mode_pan_only">Pan Only</string>
@@ -357,6 +378,17 @@
     <string name="phototools_action_hide_hud">Hide HUD</string>
     <string name="phototools_action_full_eep_studio">Full EEP Studio</string>
     <string name="phototools_action_locked_rlva">Locked (RLVa)</string>
+    <string name="phototools_gyro_viewfinder">Gyro Viewfinder</string>
+    <string name="phototools_gyro_recenter">Recenter</string>
+    <string name="phototools_gyro_lock_framing">Lock Framing</string>
+    <string name="phototools_gyro_locked">Framing Locked</string>
+    <string name="phototools_gyro_sensitivity">Gyro Sensitivity</string>
+    <string name="phototools_gyro_dutch_roll_title">Dutch-Angle Roll</string>
+    <string name="phototools_gyro_dutch_roll_summary">Tilt phone clockwise or counter-clockwise to roll the horizon</string>
+    <string name="phototools_gyro_unavailable">Gyro Viewfinder requires a device gyroscope or rotation-vector sensor.</string>
+    <string name="phototools_gyro_status_live">Aim phone to frame shot · Tap Lock Framing before capture</string>
+    <string name="phototools_gyro_status_locked">Framing locked · Tap 2D Photo to capture without moving camera</string>
+    <string name="phototools_gyro_shutter">Shutter</string>
     <string name="snapshot_preview_title">Snapshot Preview</string>
     <string name="snapshot_preview_retake">Retake</string>
     <string name="snapshot_preview_close_cd">Close Snapshot Preview</string>

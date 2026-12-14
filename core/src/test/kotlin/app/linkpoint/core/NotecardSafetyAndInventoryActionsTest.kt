@@ -11,19 +11,18 @@ import app.linkpoint.core.net.ImDialog
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireReader
-import java.io.IOException
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import java.io.IOException
+import java.util.UUID
 
 class NotecardSafetyAndInventoryActionsTest {
 
@@ -31,15 +30,6 @@ class NotecardSafetyAndInventoryActionsTest {
     private val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000006")
     private val notecardsId = UUID.fromString("00000000-0000-4000-8000-000000000007")
     private val outfitFolderId = UUID.fromString("00000000-0000-4000-8000-000000000050")
-
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, check: () -> T?): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            check()?.let { return it }
-            delay(20)
-        }
-        throw AssertionError("Timed out waiting for condition")
-    }
 
     private fun buildLogin(sim: FakeSim, seedUrl: String) = LoginResult(
         agentId = sim.agent.toString(),
@@ -117,9 +107,14 @@ class NotecardSafetyAndInventoryActionsTest {
             description = "",
         )
         val rr = WireReader(replacePkt.body)
-        rr.uuid(); rr.uuid(); rr.uuid(); rr.uuid()
+        rr.uuid()
+        rr.uuid()
+        rr.uuid()
+        rr.uuid()
         assertEquals(0x00, rr.u8())
-        rr.u32(); rr.u32(); rr.u32()
+        rr.u32()
+        rr.u32()
+        rr.u32()
         assertEquals(0x00008000L, rr.u32())
     }
 
@@ -128,11 +123,9 @@ class NotecardSafetyAndInventoryActionsTest {
         val sim = FakeSim()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                request("GET", url, null, null, headers, timeoutMs)
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
 
-            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                request("POST", url, body, contentType, headers, timeoutMs)
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("POST", url, body, contentType, headers, timeoutMs)
 
             override suspend fun request(
                 method: String,
@@ -147,6 +140,7 @@ class NotecardSafetyAndInventoryActionsTest {
                     200,
                     Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
                 )
+
                 "http://sim.test/inv" -> {
                     val resp = mapOf(
                         "folders" to listOf(
@@ -162,13 +156,14 @@ class NotecardSafetyAndInventoryActionsTest {
                     )
                     HttpResponse(200, Llsd.toXml(resp).toByteArray())
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
         val session = ViewerSession(http = http, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, "http://sim.test/seed"))
-            eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
 
             try {
                 session.createNotecardAsync(
@@ -202,11 +197,9 @@ class NotecardSafetyAndInventoryActionsTest {
         val giftId = UUID.fromString("dddddddd-4444-4444-8444-444444444444")
 
         val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                request("GET", url, null, null, headers, timeoutMs)
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
 
-            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                request("POST", url, body, contentType, headers, timeoutMs)
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("POST", url, body, contentType, headers, timeoutMs)
 
             override suspend fun request(
                 method: String,
@@ -221,6 +214,7 @@ class NotecardSafetyAndInventoryActionsTest {
                     200,
                     Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
                 )
+
                 "http://sim.test/inv" -> {
                     val resp = mapOf(
                         "folders" to listOf(
@@ -277,13 +271,14 @@ class NotecardSafetyAndInventoryActionsTest {
                     )
                     HttpResponse(200, Llsd.toXml(resp).toByteArray())
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
         val session = ViewerSession(http = http, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, "http://sim.test/seed"))
-            eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
 
             session.fetchInventoryFolder(objectsId)
             val items = session.inventory.value.items[objectsId].orEmpty().associateBy { it.id }
@@ -317,11 +312,9 @@ class NotecardSafetyAndInventoryActionsTest {
         val recipientId = UUID.fromString("22222222-bbbb-4bbb-8bbb-222222222222")
 
         val http = object : Http {
-            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                request("GET", url, null, null, headers, timeoutMs)
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs)
 
-            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) =
-                request("POST", url, body, contentType, headers, timeoutMs)
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("POST", url, body, contentType, headers, timeoutMs)
 
             override suspend fun request(
                 method: String,
@@ -336,6 +329,7 @@ class NotecardSafetyAndInventoryActionsTest {
                     200,
                     Llsd.toXml(mapOf("FetchInventoryDescendents2" to "http://sim.test/inv")).toByteArray(),
                 )
+
                 "http://sim.test/inv" -> {
                     val resp = mapOf(
                         "folders" to listOf(
@@ -372,6 +366,7 @@ class NotecardSafetyAndInventoryActionsTest {
                     )
                     HttpResponse(200, Llsd.toXml(resp).toByteArray())
                 }
+
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -379,7 +374,7 @@ class NotecardSafetyAndInventoryActionsTest {
         val session = ViewerSession(http = http, scope = scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(buildLogin(sim, "http://sim.test/seed"))
-            eventually { session.capabilities.value["FetchInventoryDescendents2"] }
+            val _ = session.capabilities.awaitState(what = "FetchInventoryDescendents2 cap") { "FetchInventoryDescendents2" in it }
             session.fetchInventoryFolder(outfitFolderId)
 
             val noTransferJacket = session.inventory.value.items[outfitFolderId]!!.single()
@@ -387,9 +382,10 @@ class NotecardSafetyAndInventoryActionsTest {
             // 1. Add (add = true) sets bit 0x80 and encodes masks + tracks wornAttachmentIds
             assertTrue(session.attachInventoryItem(noTransferJacket, attachmentPt = 0, add = true))
             assertTrue(jacketId in session.wornAttachmentIds.value)
-            val addPkt = eventually { sim.packets.lastOrNull { it.first == Msg.RezSingleAttachmentFromInv } }
-            val ar = WireReader(addPkt.second)
-            ar.uuid(); ar.uuid()
+            val addPktBody = sim.awaitPacket(Msg.RezSingleAttachmentFromInv)
+            val ar = WireReader(addPktBody)
+            ar.uuid()
+            ar.uuid()
             assertEquals(jacketId, ar.uuid())
             assertEquals(sim.agent, ar.uuid())
             assertEquals(0x80, ar.u8())
@@ -401,21 +397,25 @@ class NotecardSafetyAndInventoryActionsTest {
             // 2. Wear (Replace) (add = false) sends 0x00
             val countBeforeReplace = sim.packets.count { it.first == Msg.RezSingleAttachmentFromInv }
             assertTrue(session.attachInventoryItem(noTransferJacket, attachmentPt = 0, add = false))
-            val replacePkt = eventually {
-                sim.packets.filter { it.first == Msg.RezSingleAttachmentFromInv }.drop(countBeforeReplace).firstOrNull()
+            val replacePkt = sim.awaitState(what = "replace RezSingleAttachmentFromInv") { f ->
+                f.packets.filter { it.first == Msg.RezSingleAttachmentFromInv }.drop(countBeforeReplace).firstOrNull()
             }
             val rr = WireReader(replacePkt.second)
-            rr.uuid(); rr.uuid(); rr.uuid(); rr.uuid()
+            rr.uuid()
+            rr.uuid()
+            rr.uuid()
+            rr.uuid()
             assertEquals(0x00, rr.u8())
 
             // 3. wearFolderOutfitItems sends RezMultipleAttachmentsFromInv with 0x80 (add) and permission masks
             val countBeforeOutfit = sim.packets.count { it.first == Msg.RezMultipleAttachmentsFromInv }
             assertEquals(1, session.wearFolderOutfitItems(outfitFolderId))
-            val outfitPkt = eventually {
-                sim.packets.filter { it.first == Msg.RezMultipleAttachmentsFromInv }.drop(countBeforeOutfit).firstOrNull()
+            val outfitPkt = sim.awaitState(what = "RezMultipleAttachmentsFromInv") { f ->
+                f.packets.filter { it.first == Msg.RezMultipleAttachmentsFromInv }.drop(countBeforeOutfit).firstOrNull()
             }
             val or = WireReader(outfitPkt.second)
-            or.uuid(); or.uuid() // agentId, sessionId
+            or.uuid()
+            or.uuid() // agentId, sessionId
             or.uuid() // compoundMsgId
             assertEquals(1, or.u8()) // totalObjects
             assertEquals(false, or.bool()) // firstDetachAll
@@ -443,12 +443,15 @@ class NotecardSafetyAndInventoryActionsTest {
                 ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER,
             )
             assertTrue(session.giveInventory(transferableGift, recipientId, "Alice"))
-            val offerPkt = eventually { sim.packets.lastOrNull { it.first == Msg.ImprovedInstantMessage } }
-            val imr = WireReader(offerPkt.second)
-            imr.uuid(); imr.uuid() // agent, session
+            val offerPktBody = sim.awaitPacket(Msg.ImprovedInstantMessage)
+            val imr = WireReader(offerPktBody)
+            imr.uuid()
+            imr.uuid() // agent, session
             imr.bool() // fromGroup
             assertEquals(recipientId, imr.uuid())
-            imr.u32(); imr.uuid(); imr.vec3() // parentEstate, region, pos
+            imr.u32()
+            imr.uuid()
+            imr.vec3() // parentEstate, region, pos
             imr.u8() // offline
             assertEquals(ImDialog.INVENTORY_OFFERED, imr.u8())
             imr.uuid() // offer session id

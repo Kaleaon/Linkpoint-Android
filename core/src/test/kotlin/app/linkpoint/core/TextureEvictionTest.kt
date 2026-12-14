@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.image.KeyedTextureLruTracker
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureLruTracker
@@ -136,6 +137,32 @@ class TextureEvictionTest {
 
         val rgbaEntries = (1..rgbaCapacity).map { entry(it, rgbaSize, it.toLong()) }
         assertFalse(TextureEviction.selectVictims(rgbaEntries, rgbaSize, budget, emptySet()).isEmpty())
+    }
+
+    @Test fun gpuBytesRgb565IsExactlyHalfOfRgba8Pyramid() {
+        val rgba512 = TextureEviction.gpuBytes(512, 512, TexturePixelFormat.RGBA8)
+        val rgb565_512 = TextureEviction.gpuBytesRgb565(512, 512)
+        assertEquals(rgba512 / 2L, rgb565_512)
+        assertEquals(699_050L, rgb565_512)
+
+        val data4x4 = TextureData(4, 4, false, listOf(ByteArray(64)))
+        // 4x4*2 (32) + 2x2*2 (8) + 1x1*2 (2) = 42 bytes
+        assertEquals(42L, TextureEviction.gpuBytesRgb565(data4x4))
+        assertEquals(TextureEviction.gpuBytes(data4x4) / 2L, TextureEviction.gpuBytesRgb565(data4x4))
+    }
+
+    @Test fun selectVictimsKeyedEvictsOldestKeyIndependently() {
+        val keyA = id(1) to "SRGB"
+        val keyB = id(1) to "LINEAR"
+        val keyC = id(2) to "SRGB"
+        val entries = listOf(
+            TextureEviction.KeyedEntry(keyA, 400, 1),
+            TextureEviction.KeyedEntry(keyB, 400, 3),
+            TextureEviction.KeyedEntry(keyC, 400, 2),
+        )
+        // keyA is used this frame, so keyC (frame 2) is evicted while keyA and keyB stay resident.
+        val victims = TextureEviction.selectVictimsKeyed(entries, 200, 1000, setOf(keyA))
+        assertEquals(listOf(keyC), victims)
     }
 
     // --- TextureLruTracker unit tests ---
@@ -631,5 +658,23 @@ class TextureEvictionTest {
                 "(baseline=${t2000Under.baselineUsPerUpload} us, tracker=${t2000Under.trackerUsPerUpload} us)",
             t2000Under.speedup >= 10.0,
         )
+    }
+
+    @Test fun keyedTrackerEvictsIndependentColorSpaceVariantsInO1() {
+        val tracker = KeyedTextureLruTracker<Pair<UUID, String>>()
+        val keySrgb = id(1) to "SRGB"
+        val keyLinear = id(1) to "LINEAR"
+        tracker.beginFrame() // frame 1
+        tracker.recordInsert(keySrgb, 400)
+        tracker.beginFrame() // frame 2
+        tracker.recordInsert(keyLinear, 400)
+        tracker.beginFrame() // frame 3: touch LINEAR, evict SRGB only
+        tracker.recordTouch(keyLinear)
+        val victims = ArrayList<Pair<UUID, String>>()
+        tracker.evictFor(incomingBytes = 400, budgetBytes = 800) { victims += it }
+        assertEquals(listOf(keySrgb), victims)
+        assertFalse(keySrgb in tracker)
+        assertTrue(keyLinear in tracker)
+        assertEquals(400L, tracker.bytesUsed)
     }
 }

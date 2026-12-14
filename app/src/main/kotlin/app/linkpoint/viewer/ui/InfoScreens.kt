@@ -144,6 +144,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -227,9 +228,17 @@ fun InventoryScreen(host: ViewerHost) {
     var confirmBulkDelete by remember { mutableStateOf(false) }
     var showBulkMovePicker by remember { mutableStateOf(false) }
     var showBulkSharePicker by remember { mutableStateOf(false) }
+    var confirmBulkPermanentDelete by remember { mutableStateOf(false) }
+    var bulkFailureDetails by remember { mutableStateOf<List<String>>(emptyList()) }
     val root = inv.rootId
     val hasActiveSearch = filterQuery.isNotBlank() || selectedAssetTypes.isNotEmpty() || filterState.hasActiveItemFilter || filterState.includeTrash
+    fun clearActiveSelection() {
+        if (selectionState.hasSelection) {
+            selectionState = selectionState.clearSelection()
+        }
+    }
     fun clearSearchAndFilters() {
+        clearActiveSelection()
         filterQuery = ""
         selectedAssetTypes = emptySet()
         filterState = filterState.copy(
@@ -238,18 +247,23 @@ fun InventoryScreen(host: ViewerHost) {
             includeTrash = false,
         )
     }
-    BackHandler(enabled = !showAssetUpload && (selectionState.isMultiSelectMode || filterState.tab != InventoryTab.ALL || hasActiveSearch || path.isNotEmpty())) {
+    BackHandler(enabled = !showAssetUpload && (mutationBusy || selectionState.isMultiSelectMode || filterState.tab != InventoryTab.ALL || hasActiveSearch || path.isNotEmpty())) {
+        if (mutationBusy) return@BackHandler
         when {
             selectionState.isMultiSelectMode -> selectionState = selectionState.exitMultiSelect()
 
             hasActiveSearch -> clearSearchAndFilters()
 
             filterState.tab != InventoryTab.ALL -> {
+                clearActiveSelection()
                 filterState = filterState.copy(tab = InventoryTab.ALL)
                 sortOrder = InventorySortOrder.NAME_ASC
             }
 
-            else -> path = path.dropLast(1)
+            else -> {
+                clearActiveSelection()
+                path = path.dropLast(1)
+            }
         }
     }
     // RLVa @showinv=n locks the whole inventory screen; emergency release stays reachable.
@@ -288,6 +302,11 @@ fun InventoryScreen(host: ViewerHost) {
         }
     }
 
+    // Clear active selections whenever the visible view context changes so hidden off-screen entries are never mutated.
+    LaunchedEffect(filterState, path, filterQuery, selectedAssetTypes, recentWindow) {
+        clearActiveSelection()
+    }
+
     // Prune deleted or missing IDs from multi-select state whenever inventory updates.
     LaunchedEffect(inv, selectionState.selectedIds) {
         if (selectionState.selectedIds.isNotEmpty()) {
@@ -315,11 +334,15 @@ fun InventoryScreen(host: ViewerHost) {
     }
     val bulkVerbMoving = stringResource(R.string.inventory_bulk_verb_moving)
     val bulkVerbDeleting = stringResource(R.string.inventory_bulk_verb_deleting)
+    val bulkVerbRestoring = stringResource(R.string.inventory_bulk_verb_restoring)
+    val bulkVerbPurging = stringResource(R.string.inventory_bulk_verb_purging)
     val bulkVerbWearing = stringResource(R.string.inventory_bulk_verb_wearing)
     val bulkVerbDetaching = stringResource(R.string.inventory_bulk_verb_detaching)
     val bulkVerbSharing = stringResource(R.string.inventory_bulk_verb_sharing)
     val bulkPastMoved = stringResource(R.string.inventory_bulk_past_moved)
     val bulkPastTrashed = stringResource(R.string.inventory_bulk_past_trashed)
+    val bulkPastRestored = stringResource(R.string.inventory_bulk_past_restored)
+    val bulkPastDeleted = stringResource(R.string.inventory_bulk_past_deleted)
     val bulkPastWorn = stringResource(R.string.inventory_bulk_past_worn)
     val bulkPastDetached = stringResource(R.string.inventory_bulk_past_detached)
     val bulkPastShared = stringResource(R.string.inventory_bulk_past_shared)
@@ -333,6 +356,7 @@ fun InventoryScreen(host: ViewerHost) {
             mutationBusy = true
             bulkActionVerb = verb
             bulkProgress = 0 to selectedTargets.size
+            bulkFailureDetails = emptyList()
             error = null
             canRetryInventoryLoad = false
             try {
@@ -343,6 +367,9 @@ fun InventoryScreen(host: ViewerHost) {
                     selectionState.copy(selectedIds = result.failedIds)
                 } else {
                     selectionState.exitMultiSelect()
+                }
+                if (result.hasFailures) {
+                    bulkFailureDetails = result.errors.filter { it.isNotBlank() }.distinct()
                 }
                 val summary = InventoryActionLogic.formatBulkActionSummary(
                     actionPastTense = pastTense,
@@ -467,7 +494,22 @@ fun InventoryScreen(host: ViewerHost) {
             0
         }
     }
-    val visible = remember(
+    val isBrowseMode = InventoryActionLogic.isBrowseMode(
+        query = filterQuery,
+        filter = filterState,
+        selectedAssetTypes = selectedAssetTypes,
+    )
+    val currentFolderItems = inv.items[current]
+    val browseFolders = remember(inv.folders, current, isBrowseMode) {
+        if (isBrowseMode) InventoryActionLogic.directChildren(inv, current) else emptyList()
+    }
+    val browseItems = remember(currentFolderItems, sortOrder, isBrowseMode) {
+        if (isBrowseMode) InventoryActionLogic.sortItemsByOrder(currentFolderItems.orEmpty(), sortOrder) else emptyList()
+    }
+    var asyncVisible by remember { mutableStateOf<InventoryVisibleEntries?>(null) }
+    var lastAsyncQuery by remember { mutableStateOf(filterQuery) }
+    LaunchedEffect(
+        isBrowseMode,
         inv,
         current,
         filterQuery,
@@ -478,7 +520,22 @@ fun InventoryScreen(host: ViewerHost) {
         minCreationDateSec,
         sortOrder,
     ) {
-        InventoryActionLogic.resolveVisibleEntries(
+        if (isBrowseMode) {
+            asyncVisible = null
+            lastAsyncQuery = filterQuery
+            return@LaunchedEffect
+        }
+        val queryChanged = filterQuery != lastAsyncQuery
+        lastAsyncQuery = filterQuery
+        val debounceMs = InventoryActionLogic.queryCoalescingDelayMs(
+            queryChanged = queryChanged,
+            isCrawling = crawlProgress.isCrawling,
+            hasPreviousResult = asyncVisible != null,
+        )
+        if (debounceMs > 0L) {
+            delay(debounceMs)
+        }
+        asyncVisible = InventoryActionLogic.resolveVisibleEntriesOffMainThread(
             state = inv,
             currentFolderId = current,
             query = filterQuery,
@@ -488,6 +545,32 @@ fun InventoryScreen(host: ViewerHost) {
             selectedAssetTypes = selectedAssetTypes,
             minCreationDateSec = minCreationDateSec,
             sortOrder = sortOrder,
+            dispatcher = Dispatchers.Default,
+        )
+    }
+    val visible = if (isBrowseMode) {
+        InventoryVisibleEntries(
+            isGlobalSearch = false,
+            folders = browseFolders,
+            items = browseItems,
+            isRecentView = false,
+            unloadedFolderCount = if (crawlProgress.totalFolders > 0) {
+                (crawlProgress.totalFolders - crawlProgress.loadedFolders).coerceAtLeast(0)
+            } else {
+                inv.unloadedFolderCount
+            },
+        )
+    } else {
+        asyncVisible ?: InventoryVisibleEntries(
+            isGlobalSearch = filterState.tab != InventoryTab.INBOX,
+            folders = emptyList(),
+            items = emptyList(),
+            isRecentView = filterState.tab == InventoryTab.RECENT,
+            unloadedFolderCount = if (crawlProgress.totalFolders > 0) {
+                (crawlProgress.totalFolders - crawlProgress.loadedFolders).coerceAtLeast(0)
+            } else {
+                inv.unloadedFolderCount
+            },
         )
     }
     val folders = visible.folders
@@ -496,7 +579,11 @@ fun InventoryScreen(host: ViewerHost) {
     val inboxFolderId = inv.receivedItemsFolderId()
     val inboxItemCount = inboxFolderId?.let { inv.items[it]?.size ?: 0 } ?: 0
     val indexedCount = remember(inv, crawlProgress) {
-        maxOf(crawlProgress.indexedItems, inv.totalLoadedItemCount())
+        if (crawlProgress.isCrawling && crawlProgress.indexedItems > 0) {
+            crawlProgress.indexedItems
+        } else {
+            maxOf(crawlProgress.indexedItems, inv.totalLoadedItemCount())
+        }
     }
     val isLoaded = (filterState.tab != InventoryTab.ALL || visible.isGlobalSearch || visible.isRecentView || current in inv.loaded) && !loading && error == null
 
@@ -619,15 +706,21 @@ fun InventoryScreen(host: ViewerHost) {
                             .padding(horizontal = 4.dp)
                             .testTag("inventory_multi_select_count"),
                     )
+                    val selectableVisibleIds = remember(inv, folders, items) {
+                        buildList {
+                            folders.forEach { folder ->
+                                if (!InventoryActionLogic.isProtectedForBulkDelete(inv, folder)) {
+                                    add(folder.id)
+                                }
+                            }
+                            items.forEach { add(it.id) }
+                        }
+                    }
                     ThemedButton(
                         onClick = {
-                            val visibleIds = buildList {
-                                folders.forEach { add(it.id) }
-                                items.forEach { add(it.id) }
-                            }
-                            selectionState = selectionState.selectAll(visibleIds)
+                            selectionState = selectionState.selectAll(selectableVisibleIds)
                         },
-                        enabled = !mutationBusy && (folders.isNotEmpty() || items.isNotEmpty()),
+                        enabled = !mutationBusy && selectableVisibleIds.isNotEmpty(),
                         variant = ThemedButtonVariant.TEXT,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -663,9 +756,11 @@ fun InventoryScreen(host: ViewerHost) {
                                 if (hasActiveSearch) {
                                     clearSearchAndFilters()
                                 } else {
+                                    clearActiveSelection()
                                     path = path.dropLast(1)
                                 }
                             },
+                            enabled = !mutationBusy,
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         ) {
                             Icon(
@@ -800,7 +895,9 @@ fun InventoryScreen(host: ViewerHost) {
             ) {
                 Tab(
                     selected = filterState.tab == InventoryTab.ALL,
+                    enabled = !mutationBusy,
                     onClick = {
+                        clearActiveSelection()
                         filterState = filterState.copy(tab = InventoryTab.ALL)
                         sortOrder = InventorySortOrder.NAME_ASC
                     },
@@ -811,7 +908,9 @@ fun InventoryScreen(host: ViewerHost) {
                 )
                 Tab(
                     selected = filterState.tab == InventoryTab.RECENT,
+                    enabled = !mutationBusy,
                     onClick = {
+                        clearActiveSelection()
                         filterState = filterState.copy(tab = InventoryTab.RECENT)
                         sortOrder = InventorySortOrder.NEWEST_FIRST
                     },
@@ -822,7 +921,11 @@ fun InventoryScreen(host: ViewerHost) {
                 )
                 Tab(
                     selected = filterState.tab == InventoryTab.WORN,
-                    onClick = { filterState = filterState.copy(tab = InventoryTab.WORN) },
+                    enabled = !mutationBusy,
+                    onClick = {
+                        clearActiveSelection()
+                        filterState = filterState.copy(tab = InventoryTab.WORN)
+                    },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("inventory_tab_worn"),
@@ -830,7 +933,11 @@ fun InventoryScreen(host: ViewerHost) {
                 )
                 Tab(
                     selected = filterState.tab == InventoryTab.INBOX,
-                    onClick = { filterState = filterState.copy(tab = InventoryTab.INBOX) },
+                    enabled = !mutationBusy,
+                    onClick = {
+                        clearActiveSelection()
+                        filterState = filterState.copy(tab = InventoryTab.INBOX)
+                    },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("inventory_tab_inbox"),
@@ -883,7 +990,8 @@ fun InventoryScreen(host: ViewerHost) {
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
-                                .clickable(role = Role.Button) {
+                                .clickable(enabled = !mutationBusy, role = Role.Button) {
+                                    clearActiveSelection()
                                     if (hasActiveSearch) {
                                         clearSearchAndFilters()
                                     }
@@ -897,7 +1005,11 @@ fun InventoryScreen(host: ViewerHost) {
             }
             ThemedTextField(
                 value = filterQuery,
-                onValueChange = { filterQuery = it },
+                onValueChange = {
+                    clearActiveSelection()
+                    filterQuery = it
+                },
+                enabled = !mutationBusy,
                 placeholder = {
                     val allFoldersIndexed = !crawlProgress.isCrawling &&
                         crawlProgress.totalFolders > 0 &&
@@ -916,7 +1028,10 @@ fun InventoryScreen(host: ViewerHost) {
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
                     if (filterQuery.isNotEmpty()) {
-                        IconButton(onClick = { clearSearchAndFilters() }) {
+                        IconButton(
+                            onClick = { clearSearchAndFilters() },
+                            enabled = !mutationBusy,
+                        ) {
                             Icon(Icons.Filled.Clear, contentDescription = "Clear search")
                         }
                     }
@@ -943,7 +1058,11 @@ fun InventoryScreen(host: ViewerHost) {
                         val selected = recentWindow == window
                         ThemedChip(
                             selected = selected,
-                            onClick = { recentWindow = window },
+                            enabled = !mutationBusy,
+                            onClick = {
+                                clearActiveSelection()
+                                recentWindow = window
+                            },
                             label = { Text(window.label, maxLines = 1) },
                             shape = CircleShape,
                             modifier = Modifier
@@ -954,6 +1073,7 @@ fun InventoryScreen(host: ViewerHost) {
                 }
                 ThemedChip(
                     selected = sortOrder == InventorySortOrder.NEWEST_FIRST,
+                    enabled = !mutationBusy,
                     onClick = {
                         sortOrder = if (sortOrder == InventorySortOrder.NEWEST_FIRST) {
                             InventorySortOrder.NAME_ASC
@@ -1010,7 +1130,9 @@ fun InventoryScreen(host: ViewerHost) {
                     val selected = filterState.assetFilter == assetFilter && (assetFilter != InventoryAssetFilter.ALL || selectedAssetTypes.isEmpty())
                     ThemedChip(
                         selected = selected,
+                        enabled = !mutationBusy,
                         onClick = {
+                            clearActiveSelection()
                             filterState = filterState.copy(assetFilter = assetFilter)
                             if (assetFilter == InventoryAssetFilter.ALL) {
                                 selectedAssetTypes = emptySet()
@@ -1036,7 +1158,9 @@ fun InventoryScreen(host: ViewerHost) {
                     val selected = chip.assetType in selectedAssetTypes
                     ThemedChip(
                         selected = selected,
+                        enabled = !mutationBusy,
                         onClick = {
+                            clearActiveSelection()
                             selectedAssetTypes = if (selected) {
                                 selectedAssetTypes - chip.assetType
                             } else {
@@ -1063,7 +1187,9 @@ fun InventoryScreen(host: ViewerHost) {
                     val selected = permFilter in filterState.permissionFilters
                     ThemedChip(
                         selected = selected,
+                        enabled = !mutationBusy,
                         onClick = {
+                            clearActiveSelection()
                             val next = if (selected) {
                                 filterState.permissionFilters - permFilter
                             } else {
@@ -1083,7 +1209,11 @@ fun InventoryScreen(host: ViewerHost) {
                 item(key = "include_trash") {
                     ThemedChip(
                         selected = filterState.includeTrash,
-                        onClick = { filterState = filterState.copy(includeTrash = !filterState.includeTrash) },
+                        enabled = !mutationBusy,
+                        onClick = {
+                            clearActiveSelection()
+                            filterState = filterState.copy(includeTrash = !filterState.includeTrash)
+                        },
                         label = { Text(stringResource(R.string.social_info_include_trash)) },
                         leadingIcon = if (filterState.includeTrash) {
                             { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
@@ -1240,6 +1370,45 @@ fun InventoryScreen(host: ViewerHost) {
                     }
                 }
             }
+            if (bulkFailureDetails.isNotEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .testTag("inventory_bulk_error_banner"),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.inventory_bulk_errors_heading),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier
+                                .weight(1f)
+                                .semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                        ThemedButton(
+                            onClick = { bulkFailureDetails = emptyList() },
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_bulk_error_dismiss"),
+                        ) {
+                            Text(stringResource(R.string.social_info_dismiss))
+                        }
+                    }
+                    bulkFailureDetails.take(5).forEach { reason ->
+                        Text(
+                            text = reason,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
             if (folders.isEmpty() && items.isEmpty() && !loading && error == null) {
                 val q = filterQuery.trim()
                 val emptyMessage = when {
@@ -1268,7 +1437,9 @@ fun InventoryScreen(host: ViewerHost) {
                             showLocation = visible.isGlobalSearch,
                             isMultiSelectMode = selectionState.isMultiSelectMode,
                             isSelected = f.id in selectionState.selectedIds,
+                            busy = mutationBusy,
                             onOpen = {
+                                clearActiveSelection()
                                 if (filterState.tab != InventoryTab.ALL) {
                                     filterState = filterState.copy(tab = InventoryTab.ALL)
                                     path = inv.navigationPathTo(f.id)
@@ -1299,6 +1470,7 @@ fun InventoryScreen(host: ViewerHost) {
                             isAttached = InventoryActionLogic.isItemAttached(i, inv, wornAttachmentIds),
                             isMultiSelectMode = selectionState.isMultiSelectMode,
                             isSelected = i.id in selectionState.selectedIds,
+                            busy = mutationBusy,
                             onPrimaryTap = { handlePrimaryItemTap(i) },
                             onOpenActions = { activeSheetTarget = InventoryTarget.Item(i) },
                             onToggleSelect = { selectionState = selectionState.toggle(i.id) },
@@ -1317,6 +1489,18 @@ fun InventoryScreen(host: ViewerHost) {
                         showBulkMovePicker = true
                     },
                     onDeleteToTrash = { confirmBulkDelete = true },
+                    onRestoreFromTrash = {
+                        val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
+                        val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
+                        runBulkOperation(bulkVerbRestoring, bulkPastRestored) { onProgress ->
+                            host.session.restoreInventoryTargetsBulkAsync(
+                                folderIds = folderIds,
+                                itemIds = itemIds,
+                                onProgress = onProgress,
+                            )
+                        }
+                    },
+                    onDeletePermanently = { confirmBulkPermanentDelete = true },
                     onWearOrAdd = {
                         val wearItems = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item }
                         runBulkOperation(bulkVerbWearing, bulkPastWorn) { onProgress ->
@@ -2076,6 +2260,47 @@ fun InventoryScreen(host: ViewerHost) {
         )
     }
 
+    // Bulk Permanent Delete Confirmation Dialog (single confirmation for the whole selection)
+    if (confirmBulkPermanentDelete && selectedTargets.isNotEmpty() && bulkCaps.canDeletePermanently) {
+        val count = selectedTargets.size
+        ThemedAlertDialog(
+            onDismissRequest = { confirmBulkPermanentDelete = false },
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.testTag("inventory_bulk_permanent_delete_dialog"),
+            title = { Text(stringResource(R.string.inventory_bulk_permanent_delete_title)) },
+            text = {
+                Text(pluralStringResource(R.plurals.inventory_bulk_permanent_delete_body, count, count))
+            },
+            confirmButton = {
+                ThemedButton(
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    onClick = {
+                        confirmBulkPermanentDelete = false
+                        val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
+                        val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
+                        runBulkOperation(bulkVerbPurging, bulkPastDeleted) { onProgress ->
+                            host.session.deleteInventoryTargetsPermanentlyBulkAsync(
+                                folderIds = folderIds,
+                                itemIds = itemIds,
+                                onProgress = onProgress,
+                            )
+                        }
+                    },
+                    modifier = Modifier.testTag("inventory_bulk_permanent_delete_confirm"),
+                ) { Text(stringResource(R.string.inventory_bulk_permanent_delete_confirm)) }
+            },
+            dismissButton = {
+                ThemedButton(
+                    onClick = { confirmBulkPermanentDelete = false },
+                    variant = ThemedButtonVariant.TEXT,
+                ) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
+    }
+
     // Bulk Move Destination Picker Dialog
     if (showBulkMovePicker && selectedTargets.isNotEmpty() && bulkCaps.canMove) {
         val count = selectedTargets.size
@@ -2143,6 +2368,8 @@ private fun InventoryBulkActionBar(
     progressVerb: String?,
     onMove: () -> Unit,
     onDeleteToTrash: () -> Unit,
+    onRestoreFromTrash: () -> Unit,
+    onDeletePermanently: () -> Unit,
     onWearOrAdd: () -> Unit,
     onDetach: () -> Unit,
     onShare: () -> Unit,
@@ -2204,21 +2431,62 @@ private fun InventoryBulkActionBar(
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.inventory_bulk_move))
                     }
-                    ThemedButton(
-                        onClick = onDeleteToTrash,
-                        enabled = !busy && capabilities.canMoveToTrash,
-                        variant = ThemedButtonVariant.TONAL,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("inventory_bulk_delete"),
-                    ) {
-                        Icon(
-                            Icons.Filled.DeleteOutline,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.inventory_bulk_delete))
+                    if (capabilities.canRestoreFromTrash) {
+                        ThemedButton(
+                            onClick = onRestoreFromTrash,
+                            enabled = !busy,
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_bulk_restore"),
+                        ) {
+                            Icon(
+                                Icons.Filled.RestoreFromTrash,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.inventory_bulk_restore))
+                        }
+                    }
+                    if (capabilities.canDeletePermanently) {
+                        ThemedButton(
+                            onClick = onDeletePermanently,
+                            enabled = !busy,
+                            variant = ThemedButtonVariant.TONAL,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            ),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_bulk_delete_permanently"),
+                        ) {
+                            Icon(
+                                Icons.Filled.DeleteForever,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.inventory_bulk_delete_permanently))
+                        }
+                    } else {
+                        ThemedButton(
+                            onClick = onDeleteToTrash,
+                            enabled = !busy && capabilities.canMoveToTrash,
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_bulk_delete"),
+                        ) {
+                            Icon(
+                                Icons.Filled.DeleteOutline,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.inventory_bulk_delete))
+                        }
                     }
                     if (capabilities.canWearOrAdd) {
                         ThemedButton(
@@ -2286,6 +2554,7 @@ private fun FolderRow(
     showLocation: Boolean,
     isMultiSelectMode: Boolean = false,
     isSelected: Boolean = false,
+    busy: Boolean = false,
     onOpen: () -> Unit,
     onOpenActions: () -> Unit,
     onToggleSelect: () -> Unit = {},
@@ -2307,7 +2576,7 @@ private fun FolderRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    SkinCheckboxIndicator(checked = isSelected, enabled = true)
+                    SkinCheckboxIndicator(checked = isSelected, enabled = !busy)
                     Icon(Icons.Filled.Folder, contentDescription = "Folder")
                 }
             } else {
@@ -2322,6 +2591,7 @@ private fun FolderRow(
                     icon = Icons.Filled.MoreVert,
                     actionLabel = "Folder actions",
                     entityName = folder.name,
+                    enabled = !busy,
                     onClick = onOpenActions,
                 )
             }
@@ -2334,11 +2604,13 @@ private fun FolderRow(
         modifier = if (isMultiSelectMode) {
             Modifier.toggleable(
                 value = isSelected,
+                enabled = !busy,
                 role = Role.Checkbox,
                 onValueChange = { onToggleSelect() },
             )
         } else {
             Modifier.combinedClickable(
+                enabled = !busy,
                 role = Role.Button,
                 onClick = onOpen,
                 onLongClick = onEnterMultiSelect,
@@ -2358,6 +2630,7 @@ private fun ItemRow(
     isAttached: Boolean = false,
     isMultiSelectMode: Boolean = false,
     isSelected: Boolean = false,
+    busy: Boolean = false,
     onPrimaryTap: () -> Unit,
     onOpenActions: () -> Unit,
     onToggleSelect: () -> Unit = {},
@@ -2458,7 +2731,7 @@ private fun ItemRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    SkinCheckboxIndicator(checked = isSelected, enabled = true)
+                    SkinCheckboxIndicator(checked = isSelected, enabled = !busy)
                     if (leadingIcon != null) {
                         Icon(
                             leadingIcon,
@@ -2506,6 +2779,7 @@ private fun ItemRow(
                         icon = Icons.Filled.MoreVert,
                         actionLabel = "Item actions",
                         entityName = item.name,
+                        enabled = !busy,
                         onClick = onOpenActions,
                     )
                 }
@@ -2519,11 +2793,13 @@ private fun ItemRow(
         modifier = if (isMultiSelectMode) {
             Modifier.toggleable(
                 value = isSelected,
+                enabled = !busy,
                 role = Role.Checkbox,
                 onValueChange = { onToggleSelect() },
             )
         } else {
             Modifier.combinedClickable(
+                enabled = !busy,
                 role = Role.Button,
                 onClick = onPrimaryTap,
                 onLongClick = onEnterMultiSelect,
@@ -2830,9 +3106,10 @@ private fun InventoryActionBottomSheet(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clickable(role = Role.Button) {
                                             onDismiss()
-                                            if (host.session.attachInventoryItem(item, attachmentPt = 0, add = true)) {
-                                                onOutfitNotice("Added ${item.name}.")
-                                            }
+                                            val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = true)
+                                            onOutfitNotice(
+                                                InventoryActionLogic.formatOutfitActionResult(res) { "Added ${item.name}." },
+                                            )
                                         }
                                         .testTag("inventory_sheet_add_attachment"),
                                 )
@@ -2844,9 +3121,10 @@ private fun InventoryActionBottomSheet(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clickable(role = Role.Button) {
                                             onDismiss()
-                                            if (host.session.attachInventoryItem(item, attachmentPt = 0, add = false)) {
-                                                onOutfitNotice("Attached ${item.name}.")
-                                            }
+                                            val res = host.session.attachInventoryItemResult(item, attachmentPt = 0, add = false)
+                                            onOutfitNotice(
+                                                InventoryActionLogic.formatOutfitActionResult(res) { "Attached ${item.name}." },
+                                            )
                                         }
                                         .testTag("inventory_sheet_wear_attachment"),
                                 )
@@ -2944,9 +3222,10 @@ private fun InventoryActionBottomSheet(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clickable(role = Role.Button) {
                                             onDismiss()
-                                            if (host.session.wearItem(item, replace = true)) {
-                                                onOutfitNotice("Wearing ${item.name}.")
-                                            }
+                                            val res = host.session.wearItemResult(item, replace = true)
+                                            onOutfitNotice(
+                                                InventoryActionLogic.formatOutfitActionResult(res) { "Wearing ${item.name}." },
+                                            )
                                         }
                                         .testTag("inventory_sheet_wear_item"),
                                 )
@@ -2959,9 +3238,10 @@ private fun InventoryActionBottomSheet(
                                             .defaultMinSize(minHeight = 48.dp)
                                             .clickable(role = Role.Button) {
                                                 onDismiss()
-                                                if (host.session.wearItem(item, replace = false)) {
-                                                    onOutfitNotice("Added ${item.name}.")
-                                                }
+                                                val res = host.session.wearItemResult(item, replace = false)
+                                                onOutfitNotice(
+                                                    InventoryActionLogic.formatOutfitActionResult(res) { "Added ${item.name}." },
+                                                )
                                             }
                                             .testTag("inventory_sheet_add_layer"),
                                     )
@@ -2991,9 +3271,10 @@ private fun InventoryActionBottomSheet(
                                         .defaultMinSize(minHeight = 48.dp)
                                         .clickable(enabled = !isMandatory, role = Role.Button) {
                                             onDismiss()
-                                            if (host.session.takeOffWearableItem(wornEntry.itemId)) {
-                                                onOutfitNotice("Took off ${item.name}.")
-                                            }
+                                            val res = host.session.takeOffWearableItemResult(wornEntry.itemId)
+                                            onOutfitNotice(
+                                                InventoryActionLogic.formatOutfitActionResult(res) { "Took off ${item.name}." },
+                                            )
                                         }
                                         .testTag("inventory_sheet_takeoff_item"),
                                 )
