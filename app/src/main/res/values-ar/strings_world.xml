@@ -686,4 +686,21 @@
     <string name="world_planet_leave">مغادرة</string>
     <string name="world_planet_leave_confirm_title">مغادرة العالم؟</string>
     <string name="world_planet_leave_confirm_message">هل تريد مغادرة %1$s والعودة إلى شاشة تسجيل الدخول؟</string>
+    <string name="hud_layout_section_title">تراكبات HUD والهوامش</string>
+    <string name="hud_layout_panel_subtitle">المقياس %1$d%% · الهامش أفقي %2$d%% · أعلى %3$d%% · أسفل %4$d%%</string>
+    <string name="hud_layout_panel_summary">غيّر حجم تراكبات HUD المرتداة عالميًا واضبط هوامش حواف العرض لإبقائها بعيدة عن النتوءات والحواف المنحنية وعناصر التحكم السفلية.</string>
+    <string name="hud_layout_global_scale_label">مقياس HUD العام</string>
+    <string name="hud_layout_global_scale_summary">يُطبَّق على جميع تراكبات HUD المرتداة جنبًا إلى جنب مع أي تكبير فردي.</string>
+    <string name="hud_layout_padding_presets_label">إعدادات هوامش الحواف المسبقة</string>
+    <string name="hud_layout_padding_preset_none">بلا</string>
+    <string name="hud_layout_padding_preset_compact">مضغوط</string>
+    <string name="hud_layout_padding_preset_comfortable">مريح</string>
+    <string name="hud_layout_padding_preset_safe_inset">هامش آمن</string>
+    <string name="hud_layout_padding_custom_badge">مخصص</string>
+    <string name="hud_layout_padding_horizontal_label">الهامش الأفقي</string>
+    <string name="hud_layout_padding_top_label">الهامش العلوي</string>
+    <string name="hud_layout_padding_bottom_label">الهامش السفلي</string>
+    <string name="hud_layout_reset_button">إعادة تعيين تخطيط HUD</string>
+    <string name="hud_layout_preview_cd">معاينة تخطيط تراكب HUD بالمقياس %1$d%% والهوامش أفقي %2$d%%، علوي %3$d%%، سفلي %4$d%%</string>
+    <string name="world_hud_menu_scale_padding">المقياس العام والهوامش…</string>
 </resources>

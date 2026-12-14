@@ -631,4 +631,21 @@
     <string name="world_planet_leave">离开</string>
     <string name="world_planet_leave_confirm_title">离开世界？</string>
     <string name="world_planet_leave_confirm_message">要离开 %1$s 并返回登录界面吗？</string>
+    <string name="hud_layout_section_title">HUD 叠层与边距</string>
+    <string name="hud_layout_panel_subtitle">缩放 %1$d%% · 边距 水平 %2$d%% · 顶部 %3$d%% · 底部 %4$d%%</string>
+    <string name="hud_layout_panel_summary">全局调整已穿戴 HUD 的大小并设置视口边缘边距，使叠层避开刘海、曲面边框和底部控件。</string>
+    <string name="hud_layout_global_scale_label">全局 HUD 缩放</string>
+    <string name="hud_layout_global_scale_summary">应用于所有已穿戴的 HUD 叠层，并与单个 HUD 的双指缩放叠加生效。</string>
+    <string name="hud_layout_padding_presets_label">边缘边距预设</string>
+    <string name="hud_layout_padding_preset_none">无</string>
+    <string name="hud_layout_padding_preset_compact">紧凑</string>
+    <string name="hud_layout_padding_preset_comfortable">舒适</string>
+    <string name="hud_layout_padding_preset_safe_inset">安全内边距</string>
+    <string name="hud_layout_padding_custom_badge">自定义</string>
+    <string name="hud_layout_padding_horizontal_label">水平边距</string>
+    <string name="hud_layout_padding_top_label">顶部边距</string>
+    <string name="hud_layout_padding_bottom_label">底部边距</string>
+    <string name="hud_layout_reset_button">重置 HUD 布局</string>
+    <string name="hud_layout_preview_cd">HUD 叠层布局预览：缩放 %1$d%%，边距水平 %2$d%%、顶部 %3$d%%、底部 %4$d%%</string>
+    <string name="world_hud_menu_scale_padding">全局缩放与边距…</string>
 </resources>

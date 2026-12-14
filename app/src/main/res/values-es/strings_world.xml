@@ -653,4 +653,21 @@
     <string name="world_planet_leave">Salir</string>
     <string name="world_planet_leave_confirm_title">¿Salir del mundo?</string>
     <string name="world_planet_leave_confirm_message">¿Salir de %1$s y volver a la pantalla de inicio de sesión?</string>
+    <string name="hud_layout_section_title">Superposiciones HUD y márgenes</string>
+    <string name="hud_layout_panel_subtitle">Escala %1$d%% · Margen H %2$d%% · S %3$d%% · I %4$d%%</string>
+    <string name="hud_layout_panel_summary">Cambia el tamaño global de los HUD equipados y ajusta el margen de los bordes para evitar muescas, biseles curvos y controles inferiores.</string>
+    <string name="hud_layout_global_scale_label">Escala global de HUD</string>
+    <string name="hud_layout_global_scale_summary">Se aplica a todas las superposiciones HUD equipadas junto con cualquier escalado individual.</string>
+    <string name="hud_layout_padding_presets_label">Preajustes de margen de borde</string>
+    <string name="hud_layout_padding_preset_none">Ninguno</string>
+    <string name="hud_layout_padding_preset_compact">Compacto</string>
+    <string name="hud_layout_padding_preset_comfortable">Cómodo</string>
+    <string name="hud_layout_padding_preset_safe_inset">Margen seguro</string>
+    <string name="hud_layout_padding_custom_badge">Personalizado</string>
+    <string name="hud_layout_padding_horizontal_label">Margen horizontal</string>
+    <string name="hud_layout_padding_top_label">Margen superior</string>
+    <string name="hud_layout_padding_bottom_label">Margen inferior</string>
+    <string name="hud_layout_reset_button">Restablecer diseño de HUD</string>
+    <string name="hud_layout_preview_cd">Vista previa del diseño HUD con escala %1$d%% y márgenes horizontal %2$d%%, superior %3$d%%, inferior %4$d%%</string>
+    <string name="world_hud_menu_scale_padding">Escala global y márgenes…</string>
 </resources>
