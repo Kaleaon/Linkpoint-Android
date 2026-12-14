@@ -2,7 +2,7 @@ package app.linkpoint.core.scene
 
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
-import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -13,6 +13,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class MaterialFetcherCacheTest {
 
@@ -111,6 +112,57 @@ class MaterialFetcherCacheTest {
             fetcher.trimMemory()
             assertNull(fetcher.peek(id1))
             assertNull(fetcher.peek(id3))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `materialFetcher pending reflects in-flight downloads and clears on completion`() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val started = CompletableDeferred<Unit>()
+        val blockingHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                started.complete(Unit)
+                gate.await()
+                return HttpResponse(200, materialEnvelope(metallic = 0.25f))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(405, ByteArray(0))
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = MaterialFetcher(
+                http = blockingHttp,
+                scope = scope,
+                capability = { "https://sim.example.test/cap/asset" },
+            )
+            assertEquals(0, fetcher.pending)
+            val versionBefore = fetcher.completionVersion
+            val id = UUID(0L, 42L)
+            val deferred = fetcher.request(id)
+            assertNotNull(deferred)
+            started.await()
+            assertEquals(1, fetcher.pending)
+            gate.complete(Unit)
+            assertTrue(deferred!!.await().isSuccess)
+            assertEquals(0, fetcher.pending)
+            assertTrue(
+                "completionVersion must advance after material download finishes",
+                fetcher.completionVersion > versionBefore,
+            )
         } finally {
             scope.cancel()
         }
