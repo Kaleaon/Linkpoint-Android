@@ -415,6 +415,7 @@ class ViewerSession(
 
     /** Session-scoped Teleport Back / Forward navigation stack. */
     val teleportHistory: StateFlow<TeleportHistoryState> = _teleportHistory
+    private val autoPilotLock = Any()
     private val _autoPilot = MutableStateFlow<AutoPilotState>(AutoPilotState.Idle)
 
     /** Session-level Auto-Pilot walk-to or Follow-Avatar state. */
@@ -1910,8 +1911,10 @@ class ViewerSession(
     private fun sendTeleportRequest(msg: Outgoing) {
         if (teleportCancelled && _teleportSession.value == null) return
         cancelPendingSit()
-        if (_autoPilot.value !is AutoPilotState.Idle) {
-            _autoPilot.value = AutoPilotState.Idle
+        synchronized(autoPilotLock) {
+            if (_autoPilot.value !is AutoPilotState.Idle) {
+                _autoPilot.value = AutoPilotState.Idle
+            }
         }
         clearFlightState(clearPending = true)
         clearReconciledPosture()
@@ -16529,14 +16532,16 @@ class ViewerSession(
             ?: names[targetId]
             ?: coarseAv?.name
             ?: "Resident"
-        autoPilotStopDistance = stopDistanceMeters.coerceIn(1.0f, 10.0f)
-        val dist = computeDistanceToAvatar(targetId) ?: 0f
-        _autoPilot.value = AutoPilotState.Following(
-            targetId = targetId,
-            targetName = resolvedName,
-            distanceMeters = dist,
-        )
-        stepAutoPilot()
+        synchronized(autoPilotLock) {
+            autoPilotStopDistance = stopDistanceMeters.coerceIn(1.0f, 10.0f)
+            val dist = computeDistanceToAvatar(targetId) ?: 0f
+            _autoPilot.value = AutoPilotState.Following(
+                targetId = targetId,
+                targetName = resolvedName,
+                distanceMeters = dist,
+            )
+            stepAutoPilot()
+        }
         system("Following $resolvedName")
         return true
     }
@@ -16563,16 +16568,19 @@ class ViewerSession(
         val dz = if (tz != null) tz - myZ else 0f
         val dist = kotlin.math.sqrt((dx * dx + dy * dy + dz * dz).toDouble()).toFloat()
         val destLabel = label?.takeIf { it.isNotBlank() } ?: "(${tx.toInt()}, ${ty.toInt()})"
-        autoPilotStopDistance = stopDistanceMeters.coerceIn(0.8f, 10.0f)
-        _autoPilot.value = AutoPilotState.WalkingTo(
-            label = destLabel,
-            targetX = tx,
-            targetY = ty,
-            targetZ = tz,
-            distanceMeters = dist,
-        )
-        stepAutoPilot()
-        if (announce && _autoPilot.value !is AutoPilotState.Idle) {
+        val shouldAnnounce = synchronized(autoPilotLock) {
+            autoPilotStopDistance = stopDistanceMeters.coerceIn(0.8f, 10.0f)
+            _autoPilot.value = AutoPilotState.WalkingTo(
+                label = destLabel,
+                targetX = tx,
+                targetY = ty,
+                targetZ = tz,
+                distanceMeters = dist,
+            )
+            stepAutoPilot()
+            announce && _autoPilot.value !is AutoPilotState.Idle
+        }
+        if (shouldAnnounce) {
             system("Auto-Pilot walking to $destLabel")
         }
         return true
@@ -16580,18 +16588,21 @@ class ViewerSession(
 
     /** Cancel any active Auto-Pilot walk-to or Follow-Avatar session and halt movement. */
     fun stopAutoPilot(reason: String? = null) {
-        if (pendingSitRequest?.awaitingAutoPilotArrival == true) {
-            pendingSitRequest = null
+        val stopped = synchronized(autoPilotLock) {
+            if (pendingSitRequest?.awaitingAutoPilotArrival == true) {
+                pendingSitRequest = null
+            }
+            if (_autoPilot.value is AutoPilotState.Idle) return@synchronized false
+            _autoPilot.value = AutoPilotState.Idle
+            if (_state.value == ConnectionState.CONNECTED) {
+                setMovement(0, 0, 0, fly = _isFlying.value, fromAutoPilot = true)
+            } else {
+                controlFlags = if (_isFlying.value) AgentControl.FLY else 0L
+                transientRunActive = false
+            }
+            true
         }
-        if (_autoPilot.value is AutoPilotState.Idle) return
-        _autoPilot.value = AutoPilotState.Idle
-        if (_state.value == ConnectionState.CONNECTED) {
-            setMovement(0, 0, 0, fly = _isFlying.value, fromAutoPilot = true)
-        } else {
-            controlFlags = if (_isFlying.value) AgentControl.FLY else 0L
-            transientRunActive = false
-        }
-        if (!reason.isNullOrBlank()) {
+        if (stopped && !reason.isNullOrBlank()) {
             system(reason)
         }
     }
@@ -16626,107 +16637,115 @@ class ViewerSession(
     }
 
     internal fun stepAutoPilot() {
-        val ap = _autoPilot.value
-        if (ap is AutoPilotState.Idle) return
-        if (_state.value != ConnectionState.CONNECTED) {
-            pendingSitRequest = null
-            _autoPilot.value = AutoPilotState.Idle
-            return
-        }
-        if (_isSeated.value) {
-            stopAutoPilot()
-            return
-        }
-        val activeSitWalk = pendingSitRequest?.takeIf { it.awaitingAutoPilotArrival }
-        if (activeSitWalk != null && monotonicClock() >= activeSitWalk.deadlineMs) {
-            pendingSitRequest = null
-            stopAutoPilot()
-            return
-        }
-        val myPos = _agentPosition.value ?: return
-        val mx = myPos.x
-        val my = myPos.y
-        val mz = myPos.z
-
-        val tx: Float
-        val ty: Float
-        val tz: Float?
-        when (ap) {
-            is AutoPilotState.WalkingTo -> {
-                tx = ap.targetX
-                ty = ap.targetY
-                tz = ap.targetZ
+        var systemMessage: String? = null
+        var sitToConfirm: Incoming.AvatarSitResponse? = null
+        synchronized(autoPilotLock) {
+            val ap = _autoPilot.value
+            if (ap is AutoPilotState.Idle) return@synchronized
+            if (_state.value != ConnectionState.CONNECTED) {
+                pendingSitRequest = null
+                _autoPilot.value = AutoPilotState.Idle
+                return@synchronized
             }
+            if (_isSeated.value) {
+                stopAutoPilot()
+                return@synchronized
+            }
+            val activeSitWalk = pendingSitRequest?.takeIf { it.awaitingAutoPilotArrival }
+            if (activeSitWalk != null && monotonicClock() >= activeSitWalk.deadlineMs) {
+                pendingSitRequest = null
+                stopAutoPilot()
+                return@synchronized
+            }
+            val myPos = _agentPosition.value ?: return@synchronized
+            val mx = myPos.x
+            val my = myPos.y
+            val mz = myPos.z
 
-            is AutoPilotState.Following -> {
-                val targetPos = resolveAvatarWorldPosition(ap.targetId)
-                if (targetPos == null) {
-                    stopAutoPilot("${ap.targetName} is no longer nearby")
-                    return
+            val tx: Float
+            val ty: Float
+            val tz: Float?
+            when (ap) {
+                is AutoPilotState.WalkingTo -> {
+                    tx = ap.targetX
+                    ty = ap.targetY
+                    tz = ap.targetZ
                 }
-                tx = targetPos.x
-                ty = targetPos.y
-                tz = targetPos.z
-            }
-        }
 
-        val dx = tx - mx
-        val dy = ty - my
-        val hasTargetZ = tz != null
-        val dz = if (tz != null) tz - mz else 0f
-        val horizDist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
-        val totalDist = if (hasTargetZ) {
-            kotlin.math.sqrt((dx * dx + dy * dy + dz * dz).toDouble()).toFloat()
-        } else {
-            horizDist
-        }
-        val yaw = if (horizDist > 0.05f) kotlin.math.atan2(dy.toDouble(), dx.toDouble()).toFloat() else bodyYaw
-        val wasFlying = _isFlying.value || (controlFlags and AgentControl.FLY) != 0L
-        val verticalArrived = !hasTargetZ || kotlin.math.abs(dz) <= AUTOPILOT_ARRIVAL_Z_TOLERANCE
-
-        when (ap) {
-            is AutoPilotState.WalkingTo -> {
-                _autoPilot.value = ap.copy(distanceMeters = totalDist)
-                if (horizDist <= autoPilotStopDistance && verticalArrived) {
-                    val sitResp = activeSitWalk?.response
-                    if (sitResp != null) {
-                        pendingSitRequest = null
+                is AutoPilotState.Following -> {
+                    val targetPos = resolveAvatarWorldPosition(ap.targetId)
+                    if (targetPos == null) {
                         stopAutoPilot()
-                        confirmSit(sitResp)
-                    } else {
-                        stopAutoPilot("Arrived at ${ap.label}")
+                        systemMessage = "${ap.targetName} is no longer nearby"
+                        return@synchronized
                     }
-                    return
+                    tx = targetPos.x
+                    ty = targetPos.y
+                    tz = targetPos.z
                 }
             }
 
-            is AutoPilotState.Following -> {
-                val latestName = names[ap.targetId] ?: ap.targetName
-                _autoPilot.value = ap.copy(targetName = latestName, distanceMeters = totalDist)
-                if (horizDist <= autoPilotStopDistance && verticalArrived) {
-                    // Within follow distance: face the target and pause walking until they move again.
-                    setMovement(forward = 0, strafe = 0, up = 0, yaw = yaw, fly = wasFlying, fromAutoPilot = true)
-                    return
+            val dx = tx - mx
+            val dy = ty - my
+            val hasTargetZ = tz != null
+            val dz = if (tz != null) tz - mz else 0f
+            val horizDist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat()
+            val totalDist = if (hasTargetZ) {
+                kotlin.math.sqrt((dx * dx + dy * dy + dz * dz).toDouble()).toFloat()
+            } else {
+                horizDist
+            }
+            val yaw = if (horizDist > 0.05f) kotlin.math.atan2(dy.toDouble(), dx.toDouble()).toFloat() else bodyYaw
+            val wasFlying = _isFlying.value || (controlFlags and AgentControl.FLY) != 0L
+            val verticalArrived = !hasTargetZ || kotlin.math.abs(dz) <= AUTOPILOT_ARRIVAL_Z_TOLERANCE
+
+            when (ap) {
+                is AutoPilotState.WalkingTo -> {
+                    _autoPilot.value = ap.copy(distanceMeters = totalDist)
+                    if (horizDist <= autoPilotStopDistance && verticalArrived) {
+                        val sitResp = activeSitWalk?.response
+                        if (sitResp != null) {
+                            pendingSitRequest = null
+                            stopAutoPilot()
+                            sitToConfirm = sitResp
+                        } else {
+                            stopAutoPilot()
+                            systemMessage = "Arrived at ${ap.label}"
+                        }
+                        return@synchronized
+                    }
+                }
+
+                is AutoPilotState.Following -> {
+                    val latestName = names[ap.targetId] ?: ap.targetName
+                    _autoPilot.value = ap.copy(targetName = latestName, distanceMeters = totalDist)
+                    if (horizDist <= autoPilotStopDistance && verticalArrived) {
+                        // Within follow distance: face the target and pause walking until they move again.
+                        setMovement(forward = 0, strafe = 0, up = 0, yaw = yaw, fly = wasFlying, fromAutoPilot = true)
+                        return@synchronized
+                    }
                 }
             }
-        }
 
-        val shouldFly = wasFlying || (hasTargetZ && kotlin.math.abs(dz) > AUTOPILOT_ARRIVAL_Z_TOLERANCE)
-        val up = when {
-            shouldFly && dz > AUTOPILOT_VERTICAL_THRUST_Z -> 1
-            shouldFly && dz < -AUTOPILOT_VERTICAL_THRUST_Z -> -1
-            else -> 0
+            val shouldFly = wasFlying || (hasTargetZ && kotlin.math.abs(dz) > AUTOPILOT_ARRIVAL_Z_TOLERANCE)
+            val up = when {
+                shouldFly && dz > AUTOPILOT_VERTICAL_THRUST_Z -> 1
+                shouldFly && dz < -AUTOPILOT_VERTICAL_THRUST_Z -> -1
+                else -> 0
+            }
+            val forward = if (horizDist > autoPilotStopDistance) 1 else 0
+            setMovement(
+                forward = forward,
+                strafe = 0,
+                up = up,
+                yaw = yaw,
+                fly = shouldFly,
+                fast = horizDist > 8.0f,
+                fromAutoPilot = true,
+            )
         }
-        val forward = if (horizDist > autoPilotStopDistance) 1 else 0
-        setMovement(
-            forward = forward,
-            strafe = 0,
-            up = up,
-            yaw = yaw,
-            fly = shouldFly,
-            fast = horizDist > 8.0f,
-            fromAutoPilot = true,
-        )
+        sitToConfirm?.let { confirmSit(it) }
+        systemMessage?.let { system(it) }
     }
 
     /** Immediately aborts an in-flight connection or logout without waiting on simulator replies. */
@@ -16924,9 +16943,11 @@ class ViewerSession(
         wornAttachmentTracker.clear()
         _teleportSession.value = null
         _teleportHistory.value = TeleportHistoryState()
-        _autoPilot.value = AutoPilotState.Idle
-        controlFlags = 0L
-        transientRunActive = false
+        synchronized(autoPilotLock) {
+            _autoPilot.value = AutoPilotState.Idle
+            controlFlags = 0L
+            transientRunActive = false
+        }
         lastSentAlwaysRun = false
         lastTeleportRequest = null
         agentUpdateCoordinator.clearCameraPose()
@@ -17093,18 +17114,20 @@ class ViewerSession(
         clearFlight: Boolean,
         clearSeatedState: Boolean,
     ) {
-        if (_autoPilot.value !is AutoPilotState.Idle) {
-            _autoPilot.value = AutoPilotState.Idle
-            controlFlags = if (!clearFlight && _isFlying.value) AgentControl.FLY else 0L
-            transientRunActive = false
-            _locomotion.update { cur ->
-                cur.copy(
-                    forward = 0,
-                    strafe = 0,
-                    up = 0,
-                    turn = 0,
-                    isRunning = false,
-                )
+        synchronized(autoPilotLock) {
+            if (_autoPilot.value !is AutoPilotState.Idle) {
+                _autoPilot.value = AutoPilotState.Idle
+                controlFlags = if (!clearFlight && _isFlying.value) AgentControl.FLY else 0L
+                transientRunActive = false
+                _locomotion.update { cur ->
+                    cur.copy(
+                        forward = 0,
+                        strafe = 0,
+                        up = 0,
+                        turn = 0,
+                        isRunning = false,
+                    )
+                }
             }
         }
         pendingSitRequest = null
@@ -17232,8 +17255,10 @@ class ViewerSession(
         primaryFire: Boolean = false,
     ) {
         if (!fromAutoPilot && (forward != 0 || strafe != 0 || up != 0 || turn != 0)) {
-            if (_autoPilot.value !is AutoPilotState.Idle) {
-                _autoPilot.value = AutoPilotState.Idle
+            synchronized(autoPilotLock) {
+                if (_autoPilot.value !is AutoPilotState.Idle) {
+                    _autoPilot.value = AutoPilotState.Idle
+                }
             }
             cancelPendingSit()
         }
