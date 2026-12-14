@@ -498,6 +498,13 @@
     <string name="social_chat_model_download_body">Traducir entre %1$s y %2$s requiere descargar un paquete de idioma sin conexión (~%3$d MB). Las traducciones se ejecutan de forma privada en tu dispositivo.</string>
     <string name="social_chat_model_download_confirm">Descargar</string>
     <string name="social_chat_model_download_cancel">Cancelar</string>
+    <string name="chat_queued_will_send_on_reconnect">En cola · se enviará al reconectar</string>
+    <string name="chat_queued_sending">Enviando…</string>
+    <string name="chat_queued_failed">Error al enviar</string>
+    <string name="chat_queued_cancel">Cancelar</string>
+    <string name="chat_queue_full_error">La bandeja de salida está llena. Espera a reconectar o cancela un mensaje en cola.</string>
+    <string name="notif_direct_reply_queued_status">En cola · se enviará al reconectar</string>
+    <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
     <string name="notif_channel_keyword_alerts_name">Alertas de palabras clave</string>
     <string name="notif_channel_keyword_alerts_desc">Alertas de alta prioridad cuando aparecen palabras clave personalizadas en canales de chat supervisados en segundo plano</string>
 </resources>

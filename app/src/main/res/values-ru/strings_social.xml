@@ -514,6 +514,13 @@
     <string name="social_chat_model_download_body">Для перевода между %1$s и %2$s требуется загрузить офлайн-пакет языка (~%3$d МБ). Переводы выполняются приватно на вашем устройстве.</string>
     <string name="social_chat_model_download_confirm">Загрузить</string>
     <string name="social_chat_model_download_cancel">Отмена</string>
+    <string name="chat_queued_will_send_on_reconnect">В очереди · отправится после переподключения</string>
+    <string name="chat_queued_sending">Отправка…</string>
+    <string name="chat_queued_failed">Не удалось отправить</string>
+    <string name="chat_queued_cancel">Отмена</string>
+    <string name="chat_queue_full_error">Очередь исходящих заполнена. Дождитесь переподключения или отмените сообщение в очереди.</string>
+    <string name="notif_direct_reply_queued_status">В очереди · отправится после переподключения</string>
+    <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
     <string name="notif_channel_keyword_alerts_name">Уведомления по ключевым словам</string>
     <string name="notif_channel_keyword_alerts_desc">Уведомления высокого приоритета при появлении заданных ключевых слов в отслеживаемых каналах чата в фоновом режиме</string>
 </resources>

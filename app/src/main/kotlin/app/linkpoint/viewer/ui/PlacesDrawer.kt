@@ -27,8 +27,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode2
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.HorizontalDivider
@@ -43,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,6 +62,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -89,9 +94,30 @@ internal enum class PlacesTab {
     FAVORITES,
     LANDMARKS,
     HISTORY,
+    DESTINATIONS,
 }
 
 internal object PlacesUiLogic {
+    fun destinationsUrlForGrid(grid: Grid): String = selectHttpsSplashUrl(grid.destinationsUrl)
+
+    fun availableTabs(destinationsUrl: String): List<PlacesTab> = if (destinationsUrl.isNotBlank()) {
+        listOf(PlacesTab.FAVORITES, PlacesTab.LANDMARKS, PlacesTab.HISTORY, PlacesTab.DESTINATIONS)
+    } else {
+        listOf(PlacesTab.FAVORITES, PlacesTab.LANDMARKS, PlacesTab.HISTORY)
+    }
+
+    fun resolveSelectedTab(current: PlacesTab, destinationsUrl: String): PlacesTab = if (current == PlacesTab.DESTINATIONS && destinationsUrl.isBlank()) {
+        PlacesTab.FAVORITES
+    } else {
+        current
+    }
+
+    fun canExecuteLocationTeleport(
+        connectionState: ConnectionState,
+        rlvaEnabled: Boolean,
+        canTeleportLocation: Boolean,
+    ): Boolean = connectionState == ConnectionState.CONNECTED && (!rlvaEnabled || canTeleportLocation)
+
     fun shouldShowFavoritesBar(
         isZen: Boolean,
         showFavoritesBarPref: Boolean,
@@ -302,8 +328,13 @@ fun PlacesDrawer(
     val landmarkTeleportAllowed = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canTeleportLandmark()
     }
+    val activeGrid by host.activeGrid.collectAsState()
+    val destinationsUrl = remember(activeGrid) {
+        PlacesUiLogic.destinationsUrlForGrid(activeGrid)
+    }
 
     var selectedTab by rememberSaveable { mutableStateOf(PlacesTab.FAVORITES) }
+    var destinationsReloadNonce by remember { mutableIntStateOf(0) }
     var landmarkFilter by rememberSaveable { mutableStateOf("") }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var qrLocationToShare by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -311,6 +342,13 @@ fun PlacesDrawer(
     val scope = rememberCoroutineScope()
     val currentRegion by host.session.region.collectAsState()
     val currentPos by host.session.agentPosition.collectAsState()
+
+    val effectiveTab = PlacesUiLogic.resolveSelectedTab(selectedTab, destinationsUrl)
+    LaunchedEffect(destinationsUrl) {
+        if (selectedTab == PlacesTab.DESTINATIONS && destinationsUrl.isBlank()) {
+            selectedTab = PlacesTab.FAVORITES
+        }
+    }
 
     LaunchedEffect(isConnected) {
         if (isConnected) {
@@ -446,14 +484,14 @@ fun PlacesDrawer(
                         }
                         Spacer(Modifier.height(6.dp))
 
-                        // 3-Tab selector (48.dp minimum touch target)
+                        // Tab selector (48.dp minimum touch target)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             PlacesTabChip(
                                 label = stringResource(R.string.world_places_tab_favorites),
-                                selected = selectedTab == PlacesTab.FAVORITES,
+                                selected = effectiveTab == PlacesTab.FAVORITES,
                                 onClick = { selectedTab = PlacesTab.FAVORITES },
                                 modifier = Modifier
                                     .weight(1f)
@@ -461,7 +499,7 @@ fun PlacesDrawer(
                             )
                             PlacesTabChip(
                                 label = stringResource(R.string.world_places_tab_landmarks),
-                                selected = selectedTab == PlacesTab.LANDMARKS,
+                                selected = effectiveTab == PlacesTab.LANDMARKS,
                                 onClick = { selectedTab = PlacesTab.LANDMARKS },
                                 modifier = Modifier
                                     .weight(1f)
@@ -469,19 +507,29 @@ fun PlacesDrawer(
                             )
                             PlacesTabChip(
                                 label = stringResource(R.string.world_places_tab_history),
-                                selected = selectedTab == PlacesTab.HISTORY,
+                                selected = effectiveTab == PlacesTab.HISTORY,
                                 onClick = { selectedTab = PlacesTab.HISTORY },
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("places_tab_history"),
                             )
+                            if (destinationsUrl.isNotBlank()) {
+                                PlacesTabChip(
+                                    label = stringResource(R.string.world_places_tab_destinations),
+                                    selected = effectiveTab == PlacesTab.DESTINATIONS,
+                                    onClick = { selectedTab = PlacesTab.DESTINATIONS },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("places_tab_destinations"),
+                                )
+                            }
                         }
 
                         Spacer(Modifier.height(10.dp))
                         HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
                         Spacer(Modifier.height(8.dp))
 
-                        when (selectedTab) {
+                        when (effectiveTab) {
                             PlacesTab.FAVORITES -> {
                                 if (favorites.isEmpty()) {
                                     PlacesEmptyState(stringResource(R.string.world_places_empty_favorites))
@@ -641,6 +689,117 @@ fun PlacesDrawer(
                                     }
                                 }
                             }
+
+                            PlacesTab.DESTINATIONS -> {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                        .testTag("places_destinations_pane"),
+                                ) {
+                                    // Slim browser top bar
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Public,
+                                            contentDescription = null,
+                                            tint = cs.primary,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.world_places_destinations_hint),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = cs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        IconButton(
+                                            onClick = { destinationsReloadNonce++ },
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .testTag("places_destinations_reload_icon"),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Refresh,
+                                                contentDescription = stringResource(R.string.world_places_destinations_reload_cd),
+                                                tint = cs.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                                    SlurlWebView(
+                                        url = destinationsUrl,
+                                        reloadKey = "places-destinations-${activeGrid.key}-$destinationsReloadNonce",
+                                        onSlurlSelected = { dest ->
+                                            host.pendingTeleportPrompt.value = dest
+                                            onDismiss()
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxWidth()
+                                            .testTag("places_destinations_webview"),
+                                    )
+                                    HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
+                                    Spacer(Modifier.height(8.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        ThemedButton(
+                                            onClick = {
+                                                onDismiss()
+                                                host.requestAppNavigation(
+                                                    tab = "MORE",
+                                                    moreScreen = "DESTINATIONS",
+                                                )
+                                            },
+                                            variant = ThemedButtonVariant.OUTLINED,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("places_destinations_open_fullscreen"),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.OpenInFull,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(
+                                                text = stringResource(R.string.world_places_destinations_open_fullscreen),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        ThemedButton(
+                                            onClick = { destinationsReloadNonce++ },
+                                            variant = ThemedButtonVariant.TEXT,
+                                            modifier = Modifier
+                                                .defaultMinSize(minHeight = 48.dp)
+                                                .testTag("places_destinations_reload"),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Refresh,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                text = stringResource(R.string.world_places_destinations_reload),
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -689,7 +848,7 @@ private fun PlacesTabChip(
         modifier = modifier.defaultMinSize(minHeight = 48.dp),
     ) {
         Box(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(

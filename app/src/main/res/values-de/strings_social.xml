@@ -482,6 +482,13 @@
     <string name="social_chat_model_download_body">Für die Übersetzung zwischen %1$s und %2$s muss ein Offline-Sprachpaket (~%3$d MB) heruntergeladen werden. Übersetzungen laufen privat auf deinem Gerät.</string>
     <string name="social_chat_model_download_confirm">Herunterladen</string>
     <string name="social_chat_model_download_cancel">Abbrechen</string>
+    <string name="chat_queued_will_send_on_reconnect">In Warteschlange · wird nach Wiederverbindung gesendet</string>
+    <string name="chat_queued_sending">Wird gesendet…</string>
+    <string name="chat_queued_failed">Senden fehlgeschlagen</string>
+    <string name="chat_queued_cancel">Abbrechen</string>
+    <string name="chat_queue_full_error">Postausgang ist voll. Warte auf die Wiederverbindung oder brich eine wartende Nachricht ab.</string>
+    <string name="notif_direct_reply_queued_status">In Warteschlange · wird nach Wiederverbindung gesendet</string>
+    <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
     <string name="notif_channel_keyword_alerts_name">Schlüsselwort-Benachrichtigungen</string>
     <string name="notif_channel_keyword_alerts_desc">Benachrichtigungen mit hoher Priorität, wenn benutzerdefinierte Schlüsselwörter im Hintergrund in überwachten Chat-Kanälen erscheinen</string>
 </resources>

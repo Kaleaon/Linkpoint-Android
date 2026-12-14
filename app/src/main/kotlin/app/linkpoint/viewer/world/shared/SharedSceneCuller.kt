@@ -153,6 +153,7 @@ object SharedSceneCuller {
                         isSculpt = isSculptObj,
                         isPrim = isPrimObj,
                         isMouselook = isMouselook,
+                        isReflectionProbe = o.isReflectionProbe,
                     )
                 ) {
                     continue
@@ -198,6 +199,7 @@ object SharedSceneCuller {
                     isSculpt = isSculptObj,
                     isPrim = isPrimObj,
                     isMouselook = isMouselook,
+                    isReflectionProbe = o.isReflectionProbe,
                 )
             ) {
                 continue
@@ -338,6 +340,7 @@ object SharedSceneCuller {
                         isSculpt = isSculptObj,
                         isPrim = isPrimObj,
                         isMouselook = isMouselook,
+                        isReflectionProbe = attObj.isReflectionProbe,
                     )
                 ) {
                     continue
@@ -396,6 +399,7 @@ object SharedSceneCuller {
                     isSculpt = isSculptObj,
                     isPrim = isPrimObj,
                     isMouselook = isMouselook,
+                    isReflectionProbe = o.isReflectionProbe,
                 )
             ) {
                 continue

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -21,10 +22,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.EventSeat
 import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -55,11 +60,13 @@ import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
 import app.linkpoint.core.scene.PickHit
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -77,6 +84,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import java.util.UUID
 import kotlin.math.floor
 
 internal const val AREA_SEARCH_DEBOUNCE_MS = 150L
@@ -226,6 +234,9 @@ fun AreaSearchPanel(
         frozen = isOrderFrozen,
         keySelector = { it.localId },
     )
+    val seatedObjectLocalId = remember(isSeated, tick, results) {
+        resolveSeatedObjectLocalId(session.scene, session.selfId, isSeated)
+    }
 
     ThemedToolPanel(
         title = if (showInlineInspect) "Object Inspector" else "Area Search",
@@ -498,7 +509,7 @@ fun AreaSearchPanel(
                             onTouch = {
                                 session.touchObject(item.localId, 0, item.worldPos, Vec3.ZERO, Vec3.ZERO)
                             },
-                            isSeated = isSeated,
+                            isSeatedOnItem = isSeated && seatedObjectLocalId != null && seatedObjectLocalId == item.localId,
                             onSit = {
                                 item.fullId?.let { id ->
                                     val ok = session.sitOn(id)
@@ -569,12 +580,29 @@ private fun AreaSearchResultRow(
     onTouch: () -> Unit,
     onOpenProfile: (() -> Unit)? = null,
     onPay: (() -> Unit)? = null,
-    isSeated: Boolean = false,
+    isSeatedOnItem: Boolean = false,
     onSit: (() -> Unit)? = null,
     onStand: (() -> Unit)? = null,
     onInspect: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
+    var menuExpanded by remember { mutableStateOf(false) }
+    val inspectAction = if (!item.isAvatar) onInspect else null
+    val hasOverflowActions = inspectAction != null || onOpenProfile != null || onPay != null
+    val focusLabel = stringResource(R.string.world_area_search_action_focus)
+    val beaconLabel = stringResource(
+        if (isBeaconActive) R.string.world_area_search_action_clear_beacon else R.string.world_area_search_action_beacon,
+    )
+    val touchLabel = stringResource(R.string.world_area_search_action_touch)
+    val sitLabel = stringResource(R.string.world_area_search_action_sit)
+    val standLabel = stringResource(R.string.world_area_search_action_stand)
+    val moreLabel = stringResource(R.string.world_area_search_action_more)
+    val inspectLabel = stringResource(R.string.world_area_search_action_inspect)
+    val profileLabel = stringResource(
+        if (item.isAvatar) R.string.world_area_search_action_resident_profile else R.string.world_area_search_action_owner_profile,
+    )
+    val payLabel = stringResource(R.string.world_area_search_action_pay)
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -583,117 +611,202 @@ private fun AreaSearchResultRow(
         color = if (isBeaconActive) cs.primaryContainer.copy(alpha = 0.45f) else cs.surfaceContainerLow,
         border = BorderStroke(1.dp, if (isBeaconActive) cs.primary else cs.outlineVariant.copy(alpha = 0.5f)),
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val tags = buildList {
-                    add("%.1f m".format(item.distanceMeters))
-                    if (item.isAvatar) add("Avatar")
-                    if (item.isScripted) add("Scripted")
-                    if (item.isLight) add("Light")
-                    item.ownerName?.let { add(it) }
-                }.joinToString(" · ")
-                Text(
-                    text = tags,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (!item.hoverText.isNullOrBlank()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = item.hoverText.orEmpty().replace('\n', ' '),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.primary,
+                        text = item.name,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    val tags = buildList {
+                        add("%.1f m".format(item.distanceMeters))
+                        if (item.isAvatar) add("Avatar")
+                        if (item.isScripted) add("Scripted")
+                        if (item.isLight) add("Light")
+                        item.ownerName?.let { add(it) }
+                    }.joinToString(" · ")
+                    Text(
+                        text = tags,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (!item.hoverText.isNullOrBlank()) {
+                        Text(
+                            text = item.hoverText.orEmpty().replace('\n', ' '),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                if (hasOverflowActions) {
+                    Box {
+                        ThemedEntityIconButton(
+                            icon = Icons.Filled.MoreVert,
+                            actionLabel = moreLabel,
+                            entityName = item.name,
+                            tint = cs.onSurfaceVariant,
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier.testTag("area_search_more_${item.localId}"),
+                        )
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false },
+                        ) {
+                            if (inspectAction != null) {
+                                DropdownMenuItem(
+                                    text = { Text(inspectLabel) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.Search,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        inspectAction()
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("area_search_inspect_${item.localId}"),
+                                )
+                            }
+                            if (onOpenProfile != null) {
+                                DropdownMenuItem(
+                                    text = { Text(profileLabel) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.Person,
+                                            contentDescription = null,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onOpenProfile()
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("area_search_profile_btn"),
+                                )
+                            }
+                            if (onPay != null) {
+                                DropdownMenuItem(
+                                    text = { Text(payLabel, color = cs.primary) },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Filled.AttachMoney,
+                                            contentDescription = null,
+                                            tint = cs.primary,
+                                        )
+                                    },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onPay()
+                                    },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
             @OptIn(ExperimentalLayoutApi::class)
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                ThemedEntityIconButton(
-                    icon = Icons.Filled.Explore,
-                    actionLabel = if (isBeaconActive) "Clear beacon" else "Set 3D beacon",
-                    entityName = item.name,
-                    tint = if (isBeaconActive) cs.primary else cs.onSurfaceVariant,
-                    onClick = onToggleBeacon,
-                )
-                ThemedEntityIconButton(
+                ThemedHudChip(
+                    label = focusLabel,
                     icon = Icons.Filled.CenterFocusStrong,
-                    actionLabel = "Focus camera",
-                    entityName = item.name,
+                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(focusLabel, item.name),
                     onClick = onFocus,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 )
-                if (onOpenProfile != null) {
-                    ThemedEntityIconButton(
-                        icon = Icons.Filled.Person,
-                        actionLabel = if (item.isAvatar) "Open resident profile" else "Open owner profile",
-                        entityName = item.name,
-                        onClick = onOpenProfile,
-                        modifier = Modifier.testTag("area_search_profile_btn"),
+                ThemedHudChip(
+                    label = beaconLabel,
+                    icon = Icons.Filled.Explore,
+                    active = isBeaconActive,
+                    accent = cs.primary,
+                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(beaconLabel, item.name),
+                    onClick = onToggleBeacon,
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                )
+                if (!item.isAvatar) {
+                    ThemedHudChip(
+                        label = touchLabel,
+                        icon = Icons.Filled.TouchApp,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(touchLabel, item.name),
+                        onClick = onTouch,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("area_search_touch_${item.localId}"),
                     )
                 }
-                if (onPay != null) {
-                    ThemedEntityIconButton(
-                        icon = Icons.Filled.AttachMoney,
-                        actionLabel = "Pay L$",
-                        entityName = item.name,
-                        tint = cs.primary,
-                        onClick = onPay,
-                    )
-                }
-                if (!item.isAvatar && onInspect != null) {
-                    ThemedEntityIconButton(
-                        icon = Icons.Filled.Search,
-                        actionLabel = "Inspect object",
-                        entityName = item.name,
-                        onClick = onInspect,
-                        modifier = Modifier.testTag("area_search_inspect_${item.localId}"),
-                    )
-                }
-                if (!item.isAvatar && isSeated && onStand != null) {
-                    ThemedEntityIconButton(
-                        icon = Icons.Filled.Person,
-                        actionLabel = "Stand up",
-                        entityName = item.name,
+                if (!item.isAvatar && isSeatedOnItem && onStand != null) {
+                    ThemedHudChip(
+                        label = standLabel,
+                        icon = Icons.Filled.EventSeat,
+                        active = true,
+                        accent = cs.tertiary,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(standLabel, item.name),
                         onClick = onStand,
-                        modifier = Modifier.testTag("area_search_stand_${item.localId}"),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("area_search_stand_${item.localId}"),
                     )
                 } else if (!item.isAvatar && onSit != null) {
-                    ThemedEntityIconButton(
-                        icon = Icons.Filled.Person,
-                        actionLabel = "Sit here",
-                        entityName = item.name,
+                    ThemedHudChip(
+                        label = sitLabel,
+                        icon = Icons.Filled.EventSeat,
+                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(sitLabel, item.name),
                         onClick = onSit,
-                        modifier = Modifier.testTag("area_search_sit_${item.localId}"),
-                    )
-                }
-                if (!item.isAvatar) {
-                    ThemedEntityIconButton(
-                        icon = Icons.Filled.TouchApp,
-                        actionLabel = "Touch object",
-                        entityName = item.name,
-                        onClick = onTouch,
-                        modifier = Modifier.testTag("area_search_touch_${item.localId}"),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("area_search_sit_${item.localId}"),
                     )
                 }
             }
         }
     }
+}
+
+/**
+ * Resolves the root object `localId` that the local avatar is currently seated on, or `null` when
+ * standing, ground-sitting (`parentId == 0`), or not present in [scene].
+ */
+internal fun resolveSeatedObjectLocalId(
+    scene: SceneStore,
+    selfId: UUID?,
+    isSeated: Boolean,
+): Long? {
+    if (!isSeated || selfId == null) return null
+    val selfObj = scene.findByFullId(selfId) ?: return null
+    val seatParentId = selfObj.parentId
+    if (seatParentId == 0L) return null
+    var currentId = seatParentId
+    var hops = 0
+    while (hops < 32) {
+        val parent = scene.get(currentId)?.parentId ?: 0L
+        if (parent == 0L || parent == currentId) break
+        currentId = parent
+        hops++
+    }
+    return currentId
 }

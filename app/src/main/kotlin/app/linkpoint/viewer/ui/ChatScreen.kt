@@ -26,6 +26,8 @@ import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SyncProblem
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -49,6 +51,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import app.linkpoint.core.OutboundChatTarget
+import app.linkpoint.core.QueuedChatMessage
+import app.linkpoint.core.QueuedChatStatus
 import app.linkpoint.core.chat.TranslationExclusionPolicy
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -60,6 +65,7 @@ import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.tools.SlurlDestination
+import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.NotificationDeepLink
@@ -69,6 +75,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MessageTranslationState
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -465,14 +472,20 @@ private fun LocalChat(
     val targetLang by host.chatTranslationTargetLanguage.collectAsState()
     val translationStates by host.chatTranslationController.messageStates.collectAsState()
     val detectedLanguages by host.chatTranslationController.conversationDetectedLanguages.collectAsState()
+    val queuedMessages by host.outboundChatQueue.pendingMessages.collectAsState()
+    val localQueued = remember(queuedMessages) {
+        queuedMessages.filter { it.target is OutboundChatTarget.LocalChat }
+    }
     val keywordAlertConfig by host.keywordAlertConfig.collectAsState()
     val keywordMatcher = remember(keywordAlertConfig, host.session.selfName) {
         KeywordAlertMatcher.compile(keywordAlertConfig, host.session.selfName)
     }
     val keywordHighlightColor = resolveKeywordHighlightColor(keywordAlertConfig.highlightStyle)
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
+    val queueFullMsg = stringResource(R.string.chat_queue_full_error)
     val scope = rememberCoroutineScope()
-    var text by remember { mutableStateOf("") }
+    val chatDrafts by host.chatDrafts.drafts.collectAsState()
+    val text = chatDrafts[ChatDraftKey.Local].orEmpty()
     var range by rememberSaveable { mutableStateOf(LocalChatRange.SAY) }
     var inputFocused by remember { mutableStateOf(false) }
     var slashStatusAnnouncement by remember { mutableStateOf("") }
@@ -582,6 +595,8 @@ private fun LocalChat(
                 )
             },
             onToggleOriginal = { msgId -> host.chatTranslationController.toggleShowOriginal(msgId) },
+            queuedMessages = localQueued,
+            onCancelQueued = { val _ = host.cancelQueuedChatMessage(it) },
             keywordMatcher = keywordMatcher,
             keywordScope = KeywordAlertScope.LOCAL_CHAT,
             keywordHighlightColor = keywordHighlightColor,
@@ -601,7 +616,7 @@ private fun LocalChat(
         Composer(
             text = text,
             onText = {
-                text = it
+                host.chatDrafts.setDraft(ChatDraftKey.Local, it)
                 commandError = null
             },
             hint = when (range) {
@@ -691,6 +706,25 @@ private fun LocalChat(
             } else {
                 text
             }
+            if (host.canQueueOutboundChat()) {
+                val parsed = parseViewerSlashCommand(payload, range)
+                if (parsed is SlashCommandAction.SendChat && parsed.channel == 0) {
+                    val enqueued = host.enqueueLocalChat(
+                        text = parsed.message,
+                        chatType = parsed.chatType,
+                        channel = parsed.channel,
+                    )
+                    if (enqueued != null) {
+                        slashErrorAnnouncement = ""
+                        commandError = null
+                        host.chatDrafts.clear(ChatDraftKey.Local)
+                    } else {
+                        slashErrorAnnouncement = queueFullMsg
+                        commandError = queueFullMsg
+                    }
+                    return@Composer
+                }
+            }
             when (val result = dispatchChatOrSlashCommand(host, payload, range, scope)) {
                 SlashCommandDispatchResult.Ignored -> {
                     commandError = validateSlashCommandError(text, range)
@@ -699,20 +733,20 @@ private fun LocalChat(
                 SlashCommandDispatchResult.ChatSent -> {
                     slashErrorAnnouncement = ""
                     commandError = null
-                    text = ""
+                    host.chatDrafts.clear(ChatDraftKey.Local)
                 }
 
                 is SlashCommandDispatchResult.Status -> {
                     slashErrorAnnouncement = ""
                     slashStatusAnnouncement = result.message
                     commandError = null
-                    text = ""
+                    host.chatDrafts.clear(ChatDraftKey.Local)
                 }
 
                 is SlashCommandDispatchResult.Error -> {
                     slashErrorAnnouncement = result.message
                     commandError = result.message
-                    if (result.clearInput) text = ""
+                    if (result.clearInput) host.chatDrafts.clear(ChatDraftKey.Local)
                 }
             }
         }
@@ -880,6 +914,7 @@ private fun Messages(
                         onBack = { openConferenceId = null },
                         onLeave = {
                             host.session.leaveConferenceSession(activeConfId)
+                            host.chatDrafts.clear(ChatDraftKey.Conference(activeConfId))
                             openConferenceId = null
                         },
                         modifier = Modifier.fillMaxSize(),
@@ -1029,6 +1064,11 @@ private fun Messages(
             return
         }
 
+        val chatDrafts by host.chatDrafts.drafts.collectAsState()
+        val imDraftKey = ChatDraftKey.Im(id)
+        val text = chatDrafts[imDraftKey].orEmpty()
+        var imError by remember(id) { mutableStateOf<String?>(null) }
+        val queueFullMsg = stringResource(R.string.chat_queue_full_error)
         PredictiveBackContentHost(
             enabled = true,
             onBack = {
@@ -1059,8 +1099,6 @@ private fun Messages(
                 val translationStates by host.chatTranslationController.messageStates.collectAsState()
                 val detectedLanguages by host.chatTranslationController.conversationDetectedLanguages.collectAsState()
                 val detectedSourceLang = detectedLanguages[imConversationId]
-                var text by remember(id) { mutableStateOf("") }
-                var imError by remember(id) { mutableStateOf<String?>(null) }
                 var replyTranslateEnabled by rememberSaveable(id) { mutableStateOf(false) }
                 var replyLanguageCode by rememberSaveable(id) {
                     mutableStateOf(detectedSourceLang ?: if (targetLang == "es") "en" else "es")
@@ -1246,6 +1284,10 @@ private fun Messages(
                     onDismiss = { imVoiceCallFeedback = AsyncActionFeedback.Idle },
                     testTag = "im_voice_call_feedback_banner",
                 )
+                val queuedMessages by host.outboundChatQueue.pendingMessages.collectAsState()
+                val peerQueued = remember(queuedMessages, id) {
+                    queuedMessages.filter { (it.target as? OutboundChatTarget.PrivateIm)?.peerId == id }
+                }
                 val keywordAlertConfig by host.keywordAlertConfig.collectAsState()
                 val keywordMatcher = remember(keywordAlertConfig, host.session.selfName) {
                     KeywordAlertMatcher.compile(keywordAlertConfig, host.session.selfName)
@@ -1261,6 +1303,8 @@ private fun Messages(
                     selfId = me,
                     mutedIds = mutedIds,
                     pendingLures = peerLures,
+                    queuedMessages = peerQueued,
+                    onCancelQueued = { val _ = host.cancelQueuedChatMessage(it) },
                     keywordMatcher = keywordMatcher,
                     keywordScope = KeywordAlertScope.PRIVATE_IM,
                     keywordHighlightColor = keywordHighlightColor,
@@ -1338,7 +1382,7 @@ private fun Messages(
                 Composer(
                     text = text,
                     onText = {
-                        text = it
+                        host.chatDrafts.setDraft(imDraftKey, it)
                         imError = null
                     },
                     hint = stringResource(R.string.chat_message_hint, openName),
@@ -1363,25 +1407,29 @@ private fun Messages(
                     },
                 ) {
                     host.session.setImTyping(id, false)
-                    val translatedPayload = if (replyTranslateEnabled && !outgoingPreview.isExcluded && !outgoingPreview.translatedText.isNullOrBlank()) {
+                    val payload = if (replyTranslateEnabled && !outgoingPreview.isExcluded && !outgoingPreview.translatedText.isNullOrBlank()) {
                         outgoingPreview.translatedText
                     } else {
-                        null
+                        text
                     }
-                    if (runConnectedSessionAction(
+                    if (host.canQueueOutboundChat()) {
+                        val enqueued = host.enqueuePrivateIm(peerId = id, text = payload, peerName = openName)
+                        if (enqueued != null) {
+                            imError = null
+                            host.chatDrafts.clear(imDraftKey)
+                        } else {
+                            imError = queueFullMsg
+                        }
+                    } else if (runConnectedSessionAction(
                             session = host.session,
                             disconnectedMessage = disconnectedMsg,
                             onDisconnected = { imError = it },
                         ) {
-                            if (translatedPayload != null) {
-                                host.session.sendInstantMessage(id, translatedPayload, peerName = openName)
-                            } else {
-                                host.session.sendInstantMessage(id, text, peerName = openName)
-                            }
+                            host.session.sendInstantMessage(id, payload, peerName = openName)
                         }
                     ) {
                         imError = null
-                        text = ""
+                        host.chatDrafts.clear(imDraftKey)
                     }
                 }
             }
@@ -1472,7 +1520,9 @@ private fun ConferenceConversationView(
     onLeave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var text by remember(conference.sessionId) { mutableStateOf("") }
+    val chatDrafts by host.chatDrafts.drafts.collectAsState()
+    val conferenceDraftKey = ChatDraftKey.Conference(conference.sessionId)
+    val text = chatDrafts[conferenceDraftKey].orEmpty()
     var showRoster by rememberSaveable(conference.sessionId) { mutableStateOf(false) }
     val keywordAlertConfig by host.keywordAlertConfig.collectAsState()
     val keywordMatcher = remember(keywordAlertConfig, host.session.selfName) {
@@ -1624,12 +1674,12 @@ private fun ConferenceConversationView(
 
         Composer(
             text = text,
-            onText = { text = it },
+            onText = { host.chatDrafts.setDraft(conferenceDraftKey, it) },
             hint = stringResource(R.string.chat_message_hint, conference.title),
             onFocusChange = { host.worldInput.textInputFocused = it },
         ) {
             host.session.sendConferenceChat(conference.sessionId, text)
-            text = ""
+            host.chatDrafts.clear(conferenceDraftKey)
         }
     }
 
@@ -1948,6 +1998,13 @@ private fun GroupsChat(
             onBack = { openGroupId = null },
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
+            val resolvedGroupName = groups.firstOrNull { it.id == gid }?.name?.takeIf { it.isNotBlank() }
+                ?: openGroupName.ifBlank { "—" }
+            val queueFullMsg = stringResource(R.string.chat_queue_full_error)
+            val chatDrafts by host.chatDrafts.drafts.collectAsState()
+            val groupDraftKey = ChatDraftKey.Group(gid)
+            val text = chatDrafts[groupDraftKey].orEmpty()
+            var groupError by remember(gid) { mutableStateOf<String?>(null) }
             Column(Modifier.fillMaxSize()) {
                 // Lazily start the group session on demand when opened and mark its messages read.
                 val currentGroupUnread = unreadGroups[gid] ?: 0
@@ -1967,8 +2024,6 @@ private fun GroupsChat(
                     }
                 }
 
-                val resolvedGroupName = groups.firstOrNull { it.id == gid }?.name?.takeIf { it.isNotBlank() }
-                    ?: openGroupName.ifBlank { "—" }
                 val lines = groupChat[gid].orEmpty()
                 val rosterParticipants = remember(lines, friends, nearby, contacts, mutedIds, host.session.selfId) {
                     buildGroupRosterParticipants(
@@ -2001,8 +2056,6 @@ private fun GroupsChat(
                     }
                 }
 
-                var text by remember(gid) { mutableStateOf("") }
-                var groupError by remember(gid) { mutableStateOf<String?>(null) }
                 LaunchedEffect(isConnected) {
                     if (isConnected && groupError == disconnectedMsg) {
                         groupError = null
@@ -2181,6 +2234,7 @@ private fun GroupsChat(
                                                 host.session.leaveGroupSession(gid)
                                             }
                                         ) {
+                                            host.chatDrafts.clear(groupDraftKey)
                                             openGroupId = null
                                         }
                                     },
@@ -2229,6 +2283,10 @@ private fun GroupsChat(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
 
+                    val queuedMessages by host.outboundChatQueue.pendingMessages.collectAsState()
+                    val groupQueued = remember(queuedMessages, gid) {
+                        queuedMessages.filter { (it.target as? OutboundChatTarget.GroupChat)?.groupId == gid }
+                    }
                     val keywordAlertConfig by host.keywordAlertConfig.collectAsState()
                     val keywordMatcher = remember(keywordAlertConfig, host.session.selfName) {
                         KeywordAlertMatcher.compile(keywordAlertConfig, host.session.selfName)
@@ -2246,6 +2304,8 @@ private fun GroupsChat(
                                 modifier = mod,
                                 selfId = host.session.selfId,
                                 mutedIds = mutedIds,
+                                queuedMessages = groupQueued,
+                                onCancelQueued = { val _ = host.cancelQueuedChatMessage(it) },
                                 keywordMatcher = keywordMatcher,
                                 keywordScope = KeywordAlertScope.GROUP_CHAT,
                                 keywordHighlightColor = keywordHighlightColor,
@@ -2365,7 +2425,7 @@ private fun GroupsChat(
                     Composer(
                         text = text,
                         onText = {
-                            text = it
+                            host.chatDrafts.setDraft(groupDraftKey, it)
                             groupError = null
                         },
                         hint = stringResource(R.string.chat_message_hint, resolvedGroupName),
@@ -2386,25 +2446,29 @@ private fun GroupsChat(
                             null
                         },
                     ) {
-                        val translatedPayload = if (replyTranslateEnabled && !outgoingPreview.isExcluded && !outgoingPreview.translatedText.isNullOrBlank()) {
+                        val payload = if (replyTranslateEnabled && !outgoingPreview.isExcluded && !outgoingPreview.translatedText.isNullOrBlank()) {
                             outgoingPreview.translatedText
                         } else {
-                            null
+                            text
                         }
-                        if (runConnectedSessionAction(
+                        if (host.canQueueOutboundChat()) {
+                            val enqueued = host.enqueueGroupChat(groupId = gid, text = payload, groupName = resolvedGroupName)
+                            if (enqueued != null) {
+                                groupError = null
+                                host.chatDrafts.clear(groupDraftKey)
+                            } else {
+                                groupError = queueFullMsg
+                            }
+                        } else if (runConnectedSessionAction(
                                 session = host.session,
                                 disconnectedMessage = disconnectedMsg,
                                 onDisconnected = { groupError = it },
                             ) {
-                                if (translatedPayload != null) {
-                                    host.session.sendGroupChat(gid, translatedPayload)
-                                } else {
-                                    host.session.sendGroupChat(gid, text)
-                                }
+                                host.session.sendGroupChat(gid, payload)
                             }
                         ) {
                             groupError = null
-                            text = ""
+                            host.chatDrafts.clear(groupDraftKey)
                         }
                     }
                 }
@@ -2488,6 +2552,8 @@ private fun TranscriptList(
     translationStates: Map<Long, MessageTranslationState> = emptyMap(),
     onTranslateMessage: ((messageId: Long, bodyText: String) -> Unit)? = null,
     onToggleOriginal: ((messageId: Long) -> Unit)? = null,
+    queuedMessages: List<QueuedChatMessage> = emptyList(),
+    onCancelQueued: ((clientId: String) -> Unit)? = null,
     keywordMatcher: KeywordAlertMatcher? = null,
     keywordScope: KeywordAlertScope? = null,
     keywordHighlightColor: Color = MaterialTheme.colorScheme.secondary,
@@ -2499,7 +2565,7 @@ private fun TranscriptList(
     var actionTarget by remember { mutableStateOf<ChatMessageActionTarget?>(null) }
     val dividerIndex = remember(messages) { findHistoryDividerIndex(messages.map { it.isHistorical }) }
 
-    val totalItems = messages.size + pendingLures.size
+    val totalItems = messages.size + queuedMessages.size + pendingLures.size
     LaunchedEffect(totalItems, imeOpen) {
         if (totalItems > 0) state.animateScrollToItem(totalItems - 1)
     }
@@ -2520,7 +2586,7 @@ private fun TranscriptList(
         )
     }
 
-    if (messages.isEmpty() && pendingLures.isEmpty()) {
+    if (messages.isEmpty() && queuedMessages.isEmpty() && pendingLures.isEmpty()) {
         Box(modifier) {
             LinkpointStateBlock(
                 message = emptyMessage,
@@ -2689,12 +2755,119 @@ private fun TranscriptList(
                 }
             }
         }
+        items(queuedMessages, key = { "queued_${it.clientId}" }) { queued ->
+            QueuedChatBubble(
+                queued = queued,
+                onCancel = onCancelQueued?.let { cancel -> { cancel(queued.clientId) } },
+            )
+        }
         items(pendingLures, key = { "lure_${it.id}" }) { lure ->
             LureCard(
                 lure = lure,
                 onAccept = { onAcceptLure?.invoke(lure) },
                 onDecline = { onDeclineLure?.invoke(lure) },
             )
+        }
+    }
+}
+
+@Composable
+private fun QueuedChatBubble(
+    queued: QueuedChatMessage,
+    onCancel: (() -> Unit)?,
+) {
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val isFailed = queued.status == QueuedChatStatus.FAILED
+    val statusText = when (queued.status) {
+        QueuedChatStatus.PENDING -> stringResource(R.string.chat_queued_will_send_on_reconnect)
+        QueuedChatStatus.SENDING -> stringResource(R.string.chat_queued_sending)
+        QueuedChatStatus.FAILED -> stringResource(R.string.chat_queued_failed)
+    }
+    val accentColor = if (isFailed) cs.error else lp.warn
+    val bubbleBg = if (isFailed) cs.errorContainer.copy(alpha = 0.28f) else lp.warn.copy(alpha = 0.12f)
+    val bubbleBorder = accentColor.copy(alpha = 0.50f)
+    val time = remember(queued.enqueuedAtMs) {
+        Instant.ofEpochMilli(queued.enqueuedAtMs)
+            .atZone(ZoneId.systemDefault())
+            .format(chatTimeFmt.withLocale(Locale.getDefault()))
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("chat_queued_row_${queued.clientId}"),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp)
+                .semantics(mergeDescendants = true) {},
+        ) {
+            Icon(
+                imageVector = if (isFailed) Icons.Filled.SyncProblem else Icons.Filled.Schedule,
+                contentDescription = null,
+                tint = accentColor,
+                modifier = Modifier.size(14.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = statusText,
+                style = MaterialTheme.typography.labelSmall,
+                color = accentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = "· $time",
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+        Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = bubbleBg,
+            border = BorderStroke(1.dp, bubbleBorder),
+            modifier = Modifier.widthIn(max = 320.dp),
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = queued.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cs.onSurface,
+                )
+                if (onCancel != null && queued.status != QueuedChatStatus.SENDING) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        ThemedButton(
+                            onClick = onCancel,
+                            variant = ThemedButtonVariant.TEXT,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("chat_queued_cancel_${queued.clientId}"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.chat_queued_cancel),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = accentColor,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

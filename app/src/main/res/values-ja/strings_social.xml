@@ -466,6 +466,13 @@
     <string name="social_chat_model_download_body">%1$sと%2$sの間の翻訳にはオフライン言語パック（約%3$d MB）のダウンロードが必要です。翻訳は端末内でプライベートに実行されます。</string>
     <string name="social_chat_model_download_confirm">ダウンロード</string>
     <string name="social_chat_model_download_cancel">キャンセル</string>
+    <string name="chat_queued_will_send_on_reconnect">送信待ち · 再接続後に送信されます</string>
+    <string name="chat_queued_sending">送信中…</string>
+    <string name="chat_queued_failed">送信に失敗しました</string>
+    <string name="chat_queued_cancel">キャンセル</string>
+    <string name="chat_queue_full_error">送信トレイがいっぱいです。再接続を待つか送信待ちのメッセージをキャンセルしてください。</string>
+    <string name="notif_direct_reply_queued_status">送信待ち · 再接続後に送信されます</string>
+    <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
     <string name="notif_channel_keyword_alerts_name">キーワード通知</string>
     <string name="notif_channel_keyword_alerts_desc">Linkpoint がバックグラウンドのとき、監視中のチャットに指定キーワードが現れると高優先度で通知します</string>
 </resources>
