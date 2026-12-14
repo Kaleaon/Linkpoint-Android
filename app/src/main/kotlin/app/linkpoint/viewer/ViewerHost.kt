@@ -140,6 +140,8 @@ import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.data.HudOverlayPaddingPreset
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.Prefs
@@ -1063,6 +1065,7 @@ class ViewerHost(
     val movementControlStyle = MutableStateFlow(prefs.movementControlStyle)
     val joystickHorizontalMode = MutableStateFlow(prefs.joystickHorizontalMode)
     val thumbstickPlacement = MutableStateFlow(prefs.thumbstickPlacement)
+    val hudOverlayLayoutSettings = MutableStateFlow(prefs.hudOverlayLayoutSettings)
     val chatLogsEnabled = MutableStateFlow(prefs.chatLogsEnabled)
     val chatLogStore = ChatLogStore(File(app.filesDir, "chat_logs"))
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
@@ -2378,6 +2381,12 @@ class ViewerHost(
                             notice.text == "The simulator did not answer the circuit request"
                         if (isHandoverCircuitNoise) {
                             bugReporter.recordBreadcrumb("session", "Suppressed transient rebind error: ${notice.text}")
+                        } else if (!shouldReportSessionErrorNotice(session.state.value, notice)) {
+                            playUiSound(UiSoundEffect.ALERT)
+                            bugReporter.recordBreadcrumb(
+                                "session",
+                                "Expected session rejection (${notice.reasonCode ?: "notice"}): ${notice.text}",
+                            )
                         } else {
                             playUiSound(UiSoundEffect.ALERT)
                             bugReporter.captureEvent(
@@ -5193,6 +5202,7 @@ class ViewerHost(
         movementControlStyle.value = prefs.movementControlStyle
         joystickHorizontalMode.value = prefs.joystickHorizontalMode
         thumbstickPlacement.value = prefs.thumbstickPlacement
+        hudOverlayLayoutSettings.value = prefs.hudOverlayLayoutSettings
         quickTouchEnabled.value = prefs.quickTouchEnabled
         hapticFeedbackEnabled.value = prefs.hapticFeedbackEnabled
         autoSendDictatedChat.value = prefs.autoSendDictatedChat
@@ -5659,6 +5669,39 @@ class ViewerHost(
     fun setThumbstickPlacement(placement: ThumbstickPlacement) {
         prefs.thumbstickPlacement = placement
         thumbstickPlacement.value = placement
+    }
+
+    fun updateHudOverlayLayoutSettings(
+        transform: (HudOverlayLayoutSettings) -> HudOverlayLayoutSettings,
+    ) {
+        val next = transform(hudOverlayLayoutSettings.value).normalized()
+        if (next == hudOverlayLayoutSettings.value) return
+        prefs.hudOverlayLayoutSettings = next
+        hudOverlayLayoutSettings.value = next
+    }
+
+    fun setGlobalHudScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(globalScale = scale) }
+    }
+
+    fun setHudHorizontalPadding(padding: Float) {
+        updateHudOverlayLayoutSettings { it.copy(horizontalPadding = padding) }
+    }
+
+    fun setHudTopPadding(padding: Float) {
+        updateHudOverlayLayoutSettings { it.copy(topPadding = padding) }
+    }
+
+    fun setHudBottomPadding(padding: Float) {
+        updateHudOverlayLayoutSettings { it.copy(bottomPadding = padding) }
+    }
+
+    fun applyHudPaddingPreset(preset: HudOverlayPaddingPreset) {
+        updateHudOverlayLayoutSettings { it.withPreset(preset) }
+    }
+
+    fun resetHudOverlayLayoutSettings() {
+        updateHudOverlayLayoutSettings { HudOverlayLayoutSettings.DEFAULT }
     }
 
     // ---- Presence (Online / Away / Busy & Auto-Response) ---------------------------------------
@@ -6609,6 +6652,21 @@ internal fun removeSavedLookPreset(
     existing: List<SavedLookPreset>,
     id: String,
 ): List<SavedLookPreset> = existing.filterNot { it.id == id }
+
+/**
+ * Returns whether a [ViewerNotice.Error] emitted by [ViewerSession] should be filed as a
+ * non-fatal auto-bug report. Expected server-side rejections (such as an offline landmark
+ * destination returning `TeleportFailed: no_host`) and transient handover circuit noise are
+ * recorded as breadcrumbs instead of creating spurious GitHub auto-reports.
+ */
+internal fun shouldReportSessionErrorNotice(
+    state: ConnectionState,
+    notice: ViewerNotice.Error,
+): Boolean {
+    val isHandoverCircuitNoise = state == ConnectionState.RECONNECTING &&
+        notice.text == "The simulator did not answer the circuit request"
+    return !isHandoverCircuitNoise && !notice.expectedUserError
+}
 
 /**
  * Power-aware ticker for client-side AO stand cycling.

@@ -436,6 +436,9 @@ class CofCoordinatorAndAttachmentTrackerTest {
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
                 val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+                sim.activitySignal.awaitCondition(what = "initial AgentSetAppearance") {
+                    sim.appearanceCount.isNotEmpty()
+                }
                 sim.events.clear()
                 sim.inject(
                     simAgentWearablesUpdate(
