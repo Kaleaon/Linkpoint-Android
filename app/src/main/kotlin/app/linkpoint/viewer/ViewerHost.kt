@@ -136,6 +136,11 @@ import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.SettingsBackupCodec
+import app.linkpoint.viewer.data.SettingsBackupDocument
+import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.SettingsImportResult
+import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
@@ -4498,6 +4503,230 @@ class ViewerHost(
     fun updateInputConfig(newConfig: InputConfig) {
         prefs.inputConfigRaw = newConfig.serialize()
         worldInput.updateConfig(newConfig)
+    }
+
+    // ---- Categorized Settings Backup, Restore & Scoped Reset -----------------------------------
+
+    /**
+     * Resyncs every [Prefs]-backed [MutableStateFlow], [WorldInputController], [AssetCacheManager],
+     * [app.linkpoint.core.model.DisplayNameFormat], [LayoutPackStateController], [AutoBugReporter],
+     * [McpPolicyController], and [AssetBlacklistStore] immediately after a settings restore or reset,
+     * without requiring an app restart or touching Keystore secrets / disk caches.
+     */
+    fun reloadPreferencesFromStore() {
+        // Appearance & UI
+        val resolvedPalette = Palettes.byKey(prefs.paletteKey).key
+        val resolvedPack = LayoutPacks.byKey(prefs.layoutKey)
+        palette.value = resolvedPalette
+        layout.value = resolvedPack.key
+        _activeLayoutPack.value = resolvedPack
+        val _ = layoutPackController.reloadFromStore(resolvedPack.key, resolvedPalette)
+        crtEffectsEnabled.value = prefs.crtEffectsEnabled
+        glassEffectsEnabled.value = prefs.glassEffectsEnabled
+        reduceMotionEnabled.value = prefs.reduceMotionEnabled
+        showFavoritesBar.value = prefs.showFavoritesBar
+        miniMapState.value = miniMapState.value.copy(visible = prefs.miniMapVisible)
+        session.setDisplayNameFormat(prefs.displayNameFormat)
+
+        // Graphics & Phototools
+        val nextBackend = RenderEngineBackend.byKey(prefs.renderEngineBackendKey)
+        val nextFilamentApi = FilamentGraphicsApi.byKey(prefs.filamentGraphicsApiKey)
+        renderEngineBackend.value = nextBackend
+        filamentGraphicsApi.value = nextFilamentApi
+        renderBackendStatus.value = RenderBackendProbe.detectDeviceGlEsVersion(app).let { (major, minor) ->
+            RenderBackendProbe.evaluatePreFlight(
+                requested = nextBackend,
+                glesMajor = major,
+                glesMinor = minor,
+                filamentApiPreference = nextFilamentApi,
+                vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(app),
+            )
+        }
+        dynamicSkyIbl.value = prefs.dynamicSkyIbl
+        shadowDetail.value = prefs.shadowDetail
+        shadowResolutionScale.value = prefs.shadowResolutionScale
+        glowOn.value = prefs.glowOn
+        showHoverText.value = prefs.showHoverText
+        showAvatarNameplates.value = prefs.showAvatarNameplates
+        antiAliasingMode.value = prefs.antiAliasingMode
+        ssaoQuality.value = prefs.ssaoQuality
+        ssrEnabled.value = prefs.ssrEnabled
+        vramBudgetMb.value = prefs.vramBudgetMb
+        sharedRenderPool.updateVramBudgetMb(prefs.vramBudgetMb)
+        maxAvatarComplexity.value = prefs.maxAvatarComplexity
+        avatarOverrides.value = prefs.loadAvatarOverrides()
+        stereoPreviewEnabled.value = prefs.stereoPreviewEnabled
+        gpuSkinningEnabled.value = prefs.gpuSkinningEnabled
+        drawDistanceMeters.value = prefs.drawDistanceMeters
+        maxDrawnObjects.value = prefs.maxDrawnObjects
+        lodFactor.value = prefs.lodFactor
+        dynamicResolutionEnabled.value = prefs.dynamicResolutionEnabled
+        batterySaverEnabled.value = prefs.batterySaverEnabled
+        vsyncMode.value = VSyncMode.byKey(prefs.vsyncModeKey)
+        predictiveTexturePreloading.value = prefs.predictiveTexturePreloading
+        predictivePreloader.enabled = prefs.predictiveTexturePreloading
+        keepWorldSceneInBackground.value = prefs.keepWorldSceneInBackground
+        pictureInPictureEnabled.value = prefs.pictureInPictureEnabled
+        showRenderStats.value = prefs.showRenderStats
+        xrIpdMm.value = prefs.xrIpdMm
+        xrHeadTrackingEnabled.value = prefs.xrHeadTrackingEnabled
+        savedGraphicsPresets.value = prefs.loadSavedGraphicsPresets()
+        cameraBookmarks.value = prefs.loadCameraBookmarks()
+        auroraSettings.value = AuroraRenderSettings(
+            godRaysEnabled = prefs.auroraGodRaysEnabled,
+            godRaysIntensity = prefs.auroraGodRaysIntensity,
+            skyAuroraEnabled = prefs.auroraSkyEnabled,
+            skyAuroraIntensity = prefs.auroraSkyIntensity,
+            skyAuroraForcePreview = auroraSettings.value.skyAuroraForcePreview,
+            fogDensityMultiplier = prefs.auroraFogDensityMultiplier,
+            bloomStrength = prefs.auroraBloomStrength,
+            progressiveAvatarStreaming = prefs.auroraProgressiveAvatarStreaming,
+        ).normalized()
+        weatherSettings.value = WeatherPreset.fromKey(prefs.weatherPresetKey).toSettings()
+        cinematicLook.value = prefs.loadCinematicLook()
+        savedLookPresets.value = prefs.loadSavedLookPresets()
+        customPosePresets.value = AvatarPoser.parsePresets(prefs.savedPosePresetsJson)
+
+        // Controls & Audio
+        worldInput.updateConfig(InputConfig.parse(prefs.inputConfigRaw))
+        movementControlStyle.value = prefs.movementControlStyle
+        joystickHorizontalMode.value = prefs.joystickHorizontalMode
+        thumbstickPlacement.value = prefs.thumbstickPlacement
+        quickTouchEnabled.value = prefs.quickTouchEnabled
+        hapticFeedbackEnabled.value = prefs.hapticFeedbackEnabled
+        hideSelfInMouselook.value = prefs.hideSelfInMouselook
+        audioSettings.value = AudioSettings.load(prefs)
+        session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
+
+        // Grids & Navigation
+        customGrids.value = prefs.loadCustomGrids()
+        savedAccounts.value = prefs.loadSavedAccounts()
+        autoReconnect.value = prefs.autoReconnect
+        keepWifiOn.value = prefs.keepWifiOn
+        recentTeleportLocations.value = prefs.loadRecentTeleportLocations(prefs.gridKey)
+
+        // Social & AO
+        contacts.value = prefs.loadContacts()
+        chatLogsEnabled.value = prefs.chatLogsEnabled
+        notifyPrivateIm.value = prefs.notifyPrivateIm
+        notifyGroupChat.value = prefs.notifyGroupChat
+        notifyLocalChat.value = prefs.notifyLocalChat
+        notifyWorldAlerts.value = prefs.notifyWorldAlerts
+        rlvaEnabled.value = prefs.rlvaEnabled
+        rlvaOwnerVerificationMode.value = prefs.rlvaOwnerVerificationMode
+        rlvaTrustedOwners.value = prefs.loadRlvaTrustedOwners()
+        lovenseConfig.value = prefs.loadLovenseConfig()
+        val accountKey = activeAccountKey()
+        aoProfile.value = prefs.loadAoProfile(accountKey)
+        assetBlacklistStore.loadPermanent(
+            entries = prefs.loadAssetBlacklist(accountKey),
+            clearTemporary = false,
+            selfAvatarId = session.selfId,
+        )
+        session.updatePresenceConfig(
+            session.presenceConfig.value.copy(
+                awayMessage = prefs.awayMessage,
+                busyMessage = prefs.busyMessage,
+                busyAutoDeclineTp = prefs.busyAutoDeclineTp,
+                busyAutoDeclineInventory = prefs.busyAutoDeclineInventory,
+            ),
+        )
+
+        // Advanced & Storage (preserves disk caches and Keystore secrets)
+        developerModeEnabled.value = prefs.developerModeEnabled
+        performanceMonitorEnabled.value = prefs.performanceMonitorEnabled
+        biometricPaymentConfirmEnabled.value = prefs.biometricPaymentConfirmEnabled
+        biometricPaymentThresholdLinden.value = prefs.biometricPaymentThresholdLinden
+        biometricSavedAccountUnlockEnabled.value = prefs.biometricSavedAccountUnlockEnabled
+        bugReporter.reloadPreferences()
+        val scopePref = prefs.mcpAccessScope
+        mcpAccessScope.value = scopePref
+        mcpLanEnabled.value =
+            scopePref == McpAccessScope.LAN || scopePref == McpAccessScope.REMOTE_PUBLIC
+        mcpPublicEndpointUrl.value = prefs.mcpPublicEndpointUrl
+        mcpRelayUrl.value = prefs.mcpRelayUrl
+        mcpPort.value = prefs.mcpPort
+        mcpPolicy.reloadPersistedPermissions(prefs.loadMcpToolPermissions())
+
+        val targetLimitMb = prefs.cacheTotalLimitMb
+        val targetAutoPurge = prefs.cacheAutoPurgeEnabled
+        val targetMinFreeMb = prefs.cacheMinFreeDiskMb
+        val bucketStates = CacheBucket.entries.associateWith { prefs.isCacheBucketEnabled(it) }
+        cacheTotalLimitMb.value = targetLimitMb
+        cacheAutoPurgeEnabled.value = targetAutoPurge
+        cacheMinFreeDiskMb.value = targetMinFreeMb
+        scope.launch(Dispatchers.IO) {
+            caches.setTotalLimitMb(targetLimitMb)
+            caches.setDiskSpacePolicy(
+                DiskSpacePolicy(
+                    minFreeDiskBytes = targetMinFreeMb.toLong() * AssetCacheManager.BYTES_PER_MIB,
+                    autoPurgeEnabled = targetAutoPurge,
+                ),
+            )
+            for ((bucket, enabled) in bucketStates) {
+                caches.setBucketEnabled(bucket, enabled)
+            }
+            streamingCache.reconfigure(
+                newRootDir = caches.rootDirectory(),
+                newStreamingLimitBytes = caches.bucketLimitBytes(CacheBucket.STREAMING),
+                newDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
+                newStreamingEnabled = caches.isBucketEnabled(CacheBucket.STREAMING),
+                newDownloadsEnabled = caches.isBucketEnabled(CacheBucket.DOWNLOADS),
+            )
+            cacheOverview.value = caches.overview()
+        }
+    }
+
+    /** Serializes allowlisted non-secret settings for [categories] into a versioned JSON backup. */
+    fun exportSettingsBackupJson(
+        categories: Set<SettingsCategory> = SettingsCategory.entries.toSet(),
+    ): String {
+        val doc = prefs.exportSettingsBackup(
+            appVersion = AppVersion.read(app).versionName,
+            categories = categories,
+        )
+        return SettingsBackupCodec.encode(doc)
+    }
+
+    /**
+     * Imports only [selectedCategories] from [document], resyncs all live flows immediately, and
+     * returns a [SettingsImportResult] with an in-memory rollback snapshot.
+     */
+    fun importSettingsBackup(
+        document: SettingsBackupDocument,
+        selectedCategories: Set<SettingsCategory>,
+    ): SettingsImportResult {
+        val result = prefs.importSettingsBackup(document, selectedCategories)
+        reloadPreferencesFromStore()
+        bugReporter.recordBreadcrumb(
+            "settings",
+            "Restored ${result.appliedEntryCount} settings across ${result.appliedCategories.size} categories",
+        )
+        return result
+    }
+
+    /**
+     * Resets all allowlisted settings in [categories] to defaults, resyncs live flows immediately,
+     * and returns an in-memory [SettingsRollbackSnapshot] for Undo.
+     */
+    fun resetSettingsCategories(categories: Set<SettingsCategory>): SettingsRollbackSnapshot {
+        val rollback = prefs.resetSettingsCategories(categories)
+        reloadPreferencesFromStore()
+        bugReporter.recordBreadcrumb(
+            "settings",
+            "Reset ${categories.size} settings categories (${rollback.totalAffectedEntries} stored entries)",
+        )
+        return rollback
+    }
+
+    /** Reverts a prior reset or import using [snapshot] and resyncs all live flows immediately. */
+    fun restoreSettingsRollback(snapshot: SettingsRollbackSnapshot) {
+        prefs.restoreSettingsRollback(snapshot)
+        reloadPreferencesFromStore()
+        bugReporter.recordBreadcrumb(
+            "settings",
+            "Undid settings change across ${snapshot.categories.size} categories",
+        )
     }
 
     fun saveContact(c: Contact) {

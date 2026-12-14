@@ -1204,6 +1204,171 @@ class Prefs(private val sp: SharedPreferences) {
         sp.edit { remove("recent_teleports_$safe") }
     }
 
+    /**
+     * Captures a read-only snapshot of all currently persisted, allowlisted preferences in
+     * [categories]. Excluded keys (secrets, device ID, ToS flags, ephemeral caches) are never read.
+     */
+    fun captureSettingsSnapshot(
+        categories: Set<SettingsCategory> = SettingsCategory.entries.toSet(),
+    ): Map<SettingsCategory, Map<String, TypedPrefValue>> {
+        val result = LinkedHashMap<SettingsCategory, LinkedHashMap<String, TypedPrefValue>>()
+        for (cat in SettingsCategory.entries) {
+            if (cat in categories) {
+                result[cat] = LinkedHashMap()
+            }
+        }
+        val allEntries = sp.all
+        for ((key, rawValue) in allEntries) {
+            val resolved = PrefsKeyRegistry.resolve(key) ?: continue
+            if (resolved.category !in categories) continue
+            val typed = TypedPrefValue.fromRaw(rawValue, resolved.valueType) ?: continue
+            result[resolved.category]?.set(key, typed)
+        }
+        return result
+    }
+
+    /**
+     * Builds a versioned [SettingsBackupDocument] containing only allowlisted non-secret keys
+     * belonging to [categories].
+     */
+    fun exportSettingsBackup(
+        appVersion: String,
+        categories: Set<SettingsCategory> = SettingsCategory.entries.toSet(),
+        now: java.time.Instant = java.time.Instant.now(),
+    ): SettingsBackupDocument = SettingsBackupDocument(
+        schemaVersion = SettingsBackupCodec.CURRENT_SCHEMA_VERSION,
+        exportedAtUtc = now.toString(),
+        appVersion = appVersion,
+        categories = captureSettingsSnapshot(categories),
+    )
+
+    /**
+     * Applies only [selectedCategories] from a validated [document], returning a
+     * [SettingsImportResult] with an in-memory rollback snapshot for undo.
+     *
+     * Any key outside [PrefsKeyRegistry] or mismatched with its category/type is rejected
+     * before any write occurs.
+     */
+    fun importSettingsBackup(
+        document: SettingsBackupDocument,
+        selectedCategories: Set<SettingsCategory>,
+    ): SettingsImportResult {
+        val validatedEntries = LinkedHashMap<String, TypedPrefValue>()
+        val appliedCategories = LinkedHashSet<SettingsCategory>()
+        for (category in SettingsCategory.entries) {
+            if (category !in selectedCategories) continue
+            val entries = document.categories[category] ?: continue
+            appliedCategories += category
+            for ((key, typed) in entries) {
+                val resolved = PrefsKeyRegistry.resolve(key)
+                    ?: throw IllegalArgumentException("Refusing to import non-allowlisted key '$key'")
+                require(resolved.category == category) {
+                    "Refusing to import key '$key' into wrong category '${category.wireKey}'"
+                }
+                require(typed.type == resolved.valueType) {
+                    "Refusing to import key '$key' with mismatched type '${typed.type.wireName}'"
+                }
+                validatedEntries[key] = typed
+            }
+        }
+        val rollback = SettingsRollbackSnapshot(
+            categories = appliedCategories,
+            previousValues = captureSettingsSnapshot(appliedCategories),
+        )
+        if (validatedEntries.isNotEmpty()) {
+            sp.edit {
+                for ((key, typed) in validatedEntries) {
+                    writeTypedPref(key, typed)
+                }
+            }
+        }
+        return SettingsImportResult(
+            appliedCategories = appliedCategories,
+            appliedEntryCount = validatedEntries.size,
+            rollbackSnapshot = rollback,
+        )
+    }
+
+    /**
+     * Removes all allowlisted preference keys belonging to [categories] so getters fall back to
+     * their built-in defaults. Returns an in-memory [SettingsRollbackSnapshot] for undo.
+     *
+     * Never removes Keystore secrets (`pwd:*`, `mfa:*`, `local_grid_access_code`,
+     * `mcp_bearer_token`, `mcp_relay_token`), `device`, or `tos_accepted_*`.
+     */
+    fun resetSettingsCategories(
+        categories: Set<SettingsCategory>,
+    ): SettingsRollbackSnapshot {
+        val rollback = SettingsRollbackSnapshot(
+            categories = categories.toSet(),
+            previousValues = captureSettingsSnapshot(categories),
+        )
+        val keysToRemove = LinkedHashSet<String>()
+        for (cat in categories) {
+            keysToRemove.addAll(PrefsKeyRegistry.exactKeysFor(cat))
+        }
+        for (storedKey in sp.all.keys) {
+            val resolved = PrefsKeyRegistry.resolve(storedKey) ?: continue
+            if (resolved.category in categories) {
+                keysToRemove += storedKey
+            }
+        }
+        if (keysToRemove.isNotEmpty()) {
+            sp.edit {
+                for (key in keysToRemove) {
+                    if (!PrefsKeyRegistry.isExcludedKey(key)) {
+                        remove(key)
+                    }
+                }
+            }
+        }
+        return rollback
+    }
+
+    /**
+     * Restores the exact allowlisted preference state captured in [snapshot], removing any keys
+     * added to [SettingsRollbackSnapshot.categories] since the snapshot was taken and writing
+     * back every previously stored key-value pair. Excluded keys are never touched.
+     */
+    fun restoreSettingsRollback(snapshot: SettingsRollbackSnapshot) {
+        val keysToRemove = LinkedHashSet<String>()
+        for (cat in snapshot.categories) {
+            keysToRemove.addAll(PrefsKeyRegistry.exactKeysFor(cat))
+        }
+        for (storedKey in sp.all.keys) {
+            val resolved = PrefsKeyRegistry.resolve(storedKey) ?: continue
+            if (resolved.category in snapshot.categories) {
+                keysToRemove += storedKey
+            }
+        }
+        sp.edit {
+            for (key in keysToRemove) {
+                if (!PrefsKeyRegistry.isExcludedKey(key)) {
+                    remove(key)
+                }
+            }
+            for ((cat, entries) in snapshot.previousValues) {
+                if (cat !in snapshot.categories) continue
+                for ((key, typed) in entries) {
+                    val resolved = PrefsKeyRegistry.resolve(key) ?: continue
+                    if (resolved.category == cat && resolved.valueType == typed.type) {
+                        writeTypedPref(key, typed)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun SharedPreferences.Editor.writeTypedPref(key: String, typed: TypedPrefValue) {
+        when (typed) {
+            is TypedPrefValue.StringVal -> putString(key, typed.value)
+            is TypedPrefValue.BooleanVal -> putBoolean(key, typed.value)
+            is TypedPrefValue.IntVal -> putInt(key, typed.value)
+            is TypedPrefValue.LongVal -> putLong(key, typed.value)
+            is TypedPrefValue.FloatVal -> putFloat(key, typed.value)
+        }
+    }
+
     fun registerOnSharedPreferenceChangeListener(
         listener: SharedPreferences.OnSharedPreferenceChangeListener,
     ) {
