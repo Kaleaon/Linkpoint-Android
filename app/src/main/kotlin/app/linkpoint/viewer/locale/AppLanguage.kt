@@ -50,10 +50,22 @@ object AppLanguages {
             searchKeywords = listOf("German", "Deutsch", "de"),
         ),
         AppLanguage(
-            tag = "pt",
+            tag = "it",
+            shortCode = "IT",
+            nativeName = "Italiano",
+            searchKeywords = listOf("Italian", "Italiano", "it"),
+        ),
+        AppLanguage(
+            tag = "pt-BR",
             shortCode = "PT",
             nativeName = "Português",
-            searchKeywords = listOf("Portuguese", "Portugues", "Português", "pt"),
+            searchKeywords = listOf("Portuguese", "Portugues", "Português", "Brazilian Portuguese", "pt", "pt-BR"),
+        ),
+        AppLanguage(
+            tag = "ru",
+            shortCode = "RU",
+            nativeName = "Русский",
+            searchKeywords = listOf("Russian", "Russkiy", "Русский", "ru"),
         ),
         AppLanguage(
             tag = "ja",
@@ -68,7 +80,7 @@ object AppLanguages {
             searchKeywords = listOf("Korean", "Hangul", "한국어", "ko"),
         ),
         AppLanguage(
-            tag = "zh-Hans",
+            tag = "zh-CN",
             shortCode = "ZH",
             nativeName = "简体中文",
             searchKeywords = listOf("Chinese", "Simplified Chinese", "简体中文", "中文", "zh", "zh-Hans", "zh-CN"),

@@ -537,8 +537,6 @@
     <string name="service_status_audio_muted">ワールド音声ミュート中</string>
     <string name="service_status_voice_active">音声通話中</string>
     <string name="service_status_music_playing">音楽再生中</string>
-
-    <!-- Unified QR pairing & zero-permission scanner -->
     <string name="qr_action_show">QRを表示</string>
     <string name="qr_action_scan">QRをスキャン</string>
     <string name="qr_action_close">QRシートを閉じる</string>
