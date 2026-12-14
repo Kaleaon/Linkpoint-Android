@@ -68,6 +68,7 @@
     <string name="inventory_share_failed">アイテムを共有できませんでした。</string>
     <string name="inventory_properties_title">項目 特性</string>
     <string name="inventory_properties_creator">クリエーター</string>
+    <string name="inventory_properties_copied_uuid">%1$sをクリップボードにコピーしました。</string>
     <string name="inventory_properties_owner">スタッフ</string>
     <string name="inventory_properties_acquired">買収について</string>
     <string name="inventory_properties_description">説明:</string>

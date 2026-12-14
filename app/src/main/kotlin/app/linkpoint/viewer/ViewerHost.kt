@@ -1006,7 +1006,7 @@ class ViewerHost(
     val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
     val layout: MutableStateFlow<String> = MutableStateFlow(LayoutPacks.byKey(prefs.layoutKey).key)
     val appLanguageTag: MutableStateFlow<String> = MutableStateFlow(
-        AppLocaleController.readInitialTag(app, prefs.appLanguageTag),
+        AppLocaleController.readInitialTag(app, prefs.appLanguageTag.ifBlank { prefs.appLocaleTags }),
     )
 
     /** Layout pack switcher backed by persisted per-pack panel/slot overrides in [Prefs]. */
@@ -3864,8 +3864,10 @@ class ViewerHost(
     fun setAppLanguage(tag: String) {
         val normalized = AppLanguages.normalizeTag(tag)
         prefs.appLanguageTag = normalized
+        prefs.appLocaleTags = normalized
         appLanguageTag.value = normalized
         AppLocaleController.applyAppLocale(app, normalized)
+        LocaleRefreshCoordinator.refresh(app)
     }
 
     fun setDynamicSkyIbl(on: Boolean) {

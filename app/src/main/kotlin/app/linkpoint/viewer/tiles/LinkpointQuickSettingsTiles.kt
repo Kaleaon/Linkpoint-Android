@@ -11,6 +11,7 @@ import androidx.annotation.StringRes
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.LinkpointApp
+import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
@@ -184,12 +185,13 @@ private fun TileService.resolveViewerHost(): ViewerHost? = (application as? Link
 }
 
 private fun Tile.applyModel(context: Context, model: QuickSettingsTileModel) {
-    val resolvedLabel = context.getString(model.labelRes)
-    val resolvedSubtitle = context.getString(model.subtitleRes)
-    val resolvedStateDescription = context.getString(model.stateDescriptionRes)
+    val localized = LocalizedContextProvider.wrap(context)
+    val resolvedLabel = localized.getString(model.labelRes)
+    val resolvedSubtitle = localized.getString(model.subtitleRes)
+    val resolvedStateDescription = localized.getString(model.stateDescriptionRes)
     state = model.state
-    label = context.getString(resolveTileLabelRes(model, Build.VERSION.SDK_INT))
-    contentDescription = context.getString(
+    label = localized.getString(resolveTileLabelRes(model, Build.VERSION.SDK_INT))
+    contentDescription = localized.getString(
         R.string.qs_tile_content_description,
         resolvedLabel,
         resolvedSubtitle,
@@ -200,7 +202,7 @@ private fun Tile.applyModel(context: Context, model: QuickSettingsTileModel) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         stateDescription = resolvedStateDescription
     }
-    icon = Icon.createWithResource(context, model.iconRes)
+    icon = Icon.createWithResource(localized, model.iconRes)
     updateTile()
 }
 

@@ -16,6 +16,7 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.Person
 import androidx.core.content.ContextCompat
@@ -56,6 +57,8 @@ enum class BackgroundNotificationChannel(
     val channelId: String,
     val displayName: String,
     val description: String,
+    @param:StringRes val displayNameRes: Int,
+    @param:StringRes val descriptionRes: Int,
     val importance: Int,
     val showBadge: Boolean = true,
 ) {
@@ -63,30 +66,40 @@ enum class BackgroundNotificationChannel(
         channelId = "private_im",
         displayName = "Private IMs",
         description = "Direct instant messages and scripted object IMs while Linkpoint is in the background",
+        displayNameRes = R.string.notif_channel_private_im_name,
+        descriptionRes = R.string.notif_channel_private_im_desc,
         importance = NotificationManager.IMPORTANCE_HIGH,
     ),
     GROUP_CHAT(
         channelId = "group_chat",
         displayName = "Group Chat & Notices",
         description = "Incoming group chat messages and group notices while Linkpoint is in the background",
+        displayNameRes = R.string.notif_channel_group_chat_name,
+        descriptionRes = R.string.notif_channel_group_chat_desc,
         importance = NotificationManager.IMPORTANCE_DEFAULT,
     ),
     LOCAL_CHAT(
         channelId = "local_chat",
         displayName = "Local Chat",
         description = "Nearby local chat messages while Linkpoint is in the background",
+        displayNameRes = R.string.notif_channel_local_chat_name,
+        descriptionRes = R.string.notif_channel_local_chat_desc,
         importance = NotificationManager.IMPORTANCE_DEFAULT,
     ),
     INVENTORY_OFFERS(
         channelId = "inventory_offers",
         displayName = "Inventory Offers",
         description = "Incoming inventory items, objects, and landmark offers while Linkpoint is in the background",
+        displayNameRes = R.string.notif_channel_inventory_offers_name,
+        descriptionRes = R.string.notif_channel_inventory_offers_desc,
         importance = NotificationManager.IMPORTANCE_HIGH,
     ),
     WORLD_ALERTS(
         channelId = "world_alerts",
         displayName = "World Alerts",
         description = "Teleport lures, friend requests, group invites, script dialogs, and simulator alerts while Linkpoint is in the background",
+        displayNameRes = R.string.notif_channel_world_alerts_name,
+        descriptionRes = R.string.notif_channel_world_alerts_desc,
         importance = NotificationManager.IMPORTANCE_HIGH,
     ),
     ;
@@ -101,6 +114,89 @@ data class BackgroundNotificationChannelConfig(
     val toneUri: String? = null,
 ) {
     val normalizedRevision: Int get() = revision.coerceAtLeast(1)
+}
+
+/**
+ * Localized string templates for [BackgroundNotificationManager] so pure JVM formatters remain
+ * deterministic while Android resolves all fallback names and templates via [LocalizedContextProvider].
+ */
+data class BackgroundNotificationStrings(
+    val fallbackResident: String = "Resident",
+    val fallbackScriptedObject: String = "Scripted Object",
+    val fallbackNearby: String = "Nearby",
+    val localChatTitle: String = "Local Chat",
+    val fallbackGroup: String = "Group",
+    val fallbackMember: String = "Member",
+    val fallbackConference: String = "Conference",
+    val inventoryOffersTitle: String = "Inventory Offers",
+    val worldAlertsTitle: String = "World Alerts",
+    val groupNoticeSubject: (subject: String) -> String = { subject -> "[Notice] $subject" },
+    val groupNoticeEmpty: String = "[Group Notice]",
+    val offerLureFallback: String = "Offered a teleport",
+    val offerLure: (fromName: String, text: String) -> String = { from, text -> "Teleport lure from $from: $text" },
+    val offerTeleportRequestFallback: String = "Requested a teleport",
+    val offerTeleportRequest: (fromName: String, text: String) -> String = { from, text -> "Teleport request from $from: $text" },
+    val offerFriend: (fromName: String) -> String = { from -> "Friend request from $from" },
+    val offerInventoryItemFallback: String = "Item",
+    val offerInventory: (assetType: String, fromName: String, text: String) -> String = { type, from, text -> "$type from $from: $text" },
+    val offerGroupInvite: (groupName: String, fromName: String) -> String = { group, from -> "Group invite to $group from $from" },
+    val offerConferenceInvite: (sessionName: String, fromName: String) -> String = { session, from -> "Conference invite to $session from $from" },
+    val dialogMessageFallback: String = "Script menu awaiting response",
+    val permissionFallback: String = "Script permission",
+    val permissionDebit: (objectName: String, perms: String) -> String = { obj, perms -> "L\$ Debit warning ($obj): $perms" },
+    val permissionRequest: (objectName: String, perms: String) -> String = { obj, perms -> "Permission request ($obj): $perms" },
+    val worldAlertFallback: String = "World alert",
+) {
+    companion object {
+        fun fromContext(context: Context): BackgroundNotificationStrings {
+            val localized = LocalizedContextProvider.wrap(context)
+            return BackgroundNotificationStrings(
+                fallbackResident = localized.getString(R.string.notif_fallback_resident),
+                fallbackScriptedObject = localized.getString(R.string.notif_fallback_scripted_object),
+                fallbackNearby = localized.getString(R.string.notif_fallback_nearby),
+                localChatTitle = localized.getString(R.string.notif_channel_local_chat_name),
+                fallbackGroup = localized.getString(R.string.notif_fallback_group),
+                fallbackMember = localized.getString(R.string.notif_fallback_member),
+                fallbackConference = localized.getString(R.string.notif_fallback_conference),
+                inventoryOffersTitle = localized.getString(R.string.notif_channel_inventory_offers_name),
+                worldAlertsTitle = localized.getString(R.string.notif_channel_world_alerts_name),
+                groupNoticeSubject = { subject ->
+                    localized.getString(R.string.notif_group_notice_subject, subject)
+                },
+                groupNoticeEmpty = localized.getString(R.string.notif_group_notice_empty),
+                offerLureFallback = localized.getString(R.string.notif_offer_lure_fallback),
+                offerLure = { from, text ->
+                    localized.getString(R.string.notif_offer_lure, from, text)
+                },
+                offerTeleportRequestFallback = localized.getString(R.string.notif_offer_teleport_request_fallback),
+                offerTeleportRequest = { from, text ->
+                    localized.getString(R.string.notif_offer_teleport_request, from, text)
+                },
+                offerFriend = { from ->
+                    localized.getString(R.string.notif_offer_friend, from)
+                },
+                offerInventoryItemFallback = localized.getString(R.string.notif_offer_inventory_item_fallback),
+                offerInventory = { type, from, text ->
+                    localized.getString(R.string.notif_offer_inventory, type, from, text)
+                },
+                offerGroupInvite = { group, from ->
+                    localized.getString(R.string.notif_offer_group_invite, group, from)
+                },
+                offerConferenceInvite = { session, from ->
+                    localized.getString(R.string.notif_offer_conference_invite, session, from)
+                },
+                dialogMessageFallback = localized.getString(R.string.notif_dialog_message_fallback),
+                permissionFallback = localized.getString(R.string.notif_permission_fallback),
+                permissionDebit = { obj, perms ->
+                    localized.getString(R.string.notif_permission_debit, obj, perms)
+                },
+                permissionRequest = { obj, perms ->
+                    localized.getString(R.string.notif_permission_request, obj, perms)
+                },
+                worldAlertFallback = localized.getString(R.string.notif_world_alert_fallback),
+            )
+        }
+    }
 }
 
 /** Deep-link target destinations encoded into background notification [PendingIntent]s. */
@@ -631,10 +727,14 @@ internal class AndroidBackgroundNotificationPoster(
     },
     private val isChatBubblesEnabled: () -> Boolean = { true },
     private val sdkIntProvider: () -> Int = { Build.VERSION.SDK_INT },
+    private val localeTagProvider: () -> String = { LocalizedContextProvider.activeLocaleTag(context) },
+    private val deleteChannelOverride: ((String) -> Unit)? = null,
+    private val createChannelOverride: ((BackgroundNotificationChannel) -> Unit)? = null,
 ) : BackgroundNotificationPoster {
 
     @Volatile
-    private var channelsRegistered = false
+    internal var registeredLocaleTag: String? = null
+        private set
 
     private fun activeChannelId(channel: BackgroundNotificationChannel): String = channel.versionedChannelId(channelConfigProvider(channel).normalizedRevision)
 
@@ -656,12 +756,17 @@ internal class AndroidBackgroundNotificationPoster(
 
     private fun createVersionedChannel(
         nm: NotificationManager,
+        localized: Context,
         channel: BackgroundNotificationChannel,
         versionedId: String,
         toneUri: String?,
     ) {
-        val androidChannel = NotificationChannel(versionedId, channel.displayName, channel.importance).apply {
-            description = channel.description
+        val androidChannel = NotificationChannel(
+            versionedId,
+            localized.getString(channel.displayNameRes),
+            channel.importance,
+        ).apply {
+            description = localized.getString(channel.descriptionRes)
             setShowBadge(channel.showBadge)
             setSound(resolveSoundUri(toneUri), notificationAudioAttributes())
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
@@ -674,16 +779,27 @@ internal class AndroidBackgroundNotificationPoster(
     }
 
     override fun ensureChannelsRegistered() {
-        if (channelsRegistered) return
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val currentLocaleTag = localeTagProvider()
+        if (registeredLocaleTag == currentLocaleTag) return
+        if (deleteChannelOverride != null && createChannelOverride != null) {
+            registerChannelsAndDeleteLegacy(
+                deleteChannel = deleteChannelOverride,
+                createChannel = { ch, _, _ -> createChannelOverride(ch) },
+                configProvider = channelConfigProvider,
+            )
+            registeredLocaleTag = currentLocaleTag
+            return
+        }
+        val localized = LocalizedContextProvider.wrap(context)
+        val nm = localized.getSystemService(NotificationManager::class.java) ?: return
         registerChannelsAndDeleteLegacy(
             deleteChannel = { legacyId -> nm.deleteNotificationChannel(legacyId) },
             createChannel = { ch, versionedId, toneUri ->
-                createVersionedChannel(nm, ch, versionedId, toneUri)
+                createVersionedChannel(nm, localized, ch, versionedId, toneUri)
             },
             configProvider = channelConfigProvider,
         )
-        channelsRegistered = true
+        registeredLocaleTag = currentLocaleTag
     }
 
     override fun rotateChannel(
@@ -692,7 +808,8 @@ internal class AndroidBackgroundNotificationPoster(
         newRevision: Int,
         toneUri: String?,
     ) {
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val localized = LocalizedContextProvider.wrap(context)
+        val nm = localized.getSystemService(NotificationManager::class.java) ?: return
         val _ = rotateVersionedChannel(
             channel = channel,
             previousRevision = previousRevision,
@@ -700,16 +817,16 @@ internal class AndroidBackgroundNotificationPoster(
             toneUri = toneUri,
             deleteChannel = { oldId -> nm.deleteNotificationChannel(oldId) },
             createChannel = { ch, versionedId, uri ->
-                createVersionedChannel(nm, ch, versionedId, uri)
+                createVersionedChannel(nm, localized, ch, versionedId, uri)
             },
         )
-        channelsRegistered = true
     }
 
     override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
         if (!canPostNotifications()) return
         ensureChannelsRegistered()
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val localized = LocalizedContextProvider.wrap(context)
+        val nm = localized.getSystemService(NotificationManager::class.java) ?: return
 
         val pendingIntent = buildContentIntent(snapshot.notificationId, snapshot.deepLink)
         val replyTarget = resolveDirectReplyTarget(snapshot)
@@ -736,6 +853,7 @@ internal class AndroidBackgroundNotificationPoster(
 
         val style: NotificationCompat.Style = if (replyTarget != null) {
             buildMessagingStyle(
+                localized = localized,
                 snapshot = snapshot,
                 isGroup = replyTarget is DirectReplyTarget.GroupChat,
                 conversationPerson = conversationPerson,
@@ -749,7 +867,7 @@ internal class AndroidBackgroundNotificationPoster(
                         snapshot.title
                     },
                 )
-                .setSummaryText(summaryFooterFor(snapshot.channel, snapshot.totalUnreadCount))
+                .setSummaryText(summaryFooterFor(localized, snapshot.channel, snapshot.totalUnreadCount))
             for (line in snapshot.inboxLines) {
                 inboxStyle.addLine(line)
             }
@@ -772,7 +890,7 @@ internal class AndroidBackgroundNotificationPoster(
         }
 
         val activeChannelId = activeChannelId(snapshot.channel)
-        val builder = NotificationCompat.Builder(context, activeChannelId)
+        val builder = NotificationCompat.Builder(localized, activeChannelId)
             .setSmallIcon(icon)
             .setContentTitle(snapshot.title)
             .setContentText(snapshot.latestLine)
@@ -799,7 +917,7 @@ internal class AndroidBackgroundNotificationPoster(
         }
         if (replyTarget != null) {
             ChatDirectReply.buildReplyAction(
-                context = context,
+                context = localized,
                 target = replyTarget,
                 notificationId = snapshot.notificationId,
                 channelId = activeChannelId,
@@ -813,15 +931,17 @@ internal class AndroidBackgroundNotificationPoster(
     override fun postDirectReplySent(request: DirectReplyRequest, senderName: String, timestampMs: Long) {
         if (!canPostNotifications()) return
         ensureChannelsRegistered()
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val localized = LocalizedContextProvider.wrap(context)
+        val nm = localized.getSystemService(NotificationManager::class.java) ?: return
 
         val pendingIntent = buildContentIntent(request.notificationId, request.target.toDeepLink())
         val selfPerson = Person.Builder()
-            .setName(senderName.ifBlank { resolveSelfReplyLabel() })
+            .setName(senderName.ifBlank { resolveSelfReplyLabel(localized) })
             .build()
         val isGroup = request.target is DirectReplyTarget.GroupChat
+        val conversationTitle = request.target.resolveConversationTitle(localized)
         val style = NotificationCompat.MessagingStyle(selfPerson)
-            .setConversationTitle(request.target.conversationTitle)
+            .setConversationTitle(conversationTitle)
             .setGroupConversation(isGroup)
             .addMessage(request.replyText, timestampMs, selfPerson)
 
@@ -841,9 +961,9 @@ internal class AndroidBackgroundNotificationPoster(
             pushConversationShortcut(bubbleSpec, conversationPerson, conversationIcon)
         }
 
-        val builder = NotificationCompat.Builder(context, request.channelId)
+        val builder = NotificationCompat.Builder(localized, request.channelId)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
-            .setContentTitle(request.target.conversationTitle)
+            .setContentTitle(conversationTitle)
             .setContentText(request.replyText)
             .setStyle(style)
             .setWhen(timestampMs)
@@ -867,7 +987,7 @@ internal class AndroidBackgroundNotificationPoster(
         }
 
         ChatDirectReply.buildReplyAction(
-            context = context,
+            context = localized,
             target = request.target,
             notificationId = request.notificationId,
             channelId = request.channelId,
@@ -880,24 +1000,19 @@ internal class AndroidBackgroundNotificationPoster(
     override fun postDirectReplyDisconnected(request: DirectReplyRequest) {
         if (!canPostNotifications()) return
         ensureChannelsRegistered()
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val localized = LocalizedContextProvider.wrap(context)
+        val nm = localized.getSystemService(NotificationManager::class.java) ?: return
 
         val reconnectIntent = buildContentIntent(
             requestCode = reconnectRequestCodeFor(request.notificationId),
             deepLink = request.target.toDeepLink(reconnect = true),
         )
-        val failureText = runCatching { context.getString(R.string.notif_direct_reply_disconnected_text) }
-            .getOrNull()
-            ?.takeIf { it.isNotBlank() }
-            ?: "Reply not sent — disconnected. Tap to reconnect."
-        val reconnectLabel = runCatching { context.getString(R.string.notif_direct_reply_disconnected_action) }
-            .getOrNull()
-            ?.takeIf { it.isNotBlank() }
-            ?: "Reconnect"
+        val failureText = localized.getString(R.string.notif_direct_reply_disconnected_text)
+        val reconnectLabel = localized.getString(R.string.notif_direct_reply_disconnected_action)
 
-        val notification = NotificationCompat.Builder(context, request.channelId)
+        val notification = NotificationCompat.Builder(localized, request.channelId)
             .setSmallIcon(android.R.drawable.stat_notify_error)
-            .setContentTitle(request.target.conversationTitle)
+            .setContentTitle(request.target.resolveConversationTitle(localized))
             .setContentText(failureText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(failureText))
             .setWhen(System.currentTimeMillis())
@@ -919,12 +1034,13 @@ internal class AndroidBackgroundNotificationPoster(
     }
 
     private fun buildMessagingStyle(
+        localized: Context,
         snapshot: UnreadConversationSnapshot,
         isGroup: Boolean,
         conversationPerson: Person? = null,
     ): NotificationCompat.MessagingStyle {
         val selfPerson = Person.Builder()
-            .setName(resolveSelfReplyLabel())
+            .setName(resolveSelfReplyLabel(localized))
             .build()
         val style = NotificationCompat.MessagingStyle(selfPerson)
             .setConversationTitle(snapshot.title)
@@ -1014,36 +1130,33 @@ internal class AndroidBackgroundNotificationPoster(
         IconCompat.createWithResource(context, R.mipmap.ic_launcher)
     }
 
-    private fun resolveSelfReplyLabel(): String = runCatching { context.getString(R.string.notif_direct_reply_you) }
-        .getOrNull()
-        ?.takeIf { it.isNotBlank() }
-        ?: "You"
+    private fun resolveSelfReplyLabel(localized: Context): String = localized.getString(R.string.notif_direct_reply_you)
 
     override fun postSummary(snapshot: UnreadSummarySnapshot) {
         if (!canPostNotifications()) return
         ensureChannelsRegistered()
-        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val localized = LocalizedContextProvider.wrap(context)
+        val nm = localized.getSystemService(NotificationManager::class.java) ?: return
 
         val pendingIntent = buildContentIntent(snapshot.notificationId, snapshot.deepLink)
-        val summaryTitle = if (snapshot.totalUnreadCount == 1) {
-            "1 unread notification"
-        } else {
-            "${snapshot.totalUnreadCount} unread notifications"
-        }
+        val summaryTitle = localized.resources.getQuantityString(
+            R.plurals.notif_unread_notifications_count,
+            snapshot.totalUnreadCount,
+            snapshot.totalUnreadCount,
+        )
+        val conversationSummary = localized.resources.getQuantityString(
+            R.plurals.notif_conversations_count,
+            snapshot.conversationCount,
+            snapshot.conversationCount,
+        )
         val style = NotificationCompat.InboxStyle()
             .setBigContentTitle(summaryTitle)
-            .setSummaryText(
-                if (snapshot.conversationCount == 1) {
-                    "1 conversation"
-                } else {
-                    "${snapshot.conversationCount} conversations"
-                },
-            )
+            .setSummaryText(conversationSummary)
         for (line in snapshot.inboxLines) {
             style.addLine(line)
         }
 
-        val notification = NotificationCompat.Builder(context, activeChannelId(snapshot.channel))
+        val notification = NotificationCompat.Builder(localized, activeChannelId(snapshot.channel))
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(summaryTitle)
             .setContentText(snapshot.inboxLines.firstOrNull() ?: summaryTitle)
@@ -1102,15 +1215,19 @@ internal class AndroidBackgroundNotificationPoster(
         }
     }
 
-    private fun summaryFooterFor(channel: BackgroundNotificationChannel, count: Int): String = when (channel) {
+    private fun summaryFooterFor(
+        localized: Context,
+        channel: BackgroundNotificationChannel,
+        count: Int,
+    ): String = when (channel) {
         BackgroundNotificationChannel.WORLD_ALERTS ->
-            if (count == 1) "1 pending alert" else "$count pending alerts"
+            localized.resources.getQuantityString(R.plurals.notif_pending_alerts_count, count, count)
 
         BackgroundNotificationChannel.INVENTORY_OFFERS ->
-            if (count == 1) "1 pending offer" else "$count pending offers"
+            localized.resources.getQuantityString(R.plurals.notif_pending_offers_count, count, count)
 
         else ->
-            if (count == 1) "1 unread message" else "$count unread messages"
+            localized.resources.getQuantityString(R.plurals.notif_unread_messages_count, count, count)
     }
 
     companion object {
@@ -1163,6 +1280,7 @@ class BackgroundNotificationManager internal constructor(
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val groupChatFlow: StateFlow<Map<UUID, List<GroupChatEntry>>> = session.groupChat,
     private val groupNoticesFlow: StateFlow<List<GroupNotice>> = session.groupNotices,
+    private val stringsProvider: () -> BackgroundNotificationStrings = { BackgroundNotificationStrings() },
     private val conferenceChatFlow: StateFlow<Map<UUID, List<ConferenceChatEntry>>> = session.conferenceChat,
     private val notifyInventoryOffers: StateFlow<Boolean> = MutableStateFlow(true),
     private val offersFlow: StateFlow<List<PendingOffer>> = session.offers,
@@ -1196,6 +1314,7 @@ class BackgroundNotificationManager internal constructor(
             channelConfigProvider = channelConfigProvider,
             isChatBubblesEnabled = { notifyChatBubbles.value },
         ),
+        stringsProvider = { BackgroundNotificationStrings.fromContext(context.applicationContext) },
         notifyInventoryOffers = notifyInventoryOffers,
         notifyChatBubbles = notifyChatBubbles,
     )
@@ -1325,12 +1444,13 @@ class BackgroundNotificationManager internal constructor(
 
     internal fun onIncomingChatEntry(entry: ChatEntry) {
         if (appInForeground.value || session.doNotDisturb.value || entry.outgoing) return
+        val strings = stringsProvider()
         when (entry.kind) {
             ChatKind.IM -> {
                 if (!notifyPrivateIm.value) return
                 val targetId = entry.fromId ?: entry.sessionId
                 val senderName = entry.fromName.ifBlank {
-                    targetId?.let { session.knownName(it) } ?: "Resident"
+                    targetId?.let { session.knownName(it) } ?: strings.fallbackResident
                 }
                 val convoKey = targetId?.let { privateImKey(it) } ?: "im:name:${senderName.lowercase()}"
                 val snapshot = store.appendMessage(
@@ -1354,7 +1474,7 @@ class BackgroundNotificationManager internal constructor(
 
             ChatKind.OBJECT_IM -> {
                 if (!notifyPrivateIm.value) return
-                val objectName = entry.fromName.ifBlank { "Scripted Object" }
+                val objectName = entry.fromName.ifBlank { strings.fallbackScriptedObject }
                 val targetId = entry.fromId ?: entry.sessionId
                 val convoKey = targetId?.let { "obj_im:$it" } ?: "obj_im:name:${objectName.lowercase()}"
                 val snapshot = store.appendMessage(
@@ -1375,16 +1495,16 @@ class BackgroundNotificationManager internal constructor(
 
             ChatKind.LOCAL -> {
                 if (!notifyLocalChat.value) return
-                val senderName = entry.fromName.ifBlank { "Nearby" }
+                val senderName = entry.fromName.ifBlank { strings.fallbackNearby }
                 val snapshot = store.appendMessage(
                     conversationKey = NotificationIdAllocator.KEY_LOCAL_CHAT,
                     channel = BackgroundNotificationChannel.LOCAL_CHAT,
-                    title = "Local Chat",
+                    title = strings.localChatTitle,
                     lineText = "$senderName: ${entry.text}",
                     timestampMs = entry.timestampMs.takeIf { it > 0L } ?: clock(),
                     deepLink = NotificationDeepLink(
                         destination = NotificationDestination.LOCAL_CHAT,
-                        displayName = "Local Chat",
+                        displayName = strings.localChatTitle,
                     ),
                 ) ?: return
                 postIncomingConversation(snapshot)
@@ -1397,8 +1517,9 @@ class BackgroundNotificationManager internal constructor(
 
     internal fun onIncomingConferenceMessage(sessionId: UUID, title: String, entry: ConferenceChatEntry) {
         if (appInForeground.value || session.doNotDisturb.value || entry.outgoing || !notifyPrivateIm.value) return
-        val cleanTitle = title.ifBlank { "Conference" }
-        val sender = entry.fromName.ifBlank { "Resident" }
+        val strings = stringsProvider()
+        val cleanTitle = title.ifBlank { strings.fallbackConference }
+        val sender = entry.fromName.ifBlank { strings.fallbackResident }
         val snapshot = store.appendMessage(
             conversationKey = conferenceChatKey(sessionId),
             channel = BackgroundNotificationChannel.PRIVATE_IM,
@@ -1418,8 +1539,9 @@ class BackgroundNotificationManager internal constructor(
 
     internal fun onIncomingGroupMessage(groupId: UUID, groupName: String, entry: GroupChatEntry) {
         if (appInForeground.value || session.doNotDisturb.value || entry.outgoing || !notifyGroupChat.value) return
-        val cleanGroup = groupName.ifBlank { "Group" }
-        val sender = entry.fromName.ifBlank { "Member" }
+        val strings = stringsProvider()
+        val cleanGroup = groupName.ifBlank { strings.fallbackGroup }
+        val sender = entry.fromName.ifBlank { strings.fallbackMember }
         val snapshot = store.appendMessage(
             conversationKey = groupChatKey(groupId),
             channel = BackgroundNotificationChannel.GROUP_CHAT,
@@ -1439,11 +1561,12 @@ class BackgroundNotificationManager internal constructor(
 
     fun onIncomingGroupNotice(notice: GroupNotice) {
         if (appInForeground.value || session.doNotDisturb.value || !notifyGroupChat.value) return
+        val strings = stringsProvider()
         val cleanGroup = notice.groupName.trim().takeIf { it.isNotEmpty() && it != "—" }
             ?: session.groups.value.firstOrNull { it.id == notice.groupId }?.name?.trim()?.takeIf { it.isNotEmpty() }
-            ?: "Group"
+            ?: strings.fallbackGroup
         val sender = notice.senderName.trim().ifBlank { cleanGroup }
-        val noticeBody = formatGroupNoticeLine(notice)
+        val noticeBody = formatGroupNoticeLine(notice, strings)
         val snapshot = store.appendMessage(
             conversationKey = groupChatKey(notice.groupId),
             channel = BackgroundNotificationChannel.GROUP_CHAT,
@@ -1466,15 +1589,16 @@ class BackgroundNotificationManager internal constructor(
         val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
         if (!newlySeen) return
         if (appInForeground.value || session.doNotDisturb.value || !notifyInventoryOffers.value) return
+        val strings = stringsProvider()
         val snapshot = store.appendMessage(
             conversationKey = NotificationIdAllocator.KEY_INVENTORY_OFFERS,
             channel = BackgroundNotificationChannel.INVENTORY_OFFERS,
-            title = "Inventory Offers",
+            title = strings.inventoryOffersTitle,
             lineText = summaryLine,
             timestampMs = timestampMs.takeIf { it > 0L } ?: clock(),
             deepLink = NotificationDeepLink(
                 destination = NotificationDestination.WORLD_ALERTS,
-                displayName = "Inventory Offers",
+                displayName = strings.inventoryOffersTitle,
             ),
             entryKey = alertKey,
         ) ?: return
@@ -1486,15 +1610,16 @@ class BackgroundNotificationManager internal constructor(
         val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
         if (!newlySeen) return
         if (appInForeground.value || session.doNotDisturb.value || !notifyWorldAlerts.value) return
+        val strings = stringsProvider()
         val snapshot = store.appendMessage(
             conversationKey = NotificationIdAllocator.KEY_WORLD_ALERTS,
             channel = BackgroundNotificationChannel.WORLD_ALERTS,
-            title = "World Alerts",
+            title = strings.worldAlertsTitle,
             lineText = summaryLine,
             timestampMs = timestampMs.takeIf { it > 0L } ?: clock(),
             deepLink = NotificationDeepLink(
                 destination = NotificationDestination.WORLD_ALERTS,
-                displayName = "World Alerts",
+                displayName = strings.worldAlertsTitle,
             ),
             entryKey = alertKey,
         ) ?: return
@@ -1615,7 +1740,7 @@ class BackgroundNotificationManager internal constructor(
                     val fresh = list.filter { it.id > lastId }
                     lastIdsByConference[sid] = maxOf(lastId, list.maxOf { it.id })
                     if (fresh.isEmpty()) continue
-                    val title = session.conferenceSessions.value[sid]?.title ?: "Conference"
+                    val title = session.conferenceSessions.value[sid]?.title ?: stringsProvider().fallbackConference
                     for (entry in fresh) {
                         onIncomingConferenceMessage(sid, title, entry)
                     }
@@ -1653,7 +1778,7 @@ class BackgroundNotificationManager internal constructor(
                     val fresh = live.filter { it.id > lastId }
                     lastIdsByGroup[gid] = maxOf(lastId, live.maxOf { it.id })
                     if (fresh.isEmpty()) continue
-                    val groupName = session.groups.value.firstOrNull { it.id == gid }?.name ?: "Group"
+                    val groupName = session.groups.value.firstOrNull { it.id == gid }?.name ?: stringsProvider().fallbackGroup
                     for (entry in fresh) {
                         onIncomingGroupMessage(gid, groupName, entry)
                     }
@@ -1700,9 +1825,10 @@ class BackgroundNotificationManager internal constructor(
                 val removed = activeKeys - currentByKey.keys
                 for (key in removed) onWorldAlertResolved(key)
                 val added = currentByKey.keys - activeKeys
+                val strings = stringsProvider()
                 for (key in added) {
                     val offer = currentByKey[key] ?: continue
-                    val line = formatOfferLine(offer)
+                    val line = formatOfferLine(offer, strings)
                     if (offer is PendingOffer.InventoryOffer) {
                         onNewInventoryOffer(key, line)
                     } else {
@@ -1729,9 +1855,10 @@ class BackgroundNotificationManager internal constructor(
                 val removed = activeKeys - currentByKey.keys
                 for (key in removed) onWorldAlertResolved(key)
                 val added = currentByKey.keys - activeKeys
+                val strings = stringsProvider()
                 for (key in added) {
                     val dialog = currentByKey[key] ?: continue
-                    onNewWorldAlert(key, formatDialogLine(dialog), dialog.receivedAt)
+                    onNewWorldAlert(key, formatDialogLine(dialog, strings), dialog.receivedAt)
                 }
                 activeKeys = currentByKey.keys
             }
@@ -1753,9 +1880,10 @@ class BackgroundNotificationManager internal constructor(
                 val removed = activeKeys - currentByKey.keys
                 for (key in removed) onWorldAlertResolved(key)
                 val added = currentByKey.keys - activeKeys
+                val strings = stringsProvider()
                 for (key in added) {
                     val prompt = currentByKey[key] ?: continue
-                    onNewWorldAlert(key, formatPermissionLine(prompt), prompt.receivedAt)
+                    onNewWorldAlert(key, formatPermissionLine(prompt, strings), prompt.receivedAt)
                 }
                 activeKeys = currentByKey.keys
             }
@@ -1783,9 +1911,10 @@ class BackgroundNotificationManager internal constructor(
                 val resolved = activeUnreadKeys - unreadByKey.keys
                 for (key in resolved) onWorldAlertResolved(key)
                 val added = unreadByKey.keys - activeUnreadKeys
+                val strings = stringsProvider()
                 for (key in added) {
                     val record = unreadByKey[key] ?: continue
-                    onNewWorldAlert(key, formatNotificationRecordLine(record), record.timestampMs)
+                    onNewWorldAlert(key, formatNotificationRecordLine(record, strings), record.timestampMs)
                 }
                 activeUnreadKeys = unreadByKey.keys
             }
@@ -1820,15 +1949,18 @@ class BackgroundNotificationManager internal constructor(
         fun groupChatKey(groupId: UUID): String = "group:$groupId"
         internal fun groupNoticeKey(notice: GroupNotice): String = "notice:${notice.id}"
 
-        internal fun formatGroupNoticeLine(notice: GroupNotice): String = buildString {
+        internal fun formatGroupNoticeLine(
+            notice: GroupNotice,
+            strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
+        ): String = buildString {
             val subject = notice.subject.trim()
             val body = notice.body.trim().replace('\n', ' ')
-            if (subject.isNotEmpty()) append("[Notice] ").append(subject)
+            if (subject.isNotEmpty()) append(strings.groupNoticeSubject(subject))
             if (body.isNotEmpty()) {
                 if (isNotEmpty()) append(" — ")
                 append(body)
             }
-            if (isEmpty()) append("[Group Notice]")
+            if (isEmpty()) append(strings.groupNoticeEmpty)
         }
 
         internal fun offerAlertKey(offer: PendingOffer): String = "offer:${offer.id}"
@@ -1853,50 +1985,78 @@ class BackgroundNotificationManager internal constructor(
             NotificationKind.MISSED_VOICE_CALL -> "missed_call:${record.referenceId ?: record.id}"
         }
 
-        internal fun formatOfferLine(offer: PendingOffer): String = when (offer) {
+        internal fun formatOfferLine(
+            offer: PendingOffer,
+            strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
+        ): String = when (offer) {
             is PendingOffer.Lure ->
-                "Teleport lure from ${offer.fromName.ifBlank { "Resident" }}: ${offer.text.ifBlank { "Offered a teleport" }}"
+                strings.offerLure(
+                    offer.fromName.ifBlank { strings.fallbackResident },
+                    offer.text.ifBlank { strings.offerLureFallback },
+                )
 
             is PendingOffer.TeleportRequest ->
-                "Teleport request from ${offer.fromName.ifBlank { "Resident" }}: ${offer.text.ifBlank { "Requested a teleport" }}"
+                strings.offerTeleportRequest(
+                    offer.fromName.ifBlank { strings.fallbackResident },
+                    offer.text.ifBlank { strings.offerTeleportRequestFallback },
+                )
 
             is PendingOffer.Friend ->
-                "Friend request from ${offer.fromName.ifBlank { "Resident" }}"
+                strings.offerFriend(offer.fromName.ifBlank { strings.fallbackResident })
 
             is PendingOffer.InventoryOffer ->
-                "${offer.assetTypeLabel} from ${offer.fromName.ifBlank { "Resident" }}: ${offer.text.ifBlank { "Item" }}"
+                strings.offerInventory(
+                    offer.assetTypeLabel,
+                    offer.fromName.ifBlank { strings.fallbackResident },
+                    offer.text.ifBlank { strings.offerInventoryItemFallback },
+                )
 
             is PendingOffer.GroupInvitation ->
-                "Group invite to ${offer.groupName.ifBlank { "Group" }} from ${offer.fromName.ifBlank { "Resident" }}"
+                strings.offerGroupInvite(
+                    offer.groupName.ifBlank { strings.fallbackGroup },
+                    offer.fromName.ifBlank { strings.fallbackResident },
+                )
 
             is PendingOffer.ConferenceInvitation ->
-                "Conference invite to ${offer.sessionName.ifBlank { "Conference" }} from ${offer.fromName.ifBlank { "Resident" }}"
+                strings.offerConferenceInvite(
+                    offer.sessionName.ifBlank { strings.fallbackConference },
+                    offer.fromName.ifBlank { strings.fallbackResident },
+                )
         }
 
-        internal fun formatDialogLine(dialog: ScriptDialog): String {
-            val obj = dialog.objectName.ifBlank { "Scripted Object" }
-            val msg = dialog.message.trim().replace('\n', ' ').ifBlank { "Script menu awaiting response" }
+        internal fun formatDialogLine(
+            dialog: ScriptDialog,
+            strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
+        ): String {
+            val obj = dialog.objectName.ifBlank { strings.fallbackScriptedObject }
+            val msg = dialog.message.trim().replace('\n', ' ').ifBlank { strings.dialogMessageFallback }
             return "$obj: $msg"
         }
 
-        internal fun formatPermissionLine(prompt: ScriptPermissionPrompt): String {
-            val obj = prompt.objectName.ifBlank { "Scripted Object" }
-            val perms = prompt.permissionLabels.joinToString(", ").ifBlank { "Script permission" }
+        internal fun formatPermissionLine(
+            prompt: ScriptPermissionPrompt,
+            strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
+        ): String {
+            val obj = prompt.objectName.ifBlank { strings.fallbackScriptedObject }
+            val perms = prompt.permissionLabels.joinToString(", ").ifBlank { strings.permissionFallback }
             return if (prompt.isDebitRequest) {
-                "L$ Debit warning ($obj): $perms"
+                strings.permissionDebit(obj, perms)
             } else {
-                "Permission request ($obj): $perms"
+                strings.permissionRequest(obj, perms)
             }
         }
 
-        internal fun formatNotificationRecordLine(record: NotificationRecord): String {
+        internal fun formatNotificationRecordLine(
+            record: NotificationRecord,
+            strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
+        ): String {
             val title = record.title.trim()
             val body = record.body.trim().replace('\n', ' ')
             return when {
                 title.isNotEmpty() && body.isNotEmpty() -> "$title: $body"
                 title.isNotEmpty() -> title
                 body.isNotEmpty() -> body
-                else -> "World alert"
+                else -> strings.worldAlertFallback
             }
         }
 

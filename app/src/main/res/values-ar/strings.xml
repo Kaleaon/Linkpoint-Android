@@ -78,6 +78,7 @@
     <string name="inventory_share_failed">لا يمكن أن نتشارك البند.</string>
     <string name="inventory_properties_title">البند الممتلكات</string>
     <string name="inventory_properties_creator">Creator</string>
+    <string name="inventory_properties_copied_uuid">تم نسخ %1$s إلى الحافظة.</string>
     <string name="inventory_properties_owner">المالك</string>
     <string name="inventory_properties_acquired">مقتضب</string>
     <string name="inventory_properties_description">الوصف</string>

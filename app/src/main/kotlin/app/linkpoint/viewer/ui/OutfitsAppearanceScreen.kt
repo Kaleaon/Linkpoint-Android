@@ -229,6 +229,52 @@ internal suspend fun executeShapeSyncAction(
 }
 
 /**
+ * Outcome of an in-place wearable save action at the UI boundary: [saved] is true only when
+ * the confirmed save completes without throwing or transitioning [AppearanceSyncState] to `Failed`.
+ */
+internal data class WearableSaveUiOutcome(
+    val saved: Boolean,
+    val errorMessage: String? = null,
+)
+
+/**
+ * Runs an in-place wearable save action at the UI boundary so metadata hydration errors,
+ * unconfirmed simulator updates, or failed appearance sync states surface an error banner
+ * instead of a false "Saved" status while still propagating [CancellationException].
+ */
+internal suspend fun executeWearableInPlaceSave(
+    isConnected: Boolean,
+    disconnectedError: String = "Disconnected from grid. Reconnect to save your wearable.",
+    clearSyncStatus: () -> Unit = {},
+    currentSyncState: () -> AppearanceSyncState = { AppearanceSyncState.Idle },
+    action: suspend () -> Unit,
+): WearableSaveUiOutcome {
+    if (!isConnected) {
+        return WearableSaveUiOutcome(saved = false, errorMessage = disconnectedError)
+    }
+    clearSyncStatus()
+    return try {
+        action()
+        val failed = currentSyncState() as? AppearanceSyncState.Failed
+        if (failed != null) {
+            WearableSaveUiOutcome(
+                saved = false,
+                errorMessage = failed.message.takeIf { it.isNotBlank() } ?: "Could not save wearable",
+            )
+        } else {
+            WearableSaveUiOutcome(saved = true)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        WearableSaveUiOutcome(
+            saved = false,
+            errorMessage = e.message?.takeIf { it.isNotBlank() } ?: "Could not save wearable",
+        )
+    }
+}
+
+/**
  * Runs a BoM / avatar rebake or wearable action safely at the UI boundary without throwing
  * uncaught exceptions when disconnected.
  */
@@ -1803,27 +1849,31 @@ private fun AppearanceEditorTab(
                                     statusMessage = null
                                     scope.launch {
                                         try {
-                                            host.session.saveWearableInPlace(
-                                                wearableType = selectedSlot,
-                                                wearable = wearableToSave,
-                                                visualParams = params,
-                                                itemId = wornItemId,
-                                            )
-                                            val latestSync = host.session.appearanceSyncState.value
-                                            if (latestSync is AppearanceSyncState.Failed) {
-                                                errorMessage = latestSync.message
-                                            } else {
+                                            val outcome =
+                                                executeWearableInPlaceSave(
+                                                    isConnected = isConnected,
+                                                    disconnectedError = disconnectedMessage,
+                                                    clearSyncStatus = host.session::clearAppearanceSyncStatus,
+                                                    currentSyncState = { host.session.appearanceSyncState.value },
+                                                ) {
+                                                    val _ =
+                                                        host.session.saveWearableInPlace(
+                                                            wearableType = selectedSlot,
+                                                            wearable = wearableToSave,
+                                                            visualParams = params,
+                                                            itemId = wornItemId,
+                                                        )
+                                                }
+                                            if (outcome.saved) {
                                                 host.appearanceDraft.onWearableSaved(
                                                     slot = selectedSlot,
                                                     savedWearable = wearableToSave,
                                                     itemId = wornItemId,
                                                 )
                                                 statusMessage = "Saved $wearableDisplayName"
+                                            } else {
+                                                errorMessage = outcome.errorMessage ?: "Could not save wearable"
                                             }
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (e: Exception) {
-                                            errorMessage = e.message ?: "Could not save wearable"
                                         } finally {
                                             savingWearable = false
                                         }

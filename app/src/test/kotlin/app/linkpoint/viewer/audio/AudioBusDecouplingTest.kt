@@ -219,8 +219,12 @@ class AudioBusDecouplingTest {
         assertFalse("Music playing should be hidden while world audio is muted", content.contains("Music playing"))
 
         val serviceSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerService.kt").readText()
-        assertTrue(serviceSrc.contains("\"Unmute world audio\""))
-        assertTrue(serviceSrc.contains("\"Mute world audio\""))
+        assertTrue(serviceSrc.contains("R.string.service_action_unmute_audio"))
+        assertTrue(serviceSrc.contains("R.string.service_action_mute_audio"))
         assertTrue(serviceSrc.contains("ACTION_TOGGLE_MASTER_MUTE"))
+
+        val shellStringsXml = resolveAppFile("src/main/res/values/strings_shell.xml").readText()
+        assertTrue(shellStringsXml.contains("""<string name="service_action_unmute_audio">Unmute world audio</string>"""))
+        assertTrue(shellStringsXml.contains("""<string name="service_action_mute_audio">Mute world audio</string>"""))
     }
 }

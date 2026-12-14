@@ -57,7 +57,13 @@ class MainActivity :
     private var inputManager: InputManager? = null
 
     override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(AppLocaleController.wrapContext(newBase, Prefs.readAppLanguageTag(newBase)))
+        val languageTag = Prefs.readAppLanguageTag(newBase)
+        val wrapped = if (languageTag.isNotEmpty()) {
+            AppLocaleController.wrapContext(newBase, languageTag)
+        } else {
+            LocalizedContextProvider.wrap(newBase)
+        }
+        super.attachBaseContext(wrapped)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
