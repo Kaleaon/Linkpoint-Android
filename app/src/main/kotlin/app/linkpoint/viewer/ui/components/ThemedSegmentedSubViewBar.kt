@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -16,10 +18,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -28,12 +34,27 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SegStyle
+import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
+import app.linkpoint.viewer.ui.shouldScrollCompactNavBar
+import kotlinx.coroutines.launch
+
+internal fun shouldScrollSegmentedSubViewBar(
+    entryCount: Int,
+    explicitScrollable: Boolean,
+    segStyle: SegStyle,
+    windowWidthDp: Dp,
+    fontScale: Float,
+): Boolean = explicitScrollable ||
+    entryCount > 3 ||
+    segStyle == SegStyle.PIVOT ||
+    shouldScrollCompactNavBar(windowWidthDp = windowWidthDp, fontScale = fontScale)
 
 /**
  * Unified segmented sub-view bar driven by [LocalLinkpointLook] and [SegStyle].
@@ -121,11 +142,14 @@ fun ThemedSegmentedSubViewBar(
             SegStyle.PIVOT -> 16.dp
             SegStyle.TEXT -> 8.dp
         }
-        val useScroll = scrollable || segStyle == SegStyle.PIVOT
+        val adaptiveScroll = rememberShouldScrollCompactNavBar()
+        val useScroll = scrollable || segStyle == SegStyle.PIVOT || adaptiveScroll
+        val scrollState = rememberScrollState()
+        val scope = rememberCoroutineScope()
         val rowModifier = if (useScroll) {
             Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
+                .horizontalScroll(scrollState)
                 .selectableGroup()
                 .padding(innerPadding)
         } else {
@@ -142,6 +166,12 @@ fun ThemedSegmentedSubViewBar(
         ) {
             entries.forEach { entry ->
                 val selected = entry.id == selectedId
+                val bringIntoViewRequester = remember { BringIntoViewRequester() }
+                LaunchedEffect(selected, useScroll) {
+                    if (useScroll && selected) {
+                        bringIntoViewRequester.bringIntoView()
+                    }
+                }
                 val rawLabel = labelProvider(entry)
                 val displayLabel = when (segStyle) {
                     SegStyle.PIVOT -> rawLabel.lowercase()
@@ -153,7 +183,14 @@ fun ThemedSegmentedSubViewBar(
                 val segFg = if (selected) activeContent else inactiveContent
 
                 val itemBaseModifier = if (useScroll) {
-                    Modifier.defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
+                    Modifier
+                        .defaultMinSize(minWidth = 64.dp, minHeight = 48.dp)
+                        .bringIntoViewRequester(bringIntoViewRequester)
+                        .onFocusChanged { focusState ->
+                            if (focusState.isFocused) {
+                                scope.launch { bringIntoViewRequester.bringIntoView() }
+                            }
+                        }
                 } else {
                     Modifier
                         .weight(1f)
@@ -234,7 +271,8 @@ fun ThemedSegmentedSubViewBar(
                             letterSpacing = textLetterSpacing,
                             color = segFg,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            softWrap = !useScroll,
+                            overflow = if (useScroll) TextOverflow.Clip else TextOverflow.Ellipsis,
                         )
                         if (badgeCount > 0) {
                             LinkpointBadge(count = badgeCount, tag = badgeTag)

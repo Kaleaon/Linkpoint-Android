@@ -61,6 +61,9 @@ class SoundController(
     /** Live list of audible 3D sound sources (for SoundScreen monitoring & 1-tap object mute). */
     val activeSources: StateFlow<List<ActiveSoundInfo>> = _activeSources.asStateFlow()
 
+    /** Live Android 13+ Spatializer and head-tracking earbud status. */
+    val spatializerStatus: StateFlow<SpatializerStatus> = backend.spatializerStatus
+
     @Volatile private var cameraPos: Vec3? = null
 
     @Volatile private var cameraForward: Vec3? = null
@@ -94,6 +97,7 @@ class SoundController(
             settings.collect { cfg ->
                 scene.enabled = cfg.effectiveSoundOn
                 scene.masterVolume = cfg.effectiveSoundVolume
+                backend.setSpatialAudioEnabled(cfg.headTrackedSpatialAudio)
             }
         }
         // New region, new sounds: nothing from the old one should keep playing or fire late.
