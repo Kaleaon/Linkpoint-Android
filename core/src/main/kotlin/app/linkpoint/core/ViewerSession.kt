@@ -151,9 +151,6 @@ internal const val MAX_ACTIVE_GROUP_SESSIONS = 16
 /** Maximum received group notices retained in session memory. */
 private const val MAX_GROUP_NOTICES = 100
 
-/** Maximum lines retained per open group chat session. */
-private const val MAX_GROUP_CHAT_PER_SESSION = 500
-
 /** ObjectMedia cap fetches launched per object batch; the next batch picks up the rest. */
 private const val MAX_MEDIA_FETCHES_PER_SYNC = 8
 
@@ -345,7 +342,18 @@ class ViewerSession(
     private val sitTransitionGraceMs: Long = SIT_TRANSITION_GRACE_MS,
     private val inventoryUpdateConfirmTimeoutMs: Long = DEFAULT_INVENTORY_UPDATE_CONFIRM_TIMEOUT_MS,
     private val movementRetryIntervalMs: Long = DEFAULT_MOVEMENT_RETRY_INTERVAL_MS,
+    maxChatEntries: Int = DeviceTierDefaults.DEFAULT_MAX_CHAT_ENTRIES,
+    maxGroupChatPerSession: Int = DeviceTierDefaults.DEFAULT_MAX_GROUP_CHAT_ENTRIES_PER_SESSION,
+    maxRetainedGroupChatSessions: Int = DeviceTierDefaults.DEFAULT_MAX_RETAINED_GROUP_CHAT_SESSIONS,
+    maxRetainedConferenceChatSessions: Int = DeviceTierDefaults.DEFAULT_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS,
+    maxTotalGroupAndConferenceChatEntries: Int = DeviceTierDefaults.DEFAULT_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES,
 ) {
+    private val effectiveMaxChatEntries: Int = maxChatEntries.coerceAtLeast(1)
+    private val effectiveMaxGroupChatPerSession: Int = maxGroupChatPerSession.coerceAtLeast(1)
+    private val effectiveMaxRetainedGroupChatSessions: Int = maxRetainedGroupChatSessions.coerceAtLeast(1)
+    private val effectiveMaxRetainedConferenceChatSessions: Int = maxRetainedConferenceChatSessions.coerceAtLeast(1)
+    private val effectiveMaxTotalGroupAndConferenceChatEntries: Int = maxTotalGroupAndConferenceChatEntries.coerceAtLeast(1)
+    private val chatBudgetLock = Any()
     private fun createCircuit(circuitScope: CoroutineScope, host: String, port: Int): Circuit = circuitFactory?.invoke(circuitScope, host, port) ?: Circuit(
         scope = circuitScope,
         remote = InetSocketAddress(endpointPolicy.resolveAndValidate(host).first(), port),
@@ -6323,10 +6331,24 @@ class ViewerSession(
                     outgoing = outgoing,
                     timestampMs = now,
                 )
-                ).takeLast(MAX_GROUP_CHAT_PER_SESSION)
-            cur + (groupId to updated)
+                ).takeLast(effectiveMaxGroupChatPerSession)
+            val next = LinkedHashMap<UUID, List<GroupChatEntry>>(cur.size + 1)
+            for ((id, entries) in cur) {
+                if (id != groupId) {
+                    next[id] = entries
+                }
+            }
+            next[groupId] = updated
+            pruneSessionMapLru(
+                map = next,
+                maxSessions = effectiveMaxRetainedGroupChatSessions,
+                protectedId = groupId,
+                activeIds = startedGroupSessions,
+            )
+            next
         }
         if (appended) {
+            enforceGlobalGroupAndConferenceChatBudget(protectedGroupId = groupId)
             recomputeChatUnreadState()
         }
     }
@@ -6509,10 +6531,24 @@ class ViewerSession(
                     outgoing = outgoing,
                     timestampMs = now,
                 )
-                ).takeLast(MAX_GROUP_CHAT_PER_SESSION)
-            cur + (confSessionId to updated)
+                ).takeLast(effectiveMaxGroupChatPerSession)
+            val next = LinkedHashMap<UUID, List<ConferenceChatEntry>>(cur.size + 1)
+            for ((id, entries) in cur) {
+                if (id != confSessionId) {
+                    next[id] = entries
+                }
+            }
+            next[confSessionId] = updated
+            pruneSessionMapLru(
+                map = next,
+                maxSessions = effectiveMaxRetainedConferenceChatSessions,
+                protectedId = confSessionId,
+                activeIds = _conferenceSessions.value.keys,
+            )
+            next
         }
         if (appended) {
+            enforceGlobalGroupAndConferenceChatBudget(protectedConferenceId = confSessionId)
             recomputeChatUnreadState()
         }
     }
@@ -18754,7 +18790,9 @@ class ViewerSession(
             _activeGroupSessions.value = groupSessionOrder.toSet()
         }
         evicted?.let { oldId ->
-            startedGroupSessions.remove(oldId)
+            val _ = startedGroupSessions.remove(oldId)
+            _groupChat.update { cur -> if (oldId in cur) cur - oldId else cur }
+            recomputeChatUnreadState()
             circuit?.send(
                 Messages.instantMessage(
                     agentId = agentId,
@@ -23332,7 +23370,7 @@ class ViewerSession(
         val historical = entries.filter { it.isHistorical && it.id < 0L }
         _chat.update { current ->
             val live = current.filterNot { it.isHistorical }
-            historical + live
+            (historical + live).takeLast(effectiveMaxChatEntries)
         }
     }
 
@@ -23347,17 +23385,24 @@ class ViewerSession(
             for ((groupId, existing) in current) {
                 val live = existing.filterNot { it.isHistorical }
                 if (live.isNotEmpty()) {
-                    next[groupId] = live
+                    next[groupId] = live.takeLast(effectiveMaxGroupChatPerSession)
                 }
             }
             for ((groupId, entries) in byGroup) {
                 val historical = entries.filter { it.isHistorical && it.id < 0L }
                 if (historical.isEmpty()) continue
-                val live = next[groupId].orEmpty()
-                next[groupId] = (historical + live).takeLast(MAX_GROUP_CHAT_PER_SESSION)
+                val live = next.remove(groupId).orEmpty()
+                next[groupId] = (historical + live).takeLast(effectiveMaxGroupChatPerSession)
             }
+            pruneSessionMapLru(
+                map = next,
+                maxSessions = effectiveMaxRetainedGroupChatSessions,
+                protectedId = null,
+                activeIds = startedGroupSessions,
+            )
             next
         }
+        enforceGlobalGroupAndConferenceChatBudget()
     }
 
     /** Removes all hydrated historical chat and group chat entries while preserving live messages. */
@@ -23384,13 +23429,98 @@ class ViewerSession(
     private fun requireConnected() = check(_state.value == ConnectionState.CONNECTED) { "Not connected to Second Life" }
     private fun nextId() = ids.getAndIncrement()
     private fun system(text: String) = addChat(ChatEntry(nextId(), ChatKind.SYSTEM, null, "System", text, 1, null, false, clock()), trackUnread = false)
+    private fun <T> pruneSessionMapLru(
+        map: LinkedHashMap<UUID, List<T>>,
+        maxSessions: Int,
+        protectedId: UUID?,
+        activeIds: Set<UUID>,
+    ) {
+        while (map.size > maxSessions) {
+            val victim =
+                map.keys.firstOrNull { it != protectedId && it !in activeIds }
+                    ?: map.keys.firstOrNull { it != protectedId }
+                    ?: break
+            val _ = map.remove(victim)
+        }
+    }
+
+    private fun enforceGlobalGroupAndConferenceChatBudget(
+        protectedGroupId: UUID? = null,
+        protectedConferenceId: UUID? = null,
+    ) {
+        synchronized(chatBudgetLock) {
+            val currentGroups = _groupChat.value
+            val currentConferences = _conferenceChat.value
+            var total = currentGroups.values.sumOf { it.size } + currentConferences.values.sumOf { it.size }
+            if (total <= effectiveMaxTotalGroupAndConferenceChatEntries) return
+
+            val groups = LinkedHashMap<UUID, List<GroupChatEntry>>(currentGroups)
+            val conferences = LinkedHashMap<UUID, List<ConferenceChatEntry>>(currentConferences)
+            val activeGroups = startedGroupSessions.toSet()
+            val activeConferences = _conferenceSessions.value.keys
+
+            fun <T> shedFromMap(
+                map: LinkedHashMap<UUID, List<T>>,
+                protectedId: UUID?,
+                onlyInactive: Boolean,
+                activeIds: Set<UUID>,
+            ) {
+                if (total <= effectiveMaxTotalGroupAndConferenceChatEntries) return
+                val candidates = map.keys.filter { id ->
+                    id != protectedId && (!onlyInactive || id !in activeIds)
+                }
+                for (id in candidates) {
+                    if (total <= effectiveMaxTotalGroupAndConferenceChatEntries) break
+                    val list = map[id] ?: continue
+                    val excess = total - effectiveMaxTotalGroupAndConferenceChatEntries
+                    if (list.size <= excess) {
+                        val _ = map.remove(id)
+                        total -= list.size
+                    } else {
+                        map[id] = list.drop(excess)
+                        total -= excess
+                    }
+                }
+            }
+
+            // Pass 1: shed oldest inactive group and conference maps first.
+            shedFromMap(groups, protectedGroupId, onlyInactive = true, activeIds = activeGroups)
+            shedFromMap(conferences, protectedConferenceId, onlyInactive = true, activeIds = activeConferences)
+
+            // Pass 2: if still over budget, shed oldest non-protected maps regardless of active state.
+            shedFromMap(groups, protectedGroupId, onlyInactive = false, activeIds = activeGroups)
+            shedFromMap(conferences, protectedConferenceId, onlyInactive = false, activeIds = activeConferences)
+
+            // Pass 3: if even the single protected session exceeds the global cap, trim its oldest entries.
+            if (total > effectiveMaxTotalGroupAndConferenceChatEntries && protectedGroupId != null) {
+                groups[protectedGroupId]?.let { list ->
+                    val excess = total - effectiveMaxTotalGroupAndConferenceChatEntries
+                    val keep = (list.size - excess).coerceAtLeast(1)
+                    groups[protectedGroupId] = list.takeLast(keep)
+                    total -= (list.size - keep)
+                }
+            }
+            if (total > effectiveMaxTotalGroupAndConferenceChatEntries && protectedConferenceId != null) {
+                conferences[protectedConferenceId]?.let { list ->
+                    val excess = total - effectiveMaxTotalGroupAndConferenceChatEntries
+                    val keep = (list.size - excess).coerceAtLeast(1)
+                    conferences[protectedConferenceId] = list.takeLast(keep)
+                    total -= (list.size - keep)
+                }
+            }
+
+            _groupChat.value = groups
+            _conferenceChat.value = conferences
+        }
+    }
+
     private fun addChat(e: ChatEntry, trackUnread: Boolean = true) {
         if (!trackUnread && e.kind != ChatKind.IM) {
             synchronized(unreadCursorLock) {
-                nonUnreadLocalIds.add(e.id)
+                val _ = nonUnreadLocalIds.add(e.id)
             }
         }
-        _chat.update { (it + e).takeLast(1000) }
+        _chat.update { (it + e).takeLast(effectiveMaxChatEntries) }
         recomputeChatUnreadState()
     }
 }

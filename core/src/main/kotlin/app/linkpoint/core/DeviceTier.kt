@@ -53,6 +53,12 @@ data class DeviceTierDefaults(
     val glassEffectsEnabled: Boolean,
     val cacheTotalLimitMb: Int,
     val recommendedGraphicsPresetKey: String,
+    val chatLogMaxBytes: Long = DEFAULT_CHAT_LOG_MAX_BYTES,
+    val maxChatEntries: Int = DEFAULT_MAX_CHAT_ENTRIES,
+    val maxGroupChatEntriesPerSession: Int = DEFAULT_MAX_GROUP_CHAT_ENTRIES_PER_SESSION,
+    val maxRetainedGroupChatSessions: Int = DEFAULT_MAX_RETAINED_GROUP_CHAT_SESSIONS,
+    val maxRetainedConferenceChatSessions: Int = DEFAULT_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS,
+    val maxTotalGroupAndConferenceChatEntries: Int = DEFAULT_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES,
 ) {
     companion object {
         private const val SSAO_OFF_KEY = "off"
@@ -60,6 +66,18 @@ data class DeviceTierDefaults(
         private const val DEFAULT_DRAW_DISTANCE_METERS = 128f
         private const val DEFAULT_DRAWN_OBJECTS = 1000
         private const val DEFAULT_VRAM_BUDGET_MB = 256
+        const val CONSTRAINED_CHAT_LOG_MAX_BYTES: Long = 1L * 1024L * 1024L
+        const val DEFAULT_CHAT_LOG_MAX_BYTES: Long = 4L * 1024L * 1024L
+        const val CONSTRAINED_MAX_CHAT_ENTRIES: Int = 300
+        const val DEFAULT_MAX_CHAT_ENTRIES: Int = 1_000
+        const val CONSTRAINED_MAX_GROUP_CHAT_ENTRIES_PER_SESSION: Int = 150
+        const val DEFAULT_MAX_GROUP_CHAT_ENTRIES_PER_SESSION: Int = 500
+        const val CONSTRAINED_MAX_RETAINED_GROUP_CHAT_SESSIONS: Int = 8
+        const val DEFAULT_MAX_RETAINED_GROUP_CHAT_SESSIONS: Int = 16
+        const val CONSTRAINED_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS: Int = 4
+        const val DEFAULT_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS: Int = 8
+        const val CONSTRAINED_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES: Int = 1_000
+        const val DEFAULT_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES: Int = 4_000
 
         val CONSTRAINED: DeviceTierDefaults = DeviceTierDefaults(
             tier = DeviceTier.CONSTRAINED,
@@ -76,6 +94,12 @@ data class DeviceTierDefaults(
             glassEffectsEnabled = false,
             cacheTotalLimitMb = 512,
             recommendedGraphicsPresetKey = "low",
+            chatLogMaxBytes = CONSTRAINED_CHAT_LOG_MAX_BYTES,
+            maxChatEntries = CONSTRAINED_MAX_CHAT_ENTRIES,
+            maxGroupChatEntriesPerSession = CONSTRAINED_MAX_GROUP_CHAT_ENTRIES_PER_SESSION,
+            maxRetainedGroupChatSessions = CONSTRAINED_MAX_RETAINED_GROUP_CHAT_SESSIONS,
+            maxRetainedConferenceChatSessions = CONSTRAINED_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS,
+            maxTotalGroupAndConferenceChatEntries = CONSTRAINED_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES,
         )
 
         val STANDARD: DeviceTierDefaults = DeviceTierDefaults(
@@ -93,6 +117,12 @@ data class DeviceTierDefaults(
             glassEffectsEnabled = true,
             cacheTotalLimitMb = AssetCacheManager.DEFAULT_TOTAL_CACHE_MB,
             recommendedGraphicsPresetKey = "mid",
+            chatLogMaxBytes = DEFAULT_CHAT_LOG_MAX_BYTES,
+            maxChatEntries = DEFAULT_MAX_CHAT_ENTRIES,
+            maxGroupChatEntriesPerSession = DEFAULT_MAX_GROUP_CHAT_ENTRIES_PER_SESSION,
+            maxRetainedGroupChatSessions = DEFAULT_MAX_RETAINED_GROUP_CHAT_SESSIONS,
+            maxRetainedConferenceChatSessions = DEFAULT_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS,
+            maxTotalGroupAndConferenceChatEntries = DEFAULT_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES,
         )
 
         val HIGH_END: DeviceTierDefaults = DeviceTierDefaults(
@@ -110,6 +140,12 @@ data class DeviceTierDefaults(
             glassEffectsEnabled = true,
             cacheTotalLimitMb = AssetCacheManager.DEFAULT_TOTAL_CACHE_MB,
             recommendedGraphicsPresetKey = "high",
+            chatLogMaxBytes = DEFAULT_CHAT_LOG_MAX_BYTES,
+            maxChatEntries = DEFAULT_MAX_CHAT_ENTRIES,
+            maxGroupChatEntriesPerSession = DEFAULT_MAX_GROUP_CHAT_ENTRIES_PER_SESSION,
+            maxRetainedGroupChatSessions = DEFAULT_MAX_RETAINED_GROUP_CHAT_SESSIONS,
+            maxRetainedConferenceChatSessions = DEFAULT_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS,
+            maxTotalGroupAndConferenceChatEntries = DEFAULT_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES,
         )
 
         fun forTier(tier: DeviceTier): DeviceTierDefaults = when (tier) {

@@ -1,6 +1,10 @@
 package app.linkpoint.viewer.data
 
+import java.io.BufferedWriter
 import java.io.File
+import java.io.FileOutputStream
+import java.io.OutputStream
+import java.io.OutputStreamWriter
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -17,40 +21,91 @@ data class ChatLogRecord(
 )
 
 /**
+ * Bounded display window returned by [ChatLogStore.loadWindow] so UI sheets can render
+ * recent matching entries, channel filter chips, and total counts without retaining the
+ * entire transcript history in Compose state.
+ */
+data class ChatLogWindow(
+    val records: List<ChatLogRecord>,
+    val totalStoredCount: Int,
+    val totalMatchingCount: Int,
+    val channels: List<Pair<String, String>>,
+    val hasMore: Boolean,
+)
+
+/**
  * Zero-permission, app-private per-account chat & IM transcript store (`filesDir/chat_logs/`).
- * Stores UTF-8 tab-delimited lines so transcripts stay fast to append, search, filter, and export
- * via Android Share / SAF `CreateDocument` without requesting device storage permissions.
+ * Stores UTF-8 tab-delimited lines across append-only, size-bounded rolling segment files so
+ * appends never rewrite existing transcripts and hydration, search, and export stream with
+ * bounded heap usage. Legacy monolithic `transcript.log` files are read seamlessly as the
+ * oldest segment and pruned or cleared alongside numbered segments.
  */
 class ChatLogStore(
     private val rootDir: File,
+    maxLogBytes: Long = DEFAULT_MAX_LOG_BYTES,
+    maxSegmentBytes: Long = DEFAULT_SEGMENT_BYTES,
 ) {
+    private val effectiveMaxLogBytes: Long = maxLogBytes.coerceAtLeast(0L)
+    private val effectiveMaxSegmentBytes: Long = maxSegmentBytes.coerceAtLeast(1L)
     private val lock = Any()
+    private val activeSegments = HashMap<String, File>()
 
     fun append(accountKey: String, record: ChatLogRecord) {
         val cleanMsg = record.message.trim()
         if (cleanMsg.isEmpty()) return
         synchronized(lock) {
-            val file = fileForAccount(accountKey)
-            file.parentFile?.mkdirs()
-            val line = encodeRecord(record.copy(message = cleanMsg))
-            file.appendText("$line\n", Charsets.UTF_8)
-            trimIfOversized(file)
+            val safe = sanitizeKey(accountKey)
+            val accountDir = File(rootDir, safe)
+            val _ = accountDir.mkdirs()
+            val lineBytes = "${encodeRecord(record.copy(message = cleanMsg))}\n".toByteArray(Charsets.UTF_8)
+
+            var rotated = false
+            var active = activeSegments[safe]?.takeIf { it.exists() && it.parentFile == accountDir }
+            if (active == null) {
+                val existingSegments = numberedSegments(accountDir)
+                active = existingSegments.lastOrNull()
+                if (active == null) {
+                    active = segmentFile(accountDir, 1L)
+                    rotated = true
+                }
+            }
+            if (active.exists() && active.length() > 0L && active.length() + lineBytes.size > effectiveMaxSegmentBytes) {
+                val nextId = (parseSegmentId(active.name) ?: 0L) + 1L
+                active = segmentFile(accountDir, nextId)
+                rotated = true
+            }
+            activeSegments[safe] = active
+
+            FileOutputStream(active, true).use { out ->
+                out.write(lineBytes)
+            }
+
+            if (rotated) {
+                pruneOldSegments(accountDir, active)
+            }
         }
     }
 
     fun loadAll(accountKey: String): List<ChatLogRecord> = synchronized(lock) {
-        val file = fileForAccount(accountKey)
-        if (!file.exists()) return emptyList()
-        runCatching {
-            file.useLines(Charsets.UTF_8) { seq ->
-                seq.mapNotNull { decodeRecord(it) }.toList()
+        val files = orderedLogFiles(dirForAccount(accountKey))
+        if (files.isEmpty()) return emptyList()
+        val records = ArrayList<ChatLogRecord>()
+        for (file in files) {
+            val _ = runCatching {
+                file.bufferedReader(Charsets.UTF_8).useLines { seq ->
+                    for (line in seq) {
+                        decodeRecord(line)?.let { records.add(it) }
+                    }
+                }
             }
-        }.getOrDefault(emptyList())
+        }
+        records
     }
 
     /**
-     * Reads the active account's transcript log and returns bounded recent records grouped by
-     * `channelKey`, preserving chronological order within each channel.
+     * Streams the active account's transcript segments (newest segment first) into bounded
+     * per-channel [ArrayDeque] buffers without calling [loadAll], returning recent records
+     * grouped by `channelKey` in chronological order within each channel.
      *
      * Retains at most [maxPerChannel] recent lines per channel and at most [maxThreads] most
      * recently active non-local conversation threads (plus [CHANNEL_LOCAL] when present).
@@ -61,64 +116,276 @@ class ChatLogStore(
         maxThreads: Int = DEFAULT_HYDRATION_MAX_THREADS,
     ): Map<String, List<ChatLogRecord>> {
         if (maxPerChannel <= 0 || maxThreads <= 0) return emptyMap()
-        val all = loadAll(accountKey)
-        if (all.isEmpty()) return emptyMap()
+        return synchronized(lock) {
+            val files = orderedLogFiles(dirForAccount(accountKey))
+            if (files.isEmpty()) return emptyMap()
 
-        val perChannel = LinkedHashMap<String, ArrayDeque<ChatLogRecord>>()
-        val lastTimestamp = HashMap<String, Long>()
-        for (record in all) {
-            val key = record.channelKey
-            if (key.isBlank()) continue
-            val deque = perChannel.getOrPut(key) { ArrayDeque(minOf(maxPerChannel, 16)) }
-            if (deque.size >= maxPerChannel) {
-                deque.removeFirst()
+            val accumulated = LinkedHashMap<String, ArrayDeque<ChatLogRecord>>()
+            val lastTimestamp = HashMap<String, Long>()
+
+            for (file in files.asReversed()) {
+                val segPerChannel = HashMap<String, ArrayDeque<ChatLogRecord>>()
+                val _ = runCatching {
+                    file.bufferedReader(Charsets.UTF_8).useLines { seq ->
+                        for (line in seq) {
+                            val record = decodeRecord(line) ?: continue
+                            val key = record.channelKey
+                            if (key.isBlank()) continue
+                            val prevTs = lastTimestamp[key] ?: Long.MIN_VALUE
+                            if (record.timestampMs >= prevTs) {
+                                lastTimestamp[key] = record.timestampMs
+                            }
+                            val alreadyHave = accumulated[key]?.size ?: 0
+                            val needed = maxPerChannel - alreadyHave
+                            if (needed <= 0) continue
+                            val deque = segPerChannel.getOrPut(key) { ArrayDeque(minOf(needed, 16)) }
+                            if (deque.size >= needed) {
+                                val _ = deque.removeFirst()
+                            }
+                            deque.addLast(record)
+                        }
+                    }
+                }
+
+                for ((key, segDeque) in segPerChannel) {
+                    val existing = accumulated[key]
+                    if (existing == null) {
+                        accumulated[key] = segDeque
+                    } else {
+                        val merged = ArrayDeque<ChatLogRecord>(segDeque.size + existing.size)
+                        merged.addAll(segDeque)
+                        merged.addAll(existing)
+                        accumulated[key] = merged
+                    }
+                }
+
+                if (hasFullHydrationWindow(accumulated, lastTimestamp, maxPerChannel, maxThreads)) {
+                    break
+                }
             }
-            deque.addLast(record)
-            val prevTs = lastTimestamp[key] ?: Long.MIN_VALUE
-            if (record.timestampMs >= prevTs) {
-                lastTimestamp[key] = record.timestampMs
+
+            if (accumulated.isEmpty()) return emptyMap()
+
+            val result = LinkedHashMap<String, List<ChatLogRecord>>()
+            accumulated[CHANNEL_LOCAL]?.let { localRecords ->
+                if (localRecords.isNotEmpty()) {
+                    result[CHANNEL_LOCAL] = localRecords.toList()
+                }
+            }
+
+            val recentThreadKeys = accumulated.keys
+                .asSequence()
+                .filter { it != CHANNEL_LOCAL }
+                .sortedByDescending { lastTimestamp[it] ?: Long.MIN_VALUE }
+                .take(maxThreads)
+
+            for (key in recentThreadKeys) {
+                val records = accumulated[key] ?: continue
+                if (records.isNotEmpty()) {
+                    result[key] = records.toList()
+                }
+            }
+            result
+        }
+    }
+
+    /**
+     * Streams segments newest-first to produce a bounded newest-first display window, channel
+     * index, and total counts without loading all decoded records into memory at once.
+     */
+    fun loadWindow(
+        accountKey: String,
+        query: String = "",
+        channelKey: String = CHANNEL_ALL,
+        limit: Int = DEFAULT_DISPLAY_WINDOW,
+    ): ChatLogWindow = synchronized(lock) {
+        val effectiveLimit = limit.coerceAtLeast(0)
+        val files = orderedLogFiles(dirForAccount(accountKey))
+        if (files.isEmpty()) {
+            return ChatLogWindow(
+                records = emptyList(),
+                totalStoredCount = 0,
+                totalMatchingCount = 0,
+                channels = listOf(CHANNEL_ALL to "All"),
+                hasMore = false,
+            )
+        }
+
+        val collected = ArrayList<ChatLogRecord>(minOf(effectiveLimit, 64))
+        val channelMap = LinkedHashMap<String, String>()
+        channelMap[CHANNEL_ALL] = "All"
+        var totalStoredCount = 0
+        var totalMatchingCount = 0
+
+        for (file in files.asReversed()) {
+            val segmentRecords = ArrayList<ChatLogRecord>()
+            val _ = runCatching {
+                file.bufferedReader(Charsets.UTF_8).useLines { seq ->
+                    for (line in seq) {
+                        val rec = decodeRecord(line) ?: continue
+                        totalStoredCount++
+                        if (rec.channelKey.isNotBlank() && rec.channelKey !in channelMap) {
+                            channelMap[rec.channelKey] = rec.channelLabel.ifBlank { rec.channelKey }
+                        }
+                        segmentRecords.add(rec)
+                    }
+                }
+            }
+            if (segmentRecords.isEmpty()) continue
+            val matched = filter(segmentRecords, query, channelKey)
+            totalMatchingCount += matched.size
+            if (collected.size < effectiveLimit && matched.isNotEmpty()) {
+                val remaining = effectiveLimit - collected.size
+                val startIdx = (matched.size - remaining).coerceAtLeast(0)
+                for (i in matched.lastIndex downTo startIdx) {
+                    collected.add(matched[i])
+                }
             }
         }
 
-        val result = LinkedHashMap<String, List<ChatLogRecord>>()
-        perChannel[CHANNEL_LOCAL]?.let { localRecords ->
-            if (localRecords.isNotEmpty()) {
-                result[CHANNEL_LOCAL] = localRecords.toList()
+        ChatLogWindow(
+            records = collected,
+            totalStoredCount = totalStoredCount,
+            totalMatchingCount = totalMatchingCount,
+            channels = channelMap.entries.map { it.key to it.value },
+            hasMore = totalMatchingCount > collected.size,
+        )
+    }
+
+    /**
+     * Streams matching transcript records directly to [output] as UTF-8 plain text via a
+     * [BufferedWriter] without materializing the full export in memory. Does not close [output].
+     *
+     * @return number of exported transcript entries.
+     */
+    fun exportPlainText(
+        accountKey: String,
+        output: OutputStream,
+        accountLabel: String,
+        query: String = "",
+        channelKey: String = CHANNEL_ALL,
+        channelLabel: String = "All Channels",
+    ): Int = synchronized(lock) {
+        val files = orderedLogFiles(dirForAccount(accountKey))
+        val normalizedQuery = query.trim().lowercase(Locale.US)
+        var matchCount = 0
+
+        for (file in files) {
+            val _ = runCatching {
+                file.bufferedReader(Charsets.UTF_8).useLines { seq ->
+                    for (line in seq) {
+                        val rec = decodeRecord(line) ?: continue
+                        if (matchesRecord(rec, normalizedQuery, channelKey)) {
+                            matchCount++
+                        }
+                    }
+                }
             }
         }
 
-        val recentThreadKeys = perChannel.keys
+        val writer = BufferedWriter(OutputStreamWriter(output, Charsets.UTF_8))
+        writer.write("# Linkpoint Chat Log — $accountLabel ($channelLabel)")
+        writer.newLine()
+        writer.write("# Entries: $matchCount")
+        writer.newLine()
+        writer.newLine()
+
+        for (file in files) {
+            val _ = runCatching {
+                file.bufferedReader(Charsets.UTF_8).useLines { seq ->
+                    for (line in seq) {
+                        val rec = decodeRecord(line) ?: continue
+                        if (matchesRecord(rec, normalizedQuery, channelKey)) {
+                            writer.write(formatRecordLine(rec))
+                            writer.newLine()
+                        }
+                    }
+                }
+            }
+        }
+        writer.flush()
+        matchCount
+    }
+
+    fun clear(accountKey: String) = synchronized(lock) {
+        val safe = sanitizeKey(accountKey)
+        val _ = activeSegments.remove(safe)
+        val accountDir = File(rootDir, safe)
+        for (file in orderedLogFiles(accountDir)) {
+            if (file.exists()) {
+                val _ = file.delete()
+            }
+        }
+    }
+
+    /** Total bytes currently stored on disk across all segments and legacy logs for [accountKey]. */
+    fun totalBytesOnDisk(accountKey: String): Long = synchronized(lock) {
+        orderedLogFiles(dirForAccount(accountKey)).sumOf { it.length() }
+    }
+
+    internal fun logFilesForAccount(accountKey: String): List<File> = synchronized(lock) {
+        orderedLogFiles(dirForAccount(accountKey))
+    }
+
+    private fun dirForAccount(accountKey: String): File = File(rootDir, sanitizeKey(accountKey))
+
+    private fun legacyFile(accountDir: File): File = File(accountDir, LEGACY_FILENAME)
+
+    private fun segmentFile(accountDir: File, id: Long): File = File(accountDir, String.format(Locale.US, "segment-%012d.log", id))
+
+    private fun numberedSegments(accountDir: File): List<File> {
+        val listed = accountDir.listFiles() ?: return emptyList()
+        return listed
+            .mapNotNull { file ->
+                if (!file.isFile) return@mapNotNull null
+                val id = parseSegmentId(file.name) ?: return@mapNotNull null
+                id to file
+            }.sortedBy { it.first }
+            .map { it.second }
+    }
+
+    private fun orderedLogFiles(accountDir: File): List<File> {
+        if (!accountDir.isDirectory) return emptyList()
+        val files = ArrayList<File>()
+        val legacy = legacyFile(accountDir)
+        if (legacy.isFile) {
+            files.add(legacy)
+        }
+        files.addAll(numberedSegments(accountDir))
+        return files
+    }
+
+    private fun pruneOldSegments(accountDir: File, activeSegment: File) {
+        val files = orderedLogFiles(accountDir)
+        if (files.size <= 1) return
+        var totalBytes = files.sumOf { it.length() }
+        var remaining = files.size
+        for (file in files) {
+            if (remaining <= 1 || totalBytes <= effectiveMaxLogBytes) break
+            if (file == activeSegment) continue
+            val len = file.length()
+            if (file.delete()) {
+                totalBytes -= len
+                remaining--
+            }
+        }
+    }
+
+    private fun hasFullHydrationWindow(
+        accumulated: Map<String, ArrayDeque<ChatLogRecord>>,
+        lastTimestamp: Map<String, Long>,
+        maxPerChannel: Int,
+        maxThreads: Int,
+    ): Boolean {
+        if ((accumulated[CHANNEL_LOCAL]?.size ?: 0) < maxPerChannel) return false
+        val topThreads = accumulated.keys
             .asSequence()
             .filter { it != CHANNEL_LOCAL }
             .sortedByDescending { lastTimestamp[it] ?: Long.MIN_VALUE }
             .take(maxThreads)
-
-        for (key in recentThreadKeys) {
-            val records = perChannel[key] ?: continue
-            if (records.isNotEmpty()) {
-                result[key] = records.toList()
-            }
-        }
-        return result
-    }
-
-    fun clear(accountKey: String) = synchronized(lock) {
-        val file = fileForAccount(accountKey)
-        if (file.exists()) {
-            file.delete()
-        }
-    }
-
-    private fun fileForAccount(accountKey: String): File {
-        val safe = sanitizeKey(accountKey)
-        return File(File(rootDir, safe), "transcript.log")
-    }
-
-    private fun trimIfOversized(file: File) {
-        if (file.length() <= MAX_LOG_BYTES) return
-        val lines = runCatching { file.readLines(Charsets.UTF_8) }.getOrNull() ?: return
-        val kept = lines.takeLast(MAX_RETAINED_LINES)
-        file.writeText(kept.joinToString("\n", postfix = "\n"), Charsets.UTF_8)
+            .toList()
+        if (topThreads.size < maxThreads) return false
+        return topThreads.all { (accumulated[it]?.size ?: 0) >= maxPerChannel }
     }
 
     companion object {
@@ -126,10 +393,16 @@ class ChatLogStore(
         const val CHANNEL_LOCAL = "local"
         const val DEFAULT_HYDRATION_MAX_PER_CHANNEL = 50
         const val DEFAULT_HYDRATION_MAX_THREADS = 20
-        private const val MAX_LOG_BYTES = 4L * 1024L * 1024L
-        private const val MAX_RETAINED_LINES = 8_000
+        const val DEFAULT_DISPLAY_WINDOW = 500
+        const val CONSTRAINED_DISPLAY_WINDOW = 200
+        const val DEFAULT_MAX_LOG_BYTES = 4L * 1024L * 1024L
+        const val DEFAULT_SEGMENT_BYTES = 256L * 1024L
+        internal const val LEGACY_FILENAME = "transcript.log"
+        private val SEGMENT_FILE_REGEX = Regex("^segment-(\\d+)\\.log$")
         private val exportTimeFmt: DateTimeFormatter =
             DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.US)
+
+        private fun parseSegmentId(name: String): Long? = SEGMENT_FILE_REGEX.matchEntire(name)?.groupValues?.get(1)?.toLongOrNull()
 
         fun sanitizeKey(raw: String): String = raw.trim().lowercase(Locale.US).replace(Regex("[^a-z0-9._-]"), "_").ifBlank { "default" }
 
@@ -173,6 +446,19 @@ class ChatLogStore(
             )
         }
 
+        private fun matchesRecord(
+            rec: ChatLogRecord,
+            normalizedQuery: String,
+            channelKey: String,
+        ): Boolean {
+            val channelOk = channelKey == CHANNEL_ALL || rec.channelKey == channelKey
+            if (!channelOk) return false
+            if (normalizedQuery.isEmpty()) return true
+            return rec.message.lowercase(Locale.US).contains(normalizedQuery) ||
+                rec.senderName.lowercase(Locale.US).contains(normalizedQuery) ||
+                rec.channelLabel.lowercase(Locale.US).contains(normalizedQuery)
+        }
+
         /** Ordered list of distinct channels (`channelKey to displayLabel`) present in [records]. */
         fun channels(records: List<ChatLogRecord>): List<Pair<String, String>> {
             val map = LinkedHashMap<String, String>()
@@ -192,14 +478,16 @@ class ChatLogStore(
             channelKey: String = CHANNEL_ALL,
         ): List<ChatLogRecord> {
             val q = query.trim().lowercase(Locale.US)
-            return records.filter { rec ->
-                val channelOk = channelKey == CHANNEL_ALL || rec.channelKey == channelKey
-                val queryOk = q.isEmpty() ||
-                    rec.message.lowercase(Locale.US).contains(q) ||
-                    rec.senderName.lowercase(Locale.US).contains(q) ||
-                    rec.channelLabel.lowercase(Locale.US).contains(q)
-                channelOk && queryOk
-            }
+            return records.filter { rec -> matchesRecord(rec, q, channelKey) }
+        }
+
+        private fun formatRecordLine(r: ChatLogRecord): String {
+            val ts =
+                Instant.ofEpochMilli(r.timestampMs)
+                    .atZone(ZoneId.systemDefault())
+                    .format(exportTimeFmt)
+            val dir = if (r.outgoing) "You" else r.senderName.ifBlank { "Unknown" }
+            return "[$ts] [${r.channelLabel}] $dir: ${r.message}"
         }
 
         /** Format filtered chat log records as a clean UTF-8 plain-text transcript for export/sharing. */
@@ -212,12 +500,7 @@ class ChatLogStore(
             appendLine("# Entries: ${records.size}")
             appendLine()
             for (r in records) {
-                val ts =
-                    Instant.ofEpochMilli(r.timestampMs)
-                        .atZone(ZoneId.systemDefault())
-                        .format(exportTimeFmt)
-                val dir = if (r.outgoing) "You" else r.senderName.ifBlank { "Unknown" }
-                appendLine("[$ts] [${r.channelLabel}] $dir: ${r.message}")
+                appendLine(formatRecordLine(r))
             }
         }
     }

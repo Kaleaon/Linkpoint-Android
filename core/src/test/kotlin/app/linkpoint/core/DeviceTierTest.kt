@@ -124,6 +124,24 @@ class DeviceTierTest {
         assertFalse(constrained.glassEffectsEnabled)
         assertEquals(512, constrained.cacheTotalLimitMb)
         assertEquals("low", constrained.recommendedGraphicsPresetKey)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_CHAT_LOG_MAX_BYTES, constrained.chatLogMaxBytes)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_MAX_CHAT_ENTRIES, constrained.maxChatEntries)
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_MAX_GROUP_CHAT_ENTRIES_PER_SESSION,
+            constrained.maxGroupChatEntriesPerSession,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_MAX_RETAINED_GROUP_CHAT_SESSIONS,
+            constrained.maxRetainedGroupChatSessions,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS,
+            constrained.maxRetainedConferenceChatSessions,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES,
+            constrained.maxTotalGroupAndConferenceChatEntries,
+        )
 
         for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
             val defaults = DeviceTierDefaults.forTier(tier)
@@ -140,6 +158,24 @@ class DeviceTierTest {
             assertTrue(defaults.crtEffectsEnabled)
             assertTrue(defaults.glassEffectsEnabled)
             assertEquals(AssetCacheManager.DEFAULT_TOTAL_CACHE_MB, defaults.cacheTotalLimitMb)
+            assertEquals(DeviceTierDefaults.DEFAULT_CHAT_LOG_MAX_BYTES, defaults.chatLogMaxBytes)
+            assertEquals(DeviceTierDefaults.DEFAULT_MAX_CHAT_ENTRIES, defaults.maxChatEntries)
+            assertEquals(
+                DeviceTierDefaults.DEFAULT_MAX_GROUP_CHAT_ENTRIES_PER_SESSION,
+                defaults.maxGroupChatEntriesPerSession,
+            )
+            assertEquals(
+                DeviceTierDefaults.DEFAULT_MAX_RETAINED_GROUP_CHAT_SESSIONS,
+                defaults.maxRetainedGroupChatSessions,
+            )
+            assertEquals(
+                DeviceTierDefaults.DEFAULT_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS,
+                defaults.maxRetainedConferenceChatSessions,
+            )
+            assertEquals(
+                DeviceTierDefaults.DEFAULT_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES,
+                defaults.maxTotalGroupAndConferenceChatEntries,
+            )
         }
         assertEquals("mid", DeviceTierDefaults.STANDARD.recommendedGraphicsPresetKey)
         assertEquals("high", DeviceTierDefaults.HIGH_END.recommendedGraphicsPresetKey)
