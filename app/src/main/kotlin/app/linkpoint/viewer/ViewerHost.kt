@@ -76,6 +76,7 @@ import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRenderOverride
@@ -2970,6 +2971,7 @@ class ViewerHost(
         backgroundNotifications.cancelAllBackgroundNotifications()
         VoiceCallNotifications.dismissIncomingCall(app)
         subViews.reset()
+        appearanceDraft.reset(selfId = null, appearance = null)
     }
 
     fun logout() {
