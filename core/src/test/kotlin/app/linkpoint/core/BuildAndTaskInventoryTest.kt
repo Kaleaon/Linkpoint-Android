@@ -846,6 +846,16 @@ class BuildAndTaskInventoryTest {
                         val r = WireReader(p.body)
                         xferConfirms += (r.u64() to r.u32())
                     }
+
+                    Msg.LogoutRequest -> {
+                        send(
+                            Outgoing(
+                                Msg.LogoutReply,
+                                WireWriter().uuid(agent).uuid(agent).u8(1).uuid(UUID(0, 0)).toByteArray(),
+                                true,
+                            ),
+                        )
+                    }
                 }
             }
         }.apply {
