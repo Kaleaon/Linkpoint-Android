@@ -2960,7 +2960,10 @@ private fun InventoryActionBottomSheet(
     val activeGestures by host.session.activeGestures.collectAsState()
     val parcel by host.session.parcel.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val envLockedByRlva = rlvaEnabled && !host.session.rlva.canSetEnvironment()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canSetEnvironment()
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val wornHeaderEntry = (target as? InventoryTarget.Item)?.let { t ->

@@ -88,7 +88,10 @@ fun MyEnvironmentsPickerSheet(
     val skyState by host.phototoolsSkyState.collectAsState()
     val fixedSkyAssetId by host.session.fixedSkyAssetId.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val envLockedByRlva = rlvaEnabled && !host.session.rlva.canSetEnvironment()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canSetEnvironment()
+    }
     val cacheRevision by host.session.settingsAssets.completionRevision.collectAsState()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()

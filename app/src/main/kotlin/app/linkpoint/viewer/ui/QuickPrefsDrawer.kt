@@ -60,7 +60,10 @@ fun QuickPrefsDrawer(
     val presenceCfg by host.session.presenceConfig.collectAsState()
     val phototoolsSky by host.phototoolsSkyState.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
-    val envLockedByRlva = rlvaEnabled && !host.session.rlva.canSetEnvironment()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canSetEnvironment()
+    }
     var showMyEnvironments by remember { mutableStateOf(false) }
 
     ThemedToolPanel(

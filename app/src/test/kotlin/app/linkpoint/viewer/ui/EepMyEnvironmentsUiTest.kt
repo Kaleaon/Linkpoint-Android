@@ -56,17 +56,21 @@ class EepMyEnvironmentsUiTest {
         assertTrue("QuickPrefsDrawer must expose My Environments chip", quickPrefs.contains("quick_prefs_my_environments"))
         assertTrue("QuickPrefsDrawer must mount MyEnvironmentsPickerSheet", quickPrefs.contains("MyEnvironmentsPickerSheet("))
         assertTrue("QuickPrefsDrawer must respect RLVa lock", quickPrefs.contains("quick_prefs_rlva_env_locked"))
+        assertTrue("QuickPrefsDrawer must recompose on rlvaRestrictions", quickPrefs.contains("host.session.rlvaRestrictions.collectAsState()"))
         assertTrue("QuickPrefsDrawer must display phototoolsSky.activePreset when activeAssetId != null", quickPrefs.contains("phototoolsSky.activeAssetId != null"))
 
         assertTrue("EepEditorDialog must expose Load from Inventory button", eepEditor.contains("eep_load_inventory_button"))
         assertTrue("EepEditorDialog must mount MyEnvironmentsPickerSheet", eepEditor.contains("MyEnvironmentsPickerSheet("))
+        assertTrue("EepEditorDialog must collect pending item inside LaunchedEffect(host)", eepEditor.contains("LaunchedEffect(host)"))
         assertTrue("EepEditorDialog must consume pending inventory item", eepEditor.contains("consumePendingEepEditorSettingsItem()"))
+        assertTrue("EepEditorDialog must launch picker load on dialog scope", eepEditor.contains("scope.launch { loadSettingsItemIntoEditor(item) }"))
 
         assertTrue("MyEnvironmentsPickerSheet must use ThemedTextField", picker.contains("ThemedTextField("))
         assertTrue("MyEnvironmentsPickerSheet must use ThemedChip", picker.contains("ThemedChip("))
         assertTrue("MyEnvironmentsPickerSheet must use ThemedButton", picker.contains("ThemedButton("))
         assertTrue("MyEnvironmentsPickerSheet must enforce 48dp minimum touch targets", picker.contains("defaultMinSize(minHeight = 48.dp)"))
         assertTrue("MyEnvironmentsPickerSheet must respect RLVa environment locks", picker.contains("canSetEnvironment()"))
+        assertTrue("MyEnvironmentsPickerSheet must recompose on rlvaRestrictions", picker.contains("host.session.rlvaRestrictions.collectAsState()"))
     }
 
     @Test

@@ -312,10 +312,13 @@ fun EepEditorDialog(
         }
     }
 
-    val pendingSettingsItem by host.pendingEepEditorSettingsItem.collectAsState()
-    LaunchedEffect(pendingSettingsItem) {
-        val item = host.consumePendingEepEditorSettingsItem() ?: return@LaunchedEffect
-        loadSettingsItemIntoEditor(item)
+    LaunchedEffect(host) {
+        host.pendingEepEditorSettingsItem.collect { pending ->
+            if (pending != null) {
+                val item = host.consumePendingEepEditorSettingsItem() ?: return@collect
+                loadSettingsItemIntoEditor(item)
+            }
+        }
     }
 
     fun previewLocally(state: EepDraftState) {
@@ -741,7 +744,7 @@ fun EepEditorDialog(
             onDismiss = { showMyEnvironments = false },
             onSelectItem = { item ->
                 showMyEnvironments = false
-                loadSettingsItemIntoEditor(item)
+                scope.launch { loadSettingsItemIntoEditor(item) }
             },
             showUseSharedButton = false,
         )

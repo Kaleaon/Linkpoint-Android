@@ -14077,13 +14077,14 @@ class ViewerSession(
         parcelLocalId: Int? = null,
         dayLength: Double = 14400.0,
         dayCycleOverride: Map<String, Any?>? = null,
+        dayOffset: Double = 0.0,
     ) {
         requireConnected()
         val cap = _capabilities.value["ExtEnvironment"]
             ?: throw java.io.IOException("This region does not advertise ExtEnvironment")
         val targetUrl = ParcelEnvironment.environmentUrl(cap, parcelLocalId)
         val dayCycle = dayCycleOverride ?: EnvironmentSerializer.singleFrameDayCycle(sky, water)
-        val payload = EnvironmentSerializer.extEnvironmentPayload(dayCycle, dayLength = dayLength, dayOffset = 0.0)
+        val payload = EnvironmentSerializer.extEnvironmentPayload(dayCycle, dayLength = dayLength, dayOffset = dayOffset)
         val xmlBytes = EnvironmentSerializer.toSettingsAssetXml(payload).toByteArray(Charsets.UTF_8)
         val resp = http.put(targetUrl, xmlBytes, "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
         if (!resp.ok) throw java.io.IOException("ExtEnvironment update failed (HTTP ${resp.status})")
@@ -14180,6 +14181,7 @@ class ViewerSession(
                     parcelLocalId = parcelLocalId,
                     dayLength = parsed.dayLength,
                     dayCycleOverride = parsed.dayCycle,
+                    dayOffset = parsed.dayOffset,
                 )
             }
         }
@@ -18154,6 +18156,7 @@ class ViewerSession(
         pendingUdpFolderFetches.clear()
         _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
         environmentBaseUrl = null
+        settingsAssets.clear()
         rlvaSharedEffectsChannel?.close()
         rlvaSharedEffectsChannel = null
         jobs.forEach { it.cancel() }

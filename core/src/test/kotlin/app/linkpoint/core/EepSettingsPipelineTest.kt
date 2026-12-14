@@ -297,4 +297,60 @@ class EepSettingsPipelineTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun applySettingsAssetToGridForwardsDayOffsetAndTeardownClearsSettingsCache() = runBlocking {
+        val dayId = UUID.randomUUID()
+        val dayCycleMap = EnvironmentSerializer.presetFourPointDayCycle(
+            customSky(starBrightness = 42.0),
+            customWater(fogDensity = 2.5),
+            "Offset Day",
+        ) + mapOf("day_length" to 21600.0, "day_offset" to 5400.0)
+        val dayXml = EnvironmentSerializer.toSettingsAssetXml(dayCycleMap)
+        var putBodyXml: String? = null
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = if (url.contains("settings_id=$dayId")) {
+                HttpResponse(200, dayXml.toByteArray(Charsets.UTF_8))
+            } else {
+                HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun put(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                putBodyXml = body.toString(Charsets.UTF_8)
+                return HttpResponse(200, ByteArray(0))
+            }
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val session = ViewerSession(fakeHttp, scope)
+            setSessionConnectedAndCaps(
+                session,
+                mapOf(
+                    "ViewerAsset" to "https://sim.example/cap/ViewerAsset",
+                    "ExtEnvironment" to "https://sim.example/cap/ExtEnvironment",
+                ),
+            )
+            val parsed = session.applySettingsAssetToGrid(dayId, parcelLocalId = 7)
+            assertTrue(parsed is ParsedEnvironmentSettings.DayCycleSettings)
+            assertNotNull(session.settingsAssets.peek(dayId))
+            assertEquals(21600.0, session.environment.value.dayLength, 1e-6)
+            val xml = putBodyXml
+            assertNotNull(xml)
+            val putMap = app.linkpoint.core.llsd.Llsd.parseXml(xml!!) as? Map<*, *>
+            assertNotNull(putMap)
+            val envMap = putMap!!["environment"] as? Map<*, *>
+            assertNotNull(envMap)
+            assertEquals(5400.0, (envMap!!["day_offset"] as Number).toDouble(), 1e-6)
+            assertEquals(21600.0, (envMap["day_length"] as Number).toDouble(), 1e-6)
+
+            // Teardown must clear cached settings assets so stale or failed entries do not persist.
+            session.cancelConnection()
+            assertNull(session.settingsAssets.peek(dayId))
+        } finally {
+            scope.cancel()
+        }
+    }
 }
