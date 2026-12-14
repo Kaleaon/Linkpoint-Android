@@ -75,7 +75,7 @@ internal fun WinampClassicShell(
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                 )
                 NavDestination.ALL_ITEMS.forEach { dest ->
-                    val active = state.selectedDestination == dest
+                    val active = state.isDestinationActive(dest)
                     WinampTransportTabButton(
                         destination = dest,
                         active = active,
@@ -301,7 +301,7 @@ internal fun Win95ClassicShell(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 NavDestination.ALL_ITEMS.forEach { dest ->
-                    val active = state.selectedDestination == dest
+                    val active = state.isDestinationActive(dest)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -542,7 +542,7 @@ internal fun FrutigerAeroShell(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     NavDestination.ALL_ITEMS.forEach { dest ->
-                        val active = state.selectedDestination == dest
+                        val active = state.isDestinationActive(dest)
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -748,7 +748,7 @@ internal fun PspXmbShell(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     NavDestination.ALL_ITEMS.forEach { dest ->
-                        val active = state.selectedDestination == dest
+                        val active = state.isDestinationActive(dest)
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -903,7 +903,7 @@ internal fun MacAquaShell(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     NavDestination.ALL_ITEMS.forEach { dest ->
-                        val active = state.selectedDestination == dest
+                        val active = state.isDestinationActive(dest)
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()

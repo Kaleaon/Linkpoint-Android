@@ -385,12 +385,14 @@ class Prefs(private val sp: SharedPreferences) {
         val muteCrcPrefix = "mute_crc_${gridScope}_"
         val notifPrefix = "notifications_${gridScope}_"
         val safeTpKey = "recent_teleports_${cleanKey.replace(Regex("[^a-z0-9._-]"), "_").ifBlank { "default" }}"
+        val cachedFavPrefix = "cached_favorites_${ChatLogStore.sanitizeKey(cleanKey)}_"
         val matchingKeys = sp.all.keys.filter { storedKey ->
             storedKey.startsWith(mfaPrefix) ||
                 storedKey.startsWith(pwdPrefix) ||
                 storedKey.startsWith(muteRawPrefix) ||
                 storedKey.startsWith(muteCrcPrefix) ||
                 storedKey.startsWith(notifPrefix) ||
+                storedKey.startsWith(cachedFavPrefix) ||
                 storedKey == safeTpKey
         }
         val resetGrid = gridKey == cleanKey
@@ -1011,11 +1013,12 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("aurora_progressive_avatar_streaming", true)
         set(v) = sp.edit { putBoolean("aurora_progressive_avatar_streaming", v) }
 
-    /** Saved quick hover-height offset in meters (`-0.50..+0.50`) per avatar UUID. */
-    fun avatarHoverHeight(avatarId: UUID): Float = sp.getFloat("avatar_hover_z_$avatarId", 0f).coerceIn(-0.5f, 0.5f)
+    /** Saved quick hover-height offset in meters (`-2.00..+2.00`) per avatar UUID. */
+    fun avatarHoverHeight(avatarId: UUID): Float = sp.getFloat("avatar_hover_z_$avatarId", 0f).coerceIn(-2.0f, 2.0f)
 
     fun setAvatarHoverHeight(avatarId: UUID, zMeters: Float) {
-        sp.edit { putFloat("avatar_hover_z_$avatarId", zMeters.coerceIn(-0.5f, 0.5f)) }
+        val clamped = if (zMeters.isFinite()) zMeters.coerceIn(-2.0f, 2.0f) else 0f
+        sp.edit { putFloat("avatar_hover_z_$avatarId", clamped) }
     }
 
     /** On-screen World movement pad mode (`DPAD` or `JOYSTICK`). */
@@ -1104,8 +1107,50 @@ class Prefs(private val sp: SharedPreferences) {
     fun removeSavedAccount(gridKey: String, residentName: String): List<SavedAccountProfile> {
         val targetId = SavedAccountProfile(gridKey, gridKey, residentName).normalizedIdentity()
         val updated = loadSavedAccounts().filterNot { it.normalizedIdentity() == targetId }
-        sp.edit { putString("saved_account_profiles", SavedAccountCodec.encode(updated)) }
+        val favKey = cachedFavoritesStorageKey(gridKey, residentName)
+        sp.edit {
+            putString("saved_account_profiles", SavedAccountCodec.encode(updated))
+            if (favKey != null) {
+                remove(favKey)
+            }
+        }
         return updated
+    }
+
+    private fun cachedFavoritesStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(java.util.Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        val safeGrid = ChatLogStore.sanitizeKey(cleanGrid)
+        val accountHash = AccountKey.of(cleanGrid, cleanName)
+        return "cached_favorites_${safeGrid}_$accountHash"
+    }
+
+    /** Per-account cached favorite landmarks resolved during connected sessions for LoginScreen. */
+    fun loadCachedFavoriteLandmarks(gridKey: String, residentName: String): List<CachedFavoriteLandmark> {
+        val key = cachedFavoritesStorageKey(gridKey, residentName) ?: return emptyList()
+        return CachedFavoriteLandmarkCodec.decode(sp.getString(key, null))
+    }
+
+    fun saveCachedFavoriteLandmarks(
+        gridKey: String,
+        residentName: String,
+        landmarks: List<CachedFavoriteLandmark>,
+    ) {
+        val key = cachedFavoritesStorageKey(gridKey, residentName) ?: return
+        val encoded = CachedFavoriteLandmarkCodec.encode(landmarks)
+        sp.edit {
+            if (encoded.isEmpty()) {
+                remove(key)
+            } else {
+                putString(key, encoded)
+            }
+        }
+    }
+
+    fun clearCachedFavoriteLandmarks(gridKey: String, residentName: String) {
+        val key = cachedFavoritesStorageKey(gridKey, residentName) ?: return
+        sp.edit { remove(key) }
     }
 
     // ---- Local MCP Server & Phase 1 Studio Preferences ----

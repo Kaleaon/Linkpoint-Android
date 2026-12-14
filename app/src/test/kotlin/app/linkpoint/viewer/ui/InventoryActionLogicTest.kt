@@ -6,6 +6,7 @@ import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SaveOutfitResult
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import org.junit.Assert.assertEquals
@@ -433,6 +434,45 @@ class InventoryActionLogicTest {
         assertEquals(
             "Network timeout",
             InventoryActionLogic.formatOutfitActionResult(OutfitActionResult.Failed("Network timeout")) { "ok" },
+        )
+    }
+
+    @Test
+    fun formatSaveOutfitResultDistinguishesSuccessPartialFailureTotalFailureAndDisconnected() {
+        val folderId = UUID.randomUUID()
+        assertEquals(
+            "Saved outfit \"Night Look\" (35 items)",
+            InventoryActionLogic.formatSaveOutfitResult(
+                SaveOutfitResult.Success(folderId = folderId, outfitName = "Night Look", linkedItemCount = 35),
+            ),
+        )
+        assertEquals(
+            "Saved outfit \"Solo\" (1 item)",
+            InventoryActionLogic.formatSaveOutfitResult(
+                SaveOutfitResult.Success(folderId = folderId, outfitName = "Solo", linkedItemCount = 1),
+            ),
+        )
+        val partialMsg = InventoryActionLogic.formatSaveOutfitResult(
+            SaveOutfitResult.PartialFailure(
+                folderId = folderId,
+                outfitName = "Partial Look",
+                linkedItemCount = 3,
+                failedItemCount = 2,
+                reason = "HTTP 403",
+            ),
+        )
+        assertTrue(partialMsg.contains("Warning", ignoreCase = true))
+        assertTrue(partialMsg.contains("3 linked"))
+        assertTrue(partialMsg.contains("2 failed"))
+        assertTrue(partialMsg.contains("HTTP 403"))
+
+        assertEquals(
+            "AIS HTTP POST failed",
+            InventoryActionLogic.formatSaveOutfitResult(SaveOutfitResult.Failed("AIS HTTP POST failed", rolledBack = true)),
+        )
+        assertTrue(
+            InventoryActionLogic.formatSaveOutfitResult(SaveOutfitResult.NotConnected)
+                .contains("Not connected", ignoreCase = true),
         )
     }
 

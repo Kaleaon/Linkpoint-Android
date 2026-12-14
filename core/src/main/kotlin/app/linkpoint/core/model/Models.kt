@@ -32,10 +32,13 @@ data class ChatUnreadState(
     val localCount: Int = 0,
     val imCounts: Map<UUID, Int> = emptyMap(),
     val groupCounts: Map<UUID, Int> = emptyMap(),
+    val conferenceCounts: Map<UUID, Int> = emptyMap(),
 ) {
     val imTotal: Int get() = imCounts.values.sum()
+    val conferenceTotal: Int get() = conferenceCounts.values.sum()
+    val messagesTotal: Int get() = imTotal + conferenceTotal
     val groupTotal: Int get() = groupCounts.values.sum()
-    val totalCount: Int get() = localCount + imTotal + groupTotal
+    val totalCount: Int get() = localCount + imTotal + conferenceTotal + groupTotal
 }
 
 data class Friend(
@@ -567,6 +570,34 @@ sealed interface OutfitActionResult {
     data class Failed(
         val reason: String,
     ) : OutfitActionResult
+}
+
+/** Typed outcome for saving the current outfit into a new outfit folder. */
+sealed interface SaveOutfitResult {
+    val isSuccess: Boolean get() = this is Success
+
+    data class Success(
+        val folderId: UUID,
+        val outfitName: String,
+        val linkedItemCount: Int,
+        val unconfirmedItemCount: Int = 0,
+        val cofUpdated: Boolean = true,
+    ) : SaveOutfitResult
+
+    data class PartialFailure(
+        val folderId: UUID,
+        val outfitName: String,
+        val linkedItemCount: Int,
+        val failedItemCount: Int,
+        val reason: String? = null,
+    ) : SaveOutfitResult
+
+    data class Failed(
+        val reason: String,
+        val rolledBack: Boolean = false,
+    ) : SaveOutfitResult
+
+    data object NotConnected : SaveOutfitResult
 }
 
 /** Diff between an existing outfit folder's links and the desired target item UUIDs. */
@@ -1626,6 +1657,22 @@ sealed class PendingOffer {
         override val fromAgentId: UUID get() = fromId
     }
 
+    /**
+     * An incoming ad-hoc conference chat invitation (`IM_SESSION_INVITE`, dialog = 16, or
+     * non-group `ChatterBoxInvitation` EventQueue event), kept separate from formal group chat.
+     */
+    data class ConferenceInvitation(
+        override val id: UUID,
+        override val fromName: String,
+        override val text: String,
+        val sessionId: UUID,
+        val sessionName: String,
+        val fromId: UUID? = null,
+        val initialParticipants: List<UUID> = emptyList(),
+    ) : PendingOffer() {
+        override val fromAgentId: UUID? get() = fromId
+    }
+
     companion object {
         fun assetTypeLabelFor(assetType: Int): String = when (assetType) {
             0 -> "Texture"
@@ -1659,6 +1706,27 @@ data class GroupChatEntry(
     val timestampMs: Long,
     /** True when hydrated from persisted local chat logs rather than received live in this session. */
     val isHistorical: Boolean = false,
+)
+
+/** One line in an ad-hoc conference session (`IM_SESSION_SEND`), kept separate from formal group chat and 1-to-1 IMs. */
+data class ConferenceChatEntry(
+    val id: Long,
+    val sessionId: UUID,
+    val fromId: UUID?,
+    val fromName: String,
+    val text: String,
+    val outgoing: Boolean = false,
+    val timestampMs: Long,
+)
+
+/** Active ad-hoc multi-resident conference session state, kept separate from formal [GroupInfo] records. */
+data class ConferenceSession(
+    val sessionId: UUID,
+    val title: String,
+    val participantIds: Set<UUID> = emptySet(),
+    val participantNames: Map<UUID, String> = emptyMap(),
+    val startedAtMs: Long = 0L,
+    val hostInitiated: Boolean = false,
 )
 
 enum class NoticeAttachmentState { AVAILABLE, ACCEPTED, DECLINED }
@@ -2095,6 +2163,7 @@ enum class GridSearchTab(
     val label: String,
 ) {
     PLACES("Places"),
+    LAND_SALES("Land Sales"),
     EVENTS("Events"),
     GROUPS("Groups"),
     PEOPLE("People"),
@@ -2107,6 +2176,16 @@ data class DirPlaceResult(
     val forSale: Boolean,
     val auction: Boolean,
     val dwell: Float,
+)
+
+/** One parcel-for-sale row returned by `DirLandReply` (Low 50). */
+data class DirLandResult(
+    val parcelId: UUID,
+    val name: String,
+    val auction: Boolean,
+    val forSale: Boolean,
+    val salePrice: Int,
+    val actualArea: Int,
 )
 
 data class DirEventResult(
@@ -2141,6 +2220,234 @@ data class DirClassifiedResult(
     val expirationDate: Long,
     val priceForListing: Int,
 )
+
+/** Land Sales search type (`ST_*` constants from Second Life `llqueryflags.h`). */
+enum class GridSearchLandType(
+    val label: String,
+    val searchType: Long,
+) {
+    ALL("All", 0xFFFFFFFFL),
+    AUCTION("Auction", 0x00000002L),
+    MAINLAND("Mainland", 0x00000008L),
+    ESTATE("Estate", 0x00000010L),
+}
+
+/** Sort orders for directory queries (`DFQ_*_SORT` flags from Second Life `llqueryflags.h`). */
+enum class GridSearchSortOrder(
+    val label: String,
+    val queryFlags: Long,
+) {
+    DEFAULT("Default", 0L),
+    PRICE_ASC("Price ↑", 0x00018000L), // DFQ_PRICE_SORT | DFQ_SORT_ASC
+    PRICE_DESC("Price ↓", 0x00010000L), // DFQ_PRICE_SORT
+    PER_METER_ASC("L$/m² ↑", 0x00028000L), // DFQ_PER_METER_SORT | DFQ_SORT_ASC
+    AREA_DESC("Area ↓", 0x00040000L), // DFQ_AREA_SORT
+    NAME_ASC("Name A-Z", 0x00088000L), // DFQ_NAME_SORT | DFQ_SORT_ASC
+    DWELL_DESC("Traffic ↓", 0x00000400L), // DFQ_DWELL_SORT
+}
+
+/** Named category choice for Places, Events, or Classifieds directory queries. */
+data class GridSearchCategoryOption(
+    val id: Int,
+    val label: String,
+)
+
+/** Official Second Life directory category tables (`llparcel.h`, `llpaneldirevents.cpp`, `llclassifiedflags.h`). */
+object GridSearchCategories {
+    val PLACES: List<GridSearchCategoryOption> = listOf(
+        GridSearchCategoryOption(-1, "All"),
+        GridSearchCategoryOption(0, "Linden Location"),
+        GridSearchCategoryOption(3, "Arts & Culture"),
+        GridSearchCategoryOption(4, "Business"),
+        GridSearchCategoryOption(5, "Educational"),
+        GridSearchCategoryOption(6, "Gaming"),
+        GridSearchCategoryOption(7, "Hangout"),
+        GridSearchCategoryOption(8, "Newcomer Friendly"),
+        GridSearchCategoryOption(9, "Parks & Nature"),
+        GridSearchCategoryOption(10, "Residential"),
+        GridSearchCategoryOption(11, "Shopping"),
+        GridSearchCategoryOption(13, "Stage"),
+        GridSearchCategoryOption(14, "Other"),
+    )
+
+    val EVENTS: List<GridSearchCategoryOption> = listOf(
+        GridSearchCategoryOption(0, "All"),
+        GridSearchCategoryOption(20, "Live Music"),
+        GridSearchCategoryOption(23, "Nightlife"),
+        GridSearchCategoryOption(27, "Arts & Culture"),
+        GridSearchCategoryOption(26, "Education"),
+        GridSearchCategoryOption(24, "Games & Contests"),
+        GridSearchCategoryOption(19, "Sports"),
+        GridSearchCategoryOption(18, "Discussion"),
+        GridSearchCategoryOption(22, "Commercial"),
+        GridSearchCategoryOption(25, "Pageants"),
+        GridSearchCategoryOption(28, "Charity & Support"),
+        GridSearchCategoryOption(29, "Miscellaneous"),
+    )
+
+    val CLASSIFIEDS: List<GridSearchCategoryOption> = listOf(
+        GridSearchCategoryOption(0, "All"),
+        GridSearchCategoryOption(1, "Shopping"),
+        GridSearchCategoryOption(2, "Land Rental"),
+        GridSearchCategoryOption(3, "Property Rental"),
+        GridSearchCategoryOption(4, "Special Attraction"),
+        GridSearchCategoryOption(5, "New Products"),
+        GridSearchCategoryOption(6, "Employment"),
+        GridSearchCategoryOption(7, "Wanted"),
+        GridSearchCategoryOption(8, "Service"),
+        GridSearchCategoryOption(9, "Personal"),
+    )
+}
+
+/**
+ * Typed filter configuration for Grid Directory Search (`Dir*Query`), matching Second Life
+ * `llqueryflags.h` and `llclassifiedflags.h` bitmasks.
+ */
+data class GridSearchFilter(
+    val includeGeneral: Boolean = true,
+    val includeModerate: Boolean = true,
+    val includeAdult: Boolean = false,
+    val placeCategory: Int = PLACE_CATEGORY_ANY,
+    val eventCategory: Int = EVENT_CATEGORY_ALL,
+    val classifiedCategory: Int = CLASSIFIED_CATEGORY_ALL,
+    val landType: GridSearchLandType = GridSearchLandType.ALL,
+    val maxPrice: Int? = null,
+    val minArea: Int? = null,
+    val sortOrder: GridSearchSortOrder = GridSearchSortOrder.DEFAULT,
+    val queryStart: Int = 0,
+) {
+    /** Keeps General maturity enabled if all three maturity toggles are off. */
+    fun normalized(): GridSearchFilter {
+        val safeStart = queryStart.coerceAtLeast(0)
+        val safePrice = maxPrice?.takeIf { it > 0 }
+        val safeArea = minArea?.takeIf { it > 0 }
+        val safeGeneral = if (!includeGeneral && !includeModerate && !includeAdult) true else includeGeneral
+        return copy(
+            includeGeneral = safeGeneral,
+            maxPrice = safePrice,
+            minArea = safeArea,
+            queryStart = safeStart,
+        )
+    }
+
+    /** Updates maturity toggles while preserving the non-empty maturity mask invariant. */
+    fun withMaturity(
+        general: Boolean = includeGeneral,
+        moderate: Boolean = includeModerate,
+        adult: Boolean = includeAdult,
+    ): GridSearchFilter = copy(
+        includeGeneral = general,
+        includeModerate = moderate,
+        includeAdult = adult,
+    ).normalized()
+
+    /** Standard `DFQ_INC_*` maturity bitmask for Places, Events, Groups, and Land Sales. */
+    fun directoryMaturityFlags(): Long {
+        val n = normalized()
+        var flags = 0L
+        if (n.includeGeneral) flags = flags or DFQ_INC_PG
+        if (n.includeModerate) flags = flags or DFQ_INC_MATURE
+        if (n.includeAdult) flags = flags or DFQ_INC_ADULT
+        return flags
+    }
+
+    /** Classified maturity bitmask (`llclassifiedflags.cpp` `pack_classified_flags_request`). */
+    fun classifiedMaturityFlags(): Long {
+        val n = normalized()
+        var flags = 0L
+        if (n.includeGeneral) flags = flags or CLASSIFIED_QUERY_INC_PG
+        if (n.includeModerate) flags = flags or CLASSIFIED_QUERY_INC_MATURE
+        if (n.includeAdult) flags = flags or CLASSIFIED_QUERY_INC_ADULT
+        return flags
+    }
+
+    fun placesQueryFlags(): Long {
+        val sort = if (sortOrder == GridSearchSortOrder.DEFAULT) DFQ_DWELL_SORT else sortOrder.queryFlags
+        return DFQ_PLACES or sort or directoryMaturityFlags()
+    }
+
+    fun eventsQueryFlags(): Long = DFQ_DATE_EVENTS or directoryMaturityFlags()
+
+    fun groupsQueryFlags(): Long = DFQ_GROUPS or DFQ_DWELL_SORT or directoryMaturityFlags()
+
+    fun landQueryFlags(): Long {
+        val n = normalized()
+        val sort = if (n.sortOrder == GridSearchSortOrder.DEFAULT) {
+            GridSearchSortOrder.PRICE_ASC.queryFlags
+        } else {
+            n.sortOrder.queryFlags
+        }
+        var flags = sort or n.directoryMaturityFlags()
+        if (n.maxPrice != null && n.maxPrice > 0) flags = flags or DFQ_LIMIT_BY_PRICE
+        if (n.minArea != null && n.minArea > 0) flags = flags or DFQ_LIMIT_BY_AREA
+        return flags
+    }
+
+    /** Formats `DirEventsQuery.QueryText` as `"u|<categoryId>|<query>"` (`llpaneldirevents.cpp`). */
+    fun formattedEventQueryText(query: String): String = "u|$eventCategory|${query.trim()}"
+
+    /** Counts active non-default filters for the given [tab] (shown in the collapsed filter badge). */
+    fun activeFilterCount(tab: GridSearchTab): Int {
+        val n = normalized()
+        var count = 0
+        if (tab != GridSearchTab.PEOPLE) {
+            if (!n.includeGeneral) count++
+            if (!n.includeModerate) count++
+            if (n.includeAdult) count++
+        }
+        when (tab) {
+            GridSearchTab.PLACES -> {
+                if (n.placeCategory != PLACE_CATEGORY_ANY) count++
+                if (n.sortOrder != GridSearchSortOrder.DEFAULT) count++
+            }
+
+            GridSearchTab.LAND_SALES -> {
+                if (n.landType != GridSearchLandType.ALL) count++
+                if (n.maxPrice != null && n.maxPrice > 0) count++
+                if (n.minArea != null && n.minArea > 0) count++
+                if (n.sortOrder != GridSearchSortOrder.DEFAULT) count++
+            }
+
+            GridSearchTab.EVENTS -> {
+                if (n.eventCategory != EVENT_CATEGORY_ALL) count++
+            }
+
+            GridSearchTab.CLASSIFIEDS -> {
+                if (n.classifiedCategory != CLASSIFIED_CATEGORY_ALL) count++
+            }
+
+            GridSearchTab.GROUPS, GridSearchTab.PEOPLE -> Unit
+        }
+        return count
+    }
+
+    companion object {
+        const val DEFAULT_PAGE_SIZE: Int = 100
+        const val PLACE_CATEGORY_ANY: Int = -1
+        const val EVENT_CATEGORY_ALL: Int = 0
+        const val CLASSIFIED_CATEGORY_ALL: Int = 0
+
+        const val DFQ_PEOPLE: Long = 0x00000001L
+        const val DFQ_PLACES: Long = 0x00000004L
+        const val DFQ_GROUPS: Long = 0x00000010L
+        const val DFQ_DATE_EVENTS: Long = 0x00000020L
+        const val DFQ_DWELL_SORT: Long = 0x00000400L
+        const val DFQ_SORT_ASC: Long = 0x00008000L
+        const val DFQ_PRICE_SORT: Long = 0x00010000L
+        const val DFQ_PER_METER_SORT: Long = 0x00020000L
+        const val DFQ_AREA_SORT: Long = 0x00040000L
+        const val DFQ_NAME_SORT: Long = 0x00080000L
+        const val DFQ_LIMIT_BY_PRICE: Long = 0x00100000L
+        const val DFQ_LIMIT_BY_AREA: Long = 0x00200000L
+        const val DFQ_INC_PG: Long = 0x01000000L
+        const val DFQ_INC_MATURE: Long = 0x02000000L
+        const val DFQ_INC_ADULT: Long = 0x04000000L
+
+        const val CLASSIFIED_QUERY_INC_PG: Long = 0x00000004L
+        const val CLASSIFIED_QUERY_INC_MATURE: Long = 0x00000008L
+        const val CLASSIFIED_QUERY_INC_ADULT: Long = 0x00000040L
+    }
+}
 
 /** Standard Second Life / OpenSim parcel directory categories (`LLParcel::ECategory`). */
 enum class GridSearchPlaceCategory(
@@ -2205,6 +2512,7 @@ object GridSearchDirectory {
         GridSearchTab.CLASSIFIEDS -> CLASSIFIED_PAGE_SIZE
 
         GridSearchTab.PLACES,
+        GridSearchTab.LAND_SALES,
         GridSearchTab.EVENTS,
         GridSearchTab.GROUPS,
         GridSearchTab.PEOPLE,
@@ -2229,6 +2537,7 @@ object GridSearchDirectory {
         }
 
         GridSearchTab.PLACES,
+        GridSearchTab.LAND_SALES,
         GridSearchTab.EVENTS,
         GridSearchTab.GROUPS,
         -> {
@@ -2251,8 +2560,12 @@ data class GridSearchState(
     val queryId: UUID? = null,
     val tab: GridSearchTab = GridSearchTab.PLACES,
     val query: String = "",
+    val filter: GridSearchFilter = GridSearchFilter(),
+    val queryStart: Int = 0,
+    val hasMorePages: Boolean = false,
     val searching: Boolean = false,
     val places: List<DirPlaceResult> = emptyList(),
+    val landSales: List<DirLandResult> = emptyList(),
     val events: List<DirEventResult> = emptyList(),
     val groups: List<DirGroupResult> = emptyList(),
     val people: List<DirPeopleResult> = emptyList(),
@@ -2263,7 +2576,6 @@ data class GridSearchState(
     val placeCategory: Int = GridSearchDirectory.PLACE_CATEGORY_ANY,
     val classifiedCategory: Long = GridSearchDirectory.CLASSIFIED_CATEGORY_ANY,
     val regionFilter: String = "",
-    val queryStart: Int = 0,
     val hasMore: Boolean = false,
     val hasSearched: Boolean = false,
 )

@@ -184,6 +184,14 @@
     <string name="hover_height_decrease_cd">Lower hover height by 0.01 meters</string>
     <string name="hover_height_increase_cd">Raise hover height by 0.01 meters</string>
     <string name="hover_height_reset">Reset</string>
+    <string name="appearance_grid_hover_title">Grid Hover Offset</string>
+    <string name="appearance_grid_hover_subtitle">Ground clearance synced to the grid without changing shape bytes</string>
+    <string name="appearance_grid_hover_min">-2.00 m</string>
+    <string name="appearance_grid_hover_max">+2.00 m</string>
+    <string name="appearance_grid_hover_step_minus">-0.01 m</string>
+    <string name="appearance_grid_hover_step_plus">+0.01 m</string>
+    <string name="appearance_wearable_shape_hover_label">Wearable Shape Hover</string>
+    <string name="appearance_wearable_shape_hover_summary">Preserved separately while Grid Hover Offset is active</string>
     <string name="camera_mode_follow">Follow</string>
     <string name="camera_mode_free_orbit">Free Orbit</string>
     <string name="camera_mode_pan_only">Pan Only</string>
