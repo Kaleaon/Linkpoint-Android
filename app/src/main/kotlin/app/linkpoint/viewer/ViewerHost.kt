@@ -1496,6 +1496,7 @@ class ViewerHost(
         reconcileForegroundServiceOnForegroundReturn(
             connectionState = session.state.value,
             serviceRunning = ViewerService.isRunning,
+            loginInProgress = loginUi.value is LoginUi.Working,
             onStartService = if (foregroundEligible) {
                 { statusText ->
                     syncForegroundService(
@@ -1534,7 +1535,10 @@ class ViewerHost(
         statusOverride: String? = null,
         foregroundEligible: Boolean = appInForeground.value,
     ) {
-        val st = session.state.value
+        val st = resolveForegroundServiceConnectionState(
+            connectionState = session.state.value,
+            loginInProgress = loginUi.value is LoginUi.Working,
+        )
         val vs = session.voice.state.value
         val pa = parcelAudio.state.value
         val voiceActive = vs == VoiceSessionState.CONNECTED ||
@@ -1586,7 +1590,7 @@ class ViewerHost(
                     putExtra(ViewerService.EXTRA_STATUS, resolvedStatus)
                 }
             }
-        scope.launch(Dispatchers.Main) {
+        scope.launch(Dispatchers.Main.immediate) {
             runCatching { app.startForegroundService(intent) }
                 .onFailure { t ->
                     bugReporter.recordBreadcrumb("service", "Foreground service sync skipped: ${t.message ?: t::class.simpleName}")
@@ -2872,6 +2876,13 @@ class ViewerHost(
         loginUi.value = LoginUi.Working
         lastDisconnectNotice.value = null
         userInitiatedLogout = false
+        if (shouldSyncForegroundServiceAtLoginStart(
+                appInForeground = appInForeground.value,
+                serviceRunning = ViewerService.isRunning,
+            )
+        ) {
+            syncForegroundService()
+        }
         loginJob?.cancel()
         loginJob = scope.launch {
             val cleanToken = LoginClient.sanitizeMfaToken(mfaToken)
@@ -2960,7 +2971,19 @@ class ViewerHost(
                 clearLoginFormDraft()
                 loginUi.value = LoginUi.Idle
             } catch (e: kotlinx.coroutines.CancellationException) {
-                loginUi.value = LoginUi.Idle
+                val replacedByNewerLogin = loginJob != null &&
+                    loginJob !== kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+                if (!replacedByNewerLogin) {
+                    loginUi.value = LoginUi.Idle
+                }
+                if (shouldStopForegroundServiceOnLoginAbort(
+                        connectionState = session.state.value,
+                        autoReconnectActive = isAutoReconnectActive(),
+                        replacedByNewerLogin = replacedByNewerLogin,
+                    )
+                ) {
+                    stopSessionForegroundService()
+                }
                 throw e
             } catch (e: LoginFailure) {
                 // A critical-message refusal has now actually displayed the grid's message to
@@ -3541,6 +3564,9 @@ class ViewerHost(
         retainedSecret = ""
         retainedRemember = false
         autoReconnectController.cancel()
+        loginJob?.cancel()
+        loginJob = null
+        loginUi.value = LoginUi.Idle
         clearSessionTransientState(userInitiated = true)
         scope.launch {
             withContext(Dispatchers.Main) {
@@ -6638,19 +6664,61 @@ internal fun bindForegroundLifecycle(
 }
 
 /**
+ * Returns true when [ViewerHost.login] may eagerly sync [ViewerService] at login start:
+ * either the app is in the foreground (safe to call `startForegroundService` on Android 12+)
+ * or [ViewerService] is already running (safe to update in place during background auto-reconnect).
+ */
+internal fun shouldSyncForegroundServiceAtLoginStart(
+    appInForeground: Boolean,
+    serviceRunning: Boolean,
+): Boolean = appInForeground || serviceRunning
+
+/**
+ * Resolves the effective [ConnectionState] for [ViewerService] notifications and reconciliation.
+ * While `LoginClient.login()` is in flight (`loginInProgress == true`) and the session has not yet
+ * entered `CONNECTING`, treats `DISCONNECTED` as `CONNECTING` so the foreground notification shows
+ * connecting status without publishing online presence.
+ */
+internal fun resolveForegroundServiceConnectionState(
+    connectionState: ConnectionState,
+    loginInProgress: Boolean,
+): ConnectionState = if (connectionState == ConnectionState.DISCONNECTED && loginInProgress) {
+    ConnectionState.CONNECTING
+} else {
+    connectionState
+}
+
+/**
+ * Returns true when a cancelled or failed login attempt should stop [ViewerService]:
+ * the session is still disconnected, auto-reconnect is not active, and no newer `loginJob`
+ * has replaced the aborted login attempt.
+ */
+internal fun shouldStopForegroundServiceOnLoginAbort(
+    connectionState: ConnectionState,
+    autoReconnectActive: Boolean,
+    replacedByNewerLogin: Boolean = false,
+): Boolean = connectionState == ConnectionState.DISCONNECTED && !autoReconnectActive && !replacedByNewerLogin
+
+/**
  * Reconciles [ViewerService] on foreground return when the session is [ConnectionState.CONNECTING],
- * [ConnectionState.RECONNECTING], or [ConnectionState.CONNECTED]. If [ViewerService] is not yet
- * running, invokes [onStartService] before [onSync] so backgrounded sessions recover foreground
- * service protection immediately on foreground return.
+ * [ConnectionState.RECONNECTING], or [ConnectionState.CONNECTED] (or when a login request is in
+ * progress while [connectionState] is still [ConnectionState.DISCONNECTED]). If [ViewerService] is
+ * not yet running, invokes [onStartService] before [onSync] so backgrounded sessions recover
+ * foreground service protection immediately on foreground return.
  * Extracted as an internal top-level helper so pure-JVM tests can verify the exact gating.
  */
 internal fun reconcileForegroundServiceOnForegroundReturn(
     connectionState: ConnectionState,
     serviceRunning: Boolean = ViewerService.isRunning,
+    loginInProgress: Boolean = false,
     onStartService: ((statusText: String) -> Unit)? = null,
     onSync: (statusText: String) -> Unit,
 ): Boolean {
-    val statusText = when (connectionState) {
+    val effectiveState = resolveForegroundServiceConnectionState(
+        connectionState = connectionState,
+        loginInProgress = loginInProgress,
+    )
+    val statusText = when (effectiveState) {
         ConnectionState.CONNECTING -> "Connecting…"
         ConnectionState.RECONNECTING -> "Reconnecting…"
         ConnectionState.CONNECTED -> "Connected"
