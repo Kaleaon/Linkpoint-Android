@@ -936,7 +936,7 @@ fun MapScreen(host: ViewerHost) {
                                 Text(
                                     text = stringResource(R.string.world_map_offline_water),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = cs.onSurfaceVariant.copy(alpha = 0.42f),
+                                    color = lp.mutedOnSurface,
                                     modifier = Modifier.align(Alignment.Center),
                                 )
                             }

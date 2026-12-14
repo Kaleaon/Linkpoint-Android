@@ -2769,6 +2769,7 @@ private fun MetroPivotShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     ShellScaffoldFrame(
         state = state,
         containerColor = cs.background,
@@ -2830,7 +2831,7 @@ private fun MetroPivotShell(
                                     lineHeight = 34.sp,
                                     fontWeight = FontWeight.Light,
                                     letterSpacing = (-0.5).sp,
-                                    color = if (active) cs.onBackground else cs.onBackground.copy(alpha = 0.36f),
+                                    color = if (active) cs.onBackground else lp.mutedTabOnBackground,
                                     maxLines = 1,
                                 )
                                 LinkpointBadge(

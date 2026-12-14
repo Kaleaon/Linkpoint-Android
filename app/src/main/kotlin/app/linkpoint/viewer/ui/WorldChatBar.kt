@@ -89,6 +89,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -786,6 +787,7 @@ fun WorldChatBar(
     compactLayout: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val performHaptic = rememberHapticPerformer()
@@ -1280,7 +1282,7 @@ fun WorldChatBar(
                             Text(
                                 text = range.placeholder,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant.copy(alpha = 0.8f),
+                                color = lp.mutedOnSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
