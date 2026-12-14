@@ -326,6 +326,7 @@ class Prefs(private val sp: SharedPreferences) {
         internal const val KEY_NOTIFY_GROUP_CHAT = "notify_group_chat"
         internal const val KEY_NOTIFY_LOCAL_CHAT = "notify_local_chat"
         internal const val KEY_NOTIFY_WORLD_ALERTS = "notify_world_alerts"
+        internal const val KEY_NOTIFY_CHAT_BUBBLES = "notify_chat_bubbles"
     }
 
     fun loadCustomGrids(): List<Grid> = Grid.decodeCustomList(sp.getString("custom_grids", null))
@@ -852,6 +853,11 @@ class Prefs(private val sp: SharedPreferences) {
     var notifyWorldAlerts: Boolean
         get() = sp.getBoolean(KEY_NOTIFY_WORLD_ALERTS, true)
         set(v) = sp.edit { putBoolean(KEY_NOTIFY_WORLD_ALERTS, v) }
+
+    /** Publish Android Conversation Shortcuts and BubbleMetadata for Private IM and Group Chat notifications (API 30+). */
+    var notifyChatBubbles: Boolean
+        get() = sp.getBoolean(KEY_NOTIFY_CHAT_BUBBLES, true)
+        set(v) = sp.edit { putBoolean(KEY_NOTIFY_CHAT_BUBBLES, v) }
 
     private fun migrateLegacyNotificationPrefsIfNeeded() {
         migrateLegacyNotificationPrefs(
