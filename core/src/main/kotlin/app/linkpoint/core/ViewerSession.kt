@@ -10285,8 +10285,8 @@ class ViewerSession(
         inlineFeatures: Map<String, Any?>?,
     ) {
         _gridCapabilityProfile.value = profile
-        _capabilities.value = profile.capabilities
         refreshAccountMaturityCapability(profile.capabilities)
+        _capabilities.value = profile.capabilities
         configureRegionAppearanceSsa(profile.capabilities, inlineFeatures)
     }
 
