@@ -43,7 +43,7 @@ Pull requests and GitHub Merge Queue runs are verified by `.github/workflows/ci.
   `python3 tools/opensim/live.py` (add `--big` for a 770 MB real-world OAR, `--prefetch-big-oar` to download, verify SHA-256, and index that OAR into `~/.cache/linkpoint-opensim` without booting OpenSim, `--oar PATH` for your own, `--keep` to leave OpenSim up).
   Run `python3 -m unittest discover -s tools/opensim` to verify the helper script's SHA-256, OAR prefetch, and safe ZIP extraction tests.
   Needs `dotnet-sdk-8.0` and `libgdiplus`. Exit code is the result; `LIVE ...` lines in the Gradle output show what was measured.
-- Live tests are in `core/src/test/kotlin/app/linkpoint/core/OpenSimLiveTest.kt` and skip themselves unless `OPENSIM_LOGIN_URL` is set.
+- Live tests are in `core/src/liveTest/kotlin/app/linkpoint/core/` (run via `./gradlew :core:liveTest` or `python3 tools/opensim/live.py`, excluded from `:core:test` and `:core:check`) and skip themselves unless `OPENSIM_LOGIN_URL` (or `SL_USERNAME`/`SL_PASSWORD` for `SecondLifeLiveTest`) is set.
 
 ## Git hooks
 
