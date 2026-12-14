@@ -1,0 +1,1209 @@
+#!/usr/bin/env python3
+"""15-minute open pull request conflict triage and Merge Queue eligibility auditor.
+
+Inspects open non-draft pull requests against ``origin/main`` (or the configured
+base branch), classifies each PR as ``conflicting``, ``excluded``, ``waiting``,
+or ``queue-eligible``, applies/removes managed labels idempotently, maintains at
+most one bot triage comment per PR, and enables GitHub auto-merge via GraphQL
+``enablePullRequestAutoMerge`` only for eligible, non-excluded, green PRs.
+
+Never rewrites Git history or pushes to any PR branch.
+"""
+
+from __future__ import annotations
+
+import argparse
+import fnmatch
+import json
+import os
+import subprocess
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+COMMENT_MARKER = "<!-- linkpoint-pr-audit -->"
+
+LABEL_MERGE_CONFLICT = "merge-conflict"
+LABEL_STALE_BRANCH = "stale-branch"
+LABEL_AUTO_MERGE_EXCLUDED = "auto-merge-excluded"
+
+MANAGED_LABELS: dict[str, dict[str, str]] = {
+    LABEL_MERGE_CONFLICT: {
+        "color": "b60205",
+        "description": "Pull request has merge conflicts with main",
+    },
+    LABEL_STALE_BRANCH: {
+        "color": "fbca04",
+        "description": "Pull request branch is significantly behind main",
+    },
+    LABEL_AUTO_MERGE_EXCLUDED: {
+        "color": "5319e7",
+        "description": "Pull request touches protected paths or fork and requires manual merge",
+    },
+}
+
+PROTECTED_PATH_PREFIXES: tuple[str, ...] = (
+    "core/",
+    "materials/",
+    "app/src/main/assets/materials/",
+    "app/src/main/kotlin/app/linkpoint/viewer/security/",
+    ".github/workflows/",
+    ".github/rulesets/",
+    "tools/ci/",
+)
+
+PROTECTED_PATH_GLOBS: tuple[str, ...] = (
+    "gradle/verification-*",
+)
+
+DEFAULT_REQUIRED_CHECKS: tuple[str, ...] = (
+    "verify / Verify Gate",
+    "OpenSim Live Gate",
+)
+
+DEFAULT_MERGE_METHOD = "MERGE"
+DEFAULT_STALE_THRESHOLD = 20
+
+OPEN_PRS_GRAPHQL_QUERY = """
+query($owner: String!, $name: String!, $baseRefName: String!, $cursor: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(
+      states: OPEN
+      baseRefName: $baseRefName
+      first: 50
+      after: $cursor
+      orderBy: { field: CREATED_AT, direction: ASC }
+    ) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      nodes {
+        id
+        number
+        title
+        url
+        isDraft
+        isCrossRepository
+        mergeable
+        mergeStateStatus
+        baseRefName
+        baseRefOid
+        headRefName
+        headRefOid
+        autoMergeRequest {
+          enabledAt
+          mergeMethod
+        }
+        mergeQueueEntry {
+          position
+          state
+        }
+        labels(first: 100) {
+          nodes {
+            name
+          }
+        }
+        files(first: 100) {
+          pageInfo {
+            hasNextPage
+            endCursor
+          }
+          nodes {
+            path
+          }
+        }
+        reviewThreads(first: 100) {
+          pageInfo {
+            hasNextPage
+            endCursor
+          }
+          nodes {
+            isResolved
+            isOutdated
+          }
+        }
+        comments(first: 100) {
+          pageInfo {
+            hasNextPage
+            endCursor
+          }
+          nodes {
+            id
+            databaseId
+            body
+            author {
+              login
+            }
+          }
+        }
+        commits(last: 1) {
+          nodes {
+            commit {
+              oid
+              statusCheckRollup {
+                contexts(first: 100) {
+                  pageInfo {
+                    hasNextPage
+                    endCursor
+                  }
+                  nodes {
+                    __typename
+                    ... on CheckRun {
+                      name
+                      status
+                      conclusion
+                      startedAt
+                      completedAt
+                    }
+                    ... on StatusContext {
+                      context
+                      state
+                      createdAt
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+PR_FILES_PAGE_QUERY = """
+query($id: ID!, $cursor: String!) {
+  node(id: $id) {
+    ... on PullRequest {
+      files(first: 100, after: $cursor) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        nodes {
+          path
+        }
+      }
+    }
+  }
+}
+"""
+
+PR_THREADS_PAGE_QUERY = """
+query($id: ID!, $cursor: String!) {
+  node(id: $id) {
+    ... on PullRequest {
+      reviewThreads(first: 100, after: $cursor) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        nodes {
+          isResolved
+          isOutdated
+        }
+      }
+    }
+  }
+}
+"""
+
+PR_COMMENTS_PAGE_QUERY = """
+query($id: ID!, $cursor: String!) {
+  node(id: $id) {
+    ... on PullRequest {
+      comments(first: 100, after: $cursor) {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        nodes {
+          id
+          databaseId
+          body
+          author {
+            login
+          }
+        }
+      }
+    }
+  }
+}
+"""
+
+ENABLE_AUTO_MERGE_MUTATION = """
+mutation($pullRequestId: ID!, $mergeMethod: PullRequestMergeMethod!) {
+  enablePullRequestAutoMerge(
+    input: { pullRequestId: $pullRequestId, mergeMethod: $mergeMethod }
+  ) {
+    pullRequest {
+      number
+      autoMergeRequest {
+        enabledAt
+        mergeMethod
+      }
+    }
+  }
+}
+"""
+
+
+@dataclass(frozen=True)
+class ExistingComment:
+    database_id: int
+    body: str
+    author_login: str = ""
+
+
+@dataclass(frozen=True)
+class PullRequestSnapshot:
+    node_id: str
+    number: int
+    title: str
+    url: str
+    is_draft: bool
+    is_cross_repository: bool
+    mergeable: str
+    merge_state_status: str
+    base_ref_name: str
+    base_ref_oid: str
+    head_ref_name: str
+    head_ref_oid: str
+    auto_merge_enabled: bool
+    in_merge_queue: bool
+    labels: tuple[str, ...]
+    changed_files: tuple[str, ...]
+    files_complete: bool
+    unresolved_thread_count: int
+    threads_complete: bool
+    check_contexts: tuple[dict[str, Any], ...]
+    comments: tuple[ExistingComment, ...]
+    behind_by: int | None = None
+    conflicting_files: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class AuditDecision:
+    classification: str  # "conflicting" | "excluded" | "waiting" | "queue-eligible"
+    is_conflicting: bool
+    is_stale: bool
+    is_excluded: bool
+    exclusion_reasons: tuple[str, ...]
+    protected_paths: tuple[str, ...]
+    passing_checks: tuple[str, ...]
+    failing_checks: tuple[str, ...]
+    pending_checks: tuple[str, ...]
+    unresolved_thread_count: int
+    behind_by: int | None
+    conflicting_files: tuple[str, ...]
+    desired_labels: frozenset[str]
+    should_enable_auto_merge: bool
+    waiting_reasons: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class AuditActionPlan:
+    labels_to_add: tuple[str, ...] = ()
+    labels_to_remove: tuple[str, ...] = ()
+    comment_action: str = "none"  # "none" | "create" | "update"
+    comment_id: int | None = None
+    comment_body: str | None = None
+    enable_auto_merge: bool = False
+
+
+def load_ruleset_config(ruleset_path: Path) -> tuple[tuple[str, ...], str]:
+    """Load required status check contexts and merge_queue merge_method from main-protection.json."""
+    if not ruleset_path.is_file():
+        return DEFAULT_REQUIRED_CHECKS, DEFAULT_MERGE_METHOD
+
+    data = json.loads(ruleset_path.read_text(encoding="utf-8"))
+    rules = data.get("rules") or []
+
+    required_checks: list[str] = []
+    merge_method = DEFAULT_MERGE_METHOD
+
+    for rule in rules:
+        if not isinstance(rule, dict):
+            continue
+        rule_type = rule.get("type")
+        params = rule.get("parameters") or {}
+        if rule_type == "required_status_checks":
+            for item in params.get("required_status_checks") or []:
+                if isinstance(item, dict) and item.get("context"):
+                    required_checks.append(str(item["context"]))
+        elif rule_type == "merge_queue":
+            candidate = str(params.get("merge_method") or "").upper()
+            if candidate in ("MERGE", "SQUASH"):
+                merge_method = candidate
+
+    checks_tuple = tuple(required_checks) if required_checks else DEFAULT_REQUIRED_CHECKS
+    return checks_tuple, merge_method
+
+
+def normalize_repo_path(path: str) -> str:
+    """Normalize a repository-relative path for prefix/glob matching."""
+    cleaned = path.strip().replace("\\", "/")
+    while cleaned.startswith("./"):
+        cleaned = cleaned[2:]
+    return cleaned.lstrip("/")
+
+
+def is_protected_path(path: str) -> bool:
+    """Return True if path falls under any auto-merge-excluded sensitive path."""
+    normalized = normalize_repo_path(path)
+    if not normalized:
+        return False
+    for prefix in PROTECTED_PATH_PREFIXES:
+        if normalized.startswith(prefix):
+            return True
+    for pattern in PROTECTED_PATH_GLOBS:
+        if fnmatch.fnmatch(normalized, pattern):
+            return True
+    return False
+
+
+def find_protected_paths(changed_files: Iterable[str]) -> tuple[str, ...]:
+    """Return sorted unique changed file paths that match protected path rules."""
+    matches = {
+        normalize_repo_path(path)
+        for path in changed_files
+        if is_protected_path(path)
+    }
+    return tuple(sorted(matches))
+
+
+def _context_sort_key(ctx: dict[str, Any]) -> tuple[str, str]:
+    """Return a deterministic recency sort key for CheckRun / StatusContext nodes."""
+    typename = ctx.get("__typename", "")
+    if typename == "CheckRun":
+        return (str(ctx.get("completedAt") or ""), str(ctx.get("startedAt") or ""))
+    return (str(ctx.get("createdAt") or ""), "")
+
+
+def evaluate_required_checks(
+    required_checks: Sequence[str],
+    check_contexts: Sequence[dict[str, Any]],
+) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
+    """Evaluate required checks against statusCheckRollup contexts.
+
+    Returns ``(passing, failing, pending_or_missing)``.
+    """
+    latest_by_name: dict[str, dict[str, Any]] = {}
+    for ctx in check_contexts:
+        if not isinstance(ctx, dict):
+            continue
+        typename = ctx.get("__typename", "")
+        if typename == "CheckRun":
+            name = str(ctx.get("name") or "")
+        elif typename == "StatusContext":
+            name = str(ctx.get("context") or "")
+        else:
+            name = str(ctx.get("name") or ctx.get("context") or "")
+        if not name:
+            continue
+
+        existing = latest_by_name.get(name)
+        if existing is None or _context_sort_key(ctx) >= _context_sort_key(existing):
+            latest_by_name[name] = ctx
+
+    passing: list[str] = []
+    failing: list[str] = []
+    pending: list[str] = []
+
+    for check_name in required_checks:
+        ctx = latest_by_name.get(check_name)
+        if ctx is None:
+            pending.append(check_name)
+            continue
+
+        typename = ctx.get("__typename", "")
+        if typename == "StatusContext":
+            state = str(ctx.get("state") or "").upper()
+            if state == "SUCCESS":
+                passing.append(check_name)
+            elif state in ("PENDING", "EXPECTED", ""):
+                pending.append(check_name)
+            else:
+                failing.append(check_name)
+        else:
+            status = str(ctx.get("status") or "").upper()
+            conclusion = str(ctx.get("conclusion") or "").upper()
+            if status != "COMPLETED":
+                pending.append(check_name)
+            elif conclusion == "SUCCESS":
+                passing.append(check_name)
+            else:
+                failing.append(check_name)
+
+    return tuple(passing), tuple(failing), tuple(pending)
+
+
+def parse_merge_tree_conflicts(returncode: int, stdout: str) -> tuple[str, ...]:
+    """Parse conflicting file paths from ``git merge-tree --write-tree --name-only --no-messages``."""
+    if returncode == 0:
+        return ()
+    lines = stdout.splitlines()
+    if len(lines) <= 1:
+        return ()
+    # Line 0 is the resulting tree OID; subsequent non-empty lines until blank line are conflicted paths.
+    conflicts: list[str] = []
+    for line in lines[1:]:
+        stripped = line.strip()
+        if not stripped:
+            break
+        if stripped.startswith("CONFLICT"):
+            break
+        conflicts.append(stripped)
+    return tuple(sorted(set(conflicts)))
+
+
+def detect_conflicting_files_git(
+    repo_root: str,
+    base_sha: str,
+    pr_number: int,
+    head_sha: str,
+) -> tuple[str, ...]:
+    """Read-only conflict file detection using ``git merge-tree --write-tree``.
+
+    Never creates or modifies local branches or rewrites history.
+    """
+    if not base_sha or not head_sha:
+        return ()
+    try:
+        fetch_base = subprocess.run(
+            ["git", "cat-file", "-e", f"{base_sha}^{{commit}}"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if fetch_base.returncode != 0:
+            subprocess.run(
+                ["git", "fetch", "--no-tags", "origin", base_sha],
+                cwd=repo_root,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=30,
+            )
+
+        fetch_pr = subprocess.run(
+            ["git", "fetch", "--no-tags", "origin", f"pull/{pr_number}/head"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        if fetch_pr.returncode != 0:
+            return ()
+
+        merge_tree = subprocess.run(
+            [
+                "git",
+                "merge-tree",
+                "--write-tree",
+                "--name-only",
+                "--no-messages",
+                base_sha,
+                "FETCH_HEAD",
+            ],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        return parse_merge_tree_conflicts(merge_tree.returncode, merge_tree.stdout)
+    except (OSError, subprocess.SubprocessError):
+        return ()
+
+
+def classify_pr(
+    pr: PullRequestSnapshot,
+    required_checks: Sequence[str],
+    stale_threshold: int = DEFAULT_STALE_THRESHOLD,
+) -> AuditDecision:
+    """Classify an open non-draft PR and compute desired labels and auto-merge eligibility."""
+    mergeable = pr.mergeable.upper()
+    merge_state = pr.merge_state_status.upper()
+
+    is_conflicting = (
+        mergeable == "CONFLICTING"
+        or merge_state == "DIRTY"
+        or bool(pr.conflicting_files)
+    )
+    is_stale = pr.behind_by is not None and pr.behind_by >= stale_threshold
+
+    protected_paths = find_protected_paths(pr.changed_files)
+    exclusion_reasons: list[str] = []
+    if pr.is_cross_repository:
+        exclusion_reasons.append("PR originates from an external fork")
+    if protected_paths:
+        exclusion_reasons.append(
+            f"PR modifies protected path(s): {', '.join(protected_paths)}"
+        )
+    if not pr.files_complete:
+        exclusion_reasons.append("Changed file list was truncated; failing closed for safety")
+
+    is_excluded = bool(exclusion_reasons)
+
+    passing_checks, failing_checks, pending_checks = evaluate_required_checks(
+        required_checks,
+        pr.check_contexts,
+    )
+
+    desired_labels: set[str] = set()
+    if is_conflicting:
+        desired_labels.add(LABEL_MERGE_CONFLICT)
+    if is_stale:
+        desired_labels.add(LABEL_STALE_BRANCH)
+    if is_excluded:
+        desired_labels.add(LABEL_AUTO_MERGE_EXCLUDED)
+
+    waiting_reasons: list[str] = []
+    if mergeable != "MERGEABLE":
+        waiting_reasons.append(f"GitHub mergeability is {mergeable or 'UNKNOWN'}")
+    if failing_checks:
+        waiting_reasons.append(f"Failing required check(s): {', '.join(failing_checks)}")
+    if pending_checks:
+        waiting_reasons.append(f"Pending/missing required check(s): {', '.join(pending_checks)}")
+    if not pr.threads_complete:
+        waiting_reasons.append("Review thread list was truncated; failing closed")
+    elif pr.unresolved_thread_count > 0:
+        waiting_reasons.append(
+            f"{pr.unresolved_thread_count} unresolved review thread(s)"
+        )
+
+    if is_conflicting:
+        classification = "conflicting"
+    elif is_excluded:
+        classification = "excluded"
+    elif not waiting_reasons:
+        classification = "queue-eligible"
+    else:
+        classification = "waiting"
+
+    should_enable_auto_merge = (
+        classification == "queue-eligible"
+        and not pr.auto_merge_enabled
+        and not pr.in_merge_queue
+    )
+
+    return AuditDecision(
+        classification=classification,
+        is_conflicting=is_conflicting,
+        is_stale=is_stale,
+        is_excluded=is_excluded,
+        exclusion_reasons=tuple(exclusion_reasons),
+        protected_paths=protected_paths,
+        passing_checks=passing_checks,
+        failing_checks=failing_checks,
+        pending_checks=pending_checks,
+        unresolved_thread_count=pr.unresolved_thread_count,
+        behind_by=pr.behind_by,
+        conflicting_files=pr.conflicting_files,
+        desired_labels=frozenset(desired_labels),
+        should_enable_auto_merge=should_enable_auto_merge,
+        waiting_reasons=tuple(waiting_reasons),
+    )
+
+
+def render_triage_comment(decision: AuditDecision, pr: PullRequestSnapshot) -> str:
+    """Render a deterministic Markdown triage comment containing ``COMMENT_MARKER``."""
+    lines: list[str] = [
+        COMMENT_MARKER,
+        "### Automated PR Conflict & Merge Queue Triage",
+        "",
+        f"- **Status**: `{decision.classification}`",
+    ]
+    if decision.behind_by is not None:
+        drift_note = " (stale)" if decision.is_stale else ""
+        lines.append(
+            f"- **Drift behind `{pr.base_ref_name}`**: {decision.behind_by} commit(s){drift_note}"
+        )
+
+    if decision.is_conflicting:
+        lines.append("")
+        lines.append("#### Merge Conflicts Detected")
+        lines.append(
+            f"This branch conflicts with `{pr.base_ref_name}` and cannot enter the Merge Queue until resolved."
+        )
+        if decision.conflicting_files:
+            lines.append("")
+            lines.append("Conflicting files:")
+            for path in decision.conflicting_files:
+                lines.append(f"- `{path}`")
+        else:
+            lines.append("")
+            lines.append(
+                "Merge `origin/main` into your branch locally to inspect and resolve the conflicting files."
+            )
+
+    if decision.is_excluded:
+        lines.append("")
+        lines.append("#### Auto-Merge Excluded")
+        lines.append(
+            "This PR is excluded from automatic Merge Queue enrollment and requires manual maintainer review/merge:"
+        )
+        for reason in decision.exclusion_reasons:
+            lines.append(f"- {reason}")
+
+    if decision.classification == "waiting" and decision.waiting_reasons:
+        lines.append("")
+        lines.append("#### Waiting Before Merge Queue")
+        for reason in decision.waiting_reasons:
+            lines.append(f"- {reason}")
+
+    if decision.classification == "queue-eligible":
+        lines.append("")
+        lines.append("#### Merge Queue Ready")
+        if pr.in_merge_queue:
+            lines.append("This PR is currently in the GitHub Merge Queue.")
+        elif pr.auto_merge_enabled or decision.should_enable_auto_merge:
+            lines.append(
+                "All required checks passed with zero unresolved review threads; auto-merge is enabled for Merge Queue."
+            )
+
+    return "\n".join(lines) + "\n"
+
+
+def plan_actions(
+    pr: PullRequestSnapshot,
+    decision: AuditDecision,
+) -> AuditActionPlan:
+    """Compute idempotent label, comment, and auto-merge mutations for a PR."""
+    current_labels = set(pr.labels)
+    managed_names = set(MANAGED_LABELS.keys())
+
+    labels_to_add = tuple(sorted(decision.desired_labels - current_labels))
+    labels_to_remove = tuple(
+        sorted((current_labels & managed_names) - decision.desired_labels)
+    )
+
+    existing_bot_comments = [
+        c for c in pr.comments if COMMENT_MARKER in c.body
+    ]
+    needs_triage_comment = (
+        decision.is_conflicting or decision.is_stale or decision.is_excluded
+    )
+
+    comment_action = "none"
+    comment_id: int | None = None
+    comment_body: str | None = None
+
+    if existing_bot_comments:
+        target_comment = existing_bot_comments[-1]
+        rendered = render_triage_comment(decision, pr)
+        if target_comment.body.strip() != rendered.strip():
+            comment_action = "update"
+            comment_id = target_comment.database_id
+            comment_body = rendered
+    elif needs_triage_comment:
+        comment_action = "create"
+        comment_body = render_triage_comment(decision, pr)
+
+    return AuditActionPlan(
+        labels_to_add=labels_to_add,
+        labels_to_remove=labels_to_remove,
+        comment_action=comment_action,
+        comment_id=comment_id,
+        comment_body=comment_body,
+        enable_auto_merge=decision.should_enable_auto_merge,
+    )
+
+
+class GitHubClient:
+    """Minimal standard-library GitHub GraphQL + REST API client."""
+
+    def __init__(self, repo: str, token: str, api_base: str = "https://api.github.com") -> None:
+        if "/" not in repo:
+            raise ValueError(f"Expected repo in 'owner/name' format, got {repo!r}")
+        self.repo = repo
+        self.owner, self.name = repo.split("/", 1)
+        self.token = token
+        self.api_base = api_base.rstrip("/")
+        self._ensured_labels: set[str] = set()
+
+    def _request_json(
+        self,
+        method: str,
+        url: str,
+        payload: dict[str, Any] | None = None,
+    ) -> Any:
+        data = None
+        headers = {
+            "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {self.token}",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "linkpoint-pr-audit",
+        }
+        if payload is not None:
+            data = json.dumps(payload).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+
+        req = urllib.request.Request(url, data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                raw = resp.read().decode("utf-8")
+                return json.loads(raw) if raw else None
+        except urllib.error.HTTPError as exc:
+            body = exc.read().decode("utf-8", errors="replace")
+            raise RuntimeError(f"GitHub API {method} {url} failed ({exc.code}): {body}") from exc
+
+    def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        result = self._request_json(
+            "POST",
+            f"{self.api_base}/graphql",
+            {"query": query, "variables": variables},
+        )
+        if isinstance(result, dict) and result.get("errors"):
+            raise RuntimeError(f"GitHub GraphQL error: {result['errors']}")
+        return result.get("data") or {}
+
+    def _paginate_pr_connection(
+        self,
+        pr_id: str,
+        query: str,
+        field_name: str,
+        initial_conn: dict[str, Any],
+    ) -> tuple[list[dict[str, Any]], bool]:
+        nodes = list(initial_conn.get("nodes") or [])
+        page_info = initial_conn.get("pageInfo") or {}
+        has_next = bool(page_info.get("hasNextPage"))
+        cursor = page_info.get("endCursor")
+        pages = 0
+        while has_next and cursor and pages < 20:
+            data = self.graphql(query, {"id": pr_id, "cursor": cursor})
+            node = data.get("node") or {}
+            conn = node.get(field_name) or {}
+            nodes.extend(conn.get("nodes") or [])
+            page_info = conn.get("pageInfo") or {}
+            has_next = bool(page_info.get("hasNextPage"))
+            cursor = page_info.get("endCursor")
+            pages += 1
+        return nodes, not has_next
+
+    def fetch_compare_behind_by(self, base_ref: str, head_sha: str) -> int | None:
+        encoded_base = urllib.parse.quote(base_ref, safe="")
+        encoded_head = urllib.parse.quote(head_sha, safe="")
+        url = f"{self.api_base}/repos/{self.repo}/compare/{encoded_base}...{encoded_head}"
+        try:
+            data = self._request_json("GET", url)
+            behind = data.get("behind_by")
+            return int(behind) if isinstance(behind, int) else None
+        except RuntimeError:
+            return None
+
+    def fetch_open_pull_requests(
+        self,
+        base_branch: str,
+        pr_number: int | None = None,
+    ) -> list[PullRequestSnapshot]:
+        snapshots: list[PullRequestSnapshot] = []
+        cursor: str | None = None
+        while True:
+            data = self.graphql(
+                OPEN_PRS_GRAPHQL_QUERY,
+                {
+                    "owner": self.owner,
+                    "name": self.name,
+                    "baseRefName": base_branch,
+                    "cursor": cursor,
+                },
+            )
+            pr_conn = (data.get("repository") or {}).get("pullRequests") or {}
+            for node in pr_conn.get("nodes") or []:
+                if not isinstance(node, dict):
+                    continue
+                number = int(node["number"])
+                if pr_number is not None and number != pr_number:
+                    continue
+                if bool(node.get("isDraft")):
+                    continue
+
+                pr_id = str(node["id"])
+                file_nodes, files_complete = self._paginate_pr_connection(
+                    pr_id, PR_FILES_PAGE_QUERY, "files", node.get("files") or {}
+                )
+                thread_nodes, threads_complete = self._paginate_pr_connection(
+                    pr_id, PR_THREADS_PAGE_QUERY, "reviewThreads", node.get("reviewThreads") or {}
+                )
+                comment_nodes, _ = self._paginate_pr_connection(
+                    pr_id, PR_COMMENTS_PAGE_QUERY, "comments", node.get("comments") or {}
+                )
+
+                commits_nodes = (node.get("commits") or {}).get("nodes") or []
+                rollup = (
+                    (commits_nodes[-1].get("commit") or {}).get("statusCheckRollup")
+                    if commits_nodes
+                    else None
+                ) or {}
+                check_contexts = tuple(
+                    c for c in ((rollup.get("contexts") or {}).get("nodes") or []) if isinstance(c, dict)
+                )
+
+                unresolved_count = sum(
+                    1 for t in thread_nodes if isinstance(t, dict) and not bool(t.get("isResolved"))
+                )
+                comments = tuple(
+                    ExistingComment(
+                        database_id=int(c["databaseId"]),
+                        body=str(c.get("body") or ""),
+                        author_login=str((c.get("author") or {}).get("login") or ""),
+                    )
+                    for c in comment_nodes
+                    if isinstance(c, dict) and c.get("databaseId") is not None
+                )
+                labels = tuple(
+                    str(lbl["name"])
+                    for lbl in ((node.get("labels") or {}).get("nodes") or [])
+                    if isinstance(lbl, dict) and lbl.get("name")
+                )
+                changed_files = tuple(
+                    str(f["path"])
+                    for f in file_nodes
+                    if isinstance(f, dict) and f.get("path")
+                )
+
+                head_oid = str(node.get("headRefOid") or "")
+                behind_by = self.fetch_compare_behind_by(base_branch, head_oid) if head_oid else None
+
+                snapshots.append(
+                    PullRequestSnapshot(
+                        node_id=pr_id,
+                        number=number,
+                        title=str(node.get("title") or ""),
+                        url=str(node.get("url") or ""),
+                        is_draft=False,
+                        is_cross_repository=bool(node.get("isCrossRepository")),
+                        mergeable=str(node.get("mergeable") or "UNKNOWN"),
+                        merge_state_status=str(node.get("mergeStateStatus") or "UNKNOWN"),
+                        base_ref_name=str(node.get("baseRefName") or base_branch),
+                        base_ref_oid=str(node.get("baseRefOid") or ""),
+                        head_ref_name=str(node.get("headRefName") or ""),
+                        head_ref_oid=head_oid,
+                        auto_merge_enabled=node.get("autoMergeRequest") is not None,
+                        in_merge_queue=node.get("mergeQueueEntry") is not None,
+                        labels=labels,
+                        changed_files=changed_files,
+                        files_complete=files_complete,
+                        unresolved_thread_count=unresolved_count,
+                        threads_complete=threads_complete,
+                        check_contexts=check_contexts,
+                        comments=comments,
+                        behind_by=behind_by,
+                    )
+                )
+
+            page_info = pr_conn.get("pageInfo") or {}
+            if not page_info.get("hasNextPage") or not page_info.get("endCursor"):
+                break
+            cursor = str(page_info["endCursor"])
+
+        return sorted(snapshots, key=lambda item: item.number)
+
+    def ensure_label(self, label_name: str) -> None:
+        if label_name in self._ensured_labels:
+            return
+        meta = MANAGED_LABELS.get(label_name)
+        if not meta:
+            return
+        encoded = urllib.parse.quote(label_name, safe="")
+        try:
+            self._request_json("GET", f"{self.api_base}/repos/{self.repo}/labels/{encoded}")
+        except RuntimeError:
+            try:
+                self._request_json(
+                    "POST",
+                    f"{self.api_base}/repos/{self.repo}/labels",
+                    {
+                        "name": label_name,
+                        "color": meta["color"],
+                        "description": meta["description"],
+                    },
+                )
+            except RuntimeError:
+                pass
+        self._ensured_labels.add(label_name)
+
+    def add_labels(self, pr_number: int, labels: Sequence[str]) -> None:
+        for label in labels:
+            self.ensure_label(label)
+        self._request_json(
+            "POST",
+            f"{self.api_base}/repos/{self.repo}/issues/{pr_number}/labels",
+            {"labels": list(labels)},
+        )
+
+    def remove_label(self, pr_number: int, label: str) -> None:
+        encoded = urllib.parse.quote(label, safe="")
+        try:
+            self._request_json(
+                "DELETE",
+                f"{self.api_base}/repos/{self.repo}/issues/{pr_number}/labels/{encoded}",
+            )
+        except RuntimeError as exc:
+            if "(404)" not in str(exc):
+                raise
+
+    def create_comment(self, pr_number: int, body: str) -> None:
+        self._request_json(
+            "POST",
+            f"{self.api_base}/repos/{self.repo}/issues/{pr_number}/comments",
+            {"body": body},
+        )
+
+    def update_comment(self, comment_id: int, body: str) -> None:
+        self._request_json(
+            "PATCH",
+            f"{self.api_base}/repos/{self.repo}/issues/comments/{comment_id}",
+            {"body": body},
+        )
+
+    def enable_auto_merge(self, pull_request_id: str, merge_method: str) -> None:
+        self.graphql(
+            ENABLE_AUTO_MERGE_MUTATION,
+            {"pullRequestId": pull_request_id, "mergeMethod": merge_method},
+        )
+
+
+def apply_actions(
+    client: Any,
+    pr: PullRequestSnapshot,
+    plan: AuditActionPlan,
+    merge_method: str,
+    dry_run: bool = False,
+) -> list[str]:
+    """Execute (or log in dry-run mode) the planned idempotent actions for a PR."""
+    executed: list[str] = []
+    prefix = "[dry-run] " if dry_run else ""
+
+    if plan.labels_to_add:
+        if not dry_run:
+            client.add_labels(pr.number, plan.labels_to_add)
+        executed.append(f"{prefix}add labels {list(plan.labels_to_add)}")
+
+    for label in plan.labels_to_remove:
+        if not dry_run:
+            client.remove_label(pr.number, label)
+        executed.append(f"{prefix}remove label {label!r}")
+
+    if plan.comment_action == "create" and plan.comment_body is not None:
+        if not dry_run:
+            client.create_comment(pr.number, plan.comment_body)
+        executed.append(f"{prefix}create triage comment")
+    elif (
+        plan.comment_action == "update"
+        and plan.comment_id is not None
+        and plan.comment_body is not None
+    ):
+        if not dry_run:
+            client.update_comment(plan.comment_id, plan.comment_body)
+        executed.append(f"{prefix}update triage comment #{plan.comment_id}")
+
+    if plan.enable_auto_merge:
+        if not dry_run:
+            client.enable_auto_merge(pr.node_id, merge_method)
+        executed.append(f"{prefix}enable auto-merge ({merge_method})")
+
+    return executed
+
+
+def audit_pull_requests(
+    client: Any,
+    pull_requests: Sequence[PullRequestSnapshot],
+    required_checks: Sequence[str],
+    merge_method: str,
+    stale_threshold: int = DEFAULT_STALE_THRESHOLD,
+    dry_run: bool = False,
+    repo_root: str | None = None,
+) -> list[dict[str, Any]]:
+    """Audit a sequence of open non-draft PRs deterministically."""
+    results: list[dict[str, Any]] = []
+    for pr in sorted(pull_requests, key=lambda item: item.number):
+        enriched = pr
+        if (
+            repo_root
+            and not pr.conflicting_files
+            and (pr.mergeable.upper() == "CONFLICTING" or pr.merge_state_status.upper() == "DIRTY")
+        ):
+            conflict_files = detect_conflicting_files_git(
+                repo_root=repo_root,
+                base_sha=pr.base_ref_oid,
+                pr_number=pr.number,
+                head_sha=pr.head_ref_oid,
+            )
+            if conflict_files:
+                enriched = PullRequestSnapshot(
+                    **{**pr.__dict__, "conflicting_files": conflict_files}
+                )
+
+        decision = classify_pr(
+            enriched,
+            required_checks=required_checks,
+            stale_threshold=stale_threshold,
+        )
+        plan = plan_actions(enriched, decision)
+        actions = apply_actions(
+            client=client,
+            pr=enriched,
+            plan=plan,
+            merge_method=merge_method,
+            dry_run=dry_run,
+        )
+        results.append(
+            {
+                "number": enriched.number,
+                "title": enriched.title,
+                "classification": decision.classification,
+                "behind_by": decision.behind_by,
+                "desired_labels": sorted(decision.desired_labels),
+                "conflicting_files": list(decision.conflicting_files),
+                "protected_paths": list(decision.protected_paths),
+                "failing_checks": list(decision.failing_checks),
+                "pending_checks": list(decision.pending_checks),
+                "unresolved_threads": decision.unresolved_thread_count,
+                "auto_merge_action": plan.enable_auto_merge,
+                "actions": actions,
+            }
+        )
+    return results
+
+
+def format_step_summary(results: Sequence[dict[str, Any]], dry_run: bool) -> str:
+    """Format a deterministic Markdown table for GITHUB_STEP_SUMMARY."""
+    mode = "Dry-Run" if dry_run else "Live"
+    lines = [
+        f"## PR Conflict & Merge Queue Audit ({mode})",
+        "",
+        f"Audited **{len(results)}** open non-draft pull request(s).",
+        "",
+    ]
+    if not results:
+        lines.append("No open non-draft pull requests found.")
+        return "\n".join(lines) + "\n"
+
+    lines.extend(
+        [
+            "| PR | Classification | Behind `main` | Labels | Actions |",
+            "| --- | --- | ---: | --- | --- |",
+        ]
+    )
+    for item in results:
+        behind = "—" if item["behind_by"] is None else str(item["behind_by"])
+        labels = ", ".join(f"`{lbl}`" for lbl in item["desired_labels"]) or "—"
+        actions = "; ".join(item["actions"]) or "no changes"
+        lines.append(
+            f"| #{item['number']} | `{item['classification']}` | {behind} | {labels} | {actions} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Audit open PRs for merge conflicts, drift, exclusions, and Merge Queue eligibility."
+    )
+    parser.add_argument(
+        "--repo",
+        default=os.environ.get("GITHUB_REPOSITORY", "Kaleaon/Linkpoint-Android"),
+        help="Target GitHub repository in owner/repo format.",
+    )
+    parser.add_argument(
+        "--base-branch",
+        default="main",
+        help="Target base branch name (default: main).",
+    )
+    parser.add_argument(
+        "--ruleset",
+        default=".github/rulesets/main-protection.json",
+        help="Path to main-protection.json ruleset file.",
+    )
+    parser.add_argument(
+        "--stale-threshold",
+        type=int,
+        default=DEFAULT_STALE_THRESHOLD,
+        help=f"Commits behind base branch before applying {LABEL_STALE_BRANCH} (default: {DEFAULT_STALE_THRESHOLD}).",
+    )
+    parser.add_argument(
+        "--pr-number",
+        type=int,
+        default=None,
+        help="Optional single PR number to audit.",
+    )
+    parser.add_argument(
+        "--repo-root",
+        default=".",
+        help="Local git checkout path used for read-only conflict file detection.",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Compute and log deterministic decisions without modifying labels, comments, or auto-merge.",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Print structured JSON summary to stdout.",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = parse_args(argv)
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
+    if not token:
+        print(
+            "audit_open_prs error: GH_TOKEN or GITHUB_TOKEN environment variable is required.",
+            file=sys.stderr,
+        )
+        return 1
+
+    required_checks, merge_method = load_ruleset_config(Path(args.ruleset))
+    client = GitHubClient(repo=args.repo, token=token)
+    open_prs = client.fetch_open_pull_requests(
+        base_branch=args.base_branch,
+        pr_number=args.pr_number,
+    )
+    results = audit_pull_requests(
+        client=client,
+        pull_requests=open_prs,
+        required_checks=required_checks,
+        merge_method=merge_method,
+        stale_threshold=args.stale_threshold,
+        dry_run=args.dry_run,
+        repo_root=args.repo_root,
+    )
+
+    if args.json:
+        print(json.dumps(results, indent=2, sort_keys=True))
+    else:
+        mode = "dry-run" if args.dry_run else "live"
+        print(
+            f"[audit_open_prs] Audited {len(results)} open non-draft PR(s) in {args.repo} "
+            f"(mode={mode}, merge_method={merge_method}, stale_threshold={args.stale_threshold})."
+        )
+        for item in results:
+            actions_text = "; ".join(item["actions"]) if item["actions"] else "no changes"
+            print(
+                f"  PR #{item['number']}: classification={item['classification']} "
+                f"behind={item['behind_by']} labels={item['desired_labels']} actions=[{actions_text}]"
+            )
+
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_path:
+        with open(summary_path, "a", encoding="utf-8") as fh:
+            fh.write(format_step_summary(results, dry_run=args.dry_run))
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

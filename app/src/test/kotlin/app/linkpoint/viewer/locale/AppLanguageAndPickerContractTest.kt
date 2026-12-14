@@ -3,6 +3,7 @@ package app.linkpoint.viewer.locale
 import android.content.SharedPreferences
 import app.linkpoint.viewer.LoginFormDraft
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.ui.resolveRestoredDestination
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,9 +30,15 @@ class AppLanguageAndPickerContractTest {
         assertEquals("", AppLanguages.normalizeTag("   "))
         assertEquals("en", AppLanguages.normalizeTag("en-US"))
         assertEquals("es", AppLanguages.normalizeTag("es-MX"))
-        assertEquals("pt", AppLanguages.normalizeTag("pt_BR"))
-        assertEquals("zh-Hans", AppLanguages.normalizeTag("zh-CN"))
-        assertEquals("zh-Hans", AppLanguages.normalizeTag("zh-Hans-CN"))
+        assertEquals("it", AppLanguages.normalizeTag("it-IT"))
+        assertEquals("pt-BR", AppLanguages.normalizeTag("pt"))
+        assertEquals("pt-BR", AppLanguages.normalizeTag("pt_BR"))
+        assertEquals("pt-BR", AppLanguages.normalizeTag("pt-BR"))
+        assertEquals("ru", AppLanguages.normalizeTag("ru-RU"))
+        assertEquals("zh-CN", AppLanguages.normalizeTag("zh"))
+        assertEquals("zh-CN", AppLanguages.normalizeTag("zh-CN"))
+        assertEquals("zh-CN", AppLanguages.normalizeTag("zh-Hans"))
+        assertEquals("zh-CN", AppLanguages.normalizeTag("zh-Hans-CN"))
         assertEquals("ar", AppLanguages.normalizeTag("ar-SA"))
         assertEquals("", AppLanguages.normalizeTag("xx-UNKNOWN"))
     }
@@ -43,23 +50,30 @@ class AppLanguageAndPickerContractTest {
             "es" to ("ES" to "Español"),
             "fr" to ("FR" to "Français"),
             "de" to ("DE" to "Deutsch"),
-            "pt" to ("PT" to "Português"),
+            "it" to ("IT" to "Italiano"),
+            "pt-BR" to ("PT" to "Português"),
+            "ru" to ("RU" to "Русский"),
             "ja" to ("JA" to "日本語"),
             "ko" to ("KO" to "한국어"),
-            "zh-Hans" to ("ZH" to "简体中文"),
+            "zh-CN" to ("ZH" to "简体中文"),
             "ar" to ("AR" to "العربية"),
         )
+        assertEquals(11, AppLanguages.ALL.size)
         assertEquals(expectedAutonyms.size, AppLanguages.ALL.size)
         for ((tag, pair) in expectedAutonyms) {
             val lang = AppLanguages.byTag(tag)!!
+            assertEquals(tag, lang.tag)
             assertEquals(pair.first, lang.shortCode)
             assertEquals(pair.second, lang.nativeName)
             assertEquals(pair.first, AppLanguages.pillCode(tag, Locale.US))
         }
         assertTrue(AppLanguages.isRtl("ar", Locale.US))
         assertFalse(AppLanguages.isRtl("en", Locale.US))
+        assertFalse(AppLanguages.isRtl("it", Locale.US))
+        assertFalse(AppLanguages.isRtl("ru", Locale.US))
         assertFalse(AppLanguages.isRtl("ja", Locale.US))
         assertEquals("FR", AppLanguages.pillCode("", Locale.FRANCE))
+        assertEquals("IT", AppLanguages.pillCode("", Locale.ITALY))
     }
 
     @Test
@@ -75,6 +89,22 @@ class AppLanguageAndPickerContractTest {
         val (esSystem, esLangs) = AppLanguages.filter("Spanish", "System default", Locale.US)
         assertFalse(esSystem)
         assertEquals(listOf("es"), esLangs.map { it.tag })
+
+        val (itNativeSystem, itNativeLangs) = AppLanguages.filter("Italiano", "System default", Locale.US)
+        assertFalse(itNativeSystem)
+        assertEquals(listOf("it"), itNativeLangs.map { it.tag })
+
+        val (itEnSystem, itEnLangs) = AppLanguages.filter("Italian", "System default", Locale.US)
+        assertFalse(itEnSystem)
+        assertEquals(listOf("it"), itEnLangs.map { it.tag })
+
+        val (ruNativeSystem, ruNativeLangs) = AppLanguages.filter("Русский", "System default", Locale.US)
+        assertFalse(ruNativeSystem)
+        assertEquals(listOf("ru"), ruNativeLangs.map { it.tag })
+
+        val (ruEnSystem, ruEnLangs) = AppLanguages.filter("Russian", "System default", Locale.US)
+        assertFalse(ruEnSystem)
+        assertEquals(listOf("ru"), ruEnLangs.map { it.tag })
 
         val (arSystem, arLangs) = AppLanguages.filter("العربية", "System default", Locale.US)
         assertFalse(arSystem)
@@ -250,6 +280,231 @@ class AppLanguageAndPickerContractTest {
         val baseStringsShell = readAppFile("src/main/res/values/strings_shell.xml")
         assertTrue(baseStringsShell.contains("name=\"shell_login_language_cd\""))
         assertTrue(baseStringsShell.contains("%1\$s"))
+
+        val bubbleActivitySrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/BubbleChatActivity.kt")
+        assertTrue(
+            "BubbleChatActivity must read active locale via AppLocaleController.readActiveTag when host is null",
+            bubbleActivitySrc.contains("AppLocaleController.readActiveTag(this@BubbleChatActivity)"),
+        )
+    }
+
+    @Test
+    fun api33FirstLaunchMigratesStoredLocaleOnceAndMarksFlag() {
+        val written = mutableListOf<String>()
+        var migrated = false
+
+        val resolved = AppLocaleController.readInitialTagInternal(
+            sdkInt = 33,
+            storedTag = "fr-FR",
+            migratedToPlatform = migrated,
+            readPlatformTag = { "" },
+            writePlatformTag = { tag ->
+                written += tag
+                true
+            },
+            markMigrated = { migrated = true },
+        )
+
+        assertEquals("fr", resolved)
+        assertEquals(listOf("fr"), written)
+        assertTrue(migrated)
+    }
+
+    @Test
+    fun api33MigrationDoesNotMarkCompleteWhenLocaleManagerUnavailableOrWriteFails() {
+        var migratedAfterNull = false
+        val writeCallsAfterNull = mutableListOf<String>()
+        val resolvedNull = AppLocaleController.readInitialTagInternal(
+            sdkInt = 33,
+            storedTag = "ar-SA",
+            migratedToPlatform = false,
+            readPlatformTag = { null },
+            writePlatformTag = { tag ->
+                writeCallsAfterNull += tag
+                true
+            },
+            markMigrated = { migratedAfterNull = true },
+        )
+        assertEquals("ar", resolvedNull)
+        assertTrue(writeCallsAfterNull.isEmpty())
+        assertFalse(migratedAfterNull)
+
+        var migratedAfterWriteFailure = false
+        val writeCallsAfterFailure = mutableListOf<String>()
+        val resolvedWriteFailure = AppLocaleController.readInitialTagInternal(
+            sdkInt = 33,
+            storedTag = "ar",
+            migratedToPlatform = false,
+            readPlatformTag = { "" },
+            writePlatformTag = { tag ->
+                writeCallsAfterFailure += tag
+                false
+            },
+            markMigrated = { migratedAfterWriteFailure = true },
+        )
+        assertEquals("ar", resolvedWriteFailure)
+        assertEquals(listOf("ar"), writeCallsAfterFailure)
+        assertFalse(migratedAfterWriteFailure)
+    }
+
+    @Test
+    fun api33SystemResetAfterMigrationPreservesSystemDefaultWithoutWritingBack() {
+        val written = mutableListOf<String>()
+        var markCalls = 0
+
+        val resolved = AppLocaleController.readInitialTagInternal(
+            sdkInt = 33,
+            storedTag = "ar",
+            migratedToPlatform = true,
+            readPlatformTag = { "" },
+            writePlatformTag = { tag ->
+                written += tag
+                true
+            },
+            markMigrated = { markCalls++ },
+        )
+
+        assertEquals("", resolved)
+        assertTrue(written.isEmpty())
+        assertEquals(0, markCalls)
+    }
+
+    @Test
+    fun api33PlatformLocaleOverridesStoredTagAndMarksMigrated() {
+        val written = mutableListOf<String>()
+        var migrated = false
+
+        val resolved = AppLocaleController.readInitialTagInternal(
+            sdkInt = 33,
+            storedTag = "es",
+            migratedToPlatform = migrated,
+            readPlatformTag = { "ja" },
+            writePlatformTag = { tag ->
+                written += tag
+                true
+            },
+            markMigrated = { migrated = true },
+        )
+
+        assertEquals("ja", resolved)
+        assertTrue(written.isEmpty())
+        assertTrue(migrated)
+
+        val legacyWritten = mutableListOf<String>()
+        var legacyMigrated = false
+        val migratedLegacy = AppLocaleController.readInitialTagInternal(
+            sdkInt = 33,
+            storedTag = "es",
+            migratedToPlatform = legacyMigrated,
+            readPlatformTag = { "zh-Hans" },
+            writePlatformTag = { tag ->
+                legacyWritten += tag
+                true
+            },
+            markMigrated = { legacyMigrated = true },
+        )
+
+        assertEquals("zh-CN", migratedLegacy)
+        assertEquals(listOf("zh-CN"), legacyWritten)
+        assertTrue(legacyMigrated)
+    }
+
+    @Test
+    fun api33FreshInstallMarksMigratedSoLaterSystemResetStaysEmpty() {
+        val written = mutableListOf<String>()
+        var migrated = false
+
+        val firstLaunch = AppLocaleController.readInitialTagInternal(
+            sdkInt = 33,
+            storedTag = "",
+            migratedToPlatform = migrated,
+            readPlatformTag = { "" },
+            writePlatformTag = { tag ->
+                written += tag
+                true
+            },
+            markMigrated = { migrated = true },
+        )
+        assertEquals("", firstLaunch)
+        assertTrue(written.isEmpty())
+        assertTrue(migrated)
+
+        val afterReset = AppLocaleController.readInitialTagInternal(
+            sdkInt = 33,
+            storedTag = "de",
+            migratedToPlatform = migrated,
+            readPlatformTag = { "" },
+            writePlatformTag = { tag ->
+                written += tag
+                true
+            },
+            markMigrated = { migrated = true },
+        )
+        assertEquals("", afterReset)
+        assertTrue(written.isEmpty())
+    }
+
+    @Test
+    fun api32FallsBackToStoredTagWithoutTouchingPlatformLocaleManager() {
+        var markCalls = 0
+        val resolved = AppLocaleController.readInitialTagInternal(
+            sdkInt = 32,
+            storedTag = "zh-Hans",
+            migratedToPlatform = false,
+            readPlatformTag = { error("LocaleManager must not be queried below API 33") },
+            writePlatformTag = { error("LocaleManager must not be written below API 33") },
+            markMigrated = { markCalls++ },
+        )
+
+        assertEquals("zh-CN", resolved)
+        assertEquals(0, markCalls)
+    }
+
+    @Test
+    fun readActiveTagClearsStaleRtlAfterApi33SystemResetAndFallsBackOnApi32() {
+        val resetTag = AppLocaleController.readActiveTagInternal(
+            sdkInt = 33,
+            readPlatformTag = { "" },
+            readStoredTag = { "ar" },
+        )
+        assertEquals("", resetTag)
+        assertFalse(AppLanguages.isRtl(resetTag, Locale.US))
+
+        val platformRtlTag = AppLocaleController.readActiveTagInternal(
+            sdkInt = 33,
+            readPlatformTag = { "ar-SA" },
+            readStoredTag = { "en" },
+        )
+        assertEquals("ar", platformRtlTag)
+        assertTrue(AppLanguages.isRtl(platformRtlTag, Locale.US))
+
+        val nullManagerFallback = AppLocaleController.readActiveTagInternal(
+            sdkInt = 33,
+            readPlatformTag = { null },
+            readStoredTag = { "fr-FR" },
+        )
+        assertEquals("fr", nullManagerFallback)
+
+        val api32Tag = AppLocaleController.readActiveTagInternal(
+            sdkInt = 32,
+            readPlatformTag = { error("LocaleManager must not be queried below API 33") },
+            readStoredTag = { "ar" },
+        )
+        assertEquals("ar", api32Tag)
+        assertTrue(AppLanguages.isRtl(api32Tag, Locale.US))
+    }
+
+    @Test
+    fun migrationFlagPersistsInPrefsAndIsExcludedFromBackupRegistry() {
+        val sp = InMemorySharedPreferences()
+        val prefs = Prefs(sp)
+        assertFalse(prefs.appLocaleMigratedToPlatform)
+
+        prefs.appLocaleMigratedToPlatform = true
+        assertTrue(Prefs(sp).appLocaleMigratedToPlatform)
+
+        assertTrue(PrefsKeyRegistry.isExcludedKey(Prefs.KEY_APP_LOCALE_MIGRATED_TO_PLATFORM))
+        assertNull(PrefsKeyRegistry.resolve(Prefs.KEY_APP_LOCALE_MIGRATED_TO_PLATFORM))
     }
 
     private class InMemorySharedPreferences : SharedPreferences {

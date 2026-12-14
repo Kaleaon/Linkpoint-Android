@@ -53,6 +53,10 @@ class ViewerServiceLifecycleTest {
         var hostLogoutCount = 0
         var onHostLogout: (() -> Unit)? = null
         var releaseLocksCount = 0
+        var releaseMediaSessionCount = 0
+        var cancelMediaNotificationCount = 0
+        var mediaPlayPauseCount = 0
+        var mediaStopCount = 0
         var offlinePresenceCount = 0
         var scheduledFallbackDelayMs: Long? = null
         var scheduledFallbackAction: Runnable? = null
@@ -108,6 +112,26 @@ class ViewerServiceLifecycleTest {
         override fun releaseLocks() {
             releaseLocksCount++
             events += "releaseLocks"
+        }
+
+        override fun releaseMediaSession() {
+            releaseMediaSessionCount++
+            events += "releaseMediaSession"
+        }
+
+        override fun cancelMediaNotification() {
+            cancelMediaNotificationCount++
+            events += "cancelMediaNotification"
+        }
+
+        override fun invokeMediaPlayPause() {
+            mediaPlayPauseCount++
+            events += "mediaPlayPause"
+        }
+
+        override fun invokeMediaStop() {
+            mediaStopCount++
+            events += "mediaStop"
         }
 
         override fun publishOfflinePresence() {
@@ -625,6 +649,189 @@ class ViewerServiceLifecycleTest {
     }
 
     @Test
+    fun `resolveForegroundServiceConnectionState maps DISCONNECTED to CONNECTING during active login`() {
+        val resolvedWhileWorking = resolveForegroundServiceConnectionState(
+            connectionState = ConnectionState.DISCONNECTED,
+            loginInProgress = true,
+        )
+        assertEquals(ConnectionState.CONNECTING, resolvedWhileWorking)
+        assertEquals(
+            ConnectionState.DISCONNECTED,
+            resolveForegroundServiceConnectionState(
+                connectionState = ConnectionState.DISCONNECTED,
+                loginInProgress = false,
+            ),
+        )
+        for (otherState in listOf(
+            ConnectionState.CONNECTING,
+            ConnectionState.RECONNECTING,
+            ConnectionState.CONNECTED,
+            ConnectionState.LOGGING_OUT,
+        )) {
+            assertEquals(
+                otherState,
+                resolveForegroundServiceConnectionState(otherState, loginInProgress = true),
+            )
+            assertEquals(
+                otherState,
+                resolveForegroundServiceConnectionState(otherState, loginInProgress = false),
+            )
+        }
+
+        val notificationInfo = ConnectionNotificationInfo(
+            connectionState = resolvedWhileWorking,
+            gridName = "Second Life",
+        )
+        assertEquals("Linkpoint · Connecting to Second Life", notificationInfo.formatTitle())
+        assertEquals("Connecting to grid…", notificationInfo.formatContentText())
+    }
+
+    @Test
+    fun `reconcileForegroundServiceOnForegroundReturn recovers service when loginInProgress is true`() {
+        val startOrder = mutableListOf<String>()
+        assertTrue(
+            reconcileForegroundServiceOnForegroundReturn(
+                connectionState = ConnectionState.DISCONNECTED,
+                serviceRunning = false,
+                loginInProgress = true,
+                onStartService = { status -> startOrder += "start:$status" },
+                onSync = { status -> startOrder += "sync:$status" },
+            ),
+        )
+        assertEquals(listOf("start:Connecting…", "sync:Connecting…"), startOrder)
+
+        val runningOrder = mutableListOf<String>()
+        assertTrue(
+            reconcileForegroundServiceOnForegroundReturn(
+                connectionState = ConnectionState.DISCONNECTED,
+                serviceRunning = true,
+                loginInProgress = true,
+                onStartService = { status -> runningOrder += "start:$status" },
+                onSync = { status -> runningOrder += "sync:$status" },
+            ),
+        )
+        assertEquals(listOf("sync:Connecting…"), runningOrder)
+
+        assertFalse(
+            reconcileForegroundServiceOnForegroundReturn(
+                connectionState = ConnectionState.DISCONNECTED,
+                serviceRunning = false,
+                loginInProgress = false,
+                onStartService = { error("Idle disconnected state must not start service") },
+                onSync = { error("Idle disconnected state must not sync") },
+            ),
+        )
+    }
+
+    @Test
+    fun `shouldSyncForegroundServiceAtLoginStart gates foreground start vs background auto-reconnect`() {
+        assertTrue(shouldSyncForegroundServiceAtLoginStart(appInForeground = true, serviceRunning = false))
+        assertTrue(shouldSyncForegroundServiceAtLoginStart(appInForeground = true, serviceRunning = true))
+        assertTrue(shouldSyncForegroundServiceAtLoginStart(appInForeground = false, serviceRunning = true))
+        assertFalse(shouldSyncForegroundServiceAtLoginStart(appInForeground = false, serviceRunning = false))
+    }
+
+    @Test
+    fun `shouldStopForegroundServiceOnLoginAbort stops service unless reconnecting, active, or superseded`() {
+        assertTrue(
+            shouldStopForegroundServiceOnLoginAbort(
+                connectionState = ConnectionState.DISCONNECTED,
+                autoReconnectActive = false,
+                replacedByNewerLogin = false,
+            ),
+        )
+        assertFalse(
+            shouldStopForegroundServiceOnLoginAbort(
+                connectionState = ConnectionState.DISCONNECTED,
+                autoReconnectActive = true,
+                replacedByNewerLogin = false,
+            ),
+        )
+        assertFalse(
+            shouldStopForegroundServiceOnLoginAbort(
+                connectionState = ConnectionState.DISCONNECTED,
+                autoReconnectActive = false,
+                replacedByNewerLogin = true,
+            ),
+        )
+        for (activeState in listOf(
+            ConnectionState.CONNECTING,
+            ConnectionState.RECONNECTING,
+            ConnectionState.CONNECTED,
+            ConnectionState.LOGGING_OUT,
+        )) {
+            assertFalse(
+                shouldStopForegroundServiceOnLoginAbort(
+                    connectionState = activeState,
+                    autoReconnectActive = false,
+                    replacedByNewerLogin = false,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun `ViewerHost starts ViewerService eagerly at login on Main immediate and cleans up on cancel and logout`() {
+        val hostSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+
+        val loginFn = hostSrc.substringAfter("fun login(").substringBefore("fun cancelLogin()")
+        val loginPreamble = loginFn.substringBefore("loginJob = scope.launch")
+        assertTrue(
+            "ViewerHost.login() must gate eager ViewerService sync with shouldSyncForegroundServiceAtLoginStart()",
+            loginPreamble.contains("shouldSyncForegroundServiceAtLoginStart("),
+        )
+        assertTrue(
+            "ViewerHost.login() must call syncForegroundService() before launching loginJob",
+            loginPreamble.contains("syncForegroundService()"),
+        )
+
+        val cancelCatch = loginFn
+            .substringAfter("catch (e: kotlinx.coroutines.CancellationException)")
+            .substringBefore("catch (e: LoginFailure)")
+        assertTrue(
+            "CancellationException branch in ViewerHost.login() must check shouldStopForegroundServiceOnLoginAbort()",
+            cancelCatch.contains("shouldStopForegroundServiceOnLoginAbort("),
+        )
+        assertTrue(
+            "CancellationException branch in ViewerHost.login() must call stopSessionForegroundService()",
+            cancelCatch.contains("stopSessionForegroundService()"),
+        )
+
+        val syncFn = hostSrc
+            .substringAfter("private fun syncForegroundService(")
+            .substringBefore("private fun stopSessionForegroundService()")
+        assertTrue(
+            "syncForegroundService() must resolve connecting state during LoginUi.Working",
+            syncFn.contains("resolveForegroundServiceConnectionState("),
+        )
+        assertTrue(
+            "syncForegroundService() must dispatch startForegroundService on Dispatchers.Main.immediate",
+            syncFn.contains("scope.launch(Dispatchers.Main.immediate)") &&
+                syncFn.contains("app.startForegroundService(intent)"),
+        )
+
+        val voiceSyncFn = hostSrc
+            .substringAfter("private fun syncVoiceAndMediaForegroundService(")
+            .substringBefore("private fun activeGridLabel()")
+        assertTrue(
+            "syncVoiceAndMediaForegroundService() must pass loginInProgress to reconcileForegroundServiceOnForegroundReturn()",
+            voiceSyncFn.contains("loginInProgress = loginUi.value is LoginUi.Working"),
+        )
+
+        val logoutFn = hostSrc
+            .substringAfter("fun logout()")
+            .substringBefore("fun openPaymentModal(")
+        assertTrue(
+            "ViewerHost.logout() must cancel any in-flight loginJob",
+            logoutFn.contains("loginJob?.cancel()"),
+        )
+        assertTrue(
+            "ViewerHost.logout() must reset loginUi.value = LoginUi.Idle",
+            logoutFn.contains("loginUi.value = LoginUi.Idle"),
+        )
+    }
+
+    @Test
     fun `microphone promotion SecurityException falls back to remoteMessaging without crashing`() {
         val service = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM, fakeHasMicPerm = true)
         service.startForegroundThrower = { fgsType ->
@@ -1031,6 +1238,93 @@ class ViewerServiceLifecycleTest {
         assertTrue(
             "scheduleAutoReconnect must stop ViewerService after exhausting attempts",
             reconnectFn.contains("stopViewerService()"),
+        )
+    }
+
+    @Test
+    fun `onDestroy and ACTION_DISCONNECT release MediaSession and cancel media notification`() {
+        val service = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM, fakeHasLiveHost = true)
+        val _ = service.onStartCommand(
+            FakeIntent(
+                booleans = mapOf(
+                    ViewerService.EXTRA_ACTIVE_SESSION to true,
+                    ViewerService.EXTRA_MEDIA_ACTIVE to true,
+                    ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+                ),
+                strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+            ),
+            0,
+            70,
+        )
+        assertEquals(0, service.releaseMediaSessionCount)
+        assertEquals(0, service.cancelMediaNotificationCount)
+
+        // ACTION_DISCONNECT immediately dismisses the media card and releases the MediaSession.
+        val disconnectResult = service.onStartCommand(
+            FakeIntent(fakeAction = ViewerService.ACTION_DISCONNECT),
+            0,
+            71,
+        )
+        assertEquals(Service.START_NOT_STICKY, disconnectResult)
+        assertEquals(1, service.releaseMediaSessionCount)
+        assertEquals(1, service.cancelMediaNotificationCount)
+
+        // onDestroy always releases MediaSession and cancels media notification as a final guardrail.
+        service.onDestroy()
+        assertEquals(2, service.releaseMediaSessionCount)
+        assertEquals(2, service.cancelMediaNotificationCount)
+    }
+
+    @Test
+    fun `ACTION_MEDIA_PLAY_PAUSE and ACTION_MEDIA_STOP dispatch when active and stop safely when cold`() {
+        val activeService = FakeViewerService(fakeSdkInt = Build.VERSION_CODES.VANILLA_ICE_CREAM, fakeHasLiveHost = true)
+        val _ = activeService.onStartCommand(
+            FakeIntent(
+                booleans = mapOf(
+                    ViewerService.EXTRA_ACTIVE_SESSION to true,
+                    ViewerService.EXTRA_FOREGROUND_ELIGIBLE to true,
+                ),
+                strings = mapOf(ViewerService.EXTRA_STATUS to "Connected"),
+            ),
+            0,
+            80,
+        )
+
+        val playPauseRes = activeService.onStartCommand(
+            FakeIntent(fakeAction = ViewerService.ACTION_MEDIA_PLAY_PAUSE),
+            0,
+            81,
+        )
+        assertEquals(Service.START_NOT_STICKY, playPauseRes)
+        assertEquals(1, activeService.mediaPlayPauseCount)
+        assertTrue(activeService.stopSelfStartIds.isEmpty())
+
+        val stopRes = activeService.onStartCommand(
+            FakeIntent(fakeAction = ViewerService.ACTION_MEDIA_STOP),
+            0,
+            82,
+        )
+        assertEquals(Service.START_NOT_STICKY, stopRes)
+        assertEquals(1, activeService.mediaStopCount)
+        assertEquals(1, activeService.cancelMediaNotificationCount)
+        assertTrue("Stopping parcel audio must leave ViewerService running", activeService.stopSelfStartIds.isEmpty())
+
+        // Cold-start without active session or host must call startForeground before stopSelf.
+        ViewerService.isRunning = false
+        ViewerService.activeInstance = null
+        val coldService = FakeViewerService(fakeHasLiveHost = false)
+        val coldRes = coldService.onStartCommand(
+            FakeIntent(fakeAction = ViewerService.ACTION_MEDIA_PLAY_PAUSE),
+            0,
+            83,
+        )
+        assertEquals(Service.START_NOT_STICKY, coldRes)
+        assertEquals(0, coldService.mediaPlayPauseCount)
+        assertEquals(listOf(83), coldService.stopSelfStartIds)
+        assertTrue(
+            "Cold media action must call startForeground before stopSelf",
+            coldService.events.indexOf("startForeground:${ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING}") <
+                coldService.events.indexOf("stopSelf:83"),
         )
     }
 

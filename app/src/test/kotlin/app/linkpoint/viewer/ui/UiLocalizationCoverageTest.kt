@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.locale.AppLanguages
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -262,8 +264,9 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun coreSurfacesUseStringResourcesAndDebugEnablesPseudoLocales() {
+        val navModelSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/NavigationModel.kt").readText()
         val rootSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
-        assertTrue("Root Tab enum must expose @StringRes labelRes", rootSrc.contains("val labelRes: Int"))
+        assertTrue("NavDestination enum must expose @StringRes labelRes", navModelSrc.contains("val labelRes: Int"))
         assertTrue("Root must resolve strings via stringResource", rootSrc.contains("stringResource("))
 
         val graphicsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt").readText()
@@ -434,6 +437,62 @@ class UiLocalizationCoverageTest {
         assertTrue("Expected >= 5 plurals entries across XML files (found $totalPlurals)", totalPlurals >= 5)
     }
 
+    private fun localeDirToBcp47Tag(localeDirName: String): String {
+        val qualifier = localeDirName.removePrefix("values-")
+        return qualifier.replace(Regex("-r([A-Z]{2})$"), "-$1")
+    }
+
+    private fun parseEnglishPassthroughAllowlist(file: File): Map<String, Set<String>> {
+        val sections = linkedMapOf<String, MutableSet<String>>()
+        var currentSection: String? = null
+        file.readLines().forEachIndexed { idx, rawLine ->
+            val line = rawLine.trim()
+            if (line.isEmpty() || line.startsWith("#")) return@forEachIndexed
+            if (line.startsWith("[") && line.endsWith("]")) {
+                val sectionName = line.substring(1, line.length - 1).trim()
+                currentSection = sectionName
+                sections.putIfAbsent(sectionName, linkedSetOf())
+            } else {
+                val section = requireNotNull(currentSection) {
+                    "Allowlist entry before section header at ${file.name}:${idx + 1}: $line"
+                }
+                sections.getValue(section).add(line)
+            }
+        }
+        return sections
+    }
+
+    internal fun findEnglishPassthroughViolations(
+        localeDirName: String,
+        fileName: String,
+        localizedStrings: Map<String, String>,
+        localizedPlurals: Map<String, Map<String, String>>,
+        baseStrings: Map<String, String>,
+        basePlurals: Map<String, Set<String>>,
+        allowlist: Map<String, Set<String>>,
+    ): List<String> {
+        val allowed = (allowlist["global"].orEmpty()) + (allowlist[localeDirName].orEmpty())
+        val violations = mutableListOf<String>()
+        for ((name, text) in localizedStrings) {
+            val baseText = baseStrings[name] ?: continue
+            if (text.trim() == baseText.trim() && "string:$name" !in allowed) {
+                violations += "$localeDirName/$fileName:string:$name (\"$text\")"
+            }
+        }
+        for ((name, items) in localizedPlurals) {
+            val baseTexts = basePlurals[name] ?: continue
+            for ((quantity, text) in items) {
+                if (text.trim() in baseTexts &&
+                    "plurals:$name" !in allowed &&
+                    "plurals:$name[$quantity]" !in allowed
+                ) {
+                    violations += "$localeDirName/$fileName:plurals:$name[$quantity] (\"$text\")"
+                }
+            }
+        }
+        return violations
+    }
+
     @Test
     fun tier1LocalePacksHaveFullKeyPluralAndPlaceholderParity() {
         val gradleFile = resolveAppFile("build.gradle.kts")
@@ -466,10 +525,44 @@ class UiLocalizationCoverageTest {
             "values-pt-rBR" to setOf("one", "many", "other"),
             "values-fr" to setOf("one", "many", "other"),
             "values-de" to setOf("one", "other"),
+            "values-it" to setOf("one", "many", "other"),
+            "values-ru" to setOf("one", "few", "many", "other"),
             "values-ja" to setOf("other"),
             "values-ko" to setOf("other"),
             "values-zh-rCN" to setOf("other"),
             "values-ar" to setOf("zero", "one", "two", "few", "many", "other"),
+        )
+
+        // Verify 1:1 directory-to-BCP-47-tag parity with AppLanguages.ALL and actual res/values-* directories.
+        val expectedNonEnglishTags = AppLanguages.ALL
+            .map { it.tag }
+            .filter { it != "en" }
+            .toSet()
+        val configuredTags = tier1Locales.keys.map(::localeDirToBcp47Tag).toSet()
+        assertEquals(
+            "Expected tier1Locales directories to match non-English AppLanguages.ALL tags 1:1",
+            expectedNonEnglishTags,
+            configuredTags,
+        )
+        val actualLocaleDirs = resDir.listFiles()
+            ?.filter { it.isDirectory && it.name.startsWith("values-") && File(it, "strings.xml").isFile }
+            ?.map { it.name }
+            ?.toSet()
+            .orEmpty()
+        assertEquals(
+            "Expected res/values-* locale directories to match tier1Locales 1:1",
+            tier1Locales.keys,
+            actualLocaleDirs,
+        )
+
+        val allowlistFile = resolveAppFile("src/test/resources/localization/english_passthrough_allowlist.txt")
+        assertTrue("Expected passthrough allowlist at ${allowlistFile.path}", allowlistFile.isFile)
+        val passthroughAllowlist = parseEnglishPassthroughAllowlist(allowlistFile)
+        val validAllowlistSections = setOf("global") + tier1Locales.keys
+        val unknownSections = passthroughAllowlist.keys - validAllowlistSections
+        assertTrue(
+            "Unknown sections in ${allowlistFile.name}: $unknownSections",
+            unknownSections.isEmpty(),
         )
 
         val unnumberedFormatRegex = Regex("""(?<!%)%(?!%|\d+\$)[sdfoxegacSDX]""")
@@ -491,10 +584,12 @@ class UiLocalizationCoverageTest {
         data class BaseStringEntry(
             val translatable: Boolean,
             val formatted: Boolean,
+            val text: String,
             val placeholders: Map<Int, String>,
         )
 
         data class BasePluralEntry(
+            val itemTexts: Set<String>,
             val placeholders: Map<Int, String>,
         )
 
@@ -519,6 +614,7 @@ class UiLocalizationCoverageTest {
                         strings[name] = BaseStringEntry(
                             translatable = translatable,
                             formatted = formatted,
+                            text = text,
                             placeholders = if (formatted) extractPlaceholders(text) else emptyMap(),
                         )
                     }
@@ -526,19 +622,27 @@ class UiLocalizationCoverageTest {
                     "plurals" -> {
                         val items = node.getElementsByTagName("item")
                         var otherPlaceholders = emptyMap<Int, String>()
+                        val itemTexts = mutableSetOf<String>()
                         for (j in 0 until items.length) {
                             val item = items.item(j) as Element
+                            val itemText = item.textContent ?: ""
+                            itemTexts += itemText.trim()
                             if (item.getAttribute("quantity") == "other") {
-                                otherPlaceholders = extractPlaceholders(item.textContent ?: "")
+                                otherPlaceholders = extractPlaceholders(itemText)
                             }
                         }
-                        plurals[name] = BasePluralEntry(placeholders = otherPlaceholders)
+                        plurals[name] = BasePluralEntry(
+                            itemTexts = itemTexts,
+                            placeholders = otherPlaceholders,
+                        )
                     }
                 }
             }
             baseStringsByFile[fileName] = strings
             basePluralsByFile[fileName] = plurals
         }
+
+        val passthroughViolations = mutableListOf<String>()
 
         for ((localeDirName, expectedQuantities) in tier1Locales) {
             val localeDir = File(resDir, localeDirName)
@@ -553,8 +657,8 @@ class UiLocalizationCoverageTest {
 
                 val expectedTranslatableStrings = baseStrings.filterValues { it.translatable }.keys
                 val nonTranslatableStrings = baseStrings.filterValues { !it.translatable }.keys
-                val foundStrings = mutableSetOf<String>()
-                val foundPlurals = mutableSetOf<String>()
+                val foundStrings = mutableMapOf<String, String>()
+                val foundPlurals = mutableMapOf<String, Map<String, String>>()
 
                 val children = doc.documentElement.childNodes
                 for (i in 0 until children.length) {
@@ -571,11 +675,11 @@ class UiLocalizationCoverageTest {
                                 "Extra string $name in $localeDirName/$fileName not present in values/$fileName",
                                 base != null && base.translatable,
                             )
+                            val text = node.textContent ?: ""
                             assertTrue(
                                 "Duplicate string $name in $localeDirName/$fileName",
-                                foundStrings.add(name),
+                                foundStrings.put(name, text) == null,
                             )
-                            val text = node.textContent ?: ""
                             assertTrue(
                                 "Blank translation for $name in $localeDirName/$fileName",
                                 text.isNotBlank(),
@@ -600,20 +704,16 @@ class UiLocalizationCoverageTest {
                                 "Extra plurals $name in $localeDirName/$fileName not present in values/$fileName",
                                 base != null,
                             )
-                            assertTrue(
-                                "Duplicate plurals $name in $localeDirName/$fileName",
-                                foundPlurals.add(name),
-                            )
                             val items = node.getElementsByTagName("item")
-                            val actualQuantities = mutableSetOf<String>()
+                            val actualQuantities = mutableMapOf<String, String>()
                             for (j in 0 until items.length) {
                                 val item = items.item(j) as Element
                                 val q = item.getAttribute("quantity")
+                                val text = item.textContent ?: ""
                                 assertTrue(
                                     "Duplicate quantity '$q' in $localeDirName/$fileName/$name",
-                                    actualQuantities.add(q),
+                                    actualQuantities.put(q, text) == null,
                                 )
-                                val text = item.textContent ?: ""
                                 assertTrue(
                                     "Blank plural '$q' for $name in $localeDirName/$fileName",
                                     text.isNotBlank(),
@@ -630,26 +730,87 @@ class UiLocalizationCoverageTest {
                                 )
                             }
                             assertTrue(
+                                "Duplicate plurals $name in $localeDirName/$fileName",
+                                foundPlurals.put(name, actualQuantities) == null,
+                            )
+                            assertTrue(
                                 "CLDR plural quantity mismatch in $localeDirName/$fileName/$name: " +
-                                    "expected=$expectedQuantities actual=$actualQuantities",
-                                actualQuantities == expectedQuantities,
+                                    "expected=$expectedQuantities actual=${actualQuantities.keys}",
+                                actualQuantities.keys == expectedQuantities,
                             )
                         }
                     }
                 }
 
-                val missingStrings = expectedTranslatableStrings - foundStrings
+                val missingStrings = expectedTranslatableStrings - foundStrings.keys
                 assertTrue(
                     "Missing strings in $localeDirName/$fileName (${missingStrings.size}): ${missingStrings.take(10)}",
                     missingStrings.isEmpty(),
                 )
-                val missingPlurals = basePlurals.keys - foundPlurals
+                val missingPlurals = basePlurals.keys - foundPlurals.keys
                 assertTrue(
                     "Missing plurals in $localeDirName/$fileName (${missingPlurals.size}): ${missingPlurals.take(10)}",
                     missingPlurals.isEmpty(),
                 )
+
+                passthroughViolations += findEnglishPassthroughViolations(
+                    localeDirName = localeDirName,
+                    fileName = fileName,
+                    localizedStrings = foundStrings,
+                    localizedPlurals = foundPlurals,
+                    baseStrings = baseStrings.mapValues { it.value.text },
+                    basePlurals = basePlurals.mapValues { it.value.itemTexts },
+                    allowlist = passthroughAllowlist,
+                )
             }
         }
+
+        assertTrue(
+            "Found ${passthroughViolations.size} untranslated English passthrough string(s)/plural(s) " +
+                "not in ${allowlistFile.name}: ${passthroughViolations.take(20)}",
+            passthroughViolations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun antiEnglishPassthroughValidatorRejectsCopiedEnglishStringsAndPlurals() {
+        val baseStrings = mapOf(
+            "sample_greeting" to "Welcome to Second Life",
+            "sample_brand" to "Second Life",
+        )
+        val basePlurals = mapOf(
+            "sample_items" to setOf("%1\$d item", "%1\$d items"),
+            "sample_cognate_plural" to setOf("%1\$d participant", "%1\$d participants"),
+        )
+        val allowlist = mapOf(
+            "global" to setOf("string:sample_brand"),
+            "values-fr" to setOf("plurals:sample_cognate_plural[one]"),
+        )
+
+        val violations = findEnglishPassthroughViolations(
+            localeDirName = "values-fr",
+            fileName = "strings.xml",
+            localizedStrings = mapOf(
+                "sample_greeting" to "Welcome to Second Life",
+                "sample_brand" to "Second Life",
+            ),
+            localizedPlurals = mapOf(
+                "sample_items" to mapOf("one" to "%1\$d item", "other" to "%1\$d objets"),
+                "sample_cognate_plural" to mapOf("one" to "%1\$d participant", "other" to "%1\$d participants"),
+            ),
+            baseStrings = baseStrings,
+            basePlurals = basePlurals,
+            allowlist = allowlist,
+        )
+
+        assertEquals(
+            listOf(
+                "values-fr/strings.xml:string:sample_greeting (\"Welcome to Second Life\")",
+                "values-fr/strings.xml:plurals:sample_items[one] (\"%1\$d item\")",
+                "values-fr/strings.xml:plurals:sample_cognate_plural[other] (\"%1\$d participants\")",
+            ),
+            violations,
+        )
     }
 
     @Test

@@ -122,6 +122,16 @@ class SoundController(
                 powerProfile = powerProfile,
                 voiceState = session.voice.state,
                 isSpatialChannel = session.voice.isSpatialChannel,
+                onSuspend = {
+                    scene.pause()
+                    backend.suspend()
+                    _playing.value = 0
+                    _activeSources.value = emptyList()
+                },
+                onResume = {
+                    backend.resume()
+                    scene.resume()
+                },
                 onFullTick = {
                     try {
                         val region = session.region.value
@@ -230,12 +240,15 @@ class SoundController(
         }
     }
 
-    /** Switch staged sound directory and flush in-memory SoundPool samples when changing grids. */
+    /** Total bytes currently occupied by staged `.ogg` files on disk. */
+    fun stagedBytesUsed(): Long = backend.stagedBytesUsed()
+
+    /** Switch staged sound directory, clear old grid staged files, and flush in-memory SoundPool samples when changing grids. */
     fun switchCacheDirectory(newDir: File) {
         scene.stopAll()
         _playing.value = 0
         _activeSources.value = emptyList()
-        backend.resetForGridSwitch(newDir = newDir, clearOldDir = false)
+        backend.resetForGridSwitch(newDir = newDir, clearOldDir = true)
     }
 
     /** Stop active 3D sounds, unload SoundPool samples, and delete staged Ogg files for the current grid. */
@@ -269,14 +282,24 @@ class SoundController(
             voiceState: StateFlow<VoiceSessionState>,
             isSpatialChannel: StateFlow<Boolean>,
             foregroundTickMs: Long = TICK_MS,
+            onSuspend: () -> Unit = {},
+            onResume: () -> Unit = {},
             onFullTick: () -> Unit,
             onVoiceSpatialTick: () -> Unit,
         ) {
             val activeGate = combine(powerProfile, voiceState, isSpatialChannel) { profile, vs, spatial ->
                 profile.spatialAudioTickEnabled || (vs == VoiceSessionState.CONNECTED && spatial)
             }
+            var suspended = false
             while (currentCoroutineContext().isActive) {
                 val profile = powerProfile.value
+                if (!profile.spatialAudioTickEnabled && !suspended) {
+                    suspended = true
+                    onSuspend()
+                } else if (profile.spatialAudioTickEnabled && suspended) {
+                    suspended = false
+                    onResume()
+                }
                 val spatialVoice = voiceState.value == VoiceSessionState.CONNECTED && isSpatialChannel.value
                 when {
                     profile.spatialAudioTickEnabled -> {

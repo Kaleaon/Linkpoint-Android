@@ -480,10 +480,7 @@ class MainActivity :
         val refPackage = referrer?.takeIf { it.scheme == "android-app" }?.host?.takeIf { it.isNotBlank() }
             ?: return null
         if (refPackage == packageName) return null
-        return runCatching {
-            val appInfo = packageManager.getApplicationInfo(refPackage, 0)
-            packageManager.getApplicationLabel(appInfo).toString().trim().takeIf { it.isNotEmpty() }
-        }.getOrNull()
+        return resolveApplicationLabel(packageManager, refPackage)
     }
 
     /**
@@ -512,6 +509,19 @@ class MainActivity :
         )
     }
 }
+
+internal fun resolveApplicationLabel(
+    packageManager: PackageManager,
+    packageName: String,
+): String? = runCatching {
+    val appInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        packageManager.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0))
+    } else {
+        @Suppress("DEPRECATION")
+        packageManager.getApplicationInfo(packageName, 0)
+    }
+    packageManager.getApplicationLabel(appInfo).toString().trim().takeIf { it.isNotEmpty() }
+}.getOrNull()
 
 internal fun shouldAutoRequestNotificationPermission(
     sdkInt: Int,

@@ -6,6 +6,7 @@ import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
+import app.linkpoint.viewer.audio.SystemAudioPolicyGate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -20,6 +21,9 @@ import kotlinx.coroutines.launch
  * Foreground incoming-call ringtone controller backed by Android's [RingtoneManager] using
  * [AudioAttributes.USAGE_NOTIFICATION_RINGTONE].
  *
+ * - Enforces [SystemAudioPolicyGate] (OS Silent, Vibrate, Do Not Disturb, and active call mode)
+ *   before requesting ringtone focus or starting playback so parcel music is never ducked when
+ *   ringing is suppressed.
  * - Uses native `Ringtone.isLooping = true` on all supported Android versions (minSdk 29+).
  * - Retains the coroutine replay fallback when a test or custom [RingtonePlayerBridge] reports
  *   `isNativeLoopingSupported = false`.
@@ -30,16 +34,19 @@ class IncomingCallRingtoneController internal constructor(
     private val scope: CoroutineScope,
     private val audioFocusCoordinator: AppAudioFocusCoordinator?,
     private val bridge: RingtonePlayerBridge,
+    private val policyGate: SystemAudioPolicyGate? = null,
     private val replayPollIntervalMs: Long = DEFAULT_REPLAY_POLL_INTERVAL_MS,
 ) {
     constructor(
         context: Context,
         scope: CoroutineScope,
         audioFocusCoordinator: AppAudioFocusCoordinator? = null,
+        policyGate: SystemAudioPolicyGate = SystemAudioPolicyGate(context),
     ) : this(
         scope = scope,
         audioFocusCoordinator = audioFocusCoordinator,
         bridge = AndroidRingtonePlayerBridge(context.applicationContext),
+        policyGate = policyGate,
     )
 
     private val lock = Any()
@@ -56,6 +63,11 @@ class IncomingCallRingtoneController internal constructor(
      * Start looping the device ringtone for [callId]. Idempotent if already ringing for [callId].
      */
     fun start(callId: String) {
+        if (policyGate != null && !policyGate.allowsIncomingRingtone()) {
+            stop()
+            return
+        }
+
         val jobToCancel: Job?
         synchronized(lock) {
             if (_isRinging.value && activeCallId == callId) return
@@ -65,10 +77,19 @@ class IncomingCallRingtoneController internal constructor(
         }
         jobToCancel?.cancel()
 
-        val _ = audioFocusCoordinator?.requestRingtoneFocus(focusOwner) { change ->
+        val focusResult = audioFocusCoordinator?.requestRingtoneFocus(focusOwner) { change ->
             if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
                 stop()
             }
+        }
+        if (focusResult != null && focusResult != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            synchronized(lock) {
+                if (activeCallId == callId) {
+                    activeCallId = null
+                    _isRinging.value = false
+                }
+            }
+            return
         }
 
         val started = runCatching { bridge.play() }.getOrDefault(false)
@@ -83,39 +104,42 @@ class IncomingCallRingtoneController internal constructor(
             return
         }
 
+        var stoppedConcurrently = false
         synchronized(lock) {
             if (activeCallId != callId) {
-                // Stopped concurrently while starting.
-                val _ = runCatching { bridge.stop() }
-                audioFocusCoordinator?.abandonRingtoneFocus(focusOwner)
-                return
-            }
-            _isRinging.value = true
-            if (!bridge.isNativeLoopingSupported) {
-                replayJob = scope.launch {
-                    while (isActive) {
-                        delay(replayPollIntervalMs)
-                        val stillActive = synchronized(lock) { _isRinging.value && activeCallId == callId }
-                        if (!stillActive) break
-                        val playing = try {
-                            bridge.isPlaying()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            false
-                        }
-                        if (!playing) {
-                            try {
-                                val _ = bridge.play()
+                stoppedConcurrently = true
+            } else {
+                _isRinging.value = true
+                if (!bridge.isNativeLoopingSupported) {
+                    replayJob = scope.launch {
+                        while (isActive) {
+                            delay(replayPollIntervalMs)
+                            val stillActive = synchronized(lock) { _isRinging.value && activeCallId == callId }
+                            if (!stillActive) break
+                            val playing = try {
+                                bridge.isPlaying()
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (_: Exception) {
-                                break
+                                false
+                            }
+                            if (!playing) {
+                                try {
+                                    val _ = bridge.play()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    break
+                                }
                             }
                         }
                     }
                 }
             }
+        }
+        if (stoppedConcurrently) {
+            val _ = runCatching { bridge.stop() }
+            audioFocusCoordinator?.abandonRingtoneFocus(focusOwner)
         }
     }
 

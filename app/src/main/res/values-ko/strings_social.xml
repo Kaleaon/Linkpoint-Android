@@ -23,10 +23,10 @@
     <string name="social_chat_messages">이름 *</string>
     <string name="social_chat_groups">그룹:</string>
     <string name="social_chat_is_typing">%1$s는 …</string>
-    <string name="social_chat_live">뚱 베어</string>
+    <string name="social_chat_live">실시간</string>
     <string name="social_chat_leave">나가기</string>
     <string name="social_chat_no_notices_received_in_during">이 세션 중 %1$s에서 수신 된 통지가 없습니다.</string>
-    <string name="social_info_dismiss">뚱 베어</string>
+    <string name="social_info_dismiss">닫기</string>
     <string name="social_info_new_folder">새로운 폴더</string>
     <string name="social_info_folder_name">Folder 이름</string>
     <string name="social_info_create">만들기</string>
@@ -82,10 +82,10 @@
     <string name="social_info_decline">팟캐스트</string>
     <string name="social_info_add_event_ics">이벤트 추가 (.ics)</string>
     <string name="social_info_export_ics">수출 .ics</string>
-    <string name="social_people_stop">뚱 베어</string>
+    <string name="social_people_stop">중지</string>
     <string name="social_people_remove_friend">친구를 제거</string>
     <string name="social_people_remove_from_your_friends_list">친구 목록에서 %1$s 제거?</string>
-    <string name="social_people_remove">제품정보</string>
+    <string name="social_people_remove">제거</string>
     <string name="social_people_my_profile">내 프로필</string>
     <string name="social_people_permissions">제출:</string>
     <string name="social_people_see_online">사이트 맵</string>
@@ -93,7 +93,7 @@
     <string name="social_people_modify_objects">개체 수정</string>
     <string name="social_people_map_backdrop">지도 Backdrop</string>
     <string name="social_people_offer">의 특징</string>
-    <string name="social_people_request">* 이름 *</string>
+    <string name="social_people_request">요청</string>
     <string name="social_people_look_at">더 보기</string>
     <string name="social_people_walk_to">오시는 길</string>
     <string name="social_people_pay_l">급여 L$</string>
@@ -128,7 +128,7 @@
     <string name="social_presence_and_logs_filter_by_resident_channel_or">거주자, 채널 또는 키워드로 필터 …</string>
     <string name="social_presence_and_logs_clear_chat_logs">명확한 채팅 로그?</string>
     <string name="social_presence_and_logs_delete_all_stored_local_chat">%1$s에 대한 모든 저장된 로컬 채팅, IM 및 그룹 성적을 삭제합니까? 이것은 undone이 될 수 없습니다.</string>
-    <string name="social_presence_and_logs_clear">뚱 베어</string>
+    <string name="social_presence_and_logs_clear">지우기</string>
     <string name="social_presence_and_logs_presence_switch_alt">Presence 및 스위치 Alt</string>
     <string name="social_presence_and_logs_auto_reply">자동 리플라이</string>
     <string name="social_presence_and_logs_sign_in_with_remember_checked">Quick Switching에 대한 계정을 추가하려면 여기를 클릭하십시오.</string>
@@ -213,7 +213,7 @@
     <string name="social_display_name_format_display_and_username">표시 이름 (username)</string>
     <string name="social_display_name_format_legacy_only">사용자 이름만</string>
     <string name="social_social_and_rlva_requests">요구: %1$s</string>
-    <string name="social_social_and_rlva_deny">뚱 베어</string>
+    <string name="social_social_and_rlva_deny">거부</string>
     <string name="social_social_and_rlva_grant">주요 특징</string>
     <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">RestrainedLove API (RLVa)는 기본적으로 비활성화됩니다. RLVa-enabled 첨부 파일을 사용하는 경우 설정 → 고급 및 안전에서 활성화하십시오.</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa는 활성적입니다. 개체는 현재 시청자의 제한을 무시하고 있습니다.</string>
@@ -225,9 +225,9 @@
     <string name="social_voice_title">WebRTC 음성</string>
     <string name="social_voice_pill_idle">ᄋᄋᄋ</string>
     <string name="social_voice_pill_joining">…에</string>
-    <string name="social_voice_pill_leaving">뚱 베어</string>
+    <string name="social_voice_pill_leaving">나가는 중…</string>
     <string name="social_voice_pill_error">음성 Err</string>
-    <string name="social_voice_pill_live">뚱 베어</string>
+    <string name="social_voice_pill_live">실시간</string>
     <string name="social_voice_pill_live_count">라이브 (%1$d)</string>
     <string name="social_voice_pill_muted">음소거됨</string>
     <string name="social_voice_pill_listen_only">팟캐스트</string>
@@ -263,7 +263,7 @@
     <string name="social_voice_ptt_transmitting">…에 대한</string>
     <string name="social_voice_ptt_tap_to_talk">탭으로 Talk</string>
     <string name="social_voice_ptt_tap_to_mute">Transmitting · 탭에서 Mute</string>
-    <string name="social_voice_ptt_state_transmitting">뚱 베어</string>
+    <string name="social_voice_ptt_state_transmitting">전송 중</string>
     <string name="social_voice_ptt_state_idle">아이들</string>
     <string name="social_voice_moderator_muted_self">moderator는 마이크를 뮤트했습니다. 푸시-투-토톡을 눌러 다시 한번 변하지 않습니다.</string>
     <string name="social_voice_moderator_unmuted_self">moderator는 mute를 들어 올리고 있습니다. 푸시-토톡을 눌러 통화를 할 준비가 되어 있습니다.</string>
@@ -334,10 +334,10 @@
     <string name="social_info_choose_attachment_point_mode">첨부 파일 포인트를 선택하고 추가하거나 모드를 대체하십시오.</string>
     <string name="social_info_detach_desc">avatar에서 재고로 다시 분리</string>
     <string name="social_outfit_attach_item_title">%1$s를 부착하십시오</string>
-    <string name="social_people_radar_legend_friend">뚱 베어</string>
+    <string name="social_people_radar_legend_friend">친구</string>
     <string name="social_people_radar_legend_resident">의정부</string>
     <string name="social_people_radar_legend_blocked">팟캐스트</string>
-    <string name="social_people_radar_legend_you">뚱 베어</string>
+    <string name="social_people_radar_legend_you">나</string>
     <string name="social_info_inventory_sort_newest">더 많은 정보</string>
     <string name="social_info_inventory_sort_alpha">A-Z의 특징</string>
     <plurals name="social_info_inventory_loaded_only">
@@ -358,7 +358,7 @@
     <string name="system_dialog_offer_block">팟캐스트</string>
     <string name="system_dialog_script_owner">소유자: %1$s</string>
     <string name="notif_action_reply">이름 *</string>
-    <string name="notif_direct_reply_you">뚱 베어</string>
+    <string name="notif_direct_reply_you">나</string>
     <string name="notif_direct_reply_disconnected_text">대답은 전송되지 않습니다 - 분리. 다시 연결 탭.</string>
     <string name="notif_direct_reply_disconnected_action">연결하기</string>
     <plurals name="radar_avatar_census">
@@ -376,28 +376,6 @@
     <string name="radar_object_focus">주요 특징</string>
     <string name="radar_object_beacon">팟캐스트</string>
     <string name="radar_object_unnamed">의문자</string>
-    <string name="chat_conference_invite_title">회의 초대</string>
-    <string name="chat_conference_invite_from">%1$s님의 초대</string>
-    <string name="chat_conference_join">참여</string>
-    <string name="chat_conference_decline">거절</string>
-    <string name="chat_conference_leave">나가기</string>
-    <string name="chat_conference_roster">참가자</string>
-    <string name="chat_conference_roster_title">회의 참가자</string>
-    <string name="chat_conference_roster_empty">아직 나열된 참가자가 없습니다.</string>
-    <string name="chat_conference_empty_transcript">이 회의에 아직 메시지가 없습니다.</string>
-    <string name="chat_conference_tap_to_open">탭하여 회의 열기</string>
-    <plurals name="chat_conference_participant_count">
-        <item quantity="other">참가자 %1$d명</item>
-    </plurals>
-    <string name="social_conference_select">회의</string>
-    <string name="social_conference_cancel">취소</string>
-    <string name="social_conference_selected_hint">2명 이상의 주민을 선택하세요</string>
-    <string name="social_conference_start">회의 시작</string>
-    <string name="social_conference_start_count">회의 시작 (%1$d)</string>
-    <string name="social_alt_switch_biometric_title">저장된 계정 잠금 해제</string>
-    <string name="social_alt_switch_biometric_subtitle">%1$s(으)로 로그인하려면 본인 확인을 완료하세요</string>
-    <string name="social_alt_switch_biometric_cancelled">생체 인식 잠금 해제가 취소되었습니다. 계정 전환이 중단되었습니다.</string>
-    <string name="social_alt_switch_biometric_failed">생체 인식 잠금 해제 실패: %1$s</string>
     <string name="notif_channel_private_im_name">개인 IM</string>
     <string name="notif_channel_private_im_desc">Linkpoint가 백그라운드에 있을 때의 직접 IM 및 스크립트 오브젝트 IM</string>
     <string name="notif_channel_group_chat_name">그룹 채팅 및 공지</string>
@@ -408,6 +386,21 @@
     <string name="notif_channel_inventory_offers_desc">Linkpoint가 백그라운드에 있을 때 수신되는 인벤토리 항목, 오브젝트 및 랜드마크 제안</string>
     <string name="notif_channel_world_alerts_name">월드 알림</string>
     <string name="notif_channel_world_alerts_desc">Linkpoint가 백그라운드에 있을 때의 텔레포트 초대, 친구 요청, 그룹 초대, 스크립트 대화상자 및 시뮬레이터 알림</string>
+    <plurals name="notif_unread_notifications_count">
+        <item quantity="other">읽지 않은 알림 %1$d개</item>
+    </plurals>
+    <plurals name="notif_conversations_count">
+        <item quantity="other">대화 %1$d개</item>
+    </plurals>
+    <plurals name="notif_pending_alerts_count">
+        <item quantity="other">대기 중인 알림 %1$d개</item>
+    </plurals>
+    <plurals name="notif_pending_offers_count">
+        <item quantity="other">대기 중인 제안 %1$d개</item>
+    </plurals>
+    <plurals name="notif_unread_messages_count">
+        <item quantity="other">읽지 않은 메시지 %1$d개</item>
+    </plurals>
     <string name="notif_fallback_resident">주민</string>
     <string name="notif_fallback_scripted_object">스크립트 오브젝트</string>
     <string name="notif_fallback_nearby">주변</string>
@@ -430,19 +423,35 @@
     <string name="notif_permission_debit">L$ 출금 경고 (%1$s): %2$s</string>
     <string name="notif_permission_request">권한 요청 (%1$s): %2$s</string>
     <string name="notif_world_alert_fallback">월드 알림</string>
-    <plurals name="notif_unread_notifications_count">
-        <item quantity="other">읽지 않은 알림 %1$d개</item>
+    <string name="chat_conference_invite_title">회의 초대</string>
+    <string name="chat_conference_invite_from">%1$s님의 초대</string>
+    <string name="chat_conference_join">참여</string>
+    <string name="chat_conference_decline">거절</string>
+    <string name="chat_conference_leave">나가기</string>
+    <string name="chat_conference_roster">참가자</string>
+    <string name="chat_conference_roster_title">회의 참가자</string>
+    <string name="chat_conference_roster_empty">아직 나열된 참가자가 없습니다.</string>
+    <string name="chat_conference_empty_transcript">이 회의에 아직 메시지가 없습니다.</string>
+    <string name="chat_conference_tap_to_open">탭하여 회의 열기</string>
+    <plurals name="chat_conference_participant_count">
+        <item quantity="other">참가자 %1$d명</item>
     </plurals>
-    <plurals name="notif_conversations_count">
-        <item quantity="other">대화 %1$d개</item>
-    </plurals>
-    <plurals name="notif_pending_alerts_count">
-        <item quantity="other">대기 중인 알림 %1$d개</item>
-    </plurals>
-    <plurals name="notif_pending_offers_count">
-        <item quantity="other">대기 중인 제안 %1$d개</item>
-    </plurals>
-    <plurals name="notif_unread_messages_count">
-        <item quantity="other">읽지 않은 메시지 %1$d개</item>
-    </plurals>
+    <string name="social_conference_select">회의</string>
+    <string name="social_conference_cancel">취소</string>
+    <string name="social_conference_selected_hint">2명 이상의 주민을 선택하세요</string>
+    <string name="social_conference_start">회의 시작</string>
+    <string name="social_conference_start_count">회의 시작 (%1$d)</string>
+    <string name="social_alt_switch_biometric_title">저장된 계정 잠금 해제</string>
+    <string name="social_alt_switch_biometric_subtitle">%1$s(으)로 로그인하려면 본인 확인을 완료하세요</string>
+    <string name="social_alt_switch_biometric_cancelled">생체 인식 잠금 해제가 취소되었습니다. 계정 전환이 중단되었습니다.</string>
+    <string name="social_alt_switch_biometric_failed">생체 인식 잠금 해제 실패: %1$s</string>
+    <string name="chat_queued_will_send_on_reconnect">대기 중 · 다시 연결되면 전송됩니다</string>
+    <string name="chat_queued_sending">전송 중…</string>
+    <string name="chat_queued_failed">전송 실패</string>
+    <string name="chat_queued_cancel">취소</string>
+    <string name="chat_queue_full_error">보낼 메시지함이 가득 찼습니다. 다시 연결될 때까지 기다리거나 대기 중인 메시지를 취소하세요.</string>
+    <string name="notif_direct_reply_queued_status">대기 중 · 다시 연결되면 전송됩니다</string>
+    <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
+    <string name="notif_channel_keyword_alerts_name">키워드 알림</string>
+    <string name="notif_channel_keyword_alerts_desc">Linkpoint가 백그라운드에 있을 때 감시 중인 채팅 채널에 사용자 지정 키워드가 나타나면 높은 우선순위로 알립니다</string>
 </resources>

@@ -99,9 +99,9 @@ internal fun splitCockpitWeights(windowWidthDp: Dp): Pair<Float, Float> = if (wi
     0.60f to 0.40f
 }
 
-internal fun SplitCockpitPane.badgeCount(tabBadges: Map<Tab, Int>): Int = when (this) {
-    SplitCockpitPane.CHAT -> tabBadges[Tab.CHAT] ?: 0
-    SplitCockpitPane.PEOPLE -> tabBadges[Tab.PEOPLE] ?: 0
+internal fun SplitCockpitPane.badgeCount(destinationBadges: Map<NavDestination, Int>): Int = when (this) {
+    SplitCockpitPane.CHAT -> destinationBadges[NavDestination.CHAT] ?: 0
+    SplitCockpitPane.PEOPLE -> destinationBadges[NavDestination.FRIENDS] ?: 0
     else -> 0
 }
 
@@ -193,9 +193,9 @@ internal fun resolveShellDestinationSelection(
 }
 
 internal fun shouldRouteChatTriggerToDockedCockpit(
-    currentTab: Tab,
+    currentDestination: NavDestination,
     splitCockpitAvailable: Boolean,
-): Boolean = currentTab == Tab.WORLD && splitCockpitAvailable
+): Boolean = currentDestination == NavDestination.WORLD && splitCockpitAvailable
 
 /**
  * Resolves the live [ScreenSubViewRegistry] key for the active docked [SplitCockpitPane],

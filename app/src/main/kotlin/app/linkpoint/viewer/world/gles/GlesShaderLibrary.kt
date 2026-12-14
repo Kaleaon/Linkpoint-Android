@@ -106,15 +106,15 @@ object GlesShaderCatalog {
         """
             layout(std140) uniform FrameUniforms {
                 highp mat4 uViewProj;
-                vec4 uFogColorWater;
-                vec4 uFogParams;
-                vec4 uFogInscatterPad;
+                highp vec4 uFogColorWater;
+                highp vec4 uFogParams;
+                highp vec4 uFogInscatterPad;
                 highp vec4 uCameraPosCount;
-                vec4 uLightDirPad;
-                vec4 uLightColorPad;
-                vec4 uAmbientColorPad;
+                highp vec4 uLightDirPad;
+                highp vec4 uLightColorPad;
+                highp vec4 uAmbientColorPad;
                 highp vec4 uLightPosRange[$MAX_POINT_LIGHTS];
-                vec4 uLightColorInt[$MAX_POINT_LIGHTS];
+                highp vec4 uLightColorInt[$MAX_POINT_LIGHTS];
             };
             #define uFogColor uFogColorWater.xyz
             #define uWaterHeight uFogColorWater.w
@@ -299,6 +299,7 @@ object GlesShaderCatalog {
                 "uDetail2",
                 "uDetail3",
                 "uDetailUse",
+                "uDetailFlipY",
                 "uTileScale",
                 "uLightDir",
                 "uLightColor",
@@ -317,6 +318,7 @@ object GlesShaderCatalog {
                 "uViewProj",
                 "uModel",
                 "uTex",
+                "uTexFlipY",
                 "uColor",
                 "uUvTransform",
                 "uUvRot",
@@ -344,6 +346,7 @@ object GlesShaderCatalog {
                 "uViewProj",
                 "uModel",
                 "uTex",
+                "uTexFlipY",
                 "uColor",
                 "uUvTransform",
                 "uUvRot",
@@ -365,6 +368,7 @@ object GlesShaderCatalog {
                 "uModel",
                 "uBones",
                 "uTex",
+                "uTexFlipY",
                 "uColor",
                 "uUvTransform",
                 "uUvRot",
@@ -393,6 +397,7 @@ object GlesShaderCatalog {
                 "uModel",
                 "uNormalMap",
                 "uUseNormalMap",
+                "uNormalMapFlipY",
                 "uTime",
                 "uCameraPos",
                 "uWaterHeight",
@@ -407,11 +412,11 @@ object GlesShaderCatalog {
         }
 
         GlesShaderProgramId.PARTICLE -> {
-            listOf("uViewProj", "uTex")
+            listOf("uViewProj", "uTex", "uTexFlipY")
         }
 
         GlesShaderProgramId.HUD -> {
-            listOf("uOrthoProj", "uModel", "uTex", "uColor", "uUvTransform", "uUvRot", "uAlphaCutoff")
+            listOf("uOrthoProj", "uModel", "uTex", "uTexFlipY", "uColor", "uUvTransform", "uUvRot", "uAlphaCutoff")
         }
 
         GlesShaderProgramId.GOD_RAYS -> {
@@ -484,6 +489,7 @@ object GlesShaderCatalog {
                 "uEmissiveMap",
                 "uPbrParams",
                 "uPbrMapFlags",
+                "uPbrMapFlipY",
                 "uKhrBaseXform",
                 "uKhrBaseRot",
                 "uKhrNormalXform",
@@ -751,6 +757,7 @@ object GlesShaderCatalog {
                 uniform sampler2D uDetail2;
                 uniform sampler2D uDetail3;
                 uniform vec4 uDetailUse;
+                uniform vec4 uDetailFlipY;
                 uniform vec3 uFallback0;
                 uniform vec3 uFallback1;
                 uniform vec3 uFallback2;
@@ -771,10 +778,14 @@ object GlesShaderCatalog {
                 void main() {
                     float comp = ${d.texFn}(uComposition, vUv).r * 3.0;
                     vec2 tuv = vUv * uTileScale;
-                    vec3 d0 = mix(uFallback0, ${d.texFn}(uDetail0, tuv).rgb, uDetailUse.x);
-                    vec3 d1 = mix(uFallback1, ${d.texFn}(uDetail1, tuv).rgb, uDetailUse.y);
-                    vec3 d2 = mix(uFallback2, ${d.texFn}(uDetail2, tuv).rgb, uDetailUse.z);
-                    vec3 d3 = mix(uFallback3, ${d.texFn}(uDetail3, tuv).rgb, uDetailUse.w);
+                    vec2 tuv0 = vec2(tuv.x, mix(tuv.y, 1.0 - tuv.y, uDetailFlipY.x));
+                    vec2 tuv1 = vec2(tuv.x, mix(tuv.y, 1.0 - tuv.y, uDetailFlipY.y));
+                    vec2 tuv2 = vec2(tuv.x, mix(tuv.y, 1.0 - tuv.y, uDetailFlipY.z));
+                    vec2 tuv3 = vec2(tuv.x, mix(tuv.y, 1.0 - tuv.y, uDetailFlipY.w));
+                    vec3 d0 = mix(uFallback0, ${d.texFn}(uDetail0, tuv0).rgb, uDetailUse.x);
+                    vec3 d1 = mix(uFallback1, ${d.texFn}(uDetail1, tuv1).rgb, uDetailUse.y);
+                    vec3 d2 = mix(uFallback2, ${d.texFn}(uDetail2, tuv2).rgb, uDetailUse.z);
+                    vec3 d3 = mix(uFallback3, ${d.texFn}(uDetail3, tuv3).rgb, uDetailUse.w);
                     vec3 albedo;
                     if (comp < 1.0) {
                         albedo = mix(d0, d1, clamp(comp, 0.0, 1.0));
@@ -884,13 +895,15 @@ object GlesShaderCatalog {
                 ${d.vIn} vec2 vUv;
                 $fsFrameDecls
                 uniform sampler2D uTex;
+                uniform float uTexFlipY;
                 uniform vec4 uColor;
                 uniform float uAlphaCutoff;
                 uniform float uGlow;
                 ${d.outDecl}
                 ${acesFilmSnippet("                ")}
                 void main() {
-                    vec4 tex = ${d.texFn}(uTex, vUv);
+                    vec2 sampleUv = vec2(vUv.x, mix(vUv.y, 1.0 - vUv.y, uTexFlipY));
+                    vec4 tex = ${d.texFn}(uTex, sampleUv);
                     vec4 base = tex * uColor;
                     if (uAlphaCutoff > 0.0 && base.a < uAlphaCutoff) discard;
                     vec3 col = base.rgb * (1.0 + uGlow * (0.65 + uBloomStrength * 0.55));
@@ -917,7 +930,7 @@ object GlesShaderCatalog {
                     """
                     ${frameUniformsBlock("                    ")}
                     layout(std140) uniform BoneUniforms {
-                        mat4 uBones[$maxBones];
+                        highp mat4 uBones[$maxBones];
                     };
                     """,
                     "                ",
@@ -1019,6 +1032,7 @@ object GlesShaderCatalog {
                 ${d.vIn} vec2 vUv;
                 uniform sampler2D uNormalMap;
                 uniform float uUseNormalMap;
+                uniform float uNormalMapFlipY;
                 uniform ${d.highp} float uTime;
                 uniform ${d.highp} vec3 uCameraPos;
                 uniform float uWaterHeight;
@@ -1036,8 +1050,10 @@ object GlesShaderCatalog {
                     ${d.highp} vec2 uv2 = p * 1.45 + uWaveDirs.zw * (uTime * 0.06);
                     vec3 n;
                     if (uUseNormalMap > 0.5) {
-                        vec3 n1 = ${d.texFn}(uNormalMap, uv1).xyz * 2.0 - 1.0;
-                        vec3 n2 = ${d.texFn}(uNormalMap, uv2).xyz * 2.0 - 1.0;
+                        ${d.highp} vec2 nuv1 = vec2(uv1.x, mix(uv1.y, 1.0 - uv1.y, uNormalMapFlipY));
+                        ${d.highp} vec2 nuv2 = vec2(uv2.x, mix(uv2.y, 1.0 - uv2.y, uNormalMapFlipY));
+                        vec3 n1 = ${d.texFn}(uNormalMap, nuv1).xyz * 2.0 - 1.0;
+                        vec3 n2 = ${d.texFn}(uNormalMap, nuv2).xyz * 2.0 - 1.0;
                         n = normalize(vec3((n1.xy + n2.xy) * 0.35, 1.0));
                     } else {
                         $proceduralWaves
@@ -1086,9 +1102,11 @@ object GlesShaderCatalog {
                 ${d.vIn} vec4 vColor;
                 ${d.vIn} vec2 vUv;
                 uniform sampler2D uTex;
+                uniform float uTexFlipY;
                 ${d.outDecl}
                 void main() {
-                    vec4 tex = ${d.texFn}(uTex, vUv);
+                    vec2 sampleUv = vec2(vUv.x, mix(vUv.y, 1.0 - vUv.y, uTexFlipY));
+                    vec4 tex = ${d.texFn}(uTex, sampleUv);
                     vec4 outCol = tex * vColor;
                     if (outCol.a < 0.02) discard;
                     ${d.outAssign} = outCol;
@@ -1124,11 +1142,13 @@ object GlesShaderCatalog {
                 precision mediump float;
                 ${d.vIn} vec2 vUv;
                 uniform sampler2D uTex;
+                uniform float uTexFlipY;
                 uniform vec4 uColor;
                 uniform float uAlphaCutoff;
                 ${d.outDecl}
                 void main() {
-                    vec4 base = ${d.texFn}(uTex, vUv) * uColor;
+                    vec2 sampleUv = vec2(vUv.x, mix(vUv.y, 1.0 - vUv.y, uTexFlipY));
+                    vec4 base = ${d.texFn}(uTex, sampleUv) * uColor;
                     if (uAlphaCutoff > 0.0 && base.a < uAlphaCutoff) discard;
                     if (base.a < 0.01) discard;
                     ${d.outAssign} = base;
@@ -1169,7 +1189,7 @@ object GlesShaderCatalog {
         val maxBones = if (isEs3) MAX_GPU_BONES_ES3 else MAX_GPU_BONES_ES2
         val boneDecl =
             if (isEs3) {
-                "layout(std140) uniform BoneUniforms { mat4 uBones[$maxBones]; };"
+                "layout(std140) uniform BoneUniforms { highp mat4 uBones[$maxBones]; };"
             } else {
                 "uniform mat4 uBones[$maxBones];"
             }
@@ -1517,6 +1537,7 @@ object GlesShaderCatalog {
                 uniform float uWaterHeight;
                 uniform ${d.highp} vec3 uCameraPos;
                 uniform sampler2D uTex;
+                uniform float uTexFlipY;
                 uniform vec4 uColor;
                 uniform float uAlphaCutoff;
                 uniform float uGlow;
@@ -1524,7 +1545,8 @@ object GlesShaderCatalog {
                 uniform vec3 uEmissiveFactor;
                 ${acesFilmSnippet("                ")}
                 void main() {
-                    vec4 tex = ${d.texFn}(uTex, vUv);
+                    vec2 sampleUv = vec2(vUv.x, mix(vUv.y, 1.0 - vUv.y, uTexFlipY));
+                    vec4 tex = ${d.texFn}(uTex, sampleUv);
                     vec4 base = tex * uColor;
                     if (uAlphaCutoff > 0.0 && base.a < uAlphaCutoff) discard;
                     vec3 n = normalize(vNormal);
@@ -1553,6 +1575,7 @@ object GlesShaderCatalog {
             ${d.vIn} vec2 vUv;
             ${frameUniformsBlock("            ")}
             uniform sampler2D uTex;
+            uniform float uTexFlipY;
             uniform sampler2D uNormalMap;
             uniform sampler2D uMetallicRoughnessMap;
             uniform sampler2D uEmissiveMap;
@@ -1565,6 +1588,7 @@ object GlesShaderCatalog {
             uniform float uFullbright;
             uniform vec4 uPbrParams;
             uniform vec4 uPbrMapFlags;
+            uniform vec4 uPbrMapFlipY;
             uniform vec3 uEmissiveFactor;
             uniform vec4 uKhrBaseXform;
             uniform vec2 uKhrBaseRot;
@@ -1628,7 +1652,8 @@ object GlesShaderCatalog {
 
             void main() {
                 vec2 baseUv = (uPbrParams.z > 0.5) ? khrUv(vUv, uKhrBaseXform, uKhrBaseRot) : vUv;
-                vec4 tex = ${d.texFn}(uTex, baseUv);
+                vec2 baseSampleUv = vec2(baseUv.x, mix(baseUv.y, 1.0 - baseUv.y, uTexFlipY));
+                vec4 tex = ${d.texFn}(uTex, baseSampleUv);
                 vec4 base = tex * uColor;
                 if (uAlphaCutoff > 0.0 && base.a < uAlphaCutoff) discard;
                 vec3 geomN = normalize(vNormal);
@@ -1636,7 +1661,8 @@ object GlesShaderCatalog {
                 vec3 n = geomN;
                 if (uPbrMapFlags.x > 0.5) {
                     vec2 normUv = khrUv(vUv, uKhrNormalXform, uKhrNormalRot);
-                    vec3 mapN = ${d.texFn}(uNormalMap, normUv).xyz * 2.0 - 1.0;
+                    vec2 normSampleUv = vec2(normUv.x, mix(normUv.y, 1.0 - normUv.y, uPbrMapFlipY.x));
+                    vec3 mapN = ${d.texFn}(uNormalMap, normSampleUv).xyz * 2.0 - 1.0;
                     mat3 tbn = cotangentFrame(geomN, vWorldPos, normUv);
                     n = normalize(tbn * mapN);
                 }
@@ -1651,7 +1677,8 @@ object GlesShaderCatalog {
                 vec3 emissive = uEmissiveFactor;
                 if (uPbrMapFlags.z > 0.5) {
                     vec2 emUv = khrUv(vUv, uKhrEmissiveXform, uKhrEmissiveRot);
-                    emissive *= srgbToLinear(${d.texFn}(uEmissiveMap, emUv).rgb);
+                    vec2 emSampleUv = vec2(emUv.x, mix(emUv.y, 1.0 - emUv.y, uPbrMapFlipY.z));
+                    emissive *= srgbToLinear(${d.texFn}(uEmissiveMap, emSampleUv).rgb);
                 }
 
                 vec3 shaded;
@@ -1661,7 +1688,8 @@ object GlesShaderCatalog {
                     float metallic = clamp(uPbrParams.x, 0.0, 1.0);
                     if (uPbrMapFlags.y > 0.5) {
                         vec2 mrUv = khrUv(vUv, uKhrMrXform, uKhrMrRot);
-                        vec3 mr = ${d.texFn}(uMetallicRoughnessMap, mrUv).rgb;
+                        vec2 mrSampleUv = vec2(mrUv.x, mix(mrUv.y, 1.0 - mrUv.y, uPbrMapFlipY.y));
+                        vec3 mr = ${d.texFn}(uMetallicRoughnessMap, mrSampleUv).rgb;
                         ao = mr.r;
                         roughness = clamp(mr.g * uPbrParams.y, 0.04, 1.0);
                         metallic = clamp(mr.b * uPbrParams.x, 0.0, 1.0);
