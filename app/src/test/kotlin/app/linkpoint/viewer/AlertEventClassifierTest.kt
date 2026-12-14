@@ -285,4 +285,71 @@ class AlertEventClassifierTest {
         )
         assertNull(AlertEventClassifier.classifyPresentedNotification(groupNotice))
     }
+
+    @Test
+    fun `keyword matcher overrides chat, group chat, and conference classification when matched in enabled scope`() {
+        val senderId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val confId = UUID.randomUUID()
+        val matcher = KeywordAlertMatcher.compile(
+            KeywordAlertConfig(
+                enabled = true,
+                rawKeywords = "event, Kalea",
+                includeAvatarName = false,
+                wholeWordsOnly = true,
+                watchLocalChat = true,
+                watchPrivateIm = true,
+                watchGroupChat = true,
+            ),
+        )
+
+        val localMatch = AlertEventClassifier.classifyChat(
+            ChatEntry(1L, ChatKind.LOCAL, senderId, "Aria", "Live event starts now!", timestampMs = 1_000L),
+            keywordMatcher = matcher,
+        )
+        assertEquals(UiSoundEffect.KEYWORD_ALERT, localMatch?.soundEffect)
+        assertEquals(AlertBackgroundChannel.KEYWORD_ALERTS, localMatch?.backgroundChannel)
+        assertEquals(senderId, localMatch?.senderId)
+
+        val localNoMatch = AlertEventClassifier.classifyChat(
+            ChatEntry(2L, ChatKind.LOCAL, senderId, "Aria", "Just saying hello", timestampMs = 1_100L),
+            keywordMatcher = matcher,
+        )
+        assertEquals(UiSoundEffect.CHAT_MESSAGE, localNoMatch?.soundEffect)
+        assertEquals(AlertBackgroundChannel.LOCAL_CHAT, localNoMatch?.backgroundChannel)
+
+        val groupMatch = AlertEventClassifier.classifyGroupChat(
+            GroupChatEntry(3L, groupId, senderId, "Bob", "Hey Kalea check this out", timestampMs = 1_200L),
+            keywordMatcher = matcher,
+        )
+        assertEquals(UiSoundEffect.KEYWORD_ALERT, groupMatch?.soundEffect)
+        assertEquals(AlertBackgroundChannel.KEYWORD_ALERTS, groupMatch?.backgroundChannel)
+
+        val confMatch = AlertEventClassifier.classifyConferenceChat(
+            ConferenceChatEntry(4L, confId, senderId, "Carol", "Big event tonight", timestampMs = 1_300L),
+            keywordMatcher = matcher,
+        )
+        assertEquals(UiSoundEffect.KEYWORD_ALERT, confMatch?.soundEffect)
+        assertEquals(AlertBackgroundChannel.KEYWORD_ALERTS, confMatch?.backgroundChannel)
+
+        // Outgoing, historical, and system messages never trigger keyword alerts.
+        assertNull(
+            AlertEventClassifier.classifyChat(
+                ChatEntry(5L, ChatKind.LOCAL, senderId, "Me", "event", outgoing = true, timestampMs = 1_400L),
+                keywordMatcher = matcher,
+            ),
+        )
+        assertNull(
+            AlertEventClassifier.classifyChat(
+                ChatEntry(6L, ChatKind.LOCAL, senderId, "Aria", "event", isHistorical = true, timestampMs = 1_500L),
+                keywordMatcher = matcher,
+            ),
+        )
+        assertNull(
+            AlertEventClassifier.classifyChat(
+                ChatEntry(7L, ChatKind.SYSTEM, null, "System", "event", timestampMs = 1_600L),
+                keywordMatcher = matcher,
+            ),
+        )
+    }
 }

@@ -14,6 +14,17 @@
     <string name="world_area_search_hover_text">隐藏文本</string>
     <string name="world_area_search_lights">灯光</string>
     <string name="world_area_search_no_matching_objects_or_residents">附近没有匹配对象或居民.</string>
+    <string name="world_area_search_action_focus">聚焦</string>
+    <string name="world_area_search_action_beacon">信标</string>
+    <string name="world_area_search_action_clear_beacon">清除信标</string>
+    <string name="world_area_search_action_touch">触摸</string>
+    <string name="world_area_search_action_sit">坐下</string>
+    <string name="world_area_search_action_stand">站起</string>
+    <string name="world_area_search_action_more">更多操作</string>
+    <string name="world_area_search_action_inspect">检查对象</string>
+    <string name="world_area_search_action_owner_profile">所有者资料</string>
+    <string name="world_area_search_action_resident_profile">居民资料</string>
+    <string name="world_area_search_action_pay">支付 L$</string>
     <string name="world_build_studio_name">名称</string>
     <string name="world_build_studio_description">说明</string>
     <string name="world_build_studio_update_name_description">更新名称描述( D)</string>
@@ -648,4 +659,34 @@
     <string name="world_planet_leave">离开</string>
     <string name="world_planet_leave_confirm_title">离开世界？</string>
     <string name="world_planet_leave_confirm_message">要离开 %1$s 并返回登录界面吗？</string>
+
+    <!-- Offline PlanetScreen HUD & movement controls -->
+    <string name="planet_readout_grounded">地面</string>
+    <string name="planet_readout_airborne">空中</string>
+    <string name="planet_readout_position">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
+    <string name="planet_status_subtitle">%1$s · 种子 %2$d · %3$s</string>
+    <string name="planet_action_leave">离开</string>
+    <string name="planet_action_look_up">视角 ↑</string>
+    <string name="planet_action_look_up_cd">向上看</string>
+    <string name="planet_action_look_down">视角 ↓</string>
+    <string name="planet_action_look_down_cd">向下看</string>
+    <string name="planet_action_turn_left_cd">向左转</string>
+    <string name="planet_action_turn_right_cd">向右转</string>
+    <string name="planet_action_strafe_left_cd">向左平移</string>
+    <string name="planet_action_strafe_right_cd">向右平移</string>
+    <string name="planet_action_forward_cd">前进</string>
+    <string name="planet_action_backward_cd">后退</string>
+    <string name="planet_action_jump">跳跃</string>
+    <string name="planet_action_fly">飞行</string>
+    <string name="planet_action_fly_active">飞行 ✓</string>
+    <string name="planet_fly_state_on">飞行中</string>
+    <string name="planet_fly_state_off">步行中</string>
+    <string name="planet_hold_state_held">按住</string>
+    <string name="planet_hold_state_released">已松开</string>
+
+    <string name="world_places_tab_destinations">目的地</string>
+    <string name="world_places_destinations_hint">点击任意 SLurl 链接即可传送</string>
+    <string name="world_places_destinations_open_fullscreen">全屏打开</string>
+    <string name="world_places_destinations_reload">重新加载</string>
+    <string name="world_places_destinations_reload_cd">重新加载目的地指南</string>
 </resources>
