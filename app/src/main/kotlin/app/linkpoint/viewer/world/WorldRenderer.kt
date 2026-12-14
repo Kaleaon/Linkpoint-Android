@@ -34,12 +34,13 @@ import app.linkpoint.viewer.world.shared.DiagnosticTextureInfo
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
-import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
+import app.linkpoint.viewer.world.shared.SharedParticleStepCoordinator
 import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
 import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
+import app.linkpoint.viewer.world.shared.SharedProjectedWorldLabelCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
@@ -48,12 +49,9 @@ import app.linkpoint.viewer.world.shared.SharedViewportPickCoordinator
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.VirtualAccessibilityTarget
-import app.linkpoint.viewer.world.shared.WorldLabelProjector
 import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
 import com.google.android.filament.*
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import java.nio.ByteBuffer
 import java.util.Collections
 import java.util.IdentityHashMap
@@ -496,7 +494,6 @@ class WorldRenderer(
 
     @Volatile private var currentBudget = frameGovernor.currentSnapshot
     private val bgPrepWorker = BackgroundFramePrepWorker("linkpoint-filament-frame-prep")
-    private var particleStepCounter = 0L
 
     /**
      * Punctual light entities (design §6, E-3 renderer remainder): localId →
@@ -550,7 +547,8 @@ class WorldRenderer(
         maxEstimatedBytes = MAX_SCULPT_CACHE_BYTES,
         estimateFaceBytes = GpuFace::estimatedGpuBytes,
     )
-    private val emitters = HashMap<Long, Pair<Int, ParticleEmitter>>()
+    private val particleStepCoordinator = SharedParticleStepCoordinator()
+    private val particleStepGroups = HashMap<Pair<UUID, Boolean>, ArrayList<ParticleSprite>>()
     private val tm get() = engine.transformManager
     private val rm get() = engine.renderableManager
 
@@ -826,41 +824,25 @@ class WorldRenderer(
     /** When true, taps on the 3D viewport cast a multi-hit diagnostic ray including self avatar & attachments. */
     @Volatile override var diagnosticPickMode: Boolean = false
 
-    private val _projectedWorldLabels = MutableStateFlow<List<ProjectedWorldLabel>>(emptyList())
-    override val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>> = _projectedWorldLabels.asStateFlow()
-    private var lastProjectedLabelsNanos = 0L
+    private val projectedLabels = SharedProjectedWorldLabelCoordinator()
+    override val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>> get() = projectedLabels.projectedWorldLabels
 
-    @Volatile override var showHoverTextLabels: Boolean = true
+    override var showHoverTextLabels: Boolean
+        get() = projectedLabels.showHoverTextLabels
         set(value) {
-            if (field != value) {
-                field = value
-                lastProjectedLabelsNanos = 0L
-                if (!value) {
-                    pruneProjectedLabelsImmediate()
-                }
-            }
+            projectedLabels.showHoverTextLabels = value
         }
 
-    @Volatile override var showAvatarNameplateLabels: Boolean = true
+    override var showAvatarNameplateLabels: Boolean
+        get() = projectedLabels.showAvatarNameplateLabels
         set(value) {
-            if (field != value) {
-                field = value
-                lastProjectedLabelsNanos = 0L
-                if (!value) {
-                    pruneProjectedLabelsImmediate()
-                }
-            }
+            projectedLabels.showAvatarNameplateLabels = value
         }
 
-    @Volatile override var allowAvatarNameplateLabels: Boolean = true
+    override var allowAvatarNameplateLabels: Boolean
+        get() = projectedLabels.allowAvatarNameplateLabels
         set(value) {
-            if (field != value) {
-                field = value
-                lastProjectedLabelsNanos = 0L
-                if (!value) {
-                    pruneProjectedLabelsImmediate()
-                }
-            }
+            projectedLabels.allowAvatarNameplateLabels = value
         }
 
     /** Callback invoked on the main thread with front-to-back diagnostic ray hits when [diagnosticPickMode] is true. */
@@ -1544,10 +1526,7 @@ class WorldRenderer(
         started = false
         lastFrame = 0L
         lastRenderedFrameNanos = 0L
-        lastProjectedLabelsNanos = 0L
-        if (_projectedWorldLabels.value.isNotEmpty()) {
-            _projectedWorldLabels.value = emptyList()
-        }
+        projectedLabels.reset()
         displayPowerMonitor.stop()
         Choreographer.getInstance().removeFrameCallback(this)
         trimDispatcher.onStopped()
@@ -2219,63 +2198,22 @@ class WorldRenderer(
         syncQualityPostOptions()
         syncAuroraFog(auroraFrame)
         stepParticles(dt)
-        updateProjectedWorldLabels(pose, now)
-    }
-
-    private fun pruneProjectedLabelsImmediate() {
-        val current = _projectedWorldLabels.value
-        if (current.isEmpty()) return
-        val allowHover = showHoverTextLabels
-        val allowAvatars = showAvatarNameplateLabels && allowAvatarNameplateLabels
-        val filtered = when {
-            !allowHover && !allowAvatars -> emptyList()
-            !allowHover -> current.filter { it.kind != ProjectedWorldLabelKind.HOVER_TEXT }
-            !allowAvatars -> current.filter { it.kind != ProjectedWorldLabelKind.AVATAR_NAMEPLATE }
-            else -> current
-        }
-        if (filtered.size != current.size) {
-            _projectedWorldLabels.value = filtered
-        }
-    }
-
-    private fun updateProjectedWorldLabels(pose: CameraPose, nowNanos: Long) {
-        val allowHover = showHoverTextLabels
-        val allowAvatars = showAvatarNameplateLabels && allowAvatarNameplateLabels
-        if (destroyed || cubemapPoseOverride != null || (!allowHover && !allowAvatars) || viewportWidth <= 0 || viewportHeight <= 0) {
-            if (_projectedWorldLabels.value.isNotEmpty()) {
-                _projectedWorldLabels.value = emptyList()
-            }
-            return
-        }
-        if (lastProjectedLabelsNanos != 0L &&
-            nowNanos - lastProjectedLabelsNanos < WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS
-        ) {
-            return
-        }
-        lastProjectedLabelsNanos = nowNanos
-        val isStereo = stereoPreviewEnabled && viewportWidth >= 2
-        val activePose = if (isStereo) lastStereoEyes?.first ?: pose else pose
-        val vpWidth = if (isStereo) (viewportWidth / 2).coerceAtLeast(1) else viewportWidth
-        val next = WorldLabelProjector.projectLabels(
+        projectedLabels.update(
             session = session,
-            pose = activePose,
+            pose = pose,
             fovDegrees = fovDegrees,
             nearPlane = CAMERA_NEAR,
             farPlane = drawDistanceMeters,
             selfLocalId = ownLocalId,
-            width = viewportWidth,
-            height = viewportHeight,
-            showHoverText = allowHover,
-            showAvatarNameplates = showAvatarNameplateLabels,
-            allowAvatarNames = allowAvatarNameplateLabels,
-            nowNanos = nowNanos,
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+            nowNanos = now,
+            destroyed = destroyed,
+            cubemapPoseOverride = cubemapPoseOverride,
+            stereoPreviewEnabled = stereoPreviewEnabled,
+            lastStereoEyes = lastStereoEyes,
             derenderedIds = assetBlacklist.objectAndAvatarIds,
-            viewportOffsetX = 0,
-            viewportWidth = vpWidth,
         )
-        if (WorldLabelProjector.labelsChanged(_projectedWorldLabels.value, next)) {
-            _projectedWorldLabels.value = next
-        }
     }
 
     @Volatile private var ownLocalId: Long? = null
@@ -5906,104 +5844,36 @@ class WorldRenderer(
     // ---- particles -----------------------------------------------------------------------------
 
     private fun stepParticles(dt: Float) {
-        val seen = HashSet<Long>()
-        val groups = HashMap<Pair<UUID, Boolean>, ArrayList<ParticleSprite>>()
-        val filter = renderDebugFilter
-        val isMouselook = cameraRig.mode == CameraMode.MOUSELOOK
         val budget = currentBudget
-        val maxParticleDist = minOf(PARTICLE_DISTANCE, drawDistanceMeters)
-        val culler = frustumCuller
-        val selfUuid = session.selfId
-        val isolatedId = filter.isolatedLocalId
-        val divisor = budget.particleStepDivisor.coerceAtLeast(1)
-        particleStepCounter++
-        var totalBudgeted = 0
-        val blacklist = assetBlacklist
-        val derenderedIds = blacklist.objectAndAvatarIds
-        val blacklistedTexIds = blacklist.textureIds
-        if ((filter.showParticles || isolatedId != null) && budget.maxParticles > 0) {
-            for (o in session.scene.particleObjects()) {
-                val p = o.particles ?: continue
-                if (AvatarTextureSlots.isInvisibleTexture(p.textureId)) continue
-                if (blacklistedTexIds.isNotEmpty() && p.textureId in blacklistedTexIds) continue
-                if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(o, session.scene, derenderedIds, selfUuid)) continue
-                val attachRoot = if (!o.isAvatar) session.scene.attachmentRoot(o) else null
-                if (attachRoot != null && AttachmentPoint.isHud(attachRoot.attachmentPoint)) continue
-                val ownerAvatar = if (attachRoot != null) {
-                    session.scene.get(attachRoot.parentId)?.takeIf { it.isAvatar } ?: continue
-                } else {
-                    null
-                }
-                val isSelfAtt = ownerAvatar != null && (ownerAvatar.localId == ownLocalId || (selfUuid != null && ownerAvatar.fullId == selfUuid))
-                val ownerJellyDolled = ownerAvatar != null && avatarRenderer.isJellyDolled(ownerAvatar.localId)
-                val wt = if (attachRoot != null && ownerAvatar != null) {
-                    val avWt = session.scene.worldTransform(ownerAvatar) ?: continue
-                    avatarRenderer.attachmentWorldTransform(
-                        ownerAvatar,
-                        avWt.first,
-                        avWt.second,
-                        attachRoot,
-                        o,
-                        session.scene,
-                        isRigged = drawn[o.localId]?.isRiggedAttachment == true,
-                    )?.let { it.first to it.second } ?: avWt
-                } else {
-                    session.scene.worldTransform(o) ?: continue
-                }
-                val dx = wt.first.x - camPos[0]
-                val dy = wt.first.y - camPos[1]
-                val dz = wt.first.z - camPos[2]
-                val d2 = dx * dx + dy * dy + dz * dz
-                val isMeshObj = o.sculpt?.kind == SculptKind.MESH
-                val isSculptObj = o.sculpt?.kind == SculptKind.SCULPT
-                val isPrimObj = !o.isAvatar && o.sculpt == null
-                if (!WorldRenderOptimization.shouldEmitParticles(
-                        localId = o.localId,
-                        filter = filter,
-                        isAttachment = attachRoot != null,
-                        isSelfAttachment = isSelfAtt,
-                        isMesh = isMeshObj,
-                        isSculpt = isSculptObj,
-                        isPrim = isPrimObj,
-                        isMouselook = isMouselook,
-                        ownerJellyDolled = ownerJellyDolled,
-                        distSq = d2,
-                        maxDistanceMeters = maxParticleDist,
-                    )
-                ) {
-                    continue
-                }
-                if (isolatedId != o.localId && !isSelfAtt && culler != null && d2 > 64f &&
-                    !culler.intersectsSphere(wt.first, meshRadius(o).coerceAtLeast(2f))
-                ) {
-                    continue
-                }
-                seen += o.localId
-                val key = p.hashCode() * 31 + p.startColor.contentHashCode() + p.endColor.contentHashCode()
-                var e = emitters[o.localId]
-                if (e == null || e.first != key) {
-                    e = key to ParticleEmitter(p)
-                    emitters[o.localId] = e
-                }
-                if (divisor <= 1 || d2 <= 256f || (particleStepCounter + o.localId) % divisor == 0L) {
-                    val effectiveDt = if (divisor > 1 && d2 > 256f) dt * divisor else dt
-                    e.second.step(effectiveDt, wt.first, wt.second)
-                }
-                if (totalBudgeted >= budget.maxParticles) continue
-                val sprites = e.second.sprites()
-                if (sprites.isEmpty()) continue
-                val remaining = budget.maxParticles - totalBudgeted
-                val batch = groups.getOrPut(p.textureId to p.emissive) { ArrayList(minOf(sprites.size, remaining)) }
-                if (sprites.size <= remaining) {
-                    batch += sprites
-                    totalBudgeted += sprites.size
-                } else {
-                    for (idx in 0 until remaining) batch += sprites[idx]
-                    totalBudgeted += remaining
-                }
-            }
-        }
-        emitters.keys.retainAll(seen)
+        val groups = particleStepCoordinator.step(
+            dt = dt,
+            scene = session.scene,
+            camX = camPos[0],
+            camY = camPos[1],
+            camZ = camPos[2],
+            drawDistanceMeters = drawDistanceMeters,
+            filter = renderDebugFilter,
+            isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
+            maxParticles = budget.maxParticles,
+            particleStepDivisor = budget.particleStepDivisor,
+            frustumCuller = frustumCuller,
+            assetBlacklist = assetBlacklist,
+            ownLocalId = ownLocalId,
+            selfUuid = session.selfId,
+            isJellyDolled = avatarRenderer::isJellyDolled,
+            attachmentWorldTransform = { ownerAvatar, avPos, avRot, attachRoot, o ->
+                avatarRenderer.attachmentWorldTransform(
+                    ownerAvatar,
+                    avPos,
+                    avRot,
+                    attachRoot,
+                    o,
+                    session.scene,
+                    isRigged = drawn[o.localId]?.isRiggedAttachment == true,
+                )?.let { it.first to it.second }
+            },
+            outGroups = particleStepGroups,
+        ).groups
         val l = FloatArray(3)
         val u = FloatArray(3)
         camera.getLeftVector(l)
@@ -6559,6 +6429,8 @@ class WorldRenderer(
         particleBatches.clear()
         particleTextureApplied.clear()
         particleBatchTextures.clear()
+        particleStepCoordinator.clear()
+        particleStepGroups.clear()
         predictivePreloadCoordinator.clearWarmQueue()
         if (sharedPool.textureStreamer.onTexturePooled === sharedTexturePooledListener) {
             sharedPool.textureStreamer.onTexturePooled = null
@@ -6604,7 +6476,6 @@ class WorldRenderer(
         const val AVATAR_SKIN_DISTANCE = 48f
         const val AVATAR_GPU_SKIN_DISTANCE = 96f
         const val AVATAR_ATTACHMENT_MIN_RADIUS = 0.85f
-        const val PARTICLE_DISTANCE = 96f
         const val MAX_CREATE_PER_SYNC = 40
         const val MAX_PREDICTIVE_WARM_QUEUE = 48
         const val PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS = 100_000_000L
