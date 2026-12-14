@@ -27,11 +27,13 @@
     <string name="chat_link_copy_message">Copy message</string>
     <string name="chat_link_copy_specific_link">Copy link: %1$s</string>
     <string name="chat_link_open_copy_menu_a11y">Open copy options</string>
+    <string name="diagnostics_copy_system_info">Copy System Info</string>
     <string name="diagnostics_copy_telemetry">Copy Telemetry Snapshot</string>
     <string name="diagnostics_live_telemetry_title">Live Simulator Telemetry</string>
     <string name="diagnostics_packet_loss_label">Packet Loss</string>
     <string name="diagnostics_ping_rtt_label">Ping RTT</string>
     <string name="diagnostics_sim_fps_label">Sim FPS</string>
+    <string name="diagnostics_system_info_copied">Copied system info to clipboard.</string>
     <string name="diagnostics_telemetry_age_days">%1$dd ago</string>
     <string name="diagnostics_telemetry_age_hours">%1$dh ago</string>
     <string name="diagnostics_telemetry_age_minutes">%1$dm ago</string>

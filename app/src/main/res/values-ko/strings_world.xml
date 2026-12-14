@@ -81,6 +81,11 @@
     <string name="teleport_error_payment_info_required">이 목적지는 결제 정보 등록이 필요합니다.</string>
     <string name="teleport_error_region_full">목적지 리전이 가득 찼습니다.</string>
     <string name="teleport_failed_with_reason">텔레포트 실패: %1$s</string>
+    <string name="teleport_maturity_account_current_only">계정 등급: %1$s</string>
+    <string name="teleport_maturity_account_summary">계정 등급: %1$s · 최대 %2$s 허용</string>
+    <string name="teleport_maturity_raise_and_retry">등급 올리고 다시 시도</string>
+    <string name="teleport_maturity_raising">등급 업데이트 중…</string>
+    <string name="teleport_maturity_settings">등급 설정</string>
     <string name="world_action_buy_linden">L$%1$d 구매</string>
     <string name="world_action_derender_perm">렌더링 (Perm)</string>
     <string name="world_action_derender_temp">디어렌더 (Temp)</string>

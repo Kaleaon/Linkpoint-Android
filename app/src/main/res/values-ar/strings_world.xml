@@ -91,6 +91,11 @@
     <string name="teleport_error_payment_info_required">تتطلب الوجهة وجود معلومات دفع مسجلة في الحساب.</string>
     <string name="teleport_error_region_full">المنطقة الوجهة ممتلئة.</string>
     <string name="teleport_failed_with_reason">فشل الانتقال الفوري: %1$s</string>
+    <string name="teleport_maturity_account_current_only">تصنيف الحساب: %1$s</string>
+    <string name="teleport_maturity_account_summary">تصنيف الحساب: %1$s · مؤهل حتى %2$s</string>
+    <string name="teleport_maturity_raise_and_retry">رفع التصنيف وإعادة المحاولة</string>
+    <string name="teleport_maturity_raising">جارٍ تحديث التصنيف…</string>
+    <string name="teleport_maturity_settings">إعدادات النضج</string>
     <string name="world_action_buy_linden">شراء L$%1$d</string>
     <string name="world_action_derender_perm">إخفاء العرض (دائم)</string>
     <string name="world_action_derender_temp">إخفاء العرض (مؤقت)</string>

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -23,10 +24,12 @@ FIXTURE_DIRS = (
 FIXTURE_FILES = (
     ".coderabbit.yaml",
     "AGENTS.md",
+    "README.md",
     "app/src/main/AndroidManifest.xml",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
     "gradle/libs.versions.toml",
+    "gradle/verification-metadata.xml",
     "gradlew",
     "tools/compile_materials.sh",
 )
@@ -465,25 +468,29 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture()
         ruleset_path = fixture / ".github/rulesets/main-protection.json"
         ruleset = json.loads(ruleset_path.read_text(encoding="utf-8"))
-        ruleset["rules"] = [r for r in ruleset["rules"] if r.get("type") != "merge_queue"]
+        ruleset["rules"] = [rule for rule in ruleset["rules"] if rule.get("type") != "merge_queue"]
         ruleset_path.write_text(json.dumps(ruleset, indent=2) + "\n", encoding="utf-8")
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('main-protection.json: missing required rule "merge_queue"', result.stderr)
 
-    def test_fails_when_merge_queue_grouping_strategy_is_not_allgreen(self) -> None:
+    def test_fails_when_merge_queue_parameters_mismatch(self) -> None:
         fixture = self._create_repo_fixture()
         ruleset_path = fixture / ".github/rulesets/main-protection.json"
         ruleset = json.loads(ruleset_path.read_text(encoding="utf-8"))
         for rule in ruleset["rules"]:
             if rule.get("type") == "merge_queue":
                 rule["parameters"]["grouping_strategy"] = "HEADGREEN"
+                rule["parameters"]["merge_method"] = "MERGE"
+                rule["parameters"]["check_response_timeout_minutes"] = 30
         ruleset_path.write_text(json.dumps(ruleset, indent=2) + "\n", encoding="utf-8")
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("merge_queue.grouping_strategy must be ALLGREEN", result.stderr)
+        self.assertIn("merge_queue.grouping_strategy", result.stderr)
+        self.assertIn("merge_queue.merge_method", result.stderr)
+        self.assertIn("merge_queue.check_response_timeout_minutes", result.stderr)
 
     def test_fails_when_android_manifest_has_duplicate_attributes(self) -> None:
         fixture = self._create_repo_fixture()
@@ -509,6 +516,195 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("required file 'app/src/main/AndroidManifest.xml' is missing", result.stderr)
+
+    def test_passes_with_synced_docs_and_guardrail_parity(self) -> None:
+        fixture = self._create_repo_fixture()
+        agents_text = (fixture / "AGENTS.md").read_text(encoding="utf-8")
+        auto_publish_text = (fixture / "docs/AUTO-PUBLISH.md").read_text(encoding="utf-8")
+        self.assertIn(":app:assembleDebugAndroidTest", agents_text)
+        self.assertIn(":app:pixel6Api34AtdDebugAndroidTest", agents_text)
+        self.assertIn(":app:assembleDebugAndroidTest", auto_publish_text)
+        self.assertIn("verify / Verify Gate", auto_publish_text)
+        self.assertIn("verify / Android App Instrumentation & JNI Tests", auto_publish_text)
+
+        result = self._run_guardrails(fixture)
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"Expected exit code 0.\nstdout:\n{result.stdout}\nstderr:\n{result.stderr}",
+        )
+
+    def test_fails_when_agents_md_refresh_command_omits_android_test_task(self) -> None:
+        fixture = self._create_repo_fixture()
+        agents_path = fixture / "AGENTS.md"
+        content = agents_path.read_text(encoding="utf-8")
+        target = ":app:assembleRelease :app:assembleDebugAndroidTest --write-verification-metadata"
+        replacement = ":app:assembleRelease --write-verification-metadata"
+        self.assertIn(target, content)
+        agents_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "AGENTS.md: local --write-verification-metadata command must include :app:assembleDebugAndroidTest",
+            result.stderr,
+        )
+
+    def test_fails_when_auto_publish_refresh_command_omits_android_test_task(self) -> None:
+        fixture = self._create_repo_fixture()
+        doc_path = fixture / "docs/AUTO-PUBLISH.md"
+        content = doc_path.read_text(encoding="utf-8")
+        target = ":app:assembleRelease :app:assembleDebugAndroidTest --write-verification-metadata"
+        replacement = ":app:assembleRelease --write-verification-metadata"
+        self.assertIn(target, content)
+        doc_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "docs/AUTO-PUBLISH.md: local --write-verification-metadata command must include :app:assembleDebugAndroidTest",
+            result.stderr,
+        )
+
+    def test_fails_when_agents_md_omits_managed_device_command(self) -> None:
+        fixture = self._create_repo_fixture()
+        agents_path = fixture / "AGENTS.md"
+        content = agents_path.read_text(encoding="utf-8")
+        target = ":app:pixel6Api34AtdDebugAndroidTest"
+        self.assertIn(target, content)
+        agents_path.write_text(content.replace(target, ":app:testDebugUnitTest"), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "AGENTS.md: must document local :app:pixel6Api34AtdDebugAndroidTest instrumentation command",
+            result.stderr,
+        )
+
+    def test_fails_when_auto_publish_omits_required_status_check(self) -> None:
+        fixture = self._create_repo_fixture()
+        doc_path = fixture / "docs/AUTO-PUBLISH.md"
+        content = doc_path.read_text(encoding="utf-8")
+        target = "verify / Verify Gate"
+        self.assertIn(target, content)
+        doc_path.write_text(content.replace(target, "verify / Omitted Check"), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            'docs/AUTO-PUBLISH.md: missing required status check "verify / Verify Gate"',
+            result.stderr,
+        )
+
+    def test_fails_when_docs_claim_push_triggered_publishing(self) -> None:
+        cases = (
+            (
+                "AGENTS.md",
+                "code pushes to `main` are verified and published once by `.github/workflows/publish.yml`.",
+            ),
+            (
+                "docs/AUTO-PUBLISH.md",
+                "**Trigger** — every push to `main` that changes code or build files.",
+            ),
+            (
+                "README.md",
+                "This repo publishes itself: every code push to `main` is tested, built, and released automatically.",
+            ),
+        )
+        for rel_path, stale_claim in cases:
+            with self.subTest(doc=rel_path):
+                fixture = self._create_repo_fixture()
+                doc_path = fixture / rel_path
+                content = doc_path.read_text(encoding="utf-8")
+                doc_path.write_text(content + f"\n{stale_claim}\n", encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f"{rel_path}: claims push-triggered publishing to main, but .github/workflows/publish.yml has no push trigger",
+                    result.stderr,
+                )
+
+    def test_fails_when_res_xml_is_malformed(self) -> None:
+        fixture = self._create_repo_fixture()
+        res_xml = sorted((fixture / "app/src/main/res").rglob("*.xml"))[0]
+        rel = res_xml.relative_to(fixture).as_posix()
+        res_xml.write_text("<resources><string name=\"broken\">unclosed</resources>\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"{rel} is not well-formed XML", result.stderr)
+        self.assertIn("line 1, column", result.stderr)
+
+    def test_fails_when_verification_metadata_xml_is_malformed(self) -> None:
+        fixture = self._create_repo_fixture()
+        metadata_path = fixture / "gradle/verification-metadata.xml"
+        metadata_path.write_text("<verification-metadata><unclosed></verification-metadata>\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("gradle/verification-metadata.xml is not well-formed XML", result.stderr)
+        self.assertIn("line 1, column", result.stderr)
+
+    def test_fails_when_required_xml_paths_are_missing(self) -> None:
+        with self.subTest(missing="gradle/verification-metadata.xml"):
+            fixture = self._create_repo_fixture()
+            (fixture / "gradle/verification-metadata.xml").unlink()
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("required file 'gradle/verification-metadata.xml' is missing", result.stderr)
+
+        with self.subTest(missing="app/src/main/res"):
+            fixture = self._create_repo_fixture()
+            shutil.rmtree(fixture / "app/src/main/res")
+
+            result = self._run_guardrails(fixture)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("required directory 'app/src/main/res' is missing", result.stderr)
+
+    def test_reports_all_malformed_xml_files_in_sorted_order(self) -> None:
+        fixture = self._create_repo_fixture()
+        manifest_path = fixture / "app/src/main/AndroidManifest.xml"
+        res_xml = sorted((fixture / "app/src/main/res").rglob("*.xml"))[0]
+        res_rel = res_xml.relative_to(fixture).as_posix()
+        metadata_path = fixture / "gradle/verification-metadata.xml"
+
+        manifest_path.write_text("<manifest><unclosed></manifest>\n", encoding="utf-8")
+        res_xml.write_text("<resources><unclosed></resources>\n", encoding="utf-8")
+        metadata_path.write_text("<verification-metadata><unclosed></verification-metadata>\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        manifest_idx = result.stderr.find("app/src/main/AndroidManifest.xml is not well-formed XML")
+        res_idx = result.stderr.find(f"{res_rel} is not well-formed XML")
+        metadata_idx = result.stderr.find("gradle/verification-metadata.xml is not well-formed XML")
+        self.assertNotEqual(manifest_idx, -1, msg=result.stderr)
+        self.assertNotEqual(res_idx, -1, msg=result.stderr)
+        self.assertNotEqual(metadata_idx, -1, msg=result.stderr)
+        self.assertLess(manifest_idx, res_idx)
+        self.assertLess(res_idx, metadata_idx)
+
+    def test_fails_with_clear_error_when_python3_is_missing(self) -> None:
+        fixture = self._create_repo_fixture()
+        fake_bin = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for tool in ("awk", "bash", "dirname", "env", "git", "sed", "sha256sum", "shasum", "tail", "tr"):
+            resolved = shutil.which(tool)
+            if resolved:
+                (fake_bin / tool).symlink_to(resolved)
+
+        env = dict(os.environ)
+        env["PATH"] = str(fake_bin)
+        result = subprocess.run(
+            ["/bin/bash", str(fixture / "tools/ci/check_repo_guardrails.sh")],
+            cwd=fixture,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("python3 is required to validate XML files", result.stderr)
 
 
 if __name__ == "__main__":

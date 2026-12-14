@@ -245,6 +245,22 @@
     <string name="settings_lovense_test_pulse">試験パルス</string>
     <string name="settings_lovense_toy_item">• %1$s (%2$s、電池:%3$s)</string>
     <string name="settings_lovense_trusted_owners_header">信頼できる所有者(%1$d)</string>
+    <string name="settings_maturity_desc_adult">一般、モデレート、アダルトのリージョンと検索結果。</string>
+    <string name="settings_maturity_desc_general">一般レーティングのリージョン、区画、検索結果のみ。</string>
+    <string name="settings_maturity_desc_moderate">一般およびモデレートのリージョン、イベント、検索結果。</string>
+    <string name="settings_maturity_ineligible">このアカウントでは利用できません（上限: %1$s）。</string>
+    <string name="settings_maturity_notice_disconnected">サーバー同期されたアカウントのレーティングを表示・変更するにはグリッドに接続してください。</string>
+    <string name="settings_maturity_notice_unsupported">このグリッドはレーティング設定の変更に対応していません。</string>
+    <string name="settings_maturity_option_adult">アダルト (A)</string>
+    <string name="settings_maturity_option_general">一般 (G)</string>
+    <string name="settings_maturity_option_moderate">モデレート (M)</string>
+    <string name="settings_maturity_subtitle_current_max">%1$s · 上限 %2$s</string>
+    <string name="settings_maturity_subtitle_current_only">現在: %1$s</string>
+    <string name="settings_maturity_subtitle_unavailable">このグリッドでは利用不可</string>
+    <string name="settings_maturity_sync_failed">アカウントのレーティングを更新できませんでした: %1$s</string>
+    <string name="settings_maturity_synced">アカウントのレーティングを %1$s に同期しました。</string>
+    <string name="settings_maturity_syncing">アカウントのレーティングをグリッドと同期中…</string>
+    <string name="settings_maturity_title">アカウントのレーティング</string>
     <plurals name="settings_mcp_confirm_clear_audit_message">
         <item quantity="other">永久に%1$d録画MCPツールコール監査エントリをすべて削除します。</item>
     </plurals>

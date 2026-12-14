@@ -27,11 +27,13 @@
     <string name="chat_link_copy_message">본문 바로가기</string>
     <string name="chat_link_copy_specific_link">복사 링크: %1$s</string>
     <string name="chat_link_open_copy_menu_a11y">비밀번호 *</string>
+    <string name="diagnostics_copy_system_info">시스템 정보 복사</string>
     <string name="diagnostics_copy_telemetry">텔레메트리 스냅샷 복사</string>
     <string name="diagnostics_live_telemetry_title">실시간 시뮬레이터 텔레메트리</string>
     <string name="diagnostics_packet_loss_label">패킷 손실</string>
     <string name="diagnostics_ping_rtt_label">Ping RTT</string>
     <string name="diagnostics_sim_fps_label">Sim FPS</string>
+    <string name="diagnostics_system_info_copied">시스템 정보를 클립보드에 복사했습니다.</string>
     <string name="diagnostics_telemetry_age_days">%1$d일 전</string>
     <string name="diagnostics_telemetry_age_hours">%1$d시간 전</string>
     <string name="diagnostics_telemetry_age_minutes">%1$d분 전</string>

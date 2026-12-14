@@ -85,6 +85,11 @@
     <string name="teleport_error_payment_info_required">La destination nécessite des informations de paiement enregistrées.</string>
     <string name="teleport_error_region_full">La région de destination est pleine.</string>
     <string name="teleport_failed_with_reason">Échec de la téléportation : %1$s</string>
+    <string name="teleport_maturity_account_current_only">Maturité du compte : %1$s</string>
+    <string name="teleport_maturity_account_summary">Maturité du compte : %1$s · Éligible jusqu’à %2$s</string>
+    <string name="teleport_maturity_raise_and_retry">Augmenter le niveau et réessayer</string>
+    <string name="teleport_maturity_raising">Mise à jour du niveau…</string>
+    <string name="teleport_maturity_settings">Paramètres de maturité</string>
     <string name="world_action_buy_linden">Acheter L$%1$d</string>
     <string name="world_action_derender_perm">Débardeur (Perm)</string>
     <string name="world_action_derender_temp">Débardeur (Temp)</string>

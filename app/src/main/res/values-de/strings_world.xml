@@ -83,6 +83,11 @@
     <string name="teleport_error_payment_info_required">Für dieses Ziel müssen Zahlungsinformationen hinterlegt sein.</string>
     <string name="teleport_error_region_full">Die Zielregion ist voll.</string>
     <string name="teleport_failed_with_reason">Teleport fehlgeschlagen: %1$s</string>
+    <string name="teleport_maturity_account_current_only">Konto-Einstufung: %1$s</string>
+    <string name="teleport_maturity_account_summary">Konto-Einstufung: %1$s · Berechtigt bis %2$s</string>
+    <string name="teleport_maturity_raise_and_retry">Einstufung erhöhen &amp; erneut versuchen</string>
+    <string name="teleport_maturity_raising">Einstufung wird aktualisiert…</string>
+    <string name="teleport_maturity_settings">Altersfreigabe-Einstellungen</string>
     <string name="world_action_buy_linden">L$%1$d kaufen</string>
     <string name="world_action_derender_perm">Ausblenden (Dauerh.)</string>
     <string name="world_action_derender_temp">Ausblenden (Temp.)</string>

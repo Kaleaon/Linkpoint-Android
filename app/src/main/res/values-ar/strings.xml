@@ -27,11 +27,13 @@
     <string name="chat_link_copy_message">رسالة</string>
     <string name="chat_link_copy_specific_link">وصلة نسخ: %1$s</string>
     <string name="chat_link_open_copy_menu_a11y">خيارات النسخ المفتوحة</string>
+    <string name="diagnostics_copy_system_info">نسخ معلومات النظام</string>
     <string name="diagnostics_copy_telemetry">نسخ لقطة القياس</string>
     <string name="diagnostics_live_telemetry_title">قياس المحاكي المباشر</string>
     <string name="diagnostics_packet_loss_label">فقدان الحزم</string>
     <string name="diagnostics_ping_rtt_label">زمن استجابة Ping</string>
     <string name="diagnostics_sim_fps_label">إطارات المحاكي</string>
+    <string name="diagnostics_system_info_copied">تم نسخ معلومات النظام إلى الحافظة.</string>
     <string name="diagnostics_telemetry_age_days">قبل %1$dي</string>
     <string name="diagnostics_telemetry_age_hours">قبل %1$dس</string>
     <string name="diagnostics_telemetry_age_minutes">قبل %1$dد</string>

@@ -85,6 +85,11 @@
     <string name="teleport_error_payment_info_required">O destino exige informações de pagamento cadastradas.</string>
     <string name="teleport_error_region_full">A região de destino está cheia.</string>
     <string name="teleport_failed_with_reason">Falha no teletransporte: %1$s</string>
+    <string name="teleport_maturity_account_current_only">Classificação da conta: %1$s</string>
+    <string name="teleport_maturity_account_summary">Classificação da conta: %1$s · Elegível até %2$s</string>
+    <string name="teleport_maturity_raise_and_retry">Aumentar classificação e tentar novamente</string>
+    <string name="teleport_maturity_raising">Atualizando classificação…</string>
+    <string name="teleport_maturity_settings">Configurações de maturidade</string>
     <string name="world_action_buy_linden">Compre L$%1$d</string>
     <string name="world_action_derender_perm">Ocultar (Perm.)</string>
     <string name="world_action_derender_temp">Ocultar (Temp.)</string>

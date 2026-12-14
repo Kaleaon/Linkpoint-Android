@@ -27,11 +27,13 @@
     <string name="chat_link_copy_message">Копировать сообщение</string>
     <string name="chat_link_copy_specific_link">Копировать ссылку: %1$s</string>
     <string name="chat_link_open_copy_menu_a11y">Открыть параметры копирования</string>
+    <string name="diagnostics_copy_system_info">Копировать сведения о системе</string>
     <string name="diagnostics_copy_telemetry">Копировать снимок телеметрии</string>
     <string name="diagnostics_live_telemetry_title">Живая телеметрия симулятора</string>
     <string name="diagnostics_packet_loss_label">Потеря пакетов</string>
     <string name="diagnostics_ping_rtt_label">Пинг RTT</string>
     <string name="diagnostics_sim_fps_label">FPS сима</string>
+    <string name="diagnostics_system_info_copied">Сведения о системе скопированы в буфер обмена.</string>
     <string name="diagnostics_telemetry_age_days">%1$d д назад</string>
     <string name="diagnostics_telemetry_age_hours">%1$d ч назад</string>
     <string name="diagnostics_telemetry_age_minutes">%1$d мин назад</string>
