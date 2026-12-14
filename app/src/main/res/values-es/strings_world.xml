@@ -640,4 +640,7 @@
     <string name="world_tool_dock_detent_peek">Vista rápida del encabezado</string>
     <string name="world_tool_dock_detent_compact">Altura compacta</string>
     <string name="world_tool_dock_detent_expanded">Altura expandida</string>
+    <string name="world_planet_leave">Salir</string>
+    <string name="world_planet_leave_confirm_title">¿Salir del mundo?</string>
+    <string name="world_planet_leave_confirm_message">¿Salir de %1$s y volver a la pantalla de inicio de sesión?</string>
 </resources>

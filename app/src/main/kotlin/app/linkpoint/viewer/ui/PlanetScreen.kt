@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.view.SurfaceView
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import app.linkpoint.core.worlds.MoveInput
 import app.linkpoint.core.worlds.WorldSession
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
@@ -54,6 +56,7 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
     val inputRef = remember { AtomicReference(MoveInput.NONE) }
     var fly by remember { mutableStateOf(false) }
     var readout by remember { mutableStateOf("") }
+    var showLeaveConfirm by remember(session) { mutableStateOf(false) }
     var rendererErrorDetail by remember {
         mutableStateOf(
             FilamentRuntimeState.initError?.let { err ->
@@ -63,7 +66,25 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
     }
 
     fun update(transform: (MoveInput) -> MoveInput) {
-        inputRef.updateAndGet(transform)
+        val _ = inputRef.updateAndGet(transform)
+    }
+
+    fun requestLeaveConfirm() {
+        update {
+            it.copy(
+                strafe = 0.0,
+                forward = 0.0,
+                yawDelta = 0.0,
+                pitchDelta = 0.0,
+                jump = false,
+                descend = false,
+            )
+        }
+        showLeaveConfirm = true
+    }
+
+    BackHandler(enabled = !showLeaveConfirm) {
+        requestLeaveConfirm()
     }
 
     LaunchedEffect(session) {
@@ -139,10 +160,10 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
                         )
                     }
                     ThemedButton(
-                        onClick = { host.leaveWorld() },
+                        onClick = { requestLeaveConfirm() },
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier.testTag("planet_leave"),
-                    ) { Text("Leave") }
+                    ) { Text(stringResource(R.string.world_planet_leave)) }
                 }
             }
 
@@ -214,6 +235,21 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
                 Spacer(Modifier.size(4.dp))
             }
         }
+    }
+
+    if (showLeaveConfirm) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_planet_leave_confirm_title),
+            message = stringResource(R.string.world_planet_leave_confirm_message, session.params.name),
+            confirmLabel = stringResource(R.string.world_planet_leave),
+            onConfirm = {
+                showLeaveConfirm = false
+                host.leaveWorld()
+            },
+            onDismiss = { showLeaveConfirm = false },
+            confirmTestTag = "planet_leave_confirm",
+            dismissTestTag = "planet_leave_dismiss",
+        )
     }
 }
 

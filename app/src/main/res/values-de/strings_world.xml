@@ -629,4 +629,7 @@
     <string name="world_tool_dock_detent_peek">Kopfzeilen-Vorschau</string>
     <string name="world_tool_dock_detent_compact">Kompakte Höhe</string>
     <string name="world_tool_dock_detent_expanded">Erweiterte Höhe</string>
+    <string name="world_planet_leave">Verlassen</string>
+    <string name="world_planet_leave_confirm_title">Welt verlassen?</string>
+    <string name="world_planet_leave_confirm_message">%1$s verlassen und zum Anmeldebildschirm zurückkehren?</string>
 </resources>

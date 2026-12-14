@@ -640,4 +640,7 @@
     <string name="world_tool_dock_detent_peek">Cabeçalho recolhido</string>
     <string name="world_tool_dock_detent_compact">Altura compacta</string>
     <string name="world_tool_dock_detent_expanded">Altura expandida</string>
+    <string name="world_planet_leave">Sair</string>
+    <string name="world_planet_leave_confirm_title">Sair do mundo?</string>
+    <string name="world_planet_leave_confirm_message">Sair de %1$s e voltar para a tela de login?</string>
 </resources>

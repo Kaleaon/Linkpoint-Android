@@ -618,4 +618,7 @@
     <string name="world_tool_dock_detent_peek">ヘッダーのみ表示</string>
     <string name="world_tool_dock_detent_compact">コンパクト表示</string>
     <string name="world_tool_dock_detent_expanded">拡大表示</string>
+    <string name="world_planet_leave">退出</string>
+    <string name="world_planet_leave_confirm_title">ワールドを退出しますか？</string>
+    <string name="world_planet_leave_confirm_message">%1$s を退出してログイン画面に戻りますか？</string>
 </resources>

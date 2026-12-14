@@ -673,4 +673,7 @@
     <string name="world_tool_dock_detent_peek">رأس المعاينة</string>
     <string name="world_tool_dock_detent_compact">ارتفاع مضغوط</string>
     <string name="world_tool_dock_detent_expanded">ارتفاع موسّع</string>
+    <string name="world_planet_leave">مغادرة</string>
+    <string name="world_planet_leave_confirm_title">مغادرة العالم؟</string>
+    <string name="world_planet_leave_confirm_message">هل تريد مغادرة %1$s والعودة إلى شاشة تسجيل الدخول؟</string>
 </resources>

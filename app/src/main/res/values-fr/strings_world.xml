@@ -640,4 +640,7 @@
     <string name="world_tool_dock_detent_peek">Aperçu de l\'en-tête</string>
     <string name="world_tool_dock_detent_compact">Hauteur compacte</string>
     <string name="world_tool_dock_detent_expanded">Hauteur étendue</string>
+    <string name="world_planet_leave">Quitter</string>
+    <string name="world_planet_leave_confirm_title">Quitter le monde ?</string>
+    <string name="world_planet_leave_confirm_message">Quitter %1$s et revenir à l\'écran de connexion ?</string>
 </resources>

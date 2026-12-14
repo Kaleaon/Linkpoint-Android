@@ -618,4 +618,7 @@
     <string name="world_tool_dock_detent_peek">헤더 미리보기</string>
     <string name="world_tool_dock_detent_compact">간략 높이</string>
     <string name="world_tool_dock_detent_expanded">확장 높이</string>
+    <string name="world_planet_leave">나가기</string>
+    <string name="world_planet_leave_confirm_title">월드를 나가시겠습니까?</string>
+    <string name="world_planet_leave_confirm_message">%1$s에서 나가고 로그인 화면으로 돌아가시겠습니까?</string>
 </resources>
