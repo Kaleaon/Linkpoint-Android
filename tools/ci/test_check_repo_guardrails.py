@@ -447,25 +447,29 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         fixture = self._create_repo_fixture()
         ruleset_path = fixture / ".github/rulesets/main-protection.json"
         ruleset = json.loads(ruleset_path.read_text(encoding="utf-8"))
-        ruleset["rules"] = [r for r in ruleset["rules"] if r.get("type") != "merge_queue"]
+        ruleset["rules"] = [rule for rule in ruleset["rules"] if rule.get("type") != "merge_queue"]
         ruleset_path.write_text(json.dumps(ruleset, indent=2) + "\n", encoding="utf-8")
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('main-protection.json: missing required rule "merge_queue"', result.stderr)
 
-    def test_fails_when_merge_queue_grouping_strategy_is_not_allgreen(self) -> None:
+    def test_fails_when_merge_queue_parameters_mismatch(self) -> None:
         fixture = self._create_repo_fixture()
         ruleset_path = fixture / ".github/rulesets/main-protection.json"
         ruleset = json.loads(ruleset_path.read_text(encoding="utf-8"))
         for rule in ruleset["rules"]:
             if rule.get("type") == "merge_queue":
                 rule["parameters"]["grouping_strategy"] = "HEADGREEN"
+                rule["parameters"]["merge_method"] = "MERGE"
+                rule["parameters"]["check_response_timeout_minutes"] = 30
         ruleset_path.write_text(json.dumps(ruleset, indent=2) + "\n", encoding="utf-8")
 
         result = self._run_guardrails(fixture)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("merge_queue.grouping_strategy must be ALLGREEN", result.stderr)
+        self.assertIn("merge_queue.grouping_strategy", result.stderr)
+        self.assertIn("merge_queue.merge_method", result.stderr)
+        self.assertIn("merge_queue.check_response_timeout_minutes", result.stderr)
 
     def test_fails_when_android_manifest_has_duplicate_attributes(self) -> None:
         fixture = self._create_repo_fixture()

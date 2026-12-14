@@ -177,7 +177,9 @@ class ClassificationTest(unittest.TestCase):
 
         self.assertEqual(decision.classification, "waiting")
         self.assertFalse(decision.should_enable_auto_merge)
-        self.assertEqual(decision.failing_checks, ("verify / Verify Gate",))
+        self.assertEqual(
+            decision.failing_checks, ("verify / Verify Gate",)
+        )
 
     def test_pending_or_missing_required_check_blocks_auto_merge(self) -> None:
         checks = list(make_passing_checks())

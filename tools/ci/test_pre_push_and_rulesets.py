@@ -145,6 +145,7 @@ assert args[0] == "api"
 method = "GET"
 input_file = None
 endpoint = None
+fields = {{}}
 i = 1
 while i < len(args):
     arg = args[i]
@@ -153,6 +154,10 @@ while i < len(args):
         i += 2
     elif arg == "--input":
         input_file = args[i + 1]
+        i += 2
+    elif arg in ("-F", "-f"):
+        k, v = args[i + 1].split("=", 1)
+        fields[k] = True if v == "true" else (False if v == "false" else v)
         i += 2
     elif arg == "-H":
         i += 2
@@ -186,6 +191,14 @@ elif method == "PUT" and "/rulesets/" in endpoint:
     state["calls"].append(["PUT", endpoint, payload["name"]])
     state_path.write_text(json.dumps(state), encoding="utf-8")
     print(json.dumps(payload))
+elif method == "GET" and endpoint.startswith("/repos/") and endpoint.count("/") == 3:
+    repo_settings = state.setdefault("repo", {{"delete_branch_on_merge": True}})
+    print(json.dumps(repo_settings))
+elif method == "PATCH" and endpoint.startswith("/repos/") and endpoint.count("/") == 3:
+    repo_settings = state.setdefault("repo", {{"delete_branch_on_merge": False}})
+    repo_settings.update(fields)
+    state_path.write_text(json.dumps(state), encoding="utf-8")
+    print(json.dumps(repo_settings))
 else:
     sys.stderr.write(f"unexpected gh call: {{method}} {{endpoint}}\\n")
     sys.exit(1)

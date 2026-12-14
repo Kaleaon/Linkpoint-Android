@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Applies or verifies the declarative GitHub Repository Rulesets defined in
-# .github/rulesets/main-protection.json and .github/rulesets/shared-branches-protection.json.
+# .github/rulesets/main-protection.json and .github/rulesets/shared-branches-protection.json,
+# and enables native automatic head-branch deletion (delete_branch_on_merge=true).
 #
 # Usage:
 #   ./tools/ci/apply_main_ruleset.sh [--repo owner/repo] [--dry-run | --verify]
@@ -69,6 +70,7 @@ if [ "$MODE" = "dry-run" ]; then
         echo "[apply_main_ruleset] Dry-run OK for ${REPO} (ruleset '${ruleset_name}'):"
         cat "$ruleset_file"
     done
+    echo "[apply_main_ruleset] Dry-run OK for ${REPO} (repository setting: delete_branch_on_merge=true)"
     exit 0
 fi
 
@@ -135,29 +137,6 @@ verify_live_ruleset() {
             end
         end
 
-        exp_mq = exp_rules.find { |r| r["type"] == "merge_queue" }
-        if exp_mq
-            mq = live_rules.find { |r| r["type"] == "merge_queue" }
-            if mq
-                mq_params = mq["parameters"] || {}
-                exp_mq_params = exp_mq["parameters"] || {}
-                %w[
-                    merge_method
-                    grouping_strategy
-                    check_response_timeout_minutes
-                    max_entries_to_build
-                    max_entries_to_merge
-                    min_entries_to_merge
-                    min_entries_to_merge_wait_minutes
-                ].each do |key|
-                    next unless exp_mq_params.key?(key)
-                    unless mq_params[key] == exp_mq_params[key]
-                        errors << "merge_queue.#{key} mismatch: live=#{mq_params[key].inspect}, expected=#{exp_mq_params[key].inspect}"
-                    end
-                end
-            end
-        end
-
         exp_pr = exp_rules.find { |r| r["type"] == "pull_request" }
         if exp_pr
             pr = live_rules.find { |r| r["type"] == "pull_request" }
@@ -195,6 +174,29 @@ verify_live_ruleset() {
             end
         end
 
+        exp_mq = exp_rules.find { |r| r["type"] == "merge_queue" }
+        if exp_mq
+            mq = live_rules.find { |r| r["type"] == "merge_queue" }
+            if mq
+                mq_params = mq["parameters"] || {}
+                exp_mq_params = exp_mq["parameters"] || {}
+                %w[
+                    grouping_strategy
+                    merge_method
+                    check_response_timeout_minutes
+                    max_entries_to_build
+                    max_entries_to_merge
+                    min_entries_to_merge
+                    min_entries_to_merge_wait_minutes
+                ].each do |key|
+                    next unless exp_mq_params.key?(key)
+                    unless mq_params[key] == exp_mq_params[key]
+                        errors << "merge_queue.#{key} mismatch: live=#{mq_params[key].inspect}, expected=#{exp_mq_params[key].inspect}"
+                    end
+                end
+            end
+        end
+
         unless errors.empty?
             errors.each { |e| STDERR.puts "apply_main_ruleset verify error (#{expected["name"]}): #{e}" }
             exit 1
@@ -214,6 +216,19 @@ check_active_branch_rulesets_present() {
         echo "apply_main_ruleset error: refs/heads/main has zero active branch rulesets on ${REPO}. Run ./tools/ci/apply_main_ruleset.sh --repo ${REPO} with repository admin credentials." >&2
         return 1
     fi
+}
+
+verify_repo_settings() {
+    local repo_json
+    repo_json="$(gh api "${API_HEADERS[@]}" "/repos/${REPO}")"
+    printf '%s' "$repo_json" | ruby -rjson -e '
+        repo = JSON.parse(STDIN.read)
+        unless repo["delete_branch_on_merge"] == true
+            STDERR.puts "apply_main_ruleset verify error: delete_branch_on_merge=#{repo["delete_branch_on_merge"].inspect} (expected true)"
+            exit 1
+        end
+        puts "[apply_main_ruleset] Verified delete_branch_on_merge=true on #{ARGV[0]}."
+    ' "$REPO"
 }
 
 apply_ruleset() {
@@ -242,6 +257,9 @@ if [ "$MODE" = "verify" ]; then
             verify_failed=1
         fi
     done
+    if ! verify_repo_settings; then
+        verify_failed=1
+    fi
     exit "$verify_failed"
 fi
 
@@ -249,10 +267,16 @@ for ruleset_file in "${RULESET_FILES[@]}"; do
     apply_ruleset "$ruleset_file"
 done
 
+echo "[apply_main_ruleset] Enabling delete_branch_on_merge=true on ${REPO}..."
+gh api --method PATCH "${API_HEADERS[@]}" "/repos/${REPO}" -F delete_branch_on_merge=true > /dev/null
+
 verify_failed=0
 for ruleset_file in "${RULESET_FILES[@]}"; do
     if ! verify_live_ruleset "$ruleset_file"; then
         verify_failed=1
     fi
 done
+if ! verify_repo_settings; then
+    verify_failed=1
+fi
 exit "$verify_failed"

@@ -74,6 +74,7 @@ class AutoBugReporter(
     private val appKey: String = BuildConfig.BUG_REPORT_KEY,
     private val reportUploader: ((endpoint: String, payload: ByteArray, headers: Map<String, String>) -> Int)? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val maxReportsDirBytes: Long = DEFAULT_MAX_REPORTS_DIR_BYTES,
 ) {
     constructor(
         context: Context,
@@ -1479,6 +1480,7 @@ class AutoBugReporter(
     ) {
         val clean = BugReportSanitizer.sanitizeReport(report)
         val dir = File(ctx.cacheDir, "shared").apply { mkdirs() }
+        val _ = sweepExpiredSharedExports(dir)
         val mdFile = File(dir, "linkpoint-bug-${clean.fingerprint}.md")
         val markdown = BugReportFormatter.toMarkdown(clean)
         mdFile.writeText(markdown)
@@ -1881,6 +1883,7 @@ class AutoBugReporter(
             }
             if (syncToDisk) {
                 writeReportFile(saved, forceSync = true)
+                enforceReportsDirByteCapLocked(forceSync = true)
                 if (unacknowledgedCrash) {
                     prefs.setUnacknowledgedCrashIdSync(saved.id)
                 }
@@ -1893,6 +1896,9 @@ class AutoBugReporter(
             enqueueDiskWork {
                 evicted.forEach { deleteReportFilesLocked(it) }
                 writeReportFile(saved, forceSync = false)
+                synchronized(storeLock) {
+                    enforceReportsDirByteCapLocked(forceSync = false)
+                }
                 if (autoSaveToDownloadsEnabled.value) {
                     autoSaveReportToDownloadsAsync(saved)
                 }
@@ -1940,6 +1946,87 @@ class AutoBugReporter(
         }
     }
 
+    private fun enforceReportsDirByteCapLocked(forceSync: Boolean) {
+        if (maxReportsDirBytes <= 0L || !reportsDir.isDirectory) return
+        val current = _reports.value.toMutableList()
+        current.sortByDescending { it.timestampMs }
+
+        val referencedNames = HashSet<String>(current.size * 2)
+        for (report in current) {
+            referencedNames += "${report.id}.json"
+            referencedNames += "${report.id}.snapshot.jpg"
+            report.snapshotFileName?.let { referencedNames += it }
+        }
+        for (file in reportsDir.listFiles().orEmpty()) {
+            if (!file.isFile) continue
+            if (file.name.endsWith(".snapshot.jpg") && file.name !in referencedNames) {
+                val _ = runCatching { file.delete() }
+            }
+        }
+
+        fun totalDirBytes(): Long = reportsDir.listFiles()?.sumOf { if (it.isFile) it.length() else 0L } ?: 0L
+
+        var totalBytes = totalDirBytes()
+        if (totalBytes <= maxReportsDirBytes) return
+
+        var changed = false
+
+        // 1. Evict oldest non-unacknowledged-crash reports first.
+        while (totalBytes > maxReportsDirBytes) {
+            val victimIdx = current.indexOfLast { !isUnacknowledgedCrash(it) }
+            if (victimIdx < 0) break
+            val removed = current.removeAt(victimIdx)
+            deleteReportFilesLocked(removed)
+            changed = true
+            totalBytes = totalDirBytes()
+        }
+
+        // 2. Drop oldest .snapshot.jpg attachments before deleting unacknowledged crash metadata.
+        while (totalBytes > maxReportsDirBytes) {
+            val snapIdx = current.indexOfLast { r ->
+                r.snapshotFileName != null || File(reportsDir, "${r.id}.snapshot.jpg").isFile
+            }
+            if (snapIdx < 0) break
+            val target = current[snapIdx]
+            val _ = File(reportsDir, "${target.id}.snapshot.jpg").delete()
+            target.snapshotFileName?.let { safeName ->
+                val snapFile = File(reportsDir, safeName)
+                if (snapFile.parentFile?.absolutePath == reportsDir.absolutePath) {
+                    val _ = snapFile.delete()
+                }
+            }
+            val updated = target.copy(
+                snapshotFileName = null,
+                snapshotWidthPx = 0,
+                snapshotHeightPx = 0,
+                snapshotMimeType = null,
+            )
+            current[snapIdx] = updated
+            writeReportFile(updated, forceSync = forceSync)
+            changed = true
+            totalBytes = totalDirBytes()
+        }
+
+        // 3. Last resort: if still over cap after all snapshots are gone, evict oldest crash reports.
+        while (totalBytes > maxReportsDirBytes && current.size > 1) {
+            val removed = current.removeAt(current.lastIndex)
+            deleteReportFilesLocked(removed)
+            changed = true
+            totalBytes = totalDirBytes()
+        }
+
+        if (changed) {
+            _reports.value = current
+            val pending = selectPendingCrash(current, preferredId = _pendingCrashPrompt.value?.id ?: prefs.unacknowledgedCrashId)
+            _pendingCrashPrompt.value = pending
+            if (forceSync) {
+                prefs.setUnacknowledgedCrashIdSync(pending?.id)
+            } else {
+                prefs.setUnacknowledgedCrashId(pending?.id)
+            }
+        }
+    }
+
     private fun ensureLoadedFromDisk() {
         if (diskLoaded.get()) return
         synchronized(diskLoadLock) {
@@ -1967,6 +2054,7 @@ class AutoBugReporter(
             val pending = selectPendingCrash(merged, preferredId = prefs.unacknowledgedCrashId)
             _pendingCrashPrompt.value = pending
             prefs.setUnacknowledgedCrashId(pending?.id)
+            enforceReportsDirByteCapLocked(forceSync = false)
         }
     }
 
@@ -1991,6 +2079,31 @@ class AutoBugReporter(
         private const val TAG = "AutoBugReporter"
         private const val MAX_BREADCRUMBS = 60
         private const val MAX_STORED_REPORTS = 50
+        internal const val DEFAULT_MAX_REPORTS_DIR_BYTES = 20L * 1024L * 1024L
+
+        /** Keep FileProvider share exports alive for 24 hours before sweeping. */
+        const val SHARED_EXPORT_TTL_MS = 24L * 60L * 60L * 1000L
+
+        /**
+         * Deletes files in `cacheDir/shared` older than [maxAgeMs] so FileProvider exports do not
+         * accumulate indefinitely while still giving external share targets time to read active URIs.
+         */
+        fun sweepExpiredSharedExports(
+            sharedDir: File,
+            nowMs: Long = System.currentTimeMillis(),
+            maxAgeMs: Long = SHARED_EXPORT_TTL_MS,
+        ): Int {
+            if (!sharedDir.isDirectory) return 0
+            var deleted = 0
+            for (file in sharedDir.listFiles().orEmpty()) {
+                if (!file.isFile) continue
+                val ageMs = nowMs - file.lastModified()
+                if (ageMs > maxAgeMs && runCatching { file.delete() }.getOrDefault(false)) {
+                    deleted++
+                }
+            }
+            return deleted
+        }
 
         /** Lightweight marker file indicating a previous launch died pre-UI with a synced report. */
         const val PRE_UI_CRASH_MARKER_NAME = ".pre_ui_crash"

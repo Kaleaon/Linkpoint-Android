@@ -49,6 +49,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_repo_guardrails.sh"
     "tools/ci/apply_main_ruleset.sh"
     "tools/ci/audit_open_prs.py"
+    "tools/ci/prune_merged_branches.sh"
     "tools/ci/summarize_verification_diff.py"
 )
 
@@ -429,15 +430,20 @@ end
 mq = rules.find { |r| r["type"] == "merge_queue" }
 if mq
   mq_params = mq["parameters"] || {}
-  unless %w[MERGE SQUASH].include?(mq_params["merge_method"])
-    errors << "main-protection.json: merge_queue.merge_method must be MERGE or SQUASH (got #{mq_params["merge_method"].inspect})"
-  end
-  unless mq_params["grouping_strategy"] == "ALLGREEN"
-    errors << "main-protection.json: merge_queue.grouping_strategy must be ALLGREEN (got #{mq_params["grouping_strategy"].inspect})"
-  end
-  timeout = mq_params["check_response_timeout_minutes"]
-  unless timeout.is_a?(Integer) && timeout >= 60 && timeout <= 360
-    errors << "main-protection.json: merge_queue.check_response_timeout_minutes must be an integer between 60 and 360 (got #{timeout.inspect})"
+  expected_mq = {
+    "grouping_strategy" => "ALLGREEN",
+    "merge_method" => "SQUASH",
+    "check_response_timeout_minutes" => 60,
+    "max_entries_to_build" => 5,
+    "max_entries_to_merge" => 5,
+    "min_entries_to_merge" => 1,
+    "min_entries_to_merge_wait_minutes" => 2
+  }
+  expected_mq.each do |key, expected_val|
+    actual_val = mq_params[key]
+    unless actual_val == expected_val
+      errors << "main-protection.json: merge_queue.#{key} must be #{expected_val.inspect}, got #{actual_val.inspect}"
+    end
   end
 end
 
