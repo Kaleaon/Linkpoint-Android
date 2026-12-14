@@ -40,9 +40,13 @@ import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpApprovalChoice
+import app.linkpoint.core.mcp.McpExecutionResult
 import app.linkpoint.core.mcp.McpPermissionProfile
 import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.mcp.McpToolPermission
+import app.linkpoint.core.mcp.QuickRoutine
+import app.linkpoint.core.mcp.QuickRoutineRunner
+import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
@@ -139,6 +143,7 @@ import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
+import app.linkpoint.viewer.net.NetworkHandoverCoordinator
 import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -183,6 +188,8 @@ import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import java.io.File
 import java.util.UUID
 import kotlin.random.Random
@@ -389,6 +396,24 @@ class ScreenSubViewRegistry(
             SCREEN_SEARCH,
         )
 
+        /**
+         * Subset of [CSUB] keys whose active screens read `host.subViews.activeSubViews` and rely
+         * on shell-hosted or split-cockpit-hosted sub-view navigation. Screens with self-managed
+         * local tabs or single-list layouts are excluded so inert or duplicate bars are not shown.
+         */
+        val LIVE_SHELL_SCREENS: Set<String> = linkedSetOf(
+            SCREEN_CHAT,
+            SCREEN_PEOPLE,
+            SCREEN_RADAR,
+            SCREEN_MAP,
+            SCREEN_OUTFITS,
+            SCREEN_OFFLINE_GRID,
+            SCREEN_GRID_CONSOLE,
+        )
+
+        /** Returns true when [screenKey] has an active screen consumer for shell/cockpit sub-views. */
+        fun hasLiveShellConsumer(screenKey: String?): Boolean = screenKey != null && screenKey.uppercase() in LIVE_SHELL_SCREENS
+
         /** Canonical screen-to-sub-view table (`CSUB`) shared across all layout packs. */
         val CSUB: Map<String, List<SubViewEntry>> = linkedMapOf(
             SCREEN_WORLD to listOf(
@@ -505,7 +530,12 @@ sealed class UnpackProgressState {
     data object Idle : UnpackProgressState()
     data class Working(val itemName: String, val stepLabel: String) : UnpackProgressState()
     data class Done(val itemName: String, val summary: String) : UnpackProgressState()
-    data class Unconfirmed(val itemName: String, val reason: String, val boxLocalId: Long) : UnpackProgressState()
+    data class Unconfirmed(
+        val itemName: String,
+        val reason: String,
+        val boxLocalId: Long,
+        val hasNoCopyContents: Boolean = false,
+    ) : UnpackProgressState()
     data class Error(val itemName: String, val reason: String) : UnpackProgressState()
 }
 
@@ -620,7 +650,7 @@ class ViewerHost(
 
     /** Cached HTTP GET client for general asset/tile/download traffic. */
     val cachingHttp: Http = CachingHttp(http, caches.downloads)
-    val cacheOverview = MutableStateFlow(caches.overview())
+    val cacheOverview = MutableStateFlow(caches.initialOverview())
     val cacheTotalLimitMb = MutableStateFlow(prefs.cacheTotalLimitMb)
     val cacheAutoPurgeEnabled = MutableStateFlow(prefs.cacheAutoPurgeEnabled)
     val cacheMinFreeDiskMb = MutableStateFlow(prefs.cacheMinFreeDiskMb)
@@ -762,7 +792,16 @@ class ViewerHost(
     )
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
-    val uiSounds = LocalUiSounds(scope, audioSettings)
+    val uiSounds = LocalUiSounds(
+        context = app,
+        scope = scope,
+        settings = audioSettings,
+        isAppInForeground = { appInForeground.value },
+        isVoiceActive = {
+            val vs = session.voice.state.value
+            vs == VoiceSessionState.CONNECTING || vs == VoiceSessionState.CONNECTED
+        },
+    )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
     val notificationPresentation = NotificationPresentationCoordinator(
@@ -1034,6 +1073,9 @@ class ViewerHost(
         session.setAppForeground(inForeground)
         bugReporter.recordBreadcrumb("lifecycle", if (inForeground) "App entered foreground" else "App moved to background")
         session.setForeground(inForeground)
+        if (!inForeground) {
+            uiSounds.onAppBackgrounded()
+        }
         if (inForeground) {
             backgroundNotifications.onAppForegrounded()
             if (session.state.value != ConnectionState.DISCONNECTED) {
@@ -1062,6 +1104,17 @@ class ViewerHost(
     ) {
         reconcileForegroundServiceOnForegroundReturn(
             connectionState = session.state.value,
+            serviceRunning = ViewerService.isRunning,
+            onStartService = if (foregroundEligible) {
+                { statusText ->
+                    syncForegroundService(
+                        statusOverride = statusText,
+                        foregroundEligible = true,
+                    )
+                }
+            } else {
+                null
+            },
             onSync = { statusText ->
                 val voiceActive = snapshot.voiceState == VoiceSessionState.CONNECTED ||
                     snapshot.voiceState == VoiceSessionState.CONNECTING
@@ -1085,7 +1138,10 @@ class ViewerHost(
 
     private fun activeGridLabel(): String = (retainedGrid ?: Grid.byKey(prefs.gridKey, customGrids.value)).label
 
-    private fun syncForegroundService(statusOverride: String? = null) {
+    private fun syncForegroundService(
+        statusOverride: String? = null,
+        foregroundEligible: Boolean = appInForeground.value,
+    ) {
         val st = session.state.value
         val vs = session.voice.state.value
         val pa = parcelAudio.state.value
@@ -1129,7 +1185,7 @@ class ViewerHost(
             .putExtra(ViewerService.EXTRA_VOICE_CALL_LABEL, session.voice.activeCallLabel.value)
             .putExtra(ViewerService.EXTRA_MEDIA_ACTIVE, mediaActive)
             .putExtra(ViewerService.EXTRA_NOW_PLAYING, pa.nowPlayingBanner)
-            .putExtra(ViewerService.EXTRA_FOREGROUND_ELIGIBLE, appInForeground.value)
+            .putExtra(ViewerService.EXTRA_FOREGROUND_ELIGIBLE, foregroundEligible)
             .putExtra(ViewerService.EXTRA_MASTER_MUTED, audioSettings.value.masterMuted)
             .apply {
                 if (resolvedStatus != null) {
@@ -1356,6 +1412,8 @@ class ViewerHost(
         applyPersistedPermissions(prefs.loadMcpToolPermissions())
     }
     private val mcpBridge = McpSessionBridgeImpl(this)
+    val quickRoutineRunner = QuickRoutineRunner(policy = mcpPolicy, bridge = mcpBridge)
+    val quickRoutineStatus: StateFlow<QuickRoutineStatus> = quickRoutineRunner.status
     val mcpStatus: StateFlow<McpRuntimeStatus> = McpRuntime.status
     val mcpRelayState: StateFlow<McpRelayConnectionState> = McpRuntime.relayState
     val mcpPermissions = mcpPolicy.permissions
@@ -1454,47 +1512,39 @@ class ViewerHost(
                 wasOnline = online
             }
         }
-        scope.launch {
-            var lastGeneration = networkMonitor.networkGeneration.value
-            networkMonitor.networkGeneration.collect { gen ->
-                if (gen > lastGeneration && networkMonitor.isOnline.value) {
-                    lastGeneration = gen
-                    val st = session.state.value
-                    if (st == ConnectionState.CONNECTED) {
-                        bugReporter.recordBreadcrumb(
-                            "network",
-                            "Network handover (gen=$gen); probing active transport, voice, and parcel audio",
-                        )
-                        scope.launch {
-                            powerAndWifiLocks.withWakeLock("network_handover") {
-                                session.probeOrReconnectAfterHandover()
-                            }
-                        }
-                        session.voice.onNetworkHandover()
-                        scope.launch {
-                            withContext(Dispatchers.Main) {
-                                parcelAudio.reconnectActiveStreams()
-                            }
-                        }
-                    } else if (st == ConnectionState.RECONNECTING) {
-                        bugReporter.recordBreadcrumb("network", "Network restored while reconnecting (gen=$gen); rebinding transport")
-                        scope.launch {
-                            powerAndWifiLocks.withWakeLock("network_rebind") {
-                                session.rebindActiveTransport()
-                            }
-                        }
-                        session.voice.onNetworkHandover()
-                        scope.launch {
-                            withContext(Dispatchers.Main) {
-                                parcelAudio.reconnectActiveStreams()
-                            }
-                        }
-                    }
-                } else {
-                    lastGeneration = gen
+        NetworkHandoverCoordinator(
+            scope = scope,
+            networkMonitor = networkMonitor,
+            connectionStateProvider = { session.state.value },
+            onHandoverBreadcrumb = { gen, st ->
+                if (st == ConnectionState.CONNECTED) {
+                    bugReporter.recordBreadcrumb(
+                        "network",
+                        "Network handover (gen=$gen); probing active transport, voice, and parcel audio",
+                    )
+                } else if (st == ConnectionState.RECONNECTING) {
+                    bugReporter.recordBreadcrumb(
+                        "network",
+                        "Network restored while reconnecting (gen=$gen); rebinding transport",
+                    )
                 }
-            }
-        }
+            },
+            withWakeLock = { reason, block ->
+                powerAndWifiLocks.withWakeLock(reason) {
+                    block()
+                }
+            },
+            probeOrReconnect = { session.probeOrReconnectAfterHandover() },
+            rebindTransport = {
+                val _ = session.rebindActiveTransport()
+            },
+            onVoiceHandover = { session.voice.onNetworkHandover() },
+            onParcelAudioReconnect = {
+                withContext(Dispatchers.Main) {
+                    parcelAudio.reconnectActiveStreams()
+                }
+            },
+        ).start()
         backgroundNotifications.start()
         startGroupNoticeChatLogging()
         bindForegroundLifecycle(scope, appInForeground, session)
@@ -2633,7 +2683,10 @@ class ViewerHost(
                 requestAppNavigation(tab = "CHAT")
                 backgroundNotifications.clearLocalChat()
             },
-            openChatTab = { requestAppNavigation(tab = "CHAT") },
+            openChatTab = { tabMode ->
+                chatTabTarget.value = (++chatNavSeq) to tabMode
+                requestAppNavigation(tab = "CHAT")
+            },
             openWorldAlerts = { openNotificationDrawer() },
         )
         if (deepLink.reconnect) {
@@ -2710,6 +2763,7 @@ class ViewerHost(
         autoReconnectController.cancel()
         userInitiatedLogout = true
         lastDisconnectNotice.value = null
+        quickRoutineRunner.stop("Session ended")
         backgroundNotifications.cancelAllBackgroundNotifications()
         scope.launch {
             activeBeacon.value = null
@@ -3648,7 +3702,39 @@ class ViewerHost(
     }
 
     fun triggerMcpKillSwitch(source: String = "HUD") {
+        quickRoutineRunner.onKillSwitchTriggered()
         mcpPolicy.triggerKillSwitch(source) { mcpBridge.onKillSwitchTriggered() }
+    }
+
+    /**
+     * Execute a single MCP tool entirely in-process through [mcpPolicy] and the live [mcpBridge]
+     * without starting [McpBridgeService] or binding network sockets.
+     */
+    suspend fun executeLocalMcpTool(
+        toolName: String,
+        arguments: JsonObject = buildJsonObject {},
+        clientName: String = QuickRoutineRunner.DEFAULT_CLIENT_NAME,
+    ): McpExecutionResult = mcpPolicy.authorizeAndExecuteTool(
+        clientName = clientName,
+        toolName = toolName,
+        arguments = arguments,
+        bridge = mcpBridge,
+        userInitiated = true,
+    )
+
+    fun startQuickRoutine(routine: QuickRoutine) {
+        val started = quickRoutineRunner.start(routine, scope)
+        if (!started) {
+            bugReporter.recordBreadcrumb("mcp", "Ignored Quick Routine '${routine.id}' because another routine is active")
+        }
+    }
+
+    fun stopQuickRoutine() {
+        quickRoutineRunner.stop()
+    }
+
+    fun dismissQuickRoutineStatus() {
+        quickRoutineRunner.dismissStatus()
     }
 
     fun resetMcpKillSwitch() {
@@ -4667,7 +4753,15 @@ class ViewerHost(
         unpackProgress.value = UnpackProgressState.Idle
     }
 
-    /** Manual cleanup invoked only when the resident explicitly taps the banner button. */
+    /** Manual safe recovery invoked when the resident taps Take Box on the unconfirmed banner. */
+    fun takeUnpackedBox(localId: Long) {
+        if (session.state.value == ConnectionState.CONNECTED) {
+            val _ = runCatching { session.takeObject(localId) }
+        }
+        unpackProgress.value = UnpackProgressState.Idle
+    }
+
+    /** Manual cleanup invoked only when the resident explicitly confirms box deletion. */
     fun deleteUnpackedBox(localId: Long) {
         if (session.state.value == ConnectionState.CONNECTED) {
             val _ = runCatching { session.deleteObject(localId) }
@@ -4696,26 +4790,32 @@ class ViewerHost(
                 val rezTarget = session.rezInventoryItem(item)
 
                 var rezzedObj: SimObject? = null
-                repeat(16) {
+                val inspectedLocalIds = HashSet<Long>()
+                for (attempt in 0 until 16) {
                     delay(300L)
                     val candidates = session.scene.snapshot().filter { obj ->
                         obj.localId !in beforeLocalIds && !obj.isAvatar && obj.parentId == 0L
                     }
                     if (selfId != null) {
                         for (obj in candidates) {
-                            if (obj.ownerId == selfId && obj.fullId != null && !session.objectProperties.value.containsKey(obj.fullId)) {
+                            val ownerMatchesOrUnknown = obj.ownerId == null || obj.ownerId == selfId
+                            val needsProps = obj.fullId == null || !session.objectProperties.value.containsKey(obj.fullId)
+                            if (ownerMatchesOrUnknown && needsProps && inspectedLocalIds.add(obj.localId)) {
                                 val _ = runCatching { session.inspectObject(obj.localId) }
                             }
                         }
                     }
-                    rezzedObj = selectRezzedBoxCandidate(
+                    val matched = selectRezzedBoxCandidate(
                         candidates = candidates,
                         selfId = selfId,
                         boxName = boxName,
                         objectProperties = session.objectProperties.value,
                         rezTarget = rezTarget,
                     )
-                    if (rezzedObj != null) return@repeat
+                    if (matched != null) {
+                        rezzedObj = matched
+                        break
+                    }
                 }
 
                 val targetObj = rezzedObj
@@ -4734,25 +4834,25 @@ class ViewerHost(
                 val objId = targetObj.fullId
                 var contents: List<TaskInventoryItem>? = null
                 var loadFailure: String? = null
-                repeat(20) {
+                for (attempt in 0 until 20) {
                     delay(350L)
                     if (objId != null) {
                         when (val st = session.taskInventoryStates.value[objId]) {
                             is TaskInventoryLoadState.Loaded -> {
                                 contents = st.items
-                                return@repeat
+                                break
                             }
 
                             is TaskInventoryLoadState.Failed -> {
                                 loadFailure = st.reason
-                                return@repeat
+                                break
                             }
 
                             TaskInventoryLoadState.Loading, null -> {
                                 val fetched = session.taskInventories.value[objId]
                                 if (!fetched.isNullOrEmpty()) {
                                     contents = fetched
-                                    return@repeat
+                                    break
                                 }
                             }
                         }
@@ -4817,7 +4917,7 @@ class ViewerHost(
 
                     unpackProgress.value = UnpackProgressState.Working(boxName, "Verifying copied items in Inventory…")
                     var verified = false
-                    repeat(6) {
+                    for (attempt in 0 until 6) {
                         delay(500L)
                         runCatching { session.fetchInventoryFolder(destFolderId) }.onFailure { err ->
                             if (err is kotlinx.coroutines.CancellationException) throw err
@@ -4825,7 +4925,7 @@ class ViewerHost(
                         val newItems = session.inventory.value.items[destFolderId].orEmpty().count { it.id !in existingItemIds }
                         if (newItems > 0 || deliveredCounter.get() > 0) {
                             verified = true
-                            return@repeat
+                            break
                         }
                     }
                     if (verified) {
@@ -4836,10 +4936,12 @@ class ViewerHost(
                             "Copied $copied item${if (copied == 1) "" else "s"} into \"$boxName\" and returned the box to Inventory.",
                         )
                     } else {
+                        val hasNoCopyContents = resolvedContents.any { (it.ownerMask and InventoryItem.PERM_COPY) == 0L }
                         unpackProgress.value = UnpackProgressState.Unconfirmed(
                             itemName = boxName,
                             reason = "Copied items have not appeared in \"$boxName\" yet, so the box stayed in-world.",
                             boxLocalId = targetObj.localId,
+                            hasNoCopyContents = hasNoCopyContents,
                         )
                     }
                 } finally {
@@ -4884,25 +4986,25 @@ class ViewerHost(
                 if (resolvedContents == null) {
                     session.requestTaskInventory(obj.localId)
                     var loadFailure: String? = null
-                    repeat(20) {
+                    for (attempt in 0 until 20) {
                         delay(350L)
                         if (objId != null) {
                             when (val st = session.taskInventoryStates.value[objId]) {
                                 is TaskInventoryLoadState.Loaded -> {
                                     resolvedContents = st.items
-                                    return@repeat
+                                    break
                                 }
 
                                 is TaskInventoryLoadState.Failed -> {
                                     loadFailure = st.reason
-                                    return@repeat
+                                    break
                                 }
 
                                 TaskInventoryLoadState.Loading, null -> {
                                     val fetched = session.taskInventories.value[objId]
                                     if (!fetched.isNullOrEmpty()) {
                                         resolvedContents = fetched
-                                        return@repeat
+                                        break
                                     }
                                 }
                             }
@@ -4933,9 +5035,7 @@ class ViewerHost(
                     boxName,
                     "Copying ${contents.size} item${if (contents.size == 1) "" else "s"} to Inventory…",
                 )
-                val parentId = session.inventory.value.folders.values.firstOrNull { it.typeDefault == 6 }?.id
-                    ?: session.inventory.value.rootId
-                    ?: UUID(0, 0)
+                val parentId = session.receivedItemsOrObjectsFolderId()
                 val destFolderId = runCatching {
                     session.createInventoryFolderAsync(parentId, boxName)
                 }.getOrElse { err ->
@@ -4946,12 +5046,12 @@ class ViewerHost(
                     session.copyTaskInventoryToFolder(obj.localId, destFolderId, entry.itemId)
                     delay(60L)
                 }
-                repeat(4) {
+                for (attempt in 0 until 4) {
                     delay(400L)
                     runCatching { session.fetchInventoryFolder(destFolderId) }.onFailure { err ->
                         if (err is kotlinx.coroutines.CancellationException) throw err
                     }
-                    if (session.inventory.value.items[destFolderId].orEmpty().isNotEmpty()) return@repeat
+                    if (session.inventory.value.items[destFolderId].orEmpty().isNotEmpty()) break
                 }
                 if (alsoWear) {
                     runCatching { session.wearFolderOutfitItems(destFolderId) }.onFailure { err ->
@@ -5034,18 +5134,27 @@ internal fun bindForegroundLifecycle(
 }
 
 /**
- * Reconciles [ViewerService] foreground service types when returning to the foreground if the
- * session is [ConnectionState.CONNECTED] or [ConnectionState.RECONNECTING].
+ * Reconciles [ViewerService] on foreground return when the session is [ConnectionState.CONNECTING],
+ * [ConnectionState.RECONNECTING], or [ConnectionState.CONNECTED]. If [ViewerService] is not yet
+ * running, invokes [onStartService] before [onSync] so backgrounded sessions recover foreground
+ * service protection immediately on foreground return.
  * Extracted as an internal top-level helper so pure-JVM tests can verify the exact gating.
  */
 internal fun reconcileForegroundServiceOnForegroundReturn(
     connectionState: ConnectionState,
+    serviceRunning: Boolean = ViewerService.isRunning,
+    onStartService: ((statusText: String) -> Unit)? = null,
     onSync: (statusText: String) -> Unit,
 ): Boolean {
-    if (connectionState != ConnectionState.CONNECTED && connectionState != ConnectionState.RECONNECTING) {
-        return false
+    val statusText = when (connectionState) {
+        ConnectionState.CONNECTING -> "Connecting…"
+        ConnectionState.RECONNECTING -> "Reconnecting…"
+        ConnectionState.CONNECTED -> "Connected"
+        ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> return false
     }
-    val statusText = if (connectionState == ConnectionState.RECONNECTING) "Reconnecting…" else "Connected"
+    if (!serviceRunning) {
+        onStartService?.invoke(statusText)
+    }
     onSync(statusText)
     return true
 }
@@ -5075,7 +5184,7 @@ internal fun applyNotificationDeepLink(
     openPrivateIm: (targetId: UUID, label: String) -> Unit,
     openGroupChat: (groupId: UUID, label: String, showNotices: Boolean) -> Unit,
     openLocalChat: () -> Unit,
-    openChatTab: () -> Unit,
+    openChatTab: (tabMode: Int) -> Unit,
     openWorldAlerts: () -> Unit,
 ) {
     when (deepLink.destination) {
@@ -5087,7 +5196,7 @@ internal fun applyNotificationDeepLink(
                     ?: "Resident"
                 openPrivateIm(targetId, label)
             } else {
-                openChatTab()
+                openChatTab(1)
             }
         }
 
@@ -5099,7 +5208,7 @@ internal fun applyNotificationDeepLink(
                     ?: "Group"
                 openGroupChat(groupId, label, deepLink.showNotices)
             } else {
-                openChatTab()
+                openChatTab(2)
             }
         }
 
