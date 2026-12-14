@@ -1054,5 +1054,14 @@ class UiAudioPolicyCoordinatorTest {
         assertTrue(soundScreenSrc.contains("host.stopNotificationTonePreview()"))
         assertTrue(soundScreenSrc.contains("Lifecycle.Event.ON_PAUSE"))
         assertTrue(soundScreenSrc.contains("userInitiated = true"))
+
+        val notifSettingsSrc = File(
+            rootDir,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationsAndConnectionSettingsSection.kt",
+        ).readText()
+        assertTrue(notifSettingsSrc.contains("host.previewNotificationTone(channel)"))
+        assertTrue(notifSettingsSrc.contains("host.stopNotificationTonePreview()"))
+        assertTrue(notifSettingsSrc.contains("Lifecycle.Event.ON_PAUSE"))
+        assertFalse(notifSettingsSrc.contains("RingtoneManager.getRingtone"))
     }
 }
