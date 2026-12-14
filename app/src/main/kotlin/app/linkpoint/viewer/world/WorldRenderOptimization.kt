@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
@@ -502,9 +503,11 @@ object WorldRenderOptimization {
         osPowerSaveMode: Boolean = false,
         thermalThrottling: Boolean = false,
         thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): ColorGradingOutputProfile {
         val throttled =
-            batterySaverEnabled ||
+            deviceTier == DeviceTier.CONSTRAINED ||
+                batterySaverEnabled ||
                 osPowerSaveMode ||
                 thermalThrottling ||
                 thermalTier != ThermalHeadroomTier.NORMAL

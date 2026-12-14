@@ -94,6 +94,36 @@ class DisplayNameCache(
     }
 
     /**
+     * Batch-seed or update entries from a legacy UDP `UUIDNameReply`.
+     * Does not overwrite fresh capability-backed entries; stores all newly seeded entries
+     * first and invokes [onUpdated] once at the end when at least one entry was seeded.
+     */
+    fun seedFromLegacyNames(entries: Collection<Triple<UUID, String, String>>): Map<UUID, AvatarName> {
+        if (entries.isEmpty()) return emptyMap()
+        val now = clock()
+        val updated = LinkedHashMap<UUID, AvatarName>(entries.size)
+        for ((agentId, firstName, lastName) in entries) {
+            val existing = this.entries[agentId]
+            if (existing != null && !existing.isExpired(now) && existing.username.isNotBlank() && !existing.isDisplayNameDefault) {
+                continue
+            }
+            val legacy = AvatarName.fromLegacy(
+                agentId = agentId,
+                firstName = firstName,
+                lastName = lastName,
+                expiresAtMs = now + defaultTtlMs,
+            )
+            this.entries[agentId] = legacy
+            updated[agentId] = legacy
+        }
+        if (updated.isNotEmpty()) {
+            evictIfNeeded(now)
+            onUpdated(updated)
+        }
+        return updated
+    }
+
+    /**
      * Queue asynchronous resolution for [ids] on [scope].
      * Non-expired cached IDs and in-flight IDs are skipped.
      */

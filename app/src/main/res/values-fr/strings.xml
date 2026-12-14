@@ -693,4 +693,11 @@
     <string name="notices_mark_all_read">Tout marquer comme lu</string>
     <string name="profile_open_editor">Ouvrir l\'éditeur de profil complet</string>
     <string name="profile_picks_empty">Aucun coup de cœur chargé pour ce résident.</string>
+    <string name="frame_rate_cap_title">Limite d\'images par seconde</string>
+    <string name="frame_rate_cap_summary">Plafonne les FPS de la vue indépendamment de l\'économiseur de batterie sans réduire la résolution ni les effets visuels. Les limites d\'énergie plus basses restent prioritaires.</string>
+    <string name="frame_rate_cap_auto">Auto</string>
+    <string name="frame_rate_cap_24">24 FPS</string>
+    <string name="frame_rate_cap_30">30 FPS</string>
+    <string name="frame_rate_cap_45">45 FPS</string>
+    <string name="frame_rate_cap_60">60 FPS</string>
 </resources>

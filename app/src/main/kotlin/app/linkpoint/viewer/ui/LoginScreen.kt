@@ -95,6 +95,7 @@ import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
@@ -2564,8 +2565,9 @@ fun LoginScreen(host: ViewerHost) {
         }
 
         val look = LocalLinkpointLook.current
-        when {
-            look.look.card == CardStyle.FLAT -> {
+        val glassEnabled = LocalGlassEffectsEnabled.current
+        when (look.look.card) {
+            CardStyle.FLAT -> {
                 Column(
                     modifier = containerMod.padding(vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -2573,7 +2575,7 @@ fun LoginScreen(host: ViewerHost) {
                 )
             }
 
-            look.look.card == CardStyle.RULE -> {
+            CardStyle.RULE -> {
                 Row(modifier = containerMod.height(IntrinsicSize.Min)) {
                     Box(
                         modifier = Modifier
@@ -2590,26 +2592,81 @@ fun LoginScreen(host: ViewerHost) {
                 }
             }
 
-            layout.navChrome == NavChrome.LIQUID_GLASS -> {
-                Box(
-                    modifier = containerMod.themedLiquidGlass(
-                        cornerRadius = 28.dp,
-                        alpha = 0.84f,
-                        refractionStrength = 1.0f,
-                    ),
+            CardStyle.FROSTED -> {
+                if (glassEnabled) {
+                    Box(
+                        modifier = containerMod.themedLiquidGlass(
+                            cornerRadius = 28.dp,
+                            alpha = 0.84f,
+                            refractionStrength = 1.0f,
+                        ),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(22.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            content = formContent,
+                        )
+                    }
+                } else {
+                    Surface(
+                        modifier = containerMod,
+                        shape = look.cardShape,
+                        color = look.cardSurface.copy(alpha = 1f),
+                        contentColor = look.cardContentColor,
+                        border = look.cardBorder,
+                        shadowElevation = look.cardElevation,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(22.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            content = formContent,
+                        )
+                    }
+                }
+            }
+
+            CardStyle.GLOSS -> {
+                val glossMod = if (glassEnabled) {
+                    containerMod.frutigerAeroGloss(cornerRadius = 16.dp, tint = cs.surfaceContainerHigh)
+                } else {
+                    containerMod
+                }
+                Surface(
+                    modifier = glossMod,
+                    shape = look.cardShape,
+                    color = if (glassEnabled) Color.Transparent else look.cardSurface,
+                    contentColor = look.cardContentColor,
+                    border = if (glassEnabled) null else look.cardBorder,
+                    shadowElevation = look.cardElevation,
                 ) {
                     Column(
-                        modifier = Modifier.padding(22.dp),
+                        modifier = Modifier.padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         content = formContent,
                     )
                 }
             }
 
-            else -> {
+            CardStyle.BEVEL -> {
+                Surface(
+                    modifier = containerMod,
+                    shape = look.cardShape,
+                    color = look.cardSurface,
+                    contentColor = look.cardContentColor,
+                    border = look.cardBorder,
+                    shadowElevation = look.cardElevation,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        content = formContent,
+                    )
+                }
+            }
+
+            CardStyle.BOX, CardStyle.SOFT, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
                 val decoratedMod = when (layout.navChrome) {
                     NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> containerMod.bevel3DFrame(raised = true, thickness = 2.dp)
-                    NavChrome.FRUTIGER_AERO -> containerMod.frutigerAeroGloss(cornerRadius = 16.dp, tint = cs.surfaceContainerHigh)
                     else -> containerMod
                 }
                 val isBeveled = layout.navChrome == NavChrome.WINAMP_CLASSIC || layout.navChrome == NavChrome.WIN95_CLASSIC
