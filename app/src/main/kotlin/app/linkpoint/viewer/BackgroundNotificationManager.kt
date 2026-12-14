@@ -37,6 +37,7 @@ import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.notifications.ChatDirectReply
 import app.linkpoint.viewer.notifications.DirectReplyRequest
 import app.linkpoint.viewer.notifications.DirectReplyTarget
@@ -783,7 +784,12 @@ internal class AndroidBackgroundNotificationPoster(
             } else {
                 setShowBadge(channel.showBadge)
             }
-            setSound(resolveSoundUri(toneUri), notificationAudioAttributes())
+            applyChannelSound(
+                toneUri = toneUri,
+                setSound = { soundUri, attrs -> setSound(soundUri, attrs) },
+                resolveSound = ::resolveSoundUri,
+                audioAttributes = ::notificationAudioAttributes,
+            )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 if (priorChannel != null) {
                     setAllowBubbles(priorChannel.canBubble())
@@ -1256,6 +1262,23 @@ internal class AndroidBackgroundNotificationPoster(
 
     companion object {
         const val RECONNECT_REQUEST_CODE_OFFSET = 300_000
+
+        /**
+         * Applies a tri-state [toneUri] (`null` = Default, [Prefs.NOTIFICATION_TONE_SILENT] = Silent,
+         * or custom URI) to a notification channel via [setSound].
+         */
+        internal fun applyChannelSound(
+            toneUri: String?,
+            setSound: (Uri?, AudioAttributes?) -> Unit,
+            resolveSound: (String?) -> Uri?,
+            audioAttributes: () -> AudioAttributes?,
+        ) {
+            if (Prefs.isSilentNotificationTone(toneUri)) {
+                setSound(null, null)
+            } else {
+                setSound(resolveSound(toneUri), audioAttributes())
+            }
+        }
 
         internal fun reconnectRequestCodeFor(notificationId: Int): Int = RECONNECT_REQUEST_CODE_OFFSET + notificationId
 
@@ -2134,8 +2157,9 @@ internal fun registerChannelsAndDeleteLegacy(
 }
 
 /**
- * Normalizes a persisted or picker-supplied notification tone URI so blank strings and the
- * system default notification URI map to `null` (system default).
+ * Normalizes a persisted or picker-supplied notification tone URI into its canonical tri-state
+ * representation: `null` for blank or the system default notification URI,
+ * [Prefs.NOTIFICATION_TONE_SILENT] for silent, or a trimmed custom URI.
  */
 internal fun normalizeNotificationToneUri(
     toneUri: String?,
@@ -2143,10 +2167,11 @@ internal fun normalizeNotificationToneUri(
         RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)?.toString()
     }.getOrNull(),
 ): String? {
-    val trimmed = toneUri?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val normalized = Prefs.normalizeNotificationToneUri(toneUri) ?: return null
+    if (Prefs.isSilentNotificationTone(normalized)) return Prefs.NOTIFICATION_TONE_SILENT
     val normalizedDefault = systemDefaultUri?.trim()?.takeIf { it.isNotEmpty() }
-    if (normalizedDefault != null && trimmed == normalizedDefault) return null
-    return trimmed
+    if (normalizedDefault != null && normalized == normalizedDefault) return null
+    return normalized
 }
 
 /**

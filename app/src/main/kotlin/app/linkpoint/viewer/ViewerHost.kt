@@ -871,6 +871,7 @@ class ViewerHost(
             val vs = session.voice.state.value
             vs == VoiceSessionState.CONNECTING || vs == VoiceSessionState.CONNECTED
         },
+        notificationToneProvider = { channel -> notificationToneUris.value[channel] },
     )
 
     /** Category-routed sound policy enforcing category mutes, DND, muted senders, and cooldowns. */
@@ -881,7 +882,12 @@ class ViewerHost(
         effect: UiSoundEffect,
         senderId: UUID? = null,
         respectDoNotDisturb: Boolean = true,
+        channel: BackgroundNotificationChannel? = null,
     ) {
+        val effectiveChannel = channel ?: LocalUiSounds.notificationChannelFor(effect)
+        if (effectiveChannel != null && Prefs.isSilentNotificationTone(notificationToneUris.value[effectiveChannel])) {
+            return
+        }
         if (uiSoundPolicy.shouldPlay(
                 effect = effect,
                 settings = audioSettings.value,
@@ -891,7 +897,11 @@ class ViewerHost(
                 mutedIds = session.mutedIds.value,
             )
         ) {
-            uiSounds.play(effect)
+            if (channel != null) {
+                uiSounds.play(effect, channel = channel)
+            } else {
+                uiSounds.play(effect)
+            }
         }
     }
 
@@ -2066,7 +2076,11 @@ class ViewerHost(
                         if (entry.id <= lastId) continue
                         lastId = entry.id
                         if (!entry.outgoing) {
-                            playUiSound(UiSoundEffect.IM_RECEIVED, senderId = entry.fromId)
+                            playUiSound(
+                                effect = UiSoundEffect.IM_RECEIVED,
+                                senderId = entry.fromId,
+                                channel = BackgroundNotificationChannel.GROUP_CHAT,
+                            )
                         }
                     }
                     if (lastId != Long.MIN_VALUE) lastSoundedGroupIds[gid] = lastId
