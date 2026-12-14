@@ -270,12 +270,13 @@ jobs:
             gradle-build-cache-v1-${{ runner.os }}-app-
             gradle-build-cache-v1-${{ runner.os }}-
 
-      - name: Run design token parity check, app unit tests, debug AAR metadata check, and Android Lint
+      - name: Run design token parity check, native texcomp tests, app unit tests, debug AAR metadata check, and Android Lint
         id: app-tests
         if: needs.preflight.outputs.app == 'true'
         run: >-
           ./gradlew
           :app:verifyDesignTokensParity
+          :app:testNativeTexcomp
           :app:testDebugUnitTest
           :app:checkDebugAarMetadata
           :app:lintDebug
