@@ -101,6 +101,7 @@ class SceneStore(
     private val particleIds = ConcurrentHashMap.newKeySet<Long>()
     private val animeshIds = ConcurrentHashMap.newKeySet<Long>()
     private val soundIds = ConcurrentHashMap.newKeySet<Long>()
+    private val hoverTextIds = ConcurrentHashMap.newKeySet<Long>()
     private val childrenByParent = ConcurrentHashMap<Long, MutableSet<Long>>()
     private val worldSpatialIndex = SpatialOctree()
     private val dirtyMediaLocalIds = ConcurrentHashMap.newKeySet<Long>()
@@ -172,6 +173,9 @@ class SceneStore(
 
     /** Live non-attachment Animesh objects ($O(\text{animesh})$). */
     fun animeshObjects(): List<SimObject> = collectBucket(animeshIds)
+
+    /** Live non-avatar objects with visible hover text ($O(\text{hoverText})$). */
+    fun hoverTextObjects(): List<SimObject> = collectBucket(hoverTextIds)
 
     /** Direct HUD attachment roots worn by [ownerLocalId] ($O(\text{worn HUDs})$). */
     fun wornHudCandidates(ownerLocalId: Long): List<SimObject> {
@@ -313,6 +317,7 @@ class SceneStore(
         particleIds.clear()
         animeshIds.clear()
         soundIds.clear()
+        hoverTextIds.clear()
         childrenByParent.clear()
         worldSpatialIndex.clear()
         dirtyMediaLocalIds.clear()
@@ -986,6 +991,7 @@ class SceneStore(
         if (next.light != null) lightIds += next.localId else lightIds.remove(next.localId)
         if (next.particles != null) particleIds += next.localId else particleIds.remove(next.localId)
         if (next.sound != null) soundIds += next.localId else soundIds.remove(next.localId)
+        if (!next.isAvatar && next.hasVisibleHoverText) hoverTextIds += next.localId else hoverTextIds.remove(next.localId)
         reindexSingleAndDescendants(next)
     }
 
@@ -997,6 +1003,7 @@ class SceneStore(
         particleIds.remove(removed.localId)
         animeshIds.remove(removed.localId)
         soundIds.remove(removed.localId)
+        hoverTextIds.remove(removed.localId)
         if (removed.parentId != 0L) {
             childrenByParent[removed.parentId]?.remove(removed.localId)
         }
