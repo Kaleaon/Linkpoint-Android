@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.audio
 
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.SoundPool
 import android.os.SystemClock
@@ -8,6 +9,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.io.File
@@ -44,26 +47,36 @@ internal interface UiSoundPoolHandle {
  *
  * Synthesizes each [UiSoundEffect] once at unit gain into a 44.1 kHz 16-bit stereo WAV cached in
  * an app-private directory, loads it into a dedicated UI-only [SoundPool], and plays cues
- * non-blockingly with per-effect cooldown throttling, a concurrent stream cap, and dynamic
- * [AudioSettings.effectiveUiVolume] scaling.
+ * non-blockingly with per-effect cooldown throttling, a concurrent stream cap, dynamic
+ * [AudioSettings.effectiveUiVolume] scaling, and [UiAudioPolicyCoordinator] gating for foreground
+ * state, voice/call suppression, OS ringer/DND preferences, and transient audio focus.
  */
 class LocalUiSounds internal constructor(
     private val scope: CoroutineScope,
     private val settings: StateFlow<AudioSettings>,
     private val cacheDir: File,
-    private val poolFactory: () -> UiSoundPoolHandle,
-    private val clockMs: () -> Long,
-    private val ioDispatcher: CoroutineDispatcher,
-    private val synthesizer: (UiSoundEffect) -> ShortArray,
+    private val policyCoordinator: UiAudioPolicyCoordinator? = null,
+    private val poolFactory: () -> UiSoundPoolHandle = ::createAndroidUiSoundPool,
+    private val clockMs: () -> Long = SystemClock::elapsedRealtime,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val synthesizer: (UiSoundEffect) -> ShortArray = ::synthesize,
 ) {
     constructor(
+        context: Context,
         scope: CoroutineScope,
         settings: StateFlow<AudioSettings>,
-        cacheDir: File,
+        cacheDir: File = File(context.cacheDir, "ui_sounds"),
+        isAppInForeground: () -> Boolean,
+        isVoiceActive: () -> Boolean,
     ) : this(
         scope = scope,
         settings = settings,
         cacheDir = cacheDir,
+        policyCoordinator = UiAudioPolicyCoordinator(
+            context = context,
+            isAppInForeground = isAppInForeground,
+            isVoiceActive = isVoiceActive,
+        ),
         poolFactory = ::createAndroidUiSoundPool,
         clockMs = SystemClock::elapsedRealtime,
         ioDispatcher = Dispatchers.IO,
@@ -80,26 +93,33 @@ class LocalUiSounds internal constructor(
         val effect: UiSoundEffect,
         val sampleId: Int,
         val volume: Float,
+        val userInitiated: Boolean,
         val nowMs: Long,
+        val backgroundGeneration: Long,
     )
 
     private val lock = Any()
     private var pool: UiSoundPoolHandle? = null
     private var released = false
     private var inFlightPlays = 0
+    private var backgroundGeneration = 0L
 
     private val sampleIds = EnumMap<UiSoundEffect, Int>(UiSoundEffect::class.java)
     private val sampleToEffect = HashMap<Int, UiSoundEffect>()
     private val readySamples = HashSet<Int>()
     private val failedLoadSamples = HashSet<Int>()
     private val loadingEffects = EnumSet.noneOf(UiSoundEffect::class.java)
-    private val pendingEffects = EnumSet.noneOf(UiSoundEffect::class.java)
+    private val pendingEffects = EnumMap<UiSoundEffect, Boolean>(UiSoundEffect::class.java)
     private val lastPlayedMs = EnumMap<UiSoundEffect, Long>(UiSoundEffect::class.java)
     private val activeStreams = ArrayList<ActiveStream>(MAX_UI_STREAMS)
+    private val focusReleaseJobs = HashSet<Job>()
 
-    fun play(effect: UiSoundEffect) {
+    fun play(
+        effect: UiSoundEffect,
+        userInitiated: Boolean = false,
+    ) {
         val vol = settings.value.effectiveUiVolume
-        if (vol <= MIN_AUDIBLE_VOLUME) return
+        if (!isAllowedByPolicy(effect, vol, userInitiated)) return
 
         val nowMs = clockMs()
         var playDispatch: PlayDispatch? = null
@@ -116,9 +136,17 @@ class LocalUiSounds internal constructor(
             if (existingSample != null && existingSample in readySamples && activePool != null) {
                 if (activeStreams.size + inFlightPlays >= MAX_UI_STREAMS) return
                 inFlightPlays++
-                playDispatch = PlayDispatch(activePool, effect, existingSample, vol, nowMs)
+                playDispatch = PlayDispatch(
+                    pool = activePool,
+                    effect = effect,
+                    sampleId = existingSample,
+                    volume = vol,
+                    userInitiated = userInitiated,
+                    nowMs = nowMs,
+                    backgroundGeneration = backgroundGeneration,
+                )
             } else {
-                val _ = pendingEffects.add(effect)
+                pendingEffects[effect] = (pendingEffects[effect] == true) || userInitiated
                 if (existingSample == null && loadingEffects.add(effect)) {
                     shouldStage = true
                 }
@@ -132,19 +160,52 @@ class LocalUiSounds internal constructor(
     }
 
     /**
-     * Stops active UI streams, releases the dedicated [SoundPool], and ignores any subsequent
-     * [play] calls. Safe to call multiple times.
+     * Stops active UI chimes, cancels pending playbacks and focus-release timers, and abandons
+     * transient audio focus immediately when the app transitions to the background.
+     */
+    fun onAppBackgrounded() {
+        val activePool: UiSoundPoolHandle?
+        val streamsToStop: List<Int>
+        val jobsToCancel: List<Job>
+        synchronized(lock) {
+            backgroundGeneration++
+            activePool = pool
+            streamsToStop = activeStreams.map { it.streamId }
+            activeStreams.clear()
+            pendingEffects.clear()
+            jobsToCancel = focusReleaseJobs.toList()
+            focusReleaseJobs.clear()
+        }
+
+        for (job in jobsToCancel) {
+            job.cancel()
+        }
+        if (activePool != null) {
+            for (streamId in streamsToStop) {
+                val _ = runCatching { activePool.stop(streamId) }
+            }
+        }
+        policyCoordinator?.abandonFocusOnBackground()
+    }
+
+    /**
+     * Stops active UI streams, abandons any held focus, releases the dedicated [SoundPool], and
+     * ignores any subsequent [play] calls. Safe to call multiple times.
      */
     fun release() {
         val activePool: UiSoundPoolHandle?
         val streamsToStop: List<Int>
+        val jobsToCancel: List<Job>
         synchronized(lock) {
             if (released) return
             released = true
+            backgroundGeneration++
             activePool = pool
             pool = null
             streamsToStop = activeStreams.map { it.streamId }
             activeStreams.clear()
+            jobsToCancel = focusReleaseJobs.toList()
+            focusReleaseJobs.clear()
             sampleIds.clear()
             sampleToEffect.clear()
             readySamples.clear()
@@ -154,12 +215,26 @@ class LocalUiSounds internal constructor(
             lastPlayedMs.clear()
         }
 
+        for (job in jobsToCancel) {
+            job.cancel()
+        }
         if (activePool != null) {
             for (streamId in streamsToStop) {
                 val _ = runCatching { activePool.stop(streamId) }
             }
             val _ = runCatching { activePool.release() }
         }
+        policyCoordinator?.abandonFocusOnBackground()
+    }
+
+    private fun isAllowedByPolicy(
+        effect: UiSoundEffect,
+        volume: Float,
+        userInitiated: Boolean,
+    ): Boolean = if (policyCoordinator != null) {
+        policyCoordinator.canPlay(effect, volume, userInitiated)
+    } else {
+        volume > MIN_AUDIBLE_VOLUME
     }
 
     private fun stageAndLoadAsync(effect: UiSoundEffect) {
@@ -180,7 +255,7 @@ class LocalUiSounds internal constructor(
                         return@synchronized
                     }
                     if (sampleId <= 0) {
-                        Log.w(TAG, "SoundPool.load returned $sampleId for $effect")
+                        val _ = Log.w(TAG, "SoundPool.load returned $sampleId for $effect")
                         val _ = pendingEffects.remove(effect)
                         return@synchronized
                     }
@@ -191,8 +266,16 @@ class LocalUiSounds internal constructor(
                     }
                     sampleIds[effect] = sampleId
                     sampleToEffect[sampleId] = effect
-                    if (sampleId in readySamples && pendingEffects.remove(effect)) {
-                        playDispatch = preparePendingPlayLocked(activePool, effect, sampleId)
+                    if (sampleId in readySamples) {
+                        val pendingUserInitiated = pendingEffects.remove(effect)
+                        if (pendingUserInitiated != null) {
+                            playDispatch = preparePendingPlayLocked(
+                                activePool = activePool,
+                                effect = effect,
+                                sampleId = sampleId,
+                                userInitiated = pendingUserInitiated,
+                            )
+                        }
                     }
                 }
                 playDispatch?.let { executePlayUnlocked(it) }
@@ -203,7 +286,7 @@ class LocalUiSounds internal constructor(
                 }
                 throw ce
             } catch (err: Exception) {
-                Log.w(TAG, "Local UI sound $effect failed to load: ${err.message}")
+                val _ = Log.w(TAG, "Local UI sound $effect failed to load: ${err.message}")
                 synchronized(lock) {
                     val _ = loadingEffects.remove(effect)
                     val _ = pendingEffects.remove(effect)
@@ -252,7 +335,7 @@ class LocalUiSounds internal constructor(
         synchronized(lock) {
             if (released) return
             if (status != 0) {
-                Log.w(TAG, "UI SoundPool load failed for sample $sampleId (status $status)")
+                val _ = Log.w(TAG, "UI SoundPool load failed for sample $sampleId (status $status)")
                 val failedEffect = sampleToEffect.remove(sampleId)
                 if (failedEffect != null) {
                     val _ = sampleIds.remove(failedEffect)
@@ -267,8 +350,14 @@ class LocalUiSounds internal constructor(
             val _ = readySamples.add(sampleId)
             val effect = sampleToEffect[sampleId] ?: return
             val activePool = pool ?: return
-            if (pendingEffects.remove(effect)) {
-                playDispatch = preparePendingPlayLocked(activePool, effect, sampleId)
+            val pendingUserInitiated = pendingEffects.remove(effect)
+            if (pendingUserInitiated != null) {
+                playDispatch = preparePendingPlayLocked(
+                    activePool = activePool,
+                    effect = effect,
+                    sampleId = sampleId,
+                    userInitiated = pendingUserInitiated,
+                )
             }
         }
 
@@ -279,32 +368,56 @@ class LocalUiSounds internal constructor(
         activePool: UiSoundPoolHandle,
         effect: UiSoundEffect,
         sampleId: Int,
+        userInitiated: Boolean,
     ): PlayDispatch? {
         val vol = settings.value.effectiveUiVolume
-        if (vol <= MIN_AUDIBLE_VOLUME) return null
+        if (!isAllowedByPolicy(effect, vol, userInitiated)) return null
         val nowMs = clockMs()
         val prev = lastPlayedMs[effect]
         if (prev != null && nowMs - prev < cooldownMsFor(effect)) return null
         pruneExpiredStreamsLocked(nowMs)
         if (activeStreams.size + inFlightPlays >= MAX_UI_STREAMS) return null
         inFlightPlays++
-        return PlayDispatch(activePool, effect, sampleId, vol, nowMs)
+        return PlayDispatch(
+            pool = activePool,
+            effect = effect,
+            sampleId = sampleId,
+            volume = vol,
+            userInitiated = userInitiated,
+            nowMs = nowMs,
+            backgroundGeneration = backgroundGeneration,
+        )
     }
 
     private fun executePlayUnlocked(dispatch: PlayDispatch) {
+        val lease = if (policyCoordinator != null) {
+            policyCoordinator.acquireFocusLease(dispatch.effect, dispatch.volume, dispatch.userInitiated)
+                ?: run {
+                    synchronized(lock) {
+                        inFlightPlays = (inFlightPlays - 1).coerceAtLeast(0)
+                    }
+                    return
+                }
+        } else {
+            null
+        }
+
         val streamId = runCatching {
             dispatch.pool.play(dispatch.sampleId, dispatch.volume, dispatch.volume)
         }.getOrElse { err ->
-            Log.w(TAG, "UI SoundPool play failed for ${dispatch.effect}: ${err.message}")
+            val _ = Log.w(TAG, "UI SoundPool play failed for ${dispatch.effect}: ${err.message}")
             0
         }
 
         var stopOrphanStream = false
+        var releaseLeaseNow = false
         synchronized(lock) {
             inFlightPlays = (inFlightPlays - 1).coerceAtLeast(0)
-            if (streamId <= 0) return
-            if (released) {
+            if (streamId <= 0) {
+                releaseLeaseNow = lease != null
+            } else if (released || dispatch.backgroundGeneration != backgroundGeneration) {
                 stopOrphanStream = true
+                releaseLeaseNow = lease != null
             } else {
                 lastPlayedMs[dispatch.effect] = dispatch.nowMs
                 val _ = activeStreams.add(
@@ -318,6 +431,43 @@ class LocalUiSounds internal constructor(
 
         if (stopOrphanStream) {
             val _ = runCatching { dispatch.pool.stop(streamId) }
+        }
+        if (releaseLeaseNow && lease != null) {
+            policyCoordinator?.releaseFocusLease(lease)
+            return
+        }
+        if (lease != null && streamId > 0) {
+            scheduleFocusLeaseRelease(dispatch, lease)
+        }
+    }
+
+    private fun scheduleFocusLeaseRelease(
+        dispatch: PlayDispatch,
+        lease: UiAudioPolicyCoordinator.FocusLease,
+    ) {
+        val releaseJob = scope.launch(ioDispatcher) {
+            try {
+                delay(durationMsFor(dispatch.effect) + TAIL_PADDING_MS)
+            } finally {
+                policyCoordinator?.releaseFocusLease(lease)
+            }
+        }
+        val cancelImmediately = synchronized(lock) {
+            if (released || dispatch.backgroundGeneration != backgroundGeneration) {
+                true
+            } else {
+                val _ = focusReleaseJobs.add(releaseJob)
+                false
+            }
+        }
+        if (cancelImmediately) {
+            releaseJob.cancel()
+        } else {
+            val _ = releaseJob.invokeOnCompletion {
+                synchronized(lock) {
+                    val _ = focusReleaseJobs.remove(releaseJob)
+                }
+            }
         }
     }
 
@@ -378,6 +528,7 @@ class LocalUiSounds internal constructor(
         const val WAV_HEADER_BYTES = 44
         const val MAX_UI_STREAMS = 3
         const val MIN_AUDIBLE_VOLUME = 0.001f
+        const val TAIL_PADDING_MS = 80L
         private const val UNIT_BASE_GAIN = 0.45f
 
         private fun createAndroidUiSoundPool(): UiSoundPoolHandle {

@@ -1,0 +1,181 @@
+package app.linkpoint.viewer.ui
+
+import android.view.SurfaceView
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import app.linkpoint.core.worlds.MoveInput
+import app.linkpoint.core.worlds.WorldSession
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.world.PlanetRenderer
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.delay
+
+/**
+ * B0 manifold planet screen. Controls are plain hold/tap pads (no
+ * long-press or gesture-only input — Joe's phone has neither to spare).
+ * Movement intent is written into an [AtomicReference] the renderer reads
+ * each frame; the session itself is f64 world space (see WorldSession).
+ */
+@Composable
+fun PlanetScreen(host: ViewerHost, session: WorldSession) {
+    val inputRef = remember { AtomicReference(MoveInput.NONE) }
+    var fly by remember { mutableStateOf(false) }
+    var readout by remember { mutableStateOf("") }
+
+    fun update(transform: (MoveInput) -> MoveInput) {
+        inputRef.updateAndGet(transform)
+    }
+
+    LaunchedEffect(session) {
+        while (true) {
+            val st = session.state
+            readout = "%.1f, %.1f, %.1f m · %s".format(
+                st.position.x, st.position.y, st.position.z,
+                if (st.grounded) "grounded" else "airborne",
+            )
+            delay(250)
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        AndroidView(
+            factory = { ctx ->
+                SurfaceView(ctx).also { sv ->
+                    val renderer = PlanetRenderer(ctx, session) { inputRef.get() }
+                    sv.holder.addCallback(renderer)
+                    sv.tag = renderer
+                }
+            },
+            onRelease = { sv -> (sv.tag as? PlanetRenderer)?.destroy() },
+            modifier = Modifier.fillMaxSize().testTag("planet_surface"),
+        )
+
+        Column(
+            Modifier.fillMaxSize().systemBarsPadding().padding(12.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 3.dp) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column {
+                        Text(session.params.name, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "${session.displayName} · seed ${session.params.seed} · $readout",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { host.leaveWorld() },
+                        modifier = Modifier.testTag("planet_leave"),
+                    ) { Text("Leave") }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    // Left cluster: turn + strafe
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HoldPad("⟲", "planet_turn_left") { held -> update { it.copy(yawDelta = if (held) 0.03 else 0.0) } }
+                        HoldPad("⟳", "planet_turn_right") { held -> update { it.copy(yawDelta = if (held) -0.03 else 0.0) } }
+                    }
+                    // Right cluster: look + jump/fly
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HoldPad("Look ↑", "planet_look_up") { held -> update { it.copy(pitchDelta = if (held) 0.02 else 0.0) } }
+                        HoldPad("Look ↓", "planet_look_down") { held -> update { it.copy(pitchDelta = if (held) -0.02 else 0.0) } }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HoldPad("◀", "planet_strafe_left") { held -> update { it.copy(strafe = if (held) -1.0 else 0.0) } }
+                        HoldPad("▶", "planet_strafe_right") { held -> update { it.copy(strafe = if (held) 1.0 else 0.0) } }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                update { it.copy(jump = true) }
+                                // Renderer consumes jump as an impulse next tick;
+                                // clear shortly after so it does not retrigger.
+                                Thread {
+                                    Thread.sleep(120)
+                                    update { it.copy(jump = false) }
+                                }.start()
+                            },
+                            modifier = Modifier.size(width = 76.dp, height = 56.dp).testTag("planet_jump"),
+                        ) { Text("Jump") }
+                        OutlinedButton(
+                            onClick = {
+                                fly = !fly
+                                val f = fly
+                                update { it.copy(fly = f) }
+                            },
+                            modifier = Modifier.size(width = 76.dp, height = 56.dp).testTag("planet_fly"),
+                        ) { Text(if (fly) "Fly ✓" else "Fly") }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        HoldPad("▲", "planet_forward") { held -> update { it.copy(forward = if (held) 1.0 else 0.0) } }
+                        HoldPad("▼", "planet_back") { held -> update { it.copy(forward = if (held) -1.0 else 0.0) } }
+                    }
+                }
+                Spacer(Modifier.size(4.dp))
+            }
+        }
+    }
+}
+
+/** Press-and-hold pad: reports held state; plain tap also works (brief hold). */
+@Composable
+private fun HoldPad(label: String, tag: String, onHeld: (Boolean) -> Unit) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        tonalElevation = 4.dp,
+        modifier = Modifier
+            .size(width = 64.dp, height = 56.dp)
+            .testTag(tag)
+            .pointerInput(tag) {
+                detectTapGestures(
+                    onPress = {
+                        onHeld(true)
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            onHeld(false)
+                        }
+                    },
+                )
+            },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(label, style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
