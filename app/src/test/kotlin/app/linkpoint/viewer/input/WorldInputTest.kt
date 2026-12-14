@@ -990,6 +990,113 @@ class WorldInputTest {
         assertEquals(0f, controller.axes.value.zoomDeltaWithoutRightTrigger, 1e-4f)
     }
 
+    @Test
+    fun rightTriggerPressedIsGatedOnDefaultR2ZoomBindingForAnalogAndDigitalInput() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        // 1. Default ZOOM_IN binding on R2: analog pull >= 0.55f and digital press set rightTriggerPressed.
+        assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 0.35f))
+        assertFalse(controller.axes.value.rightTriggerPressed)
+        assertFalse(controller.axes.value.primaryFire)
+
+        assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 1.0f))
+        assertTrue(controller.axes.value.rightTriggerPressed)
+        assertFalse(controller.axes.value.primaryFire)
+        assertTrue(controller.axes.value.zoomDelta > 0.5f)
+
+        assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 0.0f))
+        assertFalse(controller.axes.value.rightTriggerPressed)
+        assertFalse(controller.axes.value.primaryFire)
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true))
+        assertTrue(controller.axes.value.rightTriggerPressed)
+        assertFalse(controller.axes.value.primaryFire)
+        assertEquals(1f, controller.axes.value.zoomDelta, 1e-4f)
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = false, isGamepad = true))
+        assertFalse(controller.axes.value.rightTriggerPressed)
+        assertFalse(controller.axes.value.primaryFire)
+
+        // 2. Unbound R2: neither analog pull nor digital press sets rightTriggerPressed or primaryFire.
+        controller.updateConfig(
+            InputConfig.DEFAULT.withGamepadButtonMapped(KeyEvent.KEYCODE_BUTTON_R2, null),
+        )
+        assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 1.0f))
+        assertFalse(controller.axes.value.rightTriggerPressed)
+        assertFalse(controller.axes.value.primaryFire)
+        assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
+
+        assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 0.0f))
+        assertFalse(controller.axes.value.rightTriggerPressed)
+
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true))
+        assertFalse(controller.axes.value.rightTriggerPressed)
+        assertFalse(controller.axes.value.primaryFire)
+        assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
+
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = false, isGamepad = true))
+        assertFalse(controller.axes.value.rightTriggerPressed)
+
+        // 3. Rebound R2 (e.g. JUMP_FLY_UP): triggers the rebound action without setting rightTriggerPressed or primaryFire.
+        controller.updateConfig(
+            InputConfig.DEFAULT.withGamepadButtonMapped(KeyEvent.KEYCODE_BUTTON_R2, WorldAction.JUMP_FLY_UP),
+        )
+        assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 1.0f))
+        assertFalse(controller.axes.value.rightTriggerPressed)
+        assertFalse(controller.axes.value.primaryFire)
+        assertEquals(1f, controller.axes.value.moveUp, 1e-4f)
+        assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
+
+        assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 0.0f))
+        assertFalse(controller.axes.value.rightTriggerPressed)
+        assertEquals(0f, controller.axes.value.moveUp, 1e-4f)
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true))
+        assertFalse(controller.axes.value.rightTriggerPressed)
+        assertFalse(controller.axes.value.primaryFire)
+        assertEquals(1f, controller.axes.value.moveUp, 1e-4f)
+        assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = false, isGamepad = true))
+        assertFalse(controller.axes.value.rightTriggerPressed)
+        assertEquals(0f, controller.axes.value.moveUp, 1e-4f)
+
+        // 4. Explicit PRIMARY_FIRE bound to R2: analog and digital inputs drive primaryFire directly while rightTriggerPressed stays false.
+        controller.updateConfig(
+            InputConfig.DEFAULT.withGamepadButtonMapped(KeyEvent.KEYCODE_BUTTON_R2, WorldAction.PRIMARY_FIRE),
+        )
+        assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 1.0f))
+        assertTrue(controller.axes.value.primaryFire)
+        assertFalse(controller.axes.value.rightTriggerPressed)
+        assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
+
+        assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 0.0f))
+        assertFalse(controller.axes.value.primaryFire)
+        assertFalse(controller.axes.value.rightTriggerPressed)
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = true, isGamepad = true))
+        assertTrue(controller.axes.value.primaryFire)
+        assertFalse(controller.axes.value.rightTriggerPressed)
+        assertEquals(0f, controller.axes.value.zoomDelta, 1e-4f)
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_R2, down = false, isGamepad = true))
+        assertFalse(controller.axes.value.primaryFire)
+        assertFalse(controller.axes.value.rightTriggerPressed)
+
+        // 5. Live rebinding while R2 is held clears held trigger state immediately.
+        controller.updateConfig(InputConfig.DEFAULT)
+        assertTrue(controller.dispatchMotionDirect(rawRightTrigger = 1.0f))
+        assertTrue(controller.axes.value.rightTriggerPressed)
+
+        controller.updateConfig(
+            InputConfig.DEFAULT.withGamepadButtonMapped(KeyEvent.KEYCODE_BUTTON_R2, null),
+        )
+        assertFalse(controller.axes.value.rightTriggerPressed)
+        assertFalse(controller.axes.value.primaryFire)
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun hardwareActiveExpiresAfterTenSecondsOfKeyboardAndAnalogInactivity() = runTest {
