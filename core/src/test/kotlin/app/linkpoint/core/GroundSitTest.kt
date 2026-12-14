@@ -12,8 +12,11 @@ import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.ErrorRecoveryManager
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.AvatarAnimations
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.AoSlot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,6 +26,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -468,19 +473,19 @@ class GroundSitTest {
                 // 2. @sittp=n (1.5 m default) blocks sitting on a distant object (> 1.5 m) and allows within range.
                 val farSeatId = UUID(0x5555, 1L)
                 val nearSeatId = UUID(0x5555, 2L)
-                val avatarPos = session.scene.get(40L)?.position ?: app.linkpoint.core.scene.Vec3(128f, 128f, 25f)
+                val avatarPos = session.scene.get(40L)?.position ?: Vec3(128f, 128f, 25f)
                 session.scene.putForTest(
                     app.linkpoint.core.scene.SimObject(
                         localId = 9001L,
                         fullId = farSeatId,
-                        position = app.linkpoint.core.scene.Vec3(avatarPos.x + 5.0f, avatarPos.y, avatarPos.z),
+                        position = Vec3(avatarPos.x + 5.0f, avatarPos.y, avatarPos.z),
                     ),
                 )
                 session.scene.putForTest(
                     app.linkpoint.core.scene.SimObject(
                         localId = 9002L,
                         fullId = nearSeatId,
-                        position = app.linkpoint.core.scene.Vec3(avatarPos.x + 1.0f, avatarPos.y, avatarPos.z),
+                        position = Vec3(avatarPos.x + 1.0f, avatarPos.y, avatarPos.z),
                     ),
                 )
                 grid.sendOwnerSay(controllerId, "Restrictor", "@sittp=n")
@@ -505,6 +510,125 @@ class GroundSitTest {
                 grid.sendOwnerSay(controllerId, "Restrictor", "@sit=n,sit:$farSeatId=force")
                 val _ = session.isSeated.awaitState(what = "force-seated on distant object") { it }
                 assertFalse(session.rlva.canSit())
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun groundSitToObjectSitPreservesSitCameraAcrossDelayedParentingAndCleansUpOnTimeout() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val monoClock = java.util.concurrent.atomic.AtomicLong(50_000L)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Ground To Obj", "pw", deviceId = "ground-to-obj"),
+                )
+                val session = ViewerSession(
+                    http = http,
+                    scope = scope,
+                    monotonicClock = monoClock::get,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                session.connect(login)
+                val selfAgentId = UUID.fromString(login.agentId)
+                val _ = session.scene.awaitObject(40L)
+
+                // 1. Sit on ground first and wait for simulator ground-sit animation.
+                assertTrue(session.sitOnGround())
+                val _ = session.scene.awaitSceneValue(what = "ground-sit animation active") { scene ->
+                    val anims = scene.avatarAppearance(selfAgentId)?.animations.orEmpty()
+                    if (AvatarAnimations.isGroundSitting(anims)) true else null
+                }
+                assertTrue(session.isSeated.value)
+                assertTrue(session.isGroundSitting.value)
+
+                // 2. Sit on an object while simulator delays parenting after AgentSit.
+                val benchId = UUID(0x1234, 1L)
+                val eyeOffset = Vec3(-2.5f, 0.2f, 1.4f)
+                val atOffset = Vec3(0.0f, 0.0f, 0.7f)
+                grid.deferAgentSitParenting = true
+                grid.sitResponseProvider = { id, _ ->
+                    Incoming.AvatarSitResponse(
+                        targetId = id,
+                        autoPilot = false,
+                        sitPosition = Vec3(0f, 0f, 0.55f),
+                        sitRotation = Quat.IDENTITY,
+                        cameraEyeOffset = eyeOffset,
+                        cameraAtOffset = atOffset,
+                        forceMouselook = true,
+                    )
+                }
+
+                assertTrue(session.sitOn(benchId))
+                grid.awaitCondition(what = "AgentSit sent for ground-to-object sit") { it.agentSitCount.get() == 1 }
+                val _ = session.sitCamera.awaitState(what = "sitCamera populated by confirmSit") { it != null }
+
+                // Even while the avatar is still unparented with an active ground-sit animation,
+                // followOwnAvatar() must not match PendingSitTarget.OBJECT or wipe _sitCamera.
+                assertEquals(0L, session.scene.get(40L)?.parentId)
+                session.followOwnAvatar()
+                val retainedCam = session.sitCamera.value
+                assertNotNull("sitCamera must survive ground-sit animation while awaiting parenting", retainedCam)
+                assertEquals(eyeOffset, retainedCam!!.cameraEyeOffset)
+                assertEquals(atOffset, retainedCam.cameraAtOffset)
+                assertTrue(retainedCam.forceMouselook)
+                assertTrue(session.isSeated.value)
+                assertFalse("isGroundSitting must not revert to true while awaiting object parenting", session.isGroundSitting.value)
+
+                // Once the simulator parents the avatar, PendingSitTarget.OBJECT completes cleanly.
+                grid.sendAvatarParentUpdate(1L)
+                grid.groundSeated = false
+                grid.sendAvatarAnimations(emptyList())
+                val _ = session.scene.awaitSceneValue(what = "avatar parented to bench") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId == 1L }
+                }
+                session.followOwnAvatar()
+                assertTrue(session.isSeated.value)
+                assertFalse(session.isGroundSitting.value)
+                val finalCam = session.sitCamera.value
+                assertNotNull("sitCamera must remain intact after parenting arrives", finalCam)
+                assertEquals(eyeOffset, finalCam!!.cameraEyeOffset)
+                assertEquals(atOffset, finalCam.cameraAtOffset)
+                assertTrue(finalCam.forceMouselook)
+
+                // 3. Stand up, ground-sit again, then request object sit whose parenting NEVER arrives.
+                assertTrue(session.standUp())
+                val _ = session.isSeated.awaitState(what = "standing before timeout test") { !it }
+                val _ = session.scene.awaitSceneValue(what = "unparented before timeout test") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId == 0L }
+                }
+
+                assertTrue(session.sitOnGround())
+                val _ = session.scene.awaitSceneValue(what = "second ground-sit animation active") { scene ->
+                    val anims = scene.avatarAppearance(selfAgentId)?.animations.orEmpty()
+                    if (AvatarAnimations.isGroundSitting(anims)) true else null
+                }
+                assertTrue(session.isGroundSitting.value)
+
+                assertTrue(session.sitOn(benchId))
+                grid.awaitCondition(what = "second AgentSit sent") { it.agentSitCount.get() == 2 }
+                val _ = session.sitCamera.awaitState(what = "sitCamera set for second sit") { it != null }
+                assertFalse(session.isGroundSitting.value)
+
+                // Before pendingSitUntilMs expires, sitCamera stays intact.
+                monoClock.addAndGet(1_000L)
+                session.followOwnAvatar()
+                assertNotNull(session.sitCamera.value)
+                assertFalse(session.isGroundSitting.value)
+
+                // After pendingSitUntilMs expires without parenting, timeout wipes sitCamera and
+                // reconciles isGroundSitting back to simulator's ground-sit state.
+                monoClock.addAndGet(3_500L)
+                session.followOwnAvatar()
+                assertNull("Timeout without parenting must clear sitCamera", session.sitCamera.value)
+                assertTrue("Avatar remains seated on ground per simulator state", session.isSeated.value)
+                assertTrue("Timeout without parenting must reconcile isGroundSitting back to true", session.isGroundSitting.value)
 
                 session.logout()
             } finally {

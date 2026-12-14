@@ -504,10 +504,10 @@ class RlvaSharedFolderAndVisionTest {
                 assertTrue(cuffId in cofLinksAfterAttach)
                 assertTrue(Msg.RezSingleAttachmentFromInv in grid.packetsReceived)
 
-                // 4. Global @detach=n must NOT block scripted @detach:Outfits/Casual=force when folder is unlocked.
-                grid.sendOwnerSay(relayId, "Relay", "@detach=n")
+                // 4. Global @remattach=n must NOT block scripted @detach:Outfits/Casual=force when folder is unlocked.
+                grid.sendOwnerSay(relayId, "Relay", "@remattach=n")
                 delay(50)
-                assertFalse("Manual detach must still be blocked by global @detach=n", session.detachInventoryItem(cuffId))
+                assertFalse("Manual detach must still be blocked by global @remattach=n", session.detachInventoryItem(cuffId))
 
                 val detachesBefore = grid.packetsReceived.count { it == Msg.DetachAttachmentIntoInv }
                 grid.sendOwnerSay(relayId, "Relay", "@detach:Outfits/Casual=force,getinvworn:Outfits=104")
