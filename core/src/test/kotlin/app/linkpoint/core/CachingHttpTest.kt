@@ -191,4 +191,54 @@ class CachingHttpTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun evictIdleConnectionsForwardsToDelegateWithoutClearingDiskCache() = runBlocking {
+        val tempDir = Files.createTempDirectory("caching-http-evict-test").toFile()
+        try {
+            val disk = DiskByteCache(tempDir, 1024L * 1024L)
+            val delegateCalls = AtomicInteger(0)
+            val evictCalls = AtomicInteger(0)
+            val delegate = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    val _ = delegateCalls.incrementAndGet()
+                    return HttpResponse(200, "cached-asset".toByteArray(Charsets.UTF_8))
+                }
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(200, ByteArray(0))
+
+                override fun evictIdleConnections() {
+                    val _ = evictCalls.incrementAndGet()
+                }
+            }
+
+            val cachingHttp = CachingHttp(delegate = delegate, diskCache = disk)
+            val url = "https://example.com/assets/mesh.bin"
+
+            val first = cachingHttp.get(url)
+            assertEquals(200, first.status)
+            assertEquals(1, delegateCalls.get())
+
+            cachingHttp.evictIdleConnections()
+            assertEquals("CachingHttp must forward evictIdleConnections to delegate", 1, evictCalls.get())
+
+            val second = cachingHttp.get(url)
+            assertArrayEquals(first.body, second.body)
+            assertEquals("evictIdleConnections must not clear DiskByteCache", 1, delegateCalls.get())
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
+    }
 }

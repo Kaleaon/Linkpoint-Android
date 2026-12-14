@@ -463,6 +463,7 @@ class SharedAvatarPoseCoordinator(
                 override = override,
             )
             val activeAnimIds = appState?.animations.orEmpty()
+            val activeAnimSequences = appState?.animationSequences.orEmpty()
             val initialSpeed = if (o.parentId == 0L && o.motionTimestampNanos > 0L) {
                 sqrt(o.velocity.x * o.velocity.x + o.velocity.y * o.velocity.y).coerceAtMost(12f)
             } else {
@@ -474,7 +475,7 @@ class SharedAvatarPoseCoordinator(
             val morph = VisualParams.decode(vpBytes)
             val player = AnimationPlayer()
             val allowCustomAnims = !report.isJellyDoll && inFrustum
-            val procedural = if (allowCustomAnims && animFetcher != null && activeAnimIds.isNotEmpty()) {
+            val procedural = if (allowCustomAnims && animFetcher != null && (activeAnimIds.isNotEmpty() || activeAnimSequences.isNotEmpty())) {
                 AvatarRig.proceduralLocalRotations(motion, 0f)
             } else {
                 null
@@ -482,7 +483,7 @@ class SharedAvatarPoseCoordinator(
             val blended = if (procedural != null) {
                 stepAnimations(
                     player,
-                    activeAnimIds,
+                    activeAnimSequences,
                     0f,
                     baseRotations = procedural,
                 )
@@ -629,6 +630,7 @@ class SharedAvatarPoseCoordinator(
             }
 
             val activeAnimIds = appState?.animations.orEmpty()
+            val activeAnimSequences = appState?.animationSequences.orEmpty()
             val rawMotion = AvatarAnimations.classify(activeAnimIds, existing.speedMps)
             val motion = resolveSeatedMotion(o, rawMotion)
             val motionChanged = motion != existing.motion
@@ -652,7 +654,9 @@ class SharedAvatarPoseCoordinator(
             } else {
                 0f
             }
-            val hasCustomAnims = existing.animPlayer.trackIds().isNotEmpty() || activeAnimIds.isNotEmpty()
+            val hasCustomAnims = existing.animPlayer.trackIds().isNotEmpty() ||
+                activeAnimIds.isNotEmpty() ||
+                activeAnimSequences.isNotEmpty()
             val isActive = motion != AvatarMotionPose.STAND || hasCustomAnims
             val baseCadence = when {
                 isSelf && isActive && batterySaverEnabled -> SELF_BATTERY_SAVER_SKIN_INTERVAL_NS
@@ -687,7 +691,7 @@ class SharedAvatarPoseCoordinator(
                 val blended = if (procedural != null) {
                     stepAnimations(
                         existing.animPlayer,
-                        activeAnimIds,
+                        activeAnimSequences,
                         existing.phaseSeconds,
                         baseRotations = procedural,
                     )
@@ -717,19 +721,18 @@ class SharedAvatarPoseCoordinator(
 
     private fun stepAnimations(
         player: AnimationPlayer,
-        animIds: List<UUID>,
+        animSequences: List<Pair<UUID, Int>>,
         nowSec: Float,
         baseRotations: Map<String, Quat> = emptyMap(),
     ): BlendedPose? {
         val fetcher = animFetcher ?: return null
-        player.syncActive(animIds, nowSec)
+        player.syncActiveSequenced(animSequences, nowSec)
         if (player.trackIds().isEmpty()) return null
-        val clips = HashMap<UUID, KeyframeAnim>(animIds.size)
+        val clips = HashMap<UUID, KeyframeAnim>(animSequences.size)
         for (id in player.trackIds()) {
             fetcher.request(id)
             fetcher.peek(id)?.let { clips[id] = it }
         }
-        if (clips.isEmpty()) return null
         val pose = player.evaluate(nowSec, baseRotations = baseRotations) { clips[it] }
         return if (pose.rotations.isEmpty() && pose.positions.isEmpty() && pose.constraints.isEmpty()) null else pose
     }

@@ -1256,7 +1256,89 @@ elsif cache_shas.keys.length > 1
   errors << "actions/cache: all actions/cache* references must pin one uniform commit SHA, found #{cache_shas.keys.length} distinct SHAs: #{details}"
 end
 
-# 9. Validate .github/workflows/ruleset-drift-check.yml runs live ruleset drift verification on schedule and workflow_dispatch.
+# 9. Validate checkReleaseBuilds parity in AGENTS.md, app-build task parity in docs/AUTO-PUBLISH.md,
+#    and omit dead lint-results uploads from non-lint build jobs when checkReleaseBuilds is false.
+app_gradle_path = File.join(repo_root, "app", "build.gradle.kts")
+check_release_builds = nil
+if !File.exist?(app_gradle_path)
+  errors << "app/build.gradle.kts: required file not found"
+else
+  app_gradle_text = File.read(app_gradle_path, encoding: "UTF-8")
+  lint_block_match = app_gradle_text.match(/\blint\s*\{(.*?)\n\s*\}/m)
+  lint_block = lint_block_match ? lint_block_match[1] : ""
+  crb_matches = lint_block.scan(/\bcheckReleaseBuilds\s*=\s*(true|false)\b/).flatten
+  if crb_matches.length != 1
+    errors << "app/build.gradle.kts: expected exactly one checkReleaseBuilds = <true|false> setting in lint { ... } (found #{crb_matches.inspect})"
+  else
+    check_release_builds = crb_matches.first
+    agents_crb_matches = agents_text.scan(/\bcheckReleaseBuilds\s*=\s*(true|false)\b/).flatten.uniq
+    unless agents_crb_matches == [check_release_builds]
+      errors << "AGENTS.md: must document checkReleaseBuilds = #{check_release_builds} matching app/build.gradle.kts (found #{agents_crb_matches.inspect})"
+    end
+    if check_release_builds == "false" && agents_text.match?(/\bvital\s+lint\b/i)
+      errors << "AGENTS.md: must not claim vital lint runs during :app:assembleRelease when app/build.gradle.kts sets checkReleaseBuilds = false"
+    end
+  end
+end
+
+app_build_job = reusable_jobs["app-build"]
+if app_build_job.is_a?(Hash) && app_build_job["steps"].is_a?(Array)
+  app_build_tasks = app_build_job["steps"].flat_map do |step|
+    next [] unless step.is_a?(Hash)
+
+    run_script = step["run"].to_s
+    next [] unless run_script.match?(/\.\/gradlew\b/)
+
+    run_script.scan(/(?:^|\s)(:[A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)+)(?=\s|$)/).flatten
+  end
+  app_build_job_name = app_build_job["name"].to_s
+  auto_publish_app_build_lines = auto_publish_text.lines.select do |line|
+    line.include?("verify / #{app_build_job_name}")
+  end
+  if auto_publish_app_build_lines.empty?
+    errors << "docs/AUTO-PUBLISH.md: missing documentation line for \"verify / #{app_build_job_name}\""
+  else
+    doc_cmd = auto_publish_app_build_lines.map { |l| l[/`([^`]*\.\/gradlew\b[^`]*)`/, 1] }.compact.first
+    if doc_cmd.nil?
+      errors << "docs/AUTO-PUBLISH.md: missing ./gradlew command for \"verify / #{app_build_job_name}\""
+    else
+      doc_tasks = doc_cmd.scan(/(?:^|\s)(:[A-Za-z0-9_-]+(?::[A-Za-z0-9_-]+)+)(?=\s|$)/).flatten
+      unless doc_tasks == app_build_tasks
+        errors << "docs/AUTO-PUBLISH.md: Gradle tasks for \"verify / #{app_build_job_name}\" (#{doc_tasks.inspect}) must match reusable-verify.yml job app-build (#{app_build_tasks.inspect})"
+      end
+    end
+  end
+end
+
+if check_release_builds == "false"
+  [
+    ["reusable-verify.yml", reusable_jobs],
+    ["publish.yml", publish_wf.is_a?(Hash) && publish_wf["jobs"].is_a?(Hash) ? publish_wf["jobs"] : {}]
+  ].each do |wf_name, jobs_map|
+    jobs_map.each do |job_id, job|
+      next unless job.is_a?(Hash) && job["steps"].is_a?(Array)
+
+      runs_lint = job["steps"].any? do |step|
+        step.is_a?(Hash) && step["run"].to_s.match?(/(?:^|\s):[A-Za-z0-9_-]+:lint[A-Za-z0-9_-]*(?=\s|$)/)
+      end
+      next if runs_lint
+
+      job["steps"].each_with_index do |step, idx|
+        next unless step.is_a?(Hash)
+        next unless step["uses"].to_s.start_with?("actions/upload-artifact@")
+
+        with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+        upload_path = with_cfg["path"].to_s
+        if upload_path.include?("app/build/reports/lint-results-*.*")
+          step_label = step["name"] || "step ##{idx + 1}"
+          errors << "#{wf_name} (job #{job_id}, #{step_label.inspect}): non-lint build job must not upload app/build/reports/lint-results-*.* when app/build.gradle.kts sets checkReleaseBuilds = false"
+        end
+      end
+    end
+  end
+end
+
+# 10. Validate .github/workflows/ruleset-drift-check.yml runs live ruleset drift verification on schedule and workflow_dispatch.
 drift_wf_path = File.join(repo_root, ".github", "workflows", "ruleset-drift-check.yml")
 if !File.exist?(drift_wf_path)
   errors << "ruleset-drift-check.yml: file not found"

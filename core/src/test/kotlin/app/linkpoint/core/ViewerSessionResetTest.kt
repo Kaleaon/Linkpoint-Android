@@ -32,10 +32,15 @@ import app.linkpoint.core.net.DisplayNameCache
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Incoming
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.scene.MaterialWriter
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.terrain.TerrainPatch
+import app.linkpoint.core.tools.PresenceAutoReplyPolicy
+import app.linkpoint.core.tools.PresenceConfig
+import app.linkpoint.core.tools.PresenceStatus
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -219,8 +224,101 @@ class ViewerSessionResetTest {
             session.heightmap.put(TerrainPatch(0, 0, FloatArray(256) { 21f }))
             assertEquals(1, session.heightmap.patchCount)
 
+            // Populate identity, voice agent id, pending material writes, and presence + auto-reply history.
+            val staleSessionId = UUID.randomUUID()
+            val staleSecureSessionId = UUID.randomUUID()
+            setPrivateField(
+                session,
+                "login",
+                LoginResult(
+                    agentId = agentId.toString(),
+                    sessionId = staleSessionId.toString(),
+                    secureSessionId = staleSecureSessionId.toString(),
+                    circuitCode = 99,
+                    simIp = "127.0.0.1",
+                    simPort = 9000,
+                    seedCapability = "",
+                    firstName = "Stale",
+                    lastName = "Resident",
+                    regionX = 0,
+                    regionY = 0,
+                    message = "",
+                    buddies = emptyList(),
+                    inventoryRootId = null,
+                    mfaHash = null,
+                    raw = emptyMap(),
+                ),
+            )
+            setPrivateField(session, "agentIdBacking", agentId)
+            setPrivateField(session, "sessionIdBacking", staleSessionId)
+            setPrivateField(session, "secureSessionId", staleSecureSessionId)
+            session.voice.localAgentId = agentId
+            val materialWriter = getPrivateField<MaterialWriter>(session, "materialWriter")
+            assertTrue(materialWriter.queueModify(objectId, 0, """{"materials":[{}]}"""))
+            setPrivateField(session, "materialEditInFlight", true)
+            assertEquals(1, session.materialUpdatesPending)
+            val customAway = "Custom away note"
+            val customBusy = "Custom busy note"
+            session.updatePresenceConfig(
+                PresenceConfig(
+                    status = PresenceStatus.AWAY,
+                    awayMessage = customAway,
+                    busyMessage = customBusy,
+                    busyAutoDeclineTp = false,
+                    busyAutoDeclineInventory = false,
+                ),
+            )
+            val autoReplyPolicy = getPrivateField<PresenceAutoReplyPolicy>(session, "presenceAutoReplyPolicy")
+            assertEquals(
+                customAway,
+                autoReplyPolicy.evaluateReply(
+                    config = session.presenceConfig.value,
+                    senderId = peerId,
+                    selfId = agentId,
+                    fromGroup = false,
+                    isStandardAgentIm = true,
+                    nowMs = 1_000L,
+                ),
+            )
+            assertNull(
+                autoReplyPolicy.evaluateReply(
+                    config = session.presenceConfig.value,
+                    senderId = peerId,
+                    selfId = agentId,
+                    fromGroup = false,
+                    isStandardAgentIm = true,
+                    nowMs = 2_000L,
+                ),
+            )
+
             // Switch grid while disconnected -> full resetSessionState().
             session.setActiveGrid(Grid.OSGRID)
+
+            assertNull(session.selfId)
+            assertNull(session.selfName)
+            assertNull(getPrivateField<Any?>(session, "login"))
+            assertNull(getPrivateField<UUID?>(session, "agentIdBacking"))
+            assertNull(getPrivateField<UUID?>(session, "sessionIdBacking"))
+            assertEquals(Messages.NULL_UUID, getPrivateField<UUID>(session, "secureSessionId"))
+            assertNull(session.voice.localAgentId)
+            assertEquals(0, session.materialUpdatesPending)
+            assertFalse(getPrivateField<Boolean>(session, "materialEditInFlight"))
+            assertEquals(PresenceStatus.ONLINE, session.presenceConfig.value.status)
+            assertEquals(customAway, session.presenceConfig.value.awayMessage)
+            assertEquals(customBusy, session.presenceConfig.value.busyMessage)
+            assertFalse(session.presenceConfig.value.busyAutoDeclineTp)
+            assertFalse(session.presenceConfig.value.busyAutoDeclineInventory)
+            assertEquals(
+                customAway,
+                autoReplyPolicy.evaluateReply(
+                    config = session.presenceConfig.value.copy(status = PresenceStatus.AWAY),
+                    senderId = peerId,
+                    selfId = agentId,
+                    fromGroup = false,
+                    isStandardAgentIm = true,
+                    nowMs = 2_500L,
+                ),
+            )
 
             assertSame(RegionEnvironment.FALLBACK, session.environment.value)
             assertEquals(EnvironmentSelection.REGION, session.environmentSelection.value)
@@ -353,6 +451,33 @@ class ViewerSessionResetTest {
             session.scene.putForTest(SimObject(localId = 42L, fullId = UUID.randomUUID(), pcode = 9, position = Vec3(5f, 5f, 22f)))
             session.heightmap.put(TerrainPatch(0, 0, FloatArray(256) { 20f }))
 
+            assertEquals(agentId, session.selfId)
+            assertEquals("Test Resident", session.selfName)
+            assertEquals(agentId, session.voice.localAgentId)
+            assertTrue(session.queueFaceMaterialApply(UUID.randomUUID(), 0, UUID.randomUUID()))
+            assertEquals(1, session.materialUpdatesPending)
+            val customAway = "Stepped away on Agni"
+            val customBusy = "Busy building"
+            session.updatePresenceConfig(
+                PresenceConfig(
+                    status = PresenceStatus.AWAY,
+                    awayMessage = customAway,
+                    busyMessage = customBusy,
+                ),
+            )
+            val autoReplyPolicy = getPrivateField<PresenceAutoReplyPolicy>(session, "presenceAutoReplyPolicy")
+            assertEquals(
+                customAway,
+                autoReplyPolicy.evaluateReply(
+                    config = session.presenceConfig.value,
+                    senderId = peerId,
+                    selfId = agentId,
+                    fromGroup = false,
+                    isStandardAgentIm = true,
+                    nowMs = 10_000L,
+                ),
+            )
+
             assertEquals(1, session.muteList.value.size)
             assertEquals(1, session.favoriteLandmarks.value.size)
 
@@ -364,6 +489,30 @@ class ViewerSessionResetTest {
             val profileResult = withTimeout(2_000L) { runCatching { profileJob.await() } }
             assertTrue("profileJob should be cancelled or return null", profileResult.isFailure || profileResult.getOrNull() == null)
             assertTrue(profileWaits.isEmpty())
+
+            assertNull(session.selfId)
+            assertNull(session.selfName)
+            assertNull(getPrivateField<Any?>(session, "login"))
+            assertNull(getPrivateField<UUID?>(session, "agentIdBacking"))
+            assertNull(getPrivateField<UUID?>(session, "sessionIdBacking"))
+            assertEquals(Messages.NULL_UUID, getPrivateField<UUID>(session, "secureSessionId"))
+            assertNull(session.voice.localAgentId)
+            assertEquals(0, session.materialUpdatesPending)
+            assertFalse(getPrivateField<Boolean>(session, "materialEditInFlight"))
+            assertEquals(PresenceStatus.ONLINE, session.presenceConfig.value.status)
+            assertEquals(customAway, session.presenceConfig.value.awayMessage)
+            assertEquals(customBusy, session.presenceConfig.value.busyMessage)
+            assertEquals(
+                customAway,
+                autoReplyPolicy.evaluateReply(
+                    config = session.presenceConfig.value.copy(status = PresenceStatus.AWAY),
+                    senderId = peerId,
+                    selfId = agentId,
+                    fromGroup = false,
+                    isStandardAgentIm = true,
+                    nowMs = 11_000L,
+                ),
+            )
 
             assertSame(RegionEnvironment.FALLBACK, session.environment.value)
             assertEquals(EnvironmentSelection.REGION, session.environmentSelection.value)
@@ -428,6 +577,31 @@ class ViewerSessionResetTest {
             getPrivateField<MutableStateFlow<ViewerTime?>>(session, "_viewerTime").value = sampleViewerTime()
             val staleWait = CompletableDeferred<Incoming.AvatarProperties>()
             getPrivateField<ConcurrentHashMap<UUID, CompletableDeferred<Incoming.AvatarProperties>>>(session, "profileWaits")[UUID.randomUUID()] = staleWait
+            val materialWriter = getPrivateField<MaterialWriter>(session, "materialWriter")
+            assertTrue(materialWriter.queueModify(UUID.randomUUID(), 0, """{"materials":[{}]}"""))
+            setPrivateField(session, "materialEditInFlight", true)
+            val customAway = "Back soon"
+            val customBusy = "Do not disturb"
+            session.updatePresenceConfig(
+                PresenceConfig(
+                    status = PresenceStatus.BUSY,
+                    awayMessage = customAway,
+                    busyMessage = customBusy,
+                ),
+            )
+            val peerId = UUID.randomUUID()
+            val autoReplyPolicy = getPrivateField<PresenceAutoReplyPolicy>(session, "presenceAutoReplyPolicy")
+            assertEquals(
+                customBusy,
+                autoReplyPolicy.evaluateReply(
+                    config = session.presenceConfig.value,
+                    senderId = peerId,
+                    selfId = null,
+                    fromGroup = false,
+                    isStandardAgentIm = true,
+                    nowMs = 5_000L,
+                ),
+            )
 
             session.connect(loginResult(sim = sim, seedCap = "https://grid-b.example/seed"), grid = Grid.OSGRID)
             val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
@@ -438,6 +612,22 @@ class ViewerSessionResetTest {
             assertNull(session.viewerTime.value)
             assertTrue(staleWait.isCancelled)
             assertTrue(getPrivateField<ConcurrentHashMap<*, *>>(session, "profileWaits").isEmpty())
+            assertEquals(0, session.materialUpdatesPending)
+            assertFalse(getPrivateField<Boolean>(session, "materialEditInFlight"))
+            assertEquals(PresenceStatus.ONLINE, session.presenceConfig.value.status)
+            assertEquals(customAway, session.presenceConfig.value.awayMessage)
+            assertEquals(customBusy, session.presenceConfig.value.busyMessage)
+            assertEquals(
+                customBusy,
+                autoReplyPolicy.evaluateReply(
+                    config = session.presenceConfig.value.copy(status = PresenceStatus.BUSY),
+                    senderId = peerId,
+                    selfId = session.selfId,
+                    fromGroup = false,
+                    isStandardAgentIm = true,
+                    nowMs = 6_000L,
+                ),
+            )
 
             session.logout()
         } finally {

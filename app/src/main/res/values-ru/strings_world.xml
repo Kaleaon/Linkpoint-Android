@@ -517,6 +517,11 @@
     <string name="world_always_run_off_cd">Постоянный бег выключен. Нажмите для бега</string>
     <string name="world_always_run_state_on">Вкл.</string>
     <string name="world_always_run_state_off">Выкл.</string>
+    <string name="world_always_run_locked_cd">Постоянный бег заблокирован RLVa</string>
+    <string name="world_always_run_state_locked">Заблокировано RLVa</string>
+    <string name="world_rlva_locked_state">Заблокировано RLVa</string>
+    <string name="world_action_sit_blocked_rlva">Посадка заблокирована RLVa</string>
+    <string name="world_action_sit_blocked_rlva_max">Посадка заблокирована RLVa (макс. %1$.1f м)</string>
     <string name="world_joystick_mode_turn_cd">Горизонталь джойстика: Поворот. Нажмите, чтобы переключить на Шаг вбок</string>
     <string name="world_joystick_mode_strafe_cd">Горизонталь джойстика: Шаг вбок. Нажмите, чтобы переключить на Поворот</string>
     <string name="world_movement_reveal_cd">Показать джойстик движения</string>

@@ -68,6 +68,7 @@ import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
+import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -140,6 +141,7 @@ import app.linkpoint.viewer.audio.NotificationTonePreviewController
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.audio.SoundController
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
+import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
 import app.linkpoint.viewer.data.AvatarOverrideCodec
@@ -161,7 +163,6 @@ import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.ThumbstickPlacement
-import app.linkpoint.viewer.data.bootstrapFirstLaunchGraphicsPreset
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
@@ -620,20 +621,6 @@ class ScreenSubViewRegistry(
     }
 }
 
-/** Progress state for the Inventory boxed-object Quick Unpacker flow. */
-sealed class UnpackProgressState {
-    data object Idle : UnpackProgressState()
-    data class Working(val itemName: String, val stepLabel: String) : UnpackProgressState()
-    data class Done(val itemName: String, val summary: String) : UnpackProgressState()
-    data class Unconfirmed(
-        val itemName: String,
-        val reason: String,
-        val boxLocalId: Long,
-        val hasNoCopyContents: Boolean = false,
-    ) : UnpackProgressState()
-    data class Error(val itemName: String, val reason: String) : UnpackProgressState()
-}
-
 /** Hoisted Phototools / Quick-Prefs EEP sky preset and sun orientation state. */
 data class PhototoolsSkyState(
     val activePreset: String = "Region",
@@ -877,7 +864,7 @@ class ViewerHost(
         }
         return current
     }
-    val textureMemoryTier: TextureMemoryTier = RenderBackendProbe.detectTextureMemoryTier(app)
+    val textureMemoryTier: TextureMemoryTier = TextureMemoryTier.fromDeviceTier(deviceTier)
     val textures = TextureFetcher.forMemoryTier(
         tier = textureMemoryTier,
         http = http,
@@ -942,7 +929,11 @@ class ViewerHost(
     val audioFocusCoordinator = AppAudioFocusCoordinator(app)
 
     /** Native Android WebRTC voice engine wired into `session.voice.engine`. */
-    val voiceEngine = AndroidWebRtcVoiceEngine(app, audioFocusCoordinator)
+    val voiceEngine = AndroidWebRtcVoiceEngine(
+        context = app,
+        audioFocusCoordinator = audioFocusCoordinator,
+        onAudioModeChanged = { systemAudioPolicyGate.warmUpAsync() },
+    )
 
     /** Unified hardware keyboard (SL defaults) + game controller input controller. */
     val worldInput = WorldInputController(
@@ -996,6 +987,7 @@ class ViewerHost(
         senderId: UUID? = null,
         respectDoNotDisturb: Boolean = true,
         channel: BackgroundNotificationChannel? = null,
+        cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(effect),
     ) {
         val effectiveChannel = channel ?: LocalUiSounds.notificationChannelFor(effect)
         if (effectiveChannel != null && Prefs.isSilentNotificationTone(notificationToneUris.value[effectiveChannel])) {
@@ -1008,6 +1000,7 @@ class ViewerHost(
                 respectDoNotDisturb = respectDoNotDisturb,
                 senderId = senderId,
                 mutedIds = session.mutedIds.value,
+                cooldownBucket = cooldownBucket,
             )
         ) {
             val played = if (channel != null) {
@@ -1016,7 +1009,7 @@ class ViewerHost(
                 uiSounds.play(effect)
             }
             if (played) {
-                uiSoundPolicy.recordPlayed(effect.category)
+                uiSoundPolicy.recordPlayed(cooldownBucket)
             }
         }
     }
@@ -1032,12 +1025,13 @@ class ViewerHost(
         scriptPermissions = session.scriptPermissions,
         paymentNotices = session.paymentNotices,
         groupNotices = session.groupNotices,
-        playSound = { effect, senderId, respectDoNotDisturb, channel ->
+        playSound = { effect, senderId, respectDoNotDisturb, channel, cooldownBucket ->
             playUiSound(
                 effect = effect,
                 senderId = senderId,
                 respectDoNotDisturb = respectDoNotDisturb,
                 channel = channel?.toNotificationChannel(),
+                cooldownBucket = cooldownBucket,
             )
         },
         keywordMatcherProvider = ::currentKeywordMatcher,
@@ -1189,7 +1183,43 @@ class ViewerHost(
     private val aoController = ClientAoController()
     val aoProfile = MutableStateFlow(AoProfile())
     val aoRuntime = MutableStateFlow(AoRuntimeState())
-    val unpackProgress = MutableStateFlow<UnpackProgressState>(UnpackProgressState.Idle)
+    private val boxUnpackCoordinator = BoxUnpackCoordinator(
+        scope = scope,
+        gateway = object : BoxUnpackGateway {
+            override fun isConnected(): Boolean = session.state.value == ConnectionState.CONNECTED
+            override fun selfId(): UUID? = session.selfId
+            override fun sceneSnapshot(): List<SimObject> = session.scene.snapshot()
+            override fun objectProperties(): Map<UUID, ObjectPropertiesInfo> = session.objectProperties.value
+            override fun taskInventoryStates(): Map<UUID, TaskInventoryLoadState> = session.taskInventoryStates.value
+            override fun taskInventories(): Map<UUID, List<TaskInventoryItem>> = session.taskInventories.value
+            override val inventoryDeliveries get() = session.inventoryDeliveries
+            override fun folderItemIds(folderId: UUID): Set<UUID> = session.inventory.value.items[folderId].orEmpty().mapTo(HashSet()) { it.id }
+            override fun receivedItemsOrObjectsFolderId(): UUID = session.receivedItemsOrObjectsFolderId()
+            override fun rezInventoryItem(item: InventoryItem): Vec3 = session.rezInventoryItem(item)
+            override fun inspectObject(localId: Long) = session.inspectObject(localId)
+            override fun requestTaskInventory(localId: Long) = session.requestTaskInventory(localId)
+            override suspend fun createInventoryFolderAsync(parentId: UUID, name: String): UUID = session.createInventoryFolderAsync(parentId, name)
+            override fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) = session.copyTaskInventoryToFolder(localId, folderId, itemId)
+            override suspend fun fetchInventoryFolder(folderId: UUID) = session.fetchInventoryFolder(folderId)
+            override fun takeObject(localId: Long) = session.takeObject(localId)
+            override fun wearFolderOutfitItems(folderId: UUID): Int = session.wearFolderOutfitItems(folderId)
+        },
+        messages = BoxUnpackMessages(
+            folderCreateFailed = { boxName ->
+                app.getString(R.string.world_build_studio_copy_folder_create_failed, boxName)
+            },
+            folderRefreshFailed = { boxName ->
+                app.getString(R.string.world_build_studio_copy_folder_refresh_failed, boxName)
+            },
+            wearFailed = { boxName ->
+                app.getString(R.string.world_build_studio_copy_wear_failed, boxName)
+            },
+        ),
+        onUnpackSucceeded = {
+            playUiSound(UiSoundEffect.INVENTORY_UNPACKED, respectDoNotDisturb = false)
+        },
+    )
+    val unpackProgress: StateFlow<UnpackProgressState> = boxUnpackCoordinator.unpackProgress
     val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
     val layout: MutableStateFlow<String> = MutableStateFlow(LayoutPacks.byKey(prefs.layoutKey).key)
     val appLanguageTag: MutableStateFlow<String> = MutableStateFlow(
@@ -1215,10 +1245,6 @@ class ViewerHost(
 
     /** Hardware capability profile probed at startup without opening EGL or Vulkan. */
     val deviceCapabilityProfile: DeviceCapabilityProfile = DeviceCapabilityProbe.probe(app)
-
-    init {
-        val _ = bootstrapFirstLaunchGraphicsPreset(prefs, recommendedGraphicsPreset)
-    }
 
     /** Dynamic-sky IBL flag (design §6): on by default; Settings → Graphics toggles it. */
     val dynamicSkyIbl = MutableStateFlow(prefs.dynamicSkyIbl)
@@ -1440,6 +1466,7 @@ class ViewerHost(
     )
 
     private val _notificationPermissionVersion = MutableStateFlow(0)
+    private val parcelAudioLocaleRefresh = MutableStateFlow(0)
 
     /** Increments whenever an in-app POST_NOTIFICATIONS prompt completes so Settings refreshes immediately. */
     val notificationPermissionVersion: StateFlow<Int> = _notificationPermissionVersion.asStateFlow()
@@ -1564,10 +1591,13 @@ class ViewerHost(
         session.setForeground(inForeground)
         syncPowerWifiLock()
         if (!inForeground) {
+            systemAudioPolicyGate.stopObserving()
             uiSounds.onAppBackgrounded()
             notificationTonePreview.stop()
         }
         if (inForeground) {
+            systemAudioPolicyGate.startObserving()
+            systemAudioPolicyGate.warmUpAsync()
             backgroundNotifications.onAppForegrounded()
             if (session.state.value != ConnectionState.DISCONNECTED) {
                 connectivityObserver.refreshNow()
@@ -1983,9 +2013,12 @@ class ViewerHost(
 
     init {
         val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
+            systemAudioPolicyGate.stopObserving()
             uiSounds.release()
             notificationTonePreview.release()
         }
+        systemAudioPolicyGate.startObserving()
+        systemAudioPolicyGate.warmUpAsync()
         val _ = scope.launch(Dispatchers.IO) {
             val activeStagedPath = (pendingInboundUpload.value as? PendingInboundUpload.StagedImage)?.filePath
             val _ = InboundShareStager.cleanupStaleFiles(app.cacheDir, keepFilePath = activeStagedPath)
@@ -2101,6 +2134,7 @@ class ViewerHost(
                     block()
                 }
             },
+            onEvictHttpConnections = { http.evictIdleConnections() },
             probeOrReconnect = { session.probeOrReconnectAfterHandover() },
             rebindTransport = { session.probeOrReconnectAfterHandover() },
             onVoiceHandover = { session.voice.onNetworkHandover() },
@@ -2303,7 +2337,7 @@ class ViewerHost(
                     incomingCallRingtone.stop()
                     VoiceCallNotifications.dismissIncomingCall(app)
                     subViews.reset()
-                    unpackProgress.value = UnpackProgressState.Idle
+                    boxUnpackCoordinator.reset()
                     miniMapState.update { it.copy(activeWaypoint = null) }
                     aoController.reset()
                     aoRuntime.value = AoRuntimeState(
@@ -2703,7 +2737,8 @@ class ViewerHost(
             kotlinx.coroutines.flow.combine(
                 parcelAudio.mediaNotificationState,
                 audioSettings,
-            ) { mediaState, audio ->
+                parcelAudioLocaleRefresh,
+            ) { mediaState, audio, _ ->
                 mediaState to audio.masterMuted
             }.collect { (mediaState, masterMuted) ->
                 withContext(Dispatchers.Main) {
@@ -3316,6 +3351,7 @@ class ViewerHost(
             backgroundCache.resetPendingWrites()
             clearInMemoryAssetCaches(clearStagedSoundFiles = false)
             caches.switchGrid(targetKey)
+            backgroundCache.resetPendingWrites()
             val newGridRoot = caches.rootDirectory()
             soundController.switchCacheDirectory(File(newGridRoot, "sound_stage"))
             streamingCache.reconfigure(
@@ -4418,6 +4454,11 @@ class ViewerHost(
 
     internal fun syncAppLanguageTagFromPlatform(tag: String) {
         appLanguageTag.value = AppLocaleController.normalizeStoredTag(tag)
+    }
+
+    fun refreshParcelAudioLocale() {
+        parcelAudio.refreshLocale()
+        parcelAudioLocaleRefresh.value += 1
     }
 
     fun setDynamicSkyIbl(on: Boolean) {
@@ -6339,13 +6380,19 @@ class ViewerHost(
 
     // ---- Per-Account Chat & IM Logs (Zero-Permission App-Private Storage) ----------------------
 
+    private fun connectedSelfName(): String? = if (session.state.value == ConnectionState.CONNECTED) {
+        session.selfName?.takeIf { it.isNotBlank() }
+    } else {
+        null
+    }
+
     fun activeAccountKey(): String {
         val grid = prefs.gridKey.ifBlank { "agni" }
-        val name = session.selfName?.takeIf { it.isNotBlank() } ?: prefs.rememberedName.ifBlank { "resident" }
+        val name = connectedSelfName() ?: prefs.rememberedName.ifBlank { "resident" }
         return "${grid}_$name"
     }
 
-    fun activeAccountLabel(): String = session.selfName?.takeIf { it.isNotBlank() } ?: prefs.rememberedName.ifBlank { "Resident" }
+    fun activeAccountLabel(): String = connectedSelfName() ?: prefs.rememberedName.ifBlank { "Resident" }
 
     fun setChatLogsEnabled(enabled: Boolean) {
         prefs.chatLogsEnabled = enabled
@@ -6630,7 +6677,7 @@ class ViewerHost(
     // ---- Shopping Tools: Guided Boxed-Object Quick Unpacker ------------------------------------
 
     fun dismissUnpackProgress() {
-        unpackProgress.value = UnpackProgressState.Idle
+        boxUnpackCoordinator.dismiss()
     }
 
     /** Manual safe recovery invoked when the resident taps Take Box on the unconfirmed banner. */
@@ -6638,7 +6685,7 @@ class ViewerHost(
         if (session.state.value == ConnectionState.CONNECTED) {
             val _ = runCatching { session.takeObject(localId) }
         }
-        unpackProgress.value = UnpackProgressState.Idle
+        boxUnpackCoordinator.dismiss()
     }
 
     /** Manual cleanup invoked only when the resident explicitly confirms box deletion. */
@@ -6646,348 +6693,27 @@ class ViewerHost(
         if (session.state.value == ConnectionState.CONNECTED) {
             val _ = runCatching { session.deleteObject(localId) }
         }
-        unpackProgress.value = UnpackProgressState.Idle
+        boxUnpackCoordinator.dismiss()
     }
 
     /**
-     * Unpacks a boxed Inventory object (`assetType == 6`) by rezzing it briefly in front of the
-     * avatar, matching only a newly rezzed object owned by the resident, fetching its task
-     * inventory, copying all contents into a newly created matching folder, verifying delivery via
-     * `fetchInventoryFolder`, and returning the box to Inventory via `takeObject`.
+     * Unpacks a boxed Inventory object (`assetType == 6`) via [BoxUnpackCoordinator].
      * Never calls `deleteObject`.
      */
     fun unpackBoxItem(item: InventoryItem) {
-        if (session.state.value != ConnectionState.CONNECTED) {
-            unpackProgress.value = UnpackProgressState.Error(item.name, "Not connected to a region.")
-            return
-        }
-        scope.launch {
-            val boxName = item.name.ifBlank { "Unpacked Item" }
-            try {
-                unpackProgress.value = UnpackProgressState.Working(boxName, "Rezzing box in front of avatar…")
-                val beforeLocalIds = session.scene.snapshot().map { it.localId }.toSet()
-                val selfId = session.selfId
-                val rezTarget = session.rezInventoryItem(item)
-
-                var rezzedObj: SimObject? = null
-                val inspectedLocalIds = HashSet<Long>()
-                for (attempt in 0 until 16) {
-                    delay(300L)
-                    val candidates = session.scene.snapshot().filter { obj ->
-                        obj.localId !in beforeLocalIds && !obj.isAvatar && obj.parentId == 0L
-                    }
-                    if (selfId != null) {
-                        for (obj in candidates) {
-                            val ownerMatchesOrUnknown = obj.ownerId == null || obj.ownerId == selfId
-                            val needsProps = obj.fullId == null || !session.objectProperties.value.containsKey(obj.fullId)
-                            if (ownerMatchesOrUnknown && needsProps && inspectedLocalIds.add(obj.localId)) {
-                                val _ = runCatching { session.inspectObject(obj.localId) }
-                            }
-                        }
-                    }
-                    val matched = selectRezzedBoxCandidate(
-                        candidates = candidates,
-                        selfId = selfId,
-                        boxName = boxName,
-                        objectProperties = session.objectProperties.value,
-                        rezTarget = rezTarget,
-                    )
-                    if (matched != null) {
-                        rezzedObj = matched
-                        break
-                    }
-                }
-
-                val targetObj = rezzedObj
-                if (targetObj == null) {
-                    unpackProgress.value = UnpackProgressState.Error(
-                        boxName,
-                        "Box did not rez here. Check that this parcel allows building/rezzing, or move to a sandbox.",
-                    )
-                    return@launch
-                }
-
-                unpackProgress.value = UnpackProgressState.Working(boxName, "Reading contents inside box…")
-                session.inspectObject(targetObj.localId)
-                session.requestTaskInventory(targetObj.localId)
-
-                val objId = targetObj.fullId
-                var contents: List<TaskInventoryItem>? = null
-                var loadFailure: String? = null
-                for (attempt in 0 until 20) {
-                    delay(350L)
-                    if (objId != null) {
-                        when (val st = session.taskInventoryStates.value[objId]) {
-                            is TaskInventoryLoadState.Loaded -> {
-                                contents = st.items
-                                break
-                            }
-
-                            is TaskInventoryLoadState.Failed -> {
-                                loadFailure = st.reason
-                                break
-                            }
-
-                            TaskInventoryLoadState.Loading, null -> {
-                                val fetched = session.taskInventories.value[objId]
-                                if (!fetched.isNullOrEmpty()) {
-                                    contents = fetched
-                                    break
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (loadFailure != null) {
-                    val _ = runCatching { session.takeObject(targetObj.localId) }
-                    unpackProgress.value = UnpackProgressState.Error(
-                        boxName,
-                        "$loadFailure Box returned to Inventory.",
-                    )
-                    return@launch
-                }
-
-                val resolvedContents = contents
-                if (resolvedContents == null) {
-                    val _ = runCatching { session.takeObject(targetObj.localId) }
-                    unpackProgress.value = UnpackProgressState.Error(
-                        boxName,
-                        "Timed out reading contents of \"$boxName\". Box returned to Inventory.",
-                    )
-                    return@launch
-                }
-
-                if (resolvedContents.isEmpty()) {
-                    val _ = runCatching { session.takeObject(targetObj.localId) }
-                    unpackProgress.value = UnpackProgressState.Error(
-                        boxName,
-                        "No copyable items were found inside \"$boxName\" (it may use a touch-to-unpack script — try wearing or touching it in-world). Box returned to Inventory.",
-                    )
-                    return@launch
-                }
-
-                unpackProgress.value = UnpackProgressState.Working(
-                    boxName,
-                    "Creating folder & copying ${resolvedContents.size} items…",
-                )
-                val parentId = item.parentId
-                val destFolderId = runCatching {
-                    session.createInventoryFolderAsync(parentId, boxName)
-                }.getOrElse { err ->
-                    if (err is kotlinx.coroutines.CancellationException) throw err
-                    parentId
-                }
-                val existingItemIds = session.inventory.value.items[destFolderId].orEmpty().map { it.id }.toSet()
-                val deliveredCounter = java.util.concurrent.atomic.AtomicInteger(0)
-                val deliveryWatcher = launch {
-                    session.inventoryDeliveries.collect { event ->
-                        if (destFolderId in event.folderIds || parentId in event.folderIds) {
-                            deliveredCounter.incrementAndGet()
-                        }
-                    }
-                }
-                try {
-                    var copied = 0
-                    for (entry in resolvedContents) {
-                        session.copyTaskInventoryToFolder(targetObj.localId, destFolderId, entry.itemId)
-                        copied++
-                        delay(60L)
-                    }
-
-                    unpackProgress.value = UnpackProgressState.Working(boxName, "Verifying copied items in Inventory…")
-                    var verified = false
-                    for (attempt in 0 until 6) {
-                        delay(500L)
-                        runCatching { session.fetchInventoryFolder(destFolderId) }.onFailure { err ->
-                            if (err is kotlinx.coroutines.CancellationException) throw err
-                        }
-                        val newItems = session.inventory.value.items[destFolderId].orEmpty().count { it.id !in existingItemIds }
-                        if (newItems > 0 || deliveredCounter.get() > 0) {
-                            verified = true
-                            break
-                        }
-                    }
-                    if (verified) {
-                        unpackProgress.value = UnpackProgressState.Working(boxName, "Returning box to Inventory…")
-                        val _ = runCatching { session.takeObject(targetObj.localId) }
-                        unpackProgress.value = UnpackProgressState.Done(
-                            boxName,
-                            "Copied $copied item${if (copied == 1) "" else "s"} into \"$boxName\" and returned the box to Inventory.",
-                        )
-                        playUiSound(UiSoundEffect.INVENTORY_UNPACKED, respectDoNotDisturb = false)
-                    } else {
-                        val hasNoCopyContents = resolvedContents.any { (it.ownerMask and InventoryItem.PERM_COPY) == 0L }
-                        unpackProgress.value = UnpackProgressState.Unconfirmed(
-                            itemName = boxName,
-                            reason = "Copied items have not appeared in \"$boxName\" yet, so the box stayed in-world.",
-                            boxLocalId = targetObj.localId,
-                            hasNoCopyContents = hasNoCopyContents,
-                        )
-                    }
-                } finally {
-                    deliveryWatcher.cancel()
-                }
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                unpackProgress.value = UnpackProgressState.Error(
-                    boxName,
-                    e.message ?: "Unpacking failed.",
-                )
-            }
-        }
+        boxUnpackCoordinator.unpackBoxItem(item)
     }
 
     /**
      * Non-destructive in-world unpack helper for already-rezzed boxes (`WorldActionSheet` and
-     * `BuildStudioSheet`). Copies all contents into a newly created matching Inventory folder and
-     * leaves the rezzed box completely intact in-world.
+     * `BuildStudioSheet`) via [BoxUnpackCoordinator].
      */
     fun unpackRezzedObject(
         obj: SimObject,
         displayName: String? = null,
         alsoWear: Boolean = false,
     ) {
-        if (session.state.value != ConnectionState.CONNECTED) {
-            unpackProgress.value = UnpackProgressState.Error(displayName ?: "Object", "Not connected to a region.")
-            return
-        }
-        scope.launch {
-            val objId = obj.fullId
-            val boxName = displayName?.takeIf { it.isNotBlank() }
-                ?: objId?.let { session.objectProperties.value[it]?.name }?.takeIf { it.isNotBlank() }
-                ?: "Unpacked Object"
-            try {
-                unpackProgress.value = UnpackProgressState.Working(boxName, "Reading contents inside \"$boxName\"…")
-                var resolvedContents: List<TaskInventoryItem>? = objId?.let { id ->
-                    (session.taskInventoryStates.value[id] as? TaskInventoryLoadState.Loaded)?.items
-                        ?: session.taskInventories.value[id]?.takeIf { it.isNotEmpty() }
-                }
-                if (resolvedContents == null) {
-                    session.requestTaskInventory(obj.localId)
-                    var loadFailure: String? = null
-                    for (attempt in 0 until 20) {
-                        delay(350L)
-                        if (objId != null) {
-                            when (val st = session.taskInventoryStates.value[objId]) {
-                                is TaskInventoryLoadState.Loaded -> {
-                                    resolvedContents = st.items
-                                    break
-                                }
-
-                                is TaskInventoryLoadState.Failed -> {
-                                    loadFailure = st.reason
-                                    break
-                                }
-
-                                TaskInventoryLoadState.Loading, null -> {
-                                    val fetched = session.taskInventories.value[objId]
-                                    if (!fetched.isNullOrEmpty()) {
-                                        resolvedContents = fetched
-                                        break
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (loadFailure != null) {
-                        unpackProgress.value = UnpackProgressState.Error(boxName, loadFailure)
-                        return@launch
-                    }
-                }
-                val contents = resolvedContents
-                if (contents == null) {
-                    unpackProgress.value = UnpackProgressState.Error(
-                        boxName,
-                        "Timed out reading contents of \"$boxName\".",
-                    )
-                    return@launch
-                }
-                if (contents.isEmpty()) {
-                    unpackProgress.value = UnpackProgressState.Error(
-                        boxName,
-                        "No copyable items were found inside \"$boxName\" (it may use a touch-to-unpack script — try touching it in-world).",
-                    )
-                    return@launch
-                }
-
-                unpackProgress.value = UnpackProgressState.Working(
-                    boxName,
-                    "Copying ${contents.size} item${if (contents.size == 1) "" else "s"} to Inventory…",
-                )
-                val parentId = session.receivedItemsOrObjectsFolderId()
-                val destFolderId = try {
-                    session.createInventoryFolderAsync(parentId, boxName)
-                } catch (err: kotlinx.coroutines.CancellationException) {
-                    throw err
-                } catch (_: Exception) {
-                    unpackProgress.value = UnpackProgressState.Error(
-                        boxName,
-                        app.getString(R.string.world_build_studio_copy_folder_create_failed, boxName),
-                    )
-                    return@launch
-                }
-                for (entry in contents) {
-                    session.copyTaskInventoryToFolder(obj.localId, destFolderId, entry.itemId)
-                    delay(60L)
-                }
-                var folderFetchFailed = false
-                for (attempt in 0 until 4) {
-                    delay(400L)
-                    try {
-                        session.fetchInventoryFolder(destFolderId)
-                        folderFetchFailed = false
-                    } catch (err: kotlinx.coroutines.CancellationException) {
-                        throw err
-                    } catch (_: Exception) {
-                        folderFetchFailed = true
-                    }
-                    if (session.inventory.value.items[destFolderId].orEmpty().isNotEmpty()) break
-                }
-                if (folderFetchFailed && session.inventory.value.items[destFolderId].orEmpty().isEmpty()) {
-                    unpackProgress.value = UnpackProgressState.Error(
-                        boxName,
-                        app.getString(R.string.world_build_studio_copy_folder_refresh_failed, boxName),
-                    )
-                    return@launch
-                }
-                if (alsoWear) {
-                    val worn = try {
-                        session.wearFolderOutfitItems(destFolderId)
-                    } catch (err: kotlinx.coroutines.CancellationException) {
-                        throw err
-                    } catch (_: Exception) {
-                        unpackProgress.value = UnpackProgressState.Error(
-                            boxName,
-                            app.getString(R.string.world_build_studio_copy_wear_failed, boxName),
-                        )
-                        return@launch
-                    }
-                    unpackProgress.value = UnpackProgressState.Done(
-                        boxName,
-                        if (worn > 0) {
-                            "Copied to \"$boxName\" and wearing $worn item${if (worn == 1) "" else "s"}."
-                        } else {
-                            "Copied ${contents.size} item${if (contents.size == 1) "" else "s"} into \"$boxName\"."
-                        },
-                    )
-                } else {
-                    unpackProgress.value = UnpackProgressState.Done(
-                        boxName,
-                        "Copied ${contents.size} item${if (contents.size == 1) "" else "s"} into \"$boxName\".",
-                    )
-                }
-                playUiSound(UiSoundEffect.INVENTORY_UNPACKED, respectDoNotDisturb = false)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                unpackProgress.value = UnpackProgressState.Error(
-                    boxName,
-                    e.message ?: "Could not copy object contents.",
-                )
-            }
-        }
+        boxUnpackCoordinator.unpackRezzedObject(obj, displayName, alsoWear)
     }
 
     /** Copy a single item from an in-world object's task inventory into the resident's Inventory. */
@@ -7014,9 +6740,9 @@ class ViewerHost(
     ) {
         val name = itemName.ifBlank { "Inventory item" }
         val from = source.ifBlank { "unknown sender" }
-        unpackProgress.value = UnpackProgressState.Done(
-            name,
-            if (confirmed) {
+        boxUnpackCoordinator.recordDelivery(
+            itemName = name,
+            summary = if (confirmed) {
                 "Delivered from $from ($itemCount item(s))."
             } else {
                 "Accepted from $from ($itemCount item(s)); delivery not yet confirmed — check your inventory."
