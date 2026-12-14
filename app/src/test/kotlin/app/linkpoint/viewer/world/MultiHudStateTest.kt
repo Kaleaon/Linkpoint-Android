@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -126,6 +127,85 @@ class MultiHudStateTest {
         assertEquals(1.40f, to.transformFor(503L).scaleFactor, 1e-4f)
         assertEquals(0.12f, to.transformFor(503L).offsetX, 1e-4f)
         assertEquals(0.08f, to.transformFor(503L).offsetY, 1e-4f)
+    }
+
+    @Test
+    fun repeatedRestoreCyclesWithGlobalScaleDoNotSquareScaleForDefaultOrCustomHuds() {
+        val worn = listOf(601L, 602L)
+        for (globalScale in listOf(1.5f, 0.6f)) {
+            var current = MultiHudState()
+            assertTrue(current.setGlobalLayout(globalScale, 0.05f, 0.10f, 0.08f))
+            assertTrue(current.reconcileWornHuds(worn))
+            // Customize 601L, leave 602L at default raw transform (1f, 0f, 0f) and active.
+            current.focusForEdit(601L)
+            assertNotNull(current.adjustScale(0.20f))
+            current.nudgeOffset(0.10f, -0.05f)
+            current.focusForEdit(602L)
+
+            val expected601 = (1.20f * globalScale).coerceIn(
+                MultiHudState.DEFAULT_HUD_SCALE_MIN,
+                MultiHudState.DEFAULT_HUD_SCALE_MAX,
+            )
+            val expected602 = (1.00f * globalScale).coerceIn(
+                MultiHudState.DEFAULT_HUD_SCALE_MIN,
+                MultiHudState.DEFAULT_HUD_SCALE_MAX,
+            )
+            assertEquals(expected601, current.transformFor(601L).scaleFactor, 1e-4f)
+            assertEquals(expected602, current.transformFor(602L).scaleFactor, 1e-4f)
+
+            // Simulate 3 consecutive backend swaps using raw snapshots, mirroring WorldScreen.
+            repeat(3) {
+                val next = MultiHudState()
+                assertTrue(next.setGlobalLayout(globalScale, 0.05f, 0.10f, 0.08f))
+                val snapshots = current.layoutSnapshots()
+                val rawActive = current.displayedHudId?.let(snapshots::get) ?: HudLayoutTransform()
+                next.restore(
+                    displayedHudId = current.displayedHudId,
+                    scaleFactor = rawActive.scaleFactor,
+                    offsetX = rawActive.offsetX,
+                    offsetY = rawActive.offsetY,
+                    visibleIds = current.visibleHudIds,
+                    savedLayouts = snapshots,
+                    knownWornIds = worn,
+                )
+                assertFalse(next.reconcileWornHuds(worn))
+                assertEquals(expected601, next.transformFor(601L).scaleFactor, 1e-4f)
+                assertEquals(expected602, next.transformFor(602L).scaleFactor, 1e-4f)
+                assertFalse("Default displayed HUD must not be written into layouts", 602L in next.layoutSnapshots())
+                current = next
+            }
+        }
+    }
+
+    @Test
+    fun clearWornTrackingClearsActiveVisibilityAndPreservesManualHidesAcrossAvatarAbsence() {
+        val state = MultiHudState()
+        val worn = listOf(701L, 702L, 703L)
+        assertTrue(state.reconcileWornHuds(worn))
+        assertTrue(state.setVisible(702L, false))
+        assertEquals(listOf(701L, 703L), state.visibleHudIds)
+
+        val revBeforeClear = state.stateRevision
+        assertTrue(state.clearWornTracking())
+        assertTrue(state.visibleHudIds.isEmpty())
+        assertNull(state.activeEditHudId)
+        assertNull(state.displayedHudId)
+        assertTrue(state.stateRevision > revBeforeClear)
+
+        // Second clear while already empty is a no-op and does not bump stateRevision.
+        val revAfterClear = state.stateRevision
+        assertFalse(state.clearWornTracking())
+        assertEquals(revAfterClear, state.stateRevision)
+
+        // When avatar returns with the same worn HUDs, previously visible HUDs return and 702L stays hidden.
+        assertTrue(state.reconcileWornHuds(worn))
+        assertEquals(listOf(701L, 703L), state.visibleHudIds)
+        assertFalse(702L in state.visibleHudIds)
+
+        // Detaching a manually hidden HUD clears its manual-hide memory so re-wearing it later auto-shows.
+        assertFalse(state.reconcileWornHuds(listOf(701L, 703L)))
+        assertTrue(state.reconcileWornHuds(listOf(701L, 702L, 703L)))
+        assertTrue(702L in state.visibleHudIds)
     }
 
     @Test

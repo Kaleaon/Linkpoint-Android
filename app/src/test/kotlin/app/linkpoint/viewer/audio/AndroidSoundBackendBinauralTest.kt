@@ -142,6 +142,110 @@ class AndroidSoundBackendBinauralTest {
     }
 
     @Test
+    fun `suspend stops playback flushes sink parks render thread with zero wakeups stops head tracker and resume restores from cache`() {
+        val harness = BinauralHarness()
+        try {
+            val soundId = UUID.randomUUID()
+            val tone = FloatArray(4096) { i ->
+                (0.7 * sin(2.0 * PI * 1_200.0 * i / BinauralHrtfMixer.SAMPLE_RATE_HZ)).toFloat()
+            }
+            harness.seedSound(soundId, fakeOggVorbis(), tone)
+
+            val listener = Listener(Vec3.ZERO, Vec3(1f, 0f, 0f), Vec3(0f, 0f, 1f))
+            val pose = SpatialAudio.computeSourcePose(listener, Vec3(2f, 0f, 0f), gain = 1f)!!
+            harness.backend.setListenerPose(listener)
+            harness.backend.play(channel = 1, soundId = soundId, loop = true, left = 0.8f, right = 0.8f)
+            harness.backend.setSourcePose(channel = 1, pose = pose)
+
+            harness.awaitBlocks(minBlocks = 6, what = "binaural blocks before suspend")
+            assertEquals(1, harness.decodeCount.get())
+            assertEquals(1, harness.headTracker.startCount.get())
+            assertEquals(0, harness.headTracker.stopCount.get())
+
+            // Suspend: stops channels, immediately flushes sink, stops head tracker, parks render thread indefinitely.
+            harness.backend.suspend()
+            assertTrue("Expected sink.pauseAndFlush() on suspend", harness.sink.pauseAndFlushCount.get() >= 1)
+            assertEquals("Expected headTracker.stop() on suspend", 1, harness.headTracker.stopCount.get())
+            assertFalse("AudioTrack sink must stay alive across suspend", harness.sink.released.get())
+            harness.awaitRenderThreadParked()
+
+            val writesWhileParked = harness.sink.writtenBlocks.get()
+            val iterationsWhileParked = harness.backend.renderLoopIterations.get()
+
+            // Play calls while suspended must be ignored and must not wake the render thread.
+            harness.backend.play(channel = 2, soundId = soundId, loop = true, left = 0.8f, right = 0.8f)
+
+            // Wait > 4x IDLE_WAIT_MS (50 ms) to verify zero 50 ms wakeups and zero audio writes.
+            Thread.sleep(240L)
+            assertTrue("Render thread must remain parked while suspended", harness.backend.renderThreadParked.get())
+            assertEquals("Zero sink.write() calls while suspended", writesWhileParked, harness.sink.writtenBlocks.get())
+            assertEquals("Zero 50 ms poll wakeups while suspended", iterationsWhileParked, harness.backend.renderLoopIterations.get())
+
+            // Resume: restarts head tracker and restores playback from cached PCM without re-decoding.
+            val playCountBeforeResume = harness.sink.playCount.get()
+            harness.backend.resume()
+            assertEquals("Expected headTracker.start() on resume", 2, harness.headTracker.startCount.get())
+
+            harness.backend.play(channel = 3, soundId = soundId, loop = true, left = 0.8f, right = 0.8f)
+            harness.backend.setSourcePose(channel = 3, pose = pose)
+            harness.awaitBlocks(minBlocks = writesWhileParked + 6, what = "binaural blocks after resume")
+            assertTrue("Expected sink.play() on resume", harness.sink.playCount.get() > playCountBeforeResume)
+            assertEquals("Cached PCM must be reused without re-decoding", 1, harness.decodeCount.get())
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun `in-flight PCM decode finishing after suspend does not start playback or wake render thread`() {
+        val decodeStarted = CountDownLatch(1)
+        val allowDecodeFinish = CountDownLatch(1)
+        val harness = BinauralHarness(
+            beforeDecode = { _ ->
+                decodeStarted.countDown()
+                val _ = allowDecodeFinish.await(5, TimeUnit.SECONDS)
+            },
+        )
+        try {
+            val soundId = UUID.randomUUID()
+            val tone = FloatArray(4096) { i ->
+                (0.6 * sin(2.0 * PI * 900.0 * i / BinauralHrtfMixer.SAMPLE_RATE_HZ)).toFloat()
+            }
+            harness.seedSound(soundId, fakeOggVorbis(), tone)
+
+            harness.backend.setListenerPose(Listener(Vec3.ZERO))
+            harness.backend.play(channel = 1, soundId = soundId, loop = true, left = 0.8f, right = 0.8f)
+            assertTrue("Expected decode to start on IO thread", decodeStarted.await(3, TimeUnit.SECONDS))
+
+            // Suspend while PCM decode is in flight.
+            harness.backend.suspend()
+            harness.awaitRenderThreadParked()
+            val writesAfterSuspend = harness.sink.writtenBlocks.get()
+            val iterationsAfterSuspend = harness.backend.renderLoopIterations.get()
+
+            // Let the in-flight decode complete while suspended.
+            allowDecodeFinish.countDown()
+            val ioDrained = CountDownLatch(1)
+            harness.ioExecutor.execute { ioDrained.countDown() }
+            assertTrue("Expected IO decode task to complete", ioDrained.await(3, TimeUnit.SECONDS))
+
+            Thread.sleep(150L)
+            assertTrue("Render thread must stay parked after late decode", harness.backend.renderThreadParked.get())
+            assertEquals("Late decode must not write audio while suspended", writesAfterSuspend, harness.sink.writtenBlocks.get())
+            assertEquals("Late decode must not wake render thread while suspended", iterationsAfterSuspend, harness.backend.renderLoopIterations.get())
+
+            // On resume, the decoded PCM is already cached so replay succeeds without re-decoding.
+            harness.backend.resume()
+            harness.backend.play(channel = 2, soundId = soundId, loop = true, left = 0.8f, right = 0.8f)
+            harness.awaitBlocks(minBlocks = writesAfterSuspend + 4, what = "playback after resume")
+            assertEquals("Cached PCM from completed decode should avoid second decode", 1, harness.decodeCount.get())
+        } finally {
+            allowDecodeFinish.countDown()
+            harness.close()
+        }
+    }
+
+    @Test
     fun `resampleLinear accurately converts 22050 Hz mono PCM to 44100 Hz`() {
         val input = FloatArray(100) { i -> i / 100f }
         val resampled = OggVorbisPcmDecoder.resampleLinear(input, srcRateHz = 22_050, dstRateHz = 44_100)
@@ -276,6 +380,7 @@ class AndroidSoundBackendBinauralTest {
 
         val finishedChannels = CopyOnWriteArrayList<Int>()
         val finishedSignal = TestSignal()
+        val renderThreadParkedSignal = TestSignal()
 
         val backend = AndroidSoundBackend(
             dir = dir,
@@ -299,6 +404,9 @@ class AndroidSoundBackendBinauralTest {
             b.onFinished = { ch ->
                 finishedChannels += ch
                 finishedSignal.signal()
+            }
+            b.onRenderThreadParked = {
+                renderThreadParkedSignal.signal()
             }
         }
 
@@ -335,6 +443,15 @@ class AndroidSoundBackendBinauralTest {
             }
         }
 
+        fun awaitRenderThreadParked(timeoutMs: Long = 3_000L) {
+            renderThreadParkedSignal.awaitConditionBlocking(
+                timeoutMs = timeoutMs,
+                what = "BinauralAudioRender thread to park",
+            ) {
+                backend.renderThreadParked.get()
+            }
+        }
+
         fun awaitShutdown() {
             assertTrue(ioExecutor.awaitTermination(5, TimeUnit.SECONDS))
         }
@@ -350,6 +467,7 @@ class AndroidSoundBackendBinauralTest {
     private class FakeStereoAudioSink : AndroidSoundBackend.StereoAudioSink {
         override val bufferFrames: Int = BinauralHrtfMixer.BLOCK_FRAMES * 4
         val playCount = AtomicInteger(0)
+        val pauseAndFlushCount = AtomicInteger(0)
         val writtenBlocks = AtomicInteger(0)
         val writtenSignal = TestSignal()
         val released = AtomicBoolean(false)
@@ -359,7 +477,9 @@ class AndroidSoundBackendBinauralTest {
             playCount.incrementAndGet()
         }
 
-        override fun pauseAndFlush() = Unit
+        override fun pauseAndFlush() {
+            pauseAndFlushCount.incrementAndGet()
+        }
 
         override fun write(pcm16Interleaved: ShortArray, offset: Int, count: Int): Int {
             val copy = pcm16Interleaved.copyOfRange(offset, offset + count)
@@ -405,12 +525,15 @@ class AndroidSoundBackendBinauralTest {
     private class FakeHeadTracker : AndroidSoundBackend.HeadTrackerHandle {
         val started = AtomicBoolean(false)
         val stopped = AtomicBoolean(false)
+        val startCount = AtomicInteger(0)
+        val stopCount = AtomicInteger(0)
         val recenterCount = AtomicInteger(0)
 
         @Volatile var listener: ((Float, Float, Float, Float) -> Unit)? = null
 
         override fun start() {
             started.set(true)
+            startCount.incrementAndGet()
         }
 
         override fun recenter() {
@@ -420,6 +543,7 @@ class AndroidSoundBackendBinauralTest {
 
         override fun stop() {
             stopped.set(true)
+            stopCount.incrementAndGet()
         }
 
         fun emitDelta(qx: Float, qy: Float, qz: Float, qw: Float) {

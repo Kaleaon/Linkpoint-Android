@@ -219,7 +219,9 @@ class MultiLayerBomWearablesTest {
                 wearables = wearables,
             ),
         )
-        val _ = session.wornWearables.awaitState(timeoutMs = 2_000L, what = "initial worn wearables") { it.isNotEmpty() }
+        val _ = session.wornWearables.awaitState(timeoutMs = 2_000L, what = "initial worn wearables") {
+            it.isNotEmpty()
+        }
     }
 
     @Test

@@ -8,8 +8,11 @@
 #   4. Validates .github/dependabot.yml schema, no Gradle wildcard "*" catch-all group,
 #      minor/patch-only grouping, isolation of high-risk toolchain updates, and parity
 #      between `# dependabot-hold:` markers in gradle/libs.versions.toml and Gradle ignore rules.
-#   5. Validates .github/rulesets/main-protection.json schema, enforcement, no admin
-#      bypass, strict up-to-date checks, and exact match against CI job names.
+#   5. Validates .github/rulesets/main-protection.json (including pull_request
+#      review thread resolution and stale review dismissal),
+#      .github/rulesets/shared-branches-protection.json (non_fast_forward on shared
+#      branches without deletion or pull_request rules), .coderabbit.yaml
+#      request_changes_workflow, and .githooks/pre-push ancestry checks.
 #   6. Validates every .github/workflows/*.yml actions/upload-artifact step scopes
 #      its artifact name with github.run_attempt (directly or via a step output)
 #      or sets overwrite: true so workflow reruns do not fail with HTTP 409.
@@ -27,6 +30,8 @@
 #      ./.github/actions/setup-android-sdk instead of inline sdkmanager/cache steps.
 #  11. Verifies all actions/cache* references across .github/workflows/*.yml and
 #      .github/actions/*/action.yml pin one uniform 40-character commit SHA.
+#  12. Verifies app/src/main/AndroidManifest.xml is well-formed XML (catches
+#      duplicate attributes introduced by auto-merges).
 
 set -euo pipefail
 
@@ -43,6 +48,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_pinned_actions.sh"
     "tools/ci/check_repo_guardrails.sh"
     "tools/ci/apply_main_ruleset.sh"
+    "tools/ci/audit_open_prs.py"
     "tools/ci/summarize_verification_diff.py"
 )
 
@@ -100,7 +106,7 @@ fi
 echo "[check_repo_guardrails] OK: all ${#REQUIRED_EXECUTABLES[@]} required files exist, are executable on disk, and have git index mode 100755."
 
 # Verify Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 before invoking ./gradlew.
-EXPECTED_DIST_SHA256="4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b"
+EXPECTED_DIST_SHA256="b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b"
 EXPECTED_WRAPPER_JAR_SHA256="621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8"
 WRAPPER_PROPS="gradle/wrapper/gradle-wrapper.properties"
 WRAPPER_JAR="gradle/wrapper/gradle-wrapper.jar"
@@ -145,6 +151,23 @@ if [ "$ACTUAL_WRAPPER_JAR_SHA256" != "$EXPECTED_WRAPPER_JAR_SHA256" ]; then
 fi
 
 echo "[check_repo_guardrails] OK: Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 verified."
+
+# Verify app/src/main/AndroidManifest.xml is well-formed XML (e.g. no duplicate attributes from auto-merges).
+MANIFEST_PATH="app/src/main/AndroidManifest.xml"
+if [ ! -f "$MANIFEST_PATH" ]; then
+    echo "check_repo_guardrails error: required file '$MANIFEST_PATH' is missing." >&2
+    exit 1
+fi
+if ! python3 -c 'import sys, xml.etree.ElementTree as ET
+try:
+    ET.parse(sys.argv[1])
+except ET.ParseError as exc:
+    sys.stderr.write(f"check_repo_guardrails error: {sys.argv[1]} is not well-formed XML: {exc}\n")
+    sys.exit(1)
+' "$MANIFEST_PATH"; then
+    exit 1
+fi
+echo "[check_repo_guardrails] OK: $MANIFEST_PATH is well-formed XML."
 
 ./tools/ci/check_pinned_actions.sh
 
@@ -388,8 +411,34 @@ errors << "main-protection.json: ref_name.include must contain refs/heads/main" 
 
 rules = ruleset["rules"] || []
 rule_types = rules.map { |r| r["type"] }
-%w[deletion non_fast_forward pull_request required_status_checks].each do |req_type|
+%w[deletion non_fast_forward pull_request required_status_checks merge_queue].each do |req_type|
   errors << "main-protection.json: missing required rule #{req_type.inspect}" unless rule_types.include?(req_type)
+end
+
+pr_rule = rules.find { |r| r["type"] == "pull_request" }
+if pr_rule
+  pr_params = pr_rule["parameters"] || {}
+  unless pr_params["required_review_thread_resolution"] == true
+    errors << "main-protection.json: pull_request.required_review_thread_resolution must be true"
+  end
+  unless pr_params["dismiss_stale_reviews_on_push"] == true
+    errors << "main-protection.json: pull_request.dismiss_stale_reviews_on_push must be true"
+  end
+end
+
+mq = rules.find { |r| r["type"] == "merge_queue" }
+if mq
+  mq_params = mq["parameters"] || {}
+  unless %w[MERGE SQUASH].include?(mq_params["merge_method"])
+    errors << "main-protection.json: merge_queue.merge_method must be MERGE or SQUASH (got #{mq_params["merge_method"].inspect})"
+  end
+  unless mq_params["grouping_strategy"] == "ALLGREEN"
+    errors << "main-protection.json: merge_queue.grouping_strategy must be ALLGREEN (got #{mq_params["grouping_strategy"].inspect})"
+  end
+  timeout = mq_params["check_response_timeout_minutes"]
+  unless timeout.is_a?(Integer) && timeout >= 60 && timeout <= 360
+    errors << "main-protection.json: merge_queue.check_response_timeout_minutes must be an integer between 60 and 360 (got #{timeout.inspect})"
+  end
 end
 
 rsc = rules.find { |r| r["type"] == "required_status_checks" }
@@ -437,6 +486,79 @@ if rsc
     unless workflow_job_names.include?(ctx)
       errors << "main-protection.json: required status check #{ctx.inspect} does not match any job name in ci.yml/reusable-verify.yml/opensim-live.yml"
     end
+  end
+end
+
+# 2b. Validate .github/rulesets/shared-branches-protection.json
+shared_branch_patterns = %w[
+  refs/heads/stitch/*
+  refs/heads/fix/*
+  refs/heads/feature/*
+  refs/heads/release/*
+  refs/heads/dependabot/*
+]
+shared_ruleset_path = File.join(repo_root, ".github", "rulesets", "shared-branches-protection.json")
+if !File.exist?(shared_ruleset_path)
+  errors << "shared-branches-protection.json: file not found"
+else
+  shared_ruleset = JSON.parse(File.read(shared_ruleset_path))
+  errors << "shared-branches-protection.json: target must be branch" unless shared_ruleset["target"] == "branch"
+  errors << "shared-branches-protection.json: enforcement must be active" unless shared_ruleset["enforcement"] == "active"
+  errors << "shared-branches-protection.json: bypass_actors must be empty" unless shared_ruleset["bypass_actors"] == []
+
+  shared_includes = shared_ruleset.dig("conditions", "ref_name", "include") || []
+  shared_branch_patterns.each do |pattern|
+    unless shared_includes.include?(pattern)
+      errors << "shared-branches-protection.json: ref_name.include missing #{pattern.inspect}"
+    end
+  end
+
+  shared_rules = shared_ruleset["rules"] || []
+  shared_rule_types = shared_rules.map { |r| r["type"] }
+  unless shared_rule_types.include?("non_fast_forward")
+    errors << "shared-branches-protection.json: missing required rule \"non_fast_forward\""
+  end
+  %w[deletion pull_request].each do |forbidden_type|
+    if shared_rule_types.include?(forbidden_type)
+      errors << "shared-branches-protection.json: must exclude rule #{forbidden_type.inspect}"
+    end
+  end
+end
+
+# 2c. Validate .coderabbit.yaml review gating settings
+coderabbit_path = File.join(repo_root, ".coderabbit.yaml")
+if !File.exist?(coderabbit_path)
+  errors << ".coderabbit.yaml: file not found"
+else
+  coderabbit = YAML.safe_load(File.read(coderabbit_path, encoding: "UTF-8"), permitted_classes: [], aliases: false)
+  reviews_cfg = coderabbit.is_a?(Hash) ? coderabbit["reviews"] : nil
+  if !reviews_cfg.is_a?(Hash)
+    errors << ".coderabbit.yaml: missing reviews section"
+  else
+    unless reviews_cfg["request_changes_workflow"] == true
+      errors << ".coderabbit.yaml: reviews.request_changes_workflow must be true"
+    end
+    unless reviews_cfg["profile"] == "assertive"
+      errors << ".coderabbit.yaml: reviews.profile must be \"assertive\""
+    end
+    unless reviews_cfg.dig("auto_review", "enabled") == true
+      errors << ".coderabbit.yaml: reviews.auto_review.enabled must be true"
+    end
+  end
+end
+
+# 2d. Validate .githooks/pre-push blocks main and enforces shared-branch ancestry checks
+pre_push_path = File.join(repo_root, ".githooks", "pre-push")
+pre_push_text = File.read(pre_push_path, encoding: "UTF-8")
+unless pre_push_text.include?("refs/heads/main")
+  errors << ".githooks/pre-push: must block direct pushes to refs/heads/main"
+end
+unless pre_push_text.include?("git merge-base --is-ancestor")
+  errors << ".githooks/pre-push: must enforce non-fast-forward ancestry checks with git merge-base --is-ancestor"
+end
+shared_branch_patterns.each do |pattern|
+  unless pre_push_text.include?(pattern)
+    errors << ".githooks/pre-push: must enforce ancestry checks for shared branch pattern #{pattern.inspect}"
   end
 end
 
