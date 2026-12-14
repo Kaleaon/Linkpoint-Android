@@ -7,6 +7,10 @@ import android.os.StatFs
 import android.os.SystemClock
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.OutboundChatFlushReport
+import app.linkpoint.core.OutboundChatQueue
+import app.linkpoint.core.OutboundChatTarget
+import app.linkpoint.core.QueuedChatMessage
 import app.linkpoint.core.TransportRecoveryTrigger
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.SoundFetcher
@@ -209,6 +213,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
@@ -220,6 +225,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
@@ -650,6 +657,9 @@ class ViewerHost(
     private val connectivityObserver = AndroidConnectivityObserver(app, networkMonitor)
     val errorRecoveryManager = ErrorRecoveryManager(networkMonitor, scope)
 
+    /** Session-scoped, in-memory FIFO outbox for text chat and IMs composed while reconnecting. */
+    val outboundChatQueue = OutboundChatQueue()
+
     /** GitHub-release self-updater: launch popup + the Settings manual check. */
     val updates: UpdateController by lazy { UpdateController(app, prefs, scope) }
     private val activeEndpointPolicy = java.util.concurrent.atomic.AtomicReference(EndpointPolicy.PUBLIC_ONLY)
@@ -741,6 +751,9 @@ class ViewerHost(
 
     /** Display label of the grid whose cache namespace is currently active. */
     val activeGridDisplayLabel = MutableStateFlow(initialGrid.label)
+
+    /** Serializes per-grid cache switches, custom-grid deletions, and world-entry cache transitions. */
+    private val gridCacheMutex = Mutex()
 
     val streamingCache: StreamingCacheController = StreamingCacheController(
         context = app,
@@ -1116,10 +1129,14 @@ class ViewerHost(
     fun enterWorld(grid: Grid, displayName: String) {
         require(grid.kind == DestinationKind.LINKPOINT_WORLD) { "not a world destination" }
         prefs.gridKey = grid.key
+        refreshActiveGrid()
         worldSession.value = LocalWorldSession(
             params = PlanetParams(seed = grid.worldSeed, name = grid.label.substringBefore(" (")),
             displayName = displayName.trim().ifEmpty { "Traveller" },
         )
+        scope.launch {
+            switchActiveGridCache(grid, updateLindenSession = false)
+        }
     }
 
     fun leaveWorld() {
@@ -1142,7 +1159,19 @@ class ViewerHost(
     val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
     val layout: MutableStateFlow<String> = MutableStateFlow(LayoutPacks.byKey(prefs.layoutKey).key)
     val appLanguageTag: MutableStateFlow<String> = MutableStateFlow(
-        AppLocaleController.readInitialTag(app, prefs.appLanguageTag.ifBlank { prefs.appLocaleTags }),
+        AppLocaleController.readInitialTag(
+            context = app,
+            storedTag = prefs.appLanguageTag.ifBlank { prefs.appLocaleTags },
+            migratedToPlatform = prefs.appLocaleMigratedToPlatform,
+            onMigratedToPlatform = { prefs.appLocaleMigratedToPlatform = true },
+        ).also { resolved ->
+            if (prefs.appLanguageTag != resolved) {
+                prefs.appLanguageTag = resolved
+            }
+            if (prefs.appLocaleTags != resolved) {
+                prefs.appLocaleTags = resolved
+            }
+        },
     )
 
     /** Layout pack switcher backed by persisted per-pack panel/slot overrides in [Prefs]. */
@@ -1260,6 +1289,20 @@ class ViewerHost(
 
     /** Keep the 3D World scene warm in background when swapping to Chat/IM/Map/More tabs. */
     val keepWorldSceneInBackground = MutableStateFlow(prefs.keepWorldSceneInBackground)
+
+    private val _worldTabActive = MutableStateFlow(false)
+
+    /** True while the user is actively viewing the 3D World tab (including Split Cockpit). */
+    val worldTabActive: StateFlow<Boolean> = _worldTabActive.asStateFlow()
+
+    fun setWorldTabActive(active: Boolean) {
+        _worldTabActive.value = active
+    }
+
+    private val _releaseParkedWorldSignal = MutableStateFlow(0L)
+
+    /** Monotonic signal incremented when aggressive memory pressure should unmount a parked World viewport. */
+    val releaseParkedWorldSignal: StateFlow<Long> = _releaseParkedWorldSignal.asStateFlow()
 
     /** Opt-in Android Picture-in-Picture toggle (Settings → Graphics, default off). */
     val pictureInPictureEnabled = MutableStateFlow(prefs.pictureInPictureEnabled)
@@ -1431,6 +1474,7 @@ class ViewerHost(
         state: ConnectionState = session.state.value,
         keepWifi: Boolean = keepWifiOn.value,
         agentPaused: Boolean = session.isAgentPaused.value,
+        voiceContinuityActive: Boolean = session.voice.voiceContinuityActive.value,
     ) {
         val sessionActive = state == ConnectionState.CONNECTED ||
             state == ConnectionState.CONNECTING ||
@@ -1439,6 +1483,7 @@ class ViewerHost(
             keepWifiOn = keepWifi,
             sessionActive = sessionActive,
             agentPaused = agentPaused,
+            voiceContinuityActive = voiceContinuityActive,
         )
     }
 
@@ -1513,7 +1558,13 @@ class ViewerHost(
         )
     }
 
-    private fun activeGridLabel(): String = (retainedGrid ?: Grid.byKey(prefs.gridKey, customGrids.value)).label
+    private fun resolveActiveGrid(): Grid = retainedGrid ?: Grid.byKey(prefs.gridKey, customGrids.value)
+
+    private fun refreshActiveGrid() {
+        _activeGrid.value = resolveActiveGrid()
+    }
+
+    private fun activeGridLabel(): String = activeGrid.value.label
 
     private fun syncForegroundService(
         statusOverride: String? = null,
@@ -1589,6 +1640,11 @@ class ViewerHost(
     @Volatile private var userWantsConnected = false
 
     @Volatile private var retainedGrid: Grid? = null
+
+    private val _activeGrid = MutableStateFlow(Grid.byKey(prefs.gridKey, customGrids.value))
+
+    /** Read-only active grid for the current session (or selected login grid when disconnected). */
+    val activeGrid: StateFlow<Grid> = _activeGrid.asStateFlow()
 
     @Volatile private var retainedName: String = ""
 
@@ -1871,9 +1927,12 @@ class ViewerHost(
         session.configureLovense(lovenseConfig.value)
         session.setRlvaOwnerVerificationMode(prefs.rlvaOwnerVerificationMode)
         session.setRlvaTrustedOwners(rlvaTrustedOwners.value)
-        val avatarPrefetchEnabled = session.powerProfile
-            .map { it.avatarPrefetchEnabled }
-            .stateIn(scope, SharingStarted.Eagerly, session.powerProfile.value.avatarPrefetchEnabled)
+        val avatarPrefetchEnabled = combine(
+            session.powerProfile,
+            _worldTabActive,
+        ) { profile, worldActive ->
+            profile.avatarPrefetchEnabled && worldActive
+        }.stateIn(scope, SharingStarted.Eagerly, session.powerProfile.value.avatarPrefetchEnabled && _worldTabActive.value)
         backgroundCache.start()
         backgroundCache.startAvatarPrefetcher(
             sceneProvider = { if (session.state.value == ConnectionState.CONNECTED) session.scene else null },
@@ -1931,6 +1990,24 @@ class ViewerHost(
                 wasOnline = online
             }
         }
+        val dozeExitCoordinator = DozeExitRecoveryCoordinator(
+            scope = scope,
+            connectionStateProvider = { session.state.value },
+            wakeAutoReconnect = { autoReconnectController.wakeScheduledBackoff() },
+            withWakeLock = { reason, timeoutMs, block ->
+                powerAndWifiLocks.withWakeLock(reason, timeoutMs) {
+                    block()
+                }
+            },
+            probeSession = { session.probeOrReconnectAfterHandover() },
+            onDozeExitBreadcrumb = { st ->
+                bugReporter.recordBreadcrumb(
+                    "power",
+                    "Doze exit detected (state=${st.name}); waking reconnect and probing circuit",
+                )
+            },
+        )
+        connectivityObserver.onDozeExit = { dozeExitCoordinator.onDozeExited() }
         NetworkHandoverCoordinator(
             scope = scope,
             networkMonitor = networkMonitor,
@@ -1986,6 +2063,11 @@ class ViewerHost(
         scope.launch {
             session.isAgentPaused.collect { paused ->
                 syncPowerWifiLock(agentPaused = paused)
+            }
+        }
+        scope.launch {
+            session.voice.voiceContinuityActive.collect { active ->
+                syncPowerWifiLock(voiceContinuityActive = active)
             }
         }
         scope.launch {
@@ -2060,6 +2142,7 @@ class ViewerHost(
                     evaluateAoNow()
                     syncForegroundService()
                     flushPendingInboundActionsOnConnect()
+                    val _ = flushOutboundChatQueueOnConnect()
                     chatHydrationJob?.cancel()
                     if (chatLogsEnabled.value && selfId != null) {
                         val accountKey = activeAccountKey()
@@ -2107,6 +2190,7 @@ class ViewerHost(
                             canAutoReconnect()
                     val willAutoReconnect = reconnectAlreadyScheduled || canStartAutoReconnect
                     if (!willAutoReconnect) {
+                        outboundChatQueue.clear()
                         stopViewerService()
                     } else if (SessionLifecycleTracker.shouldStopService(st, willAutoReconnect, explicitDisconnect = userInitiatedLogout)) {
                         stopSessionForegroundService()
@@ -2463,6 +2547,7 @@ class ViewerHost(
 
                     is AutoReconnectState.Exhausted -> {
                         if (session.state.value == ConnectionState.DISCONNECTED) {
+                            outboundChatQueue.clear()
                             stopSessionForegroundService()
                         }
                     }
@@ -2852,6 +2937,7 @@ class ViewerHost(
         lastDisconnectWasKick = false
         autoReconnectController.resetIfExhausted()
         retainedGrid = grid
+        refreshActiveGrid()
         retainedName = name
         retainedSecret = if (isLocalGrid) "" else password
         retainedRemember = remember
@@ -2916,6 +3002,7 @@ class ViewerHost(
                     prefs.clearMfaHash(grid.key, name)
                 }
                 prefs.gridKey = grid.key
+                refreshActiveGrid()
                 prefs.remember = remember
                 prefs.savePasswordEnabled = savePassword
                 prefs.startLocation = start
@@ -3087,11 +3174,25 @@ class ViewerHost(
      * Switch all disk and in-memory caches to [grid]'s isolated namespace before connecting to a
      * session on that grid, preventing cross-grid asset/UUID collisions and data leakage.
      */
-    private suspend fun switchActiveGridCache(grid: Grid) {
+    private suspend fun switchActiveGridCache(
+        grid: Grid,
+        updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD,
+    ) {
+        gridCacheMutex.withLock {
+            switchActiveGridCacheLocked(grid, updateLindenSession = updateLindenSession)
+        }
+    }
+
+    private suspend fun switchActiveGridCacheLocked(
+        grid: Grid,
+        updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD,
+    ) {
         val targetKey = GridCacheKey.fromGrid(grid)
         prefs.activeGridCacheKey = targetKey
         activeGridDisplayLabel.value = grid.label
-        session.setActiveGrid(grid)
+        if (updateLindenSession) {
+            session.setActiveGrid(grid)
+        }
         if (targetKey == caches.activeGridKey()) {
             activeGridCacheKey.value = targetKey
             return
@@ -3492,6 +3593,7 @@ class ViewerHost(
             chatDrafts.clearAll()
         }
         quickRoutineRunner.stop("Session ended")
+        outboundChatQueue.clear()
         activeBeacon.value = null
         paymentTarget.value = null
         profileTarget.value = null
@@ -3697,7 +3799,10 @@ class ViewerHost(
                 get() = this@ViewerHost.customGrids.value
 
             override fun onDisconnectedTeleport(destination: SlurlDestination, resolvedGridKey: String?) {
-                resolvedGridKey?.let { prefs.gridKey = it }
+                resolvedGridKey?.let {
+                    prefs.gridKey = it
+                    refreshActiveGrid()
+                }
                 prefs.startLocation = destination.toStartLocationUri()
                 pendingLoginDestination.value = destination
             }
@@ -3883,6 +3988,97 @@ class ViewerHost(
         }
     }
 
+    /**
+     * Returns `true` when the session is actively reconnecting (transient UDP circuit recovery or
+     * auto-reconnect handover) so outbound text chat and IMs should be queued instead of rejected.
+     */
+    fun canQueueOutboundChat(): Boolean {
+        val state = session.state.value
+        if (state == ConnectionState.RECONNECTING) return true
+        return state != ConnectionState.CONNECTED &&
+            state != ConnectionState.LOGGING_OUT &&
+            isAutoReconnectActive()
+    }
+
+    /** Enqueues a 1:1 IM into [outboundChatQueue] while reconnecting. */
+    fun enqueuePrivateIm(
+        peerId: UUID,
+        text: String,
+        peerName: String? = null,
+        sessionId: UUID? = null,
+    ): QueuedChatMessage? = outboundChatQueue.enqueue(
+        target = OutboundChatTarget.PrivateIm(
+            peerId = peerId,
+            peerName = peerName?.takeIf { it.isNotBlank() },
+            sessionId = sessionId,
+        ),
+        text = text,
+    )
+
+    /** Enqueues a group chat message into [outboundChatQueue] while reconnecting. */
+    fun enqueueGroupChat(
+        groupId: UUID,
+        text: String,
+        groupName: String? = null,
+    ): QueuedChatMessage? = outboundChatQueue.enqueue(
+        target = OutboundChatTarget.GroupChat(
+            groupId = groupId,
+            groupName = groupName?.takeIf { it.isNotBlank() },
+        ),
+        text = text,
+    )
+
+    /** Enqueues a local chat message tagged with the current/last-known region name. */
+    fun enqueueLocalChat(
+        text: String,
+        chatType: Int = 1,
+        channel: Int = 0,
+    ): QueuedChatMessage? = outboundChatQueue.enqueue(
+        target = OutboundChatTarget.LocalChat(
+            chatType = chatType,
+            channel = channel,
+            regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName,
+        ),
+        text = text,
+    )
+
+    /** Cancels a pending or failed queued chat message by [clientId] before delivery. */
+    fun cancelQueuedChatMessage(clientId: String): Boolean = outboundChatQueue.cancel(clientId)
+
+    /** Flushes queued outbound chat and IM messages once in strict FIFO order on reconnect. */
+    internal fun flushOutboundChatQueueOnConnect(): OutboundChatFlushReport {
+        val currentRegionName = session.region.value?.name?.takeIf { it.isNotBlank() }
+        return outboundChatQueue.flush(
+            currentRegionName = currentRegionName,
+            isStillConnected = { session.state.value == ConnectionState.CONNECTED },
+        ) { queued ->
+            when (val target = queued.target) {
+                is OutboundChatTarget.PrivateIm -> {
+                    session.sendInstantMessage(
+                        toId = target.peerId,
+                        text = queued.text,
+                        peerName = target.peerName,
+                    )
+                }
+
+                is OutboundChatTarget.GroupChat -> {
+                    session.sendGroupChat(
+                        groupId = target.groupId,
+                        text = queued.text,
+                    )
+                }
+
+                is OutboundChatTarget.LocalChat -> {
+                    session.sendChat(
+                        text = queued.text,
+                        chatType = target.chatType,
+                        channel = target.channel,
+                    )
+                }
+            }
+        }
+    }
+
     /** Routes an inline URI tapped in chat, the mini-feed, or a group notice through [uriRouter]. */
     fun handleViewerUri(rawUri: String, sourceLabel: String? = null): Boolean = uriRouter.route(rawUri, sourceLabel = sourceLabel)
 
@@ -3954,6 +4150,8 @@ class ViewerHost(
 
     fun confirmPendingTeleport() {
         val dest = pendingTeleportPrompt.value ?: return
+        if (session.state.value != ConnectionState.CONNECTED) return
+        if (rlvaEnabled.value && !session.rlva.canTeleportLocation()) return
         pendingTeleportPrompt.value = null
         scope.launch {
             val _ = runCatching {
@@ -4025,6 +4223,9 @@ class ViewerHost(
 
     fun setAppLanguage(tag: String) {
         val normalized = AppLanguages.normalizeTag(tag)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            prefs.appLocaleMigratedToPlatform = true
+        }
         prefs.appLanguageTag = normalized
         prefs.appLocaleTags = normalized
         appLanguageTag.value = normalized
@@ -5135,6 +5336,7 @@ class ViewerHost(
         val updated = prefs.addCustomGrid(grid)
         customGrids.value = updated
         prefs.gridKey = grid.key
+        refreshActiveGrid()
         grid
     }
 
@@ -5142,11 +5344,20 @@ class ViewerHost(
         val removed = customGrids.value.firstOrNull { it.key == key.trim().lowercase() }
         val updated = prefs.removeCustomGrid(key)
         customGrids.value = updated
+        refreshActiveGrid()
         savedPasswordCount.value = prefs.savedPasswordCount()
         val removedCacheKey = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(key)
         scope.launch(Dispatchers.IO) {
-            caches.clearGrid(removedCacheKey)
-            cacheOverview.value = caches.overview()
+            gridCacheMutex.withLock {
+                val isActiveCache = removedCacheKey == caches.activeGridKey() ||
+                    removedCacheKey == activeGridCacheKey.value ||
+                    removedCacheKey == prefs.activeGridCacheKey
+                if (isActiveCache) {
+                    switchActiveGridCacheLocked(Grid.AGNI)
+                }
+                caches.clearGrid(removedCacheKey)
+                cacheOverview.value = caches.overview()
+            }
         }
     }
 
@@ -5358,6 +5569,7 @@ class ViewerHost(
 
         // Grids & Navigation
         customGrids.value = prefs.loadCustomGrids()
+        refreshActiveGrid()
         savedAccounts.value = prefs.loadSavedAccounts()
         autoReconnect.value = prefs.autoReconnect
         keepWifiOn.value = prefs.keepWifiOn
@@ -5823,6 +6035,9 @@ class ViewerHost(
      */
     fun trimMemory(tier: MemoryTrimTier) {
         val aggressive = tier.isAggressive
+        if (aggressive && !_worldTabActive.value) {
+            _releaseParkedWorldSignal.value += 1L
+        }
         streamingCache.clearMemoryCache()
         textures.trimMemory()
         sculpts.trimMemory()
@@ -6184,6 +6399,7 @@ class ViewerHost(
                 }
             }
             prefs.gridKey = profile.gridKey
+            refreshActiveGrid()
             prefs.rememberedName = profile.residentName
             prefs.startLocation = profile.startLocation
             prefs.remember = true
