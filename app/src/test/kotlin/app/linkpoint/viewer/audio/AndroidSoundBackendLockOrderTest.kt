@@ -129,6 +129,18 @@ class AndroidSoundBackendLockOrderTest {
                     "Line ${idx + 1} calls delete() while holding synchronized(lock): $rawLine",
                     code.contains("delete()"),
                 )
+                assertFalse(
+                    "Line ${idx + 1} calls pauseAndFlush() while holding synchronized(lock): $rawLine",
+                    code.contains(".pauseAndFlush()"),
+                )
+                assertFalse(
+                    "Line ${idx + 1} calls stopAllVoices() while holding synchronized(lock): $rawLine",
+                    code.contains(".stopAllVoices()"),
+                )
+                assertFalse(
+                    "Line ${idx + 1} calls headTracker/tracker stop() while holding synchronized(lock): $rawLine",
+                    code.contains("tracker.stop()") || code.contains("headTracker?.stop()"),
+                )
             }
         }
     }

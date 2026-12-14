@@ -30,6 +30,7 @@ internal class CofSyncCoordinator(
     private val currentCofId: () -> UUID?,
     private val inventoryFlow: MutableStateFlow<InventoryState>,
     private val fetchFolder: suspend (UUID) -> Unit,
+    private val refreshFolder: suspend (UUID) -> Unit = fetchFolder,
     private val repositoryProvider: () -> InventoryRepository,
     private val onSyncFailure: (message: String, cause: Throwable?) -> Unit,
     private val onUpdatedCategoryVersions: (Map<String, Int>) -> Unit = {},
@@ -162,7 +163,11 @@ internal class CofSyncCoordinator(
             val targetId = inv.linkTargetId(rawItem)
             if (!existingTargetIds.add(targetId)) continue
             val effType = inv.effectiveAssetType(rawItem)
-            val linkInvType = if (effType == 5 || effType == 13) 18 else resolved.invType
+            val linkInvType = when (effType) {
+                5, 13 -> 18
+                ViewerSession.AT_GESTURE -> 20
+                else -> resolved.invType
+            }
             pendingLinks += PendingCofLink(
                 request = AisLinkRequest(
                     targetId = targetId.toString(),
@@ -285,7 +290,7 @@ internal class CofSyncCoordinator(
         if (needsCofRefresh) {
             if (canFetchCof()) {
                 try {
-                    fetchFolder(cofId)
+                    refreshFolder(cofId)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -306,13 +311,13 @@ internal class CofSyncCoordinator(
                 if (refreshFailed) {
                     logger.warning(
                         "Failed to refresh Current Outfit Folder ($cofId) after link creation: " +
-                            (refreshError?.message ?: "FetchInventoryDescendents2 unavailable"),
+                            (refreshError?.message ?: "folder fetch transport unavailable"),
                     )
                 }
                 onSyncFailure(msg, firstCreateError)
             } else {
                 val msg = "Failed to refresh Current Outfit Folder after link creation"
-                logger.warning("$msg ($cofId): ${refreshError?.message ?: "FetchInventoryDescendents2 unavailable"}")
+                logger.warning("$msg ($cofId): ${refreshError?.message ?: "folder fetch transport unavailable"}")
                 onSyncFailure(msg, refreshError)
             }
         }
