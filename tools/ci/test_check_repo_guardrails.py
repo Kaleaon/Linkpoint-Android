@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 import tempfile
@@ -285,6 +286,30 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("all actions/cache* references must pin one uniform commit SHA", result.stderr)
         self.assertIn("caa296126883cff596d87d8935842f9db880ef25", result.stderr)
+
+    def test_fails_when_main_protection_omits_merge_queue_rule(self) -> None:
+        fixture = self._create_repo_fixture()
+        ruleset_path = fixture / ".github/rulesets/main-protection.json"
+        ruleset = json.loads(ruleset_path.read_text(encoding="utf-8"))
+        ruleset["rules"] = [r for r in ruleset["rules"] if r.get("type") != "merge_queue"]
+        ruleset_path.write_text(json.dumps(ruleset, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('main-protection.json: missing required rule "merge_queue"', result.stderr)
+
+    def test_fails_when_merge_queue_grouping_strategy_is_not_allgreen(self) -> None:
+        fixture = self._create_repo_fixture()
+        ruleset_path = fixture / ".github/rulesets/main-protection.json"
+        ruleset = json.loads(ruleset_path.read_text(encoding="utf-8"))
+        for rule in ruleset["rules"]:
+            if rule.get("type") == "merge_queue":
+                rule["parameters"]["grouping_strategy"] = "HEADGREEN"
+        ruleset_path.write_text(json.dumps(ruleset, indent=2) + "\n", encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("merge_queue.grouping_strategy must be ALLGREEN", result.stderr)
 
     def test_fails_when_android_manifest_has_duplicate_attributes(self) -> None:
         fixture = self._create_repo_fixture()
