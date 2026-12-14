@@ -63,6 +63,7 @@ class AppearanceBakeCoordinator(
     private val fallbackSsaCapUrl: () -> String? = { null },
     private val onLegacyAppearanceWithIndices: ((isRebake: Boolean, forcedRebakeIndices: Set<Int>) -> Unit)? = null,
     private val onBakeState: (AppearanceSyncState) -> Unit = {},
+    private val awaitCofBeforeLegacySync: () -> Boolean = { true },
 ) {
     private val _regionConfig = MutableStateFlow(RegionSsaConfig())
     val regionConfig: StateFlow<RegionSsaConfig> = _regionConfig
@@ -202,7 +203,7 @@ class AppearanceBakeCoordinator(
         triggerSync: Boolean = true,
         mutation: suspend () -> Unit,
     ) {
-        if (!isSsaEnabled) {
+        if (!isSsaEnabled && !awaitCofBeforeLegacySync()) {
             scope.launch {
                 mutationMutex.withLock {
                     val _ = runCatching { mutation() }
@@ -224,7 +225,7 @@ class AppearanceBakeCoordinator(
         scope.launch {
             try {
                 mutationMutex.withLock {
-                    runCatching { mutation() }
+                    val _ = runCatching { mutation() }
                 }
             } finally {
                 val shouldSchedule =
@@ -317,7 +318,8 @@ class AppearanceBakeCoordinator(
     ) {
         if (!isConnected()) return
         val ssaEnabled = isSsaEnabled
-        if (ssaEnabled) {
+        val shouldSerializeWithCof = ssaEnabled || awaitCofBeforeLegacySync()
+        if (shouldSerializeWithCof) {
             val deferred =
                 synchronized(scheduleLock) {
                     if (pendingMutations > 0) {
@@ -332,10 +334,12 @@ class AppearanceBakeCoordinator(
                     }
                 }
             if (deferred) return
-        } else if (immediate) {
+        }
+        if (!ssaEnabled && immediate) {
             val (effectiveRebake, combinedIndices) = synchronized(scheduleLock) {
                 bakeJob?.cancel()
                 bakeJob = null
+                pendingSyncNeeded = false
                 val r = pendingRebake || isRebake
                 pendingRebake = false
                 val all = LinkedHashSet(pendingForcedRebakeIndices)
@@ -406,9 +410,10 @@ class AppearanceBakeCoordinator(
                     }
                     if (!isActive || !isConnected() || regionGeneration.get() != generation) return@launch
                     val ssaEnabled = isSsaEnabled
+                    val shouldSerializeWithCof = ssaEnabled || awaitCofBeforeLegacySync()
                     val (rebake, indices) =
                         synchronized(scheduleLock) {
-                            if (ssaEnabled && pendingMutations > 0) {
+                            if (shouldSerializeWithCof && pendingMutations > 0) {
                                 pendingSyncNeeded = true
                                 null
                             } else {
