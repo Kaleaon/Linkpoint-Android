@@ -2004,10 +2004,6 @@ class ViewerHost(
                 if (online && !wasOnline) {
                     bugReporter.recordBreadcrumb("network", "Connectivity restored")
                     bugReporter.onConnectivityRestored()
-                    val st = session.state.value
-                    if (st == ConnectionState.CONNECTED || st == ConnectionState.RECONNECTING) {
-                        session.voice.onNetworkHandover()
-                    }
                 } else if (!online && wasOnline) {
                     bugReporter.recordBreadcrumb("network", "Connectivity lost")
                 }
