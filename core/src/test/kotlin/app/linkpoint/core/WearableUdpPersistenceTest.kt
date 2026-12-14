@@ -150,6 +150,7 @@ class WearableUdpPersistenceTest {
         onBakePost: () -> Unit = {},
         onNewFilePost: () -> Unit = {},
         onViewerAssetGet: (String) -> Unit = {},
+        onFolderFetch: (UUID) -> Unit = {},
     ): Http = object : Http {
         override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
             if (url.startsWith("http://sim.test/viewer-asset")) {
@@ -183,6 +184,7 @@ class WearableUdpPersistenceTest {
                 val req = Llsd.parseXml(body) as Map<*, *>
                 val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
                 val items = folderItems()[folderId].orEmpty().map(::itemToLlsd)
+                onFolderFetch(folderId)
                 HttpResponse(
                     200,
                     Llsd.toXml(
@@ -677,6 +679,114 @@ class WearableUdpPersistenceTest {
 
                 assertEquals(derivedAsset, uploadedAssetId)
                 assertEquals(derivedAsset, session.inventory.value.findItem(newItemId)?.assetId)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun folderRefreshFallbackStopsAfterFirstMatchAndDoesNotClobberOnSubsequentEmptySnapshot() = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val secureId = UUID.randomUUID()
+            val newItemId = UUID.randomUUID()
+            val serverFolderItems = AtomicReference<List<InventoryItem>>(emptyList())
+            val createFetchCount = AtomicInteger(0)
+            val updateFetchCount = AtomicInteger(0)
+            val inUpdatePhase = AtomicReference(false)
+            val http = buildHttp(
+                folderItems = { mapOf(clothingId to serverFolderItems.get()) },
+                onFolderFetch = { folderId ->
+                    if (folderId == clothingId) {
+                        if (inUpdatePhase.get()) {
+                            updateFetchCount.incrementAndGet()
+                        } else {
+                            createFetchCount.incrementAndGet()
+                        }
+                        // Return an empty snapshot on any subsequent poll to catch non-breaking loops.
+                        serverFolderItems.set(emptyList())
+                    }
+                },
+            )
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            ).apply {
+                udpInventoryCreateTimeoutMs = 80L
+                udpInventoryUpdateTimeoutMs = 80L
+                udpInventoryFallbackPollAttempts = 4
+                udpInventoryFallbackPollDelayMs = 20L
+            }
+            try {
+                session.connect(buildLogin(sim, secureId))
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+
+                var derivedAsset: UUID? = null
+                val responder = scope.launch {
+                    val createPkt = sim.awaitState(what = "Msg.CreateInventoryItem") { f -> f.packets.firstOrNull { it.first == Msg.CreateInventoryItem } }
+                    val created = parseCreateInventoryItem(createPkt.second)
+                    serverFolderItems.set(
+                        listOf(
+                            InventoryItem(
+                                id = newItemId,
+                                parentId = created.folderId,
+                                name = created.name,
+                                assetType = created.assetType,
+                                invType = created.invType,
+                                description = created.description,
+                                assetId = null,
+                                flags = created.wearableType,
+                                creatorId = sim.agent,
+                                ownerId = sim.agent,
+                                baseMask = InventoryItem.PERM_ALL,
+                                ownerMask = InventoryItem.PERM_ALL,
+                            ),
+                        ),
+                    )
+                    val uploadPkt = sim.awaitState(what = "Msg.AssetUploadRequest") { f -> f.packets.firstOrNull { it.first == Msg.AssetUploadRequest } }
+                    val rr = WireReader(uploadPkt.second)
+                    val txId = rr.uuid()
+                    val assetType = rr.u8()
+                    val derived = UdpAssetUploader.deriveAssetId(txId, secureId)
+                    derivedAsset = derived
+                    sim.inject(Outgoing(Msg.AssetUploadComplete, WireWriter().uuid(derived).u8(assetType).bool(true).toByteArray(), true))
+                    val updatePkt = sim.awaitState(what = "Msg.UpdateInventoryItem") { f -> f.packets.firstOrNull { it.first == Msg.UpdateInventoryItem } }
+                    val upd = parseUpdateInventoryItem(updatePkt.second)
+                    inUpdatePhase.set(true)
+                    serverFolderItems.set(
+                        listOf(
+                            InventoryItem(
+                                id = upd.itemId,
+                                parentId = upd.parentId,
+                                name = upd.name,
+                                assetType = upd.assetType,
+                                invType = upd.invType,
+                                description = upd.description,
+                                assetId = derived,
+                                flags = upd.flags,
+                                creatorId = sim.agent,
+                                ownerId = sim.agent,
+                                baseMask = InventoryItem.PERM_ALL,
+                                ownerMask = InventoryItem.PERM_ALL,
+                            ),
+                        ),
+                    )
+                }
+
+                val uploadedAssetId = session.uploadWearableAsset(
+                    name = "Single-Poll Pants",
+                    wearable = LLWearable.createDefault(WearableType.PANTS, "Single-Poll Pants"),
+                    targetFolderId = clothingId,
+                )
+                responder.join()
+
+                assertEquals(derivedAsset, uploadedAssetId)
+                assertEquals(derivedAsset, session.inventory.value.findItem(newItemId)?.assetId)
+                assertEquals("Create fallback should stop after the first matching folder fetch", 1, createFetchCount.get())
+                assertEquals("Update fallback should stop after the first matching folder fetch", 1, updateFetchCount.get())
             } finally {
                 session.logout()
                 scope.cancel()

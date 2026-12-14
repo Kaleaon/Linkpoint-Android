@@ -263,9 +263,9 @@ class TerrainRenderer(
     }
 
     /** Rebuild dirty terrain chunks and composition texture when new patches have arrived (at most about once a second). */
-    fun update(h: Heightmap, info: TerrainInfo?, gridX: Int, gridY: Int, nowNanos: Long) {
-        if (h.version == shownVersion || h.patchCount == 0) return
-        if (nowNanos - lastBuild < 1_000_000_000L && !h.isComplete) return
+    fun update(h: Heightmap, info: TerrainInfo?, gridX: Int, gridY: Int, nowNanos: Long): Boolean {
+        if (h.version == shownVersion || h.patchCount == 0) return false
+        if (nowNanos - lastBuild < 1_000_000_000L && !h.isComplete) return false
         shownVersion = h.version
         lastBuild = nowNanos
 
@@ -344,6 +344,7 @@ class TerrainRenderer(
                 hasBuiltAnyChunk = true
             }
         }
+        return true
     }
 
     fun destroy() {

@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -407,6 +408,14 @@ class Circuit @JvmOverloads constructor(
         }
     }
 
+    private fun drainPendingAcks(): List<Int> = synchronized(toAck) {
+        if (toAck.isEmpty()) return emptyList()
+        val batch = ArrayList(toAck)
+        toAck.clear()
+        ackDeadlineAt = Long.MAX_VALUE
+        batch
+    }
+
     private fun flushAcksIfDue(now: Long) {
         val batch: List<Int> = synchronized(toAck) {
             if (toAck.isEmpty() || now < ackDeadlineAt) return
@@ -416,6 +425,42 @@ class Circuit @JvmOverloads constructor(
             c
         }
         for (chunk in batch.chunked(255)) send(Messages.packetAck(chunk))
+    }
+
+    private fun flushAcksDirectlyLocked(targetSocket: DatagramSocket) {
+        if (targetSocket.isClosed) return
+        val batch = drainPendingAcks()
+        if (batch.isEmpty()) return
+        for (chunk in batch.chunked(255)) {
+            val msg = Messages.packetAck(chunk)
+            val seq = sequence.incrementAndGet()
+            val flags = if (msg.reliable) PacketFlags.RELIABLE else 0
+            val bytes = if (msg.zeroCoded) {
+                PacketCodec.encodeZeroCoded(seq, flags, msg.id, msg.body)
+            } else {
+                PacketCodec.encode(seq, flags, msg.id, msg.body)
+            }
+            packetsSentCount.incrementAndGet()
+            try {
+                targetSocket.send(DatagramPacket(bytes, bytes.size, remote))
+            } catch (_: Exception) {
+                return
+            }
+        }
+    }
+
+    /**
+     * Best-effort flush of buffered reliable-packet ACKs directly over the active UDP socket on
+     * [Dispatchers.IO] so orderly shutdowns (such as `LogoutReply`) deliver their `PacketAck`
+     * before socket closure without performing network I/O on the caller's thread.
+     */
+    suspend fun flushAcksNow() {
+        if (closed) return
+        withContext(Dispatchers.IO) {
+            synchronized(socketLock) {
+                if (!closed) flushAcksDirectlyLocked(socket)
+            }
+        }
     }
 
     private fun resend(now: Long) {
@@ -443,6 +488,7 @@ class Circuit @JvmOverloads constructor(
         maintenanceWake.close()
         jobs.forEach { it.cancel() }
         synchronized(socketLock) {
+            flushAcksDirectlyLocked(socket)
             val _ = runCatching { socket.close() }
         }
     }

@@ -609,7 +609,8 @@
     <string name="world_confirm_derender_perm_message">Oculta \"%1$s\" permanentemente de tu vista 3D y lo añade a tu lista negra local de recursos hasta que lo elimines.</string>
     <string name="world_confirm_derender_perm_action">Desrenderizar (Perm.)</string>
     <string name="world_quick_prefs_audio_section">Audio y tonos</string>
-    <string name="world_quick_prefs_audio_master_mute">Silenciar todo</string>
+    <string name="world_quick_prefs_audio_master_mute">Silenciar audio del mundo</string>
+    <string name="world_quick_prefs_audio_ui_chimes">Tonos de la interfaz</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>
     <string name="world_quick_prefs_audio_im_groups">MI y grupos</string>
     <string name="world_quick_prefs_audio_offers">Ofertas</string>
@@ -640,4 +641,16 @@
     <string name="world_tool_dock_detent_peek">Vista rápida del encabezado</string>
     <string name="world_tool_dock_detent_compact">Altura compacta</string>
     <string name="world_tool_dock_detent_expanded">Altura expandida</string>
+    <string name="teleport_failed_with_reason">Error de teletransporte: %1$s</string>
+    <string name="teleport_error_no_host">No se pudo localizar el destino del teletransporte. La región puede estar desconectada o ya no existir.</string>
+    <string name="teleport_error_landmark_not_found">No se pudo encontrar el destino del hito.</string>
+    <string name="teleport_error_region_full">La región de destino está llena.</string>
+    <string name="teleport_error_access_denied">El acceso al destino del teletransporte está restringido.</string>
+    <string name="teleport_error_maturity_restricted">La configuración de madurez de tu cuenta no permite acceder a este destino.</string>
+    <string name="teleport_error_payment_info_required">El destino requiere información de pago registrada.</string>
+    <string name="teleport_error_in_progress">Ya hay otro teletransporte en curso.</string>
+    <string name="teleport_error_cancelled">El teletransporte fue cancelado.</string>
+    <string name="world_planet_leave">Salir</string>
+    <string name="world_planet_leave_confirm_title">¿Salir del mundo?</string>
+    <string name="world_planet_leave_confirm_message">¿Salir de %1$s y volver a la pantalla de inicio de sesión?</string>
 </resources>
