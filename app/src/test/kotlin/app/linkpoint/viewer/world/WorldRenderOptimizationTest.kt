@@ -624,8 +624,8 @@ class WorldRenderOptimizationTest {
                 hasUnlitSkinnedShader = false,
             ),
         )
-        // PBR AlphaMode.MASK with glow > 0 routes to unlit skinned shader (matching LitMaterial.litVariant).
-        assertFalse(
+        // PBR AlphaMode.MASK with glow > 0 stays on MASKED_LIT (matching LitMaterial.litVariant + prim_lit_mask uGlow).
+        assertTrue(
             WorldRenderOptimization.faceRequiresCpuSkinning(
                 fullbright = false, alpha = 1f, isInvisible = false, isBom = false,
                 textureHasAlpha = false, textureFullyTransparent = false,
@@ -635,7 +635,7 @@ class WorldRenderOptimizationTest {
                 hasUnlitSkinnedShader = true,
             ),
         )
-        assertTrue(
+        assertFalse(
             WorldRenderOptimization.faceRequiresCpuSkinning(
                 fullbright = false, alpha = 1f, isInvisible = false, isBom = false,
                 textureHasAlpha = false, textureFullyTransparent = false,
@@ -862,6 +862,13 @@ class WorldRenderOptimizationTest {
                                         expectedNeedsUnlit || expectedNeedsBlendOrUnlit,
                                         reqWhenNoBlendOrUnlit,
                                     )
+                                    if (resolved.kind == app.linkpoint.core.scene.ResolvedAlphaKind.MASK && !fullbright) {
+                                        assertEquals(
+                                            "Non-fullbright MASK (including glowing) should route to MASKED_LIT for $ctx",
+                                            WorldRenderOptimization.FilamentFaceShader.MASKED_LIT,
+                                            filamentShader,
+                                        )
+                                    }
                                     if (resolved.kind == app.linkpoint.core.scene.ResolvedAlphaKind.BLEND && !fullbright) {
                                         assertEquals(
                                             "Non-fullbright BLEND should route to BLEND_LIT when allowed for $ctx",
@@ -987,13 +994,21 @@ class WorldRenderOptimizationTest {
     }
 
     @Test
-    fun `skinned Filament materials parse cleanly and dynamic vertex packing reuses direct buffers`() {
+    fun `unified core Filament materials parse cleanly without skinning variantFilter and pack tangents`() {
         val materialsDir = listOfNotNull(
             System.getProperty("linkpoint.materials.dir")?.let { java.io.File(it) },
             java.io.File("materials"),
             java.io.File("../materials"),
         ).firstOrNull { it.isDirectory }
             ?: throw AssertionError("materials dir not found")
+        fun readExpanded(name: String): String {
+            val raw = java.io.File(materialsDir, name).readText()
+            return app.linkpoint.core.scene.MatFileParser.expandIncludes(raw) { includePath ->
+                java.io.File(java.io.File(materialsDir, "include"), includePath).takeIf { it.isFile }?.readText()
+                    ?: java.io.File(materialsDir, includePath).takeIf { it.isFile }?.readText()
+            }
+        }
+
         val expectedKhrParams = listOf(
             "uKhrXform",
             "uKhrRotation",
@@ -1004,42 +1019,38 @@ class WorldRenderOptimizationTest {
             "uKhrEmissiveXform",
             "uKhrEmissiveRotation",
         )
-        val opaqueSkinnedMat = app.linkpoint.core.scene.MatFileParser.parse(java.io.File(materialsDir, "prim_lit_skinned.mat").readText())
-        assertEquals("prim_lit_skinned", opaqueSkinnedMat.name)
-        assertEquals("lit", opaqueSkinnedMat.shadingModel)
-        assertEquals("opaque", opaqueSkinnedMat.blending)
-        assertEquals("object", opaqueSkinnedMat.vertexDomain)
-        assertTrue("uv0" in opaqueSkinnedMat.requires && "tangents" in opaqueSkinnedMat.requires)
-        for (param in expectedKhrParams) {
-            assertTrue("prim_lit_skinned.mat missing $param", opaqueSkinnedMat.parameters.any { it.name == param })
+        val litCorePrimNames = setOf("prim_lit.mat", "prim_lit_mask.mat", "prim_lit_blend.mat")
+        val corePrimNames = listOf("prim_lit.mat", "prim_lit_mask.mat", "prim_lit_blend.mat", "prim.mat", "prim_blend.mat")
+        for (name in corePrimNames) {
+            val expanded = readExpanded(name)
+            assertFalse(
+                "$name must not strip Filament skinning variants via variantFilter",
+                Regex("""(?m)^\s*variantFilter\s*:""").containsMatchIn(expanded),
+            )
+            val parsed = app.linkpoint.core.scene.MatFileParser.parse(expanded)
+            assertEquals(name.removeSuffix(".mat"), parsed.name)
+            assertTrue("$name requires uv0 & tangents", "uv0" in parsed.requires && "tangents" in parsed.requires)
+            assertTrue("$name declares uGlow", parsed.parameters.any { it.name == "uGlow" })
+            if (name in litCorePrimNames) {
+                for (param in expectedKhrParams) {
+                    assertTrue("$name missing $param", parsed.parameters.any { it.name == param })
+                }
+            }
         }
 
-        val maskMat = app.linkpoint.core.scene.MatFileParser.parse(java.io.File(materialsDir, "prim_lit_skinned_mask.mat").readText())
-        assertEquals("prim_lit_skinned_mask", maskMat.name)
+        val maskMat = app.linkpoint.core.scene.MatFileParser.parse(readExpanded("prim_lit_mask.mat"))
         assertEquals("lit", maskMat.shadingModel)
         assertEquals("masked", maskMat.blending)
-        assertEquals("object", maskMat.vertexDomain)
-        assertTrue("uv0" in maskMat.requires && "tangents" in maskMat.requires)
-        for (param in expectedKhrParams) {
-            assertTrue("prim_lit_skinned_mask.mat missing $param", maskMat.parameters.any { it.name == param })
-        }
 
-        val blendMat = app.linkpoint.core.scene.MatFileParser.parse(java.io.File(materialsDir, "prim_lit_skinned_blend.mat").readText())
-        assertEquals("prim_lit_skinned_blend", blendMat.name)
-        assertEquals("lit", blendMat.shadingModel)
-        assertEquals("transparent", blendMat.blending)
-        assertEquals("object", blendMat.vertexDomain)
-        assertTrue("uv0" in blendMat.requires && "tangents" in blendMat.requires)
-        for (param in expectedKhrParams) {
-            assertTrue("prim_lit_skinned_blend.mat missing $param", blendMat.parameters.any { it.name == param })
-        }
+        val blendLitMat = app.linkpoint.core.scene.MatFileParser.parse(readExpanded("prim_lit_blend.mat"))
+        assertEquals("lit", blendLitMat.shadingModel)
+        assertEquals("transparent", blendLitMat.blending)
+        assertEquals(false, blendLitMat.depthWrite)
 
-        val unlitMat = app.linkpoint.core.scene.MatFileParser.parse(java.io.File(materialsDir, "prim_unlit_skinned.mat").readText())
-        assertEquals("prim_unlit_skinned", unlitMat.name)
-        assertEquals("unlit", unlitMat.shadingModel)
-        assertEquals("transparent", unlitMat.blending)
-        assertTrue(unlitMat.parameters.any { it.name == "uFullbright" })
-        assertTrue(unlitMat.parameters.any { it.name == "uGlow" })
+        val unlitBlendMat = app.linkpoint.core.scene.MatFileParser.parse(readExpanded("prim_blend.mat"))
+        assertEquals("unlit", unlitBlendMat.shadingModel)
+        assertEquals("transparent", unlitBlendMat.blending)
+        assertTrue(unlitBlendMat.parameters.any { it.name == "uFullbright" })
 
         // Verify pure-Kotlin tangent-frame quaternion packing produces unit-length SNORM16 quaternions.
         val normals = listOf(

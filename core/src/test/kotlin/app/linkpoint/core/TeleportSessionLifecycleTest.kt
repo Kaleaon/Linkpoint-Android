@@ -495,8 +495,9 @@ class TeleportSessionLifecycleTest {
             val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "cofVersion >= 1") { s ->
                 s.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 1 }
             }
+            val hover1 = session.authoritativeSelfHoverHeight.awaitStateValue(timeoutMs = 5_000L, what = "authoritative hover 1") { it }
             assertEquals(0.35f, session.scene.avatarAppearance(sim.agent)!!.hoverHeight.z, 1e-4f)
-            assertEquals(0.35f, session.authoritativeSelfHoverHeight.value!!.second, 1e-4f)
+            assertEquals(0.35f, hover1.second, 1e-4f)
 
             // 2. Pending override (+0.80m) holds against stale in-flight +0.35m within grace window, then clears on confirmation.
             session.setLocalHoverHeight(0.80f, syncToGrid = false)
@@ -513,16 +514,22 @@ class TeleportSessionLifecycleTest {
             val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "cofVersion >= 3") { s ->
                 s.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 3 }
             }
+            val hover3 = session.authoritativeSelfHoverHeight.awaitStateValue(timeoutMs = 5_000L, what = "authoritative hover 3") {
+                it?.takeIf { (seq, _) -> seq > hover1.first }
+            }
             assertFalse("Pending override must clear once simulator confirms target Z", session.hasPendingHoverHeightOverride)
-            assertEquals(0.80f, session.authoritativeSelfHoverHeight.value!!.second, 1e-4f)
+            assertEquals(0.80f, hover3.second, 1e-4f)
 
             // Subsequent server update (-0.45m) applies immediately.
             sim.inject(buildAvatarAppearancePacket(sim.agent, cofVersion = 4, hoverZ = -0.45f))
             val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "cofVersion >= 4") { s ->
                 s.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 4 }
             }
+            val hover4 = session.authoritativeSelfHoverHeight.awaitStateValue(timeoutMs = 5_000L, what = "authoritative hover 4") {
+                it?.takeIf { (seq, _) -> seq > hover3.first }
+            }
             assertEquals(-0.45f, session.scene.avatarAppearance(sim.agent)!!.hoverHeight.z, 1e-4f)
-            assertEquals(-0.45f, session.authoritativeSelfHoverHeight.value!!.second, 1e-4f)
+            assertEquals(-0.45f, hover4.second, 1e-4f)
 
             // 3. Pending override expires after grace window so server update (+0.15m) is not shadowed forever.
             session.setLocalHoverHeight(1.20f, syncToGrid = false)
@@ -532,9 +539,12 @@ class TeleportSessionLifecycleTest {
             val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "cofVersion >= 5") { s ->
                 s.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 5 }
             }
+            val hover5 = session.authoritativeSelfHoverHeight.awaitStateValue(timeoutMs = 5_000L, what = "authoritative hover 5") {
+                it?.takeIf { (seq, _) -> seq > hover4.first }
+            }
             assertFalse("Pending override must clear after grace window expires", session.hasPendingHoverHeightOverride)
             assertEquals(0.15f, session.scene.avatarAppearance(sim.agent)!!.hoverHeight.z, 1e-4f)
-            assertEquals(0.15f, session.authoritativeSelfHoverHeight.value!!.second, 1e-4f)
+            assertEquals(0.15f, hover5.second, 1e-4f)
 
             // 4. Region change via TeleportFinish -> enterSimulator clears any active pending override.
             session.setLocalHoverHeight(0.90f, syncToGrid = false)

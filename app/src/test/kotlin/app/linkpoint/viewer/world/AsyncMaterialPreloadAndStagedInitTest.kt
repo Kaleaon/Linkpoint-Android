@@ -53,19 +53,15 @@ class AsyncMaterialPreloadAndStagedInitTest {
     """.trimIndent()
 
     @Test
-    fun `material catalog partitions 14 core and 8 optional materials without overlap`() {
+    fun `material catalog partitions 14 core and 4 optional materials without overlap`() {
         assertEquals(14, Materials.CORE_MATERIAL_NAMES.size)
-        assertEquals(8, Materials.OPTIONAL_MATERIAL_NAMES.size)
+        assertEquals(4, Materials.OPTIONAL_MATERIAL_NAMES.size)
         val overlap = Materials.CORE_MATERIAL_NAMES.intersect(Materials.OPTIONAL_MATERIAL_NAMES.toSet())
         assertTrue("Core and optional material lists must be disjoint: $overlap", overlap.isEmpty())
         assertTrue("Core materials must include prim_lit_blend", "prim_lit_blend" in Materials.CORE_MATERIAL_NAMES)
         assertEquals(
             setOf(
                 "beacon",
-                "prim_lit_skinned",
-                "prim_lit_skinned_mask",
-                "prim_lit_skinned_blend",
-                "prim_unlit_skinned",
                 "aurora_sky",
                 "god_rays",
                 "weather_precip",
@@ -535,17 +531,17 @@ class AsyncMaterialPreloadAndStagedInitTest {
         assertEquals(expectedSceneMask, MaterialVariantWarmupCoordinator.SCENE_VARIANT_MASK)
         assertEquals(expectedSkinnedMask, MaterialVariantWarmupCoordinator.SKINNED_SCENE_VARIANT_MASK)
 
-        for (coreName in MaterialVariantWarmupCoordinator.CORE_WARMUP_MATERIAL_NAMES) {
-            val mask = MaterialVariantWarmupCoordinator.variantMaskFor(coreName)
-            assertEquals("Core material $coreName must use active scene variant mask", expectedSceneMask, mask)
-            assertEquals("Core material $coreName must not include unused variant bits", 0, mask and unusedBits)
-            assertEquals("Non-skinned core material $coreName must not include SKINNING", 0, mask and Material.UserVariantFilterBit.SKINNING)
+        for (primName in listOf("prim_lit", "prim_lit_mask", "prim_lit_blend", "prim", "prim_blend")) {
+            val mask = MaterialVariantWarmupCoordinator.variantMaskFor(primName)
+            assertEquals("Unified prim material $primName must include SKINNING", expectedSkinnedMask, mask)
+            assertEquals("Unified prim material $primName must not include unused variant bits", 0, mask and unusedBits)
         }
 
-        for (skinnedName in listOf("prim_lit_skinned", "prim_lit_skinned_mask", "prim_lit_skinned_blend", "prim_unlit_skinned")) {
-            val mask = MaterialVariantWarmupCoordinator.variantMaskFor(skinnedName)
-            assertEquals("Skinned material $skinnedName must include SKINNING", expectedSkinnedMask, mask)
-            assertEquals("Skinned material $skinnedName must not include unused variant bits", 0, mask and unusedBits)
+        for (nonSkinnedName in listOf("terrain", "sky", "beacon", "aurora_sky", "god_rays", "weather_precip")) {
+            val mask = MaterialVariantWarmupCoordinator.variantMaskFor(nonSkinnedName)
+            assertEquals("Non-skinned material $nonSkinnedName must use active scene variant mask", expectedSceneMask, mask)
+            assertEquals("Non-skinned material $nonSkinnedName must not include unused variant bits", 0, mask and unusedBits)
+            assertEquals("Non-skinned material $nonSkinnedName must not include SKINNING", 0, mask and Material.UserVariantFilterBit.SKINNING)
         }
     }
 
@@ -557,7 +553,7 @@ class AsyncMaterialPreloadAndStagedInitTest {
         val reportedProgress = mutableListOf<Pair<Int, Int>>()
 
         // Schedule 3 warmups.
-        for (name in listOf("prim_lit", "prim_lit_mask", "prim_lit_skinned")) {
+        for (name in listOf("prim_lit", "prim_lit_mask", "prim_lit_blend")) {
             val scheduled = coordinator.schedule(
                 name = name,
                 variantMask = MaterialVariantWarmupCoordinator.variantMaskFor(name),
@@ -624,7 +620,7 @@ class AsyncMaterialPreloadAndStagedInitTest {
 
         val _ = StagedMaterialPreloader.initializeAndStageOptional(
             needsCorePreload = false,
-            optionalNames = listOf("prim_lit_skinned", "beacon", "prim_lit_skinned_mask"),
+            optionalNames = listOf("aurora_sky", "beacon", "god_rays"),
             preloadCore = { emptyMap() },
             createEngine = { "filament-engine" },
             onEngineReady = {},
@@ -643,14 +639,14 @@ class AsyncMaterialPreloadAndStagedInitTest {
             cancelPendingWarmups = { cancelledCount++ },
         )
 
-        assertEquals(listOf("prim_lit_skinned", "prim_lit_skinned_mask"), warmed)
+        assertEquals(listOf("aurora_sky", "god_rays"), warmed)
         assertEquals(
             listOf(
-                "attach:prim_lit_skinned",
-                "warm:prim_lit_skinned",
+                "attach:aurora_sky",
+                "warm:aurora_sky",
                 "attach:beacon",
-                "attach:prim_lit_skinned_mask",
-                "warm:prim_lit_skinned_mask",
+                "attach:god_rays",
+                "warm:god_rays",
             ),
             events,
         )
@@ -665,13 +661,13 @@ class AsyncMaterialPreloadAndStagedInitTest {
         val job = launch(Dispatchers.Default) {
             val _ = StagedMaterialPreloader.initializeAndStageOptional(
                 needsCorePreload = false,
-                optionalNames = listOf("prim_lit_skinned", "prim_lit_skinned_mask"),
+                optionalNames = listOf("aurora_sky", "god_rays"),
                 preloadCore = { emptyMap() },
                 createEngine = { "filament-v2" },
                 onEngineReady = {},
                 shouldStageOptional = { true },
                 prepareOptional = { name ->
-                    if (name == "prim_lit_skinned_mask") {
+                    if (name == "god_rays") {
                         secondBlocked.complete(Unit)
                         delay(5_000L)
                     }
@@ -692,7 +688,7 @@ class AsyncMaterialPreloadAndStagedInitTest {
         job.cancel()
         job.join()
 
-        assertEquals(listOf("prim_lit_skinned"), warmedBeforeCancel)
+        assertEquals(listOf("aurora_sky"), warmedBeforeCancel)
         assertEquals("filament-v2", cancelledEngine)
     }
 
