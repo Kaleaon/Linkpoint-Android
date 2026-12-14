@@ -228,6 +228,8 @@ class AndroidSoundBackend private constructor(
     internal val renderThreadParked = AtomicBoolean(false)
     internal val renderLoopIterations = AtomicInteger(0)
 
+    @Volatile internal var onRenderThreadParked: (() -> Unit)? = null
+
     @Volatile private var binauralEnabled = pcmDecoder != null && audioSinkFactory != null
 
     @Volatile private var pool: PoolHandle? = null
@@ -441,6 +443,7 @@ class AndroidSoundBackend private constructor(
                     renderWakeLock.withLock {
                         while (!renderStopped.get() && renderSuspended.get()) {
                             renderThreadParked.set(true)
+                            onRenderThreadParked?.invoke()
                             val _ = runCatching {
                                 renderWakeCondition.await()
                             }
