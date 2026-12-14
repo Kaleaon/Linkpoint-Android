@@ -50,6 +50,7 @@ class WaterFogMaterialTest {
     private val blend get() = mat("prim_blend.mat")
     private val masked get() = mat("prim_lit_mask.mat")
     private val litBlend get() = mat("prim_lit_blend.mat")
+    private val terrain get() = mat("terrain.mat")
     private val opaqueLit get() = mat("prim_lit.mat")
     private val opaqueUnlit get() = mat("prim.mat")
 
@@ -57,15 +58,16 @@ class WaterFogMaterialTest {
         "prim_blend.mat" to blend,
         "prim_lit_mask.mat" to masked,
         "prim_lit_blend.mat" to litBlend,
+        "terrain.mat" to terrain,
     )
 
     // The NoClip core (waterFogF.glsl:40-73) — the same five lines in all
     // fogged materials; a changed constant moves a pinned value.
     private val noClipLines = listOf(
         "float t1 = -kd * pow(0.98, ks * e0);",
-        "float t2 = kd + ks * es;",
+        "float t2 = max(kd + ks * es, 1e-4);",
         "float t3 = pow(0.98, t2 * l) - 1.0;",
-        "float L = pow(min(t1 / t2 * t3, 1.0), 1.0 / 1.7);",
+        "float L = pow(clamp(t1 / t2 * t3, 0.0, 1.0), 1.0 / 1.7);",
         "float D = pow(0.98, l * kd);",
     )
 
@@ -99,18 +101,16 @@ class WaterFogMaterialTest {
         }
     }
 
-    @Test fun unlitFogUsesTheMaterialGammaPair() {
-        // The unlit path is display-encoded end to end (the hand-rolled model
-        // gamma-encodes with pow 1/2.2), so its fog linearises with pow 2.2
-        // and re-encodes — a trunk adaptation, not the viewer's exact EOTF.
-        // Filament unlit transparent blending uses premultiplied alpha
-        // (GL_ONE, GL_ONE_MINUS_SRC_ALPHA), so RGB must be multiplied by c.a.
+    @Test fun unlitFogRunsInLinearSpaceWithoutGammaRoundTrip() {
+        // The unlit blend path computes albedo, lighting, and underwater fog in
+        // linear scene-referred space, applying linearToSrgb only when
+        // uOutputLinear <= 0.5 (post-off HUD view), then premultiplying by c.a.
         assertTrue(blend.contains("depthWrite : false"))
-        assertTrue(blend.contains("vec3 lin = pow(color, vec3(2.2));"))
-        assertTrue(blend.contains("lin = lin * D + srgbToLinear(materialParams.uWaterFogColor) * L;"))
-        assertTrue(blend.contains("return pow(lin, vec3(1.0 / 2.2));"))
+        assertTrue(blend.contains("return color * D + srgbToLinear(materialParams.uWaterFogColor) * L;"))
+        assertFalse(blend.contains("vec3(1.0 / 2.2)"))
         assertTrue(blend.contains("vec3 fogged = waterFog(finalColor, getWorldPosition());"))
-        assertTrue(blend.contains("material.baseColor = vec4(fogged * c.a, c.a);"))
+        assertTrue(blend.contains("vec3 outColor = materialParams.uOutputLinear > 0.5 ? fogged : linearToSrgb(fogged);"))
+        assertTrue(blend.contains("material.baseColor = vec4(outColor * c.a, c.a);"))
     }
 
     @Test fun transparentAndParticleMaterialsPremultiplyAlphaAndStaySyncedWithAssets() {
@@ -147,16 +147,19 @@ class WaterFogMaterialTest {
         // underwater fog must execute inside `material(inout MaterialInputs)`.
         assertFalse("prim_lit_mask.mat must not define uninvoked postLighting()", masked.contains("void postLighting("))
         assertFalse("prim_lit_blend.mat must not define uninvoked postLighting()", litBlend.contains("void postLighting("))
+        assertFalse("terrain.mat must not define uninvoked postLighting()", terrain.contains("void postLighting("))
 
-        // Masked lit: postLightingBlending : transparent blends
+        // Masked lit and terrain: postLightingBlending : transparent blends
         // `post.rgb + lit.rgb * (1 - post.a)` = `(lit + postAdd) * D + fogAdd`.
-        assertTrue("prim_lit_mask.mat: postLightingBlending : transparent", masked.contains("postLightingBlending : transparent,"))
-        assertTrue("prim_lit_mask.mat: above-water postLightingColor", masked.contains("material.postLightingColor = vec4(postAdd, 0.0);"))
-        assertTrue(
-            "prim_lit_mask.mat: underwater postLightingColor blends (lit + postAdd) * D + fogAdd",
-            masked.contains("postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L,") &&
-                masked.contains("clamp(1.0 - D, 0.0, 1.0)"),
-        )
+        for ((name, src) in listOf("prim_lit_mask.mat" to masked, "terrain.mat" to terrain)) {
+            assertTrue("$name: postLightingBlending : transparent", src.contains("postLightingBlending : transparent,"))
+            assertTrue("$name: above-water postLightingColor", src.contains("material.postLightingColor = vec4(postAdd, 0.0);"))
+            assertTrue(
+                "$name: underwater postLightingColor blends (lit + postAdd) * D + fogAdd",
+                src.contains("postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L,") &&
+                    src.contains("clamp(1.0 - D, 0.0, 1.0)"),
+            )
+        }
 
         // Blended lit: postLightingBlending : add preserves translucent alpha;
         // scale pre-lighting baseColor/emissive/reflectance by D and add fog in-scatter.

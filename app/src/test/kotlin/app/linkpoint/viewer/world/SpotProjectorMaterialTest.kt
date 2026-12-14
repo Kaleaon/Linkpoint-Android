@@ -46,12 +46,15 @@ class SpotProjectorMaterialTest {
     private val lit get() = mat("prim_lit.mat")
     private val masked get() = mat("prim_lit_mask.mat")
     private val blend get() = mat("prim_lit_blend.mat")
+    private val terrain get() = mat("terrain.mat")
 
-    private val allStaticLit get() = listOf(
+    private val allPrimLit get() = listOf(
         "prim_lit.mat" to lit,
         "prim_lit_mask.mat" to masked,
         "prim_lit_blend.mat" to blend,
     )
+
+    private val allStaticLit get() = allPrimLit + ("terrain.mat" to terrain)
 
     // Strip comment lines so prim_lit_blend.mat (which omits verbose comments) can be compared
     // directly with prim_lit.mat and prim_lit_mask.mat.
@@ -94,12 +97,14 @@ class SpotProjectorMaterialTest {
     @Test fun allStaticLitMaterialsCarryTheIdenticalTerm() {
         assertEquals("masked sibling must carry the identical projector term", term, projectorTerm(masked))
         assertEquals("blend sibling must carry the identical projector term", term, projectorTerm(blend))
+        assertEquals("terrain material must carry the identical projector term", term, projectorTerm(terrain))
     }
 
     @Test fun postLightingBlendingAndNonDestructiveAlphaConfiguredInAllStaticLitMaterials() {
         assertTrue("prim_lit.mat: postLightingBlending : add", lit.contains("postLightingBlending : add,"))
         assertTrue("prim_lit_mask.mat: postLightingBlending : transparent", masked.contains("postLightingBlending : transparent,"))
         assertTrue("prim_lit_blend.mat: postLightingBlending : add", blend.contains("postLightingBlending : add,"))
+        assertTrue("terrain.mat: postLightingBlending : transparent", terrain.contains("postLightingBlending : transparent,"))
         for ((name, src) in allStaticLit) {
             assertTrue("$name: gate", src.contains("if (materialParams.uUseProjector > 0.5) {"))
             assertTrue("$name: accumulates into postAdd", src.contains("postAdd += projDiffuse + projAmb;"))
@@ -111,10 +116,11 @@ class SpotProjectorMaterialTest {
         assertTrue("prim_lit.mat: writes postAdd with alpha 0.0", lit.contains("material.postLightingColor = vec4(postAdd, 0.0);"))
         assertTrue("prim_lit_mask.mat: writes postAdd with alpha 0.0 above water", masked.contains("material.postLightingColor = vec4(postAdd, 0.0);"))
         assertTrue("prim_lit_blend.mat: writes postAdd + waterFogAdd with alpha 0.0", blend.contains("material.postLightingColor = vec4(postAdd + waterFogAdd, 0.0);"))
+        assertTrue("terrain.mat: writes postAdd with alpha 0.0 above water", terrain.contains("material.postLightingColor = vec4(postAdd, 0.0);"))
     }
 
     @Test fun prepareMaterialRunsAfterNormalMapAndProjectorUsesWorldNormal() {
-        for ((name, src) in allStaticLit) {
+        for ((name, src) in allPrimLit) {
             val normalMapIdx = src.indexOf("if (materialParams.uUseNormalMap > 0.5) {")
             val prepareIdx = src.indexOf("prepareMaterial(material);")
             val worldNormalIdx = src.indexOf("vec3 worldNormal = getWorldNormalVector();")

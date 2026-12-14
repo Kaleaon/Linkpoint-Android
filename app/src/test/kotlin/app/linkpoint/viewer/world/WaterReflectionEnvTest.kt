@@ -68,10 +68,14 @@ class WaterReflectionEnvTest {
 
     @Test fun environmentMapDeclaredAsCubemap() {
         // reflectionProbeF.glsl:30 — samplerCube, not sampler2d.
-        assertTrue("uEnvironmentMap must be a samplerCubemap",
-            src.contains("{ type : samplerCubemap, name : uEnvironmentMap }"))
-        assertTrue("uUseEnvironmentMap flag declared",
-            src.contains("{ type : float,  name : uUseEnvironmentMap }"))
+        assertTrue(
+            "uEnvironmentMap must be a samplerCubemap",
+            src.contains("{ type : samplerCubemap, name : uEnvironmentMap }"),
+        )
+        assertTrue(
+            "uUseEnvironmentMap flag declared",
+            src.contains("{ type : float,  name : uUseEnvironmentMap }"),
+        )
     }
 
     @Test fun cubemapSampledWithWorldSpaceReflectDirAndNoEnvMat() {
@@ -81,55 +85,82 @@ class WaterReflectionEnvTest {
         // the viewer's formula, but the shader must not reference it.
         // Since session 249 the fetch is textureLod with the probe-mip
         // uReflectionLod (class3 reflectionProbeF.glsl:749).
-        assertTrue("cubemap sampled with reflectDir",
-            src.contains("textureLod(materialParams_uEnvironmentMap, reflectDir, materialParams.uReflectionLod)"))
-        assertFalse("no env_mat uniform read — identity in the trunk",
-            src.contains("materialParams_env_mat"))
-        assertFalse("no env_mat parameter declared",
-            src.contains("name : env_mat"))
+        assertTrue(
+            "cubemap sampled with reflectDir",
+            src.contains("textureLod(materialParams_uEnvironmentMap, reflectDir, materialParams.uReflectionLod)"),
+        )
+        assertFalse(
+            "no env_mat uniform read — identity in the trunk",
+            src.contains("materialParams_env_mat"),
+        )
+        assertFalse(
+            "no env_mat parameter declared",
+            src.contains("name : env_mat"),
+        )
     }
 
     @Test fun sampleIsLinearNoSrgbDecode() {
         // reflectionProbeF.glsl:44 decodes sRGB because the viewer's env map
         // is sRGB-encoded; the trunk cubemap is LINEAR (DynamicCubemapTest),
         // so water.mat must decode nothing.
-        assertFalse("no srgb_to_linear anywhere in water.mat",
-            src.contains("srgb_to_linear"))
-        assertFalse("no linear_to_srgb anywhere in water.mat",
-            src.contains("linear_to_srgb"))
+        assertFalse(
+            "no srgb_to_linear anywhere in water.mat",
+            src.contains("srgb_to_linear"),
+        )
+        assertFalse(
+            "no linear_to_srgb anywhere in water.mat",
+            src.contains("linear_to_srgb"),
+        )
     }
 
-    @Test fun cubemapSampleToneMappedLikeTheAnalyticPath() {
-        // Both reflection sources are linear radiance in the same domain, so
-        // both go through toneMapSky.
-        assertTrue("cubemap sample tone-mapped",
-            src.contains("toneMapSky(textureLod(materialParams_uEnvironmentMap, reflectDir, materialParams.uReflectionLod).rgb)"))
-        assertTrue("analytic path still tone-mapped",
-            src.contains("toneMapSky(atmosphereColor(reflectDir))"))
+    @Test fun cubemapSampleAndAnalyticPathStayLinearWithoutToneMapSky() {
+        // Both reflection sources are linear scene-referred radiance and must
+        // not apply toneMapSky before Filament's main-view ColorGrading pass.
+        assertTrue(
+            "cubemap sample stays linear",
+            src.contains("skyReflection = textureLod(materialParams_uEnvironmentMap, reflectDir, materialParams.uReflectionLod).rgb;"),
+        )
+        assertTrue(
+            "analytic path stays linear",
+            src.contains("skyReflection = atmosphereColor(reflectDir);"),
+        )
+        assertFalse("water.mat must not call toneMapSky", src.contains("toneMapSky("))
     }
 
     @Test fun analyticFallbackBehindTheFlag() {
         // The viewer has no shader-side fallback (unconditional sample); the
         // flag is a trunk addition, and the analytic path must still be there.
-        assertTrue("flag gates the cubemap branch",
-            src.contains("if (materialParams.uUseEnvironmentMap > 0.5) {"))
+        assertTrue(
+            "flag gates the cubemap branch",
+            src.contains("if (materialParams.uUseEnvironmentMap > 0.5) {"),
+        )
         val uses = Regex("materialParams\\.uUseEnvironmentMap").findAll(src).count()
         assertTrue("uUseEnvironmentMap read exactly once (the branch), found $uses", uses == 1)
-        assertTrue("analytic fallback in the else branch",
-            src.contains("skyReflection = toneMapSky(atmosphereColor(reflectDir));"))
+        assertTrue(
+            "analytic fallback in the else branch",
+            src.contains("skyReflection = atmosphereColor(reflectDir);"),
+        )
     }
 
     @Test fun reflectionMixShapeUnchanged() {
         // waterF.glsl:324/327 — radiance *= df2.y, then mix(fb, radiance,
         // min(1, df2.x)) + punctual; the trunk's reflectance/radianceScale
         // are the df2.x/df2.y pair (see WaterNormalMapTest).
-        assertTrue("reflection mixes refracted with skyReflection by reflectance",
-            src.contains("mix(refracted, skyReflection * radianceScale, reflectance)"))
-        assertTrue("GGX punctual added after the mix (session 249, no placeholder glint)",
-            src.contains("vec3 punctual = clamp(nDotL * specTerm, vec3(0.0), vec3(10.0)) * materialParams.uLightColor;"))
-        assertTrue("colour is the mix plus punctual",
-            src.contains("vec3 color = mix(refracted, skyReflection * radianceScale, reflectance) + punctual;"))
-        assertFalse("old pow-220 * 3.0 glint placeholder is gone",
-            src.contains("glint * 3.0"))
+        assertTrue(
+            "reflection mixes refracted with skyReflection by reflectance",
+            src.contains("mix(refracted, skyReflection * radianceScale, reflectance)"),
+        )
+        assertTrue(
+            "GGX punctual added after the mix (session 249, no placeholder glint)",
+            src.contains("vec3 punctual = clamp(nDotL * specTerm, vec3(0.0), vec3(10.0)) * materialParams.uLightColor;"),
+        )
+        assertTrue(
+            "colour is the mix plus punctual",
+            src.contains("vec3 color = mix(refracted, skyReflection * radianceScale, reflectance) + punctual;"),
+        )
+        assertFalse(
+            "old pow-220 * 3.0 glint placeholder is gone",
+            src.contains("glint * 3.0"),
+        )
     }
 }
