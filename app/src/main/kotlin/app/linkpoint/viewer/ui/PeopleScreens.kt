@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonRemove
@@ -1188,6 +1190,16 @@ fun RadarScreen(host: ViewerHost) {
     var selectedAvatarId by remember { mutableStateOf<UUID?>(null) }
     var conferenceSelectMode by remember { mutableStateOf(false) }
     var selectedConferenceIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
+    var showAlertsSheet by remember { mutableStateOf(false) }
+    val radarAlertChatRange by host.radarAlertChatRange.collectAsState()
+    val radarAlertDrawDistance by host.radarAlertDrawDistance.collectAsState()
+    val radarAlertRegion by host.radarAlertRegion.collectAsState()
+    val radarAlertLocalChat by host.radarAlertLocalChat.collectAsState()
+    val radarAlertToast by host.radarAlertToast.collectAsState()
+    val radarAlertSound by host.radarAlertSound.collectAsState()
+    val notifyRadarAlerts by host.notifyRadarAlerts.collectAsState()
+    val radarAlertsActive = (radarAlertChatRange || radarAlertDrawDistance || radarAlertRegion) &&
+        (radarAlertLocalChat || radarAlertToast || radarAlertSound || notifyRadarAlerts)
     LaunchedEffect(isObjectMode) {
         if (isObjectMode) {
             conferenceSelectMode = false
@@ -2063,9 +2075,17 @@ fun RadarScreen(host: ViewerHost) {
                 )
                 if (!isObjectMode) {
                     Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        ThemedHudChip(
+                            label = stringResource(R.string.radar_alerts_chip_label),
+                            icon = Icons.Filled.Notifications,
+                            checked = radarAlertsActive,
+                            onClick = { showAlertsSheet = true },
+                            modifier = Modifier.testTag("radar_alerts_chip"),
+                        )
                         ThemedHudChip(
                             label = stringResource(
                                 if (conferenceSelectMode) R.string.social_conference_cancel else R.string.social_conference_select,
@@ -2372,6 +2392,133 @@ fun RadarScreen(host: ViewerHost) {
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 radarPlot(Modifier.size(plotSize))
                 nearbyList(Modifier.weight(1f).fillMaxWidth())
+            }
+        }
+    }
+
+    if (showAlertsSheet) {
+        RadarPresenceAlertsBottomSheet(
+            chatRangeEnabled = radarAlertChatRange,
+            onChatRangeChange = host::setRadarAlertChatRange,
+            drawDistanceEnabled = radarAlertDrawDistance,
+            onDrawDistanceChange = host::setRadarAlertDrawDistance,
+            regionEnabled = radarAlertRegion,
+            onRegionChange = host::setRadarAlertRegion,
+            localChatEnabled = radarAlertLocalChat,
+            onLocalChatChange = host::setRadarAlertLocalChat,
+            toastEnabled = radarAlertToast,
+            onToastChange = host::setRadarAlertToast,
+            soundEnabled = radarAlertSound,
+            onSoundChange = host::setRadarAlertSound,
+            backgroundEnabled = notifyRadarAlerts,
+            onBackgroundChange = host::setNotifyRadarAlerts,
+            onDismiss = { showAlertsSheet = false },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RadarPresenceAlertsBottomSheet(
+    chatRangeEnabled: Boolean,
+    onChatRangeChange: (Boolean) -> Unit,
+    drawDistanceEnabled: Boolean,
+    onDrawDistanceChange: (Boolean) -> Unit,
+    regionEnabled: Boolean,
+    onRegionChange: (Boolean) -> Unit,
+    localChatEnabled: Boolean,
+    onLocalChatChange: (Boolean) -> Unit,
+    toastEnabled: Boolean,
+    onToastChange: (Boolean) -> Unit,
+    soundEnabled: Boolean,
+    onSoundChange: (Boolean) -> Unit,
+    backgroundEnabled: Boolean,
+    onBackgroundChange: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.radar_alerts_sheet_title),
+        scrollableBody = true,
+        closeTestTag = "radar_alerts_sheet_close",
+        modifier = Modifier.testTag("radar_alerts_sheet"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.radar_alerts_section_zones),
+                style = MaterialTheme.typography.labelLarge,
+                color = cs.primary,
+            )
+            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.radar_alert_chat_range_title),
+                        summary = stringResource(R.string.radar_alert_chat_range_desc),
+                        checked = chatRangeEnabled,
+                        onCheckedChange = onChatRangeChange,
+                        modifier = Modifier.testTag("radar_alert_chat_range_switch"),
+                    )
+                    HorizontalDivider(color = cs.outlineVariant)
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.radar_alert_draw_distance_title),
+                        summary = stringResource(R.string.radar_alert_draw_distance_desc),
+                        checked = drawDistanceEnabled,
+                        onCheckedChange = onDrawDistanceChange,
+                        modifier = Modifier.testTag("radar_alert_draw_distance_switch"),
+                    )
+                    HorizontalDivider(color = cs.outlineVariant)
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.radar_alert_region_title),
+                        summary = stringResource(R.string.radar_alert_region_desc),
+                        checked = regionEnabled,
+                        onCheckedChange = onRegionChange,
+                        modifier = Modifier.testTag("radar_alert_region_switch"),
+                    )
+                }
+            }
+
+            Text(
+                text = stringResource(R.string.radar_alerts_section_delivery),
+                style = MaterialTheme.typography.labelLarge,
+                color = cs.primary,
+            )
+            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.radar_alert_local_chat_title),
+                        checked = localChatEnabled,
+                        onCheckedChange = onLocalChatChange,
+                        modifier = Modifier.testTag("radar_alert_local_chat_switch"),
+                    )
+                    HorizontalDivider(color = cs.outlineVariant)
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.radar_alert_toast_title),
+                        checked = toastEnabled,
+                        onCheckedChange = onToastChange,
+                        modifier = Modifier.testTag("radar_alert_toast_switch"),
+                    )
+                    HorizontalDivider(color = cs.outlineVariant)
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.radar_alert_sound_title),
+                        checked = soundEnabled,
+                        onCheckedChange = onSoundChange,
+                        modifier = Modifier.testTag("radar_alert_sound_switch"),
+                    )
+                    HorizontalDivider(color = cs.outlineVariant)
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.radar_alert_background_title),
+                        summary = stringResource(R.string.radar_alert_background_desc),
+                        checked = backgroundEnabled,
+                        onCheckedChange = onBackgroundChange,
+                        modifier = Modifier.testTag("radar_alert_background_switch"),
+                    )
+                }
             }
         }
     }
