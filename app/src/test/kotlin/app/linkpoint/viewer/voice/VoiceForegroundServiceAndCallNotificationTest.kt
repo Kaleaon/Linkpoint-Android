@@ -196,8 +196,8 @@ class VoiceForegroundServiceAndCallNotificationTest {
     }
 
     @Test
-    fun `action dispatcher routes Accept, Reject, Mute, and Hang Up and dismisses ringing notification`() {
-        val accepted = mutableListOf<String?>()
+    fun `action dispatcher routes Accept, Reject, Mute, and Hang Up and rejects blank Accept callId`() {
+        val accepted = mutableListOf<String>()
         val rejected = mutableListOf<String?>()
         var muteToggles = 0
         var hangUps = 0
@@ -210,6 +210,11 @@ class VoiceForegroundServiceAndCallNotificationTest {
             onHangUp = { hangUps++ },
             onDismissIncomingNotification = { dismissals++ },
         )
+
+        assertFalse(dispatcher.dispatch(VoiceCallNotifications.ACTION_ACCEPT_INCOMING_CALL, null))
+        assertFalse(dispatcher.dispatch(VoiceCallNotifications.ACTION_ACCEPT_INCOMING_CALL, "   "))
+        assertTrue(accepted.isEmpty())
+        assertEquals(0, dismissals)
 
         assertTrue(dispatcher.dispatch(VoiceCallNotifications.ACTION_ACCEPT_INCOMING_CALL, "call-1"))
         assertEquals(listOf("call-1"), accepted)
@@ -232,7 +237,7 @@ class VoiceForegroundServiceAndCallNotificationTest {
     }
 
     @Test
-    fun `AndroidManifest declares microphone FGS permissions, ViewerService type, and non-exported call receiver`() {
+    fun `AndroidManifest declares microphone FGS permissions, ViewerService type, non-exported accept trampoline, and non-exported call receiver`() {
         val manifestFile = File(repoRoot(), "app/src/main/AndroidManifest.xml")
         val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(manifestFile)
 
@@ -260,6 +265,22 @@ class VoiceForegroundServiceAndCallNotificationTest {
             viewerServiceFgsTypes?.split("|")?.contains("microphone") == true,
         )
 
+        var trampolineFound = false
+        var trampolineExported: String? = null
+        var trampolineExcludeFromRecents: String? = null
+        val activities = doc.getElementsByTagName("activity")
+        for (i in 0 until activities.length) {
+            val attrs = activities.item(i).attributes
+            if (attrs?.getNamedItem("android:name")?.nodeValue == ".VoiceCallAcceptActivity") {
+                trampolineFound = true
+                trampolineExported = attrs.getNamedItem("android:exported")?.nodeValue
+                trampolineExcludeFromRecents = attrs.getNamedItem("android:excludeFromRecents")?.nodeValue
+            }
+        }
+        assertTrue("VoiceCallAcceptActivity must be declared in AndroidManifest.xml", trampolineFound)
+        assertEquals("false", trampolineExported)
+        assertEquals("true", trampolineExcludeFromRecents)
+
         var receiverFound = false
         var receiverExported: String? = null
         val receivers = doc.getElementsByTagName("receiver")
@@ -275,10 +296,14 @@ class VoiceForegroundServiceAndCallNotificationTest {
     }
 
     @Test
-    fun `incoming call Accept action uses Activity PendingIntent targeting MainActivity while Reject, Mute, and Hang Up remain broadcasts`() {
+    fun `incoming call Accept action targets non-exported VoiceCallAcceptActivity and MainActivity ignores ACTION_ACCEPT_INCOMING_CALL`() {
         val notifSrc = File(
             repoRoot(),
             "app/src/main/kotlin/app/linkpoint/viewer/voice/VoiceCallNotifications.kt",
+        ).readText()
+        val mainActivitySrc = File(
+            repoRoot(),
+            "app/src/main/kotlin/app/linkpoint/viewer/MainActivity.kt",
         ).readText()
         val serviceSrc = File(
             repoRoot(),
@@ -287,14 +312,27 @@ class VoiceForegroundServiceAndCallNotificationTest {
 
         val acceptFn = notifSrc.substringAfter("fun acceptIncomingCallPendingIntent(")
             .substringBefore("fun actionBroadcastPendingIntent(")
-        assertTrue("Accept PendingIntent must target MainActivity", acceptFn.contains("Intent(context, MainActivity::class.java)"))
+        assertTrue(
+            "Accept PendingIntent must target VoiceCallAcceptActivity",
+            acceptFn.contains("Intent(context, VoiceCallAcceptActivity::class.java)"),
+        )
+        assertFalse(
+            "Accept PendingIntent must not target exported MainActivity",
+            acceptFn.contains("MainActivity::class.java"),
+        )
+        assertTrue("Accept PendingIntent must require non-blank callId", acceptFn.contains("callId: String,"))
         assertTrue("Accept PendingIntent must set ACTION_ACCEPT_INCOMING_CALL", acceptFn.contains("action = ACTION_ACCEPT_INCOMING_CALL"))
-        assertTrue("Accept PendingIntent must attach EXTRA_CALL_ID", acceptFn.contains("putExtra(EXTRA_CALL_ID, callId)"))
+        assertTrue("Accept PendingIntent must attach EXTRA_CALL_ID", acceptFn.contains("putExtra(EXTRA_CALL_ID, normalizedCallId)"))
         assertTrue(
             "Accept PendingIntent must use SINGLE_TOP | CLEAR_TOP",
             acceptFn.contains("Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP"),
         )
         assertTrue("Accept PendingIntent must use PendingIntent.getActivity", acceptFn.contains("PendingIntent.getActivity("))
+
+        assertFalse(
+            "Exported MainActivity must not handle ACTION_ACCEPT_INCOMING_CALL",
+            mainActivitySrc.contains("ACTION_ACCEPT_INCOMING_CALL"),
+        )
 
         val buildIncomingFn = notifSrc.substringAfter("fun buildIncomingCallNotification(")
             .substringBefore("fun showIncomingCall(")
@@ -305,14 +343,14 @@ class VoiceForegroundServiceAndCallNotificationTest {
     }
 
     @Test
-    fun `MainActivity voice call accept coordinator ensures foreground eligibility before accepting on cold and warm starts`() {
+    fun `voice call accept coordinator ensures foreground eligibility before accepting on cold and warm starts and rejects blank callIds`() {
         val events = mutableListOf<String>()
         val tracker = app.linkpoint.viewer.SessionLifecycleTracker(
             initialVisibleCount = 0,
             onTransition = { visible -> events += "foreground:$visible" },
         )
         val coordinator = app.linkpoint.viewer.IncomingVoiceCallAcceptCoordinator(
-            dismissIncomingNotification = { events += "dismiss" },
+            dismissIncomingNotification = { callId -> events += "dismiss:$callId" },
             openVoiceCallUi = { events += "open_ui" },
             acceptIncomingVoiceCall = { callId ->
                 assertTrue("appInForeground must be true before accepting voice call", tracker.appInForeground.value)
@@ -320,35 +358,53 @@ class VoiceForegroundServiceAndCallNotificationTest {
             },
         )
 
+        // Null and blank callIds are rejected without dismissing notification or opening UI.
+        assertFalse(coordinator.onAcceptIntent(null))
+        assertFalse(coordinator.onAcceptIntent(""))
+        assertFalse(coordinator.onAcceptIntent("   "))
+        assertTrue(events.isEmpty())
+
         // Cold start: onCreate handles ACTION_ACCEPT_INCOMING_CALL before onStart.
-        coordinator.onAcceptIntent("call-cold")
-        assertEquals(listOf("dismiss", "open_ui"), events)
+        assertTrue(coordinator.onAcceptIntent("call-cold"))
+        assertEquals(listOf("dismiss:call-cold", "open_ui"), events)
 
         // onStart runs host.onActivityStarted() first, then coordinator.onActivityStarted().
         tracker.onActivityStarted()
         coordinator.onActivityStarted()
-        assertEquals(listOf("dismiss", "open_ui", "foreground:true", "accept:call-cold"), events)
+        assertEquals(listOf("dismiss:call-cold", "open_ui", "foreground:true", "accept:call-cold"), events)
 
         // Warm start while already in foreground: onNewIntent accepts immediately.
         events.clear()
-        coordinator.onAcceptIntent("call-warm")
-        assertEquals(listOf("dismiss", "open_ui", "accept:call-warm"), events)
+        assertTrue(coordinator.onAcceptIntent("call-warm"))
+        assertEquals(listOf("dismiss:call-warm", "open_ui", "accept:call-warm"), events)
 
         // Backgrounded warm start: onStop -> onNewIntent before onStart -> onStart.
         events.clear()
         coordinator.onActivityStopped()
         tracker.onActivityStopped()
-        coordinator.onAcceptIntent(null)
-        assertEquals(listOf("foreground:false", "dismiss", "open_ui"), events)
+        assertTrue(coordinator.onAcceptIntent("call-bg"))
+        assertEquals(listOf("foreground:false", "dismiss:call-bg", "open_ui"), events)
 
         tracker.onActivityStarted()
         coordinator.onActivityStarted()
-        assertEquals(listOf("foreground:false", "dismiss", "open_ui", "foreground:true", "accept:null"), events)
+        assertEquals(listOf("foreground:false", "dismiss:call-bg", "open_ui", "foreground:true", "accept:call-bg"), events)
 
         // Subsequent start must not replay already-consumed accept.
         events.clear()
         coordinator.onActivityStarted()
         assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun `matchesIncomingCallForAccept requires non-blank exact match`() {
+        assertTrue(app.linkpoint.viewer.matchesIncomingCallForAccept("call-1", "call-1"))
+        assertTrue(app.linkpoint.viewer.matchesIncomingCallForAccept(" call-1 ", "call-1"))
+        assertFalse(app.linkpoint.viewer.matchesIncomingCallForAccept(null, "call-1"))
+        assertFalse(app.linkpoint.viewer.matchesIncomingCallForAccept("", "call-1"))
+        assertFalse(app.linkpoint.viewer.matchesIncomingCallForAccept("   ", "call-1"))
+        assertFalse(app.linkpoint.viewer.matchesIncomingCallForAccept("call-2", "call-1"))
+        assertFalse(app.linkpoint.viewer.matchesIncomingCallForAccept("call-1", null))
+        assertFalse(app.linkpoint.viewer.matchesIncomingCallForAccept(null, null))
     }
 
     @Test

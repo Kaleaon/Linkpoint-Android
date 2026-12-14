@@ -663,7 +663,6 @@
     <string name="transactions_buy_lindex_error">No se pudo abrir la página de facturación de LindeX.</string>
     <string name="transactions_no_matches">Ninguna transferencia coincide con el filtro actual.</string>
     <string name="diagnostics_live_telemetry_title">Telemetría en vivo del simulador</string>
-    <string name="diagnostics_live_telemetry_subtitle">SimStats UDP en tiempo real y salud del circuito (1 Hz)</string>
     <string name="diagnostics_sim_fps_label">FPS del sim</string>
     <string name="diagnostics_time_dilation_label">Dilatación temporal</string>
     <string name="diagnostics_ping_rtt_label">Ping RTT</string>
@@ -696,4 +695,11 @@
     <string name="notices_mark_all_read">Marcar todo como leído</string>
     <string name="profile_open_editor">Abrir editor de perfil completo</string>
     <string name="profile_picks_empty">Aún no se han cargado favoritos para este residente.</string>
+    <string name="frame_rate_cap_title">Límite de fotogramas</string>
+    <string name="frame_rate_cap_summary">Limita los FPS de la vista de forma independiente al Ahorro de batería sin reducir la resolución ni los efectos visuales. Los límites de energía más bajos siguen teniendo prioridad.</string>
+    <string name="frame_rate_cap_auto">Auto</string>
+    <string name="frame_rate_cap_24">24 FPS</string>
+    <string name="frame_rate_cap_30">30 FPS</string>
+    <string name="frame_rate_cap_45">45 FPS</string>
+    <string name="frame_rate_cap_60">60 FPS</string>
 </resources>

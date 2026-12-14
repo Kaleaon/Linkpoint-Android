@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -60,6 +59,7 @@ import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Search
@@ -83,6 +83,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
@@ -120,7 +121,6 @@ import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
-import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.Contacts
 import app.linkpoint.core.tools.Ics
@@ -129,6 +129,7 @@ import app.linkpoint.core.tools.LinkResult
 import app.linkpoint.core.tools.LinkService
 import app.linkpoint.core.tools.LovenseConfig
 import app.linkpoint.core.tools.LovenseLocalTlsPolicy
+import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.BuildConfig
@@ -158,6 +159,7 @@ import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.PredictiveBackContentHost
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.SliderValueUnit
@@ -182,12 +184,16 @@ import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
+import app.linkpoint.viewer.ui.qr.QrPairingSheet
+import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.Instant
 import java.time.LocalDateTime
@@ -434,7 +440,6 @@ fun MoreScreen(
         backStack = MoreRouteStack.encode(step.stack)
         step.restoredTab?.let(onReturnToTab)
     }
-    BackHandler(enabled = s != null, onBack = navigateBack)
     if (s == null) {
         val cs = MaterialTheme.colorScheme
         val layout = LocalLinkpointLayout.current
@@ -871,111 +876,117 @@ fun MoreScreen(
         }
         return
     }
-    Column(Modifier.fillMaxSize()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
-                onClick = navigateBack,
-                modifier =
-                Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .testTag("more_back_button"),
-            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Text(stringResource(s.labelRes), style = MaterialTheme.typography.titleMedium)
-            if (returnTab != null && routeStack.size == 1) {
-                Spacer(Modifier.weight(1f))
-                ThemedChip(
+    PredictiveBackContentHost(
+        enabled = true,
+        onBack = navigateBack,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
                     onClick = navigateBack,
-                    label = {
-                        Text(
-                            stringResource(R.string.shell_more_return_to_tab, stringResource(returnTab.labelRes)),
-                        )
-                    },
                     modifier =
                     Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("more_return_tab_chip"),
-                )
-            }
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        when (s) {
-            MoreScreen.GRID_SEARCH -> GridSearchScreen(host)
-
-            MoreScreen.OUTFITS -> OutfitsAppearanceScreen(host)
-
-            MoreScreen.INVENTORY -> InventoryScreen(host)
-
-            MoreScreen.ASSET_UPLOAD -> AssetUploadScreen(host)
-
-            MoreScreen.GESTURES -> GesturesScreen(host)
-
-            MoreScreen.AREA_SEARCH -> Box(Modifier.fillMaxSize().padding(12.dp)) { AreaSearchPanel(host = host) }
-
-            MoreScreen.CONTROLS -> ControlsSettingsScreen(host)
-
-            MoreScreen.PROFILE -> ProfileScreen(host)
-
-            MoreScreen.NOTICES -> NoticesScreen(host)
-
-            MoreScreen.PARCEL -> ParcelAdminScreen(host)
-
-            MoreScreen.TRANSACTIONS -> TransactionsScreen(host)
-
-            MoreScreen.TELEPORT -> TeleportScreen(host)
-
-            MoreScreen.SOUND -> SoundScreen(host)
-
-            MoreScreen.BLOCKED -> BlockedListScreen(host)
-
-            MoreScreen.ASSET_BLACKLIST -> AssetBlacklistScreen(host)
-
-            MoreScreen.CALENDAR -> CalendarScreen()
-
-            MoreScreen.SETTINGS -> SettingsScreen(
-                host = host,
-                onOpenControls = { openRoute(MoreScreen.CONTROLS, pushCurrent = true) },
-                onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
-                onOpenDeveloperSettings = { openRoute(MoreScreen.DEVELOPER_SETTINGS, pushCurrent = true) },
-                onOpenSoundNotifications = { openRoute(MoreScreen.SOUND, pushCurrent = true) },
-            )
-
-            MoreScreen.CACHE -> CacheScreen(host)
-
-            MoreScreen.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
-                host = host,
-                onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
-                onOpenMcpAgent = { openRoute(MoreScreen.MCP_AGENT, pushCurrent = true) },
-                onOpenOfflineGrid = { openRoute(MoreScreen.OFFLINE_GRID, pushCurrent = true) },
-                onOpenGridConsole = { openRoute(MoreScreen.GRID_CONSOLE, pushCurrent = true) },
-            )
-
-            MoreScreen.MCP_AGENT -> McpControlCenterScreen(host)
-
-            MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
-
-            MoreScreen.REPORT_ABUSE -> {
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.report_abuse_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("more_back_button"),
+                ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                Text(stringResource(s.labelRes), style = MaterialTheme.typography.titleMedium)
+                if (returnTab != null && routeStack.size == 1) {
+                    Spacer(Modifier.weight(1f))
+                    ThemedChip(
+                        onClick = navigateBack,
+                        label = {
+                            Text(
+                                stringResource(R.string.shell_more_return_to_tab, stringResource(returnTab.labelRes)),
+                            )
+                        },
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("more_return_tab_chip"),
                     )
-                    ThemedButton(
-                        onClick = { host.openAbuseReport() },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("more_open_report_abuse_btn"),
-                    ) {
-                        Icon(Icons.Filled.Flag, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.report_abuse_title))
-                    }
                 }
             }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            when (s) {
+                MoreScreen.GRID_SEARCH -> GridSearchScreen(host)
 
-            MoreScreen.OFFLINE_GRID -> OfflineGridScreen(host = host)
+                MoreScreen.OUTFITS -> OutfitsAppearanceScreen(host)
 
-            MoreScreen.GRID_CONSOLE -> GridConsoleScreen(host)
+                MoreScreen.INVENTORY -> InventoryScreen(host)
+
+                MoreScreen.ASSET_UPLOAD -> AssetUploadScreen(host)
+
+                MoreScreen.GESTURES -> GesturesScreen(host)
+
+                MoreScreen.AREA_SEARCH -> Box(Modifier.fillMaxSize().padding(12.dp)) { AreaSearchPanel(host = host) }
+
+                MoreScreen.CONTROLS -> ControlsSettingsScreen(host)
+
+                MoreScreen.PROFILE -> ProfileScreen(host)
+
+                MoreScreen.NOTICES -> NoticesScreen(host)
+
+                MoreScreen.PARCEL -> ParcelAdminScreen(host)
+
+                MoreScreen.TRANSACTIONS -> TransactionsScreen(host)
+
+                MoreScreen.TELEPORT -> TeleportScreen(host)
+
+                MoreScreen.SOUND -> SoundScreen(host)
+
+                MoreScreen.BLOCKED -> BlockedListScreen(host)
+
+                MoreScreen.ASSET_BLACKLIST -> AssetBlacklistScreen(host)
+
+                MoreScreen.CALENDAR -> CalendarScreen()
+
+                MoreScreen.SETTINGS -> SettingsScreen(
+                    host = host,
+                    onOpenControls = { openRoute(MoreScreen.CONTROLS, pushCurrent = true) },
+                    onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
+                    onOpenDeveloperSettings = { openRoute(MoreScreen.DEVELOPER_SETTINGS, pushCurrent = true) },
+                    onOpenSoundNotifications = { openRoute(MoreScreen.SOUND, pushCurrent = true) },
+                )
+
+                MoreScreen.CACHE -> CacheScreen(host)
+
+                MoreScreen.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
+                    host = host,
+                    onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
+                    onOpenMcpAgent = { openRoute(MoreScreen.MCP_AGENT, pushCurrent = true) },
+                    onOpenOfflineGrid = { openRoute(MoreScreen.OFFLINE_GRID, pushCurrent = true) },
+                    onOpenGridConsole = { openRoute(MoreScreen.GRID_CONSOLE, pushCurrent = true) },
+                )
+
+                MoreScreen.MCP_AGENT -> McpControlCenterScreen(host)
+
+                MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
+
+                MoreScreen.REPORT_ABUSE -> {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.report_abuse_subtitle),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        ThemedButton(
+                            onClick = { host.openAbuseReport() },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("more_open_report_abuse_btn"),
+                        ) {
+                            Icon(Icons.Filled.Flag, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.report_abuse_title))
+                        }
+                    }
+                }
+
+                MoreScreen.OFFLINE_GRID -> OfflineGridScreen(host = host)
+
+                MoreScreen.GRID_CONSOLE -> GridConsoleScreen(host)
+            }
         }
     }
 }
@@ -2603,6 +2614,10 @@ internal fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.
                 )
             }
             if (shareable && inviteCode != null) {
+                var showLocalRegionQr by rememberSaveable { mutableStateOf(false) }
+                val localRegionQrPayload = remember(loginUrl, inviteCode) {
+                    PairingPayloadCodec.encodeLocalRegion(loginUrl = loginUrl, inviteCode = inviteCode)
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         stringResource(R.string.shell_more_invite_code, inviteCode),
@@ -2622,6 +2637,45 @@ internal fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.
                             }
                         },
                     )
+                }
+                if (localRegionQrPayload != null) {
+                    ThemedButton(
+                        onClick = { showLocalRegionQr = true },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("settings_local_region_show_qr"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.QrCode2,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.qr_action_show))
+                    }
+                    if (showLocalRegionQr) {
+                        QrPairingSheet(
+                            title = stringResource(R.string.qr_sheet_title_local_region),
+                            qrPayload = localRegionQrPayload,
+                            summaryRows = listOf(
+                                QrSummaryRow(stringResource(R.string.qr_summary_login_url), loginUrl),
+                                QrSummaryRow(stringResource(R.string.qr_summary_invite_code), inviteCode),
+                            ),
+                            isSensitive = true,
+                            copyActionLabel = stringResource(R.string.qr_copy_invite),
+                            onCopyClick = {
+                                scope.launch {
+                                    clipboard.setClipEntry(
+                                        ClipData.newPlainText("Local region invite", localRegionQrPayload).toClipEntry(),
+                                    )
+                                    clipboardNotice = "Copied local region pairing URI to clipboard"
+                                }
+                            },
+                            onDismiss = { showLocalRegionQr = false },
+                        )
+                    }
                 }
                 Text(
                     stringResource(R.string.shell_more_add_this_login_url_as),
@@ -2968,7 +3022,6 @@ private fun AddBlockDialog(
     val friends by host.session.friends.collectAsState()
     val knownNames by host.session.knownNames.collectAsState()
     val gridSearch by host.session.gridSearch.collectAsState()
-    val selfAgentPos by host.session.agentPosition.collectAsState()
 
     var selectedType by remember { mutableStateOf(MuteType.AGENT) }
     var query by remember { mutableStateOf("") }
@@ -3005,26 +3058,31 @@ private fun AddBlockDialog(
             }
         }
 
-    val refPos = selfAgentPos ?: Vec3(128f, 128f, 30f)
-    val objectSuggestions =
-        remember(selectedType, query, knownNames, refPos) {
-            if (selectedType != MuteType.OBJECT) {
-                emptyList()
-            } else {
+    val refPos by rememberQuantizedAgentPosition(host.session.agentPosition)
+    val debouncedObjectQuery by rememberDebouncedValue(query, AREA_SEARCH_DEBOUNCE_MS)
+    val debouncedKnownNames by rememberDebouncedValue(knownNames, AREA_SEARCH_DEBOUNCE_MS)
+    val objectSuggestions by produceState<List<AreaSearchItem>>(
+        initialValue = emptyList(),
+        keys = arrayOf(selectedType, debouncedObjectQuery, debouncedKnownNames, refPos),
+    ) {
+        value = if (selectedType != MuteType.OBJECT) {
+            emptyList()
+        } else {
+            withContext(Dispatchers.Default) {
                 AreaSearchEngine.search(
                     scene = host.session.scene,
                     referencePos = refPos,
                     query = AreaSearchQuery(
-                        text = query,
+                        text = debouncedObjectQuery,
                         includeObjects = true,
                         includeAvatars = false,
                     ),
                     nameLookup = { host.session.knownName(it) },
                 ).filter { it.fullId != null && it.fullId != MuteListCodec.NULL_UUID }
-                    .sortedBy { it.distanceMeters }
                     .take(8)
             }
         }
+    }
 
     ThemedDialog(
         title = stringResource(R.string.shell_more_add_to_block_list),

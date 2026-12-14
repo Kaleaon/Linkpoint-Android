@@ -215,11 +215,15 @@ internal fun panelChromeStyle(
         pack.navChrome == NavChrome.WINAMP_CLASSIC ||
             pack.navChrome == NavChrome.WIN95_CLASSIC -> null
 
-        pack.navChrome == NavChrome.LIQUID_GLASS -> BorderStroke(1.dp, colorScheme.outlineVariant)
+        pack.navChrome == NavChrome.LIQUID_GLASS || look.card == CardStyle.FROSTED ->
+            BorderStroke(1.dp, colorScheme.outlineVariant)
 
-        look.card == CardStyle.BOX && pack.uppercaseHeaders -> BorderStroke(pack.borderWidth.coerceAtLeast(1.dp), accentColor.copy(alpha = 0.78f))
+        look.card == CardStyle.BOX && pack.uppercaseHeaders ->
+            BorderStroke(pack.borderWidth.coerceAtLeast(1.dp), accentColor.copy(alpha = 0.78f))
 
         look.card == CardStyle.CHAMFER -> BorderStroke(1.25.dp, accentColor.copy(alpha = 0.65f))
+
+        look.card == CardStyle.BEVEL || look.card == CardStyle.GLOSS -> resolved.panelBorder
 
         else -> resolved.panelBorder
     }
@@ -316,8 +320,6 @@ internal fun panelChromeStyle(
 
         look.card == CardStyle.FLAT -> ColorContrast.ensureMinContrast(accentColor, colorScheme.surface, ColorContrast.WCAG_AA_TEXT)
 
-        pack.navChrome == NavChrome.WIN95_CLASSIC -> headerFg.copy(alpha = 0.85f)
-
         pack.navChrome == NavChrome.ORBITAL_HUD -> {
             val orbitalHeaderBg = ColorContrast.blend(colorScheme.surfaceContainerHigh, accentColor, 0.10f)
             ColorContrast.ensureMinContrast(accentColor, orbitalHeaderBg, ColorContrast.WCAG_AA_TEXT)
@@ -338,7 +340,7 @@ internal fun panelChromeStyle(
     val bodyPad = when (look.card) {
         CardStyle.BOX -> 10.dp
         CardStyle.CAP, CardStyle.RULE, CardStyle.CHAMFER -> 12.dp
-        else -> 14.dp
+        CardStyle.FLAT, CardStyle.QUIET, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> 14.dp
     }
     val bodyGap = resolved.look.gap.coerceIn(8.dp, 10.dp)
 
@@ -360,7 +362,13 @@ internal fun panelChromeStyle(
 
             look.card == CardStyle.CAP -> PaddingValues(horizontal = 12.dp, vertical = 6.dp)
 
-            look.card == CardStyle.SOFT || look.card == CardStyle.TONAL || pack.navChrome == NavChrome.BOTTOM_DOCK ->
+            look.card in setOf(
+                CardStyle.SOFT,
+                CardStyle.BEVEL,
+                CardStyle.GLOSS,
+                CardStyle.FROSTED,
+                CardStyle.TONAL,
+            ) || pack.navChrome == NavChrome.BOTTOM_DOCK ->
                 PaddingValues(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 8.dp)
 
             else -> PaddingValues(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 6.dp)
@@ -396,14 +404,22 @@ internal fun ToolPanelCloseButton(
     tint: Color,
     iconSize: Dp?,
     closeTestTag: String? = null,
+    playInteractionSound: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
+    val performUiAudio = rememberUiAudioPerformer()
+    val handleClose = {
+        if (playInteractionSound) {
+            performUiAudio(UiInteractionSound.BUTTON_TAP)
+        }
+        onClose()
+    }
     val tagModifier = Modifier
         .testTag("tool_panel_close")
         .then(if (closeTestTag != null) Modifier.testTag(closeTestTag) else Modifier)
     when (closeStyle) {
         PanelCloseStyle.ICON_BUTTON -> IconButton(
-            onClick = onClose,
+            onClick = handleClose,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .minimumInteractiveComponentSize()
@@ -420,7 +436,7 @@ internal fun ToolPanelCloseButton(
         PanelCloseStyle.BEVELED_SQUARE -> Box(
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                .clickable(role = Role.Button, onClick = onClose)
+                .clickable(role = Role.Button, onClick = handleClose)
                 .then(tagModifier),
             contentAlignment = Alignment.Center,
         ) {
@@ -710,6 +726,7 @@ fun ThemedToolPanel(
     headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current,
     scrollableBody: Boolean = false,
     embeddedInSheet: Boolean = false,
+    playCloseSound: Boolean = !embeddedInSheet,
     fillHeight: Boolean = false,
     bodyPaddingOverride: PaddingValues? = null,
     bodySpacingOverride: Dp? = null,
@@ -815,6 +832,7 @@ fun ThemedToolPanel(
                         tint = style.closeIconTint,
                         iconSize = style.closeIconSize,
                         closeTestTag = closeTestTag,
+                        playInteractionSound = playCloseSound,
                     )
                 }
             }
@@ -1072,13 +1090,11 @@ fun ThemedHudChip(
                 },
             )
             if (playInteractionSound) {
-                performUiAudio(
-                    if (isStateful) {
-                        UiInteractionSound.SELECTION_TICK
-                    } else {
-                        UiInteractionSound.BUTTON_TAP
-                    },
-                )
+                when {
+                    checked != null -> LinkpointUiAudio.performToggle(performUiAudio, !checked)
+                    isStateful -> performUiAudio(UiInteractionSound.SELECTION_TICK)
+                    else -> performUiAudio(UiInteractionSound.BUTTON_TAP)
+                }
             }
             onClick()
         }
