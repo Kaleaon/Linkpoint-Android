@@ -1,0 +1,216 @@
+package app.linkpoint.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.UUID
+
+class OutboundChatQueueTest {
+
+    @Test
+    fun enqueueSupportsPrivateImGroupChatAndLocalChatWithUniqueClientIds() {
+        var now = 1_000L
+        var seq = 0
+        val queue = OutboundChatQueue(
+            clock = { now },
+            idGenerator = { "msg-${++seq}" },
+        )
+        val peerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+
+        val im = queue.enqueue(OutboundChatTarget.PrivateIm(peerId, "Alice"), "  Hello Alice  ")
+        val group = queue.enqueue(OutboundChatTarget.GroupChat(groupId, "Builders"), "Hey group!")
+        val local = queue.enqueue(OutboundChatTarget.LocalChat(chatType = 1, channel = 0, regionName = "Sandbox"), "Hi nearby")
+        val blank = queue.enqueue(OutboundChatTarget.PrivateIm(peerId, "Alice"), "   \n\t ")
+
+        assertNotNull(im)
+        assertNotNull(group)
+        assertNotNull(local)
+        assertNull(blank)
+
+        assertEquals("msg-1", im!!.clientId)
+        assertEquals("Hello Alice", im.text)
+        assertEquals(QueuedChatStatus.PENDING, im.status)
+        assertNotEquals(im.clientId, group!!.clientId)
+        assertNotEquals(group.clientId, local!!.clientId)
+        assertEquals(listOf(im, group, local), queue.pendingMessages.value)
+    }
+
+    @Test
+    fun flushDeliversInStrictFifoOrderWithoutDuplicateDispatch() {
+        var now = 10_000L
+        var seq = 0
+        val queue = OutboundChatQueue(
+            clock = { now },
+            idGenerator = { "id-${++seq}" },
+        )
+        val peerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+
+        val first = queue.enqueue(OutboundChatTarget.PrivateIm(peerId, "Alice"), "First")!!
+        val second = queue.enqueue(OutboundChatTarget.GroupChat(groupId, "Builders"), "Second")!!
+        val third = queue.enqueue(OutboundChatTarget.LocalChat(regionName = "Da Boom"), "Third")!!
+
+        val dispatched = mutableListOf<String>()
+        val report1 = queue.flush(currentRegionName = "Da Boom") { msg ->
+            assertEquals(QueuedChatStatus.SENDING, msg.status)
+            dispatched += "${msg.clientId}:${msg.text}"
+        }
+
+        assertEquals(listOf(first.clientId, second.clientId, third.clientId), report1.sentIds)
+        assertTrue(report1.failedIds.isEmpty())
+        assertTrue(report1.expiredIds.isEmpty())
+        assertTrue(report1.discardedRegionMismatchIds.isEmpty())
+        assertEquals(0, report1.deferredCount)
+        assertEquals(listOf("id-1:First", "id-2:Second", "id-3:Third"), dispatched)
+        assertTrue(queue.pendingMessages.value.isEmpty())
+
+        // Second flush must be a no-op with zero duplicate dispatches.
+        val report2 = queue.flush(currentRegionName = "Da Boom") { msg ->
+            dispatched += "DUP:${msg.clientId}"
+        }
+        assertTrue(report2.sentIds.isEmpty())
+        assertEquals(3, dispatched.size)
+    }
+
+    @Test
+    fun cancelRemovesPendingItemBeforeFlushAndSkipsItOnDelivery() {
+        val queue = OutboundChatQueue(clock = { 5_000L })
+        val peerId = UUID.randomUUID()
+        val first = queue.enqueue(OutboundChatTarget.PrivateIm(peerId, "Alice"), "Keep me")!!
+        val second = queue.enqueue(OutboundChatTarget.PrivateIm(peerId, "Alice"), "Cancel me")!!
+        val third = queue.enqueue(OutboundChatTarget.PrivateIm(peerId, "Alice"), "Keep me too")!!
+
+        assertTrue(queue.cancel(second.clientId))
+        assertFalse(queue.cancel(second.clientId))
+        assertFalse(queue.cancel("non-existent"))
+        assertEquals(listOf(first.clientId, third.clientId), queue.pendingMessages.value.map { it.clientId })
+
+        val sentTexts = mutableListOf<String>()
+        val report = queue.flush { sentTexts += it.text }
+        assertEquals(listOf("Keep me", "Keep me too"), sentTexts)
+        assertEquals(listOf(first.clientId, third.clientId), report.sentIds)
+    }
+
+    @Test
+    fun ttlExpiryDiscardsStaleMessagesAndKeepsFreshOnes() {
+        var now = 100_000L
+        val ttl = 5 * 60_000L
+        val queue = OutboundChatQueue(ttlMs = ttl, clock = { now })
+        val peerId = UUID.randomUUID()
+
+        val stale = queue.enqueue(OutboundChatTarget.PrivateIm(peerId, "Alice"), "Old message")!!
+        now += ttl - 10_000L
+        val fresh = queue.enqueue(OutboundChatTarget.PrivateIm(peerId, "Alice"), "Fresh message")!!
+        now += 10_001L // stale age = ttl + 1ms; fresh age = 10_001ms
+
+        val sent = mutableListOf<String>()
+        val report = queue.flush { sent += it.text }
+
+        assertEquals(listOf(stale.clientId), report.expiredIds)
+        assertEquals(listOf(fresh.clientId), report.sentIds)
+        assertEquals(listOf("Fresh message"), sent)
+        assertTrue(queue.pendingMessages.value.isEmpty())
+    }
+
+    @Test
+    fun boundedCapacityRejectsOverflowUntilSpaceIsFreed() {
+        var now = 1_000L
+        val queue = OutboundChatQueue(maxItems = 3, ttlMs = 60_000L, clock = { now })
+        val peerId = UUID.randomUUID()
+
+        val m1 = queue.enqueue(OutboundChatTarget.PrivateIm(peerId, "Alice"), "1")
+        val m2 = queue.enqueue(OutboundChatTarget.PrivateIm(peerId, "Alice"), "2")
+        val m3 = queue.enqueue(OutboundChatTarget.PrivateIm(peerId, "Alice"), "3")
+        val overflow = queue.enqueue(OutboundChatTarget.PrivateIm(peerId, "Alice"), "4")
+
+        assertNotNull(m1)
+        assertNotNull(m2)
+        assertNotNull(m3)
+        assertNull(overflow)
+        assertEquals(3, queue.pendingMessages.value.size)
+
+        assertTrue(queue.cancel(m2!!.clientId))
+        val m4 = queue.enqueue(OutboundChatTarget.PrivateIm(peerId, "Alice"), "4")
+        assertNotNull(m4)
+        assertEquals(listOf("1", "3", "4"), queue.pendingMessages.value.map { it.text })
+    }
+
+    @Test
+    fun localChatIsDiscardedWhenReconnectingInDifferentRegionButImsStillFlush() {
+        val queue = OutboundChatQueue(clock = { 1_000L })
+        val peerId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+
+        val local = queue.enqueue(OutboundChatTarget.LocalChat(regionName = "Sandbox A"), "Anyone near?")!!
+        val im = queue.enqueue(OutboundChatTarget.PrivateIm(peerId, "Alice"), "Still coming!")!!
+        val group = queue.enqueue(OutboundChatTarget.GroupChat(groupId, "Builders"), "Hello group")!!
+
+        val sent = mutableListOf<String>()
+        val report = queue.flush(currentRegionName = "Home Region") { sent += it.text }
+
+        assertEquals(listOf(local.clientId), report.discardedRegionMismatchIds)
+        assertEquals(listOf(im.clientId, group.clientId), report.sentIds)
+        assertEquals(listOf("Still coming!", "Hello group"), sent)
+        assertTrue(queue.pendingMessages.value.isEmpty())
+    }
+
+    @Test
+    fun midFlushDisconnectPreservesRemainingItemsAndNonConnectionErrorMarksFailed() {
+        val queue = OutboundChatQueue(clock = { 1_000L })
+        val peerId = UUID.randomUUID()
+
+        val m1 = queue.enqueue(OutboundChatTarget.PrivateIm(peerId, "Alice"), "One")!!
+        val m2 = queue.enqueue(OutboundChatTarget.PrivateIm(peerId, "Alice"), "Two")!!
+        val m3 = queue.enqueue(OutboundChatTarget.PrivateIm(peerId, "Alice"), "Three")!!
+
+        val delivered = mutableListOf<String>()
+        var attempts = 0
+        val report1 = queue.flush { msg ->
+            attempts++
+            if (attempts == 2) {
+                throw IllegalStateException("Socket dropped mid-flush")
+            }
+            delivered += msg.text
+        }
+        assertEquals(listOf(m1.clientId), report1.sentIds)
+        assertEquals(2, report1.deferredCount)
+        assertEquals(listOf(m2.clientId, m3.clientId), queue.pendingMessages.value.map { it.clientId })
+        assertTrue(queue.pendingMessages.value.all { it.status == QueuedChatStatus.PENDING })
+
+        // On next reconnect, m2 hits a permanent non-connection error -> marked FAILED, m3 still flushes.
+        val report2 = queue.flush { msg ->
+            if (msg.clientId == m2.clientId) {
+                throw IllegalArgumentException("Bad recipient")
+            }
+            delivered += msg.text
+        }
+        assertEquals(listOf(m3.clientId), report2.sentIds)
+        assertEquals(listOf(m2.clientId), report2.failedIds)
+        assertEquals(listOf("One", "Three"), delivered)
+        val remaining = queue.pendingMessages.value
+        assertEquals(1, remaining.size)
+        assertEquals(m2.clientId, remaining[0].clientId)
+        assertEquals(QueuedChatStatus.FAILED, remaining[0].status)
+        assertEquals("Bad recipient", remaining[0].failureReason)
+        // User can dismiss/cancel the failed item.
+        assertTrue(queue.cancel(m2.clientId))
+        assertTrue(queue.pendingMessages.value.isEmpty())
+    }
+
+    @Test
+    fun clearDiscardsAllQueuedEntriesOnLogoutOrSessionTeardown() {
+        val queue = OutboundChatQueue(clock = { 1_000L })
+        val peerId = UUID.randomUUID()
+        val _ = queue.enqueue(OutboundChatTarget.PrivateIm(peerId, "Alice"), "A")
+        val _ = queue.enqueue(OutboundChatTarget.LocalChat(regionName = "Da Boom"), "B")
+        assertEquals(2, queue.pendingMessages.value.size)
+
+        queue.clear()
+        assertTrue(queue.pendingMessages.value.isEmpty())
+    }
+}

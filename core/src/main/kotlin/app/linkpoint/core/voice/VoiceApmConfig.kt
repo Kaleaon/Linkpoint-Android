@@ -9,7 +9,7 @@ data class VoiceApmConfig(
     val echoCancellerMobileMode: Boolean = false,
     val gainController1Enabled: Boolean = false,
     val gainController2Enabled: Boolean,
-    val gainController2AdaptiveDigital: Boolean,
+    val gainController2AdaptiveDigital: Boolean = true,
     val highPassFilterEnabled: Boolean = true,
     val transientSuppressionEnabled: Boolean = true,
     val noiseSuppressionEnabled: Boolean,

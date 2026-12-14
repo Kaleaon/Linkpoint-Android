@@ -45,6 +45,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_pinned_actions.sh"
     "tools/ci/check_repo_guardrails.sh"
     "tools/ci/apply_main_ruleset.sh"
+    "tools/ci/audit_open_prs.py"
     "tools/ci/summarize_verification_diff.py"
 )
 
@@ -407,8 +408,23 @@ errors << "main-protection.json: ref_name.include must contain refs/heads/main" 
 
 rules = ruleset["rules"] || []
 rule_types = rules.map { |r| r["type"] }
-%w[deletion non_fast_forward pull_request required_status_checks].each do |req_type|
+%w[deletion non_fast_forward pull_request required_status_checks merge_queue].each do |req_type|
   errors << "main-protection.json: missing required rule #{req_type.inspect}" unless rule_types.include?(req_type)
+end
+
+mq = rules.find { |r| r["type"] == "merge_queue" }
+if mq
+  mq_params = mq["parameters"] || {}
+  unless %w[MERGE SQUASH].include?(mq_params["merge_method"])
+    errors << "main-protection.json: merge_queue.merge_method must be MERGE or SQUASH (got #{mq_params["merge_method"].inspect})"
+  end
+  unless mq_params["grouping_strategy"] == "ALLGREEN"
+    errors << "main-protection.json: merge_queue.grouping_strategy must be ALLGREEN (got #{mq_params["grouping_strategy"].inspect})"
+  end
+  timeout = mq_params["check_response_timeout_minutes"]
+  unless timeout.is_a?(Integer) && timeout >= 60 && timeout <= 360
+    errors << "main-protection.json: merge_queue.check_response_timeout_minutes must be an integer between 60 and 360 (got #{timeout.inspect})"
+  end
 end
 
 rsc = rules.find { |r| r["type"] == "required_status_checks" }

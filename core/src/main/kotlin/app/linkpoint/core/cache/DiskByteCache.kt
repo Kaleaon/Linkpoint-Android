@@ -610,6 +610,17 @@ class AssetCacheManager(
         val populatedCount: Int,
     )
 
+    private data class InactiveEvictionUnit(
+        val gridKey: String,
+        val gridDir: File,
+        val target: File,
+        val isAtomicDir: Boolean,
+        val purgePriority: Int,
+        val lastModifiedMs: Long,
+        val sizeBytes: Long,
+        val fileCount: Int,
+    )
+
     private data class BucketOverviewSnapshot(
         val bucket: CacheBucket,
         val disk: DiskByteCache.StatsSnapshot?,
@@ -657,6 +668,9 @@ class AssetCacheManager(
 
     @Volatile
     internal var inactiveGridDirectorySizeProvider: (File) -> Long = ::directorySizeBytes
+
+    @Volatile
+    internal var beforeInactiveGridDeleteHook: ((gridKey: String, target: File) -> Unit)? = null
 
     // Initialize each bucket with its real computed budget so cold launch never trims existing files to 1 byte.
     val sounds = DiskByteCache(
@@ -1106,9 +1120,9 @@ class AssetCacheManager(
         var remaining = bytesToFree
         var total = PurgeResult()
 
-        // Tier 1: Reclaim oldest files from inactive grids (least-recently-modified grid first,
-        // in CacheBucket.purgePriority order) before touching the active grid.
-        val tier1 = purgeOldestInactiveGrids(remaining)
+        // Tier 1: Reclaim oldest assets from inactive grids in (CacheBucket.purgePriority, lastModified) order
+        // (treating auxiliary journaled dirs as atomic units) before touching the active grid.
+        val tier1 = purgeInactiveGrids(remaining)
         total += tier1
         remaining = (remaining - tier1.bytesFreed).coerceAtLeast(0L)
 
@@ -1145,120 +1159,174 @@ class AssetCacheManager(
 
     private fun purgeStaleInactiveGrids(cutoffEpochMs: Long): PurgeResult {
         if (cutoffEpochMs <= 0L) return PurgeResult()
-        val inactiveDirs = orderedInactiveGridDirectories()
-        if (inactiveDirs.isEmpty()) return PurgeResult()
-        var removed = 0
-        var freed = 0L
-        for (gridDir in inactiveDirs) {
-            if (synchronized(lock) { gridDir.name == activeGridKey }) continue
-            for (file in orderedInactiveGridFiles(gridDir)) {
-                if (file.lastModified() < cutoffEpochMs) {
-                    val len = file.length().coerceAtLeast(0L)
-                    if (runCatching { file.delete() }.getOrDefault(false)) {
-                        removed++
-                        freed += len
-                    }
-                }
-            }
-        }
-        if (removed > 0) {
-            synchronized(lock) { invalidateInactiveGridSummaryLocked() }
-        }
-        return PurgeResult(removed, freed)
-    }
-
-    private fun purgeOldestInactiveGrids(bytesToFree: Long): PurgeResult {
-        if (bytesToFree <= 0L) return PurgeResult()
-        val inactiveDirs = orderedInactiveGridDirectories()
-        if (inactiveDirs.isEmpty()) return PurgeResult()
-        var remaining = bytesToFree
-        var removed = 0
-        var freed = 0L
-        for (gridDir in inactiveDirs) {
-            if (remaining <= 0L) break
-            if (synchronized(lock) { gridDir.name == activeGridKey }) continue
-            for (file in orderedInactiveGridFiles(gridDir)) {
-                if (remaining <= 0L) break
-                val len = file.length().coerceAtLeast(0L)
-                if (runCatching { file.delete() }.getOrDefault(false)) {
-                    removed++
-                    freed += len
-                    remaining = (remaining - len).coerceAtLeast(0L)
-                }
-            }
-        }
-        if (removed > 0) {
-            synchronized(lock) { invalidateInactiveGridSummaryLocked() }
-        }
-        return PurgeResult(removed, freed)
-    }
-
-    private fun orderedInactiveGridDirectories(): List<File> {
         val (gridsRoot, currentActiveKey) = synchronized(lock) {
             File(baseRootDir, GRIDS_DIR_NAME) to activeGridKey
         }
-        val children = gridsRoot.listFiles() ?: return emptyList()
-        val inactive = ArrayList<Pair<File, Long>>()
-        for (child in children) {
-            if (!child.isDirectory || child.name == currentActiveKey) continue
-            inactive.add(child to gridDirectoryLastModifiedMs(child))
-        }
-        inactive.sortWith(compareBy<Pair<File, Long>> { it.second }.thenBy { it.first.name })
-        return inactive.map { it.first }
-    }
+        val units = collectInactiveEvictionUnits(gridsRoot, currentActiveKey)
+        if (units.isEmpty()) return PurgeResult()
 
-    private fun gridDirectoryLastModifiedMs(gridDir: File): Long {
-        var latest = Long.MIN_VALUE
-        gridDir.walkTopDown().forEach { f ->
-            if (f.isFile) {
-                val mtime = f.lastModified()
-                if (mtime > latest) latest = mtime
+        var total = PurgeResult()
+        val skippedGrids = HashSet<String>()
+        val touchedGrids = LinkedHashMap<String, File>()
+        for (unit in units) {
+            if (unit.lastModifiedMs >= cutoffEpochMs) continue
+            val deleted = deleteInactiveUnit(unit, gridsRoot, skippedGrids)
+            if (deleted.filesRemoved > 0) {
+                total += deleted
+                touchedGrids[unit.gridKey] = unit.gridDir
             }
         }
-        return if (latest == Long.MIN_VALUE) gridDir.lastModified() else latest
+        if (touchedGrids.isNotEmpty()) {
+            cleanupEmptyInactiveGridDirs(touchedGrids, gridsRoot, skippedGrids)
+            synchronized(lock) {
+                invalidateInactiveGridSummaryLocked()
+            }
+        }
+        return total
     }
 
-    private fun orderedInactiveGridFiles(gridDir: File): List<File> {
-        val ordered = ArrayList<File>()
-        val claimedDirs = HashSet<String>()
-        for (bucket in CacheBucket.entries.sortedBy { it.purgePriority }) {
-            val subDirs = inactiveBucketSubdirs(bucket)
-            val bucketFiles = ArrayList<File>()
-            for (dirName in subDirs) {
-                claimedDirs.add(dirName)
-                val subDir = File(gridDir, dirName)
-                if (!subDir.exists()) continue
-                subDir.walkTopDown().forEach { f ->
-                    if (f.isFile) bucketFiles.add(f)
-                }
-            }
-            bucketFiles.sortBy { it.lastModified() }
-            ordered.addAll(bucketFiles)
+    private fun purgeInactiveGrids(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val (gridsRoot, currentActiveKey) = synchronized(lock) {
+            File(baseRootDir, GRIDS_DIR_NAME) to activeGridKey
         }
-        val extraFiles = ArrayList<File>()
-        gridDir.listFiles()?.forEach { child ->
-            if (child.isDirectory) {
-                if (child.name !in claimedDirs) {
+        val units = collectInactiveEvictionUnits(gridsRoot, currentActiveKey)
+        if (units.isEmpty()) return PurgeResult()
+
+        val ordered = units.sortedWith(
+            compareBy<InactiveEvictionUnit>({ it.purgePriority }, { it.lastModifiedMs }, { it.target.path }),
+        )
+        var remaining = bytesToFree
+        var total = PurgeResult()
+        val skippedGrids = HashSet<String>()
+        val touchedGrids = LinkedHashMap<String, File>()
+        for (unit in ordered) {
+            if (remaining <= 0L) break
+            val deleted = deleteInactiveUnit(unit, gridsRoot, skippedGrids)
+            if (deleted.filesRemoved > 0) {
+                total += deleted
+                touchedGrids[unit.gridKey] = unit.gridDir
+                remaining = (remaining - deleted.bytesFreed).coerceAtLeast(0L)
+            }
+        }
+        if (touchedGrids.isNotEmpty()) {
+            cleanupEmptyInactiveGridDirs(touchedGrids, gridsRoot, skippedGrids)
+            synchronized(lock) {
+                invalidateInactiveGridSummaryLocked()
+            }
+        }
+        return total
+    }
+
+    private fun isGridStillInactive(gridKey: String, expectedGridsRoot: File): Boolean = synchronized(lock) {
+        activeGridKey != gridKey && File(baseRootDir, GRIDS_DIR_NAME).absolutePath == expectedGridsRoot.absolutePath
+    }
+
+    private fun collectInactiveEvictionUnits(gridsRoot: File, currentActiveKey: String): List<InactiveEvictionUnit> {
+        val gridDirs = gridsRoot.listFiles() ?: return emptyList()
+        val units = ArrayList<InactiveEvictionUnit>()
+        for (gridDir in gridDirs) {
+            if (!gridDir.isDirectory || gridDir.name == currentActiveKey) continue
+            val gridKey = gridDir.name
+            val children = gridDir.listFiles() ?: continue
+            for (child in children) {
+                val atomicPriority = ATOMIC_AUXILIARY_DIRS[child.name]
+                if (child.isDirectory && atomicPriority != null) {
+                    var fileCount = 0
+                    var totalBytes = 0L
+                    var newestMtime = Long.MIN_VALUE
                     child.walkTopDown().forEach { f ->
-                        if (f.isFile) extraFiles.add(f)
+                        if (f.isFile) {
+                            fileCount++
+                            totalBytes += f.length().coerceAtLeast(0L)
+                            val mtime = f.lastModified()
+                            if (mtime > newestMtime) newestMtime = mtime
+                        }
                     }
+                    if (fileCount > 0) {
+                        units += InactiveEvictionUnit(
+                            gridKey = gridKey,
+                            gridDir = gridDir,
+                            target = child,
+                            isAtomicDir = true,
+                            purgePriority = atomicPriority,
+                            lastModifiedMs = newestMtime,
+                            sizeBytes = totalBytes,
+                            fileCount = fileCount,
+                        )
+                    }
+                } else if (child.isDirectory) {
+                    val priority = MANAGED_INACTIVE_DIRS[child.name] ?: UNKNOWN_INACTIVE_PURGE_PRIORITY
+                    child.walkTopDown().forEach { f ->
+                        if (f.isFile) {
+                            units += InactiveEvictionUnit(
+                                gridKey = gridKey,
+                                gridDir = gridDir,
+                                target = f,
+                                isAtomicDir = false,
+                                purgePriority = priority,
+                                lastModifiedMs = f.lastModified(),
+                                sizeBytes = f.length().coerceAtLeast(0L),
+                                fileCount = 1,
+                            )
+                        }
+                    }
+                } else if (child.isFile) {
+                    units += InactiveEvictionUnit(
+                        gridKey = gridKey,
+                        gridDir = gridDir,
+                        target = child,
+                        isAtomicDir = false,
+                        purgePriority = UNKNOWN_INACTIVE_PURGE_PRIORITY,
+                        lastModifiedMs = child.lastModified(),
+                        sizeBytes = child.length().coerceAtLeast(0L),
+                        fileCount = 1,
+                    )
                 }
-            } else if (child.isFile) {
-                extraFiles.add(child)
             }
         }
-        extraFiles.sortBy { it.lastModified() }
-        ordered.addAll(extraFiles)
-        return ordered
+        return units
     }
 
-    private fun inactiveBucketSubdirs(bucket: CacheBucket): List<String> = when (bucket) {
-        CacheBucket.DOWNLOADS -> listOf(CacheBucket.DOWNLOADS.dirName, "downloads_http", "downloads_coil")
-        CacheBucket.SOUNDS -> listOf(CacheBucket.SOUNDS.dirName, "sound_stage")
-        CacheBucket.STREAMING -> listOf(CacheBucket.STREAMING.dirName)
-        CacheBucket.MESHES_ASSETS -> listOf(CacheBucket.MESHES_ASSETS.dirName)
-        CacheBucket.TEXTURES -> listOf(CacheBucket.TEXTURES.dirName)
-        CacheBucket.GLTF_ASSETS -> listOf(CacheBucket.GLTF_ASSETS.dirName)
+    private fun deleteInactiveUnit(
+        unit: InactiveEvictionUnit,
+        gridsRoot: File,
+        skippedGrids: MutableSet<String>,
+    ): PurgeResult {
+        if (unit.gridKey in skippedGrids) return PurgeResult()
+        beforeInactiveGridDeleteHook?.invoke(unit.gridKey, unit.target)
+        if (!isGridStillInactive(unit.gridKey, gridsRoot)) {
+            skippedGrids.add(unit.gridKey)
+            return PurgeResult()
+        }
+        val deleted = if (unit.isAtomicDir) {
+            runCatching { unit.target.deleteRecursively() }.getOrDefault(false) || !unit.target.exists()
+        } else {
+            runCatching { unit.target.delete() }.getOrDefault(false)
+        }
+        return if (deleted) {
+            PurgeResult(filesRemoved = unit.fileCount, bytesFreed = unit.sizeBytes)
+        } else {
+            PurgeResult()
+        }
+    }
+
+    private fun cleanupEmptyInactiveGridDirs(
+        touchedGrids: Map<String, File>,
+        gridsRoot: File,
+        skippedGrids: Set<String>,
+    ) {
+        for ((gridKey, gridDir) in touchedGrids) {
+            if (gridKey in skippedGrids || !gridDir.exists()) continue
+            if (!isGridStillInactive(gridKey, gridsRoot)) continue
+            gridDir.walkBottomUp().forEach { dir ->
+                if (!dir.isDirectory) return@forEach
+                val entries = dir.listFiles()
+                if (entries != null && entries.isEmpty() && isGridStillInactive(gridKey, gridsRoot)) {
+                    val _ = runCatching { dir.delete() }
+                }
+            }
+        }
     }
 
     private fun purgeOldestAcrossBuckets(bytesToFree: Long): PurgeResult {
@@ -1392,6 +1460,20 @@ class AssetCacheManager(
 
     companion object {
         const val GRIDS_DIR_NAME: String = "grids"
+        private const val UNKNOWN_INACTIVE_PURGE_PRIORITY: Int = 6
+        private val MANAGED_INACTIVE_DIRS: Map<String, Int> = mapOf(
+            CacheBucket.DOWNLOADS.dirName to CacheBucket.DOWNLOADS.purgePriority,
+            CacheBucket.SOUNDS.dirName to CacheBucket.SOUNDS.purgePriority,
+            "sound_stage" to CacheBucket.SOUNDS.purgePriority,
+            CacheBucket.MESHES_ASSETS.dirName to CacheBucket.MESHES_ASSETS.purgePriority,
+            CacheBucket.TEXTURES.dirName to CacheBucket.TEXTURES.purgePriority,
+            CacheBucket.GLTF_ASSETS.dirName to CacheBucket.GLTF_ASSETS.purgePriority,
+        )
+        private val ATOMIC_AUXILIARY_DIRS: Map<String, Int> = mapOf(
+            CacheBucket.STREAMING.dirName to CacheBucket.STREAMING.purgePriority,
+            "downloads_http" to CacheBucket.DOWNLOADS.purgePriority,
+            "downloads_coil" to CacheBucket.DOWNLOADS.purgePriority,
+        )
         private val LEGACY_UNNAMESPACED_DIRS: List<String> = listOf(
             CacheBucket.SOUNDS.dirName,
             CacheBucket.STREAMING.dirName,
