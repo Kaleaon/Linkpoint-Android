@@ -163,15 +163,19 @@ class ClassificationTest(unittest.TestCase):
         )
 
     def test_failing_required_check_blocks_auto_merge(self) -> None:
-        checks = list(make_passing_checks())
-        checks[1] = {
-            "__typename": "CheckRun",
-            "name": "verify / Verify Gate",
-            "status": "COMPLETED",
-            "conclusion": "FAILURE",
-            "startedAt": "2026-12-14T10:00:00Z",
-            "completedAt": "2026-12-14T10:20:00Z",
-        }
+        checks = [
+            {
+                "__typename": "CheckRun",
+                "name": "verify / Verify Gate",
+                "status": "COMPLETED",
+                "conclusion": "FAILURE",
+                "startedAt": "2026-12-14T10:00:00Z",
+                "completedAt": "2026-12-14T10:20:00Z",
+            }
+            if c["name"] == "verify / Verify Gate"
+            else c
+            for c in make_passing_checks()
+        ]
         pr = make_pr(check_contexts=tuple(checks))
         decision = audit.classify_pr(pr, audit.DEFAULT_REQUIRED_CHECKS)
 
