@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -1178,6 +1179,7 @@ fun VisualGamepadButtonPickerGrid(
     pressedButtons: Set<Int>,
     onPickButtonCode: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    onButtonFocusChanged: ((Int, Boolean) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val currentCode = config.gamepadBindings[action] ?: 0
@@ -1246,6 +1248,7 @@ fun VisualGamepadButtonPickerGrid(
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
+                            .onFocusChanged { onButtonFocusChanged?.invoke(code, it.isFocused) }
                             .semantics {
                                 contentDescription = ControllerMappingAccessibility.pickerChipContentDescription(spec, owner)
                             }

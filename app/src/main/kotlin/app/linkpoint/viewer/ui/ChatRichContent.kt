@@ -134,6 +134,7 @@ internal fun buildImThreadSummaries(
                 ?: last
             val peerId = peerEntry.fromId?.takeUnless { it == Messages.NULL_UUID } ?: return@mapNotNull null
             val peerName = thread.lastOrNull { !it.outgoing }?.fromName?.takeIf { it.isNotBlank() }
+                ?: thread.lastOrNull { !it.peerName.isNullOrBlank() }?.peerName
                 ?: peerEntry.fromName.ifBlank { "Resident" }
             ImThreadSummary(
                 peerId = peerId,
@@ -174,6 +175,16 @@ internal fun buildImThreadSummaries(
     }
 
     return byPeer.values.sortedByDescending { it.lastTimestampMs }
+}
+
+/**
+ * Returns the 0-based index of the last historical entry in a chronologically ordered transcript
+ * so the `Previous session` divider renders immediately after restored messages and before any
+ * live session lines (or `null` when the transcript contains no historical entries).
+ */
+internal fun findHistoryDividerIndex(isHistoricalFlags: List<Boolean>): Int? {
+    val lastHistorical = isHistoricalFlags.indexOfLast { it }
+    return if (lastHistorical >= 0) lastHistorical else null
 }
 
 internal data class GroupRosterParticipant(

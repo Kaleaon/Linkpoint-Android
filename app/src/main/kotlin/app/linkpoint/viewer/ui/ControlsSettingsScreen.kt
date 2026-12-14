@@ -712,6 +712,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         config = config,
                         pressedButtons = gamepadLive.pressedButtons,
                         onPickButtonCode = { code -> applyCapturedGamepadButton(activeCapture, code) },
+                        onButtonFocusChanged = { code, focused -> trackButtonFocus("visual_pick_pad_$code", focused) },
                     )
                 }
             }
