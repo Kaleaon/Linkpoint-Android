@@ -3782,7 +3782,26 @@ object Messages {
 
             Msg.TeleportFailed -> {
                 r.uuid()
-                Incoming.TeleportFailed(r.str1())
+                val rawReason = r.str1().trim()
+                val alertMessage = if (r.remaining > 0) {
+                    val alertCount = r.u8()
+                    var firstMessage = ""
+                    repeat(alertCount) {
+                        if (r.remaining > 0) {
+                            val msg = r.str1().trim()
+                            if (r.remaining > 0) {
+                                val _ = r.str1() // ExtraParams
+                            }
+                            if (firstMessage.isEmpty() && msg.isNotEmpty()) {
+                                firstMessage = msg
+                            }
+                        }
+                    }
+                    firstMessage
+                } else {
+                    ""
+                }
+                Incoming.TeleportFailed(rawReason.ifEmpty { alertMessage })
             }
 
             Msg.TeleportLocal -> {
