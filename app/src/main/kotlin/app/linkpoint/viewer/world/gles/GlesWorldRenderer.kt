@@ -511,6 +511,8 @@ class GlesWorldRenderer(
     private val skyViewProjMat = FloatArray(16)
     private val scratchDrawItems = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
     private val retainedDrawCache = RetainedGlesDrawCache<GlesMeshBuffer>()
+    private var isBuildingDrawItems: Boolean = false
+    private var textureDestroyEpoch: Long = 0L
     private var hasPendingDrawTextures: Boolean = true
     private var lastMaterialCompletionVersion: Long = -1L
     private val frameGovernor = AdaptiveFrameGovernor()
@@ -805,7 +807,20 @@ class GlesWorldRenderer(
         }
         val env = GlesEnvironmentPasses(texCache, isEs3 = glContext.isEs3).also { it.initGpuResources() }
         texCache.onBeforeDestroyTexture = { _, oldGlId, replacementGlId ->
+            textureDestroyEpoch++
             env.onBeforeDestroyTexture(oldGlId, replacementGlId)
+            retainedDrawCache.onBeforeDestroyTexture(oldGlId, replacementGlId, texCache.whiteTextureId)
+            if (isBuildingDrawItems &&
+                rebindOrClearDrawItemsTexture(
+                    items = scratchDrawItems,
+                    oldGlId = oldGlId,
+                    replacementGlId = replacementGlId,
+                    whiteTextureId = texCache.whiteTextureId,
+                ) &&
+                replacementGlId?.takeIf { it != 0 } == null
+            ) {
+                retainedDrawCache.invalidate()
+            }
         }
         val hud =
             GlesHudPass(
@@ -2385,16 +2400,21 @@ class GlesWorldRenderer(
             camZ = camPos[2],
             hasPendingTextures = false,
         ) {
-            var pending = buildDrawItems(tex)
-            if (pending && tex.canAcceptForegroundUpload()) {
-                sharedPool.pumpAsyncStreams(textureFetcher, prepareTopDownSlab = false)
-                val postUploaded = tex.drainPriorityQueueAndCollectUploaded(currentBudget.maxUploadsPerFrame)
-                if (postUploaded.isNotEmpty()) {
-                    pending = buildDrawItems(tex)
+            isBuildingDrawItems = true
+            try {
+                var pending = buildDrawItems(tex)
+                if (pending && tex.canAcceptForegroundUpload()) {
+                    sharedPool.pumpAsyncStreams(textureFetcher, prepareTopDownSlab = false)
+                    val postUploaded = tex.drainPriorityQueueAndCollectUploaded(currentBudget.maxUploadsPerFrame)
+                    if (postUploaded.isNotEmpty()) {
+                        pending = buildDrawItems(tex)
+                    }
                 }
+                hasPendingDrawTextures = pending || tex.uploadsDeferredThisFrame
+                scratchDrawItems
+            } finally {
+                isBuildingDrawItems = false
             }
-            hasPendingDrawTextures = pending || tex.uploadsDeferredThisFrame
-            scratchDrawItems
         }
 
         val lookSnap = cinematicLook
@@ -2907,7 +2927,8 @@ class GlesWorldRenderer(
                     return res
                 }
 
-                val glesTex = if (isInvisibleTex) null else loadSlotTexture(effectiveTexId)
+                val destroyEpochBeforeFace = textureDestroyEpoch
+                var glesTex = if (isInvisibleTex) null else loadSlotTexture(effectiveTexId)
                 val hidden =
                     WorldRenderOptimization.shouldHideTransparentFace(
                         hud = false,
@@ -2921,14 +2942,17 @@ class GlesWorldRenderer(
                 d.appliedHidden[i] = hidden
                 if (hidden) continue
 
-                val normalTex: GlesTexture?
-                val mrTex: GlesTexture?
-                val emissiveTex: GlesTexture?
+                var normalTex: GlesTexture?
+                var mrTex: GlesTexture?
+                var emissiveTex: GlesTexture?
+                var normalId: UUID? = null
+                var mrId: UUID? = null
+                var emissiveId: UUID? = null
                 if (pbr != null && glContext.isEs3 && !isJelly) {
                     val rawNormalId = effectiveSlotTexture(pbr, TextureSlot.NORMAL, mediaId)
                     val rawMrId = effectiveSlotTexture(pbr, TextureSlot.METALLIC_ROUGHNESS, mediaId)
                     val rawEmissiveId = effectiveSlotTexture(pbr, TextureSlot.EMISSIVE, mediaId)
-                    val normalId =
+                    normalId =
                         if (ownerAv != null) {
                             AvatarAppearanceResolver
                                 .resolveTexture(rawNormalId, ownerAppState, ownerAv.textures)
@@ -2936,7 +2960,7 @@ class GlesWorldRenderer(
                         } else {
                             rawNormalId
                         }
-                    val mrId =
+                    mrId =
                         if (ownerAv != null) {
                             AvatarAppearanceResolver
                                 .resolveTexture(rawMrId, ownerAppState, ownerAv.textures)
@@ -2944,7 +2968,7 @@ class GlesWorldRenderer(
                         } else {
                             rawMrId
                         }
-                    val emissiveId =
+                    emissiveId =
                         if (ownerAv != null) {
                             AvatarAppearanceResolver
                                 .resolveTexture(rawEmissiveId, ownerAppState, ownerAv.textures)
@@ -2959,6 +2983,24 @@ class GlesWorldRenderer(
                     normalTex = null
                     mrTex = null
                     emissiveTex = null
+                }
+                if (textureDestroyEpoch != destroyEpochBeforeFace) {
+                    val hadDiffuse = glesTex != null
+                    val hadNormal = normalTex != null
+                    val hadMr = mrTex != null
+                    val hadEmissive = emissiveTex != null
+                    glesTex = if (isInvisibleTex) null else effectiveTexId?.let { tex.peekResident(it) }
+                    normalTex = normalId?.let { tex.peekResident(it) }
+                    mrTex = mrId?.let { tex.peekResident(it) }
+                    emissiveTex = emissiveId?.let { tex.peekResident(it) }
+                    if ((hadDiffuse && glesTex == null) ||
+                        (hadNormal && normalTex == null) ||
+                        (hadMr && mrTex == null) ||
+                        (hadEmissive && emissiveTex == null)
+                    ) {
+                        anyPendingTextures = true
+                        retainedDrawCache.invalidate()
+                    }
                 }
 
                 val resolvedAlpha =
