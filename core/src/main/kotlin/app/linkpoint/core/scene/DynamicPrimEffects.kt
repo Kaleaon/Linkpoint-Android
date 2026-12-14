@@ -36,8 +36,7 @@ data class TextureAnimParams(
     val isRotate: Boolean get() = (mode and ROTATE) != 0
     val isScale: Boolean get() = (mode and SCALE) != 0
 
-    fun appliesToFace(faceIndex: Int): Boolean =
-        isEnabled && (face == ALL_SIDES || face == faceIndex)
+    fun appliesToFace(faceIndex: Int): Boolean = isEnabled && (face == ALL_SIDES || face == faceIndex)
 
     /**
      * Evaluate the animated [FaceAppearance] UV transform at [timeSeconds], returning

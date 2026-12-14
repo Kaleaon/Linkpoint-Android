@@ -440,6 +440,16 @@
     <string name="snapshot_preview_fee_free">Стоимость: Бесплатно</string>
     <string name="snapshot_preview_fee_paid">Оплачено: L$%1$d</string>
     <string name="snapshot_preview_save_device">Сохранить на устройство</string>
+    <string name="snapshot_preview_share">Поделиться</string>
+    <string name="snapshot_preview_sharing">Отправка…</string>
+    <string name="snapshot_preview_share_chooser_title">Поделиться снимком</string>
+    <string name="snapshot_preview_share_failed">Не удалось подготовить снимок к отправке.</string>
+    <string name="snapshot_preview_postcard_label">Рамка открытки</string>
+    <string name="snapshot_preview_postcard_summary">Добавить аккуратную подпись с регионом, участком и SLURL на фото</string>
+    <string name="snapshot_preview_include_location_label">Включить местоположение и SLURL</string>
+    <string name="snapshot_preview_include_location_summary">Добавить регион, участок и SLURL в метаданные фото и текст публикации</string>
+    <string name="snapshot_preview_include_photographer_label">Включить имя фотографа</string>
+    <string name="snapshot_preview_include_photographer_summary">Добавить имя вашего аватара в метаданные фото и рамку открытки</string>
     <string name="snapshot_preview_upload_sl">Загрузить в SL</string>
     <string name="snapshot_preview_quoting">Расчёт стоимости…</string>
     <string name="snapshot_preview_confirm_upload_fee">Подтвердить загрузку (L$%1$d)</string>
@@ -533,6 +543,18 @@
     <string name="diagnostics_packet_loss_label">Потеря пакетов</string>
     <string name="diagnostics_copy_telemetry">Копировать снимок телеметрии</string>
     <string name="diagnostics_telemetry_copied">Снимок телеметрии скопирован в буфер обмена.</string>
+    <string name="diagnostics_telemetry_region_unknown">Неизвестный регион</string>
+    <string name="diagnostics_telemetry_age_seconds">%1$d с назад</string>
+    <string name="diagnostics_telemetry_age_minutes">%1$d мин назад</string>
+    <string name="diagnostics_telemetry_age_hours">%1$d ч назад</string>
+    <string name="diagnostics_telemetry_age_days">%1$d д назад</string>
+    <string name="diagnostics_telemetry_age_unknown">время неизвестно</string>
+    <string name="diagnostics_telemetry_subtitle_live">В реальном времени · Обновлено %1$s · %2$s</string>
+    <string name="diagnostics_telemetry_subtitle_stale">Устаревшие (последние известные) · Обновлено %1$s · %2$s</string>
+    <string name="diagnostics_telemetry_subtitle_stale_unknown_age">Устаревшие (последние известные) · %1$s · %2$s</string>
+    <string name="diagnostics_telemetry_subtitle_no_sample">Ожидание телеметрии симулятора</string>
+    <string name="diagnostics_telemetry_stale_title">Телеметрия приостановлена</string>
+    <string name="diagnostics_telemetry_stale_message">Показаны последние известные показания из %1$s (%2$s). Цвета пороговых значений приостановлены до возобновления обновлений в реальном времени.</string>
     <string name="offline_grid_create_account_btn">Создать локальный аккаунт</string>
     <string name="offline_grid_reset_password_btn">Сбросить пароль</string>
     <string name="offline_grid_first_name">Имя</string>
@@ -551,12 +573,9 @@
     <string name="more_cache_label">Кэш и хранилище</string>
     <string name="more_cache_subtitle">Управление кэшем текстур, мешей, звуков и загрузок</string>
     <string name="more_notices_label">Уведомления</string>
-    <string name="more_notices_subtitle">ЛС, уведомления групп и системные оповещения</string>
+    <string name="more_notices_subtitle">Предложения, ссылки, уведомления групп и системные оповещения</string>
     <string name="more_profile_label">Мой профиль</string>
     <string name="more_profile_subtitle">О себе, избранное, группы и сведения о жителе</string>
-    <string name="notices_empty_im">Нет непрочитанных ЛС или приглашений телепорта.</string>
-    <string name="notices_empty_system">Системных или групповых уведомлений пока нет.</string>
-    <string name="notices_mark_all_read">Прочитать все</string>
     <string name="profile_open_editor">Открыть полный редактор профиля</string>
     <string name="profile_picks_empty">У этого жителя пока не загружено избранных мест.</string>
     <string name="inventory_filter_settings">Настройки</string>
@@ -716,4 +735,6 @@
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
     <string name="frame_rate_cap_60">60 FPS</string>
+    <string name="diagnostics_copy_system_info">Копировать сведения о системе</string>
+    <string name="diagnostics_system_info_copied">Сведения о системе скопированы в буфер обмена.</string>
 </resources>

@@ -683,4 +683,15 @@
     <string name="planet_fly_state_off">歩行中</string>
     <string name="planet_hold_state_held">長押し中</string>
     <string name="planet_hold_state_released">解除</string>
+
+    <string name="world_places_tab_destinations">行き先</string>
+    <string name="world_places_destinations_hint">SLurlリンクをタップしてワールド内へテレポート</string>
+    <string name="world_places_destinations_open_fullscreen">全画面で開く</string>
+    <string name="world_places_destinations_reload">再読み込み</string>
+    <string name="world_places_destinations_reload_cd">行き先ガイドを再読み込み</string>
+    <string name="teleport_maturity_account_summary">アカウントのレーティング: %1$s · 上限 %2$s</string>
+    <string name="teleport_maturity_account_current_only">アカウントのレーティング: %1$s</string>
+    <string name="teleport_maturity_raise_and_retry">レーティングを上げて再試行</string>
+    <string name="teleport_maturity_raising">レーティングを更新中…</string>
+    <string name="teleport_maturity_settings">レーティング設定</string>
 </resources>

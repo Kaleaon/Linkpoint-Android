@@ -380,19 +380,18 @@ object LocalSimPhysics {
         return aMaxZ > c.minZ + VERTICAL_OVERLAP_EPSILON && aMinZ < c.maxZ - VERTICAL_OVERLAP_EPSILON
     }
 
-    private fun horizontalOverlaps(x: Float, y: Float, c: PrimCollider): Boolean =
-        (x + AVATAR_RADIUS) > c.minX && (x - AVATAR_RADIUS) < c.maxX &&
-            (y + AVATAR_RADIUS) > c.minY && (y - AVATAR_RADIUS) < c.maxY
+    private fun horizontalOverlaps(x: Float, y: Float, c: PrimCollider): Boolean = (x + AVATAR_RADIUS) > c.minX && (x - AVATAR_RADIUS) < c.maxX &&
+        (y + AVATAR_RADIUS) > c.minY && (y - AVATAR_RADIUS) < c.maxY
 
-    private fun resolveAxis(oldPos: Float, newPos: Float, vel: Float, cMin: Float, cMax: Float): Float {
-        return when {
-            vel > 0f -> min(newPos, cMin - AVATAR_RADIUS)
-            vel < 0f -> max(newPos, cMax + AVATAR_RADIUS)
-            else -> {
-                val pushNeg = abs(oldPos - (cMin - AVATAR_RADIUS))
-                val pushPos = abs(oldPos - (cMax + AVATAR_RADIUS))
-                if (pushNeg <= pushPos) cMin - AVATAR_RADIUS else cMax + AVATAR_RADIUS
-            }
+    private fun resolveAxis(oldPos: Float, newPos: Float, vel: Float, cMin: Float, cMax: Float): Float = when {
+        vel > 0f -> min(newPos, cMin - AVATAR_RADIUS)
+
+        vel < 0f -> max(newPos, cMax + AVATAR_RADIUS)
+
+        else -> {
+            val pushNeg = abs(oldPos - (cMin - AVATAR_RADIUS))
+            val pushPos = abs(oldPos - (cMax + AVATAR_RADIUS))
+            if (pushNeg <= pushPos) cMin - AVATAR_RADIUS else cMax + AVATAR_RADIUS
         }
     }
 

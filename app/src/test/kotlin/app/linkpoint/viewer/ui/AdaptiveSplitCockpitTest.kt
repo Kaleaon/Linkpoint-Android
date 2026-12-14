@@ -154,23 +154,23 @@ class AdaptiveSplitCockpitTest {
 
     @Test
     fun chatTriggerRoutingStaysDockedOnlyOnWorldTabWithLargeScreen() {
-        assertTrue(shouldRouteChatTriggerToDockedCockpit(Tab.WORLD, splitCockpitAvailable = true))
-        assertFalse(shouldRouteChatTriggerToDockedCockpit(Tab.WORLD, splitCockpitAvailable = false))
-        for (otherTab in Tab.entries.filter { it != Tab.WORLD }) {
+        assertTrue(shouldRouteChatTriggerToDockedCockpit(NavDestination.WORLD, splitCockpitAvailable = true))
+        assertFalse(shouldRouteChatTriggerToDockedCockpit(NavDestination.WORLD, splitCockpitAvailable = false))
+        for (otherDest in NavDestination.entries.filter { it != NavDestination.WORLD }) {
             assertFalse(
-                "Non-world tab $otherTab should route IM/group triggers to full-screen Tab.CHAT",
-                shouldRouteChatTriggerToDockedCockpit(otherTab, splitCockpitAvailable = true),
+                "Non-world destination $otherDest should route IM/group triggers to full-screen NavDestination.CHAT",
+                shouldRouteChatTriggerToDockedCockpit(otherDest, splitCockpitAvailable = true),
             )
             assertFalse(
-                "Non-world tab $otherTab on narrow screen should route IM/group triggers to Tab.CHAT",
-                shouldRouteChatTriggerToDockedCockpit(otherTab, splitCockpitAvailable = false),
+                "Non-world destination $otherDest on narrow screen should route IM/group triggers to NavDestination.CHAT",
+                shouldRouteChatTriggerToDockedCockpit(otherDest, splitCockpitAvailable = false),
             )
         }
     }
 
     @Test
     fun splitCockpitPaneBadgeCountMapsChatAndPeopleTabs() {
-        val badges = mapOf(Tab.CHAT to 3, Tab.PEOPLE to 1)
+        val badges = mapOf(NavDestination.CHAT to 3, NavDestination.FRIENDS to 1)
         assertEquals(3, SplitCockpitPane.CHAT.badgeCount(badges))
         assertEquals(1, SplitCockpitPane.PEOPLE.badgeCount(badges))
         assertEquals(0, SplitCockpitPane.SEARCH.badgeCount(badges))
@@ -208,14 +208,14 @@ class AdaptiveSplitCockpitTest {
         val rootSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
 
         val imEffect = rootSrc.substringAfter("LaunchedEffect(imTarget)").substringBefore("val groupTarget")
-        assertTrue(imEffect.contains("shouldRouteChatTriggerToDockedCockpit(tab, splitCockpitAvailable)"))
+        assertTrue(imEffect.contains("shouldRouteChatTriggerToDockedCockpit(destination, splitCockpitAvailable)"))
         assertTrue(imEffect.contains("resolveDeepLinkNavigation("))
         assertTrue(imEffect.contains("splitCockpitEnabled = true"))
         assertTrue(imEffect.contains("SplitCockpitPane.CHAT"))
         assertTrue(imEffect.contains("destination = nav.destination"))
 
         val groupEffect = rootSrc.substringAfter("LaunchedEffect(groupTarget)").substringBefore("val debugTab")
-        assertTrue(groupEffect.contains("shouldRouteChatTriggerToDockedCockpit(tab, splitCockpitAvailable)"))
+        assertTrue(groupEffect.contains("shouldRouteChatTriggerToDockedCockpit(destination, splitCockpitAvailable)"))
         assertTrue(groupEffect.contains("resolveDeepLinkNavigation("))
         assertTrue(groupEffect.contains("splitCockpitEnabled = true"))
         assertTrue(groupEffect.contains("SplitCockpitPane.CHAT"))
