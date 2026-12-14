@@ -1,5 +1,6 @@
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
+import org.gradle.language.base.plugins.LifecycleBasePlugin
 import java.time.Duration
 
 plugins {
@@ -21,6 +22,24 @@ kotlin {
     }
 }
 
+val liveTest =
+    sourceSets.create("liveTest") {
+        compileClasspath += sourceSets.main.get().output
+        runtimeClasspath += sourceSets.main.get().output
+    }
+
+configurations.named(liveTest.implementationConfigurationName) {
+    extendsFrom(configurations.implementation.get())
+}
+
+configurations.named(liveTest.runtimeOnlyConfigurationName) {
+    extendsFrom(configurations.runtimeOnly.get())
+}
+
+kotlin.target.compilations.getByName("liveTest").associateWith(
+    kotlin.target.compilations.getByName("main"),
+)
+
 tasks.withType<JavaCompile> { options.release.set(17) }
 
 dependencies {
@@ -28,9 +47,10 @@ dependencies {
     api(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    "liveTestImplementation"(testFixtures(project(":core")))
+    "liveTestImplementation"(libs.junit)
+    "liveTestImplementation"(libs.kotlinx.coroutines.test)
 }
-
-val liveTestPatterns = listOf("**/*LiveTest.class", "**/OpenSimLive*Test.class")
 
 val coreTestMaxParallelForks =
     providers
@@ -42,10 +62,9 @@ val coreTestMaxParallelForks =
 
 tasks.test {
     useJUnit()
-    exclude(liveTestPatterns)
     maxHeapSize = "1536m"
     maxParallelForks = coreTestMaxParallelForks
-    timeout.set(Duration.ofMinutes(20))
+    timeout.set(Duration.ofMinutes(5))
     testLogging {
         events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
         exceptionFormat = TestExceptionFormat.FULL
@@ -56,15 +75,14 @@ tasks.test {
 }
 
 tasks.register<Test>("liveTest") {
-    description = "Runs live OpenSim and Second Life integration tests serially."
-    group = "verification"
-    testClassesDirs = sourceSets.test.get().output.classesDirs
-    classpath = sourceSets.test.get().runtimeClasspath
+    description = "Runs live simulator tests against a real OpenSim or Second Life grid."
+    group = LifecycleBasePlugin.VERIFICATION_GROUP
+    testClassesDirs = liveTest.output.classesDirs
+    classpath = liveTest.runtimeClasspath
     useJUnit()
-    include(liveTestPatterns)
     maxHeapSize = "4g"
-    // Serial: OpenSim live tests share one simulator and avatar account;
-    // parallel forks log in concurrently and fail with LoginFailure.
+    // Serial: OpenSim/SL live tests share one simulator and avatar account,
+    // so parallel forks collide with LoginFailure.
     maxParallelForks = 1
     timeout.set(Duration.ofMinutes(20))
     testLogging {

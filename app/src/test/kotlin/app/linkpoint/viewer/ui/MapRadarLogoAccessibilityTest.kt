@@ -345,6 +345,61 @@ class MapRadarLogoAccessibilityTest {
     }
 
     @Test
+    fun testMinimapAccessibilityAnnouncesSocialCountsAndMasksNamesUnderRlva() {
+        val selfPos = Vec3(120f, 140f, 25f)
+        val friendPip = MiniMapAvatarPip(
+            id = UUID(0L, 10L),
+            name = "Maya Chen",
+            x = 126f,
+            y = 144f,
+            z = 25f,
+            altitude = AltitudeRelation.LEVEL,
+            relationship = app.linkpoint.core.scene.MiniMapRelationshipKind.FRIEND,
+        )
+
+        val descWithCounts = MinimapAccessibility.formatContentDescription(
+            selfPos = selfPos,
+            rlvaCanShowLocation = true,
+            pipCount = 3,
+            zoomLabel = "128m",
+            friendCount = 1,
+            blockedCount = 1,
+        )
+        assertEquals("Mini-Map at 120, 140, zoom 128m, 3 nearby avatars, 1 friend, 1 blocked", descWithCounts)
+
+        assertEquals("Maya Chen", MinimapAccessibility.displayNameForPip(friendPip, rlvaCanShowNames = true))
+        assertEquals("A resident", MinimapAccessibility.displayNameForPip(friendPip, rlvaCanShowNames = false))
+
+        var inspectedId: UUID? = null
+        val maskedConfig = SemanticsConfiguration().apply(
+            MinimapAccessibility.buildMinimapCanvasSemantics(
+                description = descWithCounts,
+                state = "Camera-up",
+                nearestPip = friendPip,
+                onWalkToCenter = {},
+                onTeleportToCenter = {},
+                onWalkToNearest = {},
+                onTeleportToNearest = {},
+                rlvaCanShowNames = false,
+                onSelectNearest = { pip -> inspectedId = pip.id },
+            ),
+        )
+        val actions = maskedConfig[SemanticsActions.CustomActions]
+        assertEquals(
+            listOf(
+                "Walk to region center",
+                "Teleport to region center",
+                "Inspect A resident",
+                "Walk to A resident",
+                "Teleport to A resident",
+            ),
+            actions.map { it.label },
+        )
+        val _ = actions[2].action()
+        assertEquals(friendPip.id, inspectedId)
+    }
+
+    @Test
     fun testLinkpointLogo200PercentFontScalingWithoutDivision() {
         val (titleSp, subtitleSp) = LinkpointLogoSpec.lockupFontSizesSp(containerWidthDp = 240f)
         assertTrue("Title sp must be readable (>= 14sp)", titleSp >= 14f)

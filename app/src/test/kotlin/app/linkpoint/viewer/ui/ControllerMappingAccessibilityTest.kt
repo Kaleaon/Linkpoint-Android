@@ -185,4 +185,28 @@ class ControllerMappingAccessibilityTest {
             source.contains("contentDescription = \"\${spec.fullName}: \${boundAction?.label ?: \"Unbound\"}\""),
         )
     }
+
+    @Test
+    fun visualGamepadButtonPickerGridWiresChipFocusTracking() {
+        val diagramSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt").readText()
+        val pickerGridSource = diagramSource.substringAfter("fun VisualGamepadButtonPickerGrid(")
+        assertTrue(
+            "VisualGamepadButtonPickerGrid must expose optional onButtonFocusChanged callback",
+            pickerGridSource.contains("onButtonFocusChanged: ((Int, Boolean) -> Unit)? = null"),
+        )
+        assertTrue(
+            "VisualGamepadButtonPickerGrid chips must report focus changes via onFocusChanged",
+            pickerGridSource.contains(".onFocusChanged { onButtonFocusChanged?.invoke(code, it.isFocused) }"),
+        )
+
+        val settingsSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ControlsSettingsScreen.kt").readText()
+        val pickerCallSource = settingsSource
+            .substringAfter("VisualGamepadButtonPickerGrid(")
+            .substringBefore("dismissButton =")
+        assertTrue(
+            "ControlsSettingsScreen must connect VisualGamepadButtonPickerGrid focus to trackButtonFocus",
+            pickerCallSource.contains("onButtonFocusChanged =") &&
+                pickerCallSource.contains("trackButtonFocus(\"visual_pick_pad_\$code\", focused)"),
+        )
+    }
 }

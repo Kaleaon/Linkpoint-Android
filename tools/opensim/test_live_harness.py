@@ -4,6 +4,7 @@ import hashlib
 import io
 import os
 import sys
+import tarfile
 import tempfile
 import unittest
 import zipfile
@@ -144,6 +145,157 @@ class LiveHarnessTest(unittest.TestCase):
         self.assertEqual(kwargs["cwd"], live.ROOT)
         self.assertEqual(kwargs["env"]["OPENSIM_LOGIN_URL"], "http://127.0.0.1:9002/")
 
+    @staticmethod
+    def _build_sample_oar_bytes(asset_names):
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as t:
+            for name in asset_names:
+                info = tarfile.TarInfo(name=name)
+                data = b"asset-payload"
+                info.size = len(data)
+                t.addfile(info, io.BytesIO(data))
+        return buf.getvalue()
+
+    def test_prepare_big_oar_downloads_verifies_and_indexes_without_booting_opensim(self):
+        oar_bytes = self._build_sample_oar_bytes([
+            "assets/bbbbbbbb-2222-3333-4444-555555555555_mesh.llmesh",
+            "assets/aaaaaaaa-1111-2222-3333-444444444444_texture.jp2",
+            "objects/ignore_me.xml",
+        ])
+        oar_sha = hashlib.sha256(oar_bytes).hexdigest()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            def fake_curl(cmd):
+                out_path = cmd[cmd.index("-o") + 1]
+                with open(out_path, "wb") as f:
+                    f.write(oar_bytes)
+                return 0
+
+            with mock.patch.object(live, "CACHE", tmp), \
+                 mock.patch.object(live, "BIG_OAR", "https://example.invalid/OAR-Furniture_Vault(1X1).tgz"), \
+                 mock.patch.object(live, "BIG_OAR_SHA256", oar_sha), \
+                 mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
+                 mock.patch.object(live.subprocess, "call", side_effect=fake_curl) as mock_curl, \
+                 mock.patch.object(live, "OpenSim") as mock_opensim, \
+                 mock.patch.object(live, "gradle") as mock_gradle:
+                rc = live.main(["--prepare-big-oar"])
+
+            self.assertEqual(rc, 0)
+            mock_curl.assert_called_once()
+            mock_opensim.assert_not_called()
+            mock_gradle.assert_not_called()
+
+            oar_path = os.path.join(tmp, live.BIG_OAR_FILENAME)
+            ids_path = oar_path + ".ids"
+            self.assertTrue(os.path.isfile(oar_path))
+            self.assertTrue(os.path.isfile(ids_path))
+            with open(ids_path, encoding="utf-8") as f:
+                self.assertEqual(
+                    f.read().splitlines(),
+                    [
+                        "aaaaaaaa-1111-2222-3333-444444444444",
+                        "bbbbbbbb-2222-3333-4444-555555555555",
+                    ],
+                )
+
+    def test_prepare_big_oar_reuses_warm_cache_and_ids_despite_older_ids_mtime(self):
+        oar_bytes = self._build_sample_oar_bytes([
+            "assets/11111111-2222-3333-4444-555555555555_texture.jp2",
+        ])
+        oar_sha = hashlib.sha256(oar_bytes).hexdigest()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            oar_path = os.path.join(tmp, live.BIG_OAR_FILENAME)
+            ids_path = oar_path + ".ids"
+            with open(oar_path, "wb") as f:
+                f.write(oar_bytes)
+            with open(ids_path, "w", encoding="utf-8") as f:
+                f.write("11111111-2222-3333-4444-555555555555")
+            oar_mtime = os.path.getmtime(oar_path)
+            os.utime(ids_path, (oar_mtime - 120, oar_mtime - 120))
+
+            with mock.patch.object(live, "CACHE", tmp), \
+                 mock.patch.object(live, "BIG_OAR", "https://example.invalid/OAR-Furniture_Vault(1X1).tgz"), \
+                 mock.patch.object(live, "BIG_OAR_SHA256", oar_sha), \
+                 mock.patch.object(live.subprocess, "call") as mock_curl, \
+                 mock.patch.object(live.tarfile, "open") as mock_tar_open:
+                rc = live.main(["--prepare-big-oar"])
+
+            self.assertEqual(rc, 0)
+            mock_curl.assert_not_called()
+            mock_tar_open.assert_not_called()
+            with open(ids_path, encoding="utf-8") as f:
+                self.assertEqual(f.read().strip(), "11111111-2222-3333-4444-555555555555")
+
+    def test_oar_asset_ids_verified_vs_unverified_and_empty_sidecar(self):
+        oar_bytes = self._build_sample_oar_bytes([
+            "assets/99999999-2222-3333-4444-555555555555_texture.jp2",
+        ])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            oar_path = os.path.join(tmp, "sample.tgz")
+            ids_path = oar_path + ".ids"
+            with open(oar_path, "wb") as f:
+                f.write(oar_bytes)
+            with open(ids_path, "w", encoding="utf-8") as f:
+                f.write("cached-id")
+            oar_mtime = os.path.getmtime(oar_path)
+            os.utime(ids_path, (oar_mtime - 60, oar_mtime - 60))
+
+            # Verified archive trusts existing non-empty sidecar even with older mtime.
+            with mock.patch.object(live.tarfile, "open") as mock_tar_open:
+                self.assertEqual(live.oar_asset_ids(oar_path, verified=True), ids_path)
+            mock_tar_open.assert_not_called()
+            with open(ids_path, encoding="utf-8") as f:
+                self.assertEqual(f.read().strip(), "cached-id")
+
+            # Empty sidecar is regenerated even when verified=True.
+            with open(ids_path, "w", encoding="utf-8") as f:
+                f.write("")
+            self.assertEqual(live.oar_asset_ids(oar_path, verified=True), ids_path)
+            with open(ids_path, encoding="utf-8") as f:
+                self.assertEqual(f.read().strip(), "99999999-2222-3333-4444-555555555555")
+
+            # Unverified archive still regenerates when .ids mtime is older than the archive.
+            with open(ids_path, "w", encoding="utf-8") as f:
+                f.write("stale-id")
+            os.utime(ids_path, (oar_mtime - 60, oar_mtime - 60))
+            self.assertEqual(live.oar_asset_ids(oar_path, verified=False), ids_path)
+            with open(ids_path, encoding="utf-8") as f:
+                self.assertEqual(f.read().strip(), "99999999-2222-3333-4444-555555555555")
+
+    def test_prepare_big_oar_regenerates_ids_after_corrupted_cache_redownload(self):
+        oar_bytes = self._build_sample_oar_bytes([
+            "assets/cccccccc-2222-3333-4444-555555555555_sculpt.jp2",
+        ])
+        oar_sha = hashlib.sha256(oar_bytes).hexdigest()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            oar_path = os.path.join(tmp, live.BIG_OAR_FILENAME)
+            ids_path = oar_path + ".ids"
+            with open(oar_path, "wb") as f:
+                f.write(b"corrupted-oar-bytes")
+            with open(ids_path, "w", encoding="utf-8") as f:
+                f.write("stale-corrupted-id")
+
+            def fake_curl(cmd):
+                out_path = cmd[cmd.index("-o") + 1]
+                with open(out_path, "wb") as f:
+                    f.write(oar_bytes)
+                return 0
+
+            with mock.patch.object(live, "CACHE", tmp), \
+                 mock.patch.object(live, "BIG_OAR", "https://example.invalid/OAR-Furniture_Vault(1X1).tgz"), \
+                 mock.patch.object(live, "BIG_OAR_SHA256", oar_sha), \
+                 mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
+                 mock.patch.object(live.subprocess, "call", side_effect=fake_curl) as mock_curl:
+                rc = live.main(["--prepare-big-oar"])
+
+            self.assertEqual(rc, 0)
+            mock_curl.assert_called_once()
+            with open(ids_path, encoding="utf-8") as f:
+                self.assertEqual(f.read().strip(), "cccccccc-2222-3333-4444-555555555555")
+
     def test_prefetch_big_oar_flag_runs_prefetch_without_starting_opensim_or_gradle(self):
         default_args = live.build_arg_parser().parse_args([])
         self.assertFalse(default_args.prefetch_big_oar)
@@ -164,6 +316,15 @@ class LiveHarnessTest(unittest.TestCase):
 
 
 class ReportJunitTest(unittest.TestCase):
+    def test_defaults_results_dir_to_live_test_reports(self):
+        with mock.patch.object(report_junit._shared, "main", return_value=0) as mock_shared_main:
+            rc = report_junit.main([])
+
+        self.assertEqual(rc, 0)
+        shared_argv = mock_shared_main.call_args[0][0]
+        idx = shared_argv.index("--results-dir")
+        self.assertEqual(shared_argv[idx + 1], "core/build/test-results/liveTest")
+
     def test_parses_failures_emits_annotations_and_writes_summary_with_log_tail(self):
         with tempfile.TemporaryDirectory() as tmp:
             results = os.path.join(tmp, "results")

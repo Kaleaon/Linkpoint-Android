@@ -1,27 +1,29 @@
 package app.linkpoint.viewer.net
 
+import app.linkpoint.core.net.EndpointBlockedException
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.effectiveResponseCap
 import app.linkpoint.core.net.readBoundedBytes
-import java.io.IOException
-import java.net.InetAddress
-import java.net.URI
-import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.Dns
+import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import java.io.IOException
+import java.net.InetAddress
+import java.net.URI
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Android [Http] implementation backed by [OkHttpClient].
@@ -42,9 +44,22 @@ class OkHttpViewerHttp @JvmOverloads constructor(
 ) : Http {
 
     private val policyDns = object : Dns {
-        override fun lookup(hostname: String): List<InetAddress> =
-            endpointPolicy.resolveAndValidate(hostname)
+        override fun lookup(hostname: String): List<InetAddress> = endpointPolicy.resolveAndValidate(hostname)
     }
+
+    private val peerIpInterceptor = Interceptor { chain ->
+        val peerAddress = chain.connection()?.route()?.socketAddress?.address
+            ?: throw EndpointBlockedException("Missing peer socket address for ${chain.request().url.host}")
+        endpointPolicy.validateAddress(peerAddress, chain.request().url.host)
+        chain.proceed(chain.request())
+    }
+
+    private val policyClient: OkHttpClient = baseClient.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .dns(policyDns)
+        .addNetworkInterceptor(peerIpInterceptor)
+        .build()
 
     override suspend fun get(
         url: String,
@@ -95,18 +110,25 @@ class OkHttpViewerHttp @JvmOverloads constructor(
         var currentHeaders = headers
         var redirects = 0
 
-        val client = baseClient.newBuilder()
-            .followRedirects(false)
-            .followSslRedirects(false)
-            .dns(policyDns)
-            .connectTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
-            .readTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
-            .writeTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
-            .build()
+        val client = if (
+            policyClient.callTimeoutMillis == timeoutMs &&
+            policyClient.connectTimeoutMillis == timeoutMs &&
+            policyClient.readTimeoutMillis == timeoutMs &&
+            policyClient.writeTimeoutMillis == timeoutMs
+        ) {
+            policyClient
+        } else {
+            policyClient.newBuilder()
+                .callTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+                .connectTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+                .readTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+                .writeTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+                .build()
+        }
 
         var finalResponse: HttpResponse? = null
         while (finalResponse == null) {
-            endpointPolicy.resolveAndValidate(currentUri.host)
+            endpointPolicy.validateHostLiteral(currentUri.host)
             val mediaType = currentContentType?.toMediaTypeOrNull()
             val requiresBody = currentMethod == "POST" || currentMethod == "PUT" || currentMethod == "PATCH"
             val requestBody = when {
@@ -164,11 +186,12 @@ class OkHttpViewerHttp @JvmOverloads constructor(
 
             when (hopResult) {
                 is HopResult.Final -> finalResponse = hopResult.response
+
                 is HopResult.Redirect -> {
                     if (redirects >= MAX_REDIRECTS) {
                         throw IOException("Too many HTTP redirects (max $MAX_REDIRECTS)")
                     }
-                    val (nextUri, _) = endpointPolicy.validateRedirectHop(
+                    val nextUri = endpointPolicy.validateRedirectUri(
                         currentMethod,
                         currentUri,
                         hopResult.location,
