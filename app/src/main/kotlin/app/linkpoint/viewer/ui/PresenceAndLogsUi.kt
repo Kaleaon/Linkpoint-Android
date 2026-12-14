@@ -39,7 +39,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwitchAccount
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -87,6 +86,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
@@ -130,21 +130,21 @@ fun PresenceStatusChip(
     val shape = MaterialTheme.shapes.small
     val (container, content, border) = when (presence.status) {
         PresenceStatus.ONLINE -> Triple(
-            cs.primaryContainer.copy(alpha = 0.55f),
+            cs.primaryContainer,
+            cs.onPrimaryContainer,
             cs.primary,
-            cs.primary.copy(alpha = 0.55f),
         )
 
         PresenceStatus.AWAY -> Triple(
-            cs.tertiaryContainer.copy(alpha = 0.7f),
+            cs.tertiaryContainer,
             cs.onTertiaryContainer,
-            cs.tertiary.copy(alpha = 0.65f),
+            cs.tertiary,
         )
 
         PresenceStatus.BUSY -> Triple(
-            cs.errorContainer.copy(alpha = 0.75f),
+            cs.errorContainer,
             cs.onErrorContainer,
-            cs.error.copy(alpha = 0.7f),
+            cs.error,
         )
     }
 
@@ -207,7 +207,7 @@ fun PresenceSettingsDialog(
         onDispose { host.worldInput.textInputFocused = false }
     }
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("presence_settings_dialog"),
         icon = { Icon(presence.status.icon(), contentDescription = null) },
@@ -650,7 +650,7 @@ fun ChatLogHistorySheet(
     }
 
     if (confirmClear) {
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text(stringResource(R.string.social_presence_and_logs_clear_chat_logs)) },
             text = {
@@ -708,7 +708,7 @@ fun AltAccountSwitcherDialog(
     val layout = LocalLinkpointLayout.current
     var pendingRemoveProfile by remember { mutableStateOf<Pair<SavedAccountProfile, String>?>(null) }
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("alt_account_switcher_dialog"),
         icon = { Icon(Icons.Filled.SwitchAccount, contentDescription = null) },
