@@ -35,10 +35,11 @@ data class PlanetParams(
 data class MoveInput(
     val strafe: Double = 0.0, // -1..1, + = right
     val forward: Double = 0.0, // -1..1, + = forward
-    val yawDelta: Double = 0.0, // radians this tick, + = turn left
-    val pitchDelta: Double = 0.0, // radians this tick, + = look up
+    val yawRate: Double = 0.0, // radians per second, + = turn left
+    val pitchRate: Double = 0.0, // radians per second, + = look up
     val jump: Boolean = false,
     val fly: Boolean = false,
+    val descend: Boolean = false,
 ) {
     companion object {
         val NONE = MoveInput()
@@ -114,6 +115,7 @@ class LocalWorldSession(
     }
 
     override fun tick(input: MoveInput, dtSeconds: Double): AvatarState {
+        if (!dtSeconds.isFinite()) return state
         val dt = dtSeconds.coerceIn(0.0, 0.1)
         if (dt == 0.0) return state
         var s = state
@@ -126,10 +128,12 @@ class LocalWorldSession(
         var orientation = (align * s.orientation).normalized()
 
         // 2. Yaw around the new local up.
-        if (input.yawDelta != 0.0) {
-            orientation = (Quatd.fromAxisAngle(targetUp, input.yawDelta) * orientation).normalized()
+        val yawDelta = input.yawRate * dt
+        if (yawDelta != 0.0 && yawDelta.isFinite()) {
+            orientation = (Quatd.fromAxisAngle(targetUp, yawDelta) * orientation).normalized()
         }
-        val pitch = (s.camPitch + input.pitchDelta).coerceIn(-1.4, 1.4)
+        val pitchDelta = if (input.pitchRate.isFinite()) input.pitchRate * dt else 0.0
+        val pitch = (s.camPitch + pitchDelta).coerceIn(-1.4, 1.4)
 
         // 3. Tangent-plane movement, preserving radial velocity for jump/fly.
         val wasGrounded = s.grounded && !input.fly
@@ -146,7 +150,11 @@ class LocalWorldSession(
         val groundR = params.radius + heightAt(posDir)
         var grounded = wasGrounded
         if (input.fly) {
-            radialVel = if (input.jump) FLY_SPEED * 0.6 else 0.0
+            radialVel = when {
+                input.jump && !input.descend -> FLY_SPEED * 0.6
+                input.descend && !input.jump -> -FLY_SPEED * 0.6
+                else -> 0.0
+            }
             grounded = false
         } else if (wasGrounded && input.jump) {
             if (pos.length() < groundR) {
@@ -169,7 +177,7 @@ class LocalWorldSession(
             val newGroundR = params.radius + heightAt(newDir)
             if (pos.length() <= newGroundR) {
                 pos = newDir * newGroundR
-                if (radialVel <= 0.0 && !input.fly) {
+                if (radialVel < 0.0 || (radialVel == 0.0 && !input.fly)) {
                     radialVel = 0.0
                     grounded = true
                 }
