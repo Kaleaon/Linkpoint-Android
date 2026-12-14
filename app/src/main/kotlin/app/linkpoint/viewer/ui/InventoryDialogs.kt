@@ -35,6 +35,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -46,6 +47,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +66,7 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -433,6 +436,52 @@ internal fun ResidentPickerDialog(
     )
 }
 
+internal enum class InventoryPropertiesDismissAction {
+    BLOCK,
+    CONFIRM_DISCARD,
+    DISMISS,
+}
+
+internal object InventoryPropertiesEditorLogic {
+    fun isDirty(
+        item: InventoryItem,
+        description: String,
+        nextOwnerMask: Long,
+        groupMask: Long,
+        everyoneMask: Long,
+        saleType: Int,
+        salePriceText: String,
+    ): Boolean {
+        val effectiveSalePrice =
+            if (saleType == InventorySaleType.NOT_FOR_SALE) {
+                0
+            } else {
+                salePriceText.toIntOrNull()?.coerceAtLeast(0) ?: 0
+            }
+        val initialEffectiveSalePrice =
+            if (item.saleType == InventorySaleType.NOT_FOR_SALE) {
+                0
+            } else {
+                item.salePrice.coerceAtLeast(0)
+            }
+        return description != item.description ||
+            nextOwnerMask != item.nextOwnerMask ||
+            groupMask != item.groupMask ||
+            everyoneMask != item.everyoneMask ||
+            saleType != item.saleType ||
+            effectiveSalePrice != initialEffectiveSalePrice
+    }
+
+    fun dismissAction(
+        saving: Boolean,
+        isDirty: Boolean,
+    ): InventoryPropertiesDismissAction = when {
+        saving -> InventoryPropertiesDismissAction.BLOCK
+        isDirty -> InventoryPropertiesDismissAction.CONFIRM_DISCARD
+        else -> InventoryPropertiesDismissAction.DISMISS
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun InventoryPropertiesSheet(
@@ -446,7 +495,6 @@ internal fun InventoryPropertiesSheet(
 ) {
     val context = LocalContext.current
     val knownNames by host.session.knownNames.collectAsState()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val creatorUuidDisplay = item.creatorId.takeUnless { it == Messages.NULL_UUID }?.toString() ?: "—"
     val itemUuidDisplay = item.id.toString()
     val assetUuidDisplay = item.assetId?.takeUnless { it == Messages.NULL_UUID }?.toString() ?: "—"
@@ -475,6 +523,45 @@ internal fun InventoryPropertiesSheet(
     var everyoneMask by remember(item.id, item.everyoneMask) { mutableLongStateOf(item.everyoneMask) }
     var saleType by remember(item.id, item.saleType) { mutableIntStateOf(item.saleType) }
     var salePriceText by remember(item.id, item.salePrice) { mutableStateOf(item.salePrice.toString()) }
+    var showDiscardConfirm by remember(item.id) { mutableStateOf(false) }
+
+    val isDirty = InventoryPropertiesEditorLogic.isDirty(
+        item = item,
+        description = description,
+        nextOwnerMask = nextOwnerMask,
+        groupMask = groupMask,
+        everyoneMask = everyoneMask,
+        saleType = saleType,
+        salePriceText = salePriceText,
+    )
+    val latestSaving by rememberUpdatedState(saving)
+    val latestIsDirty by rememberUpdatedState(isDirty)
+    val requestDismiss = {
+        when (InventoryPropertiesEditorLogic.dismissAction(saving = latestSaving, isDirty = latestIsDirty)) {
+            InventoryPropertiesDismissAction.BLOCK -> Unit
+            InventoryPropertiesDismissAction.CONFIRM_DISCARD -> showDiscardConfirm = true
+            InventoryPropertiesDismissAction.DISMISS -> onDismiss()
+        }
+    }
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { targetValue ->
+            if (targetValue == SheetValue.Hidden) {
+                when (InventoryPropertiesEditorLogic.dismissAction(saving = latestSaving, isDirty = latestIsDirty)) {
+                    InventoryPropertiesDismissAction.BLOCK -> false
+
+                    InventoryPropertiesDismissAction.CONFIRM_DISCARD -> {
+                        showDiscardConfirm = true
+                        false
+                    }
+
+                    InventoryPropertiesDismissAction.DISMISS -> true
+                }
+            } else {
+                true
+            }
+        },
+    )
 
     val creatorName =
         if (item.creatorId == Messages.NULL_UUID) {
@@ -500,7 +587,7 @@ internal fun InventoryPropertiesSheet(
         }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = requestDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -715,7 +802,7 @@ internal fun InventoryPropertiesSheet(
                 horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
             ) {
                 ThemedButton(
-                    onClick = onDismiss,
+                    onClick = requestDismiss,
                     enabled = !saving,
                     variant = ThemedButtonVariant.TEXT,
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
@@ -751,6 +838,22 @@ internal fun InventoryPropertiesSheet(
                 }
             }
         }
+    }
+
+    if (showDiscardConfirm) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.commerce_inventory_properties_discard_title),
+            message = stringResource(R.string.commerce_inventory_properties_discard_body, item.name),
+            confirmLabel = stringResource(R.string.world_lsl_script_editor_discard_confirm),
+            dismissLabel = stringResource(R.string.world_lsl_script_editor_discard_keep),
+            onConfirm = {
+                showDiscardConfirm = false
+                onDismiss()
+            },
+            onDismiss = { showDiscardConfirm = false },
+            confirmTestTag = "inventory_properties_discard_confirm",
+            dismissTestTag = "inventory_properties_discard_cancel",
+        )
     }
 }
 
