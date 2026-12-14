@@ -685,5 +685,7 @@
         <item quantity="one">Reset %1$d settings category to defaults</item>
         <item quantity="other">Reset %1$d settings categories to defaults</item>
     </plurals>
+    <string name="diagnostics_copy_system_info">Copy System Info</string>
+    <string name="diagnostics_system_info_copied">Copied system info to clipboard.</string>
 </resources>
 

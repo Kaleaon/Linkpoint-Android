@@ -678,4 +678,6 @@
     <string name="notices_mark_all_read">Alle als gelesen markieren</string>
     <string name="profile_open_editor">Vollständigen Profil-Editor öffnen</string>
     <string name="profile_picks_empty">Für diesen Bewohner wurden noch keine Empfehlungen geladen.</string>
+    <string name="diagnostics_copy_system_info">Systeminfos kopieren</string>
+    <string name="diagnostics_system_info_copied">Systeminfos in die Zwischenablage kopiert.</string>
 </resources>

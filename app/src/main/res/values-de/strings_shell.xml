@@ -546,4 +546,22 @@
     <string name="service_status_audio_muted">Weltaudio stummgeschaltet</string>
     <string name="service_status_voice_active">Sprache aktiv</string>
     <string name="service_status_music_playing">Musik läuft</string>
+    <string name="more_help_grid_status_label">Hilfe &amp; Grid-Status</string>
+    <string name="more_help_grid_status_subtitle">Live-Grid-Status, Support-Links &amp; Systeminfos</string>
+    <string name="shell_help_live_grid_status_title">Live-Grid-Status</string>
+    <string name="shell_help_active_incidents_title">Aktive Grid-Hinweise &amp; Vorfälle</string>
+    <string name="shell_help_support_links_title">Support- &amp; Grid-Links</string>
+    <string name="shell_help_link_status_page">Grid-Statusseite</string>
+    <string name="shell_help_link_terms">Nutzungsbedingungen</string>
+    <string name="shell_help_link_splash">Startseite</string>
+    <string name="shell_help_link_destinations">Zielverzeichnis</string>
+    <string name="shell_help_no_support_links">Dieses Grid veröffentlicht keine externen Support-Links.</string>
+    <string name="shell_help_about_system_info_title">Über &amp; Systeminfos</string>
+    <string name="shell_help_no_region">Keine Region</string>
+    <string name="shell_help_grid_label">Grid: %1$s</string>
+    <string name="shell_help_android_os">Android: %1$s (API %2$d)</string>
+    <string name="shell_help_copy_system_info">Systeminfos kopieren</string>
+    <string name="shell_help_system_info_copied">Systeminfos in die Zwischenablage kopiert.</string>
+    <string name="shell_help_open_diagnostics">Diagnose &amp; Fehlerberichte öffnen</string>
+    <string name="shell_help_capabilities_count">Geladene Capabilities: %1$d</string>
 </resources>

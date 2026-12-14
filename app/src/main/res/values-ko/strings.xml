@@ -662,4 +662,6 @@
     <string name="notices_mark_all_read">모두 읽음으로 표시</string>
     <string name="profile_open_editor">전체 프로필 편집기 열기</string>
     <string name="profile_picks_empty">이 거주민의 추천 장소가 아직 로드되지 않았습니다.</string>
+    <string name="diagnostics_copy_system_info">시스템 정보 복사</string>
+    <string name="diagnostics_system_info_copied">시스템 정보를 클립보드에 복사했습니다.</string>
 </resources>

@@ -694,4 +694,6 @@
     <string name="notices_mark_all_read">Tout marquer comme lu</string>
     <string name="profile_open_editor">Ouvrir l\'éditeur de profil complet</string>
     <string name="profile_picks_empty">Aucun coup de cœur chargé pour ce résident.</string>
+    <string name="diagnostics_copy_system_info">Copier les infos système</string>
+    <string name="diagnostics_system_info_copied">Infos système copiées dans le presse-papiers.</string>
 </resources>

@@ -662,4 +662,6 @@
     <string name="notices_mark_all_read">全部标为已读</string>
     <string name="profile_open_editor">打开完整资料编辑器</string>
     <string name="profile_picks_empty">尚未加载该居民的精选地点。</string>
+    <string name="diagnostics_copy_system_info">复制系统信息</string>
+    <string name="diagnostics_system_info_copied">已将系统信息复制到剪贴板。</string>
 </resources>

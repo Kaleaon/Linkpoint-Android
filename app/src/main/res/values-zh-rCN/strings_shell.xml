@@ -537,4 +537,22 @@
     <string name="service_status_audio_muted">世界音频已静音</string>
     <string name="service_status_voice_active">语音已开启</string>
     <string name="service_status_music_playing">正在播放音乐</string>
+    <string name="more_help_grid_status_label">帮助与网格状态</string>
+    <string name="more_help_grid_status_subtitle">实时网格状态、支持链接与系统信息</string>
+    <string name="shell_help_live_grid_status_title">实时网格状态</string>
+    <string name="shell_help_active_incidents_title">当前网格公告与故障</string>
+    <string name="shell_help_support_links_title">支持与网格链接</string>
+    <string name="shell_help_link_status_page">网格状态页面</string>
+    <string name="shell_help_link_terms">服务条款</string>
+    <string name="shell_help_link_splash">欢迎页</string>
+    <string name="shell_help_link_destinations">目的地指南</string>
+    <string name="shell_help_no_support_links">此网格未发布外部支持链接。</string>
+    <string name="shell_help_about_system_info_title">关于与系统信息</string>
+    <string name="shell_help_no_region">无区域</string>
+    <string name="shell_help_grid_label">网格：%1$s</string>
+    <string name="shell_help_android_os">Android：%1$s (API %2$d)</string>
+    <string name="shell_help_copy_system_info">复制系统信息</string>
+    <string name="shell_help_system_info_copied">已将系统信息复制到剪贴板。</string>
+    <string name="shell_help_open_diagnostics">打开诊断与错误报告</string>
+    <string name="shell_help_capabilities_count">已加载功能能力：%1$d</string>
 </resources>

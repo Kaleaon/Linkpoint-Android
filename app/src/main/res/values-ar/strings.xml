@@ -742,4 +742,6 @@
     <string name="notices_mark_all_read">تحديد الكل كمقروء</string>
     <string name="profile_open_editor">فتح محرر الملف الشخصي الكامل</string>
     <string name="profile_picks_empty">لم يتم تحميل أي مفضلات لهذا المقيم بعد.</string>
+    <string name="diagnostics_copy_system_info">نسخ معلومات النظام</string>
+    <string name="diagnostics_system_info_copied">تم نسخ معلومات النظام إلى الحافظة.</string>
 </resources>
