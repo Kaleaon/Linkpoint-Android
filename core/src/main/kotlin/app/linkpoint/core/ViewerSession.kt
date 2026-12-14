@@ -24793,6 +24793,14 @@ class ViewerSession(
         }
     }
 
+    /** Clears all retained in-memory local, IM, group, and conference transcripts and unread cursors. */
+    fun clearRetainedChat() {
+        _chat.value = emptyList()
+        _groupChat.value = emptyMap()
+        _conferenceChat.value = emptyMap()
+        resetUnreadCounts()
+    }
+
     /** Append a user-visible local system message to the chat transcript (e.g. slash command errors). */
     fun appendSystemMessage(text: String) {
         val clean = text.trim()
