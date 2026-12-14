@@ -653,7 +653,8 @@ class SessionTest {
 
         fun field(name: String) = ViewerSession::class.java.getDeclaredField(name).apply { isAccessible = true }
 
-        val _ = mapPut.invoke(field("groupNames").get(session), UUID.randomUUID(), "Stale Group")
+        @Suppress("UNCHECKED_CAST")
+        val _ = (field("groupNames").get(session) as SynchronizedLruMap<UUID, String>).put(UUID.randomUUID(), "Stale Group")
         val _ = setAdd.invoke(field("attachedItemIds").get(session), UUID.randomUUID())
         val _ = mapPut.invoke(field("payPriceWaits").get(session), UUID.randomUUID(), payPriceWait)
         val _ = mapPut.invoke(field("picksWaits").get(session), UUID.randomUUID(), picksWait)
@@ -686,7 +687,7 @@ class SessionTest {
         assertTrue("picksWait should be cancelled", waiters.picksWait.isCancelled)
         assertTrue("cachedTextureWait should be cancelled", waiters.cachedTextureWait.isCancelled)
 
-        assertTrue((field("groupNames").get(session) as Map<*, *>).isEmpty())
+        assertEquals(0, (field("groupNames").get(session) as SynchronizedLruMap<*, *>).size)
         assertTrue((field("attachedItemIds").get(session) as Set<*>).isEmpty())
         assertTrue((field("payPriceWaits").get(session) as Map<*, *>).isEmpty())
         assertTrue((field("picksWaits").get(session) as Map<*, *>).isEmpty())

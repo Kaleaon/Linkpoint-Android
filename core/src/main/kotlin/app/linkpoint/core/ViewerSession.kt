@@ -181,6 +181,86 @@ internal const val OBJECT_METADATA_FLUSH_WINDOW_MS = 75L
 /** Retry interval for re-sending `CompleteAgentMovement` while awaiting `AgentMovementComplete`. */
 internal const val DEFAULT_MOVEMENT_RETRY_INTERVAL_MS = 3_000L
 
+internal const val MAX_OBJECT_PROPERTIES_ENTRIES = 4_096
+internal const val MAX_OBJECT_OWNERS_ENTRIES = 4_096
+internal const val MAX_GROUP_OWNED_OBJECTS_ENTRIES = 4_096
+internal const val MAX_REQUESTED_OBJECT_PROPS_ENTRIES = 8_192
+internal const val MAX_LANDMARK_ASSET_CACHE_ENTRIES = 512
+internal const val MAX_KNOWN_NAMES_ENTRIES = 8_192
+internal const val MAX_REQUESTED_NAMES_ENTRIES = 8_192
+internal const val MAX_GROUP_NAMES_ENTRIES = 2_048
+internal const val MAX_REQUESTED_GROUP_NAMES_ENTRIES = 2_048
+
+/**
+ * Thread-safe access-ordered LRU map with synchronized snapshot export so simulator packet
+ * writers and UI readers never race on `LinkedHashMap` structural updates during `toMap()`.
+ */
+internal class SynchronizedLruMap<K, V>(
+    private val maxEntries: Int,
+) {
+    private val lock = Any()
+    private val map = object : LinkedHashMap<K, V>(minOf(64, maxEntries.coerceAtLeast(16)), 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean = size > maxEntries
+    }
+
+    val size: Int get() = synchronized(lock) { map.size }
+
+    operator fun get(key: K): V? = synchronized(lock) { map[key] }
+
+    operator fun set(key: K, value: V) {
+        synchronized(lock) {
+            val _ = map.put(key, value)
+        }
+    }
+
+    fun put(key: K, value: V): V? = synchronized(lock) { map.put(key, value) }
+
+    fun putAll(from: Map<out K, V>) {
+        synchronized(lock) { map.putAll(from) }
+    }
+
+    fun containsKey(key: K): Boolean = synchronized(lock) { map.containsKey(key) }
+
+    fun compute(key: K, remappingFunction: (K, V?) -> V?): V? = synchronized(lock) { map.compute(key, remappingFunction) }
+
+    fun computeIfPresent(key: K, remappingFunction: (K, V) -> V?): V? = synchronized(lock) { map.computeIfPresent(key, remappingFunction) }
+
+    fun remove(key: K): V? = synchronized(lock) { map.remove(key) }
+
+    fun clear() {
+        synchronized(lock) { map.clear() }
+    }
+
+    fun toMap(): Map<K, V> = synchronized(lock) { LinkedHashMap(map) }
+}
+
+/**
+ * Thread-safe access-ordered LRU set backed by a bounded [LinkedHashMap] with synchronized
+ * snapshot export via [toSet].
+ */
+internal class SynchronizedLruSet<E>(
+    private val maxEntries: Int,
+) {
+    private val lock = Any()
+    private val map = object : LinkedHashMap<E, Boolean>(minOf(64, maxEntries.coerceAtLeast(16)), 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<E, Boolean>?): Boolean = size > maxEntries
+    }
+
+    val size: Int get() = synchronized(lock) { map.size }
+
+    fun add(element: E): Boolean = synchronized(lock) { map.put(element, java.lang.Boolean.TRUE) == null }
+
+    fun remove(element: E): Boolean = synchronized(lock) { map.remove(element) != null }
+
+    operator fun contains(element: E): Boolean = synchronized(lock) { map.containsKey(element) }
+
+    fun clear() {
+        synchronized(lock) { map.clear() }
+    }
+
+    fun toSet(): Set<E> = synchronized(lock) { LinkedHashSet(map.keys) }
+}
+
 /**
  * The simulator's time, from SimulatorViewerTimeMessage (design §6). The space-time counter
  * is the message's only effective payload: the official viewer stores it
@@ -298,6 +378,9 @@ class ViewerSession(
     @Volatile private var currentSeedCapability: String = ""
 
     @Volatile private var seedCapabilityConsumed: Boolean = false
+
+    private val capsJobLock = Any()
+    private val capsGeneration = java.util.concurrent.atomic.AtomicLong(0L)
 
     /** Offline IMs are fetched once per login (not per region/teleport). */
     private val offlineMsgsFetched = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -489,7 +572,7 @@ class ViewerSession(
      * refreshed automatically when `Favorites` inventory or `ViewerAsset` capability updates.
      */
     val resolvedFavoriteLandmarks: StateFlow<ResolvedFavoritesSnapshot> = _resolvedFavoriteLandmarks
-    private val landmarkAssetCache = ConcurrentHashMap<UUID, ParsedLandmarkAsset>()
+    private val landmarkAssetCache = SynchronizedLruMap<UUID, ParsedLandmarkAsset>(MAX_LANDMARK_ASSET_CACHE_ENTRIES)
     private val landmarkHttpSemaphore = Semaphore(LANDMARK_FETCH_CONCURRENCY)
     private val inFlightLandmarkFetches = ConcurrentHashMap<UUID, CompletableDeferred<ByteArray>>()
     private var favoriteResolutionJob: Job? = null
@@ -836,9 +919,9 @@ class ViewerSession(
 
     /** Simulator-reported object metadata (`ObjectProperties` / `ObjectPropertiesFamily`), keyed by full UUID. */
     val objectProperties: StateFlow<Map<UUID, ObjectPropertiesInfo>> = _objectProperties
-    private val objectPropertiesBacking = java.util.concurrent.ConcurrentHashMap<UUID, ObjectPropertiesInfo>()
-    private val objectOwnersBacking = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
-    private val groupOwnedObjectsBacking = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
+    private val objectPropertiesBacking = SynchronizedLruMap<UUID, ObjectPropertiesInfo>(MAX_OBJECT_PROPERTIES_ENTRIES)
+    private val objectOwnersBacking = SynchronizedLruMap<UUID, UUID>(MAX_OBJECT_OWNERS_ENTRIES)
+    private val groupOwnedObjectsBacking = SynchronizedLruSet<UUID>(MAX_GROUP_OWNED_OBJECTS_ENTRIES)
     private val pendingOwnerNameRequests = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val pendingGroupNameRequests = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val objectPropertiesDirty = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -848,7 +931,7 @@ class ViewerSession(
     private val objectMetadataFlushScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
     private val objectMetadataFlushLock = Any()
     private var objectMetadataFlushJob: Job? = null
-    private val requestedObjectProps = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+    private val requestedObjectProps = SynchronizedLruSet<Long>(MAX_REQUESTED_OBJECT_PROPS_ENTRIES)
 
     /** Opt-in RLVa (RestrainedLove Viewer API) engine — disabled by default in Settings. */
     val rlva: RlvaEngine = RlvaEngine(enabled = false)
@@ -1471,7 +1554,7 @@ class ViewerSession(
      * capability URLs, seed URLs, `SimulatorFeatures`, and voice grid state from a prior grid.
      */
     fun setActiveGrid(grid: Grid) {
-        capsJob?.cancel()
+        cancelActiveCapsJob()
         currentSeedCapability = ""
         seedCapabilityConsumed = false
         environmentBaseUrl = null
@@ -1938,10 +2021,10 @@ class ViewerSession(
     @Volatile private var circuit: Circuit? = null
     private var jobs = mutableListOf<Job>()
     private var circuitJobs = mutableListOf<Job>()
-    private val names: MutableMap<UUID, String> = java.util.concurrent.ConcurrentHashMap()
-    private val requestedNames: MutableSet<UUID> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-    private val groupNames = java.util.concurrent.ConcurrentHashMap<UUID, String>()
-    private val requestedGroupNames = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
+    private val names = SynchronizedLruMap<UUID, String>(MAX_KNOWN_NAMES_ENTRIES)
+    private val requestedNames = SynchronizedLruSet<UUID>(MAX_REQUESTED_NAMES_ENTRIES)
+    private val groupNames = SynchronizedLruMap<UUID, String>(MAX_GROUP_NAMES_ENTRIES)
+    private val requestedGroupNames = SynchronizedLruSet<UUID>(MAX_REQUESTED_GROUP_NAMES_ENTRIES)
     private val startedGroupSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val groupSessionOrder = LinkedHashSet<UUID>()
 
@@ -1977,7 +2060,7 @@ class ViewerSession(
         _state.value = ConnectionState.CONNECTING
         lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
         appearanceBakeCoordinator.onDisconnected()
-        capsJob?.cancel()
+        cancelActiveCapsJob()
         environmentBaseUrl = null
         val baselineProfile = if (grid != null) {
             resetVoiceForGrid(grid.key)
@@ -2580,6 +2663,8 @@ class ViewerSession(
             scene.clear()
             resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
         }
+        resetObjectMetadataState(clearKnownNames = false)
+        requestedObjectProps.clear()
         heightmap.clear()
         _terrainVersion.value = heightmap.version
         _nearby.value = emptyList()
@@ -3029,10 +3114,18 @@ class ViewerSession(
         return TransportRecoveryCycleResult.DISCONNECTED
     }
 
-    private var capsJob: Job? = null
+    @Volatile private var capsJob: Job? = null
+
+    private fun cancelActiveCapsJob() {
+        synchronized(capsJobLock) {
+            val _ = capsGeneration.incrementAndGet()
+            capsJob?.cancel()
+            capsJob = null
+        }
+    }
 
     internal fun cancelCapsJobForTesting() {
-        capsJob?.cancel()
+        cancelActiveCapsJob()
     }
 
     internal suspend fun cancelRegionCrossingForTesting() {
@@ -3042,7 +3135,12 @@ class ViewerSession(
     }
 
     private fun startCaps(seed: String, preserveEnvironment: Boolean = false, reuseExistingCaps: Boolean = false) {
-        capsJob?.cancel()
+        val myCapsGen = synchronized(capsJobLock) {
+            val gen = capsGeneration.incrementAndGet()
+            capsJob?.cancel()
+            capsJob = null
+            gen
+        }
         eventQueueRecoveryPending.set(false)
         currentSeedCapability = seed
         if (!reuseExistingCaps) {
@@ -3071,17 +3169,22 @@ class ViewerSession(
         val capGridKey = capabilitySeparator.activeGridKey()
         val capGen = capabilitySeparator.activeGeneration()
         val wantedCaps = Caps.wantedFor(capabilitySeparator.activeProfile().platform)
-        capsJob = scope.launch {
+        val launched = scope.launch {
             var goneRefreshes = 0
             var seedGoneProbes = 0
             var seedTransientFailures = 0
             var reusedCaps = initialCaps
-            while (isActive && _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
+            while (
+                isActive &&
+                capsGeneration.get() == myCapsGen &&
+                _state.value != ConnectionState.DISCONNECTED &&
+                _state.value != ConnectionState.LOGGING_OUT
+            ) {
                 if (reusedCaps == null) {
                     val onlineFlow = networkMonitor?.isOnline
                     if (onlineFlow != null && !onlineFlow.value) {
                         onlineFlow.first { it }
-                        if (!isActive || currentSeedCapability != seed ||
+                        if (!isActive || capsGeneration.get() != myCapsGen || currentSeedCapability != seed ||
                             _state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT
                         ) {
                             return@launch
@@ -3095,10 +3198,15 @@ class ViewerSession(
                         Caps.SeedResult(reusedCaps, null)
                     } else {
                         Caps.fetchWithFeatures(http, seed, wantedCaps, endpointPolicy = endpointPolicy).also {
-                            seedCapabilityConsumed = true
+                            if (currentSeedCapability == seed) {
+                                seedCapabilityConsumed = true
+                            }
                             seedGoneProbes = 0
                             seedTransientFailures = 0
                         }
+                    }
+                    if (!isActive || capsGeneration.get() != myCapsGen || currentSeedCapability != seed) {
+                        return@launch
                     }
                     val caps = seedResult.caps
                     reusedCaps = null
@@ -3206,6 +3314,9 @@ class ViewerSession(
                     )
                     when (exit) {
                         EventQueueExit.GONE_404 -> {
+                            if (!isActive || capsGeneration.get() != myCapsGen || currentSeedCapability != seed) {
+                                return@launch
+                            }
                             goneRefreshes++
                             if (goneRefreshes >= MAX_CAP_REFRESHES || seed.isBlank()) {
                                 _capabilities.value = emptyMap()
@@ -3223,6 +3334,9 @@ class ViewerSession(
                         }
 
                         EventQueueExit.MAX_FAILURES -> {
+                            if (!isActive || capsGeneration.get() != myCapsGen || currentSeedCapability != seed) {
+                                return@launch
+                            }
                             eventQueueRecoveryAttempts++
                             errorRecoveryManager?.logTelemetry(
                                 "caps",
@@ -3251,28 +3365,55 @@ class ViewerSession(
                             eventQueueRecoveryPending.set(true)
                             val restartQueue: suspend () -> Unit = {
                                 try {
-                                    if (currentSeedCapability == seed && _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
-                                        if (seedCapabilityConsumed && _capabilities.value.containsKey("EventQueueGet")) {
-                                            startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
+                                    if (
+                                        capsGeneration.get() == myCapsGen &&
+                                        currentSeedCapability == seed &&
+                                        _state.value != ConnectionState.DISCONNECTED &&
+                                        _state.value != ConnectionState.LOGGING_OUT
+                                    ) {
+                                        if (seedCapabilityConsumed) {
+                                            if (_capabilities.value.containsKey("EventQueueGet")) {
+                                                startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
+                                            } else {
+                                                // Seed was already consumed and EventQueueGet cap is missing;
+                                                // never re-POST a consumed single-use seed. Disconnect cleanly
+                                                // so auto-relogin acquires a fresh seed.
+                                                _capabilities.value = emptyMap()
+                                                environmentBaseUrl = null
+                                                teardown(preserveVoiceIntent = true)
+                                                _notices.tryEmit(
+                                                    ViewerNotice.Disconnected(
+                                                        "The region's capabilities expired and could not be restored",
+                                                    ),
+                                                )
+                                            }
                                         } else {
                                             try {
-                                                val fetchedResult = Caps.fetchWithFeatures(http, seed, wantedCaps, endpointPolicy = endpointPolicy).also { seedCapabilityConsumed = true }
-                                                val updated = capabilitySeparator.updateActiveCapabilities(
-                                                    expectedGridKey = capGridKey,
-                                                    expectedGeneration = capGen,
-                                                    seedCapabilityUrl = seed,
-                                                    capabilities = fetchedResult.caps,
-                                                    simulatorFeatures = fetchedResult.simulatorFeatures,
-                                                    loginRaw = login?.raw,
-                                                )
-                                                if (updated != null) {
-                                                    publishActiveCapabilities(updated, fetchedResult.simulatorFeatures)
-                                                    startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
+                                                val fetchedResult = Caps.fetchWithFeatures(http, seed, wantedCaps, endpointPolicy = endpointPolicy).also {
+                                                    if (currentSeedCapability == seed) {
+                                                        seedCapabilityConsumed = true
+                                                    }
+                                                }
+                                                if (capsGeneration.get() == myCapsGen && currentSeedCapability == seed) {
+                                                    val updated = capabilitySeparator.updateActiveCapabilities(
+                                                        expectedGridKey = capGridKey,
+                                                        expectedGeneration = capGen,
+                                                        seedCapabilityUrl = seed,
+                                                        capabilities = fetchedResult.caps,
+                                                        simulatorFeatures = fetchedResult.simulatorFeatures,
+                                                        loginRaw = login?.raw,
+                                                    )
+                                                    if (updated != null) {
+                                                        publishActiveCapabilities(updated, fetchedResult.simulatorFeatures)
+                                                        startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
+                                                    }
                                                 }
                                             } catch (_: CapabilityGoneException) {
-                                                // Hand back to the caps supervisor below: it
-                                                // probes the seed, then disconnects for re-login.
-                                                startCaps(seed, preserveEnvironment = true)
+                                                if (capsGeneration.get() == myCapsGen && currentSeedCapability == seed) {
+                                                    // Hand back to the caps supervisor below: it
+                                                    // probes the unconsumed seed, then disconnects for re-login.
+                                                    startCaps(seed, preserveEnvironment = true)
+                                                }
                                             }
                                         }
                                     }
@@ -3302,21 +3443,22 @@ class ViewerSession(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: CapabilityGoneException) {
+                    if (!isActive || capsGeneration.get() != myCapsGen || currentSeedCapability != seed) return@launch
                     requestOfflineMsgsUdpFallback()
-                    if (currentSeedCapability != seed) return@launch
                     if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) return@launch
                     _capabilities.value = emptyMap()
                     environmentBaseUrl = null
-                    if (goneRefreshes > 0 && seedCapabilityConsumed) {
-                        // Both EventQueueGet and a previously consumed single-use seed returned
-                        // 404/410 (e.g. Second Life Agni): the simulator evicted this session's
-                        // capabilities. Disconnect cleanly so auto-relogin acquires a fresh seed.
+                    if (seedCapabilityConsumed) {
+                        // A previously consumed single-use seed returned 404/410 (e.g. Second Life
+                        // Agni): the simulator evicted this session's capabilities or the one-time
+                        // seed cannot be re-POSTed. Never re-probe a consumed seed; disconnect
+                        // cleanly so auto-relogin acquires a fresh seed.
                         errorRecoveryManager?.logTelemetry(
                             "caps",
                             "CAPS_FETCH_GONE",
                             "Region capabilities expired (${e.message}); disconnecting for re-login",
                         )
-                        if (errorRecoveryManager != null) {
+                        if (errorRecoveryManager != null || goneRefreshes == 0) {
                             teardown(preserveVoiceIntent = true)
                             _notices.tryEmit(
                                 ViewerNotice.Disconnected(
@@ -3328,9 +3470,9 @@ class ViewerSession(
                         }
                         return@launch
                     }
-                    // The seed capability itself is gone (404/410): the whole cap set
-                    // for this sim session was deleted server-side — region restart,
-                    // agent re-established elsewhere, or a duplicate login. The UDP
+                    // The unconsumed seed capability itself is gone (404/410): the whole cap set
+                    // for this sim session was deleted or is not ready yet server-side — region
+                    // restart, agent re-established elsewhere, or a duplicate login. The UDP
                     // circuit can stay up while every HTTP cap is dead, which left
                     // the viewer CONNECTED but cap-less (no event queue, inventory,
                     // or environment) with only a bug report to show for it. Drop the
@@ -3354,7 +3496,10 @@ class ViewerSession(
                     }
                     if (seedGoneProbes == 1) {
                         _notices.tryEmit(
-                            ViewerNotice.Error("The region's capabilities expired; trying to restore them…"),
+                            ViewerNotice.Error(
+                                text = "The region's capabilities expired; trying to restore them…",
+                                transientRecovery = true,
+                            ),
                         )
                     }
                     if (eventQueueBaseBackoffMs > 0L) {
@@ -3362,12 +3507,12 @@ class ViewerSession(
                     }
                     continue
                 } catch (e: Exception) {
-                    requestOfflineMsgsUdpFallback()
-                    if (currentSeedCapability != seed ||
+                    if (!isActive || capsGeneration.get() != myCapsGen || currentSeedCapability != seed ||
                         _state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT
                     ) {
                         return@launch
                     }
+                    requestOfflineMsgsUdpFallback()
                     if (ErrorRecoveryManager.isNonRetryable(e)) {
                         _capabilities.value = emptyMap()
                         environmentBaseUrl = null
@@ -3392,7 +3537,7 @@ class ViewerSession(
                             "Pausing seed capability retry while offline: ${e.message}",
                         )
                         onlineFlow.first { it }
-                        if (!isActive || currentSeedCapability != seed ||
+                        if (!isActive || capsGeneration.get() != myCapsGen || currentSeedCapability != seed ||
                             _state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT
                         ) {
                             return@launch
@@ -3442,6 +3587,13 @@ class ViewerSession(
                     _notices.tryEmit(ViewerNotice.Error("Could not reach the region's capabilities: ${e.message}"))
                     return@launch
                 }
+            }
+        }
+        synchronized(capsJobLock) {
+            if (capsGeneration.get() == myCapsGen) {
+                capsJob = launched
+            } else {
+                launched.cancel()
             }
         }
     }
@@ -20926,7 +21078,7 @@ class ViewerSession(
         }
     }
 
-    private fun resetObjectMetadataState() {
+    private fun resetObjectMetadataState(clearKnownNames: Boolean = true) {
         synchronized(objectMetadataFlushLock) {
             objectMetadataFlushScheduled.set(false)
             objectMetadataFlushJob?.cancel()
@@ -20944,7 +21096,9 @@ class ViewerSession(
         _objectProperties.value = emptyMap()
         _objectOwners.value = emptyMap()
         _groupOwnedObjects.value = emptySet()
-        _knownNames.value = emptyMap()
+        if (clearKnownNames) {
+            _knownNames.value = emptyMap()
+        }
     }
 
     fun refreshBalance() {
@@ -21547,7 +21701,7 @@ class ViewerSession(
         rlvaSharedEffectsChannel = null
         jobs.forEach { it.cancel() }
         jobs.clear()
-        capsJob?.cancel()
+        cancelActiveCapsJob()
         circuitJobs.forEach { it.cancel() }
         circuitJobs.clear()
         circuit?.close()
