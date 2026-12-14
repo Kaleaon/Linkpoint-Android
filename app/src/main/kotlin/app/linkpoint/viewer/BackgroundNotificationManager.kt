@@ -740,6 +740,7 @@ internal interface BackgroundNotificationPoster {
     fun postSummary(snapshot: UnreadSummarySnapshot)
     fun cancel(notificationId: Int)
     fun postDirectReplySent(request: DirectReplyRequest, senderName: String, timestampMs: Long) = Unit
+    fun postDirectReplyQueued(request: DirectReplyRequest, senderName: String, timestampMs: Long) = Unit
     fun postDirectReplyDisconnected(request: DirectReplyRequest) = Unit
 }
 
@@ -1052,6 +1053,52 @@ internal class AndroidBackgroundNotificationPoster(
                         .build(),
                 )
         }
+
+        ChatDirectReply.buildReplyAction(
+            context = localized,
+            target = request.target,
+            notificationId = request.notificationId,
+            channelId = targetChannelId,
+            groupKey = request.groupKey,
+        )?.let { builder.addAction(it) }
+
+        safeNotify(nm, request.notificationId, builder.build())
+    }
+
+    override fun postDirectReplyQueued(request: DirectReplyRequest, senderName: String, timestampMs: Long) {
+        if (!canPostNotifications()) return
+        ensureChannelsRegistered()
+        val localized = LocalizedContextProvider.wrap(context)
+        val nm = localized.getSystemService(NotificationManager::class.java) ?: return
+
+        val pendingIntent = buildContentIntent(request.notificationId, request.target.toDeepLink())
+        val selfPerson = Person.Builder()
+            .setName(senderName.ifBlank { resolveSelfReplyLabel(localized) })
+            .build()
+        val isGroup = request.target is DirectReplyTarget.GroupChat
+        val conversationTitle = request.target.resolveConversationTitle(localized)
+        val queuedStatus = localized.getString(R.string.notif_direct_reply_queued_status)
+        val queuedMessage = localized.getString(R.string.notif_direct_reply_queued_message, request.replyText, queuedStatus)
+        val style = NotificationCompat.MessagingStyle(selfPerson)
+            .setConversationTitle(conversationTitle)
+            .setGroupConversation(isGroup)
+            .addMessage(queuedMessage, timestampMs, selfPerson)
+
+        val targetChannelId = activeChannelId(request.target.toNotificationChannel())
+        val builder = NotificationCompat.Builder(localized, targetChannelId)
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setContentTitle(conversationTitle)
+            .setContentText(queuedMessage)
+            .setSubText(queuedStatus)
+            .setStyle(style)
+            .setWhen(timestampMs)
+            .setShowWhen(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setGroup(request.groupKey)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
 
         ChatDirectReply.buildReplyAction(
             context = localized,
@@ -1528,6 +1575,32 @@ class BackgroundNotificationManager internal constructor(
         poster.postConversation(updated, onlyAlertOnce = true)
         syncSummary()
         return true
+    }
+
+    /**
+     * Records a queued inline direct reply (clearing unread counts for the conversation) and posts
+     * a silent queued-confirmation notification so Android clears the inline reply spinner.
+     */
+    fun onDirectReplyQueued(
+        request: DirectReplyRequest,
+        senderName: String,
+        timestampMs: Long = clock(),
+    ) {
+        val key = request.target.toConversationKey()
+        if (key != null) {
+            val _ = store.recordOutgoingReply(
+                conversationKey = key,
+                senderName = senderName,
+                text = request.replyText,
+                timestampMs = timestampMs,
+            )
+            syncSummary()
+        }
+        poster.postDirectReplyQueued(
+            request = request,
+            senderName = senderName,
+            timestampMs = timestampMs,
+        )
     }
 
     /** Posts a concise failure notification with a tap-to-reconnect deep link when a reply cannot be sent. */

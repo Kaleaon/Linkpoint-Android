@@ -13,7 +13,7 @@ import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.world.DeviceCapabilityProbe
 import app.linkpoint.viewer.world.FilamentRuntimeState
-import app.linkpoint.viewer.world.MobileMaterialCompiler
+import app.linkpoint.viewer.world.NativeGraphicsLoader
 import java.io.File
 
 internal data class StartupGraphicsResult(
@@ -144,7 +144,7 @@ open class LinkpointApp : Application() {
         if (File(filesDir, "bug_reports/${AutoBugReporter.PRE_UI_CRASH_MARKER_NAME}").exists()) {
             bugReporter.flushPendingReportsBlocking()
         }
-        initNativeGraphics()
+        NativeGraphicsLoader.registerAppInitializer { initNativeGraphics() }
         host = try {
             ViewerHost(this, prefs, bugReporter)
         } catch (t: Throwable) {
@@ -178,13 +178,14 @@ open class LinkpointApp : Application() {
     protected open fun probeDeviceHardwareProfile(): DeviceHardwareProfile = DeviceCapabilityProbe.probeHardwareProfile(this)
 
     /**
-     * Loads native Filament and mobile material-compiler libraries.
+     * Loads native Filament library on first 3D entry (invoked lazily via [NativeGraphicsLoader]).
+     * `filamat-android` (`MobileMaterialCompiler.ensureInitialized()`) remains separately lazy and
+     * runs only when runtime `.mat` compilation occurs.
      * Overridden as a no-op by Robolectric JVM tests where Android `.so` libraries are absent.
      */
     protected open fun initNativeGraphics() {
-        val graphicsResult = initializeStartupGraphics(
+        val filamentError = NativeGraphicsLoader.initializeFilament(
             initFilament = { com.google.android.filament.Filament.init() },
-            initMobileMaterialCompiler = { MobileMaterialCompiler.ensureInitialized() },
             onFilamentFailure = { error ->
                 val _ = bugReporter.captureException(
                     throwable = error,
@@ -194,24 +195,9 @@ open class LinkpointApp : Application() {
                 )
                 bugReporter.markPreUiCrash()
             },
-            onFilamatSkipped = {
-                bugReporter.recordBreadcrumb(
-                    category = "renderer",
-                    message = "Skipped filamat-android init because Filament native init failed",
-                )
-            },
-            onFilamatFailure = { error ->
-                val _ = bugReporter.captureException(
-                    throwable = error,
-                    severity = BugReportSeverity.RENDERER_ERROR,
-                    title = "filamat-android mobile init failed",
-                    syncToDisk = true,
-                )
-                bugReporter.markPreUiCrash()
-            },
         )
-        isFilamentInitialized = graphicsResult.filamentInitialized
-        filamentInitError = graphicsResult.filamentInitError
+        isFilamentInitialized = filamentError == null
+        filamentInitError = filamentError
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

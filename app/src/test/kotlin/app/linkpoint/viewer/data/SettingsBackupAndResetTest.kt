@@ -527,8 +527,8 @@ class SettingsBackupAndResetTest {
 
     @Test
     fun api33LocaleMigrationSentinelIsExcludedFromBackupExportImportAndReset() {
-        assertTrue(PrefsKeyRegistry.isExcludedKey(Prefs.KEY_APP_LOCALE_MIGRATED_API33))
-        assertNull(PrefsKeyRegistry.resolve(Prefs.KEY_APP_LOCALE_MIGRATED_API33))
+        assertTrue(PrefsKeyRegistry.isExcludedKey(Prefs.KEY_APP_LOCALE_MIGRATED_TO_PLATFORM))
+        assertNull(PrefsKeyRegistry.resolve(Prefs.KEY_APP_LOCALE_MIGRATED_TO_PLATFORM))
 
         val sp = BackupTestSharedPreferences()
         val prefs = Prefs(sp)
@@ -537,7 +537,7 @@ class SettingsBackupAndResetTest {
 
         val doc = prefs.exportSettingsBackup(appVersion = "2.5.0")
         val json = SettingsBackupCodec.encode(doc)
-        assertFalse(json.contains(Prefs.KEY_APP_LOCALE_MIGRATED_API33))
+        assertFalse(json.contains(Prefs.KEY_APP_LOCALE_MIGRATED_TO_PLATFORM))
 
         val rollback = prefs.resetSettingsCategories(SettingsCategory.entries.toSet())
         assertTrue("Migration sentinel must survive global settings reset", prefs.appLocaleMigratedToPlatform)

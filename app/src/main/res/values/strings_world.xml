@@ -13,6 +13,17 @@
     <string name="world_area_search_hover_text">Hover Text</string>
     <string name="world_area_search_lights">Lights</string>
     <string name="world_area_search_no_matching_objects_or_residents">No matching objects or residents nearby.</string>
+    <string name="world_area_search_action_focus">Focus</string>
+    <string name="world_area_search_action_beacon">Beacon</string>
+    <string name="world_area_search_action_clear_beacon">Clear beacon</string>
+    <string name="world_area_search_action_touch">Touch</string>
+    <string name="world_area_search_action_sit">Sit</string>
+    <string name="world_area_search_action_stand">Stand</string>
+    <string name="world_area_search_action_more">More actions</string>
+    <string name="world_area_search_action_inspect">Inspect object</string>
+    <string name="world_area_search_action_owner_profile">Owner profile</string>
+    <string name="world_area_search_action_resident_profile">Resident profile</string>
+    <string name="world_area_search_action_pay">Pay L$</string>
     <string name="world_build_studio_name">Name</string>
     <string name="world_build_studio_description">Description</string>
     <string name="world_build_studio_update_name_description">Update Name &amp; Description</string>
@@ -686,4 +697,15 @@
     <string name="planet_fly_state_off">Walking</string>
     <string name="planet_hold_state_held">Held</string>
     <string name="planet_hold_state_released">Released</string>
+
+    <string name="world_places_tab_destinations">Destinations</string>
+    <string name="world_places_destinations_hint">Tap any SLurl link to teleport in-world</string>
+    <string name="world_places_destinations_open_fullscreen">Open Full Screen</string>
+    <string name="world_places_destinations_reload">Reload</string>
+    <string name="world_places_destinations_reload_cd">Reload destination guide</string>
+    <string name="teleport_maturity_account_summary">Account rating: %1$s · Eligible up to %2$s</string>
+    <string name="teleport_maturity_account_current_only">Account rating: %1$s</string>
+    <string name="teleport_maturity_raise_and_retry">Raise rating &amp; retry</string>
+    <string name="teleport_maturity_raising">Updating rating…</string>
+    <string name="teleport_maturity_settings">Maturity settings</string>
 </resources>

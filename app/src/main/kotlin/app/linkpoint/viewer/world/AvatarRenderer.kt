@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.*
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
@@ -62,6 +63,11 @@ internal class AvatarRenderer(
         readyAttachmentsVersion: Long = -1L,
         materialVersion: Long = -1L,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
+        triangleLookup: ((SimObject) -> Int)? = null,
+        meshDecodeVersion: Long = -1L,
+        frustumCuller: FrustumCuller? = null,
+        batterySaverEnabled: Boolean = false,
+        governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
     ) = coordinator.updatePoses(
         scene = scene,
         dt = dt,
@@ -73,6 +79,11 @@ internal class AvatarRenderer(
         readyAttachmentsVersion = readyAttachmentsVersion,
         materialVersion = materialVersion,
         baseColorResolver = baseColorResolver,
+        triangleLookup = triangleLookup,
+        meshDecodeVersion = meshDecodeVersion,
+        frustumCuller = frustumCuller,
+        batterySaverEnabled = batterySaverEnabled,
+        governorTier = governorTier,
     )
 
     fun updatePoses(
@@ -87,6 +98,11 @@ internal class AvatarRenderer(
         readyAttachmentsVersion: Long = -1L,
         materialVersion: Long = -1L,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
+        triangleLookup: ((SimObject) -> Int)? = null,
+        meshDecodeVersion: Long = -1L,
+        frustumCuller: FrustumCuller? = null,
+        batterySaverEnabled: Boolean = false,
+        governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
     ) = coordinator.updatePoses(
         all = all,
         scene = scene,
@@ -99,6 +115,11 @@ internal class AvatarRenderer(
         readyAttachmentsVersion = readyAttachmentsVersion,
         materialVersion = materialVersion,
         baseColorResolver = baseColorResolver,
+        triangleLookup = triangleLookup,
+        meshDecodeVersion = meshDecodeVersion,
+        frustumCuller = frustumCuller,
+        batterySaverEnabled = batterySaverEnabled,
+        governorTier = governorTier,
     )
 
     fun stateFor(avatarLocalId: Long): SharedAvatarPoseCoordinator.AvatarState? = coordinator.stateFor(avatarLocalId)

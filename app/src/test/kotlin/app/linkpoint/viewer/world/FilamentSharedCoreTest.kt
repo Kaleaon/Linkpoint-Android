@@ -176,9 +176,15 @@ class FilamentSharedCoreTest {
         val unlitDoubleSided = UnlitMaterialKey.of(faceA, textureNative = 42L, blend = false, doubleSided = true)
         val unlitLinear = UnlitMaterialKey.of(faceA, textureNative = 42L, blend = false, outputLinear = true)
         val unlitHud = UnlitMaterialKey.of(faceA, textureNative = 42L, blend = false, outputLinear = false)
+        val unlitHudFlag = UnlitMaterialKey.of(faceA, textureNative = 42L, blend = false, outputLinear = false, hud = true)
+        val unlitHudBlend = UnlitMaterialKey.of(faceA, textureNative = 42L, blend = true, outputLinear = false, hud = true)
         assertEquals(unlitA.hashCode(), unlitB.hashCode())
         assertEquals(unlitA, unlitLinear)
         assertNotEquals(unlitLinear, unlitHud)
+        assertNotEquals(unlitHud, unlitHudFlag)
+        assertNotEquals(unlitBlend, unlitHudBlend)
+        assertFalse(unlitA.hud)
+        assertTrue(unlitHudFlag.hud)
         assertNotEquals(unlitA, unlitBlend)
         assertNotEquals(unlitA, unlitGlow)
         assertNotEquals(unlitA, unlitDoubleSided)
@@ -1192,5 +1198,51 @@ class FilamentSharedCoreTest {
         assertSame(morphAfterVp2, st.shapeMorph)
         assertSame(scene.avatarAppearance(avatarId)!!.visualParams, st.cachedVisualParams)
         assertEquals(revAfterVp2, st.poseRevision)
+    }
+
+    @Test
+    fun hudMaterialsAreIsolatedFromWorldLightingAndWaterFog() {
+        val materialsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/Materials.kt")
+        val worldRendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+
+        // Materials.face accepts hud flag, forces fullbright, initializes neutral lighting, and disables blend water fog.
+        val faceBody = materialsSrc.substringAfter("fun face(").substringBefore("fun faceLit(")
+        assertTrue("Materials.face must accept hud: Boolean = false", faceBody.contains("hud: Boolean = false"))
+        assertTrue("Materials.face must pass hud to UnlitMaterialKey.of", faceBody.contains("hud = hud"))
+        assertTrue("Materials.face must force uFullbright = 1f for HUDs", faceBody.contains("if (hud || app.fullbright) 1f else 0f"))
+        assertTrue("Materials.face must initialize neutral lighting for HUDs", faceBody.contains("applyLight(mi, if (hud) HUD_NEUTRAL_LIGHTING else light)"))
+        assertTrue("Materials.face must disable water fog for blended HUDs", faceBody.contains("applyPrimWaterFog(mi, HUD_NO_FOG_COLOR, 0f, 1f, NO_WATER_FOG_HEIGHT)"))
+        assertTrue("Materials must use -1e6f sentinel for disabled HUD water fog", materialsSrc.contains("NO_WATER_FOG_HEIGHT: Float = -1e6f"))
+
+        // Materials.relight and Materials.refog must skip HUD keys.
+        val relightBody = materialsSrc.substringAfter("fun relight(l: Lighting)").substringBefore("private fun applyCachedLitGlobals(")
+        assertTrue("Materials.relight must skip key.hud entries", relightBody.contains("if (!key.hud) applyLight(mi, l)"))
+
+        val refogBody = materialsSrc.substringAfter("fun refog(l: Lighting)").substringBefore("private fun applyFogParams(")
+        assertTrue("Materials.refog must skip key.hud entries", refogBody.contains("if (key.blend && !key.hud) applyFogParams(mi, l)"))
+
+        // Materials.retireFromCache must still add HUD instances to retiredInstances for reclamation,
+        // while excluding them from retiredUnlitInstances and retiredUnlitBlendInstances.
+        val retireBody = materialsSrc.substringAfter("private fun retireFromCache(").substringBefore("fun retireIsolated(")
+        assertTrue("retireFromCache must keep HUD instances in retiredInstances", retireBody.contains("retiredInstances.add(mi)"))
+        assertTrue(
+            "retireFromCache must exclude key.hud from retiredUnlitInstances and retiredUnlitBlendInstances",
+            retireBody.contains("if (key is UnlitMaterialKey && !key.hud)"),
+        )
+
+        // WorldRenderer must pass hud = true for invisible HUD faces and hud = hud for UNLIT_BLEND / UNLIT_OPAQUE.
+        val invisibleHudCall = "materials.face(INVISIBLE_APPEARANCE, null, blend = true, lighting, outputLinear = false, hud = true)"
+        val invisibleHudCount = worldRendererSrc.split(invisibleHudCall).size - 1
+        assertEquals("WorldRenderer must pass hud = true at both invisible HUD material calls", 2, invisibleHudCount)
+
+        val unlitBlendBlock = worldRendererSrc
+            .substringAfter("WorldRenderOptimization.FilamentFaceShader.UNLIT_BLEND ->")
+            .substringBefore("WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE ->")
+        assertTrue("UNLIT_BLEND must pass hud = hud to materials.face", unlitBlendBlock.contains("hud = hud"))
+
+        val unlitOpaqueBlock = worldRendererSrc
+            .substringAfter("WorldRenderOptimization.FilamentFaceShader.UNLIT_OPAQUE ->")
+            .substringBefore("private fun resolveLegacyMaterial(")
+        assertTrue("UNLIT_OPAQUE must pass hud = hud to materials.face", unlitOpaqueBlock.contains("hud = hud"))
     }
 }
