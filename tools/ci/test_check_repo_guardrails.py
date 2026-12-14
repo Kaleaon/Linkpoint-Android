@@ -25,6 +25,7 @@ FIXTURE_FILES = (
     ".coderabbit.yaml",
     "AGENTS.md",
     "README.md",
+    "app/build.gradle.kts",
     "app/src/main/AndroidManifest.xml",
     "docs/AUTO-PUBLISH.md",
     "docs/android-kotlin-README.md",
@@ -351,6 +352,94 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("all actions/cache* references must pin one uniform commit SHA", result.stderr)
         self.assertIn("caa296126883cff596d87d8935842f9db880ef25", result.stderr)
 
+    def test_fails_when_main_protection_disables_pull_request_review_flags(self) -> None:
+        for flag in (
+            "require_code_owner_review",
+            "dismiss_stale_reviews_on_push",
+            "required_review_thread_resolution",
+        ):
+            with self.subTest(flag=flag):
+                fixture = self._create_repo_fixture()
+                ruleset_path = fixture / ".github/rulesets/main-protection.json"
+                content = ruleset_path.read_text(encoding="utf-8")
+                target = f'"{flag}": true'
+                replacement = f'"{flag}": false'
+                self.assertIn(target, content)
+                ruleset_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(f"main-protection.json: pull_request.{flag} must be true", result.stderr)
+
+    def test_fails_when_main_protection_omits_sensitive_path_gate_check(self) -> None:
+        fixture = self._create_repo_fixture()
+        ruleset_path = fixture / ".github/rulesets/main-protection.json"
+        content = ruleset_path.read_text(encoding="utf-8")
+        target = (
+            '          {\n'
+            '            "context": "verify / Sensitive Path Gate",\n'
+            '            "integration_id": 15368\n'
+            '          },\n'
+        )
+        self.assertIn(target, content)
+        ruleset_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("verify / Sensitive Path Gate", result.stderr)
+
+    def test_fails_when_codeowners_is_missing(self) -> None:
+        fixture = self._create_repo_fixture()
+        (fixture / ".github/CODEOWNERS").unlink()
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("required file .github/CODEOWNERS is missing", result.stderr)
+
+    def test_fails_when_codeowners_drifts_from_sensitive_paths(self) -> None:
+        fixture = self._create_repo_fixture()
+        codeowners_path = fixture / ".github/CODEOWNERS"
+        content = codeowners_path.read_text(encoding="utf-8")
+        target = "/materials/ @Kaleaon\n"
+        self.assertIn(target, content)
+        codeowners_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("CODEOWNERS: missing pattern \"/materials/\"", result.stderr)
+
+        fixture2 = self._create_repo_fixture()
+        codeowners_path2 = fixture2 / ".github/CODEOWNERS"
+        codeowners_path2.write_text(
+            codeowners_path2.read_text(encoding="utf-8") + "/docs/ @Kaleaon\n",
+            encoding="utf-8",
+        )
+        result2 = self._run_guardrails(fixture2)
+        self.assertNotEqual(result2.returncode, 0)
+        self.assertIn("CODEOWNERS: unexpected pattern \"/docs/\"", result2.stderr)
+
+    def test_fails_when_sensitive_paths_policy_is_invalid_or_missing_category(self) -> None:
+        fixture = self._create_repo_fixture()
+        policy_path = fixture / ".github/sensitive-paths.json"
+        policy_path.write_text('{"version": 1, "default_owners": ["@Kaleaon"], "categories": {}}\n', encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("sensitive-paths.json: categories must be a non-empty object", result.stderr)
+
+    def test_fails_when_sensitive_path_gate_omits_preflight_need(self) -> None:
+        fixture = self._create_repo_fixture()
+        workflow_path = fixture / ".github/workflows/reusable-verify.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = "    name: Sensitive Path Gate\n    needs: [preflight]\n"
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, "    name: Sensitive Path Gate\n", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("job sensitive-path-gate", result.stderr)
+        self.assertIn("must declare needs: [preflight]", result.stderr)
+
     def test_fails_when_main_ruleset_disables_review_thread_resolution(self) -> None:
         fixture = self._create_repo_fixture()
         ruleset_path = fixture / ".github/rulesets/main-protection.json"
@@ -578,6 +667,78 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             'docs/AUTO-PUBLISH.md: missing required status check "verify / Verify Gate"',
             result.stderr,
         )
+
+    def test_fails_when_agents_md_check_release_builds_mismatches_gradle(self) -> None:
+        fixture = self._create_repo_fixture()
+        agents_path = fixture / "AGENTS.md"
+        content = agents_path.read_text(encoding="utf-8")
+        target = "checkReleaseBuilds = false"
+        self.assertIn(target, content)
+        agents_path.write_text(
+            content.replace(target, "checkReleaseBuilds = true", 1),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            "AGENTS.md: must document checkReleaseBuilds = false matching app/build.gradle.kts",
+            result.stderr,
+        )
+
+    def test_fails_when_auto_publish_app_build_command_includes_stale_assemble_debug(self) -> None:
+        fixture = self._create_repo_fixture()
+        doc_path = fixture / "docs/AUTO-PUBLISH.md"
+        content = doc_path.read_text(encoding="utf-8")
+        target = "./gradlew :app:checkReleaseAarMetadata :app:assembleRelease"
+        replacement = "./gradlew :app:checkReleaseAarMetadata :app:assembleDebug :app:assembleRelease"
+        self.assertIn(target, content)
+        doc_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            'docs/AUTO-PUBLISH.md: Gradle tasks for "verify / Android App Debug & Release APKs"',
+            result.stderr,
+        )
+        self.assertIn("must match reusable-verify.yml job app-build", result.stderr)
+
+    def test_fails_when_non_lint_build_jobs_upload_lint_results(self) -> None:
+        cases = (
+            (
+                ".github/workflows/reusable-verify.yml",
+                "reusable-verify.yml (job app-build",
+                "          path: |\n"
+                "            app/build/outputs/mapping/release/configuration.txt\n",
+                "          path: |\n"
+                "            app/build/outputs/mapping/release/configuration.txt\n"
+                "            app/build/reports/lint-results-*.*\n",
+            ),
+            (
+                ".github/workflows/publish.yml",
+                "publish.yml (job build",
+                "          path: |\n"
+                "            app/build/outputs/mapping/release/configuration.txt\n",
+                "          path: |\n"
+                "            app/build/reports/lint-results-*.*\n"
+                "            app/build/outputs/mapping/release/configuration.txt\n",
+            ),
+        )
+        for rel_path, expected_prefix, target, replacement in cases:
+            with self.subTest(workflow=rel_path):
+                fixture = self._create_repo_fixture()
+                workflow_path = fixture / rel_path
+                content = workflow_path.read_text(encoding="utf-8")
+                self.assertIn(target, content)
+                workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(expected_prefix, result.stderr)
+                self.assertIn(
+                    "non-lint build job must not upload app/build/reports/lint-results-*.* when app/build.gradle.kts sets checkReleaseBuilds = false",
+                    result.stderr,
+                )
 
     def test_fails_when_docs_claim_push_triggered_publishing(self) -> None:
         cases = (

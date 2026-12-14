@@ -48,6 +48,7 @@ import kotlin.coroutines.resumeWithException
 class AndroidWebRtcVoiceEngine(
     private val context: Context,
     private val audioFocusCoordinator: AppAudioFocusCoordinator? = null,
+    private val onAudioModeChanged: () -> Unit = {},
 ) : VoiceEngine {
 
     private val appContext = context.applicationContext
@@ -66,6 +67,7 @@ class AndroidWebRtcVoiceEngine(
         appContext = appContext,
         coordinator = audioFocusCoordinator,
         setSpeakerMute = ::setSpeakerMute,
+        onAudioModeChanged = onAudioModeChanged,
     )
 
     internal fun setSpeakerMute(muted: Boolean) {
@@ -199,6 +201,7 @@ internal class VoiceAudioLeaseManager internal constructor(
         appContext: Context,
         coordinator: AppAudioFocusCoordinator? = null,
         setSpeakerMute: (Boolean) -> Unit = {},
+        onAudioModeChanged: () -> Unit = {},
     ) : this(
         setSpeakerMute = setSpeakerMute,
         controllerFactory = { onSuspended, onRestored, onLostPermanently ->
@@ -208,6 +211,7 @@ internal class VoiceAudioLeaseManager internal constructor(
                 onFocusRestored = onRestored,
                 onFocusLostPermanently = onLostPermanently,
                 coordinator = coordinator,
+                onAudioModeChanged = onAudioModeChanged,
             )
         },
     )

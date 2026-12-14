@@ -81,7 +81,35 @@ import java.util.UUID
 /** Mode for [NotecardEditorDialog]: creating a brand-new notecard or editing an existing one. */
 sealed interface NotecardEditMode {
     data class Create(val folderId: UUID) : NotecardEditMode
-    data class Edit(val item: InventoryItem, val initialText: String) : NotecardEditMode
+    data class Edit(
+        val item: InventoryItem,
+        val initialText: String,
+        val embeddedItemsBlock: ByteArray? = null,
+        val embeddedItemCount: Int = 0,
+    ) : NotecardEditMode {
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is Edit) return false
+            if (item != other.item) return false
+            if (initialText != other.initialText) return false
+            if (embeddedItemCount != other.embeddedItemCount) return false
+            if (embeddedItemsBlock != null) {
+                if (other.embeddedItemsBlock == null) return false
+                if (!embeddedItemsBlock.contentEquals(other.embeddedItemsBlock)) return false
+            } else if (other.embeddedItemsBlock != null) {
+                return false
+            }
+            return true
+        }
+
+        override fun hashCode(): Int {
+            var result = item.hashCode()
+            result = 31 * result + initialText.hashCode()
+            result = 31 * result + (embeddedItemsBlock?.contentHashCode() ?: 0)
+            result = 31 * result + embeddedItemCount
+            return result
+        }
+    }
 }
 
 internal enum class NotecardEditorDismissAction {
@@ -716,7 +744,11 @@ fun NotecardEditorDialog(
                                 }
 
                                 is NotecardEditMode.Edit -> {
-                                    host.session.saveNotecardText(mode.item, body)
+                                    host.session.saveNotecardText(
+                                        item = mode.item,
+                                        plainText = body,
+                                        embeddedItemsBlock = mode.embeddedItemsBlock,
+                                    )
                                     onSaved(body)
                                 }
                             }
@@ -774,6 +806,15 @@ fun NotecardEditorDialog(
                         .fillMaxWidth()
                         .worldTextInputFocus(host.worldInput)
                         .testTag("notecard_editor_title_input"),
+                )
+            }
+            if (mode is NotecardEditMode.Edit && mode.embeddedItemCount > 0) {
+                val itemLabel = if (mode.embeddedItemCount == 1) "1 embedded item" else "${mode.embeddedItemCount} embedded items"
+                Text(
+                    text = "Contains $itemLabel — preserved on save.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("notecard_editor_embedded_items_notice"),
                 )
             }
             ThemedTextField(
