@@ -72,13 +72,7 @@ class BubbleChatActivity : ComponentActivity() {
     }
 
     override fun attachBaseContext(newBase: Context) {
-        val languageTag = Prefs.readAppLanguageTag(newBase)
-        val wrapped = if (languageTag.isNotEmpty()) {
-            AppLocaleController.wrapContext(newBase, languageTag)
-        } else {
-            LocalizedContextProvider.wrap(newBase)
-        }
-        super.attachBaseContext(wrapped)
+        super.attachBaseContext(AppLocaleController.wrapContext(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -144,6 +138,7 @@ class BubbleChatActivity : ComponentActivity() {
                 val reduceMotionEnabled by host.reduceMotionEnabled.collectAsState()
                 val crtEffectsEnabled by host.crtEffectsEnabled.collectAsState()
                 val glassEffectsEnabled by host.glassEffectsEnabled.collectAsState()
+                val largeTypeEnabled by host.largeTypeEnabled.collectAsState()
 
                 CompositionLocalProvider(
                     LocalHapticsEnabled provides hapticsEnabled,
@@ -155,6 +150,7 @@ class BubbleChatActivity : ComponentActivity() {
                         layout = LayoutPacks.byKey(layoutKey),
                         crtEffectsEnabled = crtEffectsEnabled,
                         glassEffectsEnabled = glassEffectsEnabled,
+                        largeTypeEnabled = largeTypeEnabled,
                     ) {
                         Surface(
                             modifier = Modifier

@@ -91,6 +91,10 @@ class CachingHttp(
         else -> delegate.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
     }
 
+    override fun evictIdleConnections() {
+        delegate.evictIdleConnections()
+    }
+
     companion object {
         internal fun isCacheableGet(url: String, headers: Map<String, String>): Boolean {
             if (headers["Cache-Control"]?.contains("no-store", ignoreCase = true) == true) return false
