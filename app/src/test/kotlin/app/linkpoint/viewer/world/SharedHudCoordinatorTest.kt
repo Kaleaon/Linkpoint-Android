@@ -816,4 +816,104 @@ class SharedHudCoordinatorTest {
         assertEquals(401L, cancelTouch.localId)
         assertEquals(2, cancelTouch.faceIndex)
     }
+
+    @Test
+    fun `updateWornHuds with null ownLocalId clears visibility exits edit mode cancels grab and preserves manual hides on return`() {
+        val scene = SceneStore()
+        val ownAvatarId = 1L
+        val hudA = SimObject(
+            localId = 801L,
+            fullId = UUID.randomUUID(),
+            parentId = ownAvatarId,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_TOP_LEFT,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.05f, 0.2f, 0.2f),
+        )
+        val hudB = SimObject(
+            localId = 802L,
+            fullId = UUID.randomUUID(),
+            parentId = ownAvatarId,
+            pcode = PCode.PRIM,
+            attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.05f, 0.2f, 0.2f),
+        )
+        scene.putForTest(hudA)
+        scene.putForTest(hudB)
+
+        val multiHudState = MultiHudState()
+        val touches = ArrayList<RecordedTouch>()
+        var invalidations = 0
+        val hudTopLeft = AttachmentPoint.of(AttachmentPoint.HUD_TOP_LEFT)!!
+        val grabHit = HudPickHit(
+            hudRootId = 801L,
+            point = hudTopLeft,
+            pick = HudPick(801L, 0, Vec3.ZERO, Vec3(0.5f, 0.5f, 0f), Vec3(0.5f, 0.5f, 0f), 0.1f),
+            position = Vec3.ZERO,
+        )
+
+        val controls = SharedHudControlCoordinator(
+            multiHudState = multiHudState,
+            wornHudTracker = SharedWornHudTracker(scene) { null },
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { false },
+            isDiagnosticPickMode = { false },
+            surfaceProvider = { null },
+            invalidateVirtualNodes = { invalidations++ },
+            performHaptic = { _, _ -> },
+            focusedHudNodeProvider = { null },
+            surfaceSizeProvider = { 1000 to 1000 },
+            pickAt = { _, _, _, _ -> grabHit },
+            pickHud = { _, _, _, _, _ -> grabHit },
+            onTap = { _, _, _, _ -> true },
+            activateVirtualPrim = { _, _, _, _, _ -> false },
+            beginTouchObject = { localId, faceIndex, position, uv, st ->
+                touches += RecordedTouch("begin", localId, faceIndex, position, uv, st)
+                true
+            },
+            updateTouchObject = { localId, faceIndex, position, uv, st ->
+                touches += RecordedTouch("update", localId, faceIndex, position, uv, st)
+            },
+            endTouchObject = { localId, faceIndex, position, uv, st ->
+                touches += RecordedTouch("end", localId, faceIndex, position, uv, st)
+            },
+        )
+
+        // Initial discovery auto-shows both HUDs; user manually hides 802L, starts a grab on 801L, and activates edit mode.
+        controls.updateWornHuds(ownAvatarId)
+        assertEquals(listOf(801L, 802L), controls.visibleHudIds)
+
+        controls.setHudVisible(802L, false)
+        assertEquals(listOf(801L), controls.visibleHudIds)
+
+        assertTrue(controls.onHudGrabDown(null, 1000, 1000, 200f, 200f))
+        assertNotNull(controls.activeHudGrab)
+        controls.hudEditLayoutMode = true
+
+        val invalidationsBeforeNull = invalidations
+
+        // Transition ownLocalId to null: clears visibility & active target, cancels grab, exits edit mode, invalidates nodes.
+        controls.updateWornHuds(null)
+        assertTrue(controls.wornHuds.isEmpty())
+        assertTrue(controls.visibleHudIds.isEmpty())
+        assertNull(multiHudState.activeEditHudId)
+        assertNull(controls.displayedHudId)
+        assertFalse(controls.hudEditLayoutMode)
+        assertNull(controls.activeHudGrab)
+        assertEquals("end", touches.last().phase)
+        assertEquals(801L, touches.last().localId)
+        assertEquals(invalidationsBeforeNull + 1, invalidations)
+
+        // Repeated null update while already cleared does not spuriously invoke onVisibilityChanged().
+        controls.updateWornHuds(null)
+        assertEquals(invalidationsBeforeNull + 1, invalidations)
+
+        // Avatar returns: previously visible 801L reappears, manually hidden 802L remains hidden.
+        controls.updateWornHuds(ownAvatarId)
+        assertEquals(listOf(801L), controls.visibleHudIds)
+        assertFalse(802L in controls.visibleHudIds)
+    }
 }

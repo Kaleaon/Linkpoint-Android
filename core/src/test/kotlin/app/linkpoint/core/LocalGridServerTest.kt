@@ -1568,4 +1568,140 @@ class LocalGridServerTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun activityTimestampUpdatesOnHttpAndUdpTraffic() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-grid-activity").toFile()
+        var nowMs = 1_000L
+        val server = LocalGridServer(
+            dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+            bindAddress = "127.0.0.1",
+            clock = { nowMs },
+        ).start()
+        try {
+            assertEquals(1_000L, server.lastActivityAtMs)
+            assertEquals(0, server.connectedPeerCount)
+
+            nowMs = 5_000L
+            val info = rawHttpRequest(server.endpoint.httpPort, "GET", "/get_grid_info")
+            assertEquals(200, info.status)
+            assertEquals(5_000L, server.lastActivityAtMs)
+
+            nowMs = 9_000L
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val login = LoginClient.login(
+                http,
+                LoginRequest(Grid("local", "Local Region", server.endpoint.loginUrl), "Ada Resident", "local", deviceId = "test-device"),
+            )
+            assertEquals(9_000L, server.lastActivityAtMs)
+
+            nowMs = 15_000L
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 3_000
+                val target = InetAddress.getByName(login.simIp)
+                val msg = Messages.useCircuitCode(
+                    login.circuitCode,
+                    UUID.fromString(login.sessionId),
+                    UUID.fromString(login.agentId),
+                )
+                val bytes = PacketCodec.encode(1, PacketFlags.RELIABLE, msg.id, msg.body)
+                socket.send(DatagramPacket(bytes, bytes.size, target, login.simPort))
+
+                val buf = ByteArray(65_507)
+                val deadline = System.currentTimeMillis() + 3_000L
+                var acked = false
+                while (System.currentTimeMillis() < deadline && !acked) {
+                    val dp = DatagramPacket(buf, buf.size)
+                    socket.receive(dp)
+                    val packet = PacketCodec.decode(buf, dp.length)
+                    if (packet.messageId == Msg.PacketAck) {
+                        acked = true
+                    }
+                }
+                assertTrue("Expected PacketAck for UseCircuitCode", acked)
+            }
+            assertEquals(1, server.connectedPeerCount)
+            assertEquals(15_000L, server.lastActivityAtMs)
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun physicsLoopRunsOnlyWhilePeersAreConnected() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-grid-physics-gate").toFile()
+        val server = LocalGridServer(
+            dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+            bindAddress = "127.0.0.1",
+        ).start()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+        try {
+            assertEquals(0, server.connectedPeerCount)
+            assertFalse("Physics loop must stay paused with zero peers", server.isPhysicsLoopActive)
+
+            suspend fun connectAndThenLogout(name: String) {
+                val login = LoginClient.login(http, LoginRequest(grid, name, "local", deviceId = "test-device"))
+                val agentId = UUID.fromString(login.agentId)
+                val sessionId = UUID.fromString(login.sessionId)
+                DatagramSocket().use { socket ->
+                    socket.soTimeout = 3_000
+                    val target = InetAddress.getByName(login.simIp)
+                    val buf = ByteArray(65_507)
+                    val connectMsg = Messages.useCircuitCode(login.circuitCode, sessionId, agentId)
+                    val connectBytes = PacketCodec.encode(1, PacketFlags.RELIABLE, connectMsg.id, connectMsg.body)
+                    socket.send(DatagramPacket(connectBytes, connectBytes.size, target, login.simPort))
+
+                    val connectDeadline = System.currentTimeMillis() + 3_000L
+                    var connected = false
+                    while (System.currentTimeMillis() < connectDeadline && !connected) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        socket.receive(dp)
+                        val packet = PacketCodec.decode(buf, dp.length)
+                        if (packet.messageId == Msg.PacketAck) {
+                            connected = true
+                        }
+                    }
+                    assertTrue("Expected PacketAck for UseCircuitCode", connected)
+                    assertEquals(1, server.connectedPeerCount)
+                    assertTrue("Physics loop must start when a peer connects", server.isPhysicsLoopActive)
+
+                    val logoutMsg = Messages.logoutRequest(agentId, sessionId)
+                    val logoutBytes = PacketCodec.encode(2, PacketFlags.RELIABLE, logoutMsg.id, logoutMsg.body)
+                    socket.send(DatagramPacket(logoutBytes, logoutBytes.size, target, login.simPort))
+
+                    val logoutDeadline = System.currentTimeMillis() + 3_000L
+                    var loggedOut = false
+                    while (System.currentTimeMillis() < logoutDeadline && !loggedOut) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        socket.receive(dp)
+                        val packet = PacketCodec.decode(buf, dp.length)
+                        if (packet.messageId == Msg.LogoutReply) {
+                            loggedOut = true
+                        }
+                    }
+                    assertTrue("Expected LogoutReply for LogoutRequest", loggedOut)
+                    assertEquals(0, server.connectedPeerCount)
+                    assertFalse("Physics loop must pause when the last peer leaves", server.isPhysicsLoopActive)
+                }
+            }
+
+            connectAndThenLogout("First Visitor")
+            connectAndThenLogout("Reconnecting Visitor")
+
+            server.close()
+            assertFalse("Physics loop must remain inactive after close", server.isPhysicsLoopActive)
+            assertEquals(0, server.connectedPeerCount)
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
 }

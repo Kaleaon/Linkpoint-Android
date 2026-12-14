@@ -111,9 +111,13 @@ fun LinkpointStateBlock(
 
     val accentColor: Color = when (kind) {
         StateBlockKind.EMPTY -> cs.primary
+
         StateBlockKind.LOADING -> cs.primary
+
         StateBlockKind.ERROR -> cs.error
+
         StateBlockKind.OFFLINE -> lp.warn
+
         // C.17: stale is muted — never ok/live colour.
         StateBlockKind.STALE -> cs.onSurfaceVariant
     }
@@ -376,65 +380,6 @@ fun SkeletonCardList(
                         )
                     }
                 }
-            }
-        }
-    }
-}
-
-/**
- * Themed shimmer skeleton for hierarchical tree views (inventory, folders, region layers)
- * with polite TalkBack live-region announcements.
- */
-@Composable
-fun SkeletonTree(
-    modifier: Modifier = Modifier,
-    rows: Int = 5,
-    contentDescription: String? = null,
-) {
-    val cs = MaterialTheme.colorScheme
-    val fallback = stringResource(R.string.loading_state_default)
-    val resolved = LinkpointLoadingStateDefaults.resolveContentDescription(
-        contentDescription = contentDescription,
-        label = null,
-        fallbackDescription = fallback,
-    )
-    val shimmerAlpha = rememberSkeletonShimmerAlpha()
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .linkpointLoadingStatusSemantics(resolved)
-            .testTag("skeleton_tree"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        repeat(rows.coerceAtLeast(1)) { idx ->
-            val indentDp = when (idx % 3) {
-                0 -> 0.dp
-                1 -> 18.dp
-                else -> 36.dp
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = indentDp, top = 2.dp, bottom = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(16.dp)
-                        .clip(MaterialTheme.shapes.extraSmall)
-                        .background(cs.surfaceContainerHighest.copy(alpha = shimmerAlpha)),
-                )
-                SkeletonBar(
-                    widthFraction = when (idx % 3) {
-                        0 -> 0.55f
-                        1 -> 0.48f
-                        else -> 0.64f
-                    },
-                    height = 12.dp,
-                    shimmerAlpha = shimmerAlpha,
-                )
             }
         }
     }
