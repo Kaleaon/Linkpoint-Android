@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
 class NotificationPresentationCoordinator(
     private val scope: CoroutineScope,
     private val isDoNotDisturb: () -> Boolean,
-    private val onPlayAlertSound: () -> Unit,
+    private val onPlayAlertSound: (NotificationRecord) -> Unit,
     private val onMarkNotificationRead: (String) -> Unit,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
     private val toastAutoDismissMs: Long = TOAST_AUTO_DISMISS_MS,
@@ -80,7 +80,7 @@ class NotificationPresentationCoordinator(
             !isDoNotDisturb()
         }
         if (shouldPlaySound) {
-            onPlayAlertSound()
+            onPlayAlertSound(record)
         }
     }
 
@@ -96,7 +96,7 @@ class NotificationPresentationCoordinator(
             true
         }
         if (shouldPlaySound) {
-            onPlayAlertSound()
+            onPlayAlertSound(record)
         }
     }
 
@@ -134,7 +134,7 @@ class NotificationPresentationCoordinator(
             true
         }
         if (shouldPlaySound) {
-            onPlayAlertSound()
+            onPlayAlertSound(record)
         }
     }
 

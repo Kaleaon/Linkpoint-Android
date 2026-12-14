@@ -56,11 +56,13 @@ import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.WinampEqVisualizer
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.crystal.LinkpointCrystal
 
@@ -90,6 +92,7 @@ fun AppearanceBottomSheet(
     var family by remember { mutableStateOf(PaletteFamily.ALL) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val activePalette = Palettes.byKey(paletteKey)
+    val performUiAudio = rememberUiAudioPerformer()
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
@@ -131,7 +134,10 @@ fun AppearanceBottomSheet(
                     )
                 }
                 IconButton(
-                    onClick = onDismiss,
+                    onClick = {
+                        performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                        onDismiss()
+                    },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("appearance_sheet_close"),
