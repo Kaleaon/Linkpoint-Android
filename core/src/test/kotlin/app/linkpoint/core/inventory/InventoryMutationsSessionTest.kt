@@ -2434,7 +2434,7 @@ class InventoryMutationsSessionTest {
                 }
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
 
                 val result = session.saveCurrentOutfitResult("Batched 35")
 
@@ -2545,7 +2545,7 @@ class InventoryMutationsSessionTest {
                 }
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
 
                 val result = session.saveCurrentOutfitResult("Broken Save")
 
@@ -2611,7 +2611,7 @@ class InventoryMutationsSessionTest {
                 }
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
 
                 val result = session.saveCurrentOutfitResult("Rollback Fails")
 
@@ -2707,7 +2707,7 @@ class InventoryMutationsSessionTest {
                 }
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
 
                 val result = session.saveCurrentOutfitResult("Partial Look")
 
@@ -2763,7 +2763,7 @@ class InventoryMutationsSessionTest {
                 }
                 val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(buildLogin(sim, "http://sim.test/seed"))
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
 
                 val result = session.saveCurrentOutfitResult("Empty 2xx Outfit")
 
@@ -2855,7 +2855,7 @@ class InventoryMutationsSessionTest {
                     ),
                 )
                 session.connect(login)
-                eventually { session.capabilities.value["InventoryAPIv3"] }
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
 
                 val deleteResult = session.deleteInventoryFolderResult(activeOutfitFolderId)
 
