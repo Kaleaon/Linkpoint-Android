@@ -52,10 +52,18 @@ dependencies {
     "liveTestImplementation"(libs.kotlinx.coroutines.test)
 }
 
+val coreTestMaxParallelForks =
+    providers
+        .gradleProperty("linkpoint.coreTestMaxParallelForks")
+        .map(String::toInt)
+        .orNull
+        ?.coerceAtLeast(1)
+        ?: (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+
 tasks.test {
     useJUnit()
-    maxHeapSize = "2g"
-    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+    maxHeapSize = "1536m"
+    maxParallelForks = coreTestMaxParallelForks
     timeout.set(Duration.ofMinutes(5))
     testLogging {
         events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
@@ -73,22 +81,9 @@ tasks.register<Test>("liveTest") {
     classpath = liveTest.runtimeClasspath
     useJUnit()
     maxHeapSize = "4g"
-    // Serial when live grid tests are enabled: OpenSim/SL live tests share one
-    // simulator and avatar account, so parallel forks collide with LoginFailure.
-    val isLiveTest =
-        providers
-            .environmentVariable("LINKPOINT_OPENSIM_LIVE")
-            .orNull
-            ?.trim()
-            ?.let { it == "1" || it.equals("true", ignoreCase = true) } == true ||
-            !providers.environmentVariable("OPENSIM_LOGIN_URL").orNull.isNullOrBlank() ||
-            !providers.environmentVariable("SL_USERNAME").orNull.isNullOrBlank()
-    maxParallelForks =
-        if (isLiveTest) {
-            1
-        } else {
-            (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
-        }
+    // Serial: OpenSim/SL live tests share one simulator and avatar account,
+    // so parallel forks collide with LoginFailure.
+    maxParallelForks = 1
     timeout.set(Duration.ofMinutes(20))
     testLogging {
         events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)

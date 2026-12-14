@@ -76,6 +76,7 @@ import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoser
 import app.linkpoint.core.scene.AvatarRenderOverride
@@ -878,8 +879,8 @@ class ViewerHost(
     /** Pending `LoadURL` / `IM_GOTO_URL` notification awaiting user host confirmation in `LoadUrlCautionModal`. */
     val pendingWebLinkModal = notificationPresentation.pendingWebLinkModal
 
-    fun dismissAlertToast(id: String) {
-        notificationPresentation.dismissAlertToast(id)
+    fun dismissAlertToast(id: String, markRead: Boolean = true) {
+        notificationPresentation.dismissAlertToast(id, markRead = markRead)
     }
 
     fun acknowledgeModalAlert(id: String) {
@@ -1505,7 +1506,7 @@ class ViewerHost(
     val pendingCameraPreset = MutableStateFlow<Pair<Long, String>?>(null)
 
     /** Local MCP Server governance, approval queue, audit trail, and Kill Switch. */
-    val mcpPolicy = McpPolicyController().apply {
+    val mcpPolicy = McpPolicyController(approvalTimeoutMs = prefs.mcpApprovalTimeoutMs).apply {
         applyPersistedPermissions(prefs.loadMcpToolPermissions())
     }
     private val mcpBridge = McpSessionBridgeImpl(this)
@@ -1517,6 +1518,7 @@ class ViewerHost(
     val mcpPendingApprovals = mcpPolicy.pendingApprovals
     val mcpAuditLog = mcpPolicy.auditLog
     val mcpKillSwitchEngaged = mcpPolicy.killSwitchEngaged
+    val mcpApprovalTimeoutMs: StateFlow<Long> = mcpPolicy.approvalTimeoutMs
     val mcpAccessScope = MutableStateFlow(prefs.mcpAccessScope)
     val mcpLanEnabled = MutableStateFlow(
         prefs.mcpAccessScope == McpAccessScope.LAN || prefs.mcpAccessScope == McpAccessScope.REMOTE_PUBLIC,
@@ -2988,6 +2990,7 @@ class ViewerHost(
         backgroundNotifications.cancelAllBackgroundNotifications()
         VoiceCallNotifications.dismissIncomingCall(app)
         subViews.reset()
+        appearanceDraft.reset(selfId = null, appearance = null)
     }
 
     fun logout() {
@@ -3437,6 +3440,7 @@ class ViewerHost(
         prefs.uiInteractionSoundsOn = n.uiInteractionSoundsOn
         prefs.uiPackAudioThemeEnabled = n.uiPackAudioThemeEnabled
         prefs.earsAtCamera = n.earsAtCamera
+        prefs.headTrackedSpatialAudio = n.headTrackedSpatialAudio
         audioSettings.value = n
     }
 
@@ -4079,7 +4083,16 @@ class ViewerHost(
     }
 
     fun resolveMcpApproval(requestId: String, choice: McpApprovalChoice) {
-        mcpPolicy.resolveApproval(requestId, choice)
+        val _ = mcpPolicy.resolveApproval(requestId, choice)
+    }
+
+    fun extendMcpApproval(requestId: String) {
+        val _ = mcpPolicy.extendApproval(requestId)
+    }
+
+    fun setMcpApprovalTimeoutMs(timeoutMs: Long) {
+        mcpPolicy.setApprovalTimeoutMs(timeoutMs)
+        prefs.mcpApprovalTimeoutMs = mcpPolicy.approvalTimeoutMs.value
     }
 
     fun triggerMcpKillSwitch(source: String = "HUD") {
