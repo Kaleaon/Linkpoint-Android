@@ -102,6 +102,9 @@ def generate(xml_path, out_path):
         sex = p.get("sex")
         if sex in ("male", "female"):
             entry["sex"] = sex
+        wearable = p.get("wearable")
+        if wearable:
+            entry["wearable"] = wearable
         wire_params.append(entry)
 
     # 2. Editable shape sliders (all 83 unique group="0" wearable="shape" entries)

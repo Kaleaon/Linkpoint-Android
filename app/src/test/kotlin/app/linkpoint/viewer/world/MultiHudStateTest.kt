@@ -159,5 +159,6 @@ class MultiHudStateTest {
             assertTrue(source.contains("onHudGrabUp = hudControls::onHudGrabUp"))
             assertTrue(source.contains("onHudGrabCancel = hudControls::onHudGrabCancel"))
         }
+        assertTrue(worldRenderer.contains("const val HUD_SCALE_MAX = MultiHudState.DEFAULT_HUD_SCALE_MAX"))
     }
 }

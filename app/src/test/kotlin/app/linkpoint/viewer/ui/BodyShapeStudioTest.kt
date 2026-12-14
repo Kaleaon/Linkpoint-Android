@@ -392,12 +392,115 @@ class BodyShapeStudioTest {
 
         // 5-second Undo snackbar on Reset Neutral restoring previous state & scene preview.
         assertTrue("BodyShapeStudio must wrap Reset Neutral with showUndoSnackbar", studioSrc.contains("showUndoSnackbar("))
-        assertTrue("BodyShapeStudio must restore previousState on Undo", studioSrc.contains("editorState = previousState") && studioSrc.contains("applyParamsToScene(previousState.params)"))
+        assertTrue(
+            "BodyShapeStudio must restore previousState on Undo",
+            studioSrc.contains("host.appearanceDraft.restoreStateSnapshot(previousState)") &&
+                studioSrc.contains("applyParamsToScene(previousState.params)"),
+        )
 
         // 48dp minimum touch targets (no 40.dp / 44.dp sub-48dp chips/buttons).
         val sub48MinHeight = Regex("""minHeight\s*=\s*4[0-7]\.dp""")
         assertFalse("BodyShapeStudio must not have sub-48dp minHeight", sub48MinHeight.containsMatchIn(studioSrc))
         assertFalse("OutfitsAppearanceScreen must not have sub-48dp minHeight", sub48MinHeight.containsMatchIn(outfitsSrc))
         assertFalse("BuyLandModal must not have sub-48dp minHeight", sub48MinHeight.containsMatchIn(buyLandSrc))
+    }
+
+    @Test
+    fun sharedAppearanceDraftControllerPersistsAcrossScreensAndSyncsDirtyFlagOnTransitions() {
+        val selfA = UUID.fromString("11111111-2222-3333-4444-555555555501")
+        val selfB = UUID.fromString("11111111-2222-3333-4444-555555555502")
+        val heightSpec = VisualParams.EDITABLE_SLIDERS.first { it.paramIndex == VisualParams.IDX_HEIGHT }
+        val dirtyTransitions = mutableListOf<Boolean>()
+        val controller = AppearanceDraftController(setSessionEditingDirty = { dirtyTransitions += it })
+
+        val baselineA = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 200.toByte() }
+        val appearanceA = AvatarAppearanceState(avatarId = selfA, visualParams = baselineA, revision = 1L)
+        controller.bindSelfId(selfA, appearanceA)
+        assertTrue(controller.state.value.hydrated)
+        assertFalse(controller.state.value.hasAnyDirty)
+        assertTrue("Hydrating clean appearance must not emit dirty transitions", dirtyTransitions.isEmpty())
+
+        // 1. Edit in AppearanceEditorTab -> Live 3D Preview -> Revert restores baseline and clears dirty.
+        val editedParams = VisualParams.writeSlider(controller.state.value.params, heightSpec, 0.2f)
+        controller.onWearableEdited(WearableType.SHAPE, nextWearable = null, nextParams = editedParams)
+        assertTrue(controller.state.value.hasAnyDirty)
+        assertTrue(controller.state.value.isSlotDirty(WearableType.SHAPE))
+        assertEquals(listOf(true), dirtyTransitions)
+
+        // Repeated edits while already dirty must not emit duplicate dirty transitions.
+        val editedAgain = VisualParams.writeSlider(controller.state.value.params, heightSpec, 0.1f)
+        controller.onWearableEdited(WearableType.SHAPE, nextWearable = null, nextParams = editedAgain)
+        assertEquals(listOf(true), dirtyTransitions)
+
+        // Switching to Live 3D Preview binds the same selfId and sees the unsaved edit + original baseline.
+        controller.bindSelfId(selfA, appearanceA)
+        assertTrue(controller.state.value.canRevert)
+        assertEquals(editedAgain[VisualParams.IDX_HEIGHT], controller.state.value.params[VisualParams.IDX_HEIGHT])
+        assertEquals(200.toByte(), controller.state.value.baselineParams!![VisualParams.IDX_HEIGHT])
+
+        val reverted = controller.onRevert()
+        assertEquals(200.toByte(), reverted.params[VisualParams.IDX_HEIGHT])
+        assertFalse(reverted.hasAnyDirty)
+        assertFalse(reverted.isSlotDirty(WearableType.SHAPE))
+        assertEquals(listOf(true, false), dirtyTransitions)
+
+        // 2. Edit in AppearanceEditorTab -> Live 3D Preview -> Sync to Grid (Failed preserves dirty, Succeeded clears dirty).
+        val syncEdited = VisualParams.writeSlider(controller.state.value.params, heightSpec, 0.85f)
+        controller.onWearableEdited(WearableType.SHAPE, nextWearable = null, nextParams = syncEdited)
+        assertEquals(listOf(true, false, true), dirtyTransitions)
+
+        controller.onSyncStarted()
+        controller.onSyncStateChanged(AppearanceSyncState.Failed("Bake timed out"))
+        assertTrue("Failed sync must preserve dirty state", controller.state.value.hasAnyDirty)
+        assertEquals(listOf(true, false, true), dirtyTransitions)
+
+        controller.onSyncStarted()
+        controller.onSyncStateChanged(AppearanceSyncState.Succeeded("Saved"))
+        assertFalse("Succeeded sync must clear dirty state", controller.state.value.hasAnyDirty)
+        assertFalse(controller.state.value.isSlotDirty(WearableType.SHAPE))
+        assertEquals(syncEdited[VisualParams.IDX_HEIGHT], controller.state.value.baselineParams!![VisualParams.IDX_HEIGHT])
+        assertEquals(listOf(true, false, true, false), dirtyTransitions)
+
+        // 3. Edit -> navigate away & return to AppearanceEditorTab -> Discard stays enabled and restores baseline.
+        val beforeDiscard = controller.state.value.baselineParams!![VisualParams.IDX_HEIGHT]
+        val discardEdit = VisualParams.writeSlider(controller.state.value.params, heightSpec, 0.3f)
+        controller.onWearableEdited(WearableType.SHAPE, nextWearable = null, nextParams = discardEdit)
+        controller.bindSelfId(selfA, appearanceA)
+        assertTrue("Returning to AppearanceEditorTab must keep Discard enabled", controller.state.value.isSlotDirty(WearableType.SHAPE))
+        val discarded = controller.onWearableDiscarded(WearableType.SHAPE)
+        assertEquals(beforeDiscard, discarded.params[VisualParams.IDX_HEIGHT])
+        assertFalse(discarded.hasAnyDirty)
+        assertEquals(listOf(true, false, true, false, true, false), dirtyTransitions)
+
+        // 4. selfId change and explicit reset both clear dirty state and draft edits.
+        val dirtyForSwitch = controller.onSliderChanged(heightSpec, 0.95f)
+        assertTrue(dirtyForSwitch.hasAnyDirty)
+        assertTrue(dirtyForSwitch.isSlotDirty(WearableType.SHAPE))
+        val baselineB = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 95.toByte() }
+        controller.bindSelfId(selfB, AvatarAppearanceState(avatarId = selfB, visualParams = baselineB, revision = 1L))
+        assertFalse("Changing selfId must clear dirty state", controller.state.value.hasAnyDirty)
+        assertEquals(95.toByte(), controller.state.value.params[VisualParams.IDX_HEIGHT])
+
+        val _ = controller.onSliderChanged(heightSpec, 0.5f)
+        assertTrue(controller.state.value.hasAnyDirty)
+        controller.reset(selfId = null, appearance = null)
+        assertFalse("Disconnect reset must clear dirty state", controller.state.value.hasAnyDirty)
+        assertFalse(controller.state.value.hydrated)
+        assertEquals(listOf(true, false, true, false, true, false, true, false, true, false), dirtyTransitions)
+    }
+
+    @Test
+    fun sharedAppearanceDraftContractRemovesLocalStateAndDisposableEffectLeak() {
+        val studioSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BodyShapeStudio.kt")
+        val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+        val hostSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
+
+        assertTrue("ViewerHost must own shared AppearanceDraftController", hostSrc.contains("val appearanceDraft = AppearanceDraftController("))
+        assertTrue("AppearanceEditorTab must use host.appearanceDraft", outfitsSrc.contains("host.appearanceDraft.state.collectAsState()"))
+        assertFalse("AppearanceEditorTab must not own local BodyShapeEditorState", outfitsSrc.contains("BodyShapeEditorState.initial("))
+        assertFalse("AppearanceEditorTab must remove DisposableEffect cleanup leak", outfitsSrc.contains("DisposableEffect(host.session)"))
+        assertFalse("AppearanceEditorTab must not call setAppearanceEditingDirty directly", outfitsSrc.contains("setAppearanceEditingDirty("))
+        assertTrue("BodyShapeStudioContent must use host.appearanceDraft", studioSrc.contains("host.appearanceDraft.state.collectAsState()"))
+        assertFalse("BodyShapeStudioContent must not own local BodyShapeEditorState", studioSrc.contains("BodyShapeEditorState.initial("))
     }
 }
