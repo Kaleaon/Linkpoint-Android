@@ -1963,8 +1963,6 @@ class ViewerSession(
         lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
         appearanceBakeCoordinator.onDisconnected()
         capsJob?.cancel()
-        currentSeedCapability = ""
-        seedCapabilityConsumed = false
         environmentBaseUrl = null
         val baselineProfile = if (grid != null) {
             resetVoiceForGrid(grid.key)
@@ -1976,133 +1974,30 @@ class ViewerSession(
         _gridCapabilityProfile.value = baselineProfile
         _chat.value = emptyList()
         _region.value = null
-        _agentPosition.value = null
         _balance.value = null
         scene.clear()
         heightmap.clear()
         _terrainVersion.value = heightmap.version
-        resetUnreadCounts()
         _waterPrims.value = emptyMap()
         waterPrimTracker.clear()
-        _payPrices.value = emptyMap()
-        _paymentNotices.value = emptyList()
-        names.clear()
-        requestedNames.clear()
         displayNameCache.clear()
         _avatarNames.value = emptyMap()
         _avatarGroups.value = emptyMap()
         setDisplayNameWait?.cancel()
         setDisplayNameWait = null
-        resetObjectMetadataState()
-        payPriceWaits.values.forEach { it.cancel() }
-        payPriceWaits.clear()
         _groups.value = emptyList()
-        _groupChat.value = emptyMap()
-        _activeGroupSessions.value = emptySet()
-        _conferenceSessions.value = emptyMap()
-        _conferenceChat.value = emptyMap()
-        _groupNotices.value = emptyList()
-        groupNames.clear()
-        requestedGroupNames.clear()
-        startedGroupSessions.clear()
-        synchronized(groupSessionOrder) { groupSessionOrder.clear() }
         _parcel.value = null
         _offers.value = emptyList()
         _dialogs.value = emptyList()
-        _scriptPermissions.value = emptyList()
-        clearScriptControlState()
-        avatarHealthCoordinator.clearSessionState()
         _meanCollisions.value = emptyList()
         meanCollisionCooldowns.clear()
         _parcelMedia.value = null
         _mediaPlayback.value = MediaPlayback()
-        _activeGestures.value = emptyList()
-        _gridSearch.value = GridSearchState()
-        _parcelAllowedList.value = emptyList()
-        _parcelBannedList.value = emptyList()
-        _parcelObjectOwners.value = emptyList()
-        requestedObjectProps.clear()
-        resetNavigationAndSitState(clearFlight = true, clearSeatedState = true)
-        _activeGroupId.value = null
-        _groupProfiles.value = emptyMap()
-        _groupNoticeSummaries.value = emptyMap()
-        _receivedGroupNotices.value = emptyList()
-        _groupTitles.value = emptyMap()
-        _groupRoles.value = emptyMap()
-        _groupMembers.value = emptyMap()
-        activeTitleRequests.clear()
-        activeMemberRequests.clear()
-        memberBuffers.clear()
-        activeRoleRequests.clear()
-        roleBuffers.clear()
-        _taskInventories.value = emptyMap()
-        _taskInventoryStates.value = emptyMap()
-        _scriptRunningStates.value = emptyMap()
-        _estateCovenant.value = null
-        _appearanceEditingDirty.value = false
-        _appearanceDraftResetRevision.update { it + 1L }
         _mapServerUrl.value = result.mapServerUrl
-        _mapBlocks.value = emptyMap()
-        favoriteResolutionJob?.cancel()
-        favoriteResolutionJob = null
-        landmarkAssetCache.clear()
-        _resolvedFavoriteLandmarks.value = ResolvedFavoritesSnapshot()
-        _mapBlocksLoading.value = false
-        _mapItems.value = emptyMap()
-        _resolvedLandmarks.value = emptyMap()
-        mapBlockScheduler.clear()
-        mapItemLastRequestedMs.clear()
-        landmarkResolutionInFlight.clear()
-        _trackedFriendLocation.value = null
-        pendingMapNameTarget = null
-        mapBlockRequestActiveUntilMs = 0L
-        synchronized(mapSearchLock) {
-            activeRegionSearch?.done?.cancel()
-            activeRegionSearch = null
-        }
-        picksWaits.values.forEach { it.cancel() }
-        picksWaits.clear()
-        pickDetailWaits.values.forEach { it.cancel() }
-        pickDetailWaits.clear()
-        classifiedsWaits.values.forEach { it.cancel() }
-        classifiedsWaits.clear()
-        classifiedDetailWaits.values.forEach { it.cancel() }
-        classifiedDetailWaits.clear()
-        notesWaits.values.forEach { it.cancel() }
-        notesWaits.clear()
-        parcelInfoWaits.values.forEach { it.cancel() }
-        parcelInfoWaits.clear()
-        eventInfoWaits.values.forEach { it.cancel() }
-        eventInfoWaits.clear()
-        joinGroupWaits.values.forEach { it.cancel() }
-        joinGroupWaits.clear()
-        groupProfileWaits.values.forEach { it.cancel() }
-        groupProfileWaits.clear()
-        ejectGroupWaits.values.forEach { it.cancel() }
-        ejectGroupWaits.clear()
-        groupAdmin.clear()
-        pendingLinkRequests.values.forEach { it.deferred.complete(null) }
-        pendingLinkRequests.clear()
-        activeSearchQueryId = null
         mediaImpls.clear()
         mediaFrameQueue.clear()
-        clearMuteXfers()
-        clearTaskInventoryXfers()
-        udpAssetUploader.cancelAll("Session reset during connect.")
-        cancelAllUdpDownloads()
-        muteListSyncedFromServer = false
         offlineMsgsFetched.set(false)
         seenOfflineImKeys.clear()
-        clearOfferProvenance()
-        wearablesSyncedFromServer = false
-        wearablesRequestSent.set(false)
-        _wornWearables.value = emptyMap()
-        wearableSerial.set(1L)
-        attachedItemIds.clear()
-        wornAttachmentTracker.clear()
-        pendingWorldAttaches.clear()
-        pendingOptimisticCofAdds.clear()
-        recentOptimisticCofRemovals.clear()
         inventoryCallbackSeq.set(1L)
         pendingCreations.forEach { it.deferred?.cancel() }
         pendingCreations.clear()
@@ -2110,28 +2005,8 @@ class ViewerSession(
         pendingInventoryUpdates.clear()
         pendingDeRezFolders.clear()
         inFlightFolderFetches.clear()
-        _appearanceSyncState.value = AppearanceSyncState.Idle
-        appearanceBakeJob.getAndSet(null)?.cancel()
-        cachedTextureWaits.values.forEach { it.cancel() }
-        cachedTextureWaits.clear()
-        lastBakedTextures.clear()
-        lastBakeCacheHashes.clear()
-        cachedTextureSerial.set(1)
-        lastEventQueueOkAt = 0L
-        eventQueueStartedAt = 0L
-        eventQueueRecoveryAttempts = 0
-        eventQueueRecoveryPending.set(false)
-        lastEventQueueAck = null
-        lastEventQueueUrl = ""
-        lastEventQueueStatus = 0
-        lastEventQueueError = ""
-        eventQueuePollCount.set(0L)
-        teleportAskedAt = 0L
-        teleportRetriesLeft = 0
-        awaitingRetryStart = false
-        arrivedAt = 0L
-        teleportProtocolStage = TeleportProtocolStage.IDLE
-        lastTeleportProgressMessage = ""
+        resetSharedSessionState(uploadCancelReason = "Session reset during connect.")
+        resetEventQueueAndTeleportState()
         try {
             login = result
             agentId = UUID.fromString(result.agentId)
@@ -21426,23 +21301,7 @@ class ViewerSession(
         regionCrossingJob = null
         teleportCancelled = false
         pauseSerial.set(0)
-        teleportAskedAt = 0L
-        teleportRetriesLeft = 0
-        awaitingRetryStart = false
-        arrivedAt = 0L
-        teleportProtocolStage = TeleportProtocolStage.IDLE
-        lastTeleportProgressMessage = ""
-        currentSeedCapability = ""
-        seedCapabilityConsumed = false
-        lastEventQueueOkAt = 0L
-        eventQueueStartedAt = 0L
-        eventQueueRecoveryAttempts = 0
-        eventQueueRecoveryPending.set(false)
-        lastEventQueueAck = null
-        lastEventQueueUrl = ""
-        lastEventQueueStatus = 0
-        lastEventQueueError = ""
-        eventQueuePollCount.set(0L)
+        resetEventQueueAndTeleportState()
         currentCircuitCode = 0
         lastRebindStartedAt = 0L
         transportRecoveryCoordinator.reset()
@@ -21466,7 +21325,63 @@ class ViewerSession(
         circuit = null
         closeChildren()
         _nearby.value = emptyList()
+        _chat.update { list -> list.filterNot { it.isHistorical } }
+        _typingPeers.value = emptySet()
+        resetOutgoingTypingState()
+        expireSessionBoundNotifications()
+        _mapServerUrl.value = null
+        _terrainVersion.value = 0
+        resetSharedSessionState(uploadCancelReason = null)
+        hoverPreferencesJob?.cancel()
+        hoverPreferencesJob = null
+        clearLocalHoverHeightOverride()
+        _authoritativeSelfHoverHeight.value = null
+        _isSeated.value = false
+        _isGroundSitting.value = false
+        _isFlying.value = false
+        _alwaysRun.value = false
+        _parcelAllowsFly.value = true
+        _locomotion.value = AoLocomotionState()
+        rlva.clearAll()
+        _rlvaRestrictions.value = emptyList()
+        _rlvaVisionSphere.value = RlvaVisionSphereState.INACTIVE
+        syncWornAttachmentIds()
+        _teleportSession.value = null
+        _teleportHistory.value = TeleportHistoryState()
+        synchronized(autoPilotLock) {
+            _autoPilot.value = AutoPilotState.Idle
+            controlFlags = 0L
+            transientRunActive = false
+        }
+        lastSentAlwaysRun = false
+        lastTeleportRequest = null
+        agentUpdateCoordinator.clearCameraPose()
+        _state.value = ConnectionState.DISCONNECTED
+    }
+
+    private fun resetEventQueueAndTeleportState() {
+        currentSeedCapability = ""
+        seedCapabilityConsumed = false
+        lastEventQueueOkAt = 0L
+        eventQueueStartedAt = 0L
+        eventQueueRecoveryAttempts = 0
+        eventQueueRecoveryPending.set(false)
+        lastEventQueueAck = null
+        lastEventQueueUrl = ""
+        lastEventQueueStatus = 0
+        lastEventQueueError = ""
+        eventQueuePollCount.set(0L)
+        teleportAskedAt = 0L
+        teleportRetriesLeft = 0
+        awaitingRetryStart = false
+        arrivedAt = 0L
+        teleportProtocolStage = TeleportProtocolStage.IDLE
+        lastTeleportProgressMessage = ""
+    }
+
+    private fun resetSharedSessionState(uploadCancelReason: String? = null) {
         _agentPosition.value = null
+        resetUnreadCounts()
         _payPrices.value = emptyMap()
         _paymentNotices.value = emptyList()
         names.clear()
@@ -21474,13 +21389,11 @@ class ViewerSession(
         resetObjectMetadataState()
         payPriceWaits.values.forEach { it.cancel() }
         payPriceWaits.clear()
-        _chat.update { list -> list.filterNot { it.isHistorical } }
         _groupChat.value = emptyMap()
         _activeGroupSessions.value = emptySet()
         _conferenceSessions.value = emptyMap()
         _conferenceChat.value = emptyMap()
         _groupNotices.value = emptyList()
-        resetUnreadCounts()
         groupNames.clear()
         requestedGroupNames.clear()
         startedGroupSessions.clear()
@@ -21488,9 +21401,6 @@ class ViewerSession(
         _scriptPermissions.value = emptyList()
         clearScriptControlState()
         avatarHealthCoordinator.clearSessionState()
-        _typingPeers.value = emptySet()
-        resetOutgoingTypingState()
-        expireSessionBoundNotifications()
         _activeGestures.value = emptyList()
         _gridSearch.value = GridSearchState()
         _parcelAllowedList.value = emptyList()
@@ -21514,7 +21424,8 @@ class ViewerSession(
         _taskInventoryStates.value = emptyMap()
         _scriptRunningStates.value = emptyMap()
         _estateCovenant.value = null
-        _mapServerUrl.value = null
+        _appearanceEditingDirty.value = false
+        _appearanceDraftResetRevision.update { it + 1L }
         _mapBlocks.value = emptyMap()
         favoriteResolutionJob?.cancel()
         favoriteResolutionJob = null
@@ -21527,7 +21438,6 @@ class ViewerSession(
         mapItemLastRequestedMs.clear()
         landmarkResolutionInFlight.clear()
         _trackedFriendLocation.value = null
-        _terrainVersion.value = 0
         pendingMapNameTarget = null
         mapBlockRequestActiveUntilMs = 0L
         synchronized(mapSearchLock) {
@@ -21560,53 +21470,30 @@ class ViewerSession(
         activeSearchQueryId = null
         clearMuteXfers()
         clearTaskInventoryXfers()
-        udpAssetUploader.cancelAll()
+        if (uploadCancelReason != null) {
+            udpAssetUploader.cancelAll(uploadCancelReason)
+        } else {
+            udpAssetUploader.cancelAll()
+        }
         cancelAllUdpDownloads()
         clearOfferProvenance()
         muteListSyncedFromServer = false
         wearablesSyncedFromServer = false
         wearablesRequestSent.set(false)
         _wornWearables.value = emptyMap()
-        _appearanceSyncState.value = AppearanceSyncState.Idle
-        _appearanceEditingDirty.value = false
-        _appearanceDraftResetRevision.update { it + 1L }
         wearableSerial.set(1L)
-        hoverPreferencesJob?.cancel()
-        hoverPreferencesJob = null
-        clearLocalHoverHeightOverride()
-        _authoritativeSelfHoverHeight.value = null
+        attachedItemIds.clear()
+        wornAttachmentTracker.clear()
+        pendingWorldAttaches.clear()
+        pendingOptimisticCofAdds.clear()
+        recentOptimisticCofRemovals.clear()
+        _appearanceSyncState.value = AppearanceSyncState.Idle
         appearanceBakeJob.getAndSet(null)?.cancel()
         cachedTextureWaits.values.forEach { it.cancel() }
         cachedTextureWaits.clear()
         lastBakedTextures.clear()
         lastBakeCacheHashes.clear()
         cachedTextureSerial.set(1)
-        _isSeated.value = false
-        _isGroundSitting.value = false
-        _isFlying.value = false
-        _alwaysRun.value = false
-        _parcelAllowsFly.value = true
-        _locomotion.value = AoLocomotionState()
-        rlva.clearAll()
-        _rlvaRestrictions.value = emptyList()
-        _rlvaVisionSphere.value = RlvaVisionSphereState.INACTIVE
-        attachedItemIds.clear()
-        syncWornAttachmentIds()
-        wornAttachmentTracker.clear()
-        pendingWorldAttaches.clear()
-        pendingOptimisticCofAdds.clear()
-        recentOptimisticCofRemovals.clear()
-        _teleportSession.value = null
-        _teleportHistory.value = TeleportHistoryState()
-        synchronized(autoPilotLock) {
-            _autoPilot.value = AutoPilotState.Idle
-            controlFlags = 0L
-            transientRunActive = false
-        }
-        lastSentAlwaysRun = false
-        lastTeleportRequest = null
-        agentUpdateCoordinator.clearCameraPose()
-        _state.value = ConnectionState.DISCONNECTED
     }
 
     private val agentUpdateCoordinator = AgentUpdateCoordinator(clock = clock)
