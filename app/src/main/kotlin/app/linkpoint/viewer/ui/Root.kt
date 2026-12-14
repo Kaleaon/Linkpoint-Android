@@ -510,6 +510,7 @@ private fun Main(
 
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
     val pendingMapRegionQuery by host.pendingMapRegionQuery.collectAsState()
+    val pendingOpenEepEditor by host.pendingOpenEepEditor.collectAsState()
     var worldVisited by rememberSaveable { mutableStateOf(destination == NavDestination.WORLD) }
     LaunchedEffect(destination) {
         if (destination == NavDestination.WORLD) worldVisited = true
@@ -517,6 +518,11 @@ private fun Main(
     LaunchedEffect(pendingMapRegionQuery) {
         if (!pendingMapRegionQuery.isNullOrBlank()) {
             destination = NavDestination.MAP
+        }
+    }
+    LaunchedEffect(pendingOpenEepEditor) {
+        if (pendingOpenEepEditor) {
+            destination = NavDestination.WORLD
         }
     }
 

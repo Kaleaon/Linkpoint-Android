@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -432,6 +433,8 @@ fun PhototoolsDrawer(
 
             HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
 
+            var showMyEnvironments by remember { mutableStateOf(false) }
+
             // Live EEP Sky Presets & Sun Positioning
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -439,20 +442,35 @@ fun PhototoolsDrawer(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedSectionTitle("EEP Sky & Lighting")
-                ThemedHudChip(
-                    label =
-                    stringResource(
-                        if (envLockedByRlva) {
-                            R.string.phototools_action_locked_rlva
-                        } else {
-                            R.string.phototools_action_full_eep_studio
-                        },
-                    ),
-                    icon = Icons.Filled.Tune,
-                    enabled = !envLockedByRlva,
-                    onClick = { if (!envLockedByRlva) onOpenEepEditor() },
-                    modifier = Modifier.testTag("phototools_open_eep_studio"),
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ThemedHudChip(
+                        label = stringResource(R.string.phototools_action_my_environments),
+                        icon = Icons.Filled.WbSunny,
+                        selected = skyState.activeAssetId != null,
+                        enabled = !envLockedByRlva,
+                        onClick = { if (!envLockedByRlva) showMyEnvironments = true },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("phototools_my_environments"),
+                    )
+                    ThemedHudChip(
+                        label =
+                        stringResource(
+                            if (envLockedByRlva) {
+                                R.string.phototools_action_locked_rlva
+                            } else {
+                                R.string.phototools_action_full_eep_studio
+                            },
+                        ),
+                        icon = Icons.Filled.Tune,
+                        enabled = !envLockedByRlva,
+                        onClick = { if (!envLockedByRlva) onOpenEepEditor() },
+                        modifier = Modifier.testTag("phototools_open_eep_studio"),
+                    )
+                }
             }
             if (envLockedByRlva) {
                 Text(
@@ -460,6 +478,23 @@ fun PhototoolsDrawer(
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.tertiary,
                     modifier = Modifier.testTag("phototools_rlva_env_locked"),
+                )
+            }
+            if (skyState.activeAssetId != null) {
+                ThemedChip(
+                    selected = true,
+                    enabled = !envLockedByRlva,
+                    onClick = { if (!envLockedByRlva) showMyEnvironments = true },
+                    label = { Text(skyState.activePreset) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("phototools_active_inventory_preset"),
+                )
+            }
+            if (showMyEnvironments) {
+                MyEnvironmentsPickerSheet(
+                    host = host,
+                    onDismiss = { showMyEnvironments = false },
                 )
             }
             Row(
@@ -472,7 +507,7 @@ fun PhototoolsDrawer(
             ) {
                 for (preset in listOf("Region", "Midday", "Golden Hour", "Sunset", "Midnight")) {
                     ThemedChip(
-                        selected = skyState.activePreset == preset,
+                        selected = skyState.activeAssetId == null && skyState.activePreset == preset,
                         enabled = !envLockedByRlva,
                         onClick = {
                             if (envLockedByRlva) return@ThemedChip
