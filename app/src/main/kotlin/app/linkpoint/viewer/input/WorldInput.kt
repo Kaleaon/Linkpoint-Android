@@ -3,12 +3,17 @@ package app.linkpoint.viewer.input
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.sign
@@ -627,7 +632,30 @@ sealed class CapturedInput {
  * Automatically suppresses 3D bindings whenever a Compose text field has focus (`textInputFocused`)
  * or when the World viewport is not currently visible (`worldActive`).
  */
-class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
+class WorldInputController(
+    initialConfig: InputConfig = InputConfig.DEFAULT,
+    private val clockMs: () -> Long = System::currentTimeMillis,
+    private val expiryScope: CoroutineScope? = null,
+    private val connectedGamepadsProvider: () -> List<String> = ::querySystemConnectedGamepads,
+) {
+    companion object {
+        const val HARDWARE_ACTIVE_TIMEOUT_MS: Long = 10_000L
+
+        private fun querySystemConnectedGamepads(): List<String> {
+            val names = ArrayList<String>()
+            val ids = runCatching { InputDevice.getDeviceIds() }.getOrNull() ?: IntArray(0)
+            for (id in ids) {
+                val dev = InputDevice.getDevice(id) ?: continue
+                val src = dev.sources
+                val isPad = (src and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+                    (src and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+                if (isPad && !dev.isVirtual) {
+                    names += dev.name.orEmpty().ifBlank { "Controller #$id" }
+                }
+            }
+            return names.distinct()
+        }
+    }
     private val _config = MutableStateFlow(initialConfig)
     val config: StateFlow<InputConfig> = _config.asStateFlow()
 
@@ -743,10 +771,16 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
     private var leftTrigger = 0f
     private var rightTrigger = 0f
 
-    @Volatile private var lastHardwareMs = 0L
+    private val hardwareActiveLock = Any()
+    private val expiryJobLock = Any()
+    private var expiryJob: Job? = null
+
+    @Volatile private var lastKeyboardHardwareMs = 0L
+
+    @Volatile private var lastGamepadHardwareMs = 0L
 
     internal val lastHardwareEventMs: Long
-        get() = lastHardwareMs
+        get() = maxOf(lastKeyboardHardwareMs, lastGamepadHardwareMs)
 
     fun updateConfig(newConfig: InputConfig) {
         _config.value = newConfig
@@ -754,18 +788,79 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
     }
 
     fun refreshConnectedGamepads() {
-        val names = ArrayList<String>()
-        val ids = runCatching { InputDevice.getDeviceIds() }.getOrNull() ?: IntArray(0)
-        for (id in ids) {
-            val dev = InputDevice.getDevice(id) ?: continue
-            val src = dev.sources
-            val isPad = (src and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
-                (src and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
-            if (isPad && !dev.isVirtual) {
-                names += dev.name.orEmpty().ifBlank { "Controller #$id" }
+        _connectedGamepads.value = connectedGamepadsProvider().distinct()
+        refreshHardwareActive()
+    }
+
+    fun onHardwareDeviceRemoved() {
+        val connected = connectedGamepadsProvider().distinct()
+        _connectedGamepads.value = connected
+        if (connected.isEmpty()) {
+            lastGamepadHardwareMs = 0L
+            if (!isRecentHardware(clockMs())) {
+                cancelHardwareExpiry()
             }
         }
-        _connectedGamepads.value = names.distinct()
+        clearHeld()
+    }
+
+    fun refreshHardwareActive() {
+        synchronized(hardwareActiveLock) {
+            val isHardwareActive = computeHardwareActive()
+            if (_hardwareActive.value != isHardwareActive) {
+                _hardwareActive.value = isHardwareActive
+            }
+            _axes.update { current ->
+                if (current.hardwareActive == isHardwareActive) {
+                    current
+                } else {
+                    current.copy(hardwareActive = isHardwareActive)
+                }
+            }
+        }
+    }
+
+    private fun isRecentHardware(nowMs: Long): Boolean {
+        val lastEventMs = lastHardwareEventMs
+        return lastEventMs > 0L && (nowMs - lastEventMs) < HARDWARE_ACTIVE_TIMEOUT_MS
+    }
+
+    private fun computeHardwareActive(nowMs: Long = clockMs()): Boolean = isRecentHardware(nowMs) || _connectedGamepads.value.isNotEmpty()
+
+    private fun scheduleHardwareExpiry() {
+        val scope = expiryScope ?: return
+        synchronized(expiryJobLock) {
+            if (expiryJob?.isActive == true) return
+            expiryJob = scope.launch {
+                try {
+                    while (true) {
+                        val lastEventMs = lastHardwareEventMs
+                        if (lastEventMs <= 0L) break
+                        val elapsedMs = (clockMs() - lastEventMs).coerceAtLeast(0L)
+                        val remainingMs = HARDWARE_ACTIVE_TIMEOUT_MS - elapsedMs
+                        if (remainingMs <= 0L) break
+                        delay(remainingMs)
+                    }
+                } finally {
+                    synchronized(expiryJobLock) {
+                        if (expiryJob == coroutineContext[Job]) {
+                            expiryJob = null
+                        }
+                    }
+                }
+                refreshHardwareActive()
+                if (isRecentHardware(clockMs())) {
+                    scheduleHardwareExpiry()
+                }
+            }
+        }
+    }
+
+    private fun cancelHardwareExpiry() {
+        synchronized(expiryJobLock) {
+            expiryJob?.cancel()
+            expiryJob = null
+        }
     }
 
     /** Called by MainActivity's Window.Callback.dispatchKeyEvent. Returns true when consumed. */
@@ -997,8 +1092,9 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
         rightStickY = ry
         leftTrigger = lt
         rightTrigger = rt
-        lastHardwareMs = System.currentTimeMillis()
+        lastGamepadHardwareMs = clockMs()
         recomputeAxes()
+        scheduleHardwareExpiry()
     }
 
     private fun updateVirtualPadButton(
@@ -1175,7 +1271,13 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
             return false
         }
 
-        lastHardwareMs = System.currentTimeMillis()
+        val nowMs = clockMs()
+        if (isGamepad) {
+            lastGamepadHardwareMs = nowMs
+        } else {
+            lastKeyboardHardwareMs = nowMs
+        }
+        var axesRecomputed = false
         when (action) {
             KeyEvent.ACTION_DOWN -> {
                 if (matchedAction.isHold) {
@@ -1187,6 +1289,7 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
                         _movementPulses.tryEmit(matchedAction)
                     }
                     recomputeAxes()
+                    axesRecomputed = true
                 } else if (repeatCount == 0) {
                     _actions.tryEmit(matchedAction)
                 }
@@ -1199,13 +1302,20 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
                     val releasedOthers = if (!isGamepad) releaseAllHoldingKey(cfg, keyCode, shift, ctrl, alt) else false
                     if (removed && !releasedOthers) {
                         recomputeAxes()
+                        axesRecomputed = true
+                    } else if (releasedOthers) {
+                        axesRecomputed = true
                     }
                 } else if (!isGamepad) {
                     // Release any other hold action sharing this physical key when modifiers changed
-                    releaseAllHoldingKey(cfg, keyCode, shift, ctrl, alt)
+                    axesRecomputed = releaseAllHoldingKey(cfg, keyCode, shift, ctrl, alt)
                 }
             }
         }
+        if (!axesRecomputed) {
+            refreshHardwareActive()
+        }
+        scheduleHardwareExpiry()
         return true
     }
 
@@ -1318,22 +1428,25 @@ class WorldInputController(initialConfig: InputConfig = InputConfig.DEFAULT) {
             zoomWithoutRightTrigger -= 1f
         }
 
-        val recentHw = (System.currentTimeMillis() - lastHardwareMs) < 10_000L
-        val isHardwareActive = recentHw || _connectedGamepads.value.isNotEmpty()
-        _hardwareActive.value = isHardwareActive
-        _axes.value = InputAxesState(
-            moveForward = fwd.coerceIn(-1f, 1f),
-            moveStrafe = strafe.coerceIn(-1f, 1f),
-            moveUp = up.coerceIn(-1f, 1f),
-            turnYaw = turn.coerceIn(-1f, 1f),
-            lookYaw = lookYaw.coerceIn(-3f, 3f),
-            lookPitch = lookPitch.coerceIn(-3f, 3f),
-            zoomDelta = zoom.coerceIn(-1f, 1f),
-            zoomDeltaWithoutRightTrigger = zoomWithoutRightTrigger.coerceIn(-1f, 1f),
-            primaryFire = WorldAction.PRIMARY_FIRE in heldActions,
-            rightTriggerPressed = r2AxisHeld || KeyEvent.KEYCODE_BUTTON_R2 in digitalHeldPadButtons || rightTrigger >= 0.55f,
-            hardwareActive = isHardwareActive,
-        )
+        val primaryFire = WorldAction.PRIMARY_FIRE in heldActions
+        val rightTriggerPressed = r2AxisHeld || KeyEvent.KEYCODE_BUTTON_R2 in digitalHeldPadButtons || rightTrigger >= 0.55f
+        synchronized(hardwareActiveLock) {
+            val isHardwareActive = computeHardwareActive()
+            _hardwareActive.value = isHardwareActive
+            _axes.value = InputAxesState(
+                moveForward = fwd.coerceIn(-1f, 1f),
+                moveStrafe = strafe.coerceIn(-1f, 1f),
+                moveUp = up.coerceIn(-1f, 1f),
+                turnYaw = turn.coerceIn(-1f, 1f),
+                lookYaw = lookYaw.coerceIn(-3f, 3f),
+                lookPitch = lookPitch.coerceIn(-3f, 3f),
+                zoomDelta = zoom.coerceIn(-1f, 1f),
+                zoomDeltaWithoutRightTrigger = zoomWithoutRightTrigger.coerceIn(-1f, 1f),
+                primaryFire = primaryFire,
+                rightTriggerPressed = rightTriggerPressed,
+                hardwareActive = isHardwareActive,
+            )
+        }
     }
 
     private fun isGamepadSource(source: Int): Boolean = (source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||

@@ -111,6 +111,7 @@ class OkHttpViewerHttp @JvmOverloads constructor(
         var redirects = 0
 
         val client = if (
+            policyClient.callTimeoutMillis == timeoutMs &&
             policyClient.connectTimeoutMillis == timeoutMs &&
             policyClient.readTimeoutMillis == timeoutMs &&
             policyClient.writeTimeoutMillis == timeoutMs
@@ -118,6 +119,7 @@ class OkHttpViewerHttp @JvmOverloads constructor(
             policyClient
         } else {
             policyClient.newBuilder()
+                .callTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
                 .connectTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
                 .readTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)
                 .writeTimeout(timeoutMs.toLong(), TimeUnit.MILLISECONDS)

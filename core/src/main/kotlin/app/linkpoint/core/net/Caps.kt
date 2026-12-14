@@ -264,30 +264,11 @@ class EventQueue(
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
-            } catch (e: java.net.SocketTimeoutException) {
-                if (isOnline != null && !isOnline.value) {
-                    isOnline.first { it }
-                    if (!scope.isActive) return EventQueueExit.CANCELLED
-                    failures = 0
-                    continue
-                }
-                val isConnectTimeout = e.message?.contains("connect", ignoreCase = true) == true
-                if (!isConnectTimeout) {
-                    // Normal long-poll read timeout with no events: keep ack and re-poll.
-                    failures = 0
-                    onPollSuccess()
-                    if (baseBackoffMs > 0L) delay(minOf(baseBackoffMs, 250L))
-                    continue
-                }
-                failures++
-                onTransientFailure(failures, e.message)
-                if (failures >= maxTransientFailures) {
-                    onError("The event queue keeps failing: ${e.message}")
-                    return EventQueueExit.MAX_FAILURES
-                }
-                val backoff = transientBackoffMs(failures)
-                if (backoff > 0L) delay(backoff)
             } catch (e: Exception) {
+                // Treat all transport errors—including both connect and read SocketTimeoutExceptions—
+                // as transient failures. Healthy idle long-polls return held HTTP 499/502 responses
+                // above; a silent read timeout indicates a half-open or blackholed socket and must
+                // not refresh liveness or reset the failure counter.
                 if (isOnline != null && !isOnline.value) {
                     isOnline.first { it }
                     if (!scope.isActive) return EventQueueExit.CANCELLED
