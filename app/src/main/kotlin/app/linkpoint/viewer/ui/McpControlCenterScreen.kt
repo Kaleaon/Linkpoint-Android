@@ -37,8 +37,6 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -73,10 +71,12 @@ import app.linkpoint.core.mcp.McpUrlValidation
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityFilterChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -100,6 +100,7 @@ fun McpControlCenterScreen(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val context = LocalContext.current
     val status by host.mcpStatus.collectAsState()
     val accessScope by host.mcpAccessScope.collectAsState()
@@ -176,16 +177,11 @@ fun McpControlCenterScreen(
 
         // ---- Emergency Kill Switch Banner / Panic Control ----
         item {
-            Card(
-                colors =
-                CardDefaults.cardColors(
-                    containerColor = if (killEngaged) cs.errorContainer else cs.surfaceContainerHigh,
-                ),
-                border =
-                BorderStroke(
-                    width = if (killEngaged) 2.dp else 1.dp,
-                    color = if (killEngaged) cs.error else cs.outlineVariant,
-                ),
+            ThemedCard(
+                containerColor = if (killEngaged) cs.errorContainer else null,
+                contentColor = if (killEngaged) cs.onErrorContainer else null,
+                border = if (killEngaged) BorderStroke(width = 2.dp, color = cs.error) else null,
+                accentBarColor = if (killEngaged) cs.error else null,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -274,9 +270,7 @@ fun McpControlCenterScreen(
 
         // ---- Curated On-Device Quick Routines ----
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = cs.surfaceContainer),
-                border = BorderStroke(1.dp, cs.outlineVariant),
+            ThemedCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("mcp_quick_routines_card"),
@@ -305,9 +299,7 @@ fun McpControlCenterScreen(
 
         // ---- Server Endpoint, Internet Access & Security Card ----
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = cs.surfaceContainer),
-                border = BorderStroke(1.dp, cs.outlineVariant),
+            ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -416,7 +408,7 @@ fun McpControlCenterScreen(
                     ) {
                         Surface(
                             color = cs.tertiaryContainer.copy(alpha = 0.45f),
-                            shape = MaterialTheme.shapes.small,
+                            shape = look.cardShape,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
@@ -579,7 +571,7 @@ fun McpControlCenterScreen(
                     )
                     Surface(
                         color = cs.surfaceContainerHighest,
-                        shape = MaterialTheme.shapes.small,
+                        shape = look.inputShape,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -613,7 +605,7 @@ fun McpControlCenterScreen(
                         )
                         Surface(
                             color = cs.surfaceContainerHighest,
-                            shape = MaterialTheme.shapes.small,
+                            shape = look.inputShape,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
@@ -652,7 +644,7 @@ fun McpControlCenterScreen(
                     )
                     Surface(
                         color = cs.surfaceContainerHighest,
-                        shape = MaterialTheme.shapes.small,
+                        shape = look.inputShape,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(
@@ -670,7 +662,7 @@ fun McpControlCenterScreen(
                         )
                         Surface(
                             color = cs.surfaceContainerHighest,
-                            shape = MaterialTheme.shapes.small,
+                            shape = look.inputShape,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
@@ -853,9 +845,7 @@ fun McpControlCenterScreen(
 
         // ---- Approval Prompt Timeout Presets (WCAG 2.2 SC 2.2.1 G180) ----
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = cs.surfaceContainerLow),
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+            ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -899,9 +889,7 @@ fun McpControlCenterScreen(
 
         // ---- Quick Permission Governance Presets ----
         item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = cs.surfaceContainerLow),
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+            ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -992,9 +980,7 @@ fun McpControlCenterScreen(
             }
         items(filteredTools, key = { it.name }) { tool ->
             val currentPerm = permissions[tool.name] ?: tool.defaultPermission
-            Card(
-                colors = CardDefaults.cardColors(containerColor = cs.surfaceContainerLow),
-                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.6f)),
+            ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -1106,7 +1092,7 @@ fun McpControlCenterScreen(
                     }
                 Surface(
                     color = cs.surfaceContainerLowest,
-                    shape = MaterialTheme.shapes.small,
+                    shape = look.cardShape,
                     border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.5f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {

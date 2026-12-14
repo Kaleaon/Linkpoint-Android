@@ -30,6 +30,9 @@ fragment {
         material.baseColor = vec4(c.rgb * c.a, c.a);
 //!include pbr_lit_channels.glsl
         emissive += c.rgb * c.a * materialParams.uGlow;
+        if (materialParams.uEmissiveMask > 0.5) {
+            emissive += c.rgb * tex.a;
+        }
         material.emissive = vec4(emissive, 0.0);
         // Water fog for translucent PBR: scale diffuse baseColor, emissive,
         // and dielectric reflectance by transmittance D before lighting so
