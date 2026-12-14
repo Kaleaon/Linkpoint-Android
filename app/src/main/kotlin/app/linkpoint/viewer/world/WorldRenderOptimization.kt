@@ -88,15 +88,19 @@ enum class GraphicsPreset(
     val antiAliasingMode: AntiAliasingMode,
     val ssaoQuality: SsaoQuality,
     val ssrEnabled: Boolean,
+    val keepWorldSceneInBackground: Boolean = true,
+    val predictiveTexturePreloading: Boolean = true,
+    val auroraGodRaysEnabled: Boolean = true,
+    val auroraSkyEnabled: Boolean = true,
 ) {
     LOW(
         level = 0,
         key = "low",
         label = "Low",
         shortLabel = "Low",
-        summary = "64m draw · 500 objects · 0.75x LOD · no shadows · max battery",
+        summary = "64m draw · 350 objects · 0.75x LOD · no shadows · max battery",
         drawDistanceMeters = 64f,
-        maxDrawnObjects = 500,
+        maxDrawnObjects = 350,
         lodFactor = 0.75f,
         dynamicResolutionEnabled = true,
         dynamicResolutionMinScale = 0.60f,
@@ -107,11 +111,15 @@ enum class GraphicsPreset(
         adaptiveExposure = false,
         dynamicSkyIbl = false,
         gpuSkinningEnabled = true,
-        vramBudgetMb = 128,
-        maxAvatarComplexity = 50_000,
-        antiAliasingMode = AntiAliasingMode.FXAA,
+        vramBudgetMb = 64,
+        maxAvatarComplexity = 35_000,
+        antiAliasingMode = AntiAliasingMode.NONE,
         ssaoQuality = SsaoQuality.OFF,
         ssrEnabled = false,
+        keepWorldSceneInBackground = false,
+        predictiveTexturePreloading = false,
+        auroraGodRaysEnabled = false,
+        auroraSkyEnabled = false,
     ),
     LOW_MID(
         level = 1,
@@ -136,6 +144,10 @@ enum class GraphicsPreset(
         antiAliasingMode = AntiAliasingMode.FXAA,
         ssaoQuality = SsaoQuality.LOW,
         ssrEnabled = false,
+        keepWorldSceneInBackground = false,
+        predictiveTexturePreloading = true,
+        auroraGodRaysEnabled = false,
+        auroraSkyEnabled = false,
     ),
     MID(
         level = 2,
@@ -276,6 +288,10 @@ enum class GraphicsPreset(
         antiAliasingMode = antiAliasingMode,
         ssaoQuality = ssaoQuality,
         ssrEnabled = ssrEnabled,
+        keepWorldSceneInBackground = keepWorldSceneInBackground,
+        predictiveTexturePreloading = predictiveTexturePreloading,
+        auroraGodRaysEnabled = auroraGodRaysEnabled,
+        auroraSkyEnabled = auroraSkyEnabled,
     )
 
     companion object {
@@ -311,6 +327,10 @@ data class GraphicsQualitySnapshot(
     val antiAliasingMode: AntiAliasingMode = AntiAliasingMode.DEFAULT,
     val ssaoQuality: SsaoQuality = SsaoQuality.DEFAULT,
     val ssrEnabled: Boolean = false,
+    val keepWorldSceneInBackground: Boolean = true,
+    val predictiveTexturePreloading: Boolean = true,
+    val auroraGodRaysEnabled: Boolean = true,
+    val auroraSkyEnabled: Boolean = true,
 ) {
     fun clamped(): GraphicsQualitySnapshot = copy(
         drawDistanceMeters = WorldRenderOptimization.clampDrawDistance(drawDistanceMeters),
@@ -338,7 +358,11 @@ data class GraphicsQualitySnapshot(
         maxAvatarComplexity == other.maxAvatarComplexity &&
         antiAliasingMode == other.antiAliasingMode &&
         ssaoQuality == other.ssaoQuality &&
-        ssrEnabled == other.ssrEnabled
+        ssrEnabled == other.ssrEnabled &&
+        keepWorldSceneInBackground == other.keepWorldSceneInBackground &&
+        predictiveTexturePreloading == other.predictiveTexturePreloading &&
+        auroraGodRaysEnabled == other.auroraGodRaysEnabled &&
+        auroraSkyEnabled == other.auroraSkyEnabled
 }
 
 /**
@@ -379,6 +403,10 @@ object SavedGraphicsPresetCodec {
                 .put("aa", s.antiAliasingMode.key)
                 .put("ssao", s.ssaoQuality.key)
                 .put("ssr", s.ssrEnabled)
+                .put("bgScene", s.keepWorldSceneInBackground)
+                .put("preloadTex", s.predictiveTexturePreloading)
+                .put("auroraGodRays", s.auroraGodRaysEnabled)
+                .put("auroraSky", s.auroraSkyEnabled)
             arr.put(obj)
         }
         return arr.toString()
@@ -410,6 +438,10 @@ object SavedGraphicsPresetCodec {
                     antiAliasingMode = AntiAliasingMode.byKey(obj.optString("aa", AntiAliasingMode.DEFAULT.key)),
                     ssaoQuality = SsaoQuality.byKey(obj.optString("ssao", SsaoQuality.DEFAULT.key)),
                     ssrEnabled = obj.optBoolean("ssr", false),
+                    keepWorldSceneInBackground = obj.optBoolean("bgScene", true),
+                    predictiveTexturePreloading = obj.optBoolean("preloadTex", true),
+                    auroraGodRaysEnabled = obj.optBoolean("auroraGodRays", true),
+                    auroraSkyEnabled = obj.optBoolean("auroraSky", true),
                 ).clamped()
                 out += SavedGraphicsPreset(name = name, snapshot = snap)
             }
