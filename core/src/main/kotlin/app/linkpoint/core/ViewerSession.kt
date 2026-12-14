@@ -285,6 +285,10 @@ class ViewerSession(
 
     /** Alias of [agentPaused] for callers observing background pause state. */
     val isAgentPaused: StateFlow<Boolean> get() = _agentPaused
+    private val _powerProfile = MutableStateFlow(BackgroundPowerProfile.FOREGROUND)
+
+    /** Reactive power profile derived from [agentPaused] for coordinating background throttling and loops. */
+    val powerProfile: StateFlow<BackgroundPowerProfile> = _powerProfile
     private val circuitTimeoutSignal = kotlinx.coroutines.channels.Channel<Circuit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
     @Volatile private var currentSeedCapability: String = ""
@@ -2566,7 +2570,7 @@ class ViewerSession(
                 if (rx.id == Msg.RegionHandshake) {
                     child.handshake = rx
                     c.send(Messages.regionHandshakeReply(agentId, sessionId))
-                    c.send(Messages.agentThrottle(agentId, sessionId, circuitCode))
+                    c.send(Messages.agentThrottle(agentId, sessionId, circuitCode, activeThrottleBps()))
                     c.send(buildAgentUpdate(currentAgentCameraSnapshot(), flags = 0L))
                 }
             }
@@ -2822,16 +2826,19 @@ class ViewerSession(
             root.send(Messages.agentResume(agentId, sessionId, serial))
             synchronized(pauseLock) {
                 if (_inForeground.value) {
-                    _agentPaused.value = false
+                    updateAgentPaused(false)
                 }
             }
         }
+        val throttleBps = activeThrottleBps()
+        root.send(Messages.agentThrottle(agentId, sessionId, code, throttleBps))
         root.send(buildAgentUpdate(snapshot, effectiveFlags))
         root.send(Messages.startPingCheck(pingSeq.incrementAndGet()))
         val childUpdate = buildAgentUpdate(snapshot, flags = 0L)
         for (child in children.values) {
             if (child.circuit.rebind()) {
                 child.circuit.send(Messages.useCircuitCode(child.circuitCode, sessionId, agentId))
+                child.circuit.send(Messages.agentThrottle(agentId, sessionId, child.circuitCode, throttleBps))
                 child.circuit.send(childUpdate)
                 child.circuit.send(Messages.startPingCheck(pingSeq.incrementAndGet()))
             }
@@ -4187,7 +4194,8 @@ class ViewerSession(
 
             is Incoming.RegionHandshake -> {
                 circuit?.send(Messages.regionHandshakeReply(agentId, sessionId))
-                circuit?.send(Messages.agentThrottle(agentId, sessionId, login!!.circuitCode))
+                val code = currentCircuitCode.takeIf { it != 0 } ?: login!!.circuitCode
+                circuit?.send(Messages.agentThrottle(agentId, sessionId, code, activeThrottleBps()))
                 _region.update {
                     val t = if (m.terrainStartHeights != null && m.terrainHeightRanges != null && m.terrainDetail.size == 4) TerrainInfo(m.terrainDetail, m.terrainStartHeights, m.terrainHeightRanges) else null
                     RegionInfo(m.regionName, m.simAccess, it?.handle ?: 0, m.waterHeight, t, m.simOwner, m.isEstateManager, m.regionId ?: it?.regionId)
@@ -21591,6 +21599,9 @@ class ViewerSession(
         }
     }
 
+    /** Current configured foreground draw distance in meters (unclamped by background pause). */
+    val configuredDrawDistanceMeters: Float get() = agentUpdateCoordinator.drawDistanceMeters
+
     /** Update the active draw distance / far clip plane reported in outgoing `AgentUpdate` packets. */
     fun updateDrawDistance(meters: Float) {
         if (agentUpdateCoordinator.updateDrawDistance(meters) && _state.value == ConnectionState.CONNECTED) {
@@ -22005,7 +22016,7 @@ class ViewerSession(
         cameraX = snapshot.center.x,
         cameraY = snapshot.center.y,
         cameraZ = snapshot.center.z,
-        farMeters = snapshot.farMeters,
+        farMeters = _powerProfile.value.clampFarMeters(snapshot.farMeters),
         controlFlags = flags,
         bodyYaw = bodyYaw,
         headRotation = snapshot.headRotation,
@@ -22298,12 +22309,29 @@ class ViewerSession(
         private const val MAP_ITEM_REFRESH_COOLDOWN_MS = 15_000L
     }
 
+    private fun updateAgentPaused(paused: Boolean) {
+        _agentPaused.value = paused
+        _powerProfile.value = BackgroundPowerProfile.forPausedState(paused)
+    }
+
+    private fun activeThrottleBps(): List<Float> = _powerProfile.value.throttleBps
+
+    private fun sendActiveThrottleToAllCircuits() {
+        val bps = activeThrottleBps()
+        val rootCode = currentCircuitCode.takeIf { it != 0 } ?: login?.circuitCode ?: 0
+        circuit?.send(Messages.agentThrottle(agentId, sessionId, rootCode, bps))
+        for (child in children.values) {
+            child.circuit.send(Messages.agentThrottle(agentId, sessionId, child.circuitCode, bps))
+        }
+    }
+
     /**
      * Notifies the session whether the app UI is currently in the foreground.
      * After [backgroundPauseDelayMs] in the background while connected, sends reliable `AgentPause`
-     * once and slows idle `AgentUpdate` cadence to [agentUpdatePausedIntervalMs]. Returning to
-     * foreground cancels any pending pause timer, sends reliable `AgentResume` + `AgentUpdate` if
-     * paused, and restores [agentUpdateIdleIntervalMs].
+     * once, lowers `AgentThrottle`, clamps `AgentUpdate.Far`, and slows idle `AgentUpdate` cadence
+     * to [agentUpdatePausedIntervalMs]. Returning to foreground cancels any pending pause timer,
+     * sends reliable `AgentResume`, restores foreground `AgentThrottle` + `AgentUpdate`, and
+     * restores [agentUpdateIdleIntervalMs].
      */
     fun setForeground(inForeground: Boolean) {
         val shouldResume: Boolean
@@ -22314,7 +22342,7 @@ class ViewerSession(
                 pauseTimerJob = null
                 if (_state.value == ConnectionState.CONNECTED) {
                     shouldResume = _agentPaused.value
-                    _agentPaused.value = false
+                    updateAgentPaused(false)
                 } else {
                     shouldResume = false
                 }
@@ -22328,6 +22356,7 @@ class ViewerSession(
         if (shouldResume && _state.value == ConnectionState.CONNECTED) {
             val serial = pauseSerial.incrementAndGet()
             circuit?.send(Messages.agentResume(agentId, sessionId, serial))
+            sendActiveThrottleToAllCircuits()
             sendAgentUpdate()
         }
     }
@@ -22346,7 +22375,7 @@ class ViewerSession(
                 if (_inForeground.value || _agentPaused.value || _state.value != ConnectionState.CONNECTED) {
                     false
                 } else {
-                    _agentPaused.value = true
+                    updateAgentPaused(true)
                     pauseTimerJob = null
                     true
                 }
@@ -22354,6 +22383,8 @@ class ViewerSession(
             if (shouldSendPause) {
                 val serial = pauseSerial.incrementAndGet()
                 circuit?.send(Messages.agentPause(agentId, sessionId, serial))
+                sendActiveThrottleToAllCircuits()
+                sendAgentUpdate()
             }
         }
     }
@@ -22362,7 +22393,7 @@ class ViewerSession(
         synchronized(pauseLock) {
             pauseTimerJob?.cancel()
             pauseTimerJob = null
-            _agentPaused.value = false
+            updateAgentPaused(false)
             if (rescheduleIfBackgrounded && !_inForeground.value && _state.value == ConnectionState.CONNECTED) {
                 pauseTimerJob = launchBackgroundPauseTimer()
             }
@@ -22377,7 +22408,7 @@ class ViewerSession(
                 pauseTimerJob?.cancel()
                 pauseTimerJob = null
                 val wasPaused = _agentPaused.value
-                _agentPaused.value = false
+                updateAgentPaused(false)
                 wasPaused
             } else {
                 if (!_agentPaused.value && pauseTimerJob?.isActive != true) {
@@ -22389,6 +22420,7 @@ class ViewerSession(
         if (shouldResume && _state.value == ConnectionState.CONNECTED) {
             val serial = pauseSerial.incrementAndGet()
             circuit?.send(Messages.agentResume(agentId, sessionId, serial))
+            sendActiveThrottleToAllCircuits()
             sendAgentUpdate()
         }
     }
