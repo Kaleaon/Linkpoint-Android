@@ -401,6 +401,9 @@ class ConferenceSessionTest {
                     session.conferenceChat.value[confId]?.firstOrNull { it.text == "Welcome everyone!" }
                 }
                 assertTrue(session.groupChat.value.isEmpty())
+                eventually {
+                    session.chatUnreadState.value.conferenceCounts[confId]?.takeIf { it == 1 }
+                }
                 assertEquals(1, session.chatUnreadState.value.conferenceCounts[confId])
                 assertEquals(1, session.chatUnreadState.value.messagesTotal)
 

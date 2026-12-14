@@ -16188,14 +16188,14 @@ class ViewerSession(
     }
 
     private fun recomputeChatUnreadState() {
-        val chatSnapshot = _chat.value
-        val groupSnapshot = _groupChat.value
-        val conferenceSnapshot = _conferenceChat.value
-        val activeConferences = _conferenceSessions.value.keys
-        val muted = _mutedIds.value
-        val self = if (::agentId.isInitialized) agentId else null
+        synchronized(unreadCursorLock) {
+            val chatSnapshot = _chat.value
+            val groupSnapshot = _groupChat.value
+            val conferenceSnapshot = _conferenceChat.value
+            val activeConferences = _conferenceSessions.value.keys
+            val muted = _mutedIds.value
+            val self = if (::agentId.isInitialized) agentId else null
 
-        val computed = synchronized(unreadCursorLock) {
             if (nonUnreadLocalIds.isNotEmpty()) {
                 val activeIds = chatSnapshot.mapTo(HashSet(chatSnapshot.size)) { it.id }
                 nonUnreadLocalIds.retainAll(activeIds)
@@ -16263,19 +16263,19 @@ class ViewerSession(
                 }
             }
 
-            ChatUnreadState(
+            val computed = ChatUnreadState(
                 localCount = localCount,
                 imCounts = imCounts,
                 groupCounts = groupCounts,
                 conferenceCounts = conferenceCounts,
             )
-        }
 
-        _chatUnreadState.value = computed
-        _unreadLocalChat.value = computed.localCount
-        _unreadImCounts.value = computed.imCounts
-        _unreadGroupCounts.value = computed.groupCounts
-        _unreadConferenceCounts.value = computed.conferenceCounts
+            _chatUnreadState.value = computed
+            _unreadLocalChat.value = computed.localCount
+            _unreadImCounts.value = computed.imCounts
+            _unreadGroupCounts.value = computed.groupCounts
+            _unreadConferenceCounts.value = computed.conferenceCounts
+        }
     }
 
     private fun resetUnreadCounts() {
