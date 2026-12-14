@@ -30,7 +30,6 @@ import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -76,6 +75,7 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.SkinSlider
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -608,7 +608,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         "or pick a button visually below."
                 }
             }
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { captureTarget = null },
             title = { Text(stringResource(R.string.settings_controls_settings_rebind, actionLabel)) },
             text = {
@@ -728,7 +728,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 is CapturedInput.Keyboard -> c.chord.displayLabel()
                 is CapturedInput.Gamepad -> KeyChord.gamepadButtonLabel(c.buttonCode)
             }
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { conflict = null },
             title = { Text(stringResource(R.string.settings_controls_settings_binding_conflict)) },
             text = {

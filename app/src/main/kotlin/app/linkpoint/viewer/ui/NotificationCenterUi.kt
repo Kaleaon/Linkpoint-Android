@@ -104,6 +104,7 @@ import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
@@ -262,6 +263,7 @@ fun ScriptCautionModal(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = cs.onErrorContainer,
+                            modifier = Modifier.linkpointHeading(),
                         )
                         Text(
                             text = stringResource(R.string.shell_notification_center_owner, objectLabel, ownerLabel),
@@ -866,6 +868,7 @@ fun NotificationCenterDrawer(
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = cs.onSurface,
+                        modifier = Modifier.linkpointHeading(),
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (onOpenNotificationSettings != null) {

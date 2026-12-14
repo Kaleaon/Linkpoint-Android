@@ -64,6 +64,7 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -329,7 +330,7 @@ fun InventoryTexturePreviewDialog(
         }
     }
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("inventory_texture_preview_dialog"),
         icon = { Icon(Icons.Filled.Image, contentDescription = null) },
@@ -659,7 +660,7 @@ fun NotecardEditorDialog(
         onDispose { host.worldInput.textInputFocused = false }
     }
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         modifier = Modifier.testTag("notecard_editor_dialog"),
         icon = { Icon(Icons.Filled.EditNote, contentDescription = null) },
