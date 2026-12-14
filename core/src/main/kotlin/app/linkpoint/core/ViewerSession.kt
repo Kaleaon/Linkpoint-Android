@@ -112,6 +112,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
+import java.util.PriorityQueue
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -461,6 +462,11 @@ class ViewerSession(
     val inventory: StateFlow<InventoryState> = _inventory
     private val inventoryLock = Any()
     private val itemParentIndex = HashMap<UUID, UUID>()
+    private val folderChildrenIndex = HashMap<UUID, LinkedHashSet<UUID>>()
+    private val folderParentIndex = HashMap<UUID, UUID>()
+    private var folderIndexDirty = true
+
+    @Volatile private var folderSkeletonVersion = 0L
     private val _favoriteLandmarks = MutableStateFlow<List<InventoryItem>>(emptyList())
 
     /** Reactive list of landmark items inside the resident's `Favorites` system folder (`typeDefault == 23`). */
@@ -496,11 +502,50 @@ class ViewerSession(
     private val incomingOfferObjectIds = LinkedHashSet<UUID>()
     private val localInventoryTransactions = LinkedHashSet<UUID>()
     private inline fun updateInventoryState(
+        folderIndexMaintained: Boolean = false,
         transform: (InventoryState, HashMap<UUID, UUID>) -> InventoryState,
     ) {
         synchronized(inventoryLock) {
-            _inventory.value = transform(_inventory.value, itemParentIndex)
+            val prev = _inventory.value
+            val next = transform(prev, itemParentIndex)
+            if (!folderIndexMaintained && next.folders !== prev.folders) {
+                folderIndexDirty = true
+                folderSkeletonVersion++
+            }
+            _inventory.value = next
         }
+    }
+
+    private fun ensureFolderChildrenIndexLocked(folders: Map<UUID, InventoryFolder>) {
+        if (!folderIndexDirty) return
+        folderChildrenIndex.clear()
+        folderParentIndex.clear()
+        for (folder in folders.values) {
+            val parentId = folder.parentId ?: continue
+            folderParentIndex[folder.id] = parentId
+            folderChildrenIndex.getOrPut(parentId) { LinkedHashSet() }.add(folder.id)
+        }
+        folderIndexDirty = false
+    }
+
+    private fun collectSubtreeFolderIdsLocked(rootId: UUID, out: MutableSet<UUID>) {
+        val queue = ArrayDeque<UUID>()
+        queue.addLast(rootId)
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            if (!out.add(current)) continue
+            val children = folderChildrenIndex[current] ?: continue
+            for (childId in children) {
+                if (childId !in out) {
+                    queue.addLast(childId)
+                }
+            }
+        }
+    }
+
+    private fun currentIndexedItemCount(snapshot: InventoryState): Int {
+        val indexed = synchronized(inventoryLock) { itemParentIndex.size }
+        return if (indexed > 0 || snapshot.items.isEmpty()) indexed else snapshot.totalLoadedItemCount()
     }
     private val _wornWearables = MutableStateFlow<Map<WearableType, List<WornWearable>>>(emptyMap())
 
@@ -14817,6 +14862,50 @@ class ViewerSession(
         val offerSubtype: NotificationOfferSubtype,
     )
 
+    /**
+     * Records a timed-out incoming voice call as a persisted actionable Notification Center entry.
+     * Uses `sessionBound = false` so the missed-call record and its Call Back metadata survive
+     * app restarts via [NotificationStore].
+     */
+    fun recordMissedVoiceCall(call: app.linkpoint.core.voice.IncomingVoiceCall): NotificationRecord {
+        val displayTitle = when {
+            call.isGroupCall && call.sessionName.isNotBlank() -> call.sessionName
+            call.callerName.isNotBlank() && call.callerName != "—" -> call.callerName
+            call.sessionName.isNotBlank() -> call.sessionName
+            else -> "Voice Call"
+        }
+        val cleanCaller = call.callerName.takeIf { it.isNotBlank() && it != "—" }
+        val subtitle = if (call.isGroupCall) {
+            if (cleanCaller != null) "Missed group voice call · $cleanCaller" else "Missed group voice call"
+        } else {
+            "Missed voice call"
+        }
+        val body = if (call.isGroupCall) {
+            "Group voice call was not answered."
+        } else {
+            "Voice call from $displayTitle was not answered."
+        }
+        val record = NotificationRecord(
+            id = "missed_voice_${call.callId}_${call.receivedAtMs}",
+            category = NotificationCategory.ACTIONABLE,
+            kind = NotificationKind.MISSED_VOICE_CALL,
+            title = displayTitle,
+            subtitle = subtitle,
+            body = body,
+            timestampMs = clock(),
+            status = NotificationStatus.UNREAD,
+            senderId = call.callerId?.toString(),
+            senderName = cleanCaller ?: displayTitle,
+            senderIsObject = false,
+            referenceId = call.callId,
+            sessionBound = false,
+            voiceSessionId = call.sessionId.toString(),
+            voiceIsGroupCall = call.isGroupCall,
+        )
+        addNotification(record)
+        return record
+    }
+
     private fun formatGroupNoticeSubtitle(groupName: String, senderName: String): String {
         val cleanGroup = groupName.trim().takeIf { it.isNotEmpty() && it != "—" }
         val cleanSender = senderName.trim().takeIf { it.isNotEmpty() && it != "—" }
@@ -18820,11 +18909,57 @@ class ViewerSession(
         )
     }
 
+    private data class ParsedFolderBatch(
+        val folderUpdates: List<InventoryFolder>,
+        val newItems: Map<UUID, List<InventoryItem>>,
+        val fetchedFolderVersions: Map<UUID, Int> = emptyMap(),
+        val childCategoriesWithVersion: Set<UUID> = emptySet(),
+        val fetchedFolderMeta: Map<UUID, FetchedFolderMeta> = emptyMap(),
+        val skippedRecords: Int = 0,
+        val refreshedParents: Set<UUID> = newItems.keys,
+    )
+
+    private data class ApplyFolderBatchResult(
+        val addedFolders: List<InventoryFolder>,
+        val skeletonStructureChanged: Boolean,
+    )
+
+    private data class CrawlQueueEntry(
+        val id: UUID,
+        val priority: Int,
+        val name: String,
+    )
+
+    private val itemNameCaseInsensitiveComparator: Comparator<InventoryItem> =
+        Comparator { a, b -> String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name) }
+
+    private val crawlQueueComparator: Comparator<CrawlQueueEntry> =
+        Comparator { a, b ->
+            val byPriority = a.priority.compareTo(b.priority)
+            if (byPriority != 0) byPriority else String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name)
+        }
+
     private suspend fun fetchInventoryFolderBatch(
         cap: String,
         requestedIds: List<UUID>,
         throwOnSingleBadFolder: Boolean = false,
     ): InventoryBatchFetchResult {
+        val (batchResult, parsedBatch) = fetchAndParseInventoryFolderBatch(
+            cap = cap,
+            requestedIds = requestedIds,
+            throwOnSingleBadFolder = throwOnSingleBadFolder,
+        )
+        if (parsedBatch != null) {
+            applyFetchedInventoryFolderBatches(listOf(parsedBatch))
+        }
+        return batchResult
+    }
+
+    private suspend fun fetchAndParseInventoryFolderBatch(
+        cap: String,
+        requestedIds: List<UUID>,
+        throwOnSingleBadFolder: Boolean = false,
+    ): Pair<InventoryBatchFetchResult, ParsedFolderBatch?> {
         val folderRequests = requestedIds.map { folderId ->
             mapOf(
                 "folder_id" to folderId,
@@ -18841,13 +18976,13 @@ class ViewerSession(
             for (folderId in requestedIds) {
                 fetchInventoryFolderViaUdp(folderId)
             }
-            return InventoryBatchFetchResult(loadedIds = requestedIds.toSet())
+            return InventoryBatchFetchResult(loadedIds = requestedIds.toSet()) to null
         }
         if (!r.ok) {
             for (folderId in requestedIds) {
                 fetchInventoryFolderViaUdp(folderId)
             }
-            return InventoryBatchFetchResult(loadedIds = requestedIds.toSet())
+            return InventoryBatchFetchResult(loadedIds = requestedIds.toSet()) to null
         }
         val response = try {
             Llsd.parseXml(r.body).asLlsdMap()
@@ -18939,7 +19074,7 @@ class ViewerSession(
                     skippedRecords++
                 }
                 parsed
-            }.sortedBy { it.name.lowercase() }
+            }.sortedWith(itemNameCaseInsensitiveComparator)
             newItems[fid] = parsedItems
             fetchedFolderMeta[fid] = FetchedFolderMeta(
                 version = (fm["version"] as? Number)?.toInt(),
@@ -18963,9 +19098,9 @@ class ViewerSession(
                     throw java.io.IOException("Inventory service reported bad folder: $badReason")
                 }
             }
-            return InventoryBatchFetchResult(loadedIds = emptySet(), badFolderIds = badFolderIds)
+            return InventoryBatchFetchResult(loadedIds = emptySet(), badFolderIds = badFolderIds) to null
         }
-        applyFetchedInventoryFolders(
+        val parsedBatch = ParsedFolderBatch(
             folderUpdates = folderUpdates,
             newItems = newItems,
             fetchedFolderVersions = folderVersions,
@@ -18974,7 +19109,7 @@ class ViewerSession(
             skippedRecords = skippedRecords,
             refreshedParents = returnedIds,
         )
-        return InventoryBatchFetchResult(loadedIds = returnedIds, badFolderIds = badFolderIds)
+        return InventoryBatchFetchResult(loadedIds = returnedIds, badFolderIds = badFolderIds) to parsedBatch
     }
 
     private suspend fun fetchInventoryFolderViaUdp(folderId: UUID) {
@@ -19022,6 +19157,18 @@ class ViewerSession(
         }
     }
 
+    internal fun applyFetchedInventoryBatchForTest(
+        folderUpdates: List<InventoryFolder>,
+        newItems: Map<UUID, List<InventoryItem>>,
+        refreshedParents: Set<UUID> = newItems.keys,
+    ) {
+        applyFetchedInventoryFolders(
+            folderUpdates = folderUpdates,
+            newItems = newItems,
+            refreshedParents = refreshedParents,
+        )
+    }
+
     private fun applyFetchedInventoryFolders(
         folderUpdates: List<InventoryFolder>,
         newItems: Map<UUID, List<InventoryItem>>,
@@ -19031,86 +19178,228 @@ class ViewerSession(
         skippedRecords: Int = 0,
         refreshedParents: Set<UUID> = newItems.keys,
     ) {
-        updateInventoryState { st, index ->
-            // Preserve system folder `typeDefault`, known `version`, and known `descendents` when
-            // `FetchInventoryDescendents2` omits them or reports `-1` for an already-known folder.
+        val ignored = applyFetchedInventoryFolderBatches(
+            listOf(
+                ParsedFolderBatch(
+                    folderUpdates = folderUpdates,
+                    newItems = newItems,
+                    fetchedFolderVersions = fetchedFolderVersions,
+                    childCategoriesWithVersion = childCategoriesWithVersion,
+                    fetchedFolderMeta = fetchedFolderMeta,
+                    skippedRecords = skippedRecords,
+                    refreshedParents = refreshedParents,
+                ),
+            ),
+        )
+        if (ignored.skeletonStructureChanged) {
+            // Skeleton version already updated under inventoryLock.
+        }
+    }
+
+    private fun applyFetchedInventoryFolderBatches(
+        batches: List<ParsedFolderBatch>,
+    ): ApplyFolderBatchResult {
+        if (batches.isEmpty()) {
+            return ApplyFolderBatchResult(addedFolders = emptyList(), skeletonStructureChanged = false)
+        }
+        val addedFolders = ArrayList<InventoryFolder>()
+        var skeletonStructureChanged = false
+        val allRefreshedParents = LinkedHashSet<UUID>()
+        val allFetchedFolderVersions = HashMap<UUID, Int>()
+        val allFolderUpdateIds = ArrayList<UUID>()
+        val allNewItemIds = ArrayList<UUID>()
+
+        updateInventoryState(folderIndexMaintained = true) { st, index ->
+            ensureFolderChildrenIndexLocked(st.folders)
+
             val mergedFolders = LinkedHashMap<UUID, InventoryFolder>()
-            for (fetched in folderUpdates) {
-                val prior = st.folders[fetched.id]
-                val effectiveType = if (fetched.typeDefault != -1) fetched.typeDefault else (prior?.typeDefault ?: -1)
-                val effectiveVersion = if (fetched.id in childCategoriesWithVersion) fetched.version else (prior?.version ?: fetched.version)
-                val effectiveDescendents = if (fetched.descendents >= 0) fetched.descendents else (prior?.descendents ?: -1)
-                mergedFolders[fetched.id] = fetched.copy(
-                    typeDefault = effectiveType,
-                    version = effectiveVersion,
-                    descendents = effectiveDescendents,
-                )
-            }
-            val returnedChildren = folderUpdates.groupBy { it.parentId }.mapValues { (_, children) -> children.map { it.id }.toSet() }
-            val removedFolders = if (skippedRecords > 0) {
-                emptySet()
-            } else {
-                refreshedParents
-                    .filter { parentId ->
-                        val meta = fetchedFolderMeta[parentId]
-                        val expected = meta?.descendents
-                        expected == null || expected < 0 || meta.returnedCount >= expected
+            val returnedChildren = HashMap<UUID, HashSet<UUID>>()
+            val combinedNewItems = LinkedHashMap<UUID, List<InventoryItem>>()
+            val combinedMeta = HashMap<UUID, FetchedFolderMeta>()
+            val removedFolders = LinkedHashSet<UUID>()
+
+            for (batch in batches) {
+                allRefreshedParents.addAll(batch.refreshedParents)
+                allFetchedFolderVersions.putAll(batch.fetchedFolderVersions)
+                combinedMeta.putAll(batch.fetchedFolderMeta)
+                for ((fid, list) in batch.newItems) {
+                    combinedNewItems[fid] = list
+                }
+                for (fetched in batch.folderUpdates) {
+                    val prior = mergedFolders[fetched.id] ?: st.folders[fetched.id]
+                    val effectiveType = if (fetched.typeDefault != -1) fetched.typeDefault else (prior?.typeDefault ?: -1)
+                    val effectiveVersion = if (fetched.id in batch.childCategoriesWithVersion) fetched.version else (prior?.version ?: fetched.version)
+                    val effectiveDescendents = if (fetched.descendents >= 0) fetched.descendents else (prior?.descendents ?: -1)
+                    mergedFolders[fetched.id] = fetched.copy(
+                        typeDefault = effectiveType,
+                        version = effectiveVersion,
+                        descendents = effectiveDescendents,
+                    )
+                    fetched.parentId?.let { parentId ->
+                        returnedChildren.getOrPut(parentId) { HashSet() }.add(fetched.id)
                     }
-                    .flatMap { parentId ->
-                        st.children(parentId)
-                            .filter { it.id !in returnedChildren[parentId].orEmpty() }
-                            .flatMap { st.subtreeFolderIds(it.id) }
-                    }
-                    .toSet()
+                    allFolderUpdateIds.add(fetched.id)
+                }
             }
+
+            // Resolve removed direct children and their subtrees using the session-owned
+            // folderChildrenIndex instead of triggering InventoryState.childrenByParent rebuilds.
+            for (batch in batches) {
+                if (batch.skippedRecords > 0) continue
+                for (parentId in batch.refreshedParents) {
+                    val meta = batch.fetchedFolderMeta[parentId]
+                    val expected = meta?.descendents
+                    if (expected != null && expected >= 0 && meta.returnedCount < expected) continue
+                    val existingChildren = folderChildrenIndex[parentId] ?: continue
+                    val returnedSet = returnedChildren[parentId]
+                    for (childId in existingChildren) {
+                        if (returnedSet == null || childId !in returnedSet) {
+                            collectSubtreeFolderIdsLocked(childId, removedFolders)
+                        }
+                    }
+                }
+            }
+
             for (fid in removedFolders) {
                 st.items[fid]?.forEach { item ->
                     if (index[item.id] == fid) index.remove(item.id)
                 }
+                val oldParent = folderParentIndex.remove(fid)
+                if (oldParent != null) {
+                    folderChildrenIndex[oldParent]?.remove(fid)
+                }
+                folderChildrenIndex.remove(fid)
             }
-            for (fid in newItems.keys) {
+            for (fid in combinedNewItems.keys) {
                 st.items[fid]?.forEach { item ->
                     if (index[item.id] == fid) index.remove(item.id)
                 }
             }
-            for ((fid, list) in newItems) {
+            for ((fid, list) in combinedNewItems) {
                 for (item in list) {
                     index[item.id] = fid
+                    allNewItemIds.add(item.id)
                 }
             }
-            val nextFolders = LinkedHashMap((st.folders - removedFolders) + mergedFolders)
-            // Persist version and descendents metadata reported on the fetched parent folder record(s).
-            for ((fid, meta) in fetchedFolderMeta) {
-                val existing = nextFolders[fid] ?: continue
-                nextFolders[fid] = existing.copy(
-                    version = meta.version ?: fetchedFolderVersions[fid] ?: existing.version,
-                    descendents = meta.descendents ?: existing.descendents,
-                )
+
+            var skeletonChanged = removedFolders.isNotEmpty()
+            if (removedFolders.isNotEmpty()) {
+                skeletonStructureChanged = true
             }
-            for ((fid, ver) in fetchedFolderVersions) {
-                if (fid in fetchedFolderMeta) continue
-                nextFolders[fid]?.let { existing ->
-                    nextFolders[fid] = existing.copy(version = ver)
+            for ((fid, updatedFolder) in mergedFolders) {
+                val prior = st.folders[fid]
+                val oldParent = folderParentIndex[fid]
+                val newParent = updatedFolder.parentId
+                if (oldParent != newParent) {
+                    if (oldParent != null) {
+                        folderChildrenIndex[oldParent]?.remove(fid)
+                    }
+                    if (newParent != null) {
+                        folderParentIndex[fid] = newParent
+                        folderChildrenIndex.getOrPut(newParent) { LinkedHashSet() }.add(fid)
+                    } else {
+                        folderParentIndex.remove(fid)
+                    }
+                }
+                if (prior == null) {
+                    addedFolders.add(updatedFolder)
+                    skeletonChanged = true
+                } else if (
+                    prior.parentId != updatedFolder.parentId ||
+                    prior.name != updatedFolder.name ||
+                    prior.typeDefault != updatedFolder.typeDefault
+                ) {
+                    skeletonChanged = true
+                    skeletonStructureChanged = true
                 }
             }
+            if (skeletonChanged) {
+                folderSkeletonVersion++
+            }
+
+            val needsFolderCopy = removedFolders.isNotEmpty() ||
+                mergedFolders.isNotEmpty() ||
+                combinedMeta.any { (fid, meta) ->
+                    val existing = st.folders[fid] ?: return@any false
+                    val nextVer = meta.version ?: allFetchedFolderVersions[fid] ?: existing.version
+                    val nextDesc = meta.descendents ?: existing.descendents
+                    nextVer != existing.version || nextDesc != existing.descendents
+                } ||
+                allFetchedFolderVersions.any { (fid, ver) ->
+                    fid !in combinedMeta && st.folders[fid]?.let { it.version != ver } == true
+                }
+
+            val nextFolders = if (!needsFolderCopy) {
+                st.folders
+            } else {
+                LinkedHashMap<UUID, InventoryFolder>(st.folders.size + mergedFolders.size).apply {
+                    putAll(st.folders)
+                    for (fid in removedFolders) remove(fid)
+                    putAll(mergedFolders)
+                    // Persist version and descendents metadata reported on the fetched parent folder record(s).
+                    for ((fid, meta) in combinedMeta) {
+                        val existing = this[fid] ?: continue
+                        val nextVer = meta.version ?: allFetchedFolderVersions[fid] ?: existing.version
+                        val nextDesc = meta.descendents ?: existing.descendents
+                        if (nextVer != existing.version || nextDesc != existing.descendents) {
+                            this[fid] = existing.copy(
+                                version = nextVer,
+                                descendents = nextDesc,
+                            )
+                        }
+                    }
+                    for ((fid, ver) in allFetchedFolderVersions) {
+                        if (fid in combinedMeta) continue
+                        this[fid]?.let { existing ->
+                            if (existing.version != ver) {
+                                this[fid] = existing.copy(version = ver)
+                            }
+                        }
+                    }
+                }
+            }
+
+            val nextItems = if (removedFolders.isEmpty() && combinedNewItems.isEmpty()) {
+                st.items
+            } else {
+                LinkedHashMap<UUID, List<InventoryItem>>(st.items.size + combinedNewItems.size).apply {
+                    putAll(st.items)
+                    for (fid in removedFolders) remove(fid)
+                    putAll(combinedNewItems)
+                }
+            }
+
+            val nextLoaded = if (removedFolders.isEmpty() && allRefreshedParents.all { it in st.loaded }) {
+                st.loaded
+            } else {
+                LinkedHashSet<UUID>(st.loaded.size + allRefreshedParents.size).apply {
+                    addAll(st.loaded)
+                    removeAll(removedFolders)
+                    addAll(allRefreshedParents)
+                }
+            }
+
             st.copy(
                 folders = nextFolders,
-                items = (st.items - removedFolders) + newItems,
-                loaded = (st.loaded - removedFolders) + refreshedParents,
+                items = nextItems,
+                loaded = nextLoaded,
             )
         }
         val cofId = currentOutfitFolderId()
-        if (cofId != null && cofId in fetchedFolderVersions) {
+        if (cofId != null && cofId in allFetchedFolderVersions) {
             appearanceBakeCoordinator.markCofVersionFresh()
         }
         recordKnownInventoryIds(
-            buildList {
-                addAll(refreshedParents)
-                addAll(newItems.keys)
-                addAll(fetchedFolderVersions.keys)
-                folderUpdates.forEach { add(it.id) }
-                newItems.values.forEach { list -> list.forEach { add(it.id) } }
+            buildList(allRefreshedParents.size + allFetchedFolderVersions.size + allFolderUpdateIds.size + allNewItemIds.size) {
+                addAll(allRefreshedParents)
+                addAll(allFetchedFolderVersions.keys)
+                addAll(allFolderUpdateIds)
+                addAll(allNewItemIds)
             },
+        )
+        return ApplyFolderBatchResult(
+            addedFolders = addedFolders,
+            skeletonStructureChanged = skeletonStructureChanged,
         )
     }
 
@@ -19245,72 +19534,184 @@ class ViewerSession(
         if (inventoryCrawlJob?.isActive == true) return
         val effectiveBatchSize = batchSize.coerceIn(1, 8)
         val effectiveConcurrency = maxConcurrentBatches.coerceIn(1, 2)
+        val waveLimit = effectiveBatchSize * effectiveConcurrency
         inventoryCrawlJob = scope.launch {
             val attemptCounts = HashMap<UUID, Int>()
             val badFolders = HashSet<UUID>()
+            val queued = HashSet<UUID>()
+            val queue = PriorityQueue<CrawlQueueEntry>(64, crawlQueueComparator)
+            var observedSkeletonVersion = Long.MIN_VALUE
+
+            fun isEligibleForCrawl(snapshot: InventoryState, folderId: UUID): Boolean = folderId !in snapshot.loaded &&
+                folderId !in badFolders &&
+                (attemptCounts[folderId] ?: 0) < MAX_INVENTORY_CRAWL_ATTEMPTS
+
+            fun crawlPriority(snapshot: InventoryState, folder: InventoryFolder): Int = when {
+                folder.typeDefault == 50 -> 0
+
+                // Received Items (Inbox) first
+                folder.typeDefault == 46 -> 1
+
+                // Current Outfit (Worn) second
+                snapshot.isFolderInTrash(folder.id) || folder.typeDefault == 14 -> 3
+
+                // Trash last
+                else -> 2
+            }
+
+            fun rebuildQueueFromSnapshot(snapshot: InventoryState) {
+                queue.clear()
+                queued.clear()
+                for (folder in snapshot.folders.values) {
+                    if (isEligibleForCrawl(snapshot, folder.id)) {
+                        queued.add(folder.id)
+                        queue.add(CrawlQueueEntry(folder.id, crawlPriority(snapshot, folder), folder.name))
+                    }
+                }
+            }
+
             try {
                 while (isActive && _state.value == ConnectionState.CONNECTED) {
                     val snapshot = _inventory.value
-                    val unloaded = snapshot.folders.values
-                        .asSequence()
-                        .filter {
-                            it.id !in snapshot.loaded &&
-                                it.id !in badFolders &&
-                                (attemptCounts[it.id] ?: 0) < MAX_INVENTORY_CRAWL_ATTEMPTS
+                    val currentVersion = folderSkeletonVersion
+                    if (currentVersion != observedSkeletonVersion) {
+                        rebuildQueueFromSnapshot(snapshot)
+                        observedSkeletonVersion = currentVersion
+                    }
+
+                    val waveFolderIds = ArrayList<UUID>(waveLimit)
+                    while (waveFolderIds.size < waveLimit && queue.isNotEmpty()) {
+                        val next = queue.poll() ?: break
+                        queued.remove(next.id)
+                        if (!isEligibleForCrawl(snapshot, next.id) || next.id !in snapshot.folders) {
+                            continue
                         }
-                        .sortedWith(
-                            compareBy<InventoryFolder> {
-                                when {
-                                    it.typeDefault == 50 -> 0
+                        waveFolderIds.add(next.id)
+                    }
 
-                                    // Received Items (Inbox) first
-                                    it.typeDefault == 46 -> 1
-
-                                    // Current Outfit (Worn) second
-                                    snapshot.isFolderInTrash(it.id) || it.typeDefault == 14 -> 3
-
-                                    // Trash last
-                                    else -> 2
-                                }
-                            }.thenBy { it.name.lowercase() },
-                        )
-                        .map { it.id }
-                        .toList()
                     _inventoryCrawlProgress.value = InventoryCrawlProgress(
-                        isCrawling = unloaded.isNotEmpty(),
+                        isCrawling = waveFolderIds.isNotEmpty(),
                         loadedFolders = snapshot.loaded.size,
                         totalFolders = snapshot.folders.size,
-                        indexedItems = snapshot.totalLoadedItemCount(),
+                        indexedItems = currentIndexedItemCount(snapshot),
                     )
-                    if (unloaded.isEmpty()) break
-                    val waveBatches = unloaded.chunked(effectiveBatchSize).take(effectiveConcurrency)
-                    val waveResults = coroutineScope {
-                        waveBatches.map { batch ->
-                            async {
-                                val result = try {
-                                    fetchInventoryFoldersBatch(batch, requireAllRequested = false)
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (_: Exception) {
-                                    // Best-effort background crawl: record failed attempt and continue.
-                                    null
-                                }
-                                batch to result
-                            }
-                        }.awaitAll()
+                    if (waveFolderIds.isEmpty()) break
+
+                    val cap = _capabilities.value["FetchInventoryDescendents2"]?.takeIf { it.isNotBlank() } ?: break
+                    val ownedDeferreds = LinkedHashMap<UUID, CompletableDeferred<Unit>>()
+                    val awaitedExisting = LinkedHashMap<UUID, CompletableDeferred<Unit>>()
+                    for (folderId in waveFolderIds) {
+                        val deferred = CompletableDeferred<Unit>()
+                        val existing = inFlightFolderFetches.putIfAbsent(folderId, deferred)
+                        if (existing != null) {
+                            awaitedExisting[folderId] = existing
+                        } else {
+                            ownedDeferreds[folderId] = deferred
+                        }
                     }
+
+                    val toFetch = ownedDeferreds.keys.toList()
+                    val waveBatches = toFetch.chunked(effectiveBatchSize)
+                    var waveResults: List<Pair<List<UUID>, Pair<InventoryBatchFetchResult, ParsedFolderBatch?>?>> = emptyList()
+                    try {
+                        waveResults = if (waveBatches.isEmpty()) {
+                            emptyList()
+                        } else {
+                            coroutineScope {
+                                waveBatches.map { batch ->
+                                    async {
+                                        val fetched = try {
+                                            fetchAndParseInventoryFolderBatch(
+                                                cap = cap,
+                                                requestedIds = batch,
+                                                throwOnSingleBadFolder = false,
+                                            )
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (_: Exception) {
+                                            // Best-effort background crawl: record failed attempt and continue.
+                                            null
+                                        }
+                                        batch to fetched
+                                    }
+                                }.awaitAll()
+                            }
+                        }
+
+                        val parsedBatches = waveResults.mapNotNull { it.second?.second }
+                        if (parsedBatches.isNotEmpty()) {
+                            val applyResult = applyFetchedInventoryFolderBatches(parsedBatches)
+                            val afterCommit = _inventory.value
+                            if (!applyResult.skeletonStructureChanged) {
+                                // Only pure additions occurred during our own commit: enqueue newly discovered
+                                // subfolders incrementally in O(k log F) without rescanning the full tree.
+                                observedSkeletonVersion = folderSkeletonVersion
+                                for (added in applyResult.addedFolders) {
+                                    if (isEligibleForCrawl(afterCommit, added.id) && queued.add(added.id)) {
+                                        queue.add(CrawlQueueEntry(added.id, crawlPriority(afterCommit, added), added.name))
+                                    }
+                                }
+                            }
+                        }
+                        for (deferred in ownedDeferreds.values) {
+                            deferred.complete(Unit)
+                        }
+                    } catch (t: Throwable) {
+                        for (deferred in ownedDeferreds.values) {
+                            deferred.completeExceptionally(t)
+                        }
+                        throw t
+                    } finally {
+                        for ((folderId, deferred) in ownedDeferreds) {
+                            inFlightFolderFetches.remove(folderId, deferred)
+                        }
+                    }
+
+                    for ((_, existing) in awaitedExisting) {
+                        try {
+                            existing.await()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Throwable) {
+                            // Best-effort background crawl: retry on next wave if still unloaded.
+                        }
+                    }
+
                     val updated = _inventory.value
-                    for ((batch, result) in waveResults) {
-                        if (result != null) {
-                            badFolders.addAll(result.badFolderIds)
+                    for ((batch, fetched) in waveResults) {
+                        val batchResult = fetched?.first
+                        if (batchResult != null) {
+                            badFolders.addAll(batchResult.badFolderIds)
                         }
                         for (folderId in batch) {
                             if (folderId in badFolders) continue
-                            val loaded = folderId in updated.loaded || (result != null && folderId in result.loadedIds)
+                            val loaded = folderId in updated.loaded || (batchResult != null && folderId in batchResult.loadedIds)
                             if (loaded) {
                                 attemptCounts.remove(folderId)
                             } else {
-                                attemptCounts[folderId] = (attemptCounts[folderId] ?: 0) + 1
+                                val nextAttempts = (attemptCounts[folderId] ?: 0) + 1
+                                attemptCounts[folderId] = nextAttempts
+                                if (nextAttempts < MAX_INVENTORY_CRAWL_ATTEMPTS) {
+                                    val folder = updated.folders[folderId]
+                                    if (folder != null && queued.add(folderId)) {
+                                        queue.add(CrawlQueueEntry(folderId, crawlPriority(updated, folder), folder.name))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    for (folderId in awaitedExisting.keys) {
+                        if (folderId in badFolders) continue
+                        if (folderId in updated.loaded) {
+                            attemptCounts.remove(folderId)
+                        } else {
+                            val nextAttempts = (attemptCounts[folderId] ?: 0) + 1
+                            attemptCounts[folderId] = nextAttempts
+                            if (nextAttempts < MAX_INVENTORY_CRAWL_ATTEMPTS) {
+                                val folder = updated.folders[folderId]
+                                if (folder != null && queued.add(folderId)) {
+                                    queue.add(CrawlQueueEntry(folderId, crawlPriority(updated, folder), folder.name))
+                                }
                             }
                         }
                     }
@@ -19318,7 +19719,7 @@ class ViewerSession(
                         isCrawling = true,
                         loadedFolders = updated.loaded.size,
                         totalFolders = updated.folders.size,
-                        indexedItems = updated.totalLoadedItemCount(),
+                        indexedItems = currentIndexedItemCount(updated),
                     )
                     if (batchDelayMs > 0L) delay(batchDelayMs)
                 }
@@ -19328,7 +19729,7 @@ class ViewerSession(
                     isCrawling = false,
                     loadedFolders = finalSnap.loaded.size,
                     totalFolders = finalSnap.folders.size,
-                    indexedItems = finalSnap.totalLoadedItemCount(),
+                    indexedItems = currentIndexedItemCount(finalSnap),
                 )
             }
         }
@@ -19343,7 +19744,7 @@ class ViewerSession(
             isCrawling = false,
             loadedFolders = snap.loaded.size,
             totalFolders = snap.folders.size,
-            indexedItems = snap.totalLoadedItemCount(),
+            indexedItems = currentIndexedItemCount(snap),
         )
     }
 

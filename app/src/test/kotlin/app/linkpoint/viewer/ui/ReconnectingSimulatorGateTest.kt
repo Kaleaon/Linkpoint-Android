@@ -477,7 +477,7 @@ class ReconnectingSimulatorGateTest {
         )
         assertTrue(
             "GridSearchScreen must route tab-switch and submit actions through submitSearch",
-            gridSearch.contains("submitSearch(targetTab = t, targetQueryStart = 0)") &&
+            gridSearch.contains("submitSearch(targetTab = tab, targetQueryStart = 0)") &&
                 gridSearch.contains("submitSearch(targetQueryStart = 0)"),
         )
         assertTrue(

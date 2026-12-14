@@ -16,7 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - Suppresses chimes when volume is muted/near-zero, the app is backgrounded, in-app voice is
  *   connecting/connected, Android is in call/communication/ringtone mode, ringer mode is
  *   silent/vibrate, OS Do Not Disturb blocks alerts, or system sound effects are disabled (except
- *   explicit user-initiated [UiSoundEffect.STEREO_TEST]).
+ *   explicit user-initiated UI sound previews).
  * - Never requests Android audio focus before every policy gate passes, so active WebRTC voice
  *   calls (`VoiceAudioFocusController`) never receive a ducking callback.
  * - Shares one transient focus request across overlapping foreground chimes and abandons focus once
@@ -75,7 +75,7 @@ class UiAudioPolicyCoordinator internal constructor(
             return false
         }
 
-        val bypassSoundEffectsPreference = userInitiated && effect == UiSoundEffect.STEREO_TEST
+        val bypassSoundEffectsPreference = userInitiated
         if (!bypassSoundEffectsPreference) {
             val soundEffectsEnabled = runCatching { bridge.isSoundEffectsEnabled() }.getOrDefault(true)
             if (!soundEffectsEnabled) return false

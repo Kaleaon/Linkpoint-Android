@@ -148,12 +148,15 @@ fun SoundScreen(host: ViewerHost) {
 
             item(key = "master_mixer") {
                 ThemedToolPanel(
-                    title = "Master Audio Mixer",
+                    title = stringResource(R.string.world_sound_world_audio_master),
                     subtitle =
                     if (cfg.masterMuted) {
-                        "ALL AUDIO MUTED"
+                        stringResource(R.string.world_sound_world_audio_muted)
                     } else {
-                        "Master ${(cfg.masterVolume * 100).roundToInt()}%"
+                        stringResource(
+                            R.string.world_sound_world_master_percent,
+                            (cfg.masterVolume * 100).roundToInt(),
+                        )
                     },
                     accentColor =
                     if (cfg.masterMuted) {
@@ -173,18 +176,28 @@ fun SoundScreen(host: ViewerHost) {
                                 } else {
                                     Icons.AutoMirrored.Filled.VolumeUp
                                 },
-                                contentDescription = if (cfg.masterMuted) "Unmute all audio" else "Mute all audio",
+                                contentDescription =
+                                if (cfg.masterMuted) {
+                                    stringResource(R.string.world_sound_unmute_world_audio)
+                                } else {
+                                    stringResource(R.string.world_sound_mute_world_audio)
+                                },
                             )
                         }
                     },
                 ) {
                     ThemedLabeledSlider(
-                        label = "Master volume",
+                        label = stringResource(R.string.world_sound_world_master_volume),
                         value = cfg.masterVolume,
                         onValueChange = { v -> host.setAudio { it.copy(masterVolume = v, masterMuted = false) } },
                         enabled = !cfg.masterMuted,
                         unit = SliderValueUnit.PERCENT,
                         sliderModifier = Modifier.testTag("sound_master_slider"),
+                    )
+                    Text(
+                        text = stringResource(R.string.world_sound_world_master_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -426,6 +439,19 @@ fun SoundScreen(host: ViewerHost) {
                         onCheckedChange = { on -> host.setAudio { it.copy(headTrackedSpatialAudio = on) } },
                         modifier = Modifier.testTag("sound_head_tracked_spatial_switch"),
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ThemedHudChip(
+                            label = stringResource(R.string.world_sound_stereo_test),
+                            icon = Icons.Filled.GraphicEq,
+                            enabled = cfg.effectiveSoundOn,
+                            playInteractionSound = false,
+                            onClick = { host.soundController.playStereoPanTest() },
+                            modifier = Modifier.testTag("sound_test_stereo"),
+                        )
+                    }
                     if (activeSources.isNotEmpty()) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Text(
@@ -497,7 +523,7 @@ fun SoundScreen(host: ViewerHost) {
                 }
                 ThemedToolPanel(
                     title = stringResource(R.string.sound_ui_panel_title),
-                    subtitle = if (cfg.effectiveUiOn) {
+                    subtitle = if (cfg.uiSoundsOn) {
                         stringResource(R.string.sound_ui_panel_subtitle_on, (cfg.uiSoundsVolume * 100).roundToInt())
                     } else {
                         stringResource(R.string.sound_ui_panel_subtitle_off)
@@ -514,7 +540,7 @@ fun SoundScreen(host: ViewerHost) {
                         label = stringResource(R.string.sound_ui_chimes_volume_label),
                         value = cfg.uiSoundsVolume,
                         onValueChange = { v -> host.setAudio { it.copy(uiSoundsVolume = v) } },
-                        enabled = cfg.effectiveUiOn,
+                        enabled = cfg.uiSoundsOn,
                         unit = SliderValueUnit.PERCENT,
                         sliderModifier = Modifier.testTag("sound_ui_slider"),
                     )
@@ -583,14 +609,6 @@ fun SoundScreen(host: ViewerHost) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        ThemedHudChip(
-                            label = stringResource(R.string.sound_ui_preview_stereo),
-                            icon = Icons.Filled.PlayArrow,
-                            onClick = { host.uiSounds.play(UiSoundEffect.STEREO_TEST, userInitiated = true) },
-                            enabled = cfg.effectiveUiOn,
-                            playInteractionSound = false,
-                            modifier = Modifier.testTag("sound_test_stereo"),
-                        )
                         ThemedHudChip(
                             label = stringResource(R.string.sound_ui_preview_chat),
                             icon = Icons.Filled.PlayArrow,

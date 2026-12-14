@@ -377,7 +377,7 @@
         <item quantity="other">%1$d objects · %2$d in chat range</item>
     </plurals>
     <string name="radar_elevation_level">LEVEL</string>
-    <string name="radar_elevation_hidden">—</string>
+    <string name="radar_elevation_hidden" translatable="false">—</string>
     <string name="radar_objects_empty">No nearby scene objects detected.</string>
     <string name="radar_object_scripted">Scripted</string>
     <string name="radar_object_light">Light</string>
