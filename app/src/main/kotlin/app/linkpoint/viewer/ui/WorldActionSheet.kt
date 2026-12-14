@@ -77,6 +77,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -90,6 +91,14 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
+
+internal fun worldActionUnpackStatusMessage(progress: UnpackProgressState): String? = when (progress) {
+    is UnpackProgressState.Working -> progress.stepLabel
+    is UnpackProgressState.Done -> progress.summary
+    is UnpackProgressState.Unconfirmed -> progress.reason
+    is UnpackProgressState.Error -> progress.reason
+    UnpackProgressState.Idle -> null
+}
 
 /**
  * Resolve a display label for an in-world object using simulator ObjectProperties, known names,
@@ -273,6 +282,20 @@ fun WorldActionSheet(
     var editDesc by remember(hit, props?.description) { mutableStateOf(props?.description.orEmpty()) }
     var showProfile by remember(hit) { mutableStateOf(false) }
     var statusMsg by remember(hit) { mutableStateOf<String?>(null) }
+    val unpackProgress by host.unpackProgress.collectAsState()
+    val unpackRunning = unpackProgress is UnpackProgressState.Working
+    var trackingUnpack by remember(hit) { mutableStateOf(unpackProgress is UnpackProgressState.Working) }
+
+    LaunchedEffect(unpackProgress, trackingUnpack) {
+        if (unpackProgress is UnpackProgressState.Working) {
+            trackingUnpack = true
+        }
+        if (trackingUnpack) {
+            worldActionUnpackStatusMessage(unpackProgress)?.let { message ->
+                statusMsg = message
+            }
+        }
+    }
 
     DisposableEffect(host.worldInput) {
         onDispose {
@@ -783,12 +806,16 @@ fun WorldActionSheet(
                     ThemedHudChip(
                         label = "Unpack",
                         icon = Icons.Filled.Unarchive,
+                        enabled = !unpackRunning,
                         onClick = {
                             if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                                    trackingUnpack = true
                                     host.unpackRezzedObject(obj, displayName)
                                 }
                             ) {
-                                statusMsg = "Unpacking contents of $displayName to Inventory…"
+                                worldActionUnpackStatusMessage(host.unpackProgress.value)?.let { message ->
+                                    statusMsg = message
+                                }
                             }
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_unpack"),
@@ -1125,10 +1152,14 @@ fun WorldActionSheet(
             }
 
             statusMsg?.let {
+                val isUnpackAlert = trackingUnpack && (
+                    it == (unpackProgress as? UnpackProgressState.Error)?.reason ||
+                        it == (unpackProgress as? UnpackProgressState.Unconfirmed)?.reason
+                    )
                 Text(
                     text = it,
                     style = MaterialTheme.typography.labelMedium,
-                    color = cs.primary,
+                    color = if (isUnpackAlert) cs.error else cs.primary,
                     modifier = Modifier.linkpointPoliteStatus(),
                 )
             }
