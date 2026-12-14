@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -285,7 +286,12 @@ fun LinkpointStateBlock(
 
 @Composable
 private fun rememberSkeletonShimmerAlpha(): Float {
-    if (rememberReducedMotionEnabled()) {
+    val shouldAnimate = AccessibleControlsDefaults.shouldRunDecorativeAnimation(
+        requested = true,
+        reducedMotion = rememberReducedMotionEnabled(),
+        decorativeMotionAllowed = LocalDecorativeMotionAllowed.current,
+    )
+    if (!shouldAnimate) {
         return (StatePrimitivesDefaults.SHIMMER_MIN_ALPHA + StatePrimitivesDefaults.SHIMMER_MAX_ALPHA) / 2f
     }
     val transition = rememberInfiniteTransition(label = "linkpoint_skeleton_shimmer")

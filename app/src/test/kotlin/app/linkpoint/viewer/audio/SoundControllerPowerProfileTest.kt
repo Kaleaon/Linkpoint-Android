@@ -8,14 +8,20 @@ import app.linkpoint.core.audio.SoundEvent
 import app.linkpoint.core.audio.SoundScene
 import app.linkpoint.core.mock.ObjectPackets
 import app.linkpoint.core.mock.ObjectSpec
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Received
 import app.linkpoint.core.scene.ObjectSound
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SoundFlags
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.tools.AoAnimEntry
+import app.linkpoint.core.tools.AoLocomotionState
+import app.linkpoint.core.tools.AoProfile
+import app.linkpoint.core.tools.AoSet
+import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.voice.VoiceSessionState
-import app.linkpoint.viewer.runAoStandCycleLoop
+import app.linkpoint.viewer.runAoStandCycleScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,6 +30,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -104,41 +113,103 @@ class SoundControllerPowerProfileTest {
     }
 
     @Test
-    fun aoStandCycleLoopPausesDuringBackgroundPauseAndResumesInForeground(): Unit = runBlocking {
-        val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val powerProfile = MutableStateFlow(BackgroundPowerProfile.FOREGROUND)
-            val ticks = AtomicInteger(0)
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun aoStandCycleSchedulerPerformsZeroWakeupsUnlessStandingWithMultipleStandsAndWakesOncePerInterval(): Unit = runTest {
+        val stand1 = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Stand 1")
+        val stand2 = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Stand 2")
+        val twoStandProfile = AoProfile(
+            enabled = true,
+            activeSetId = "s1",
+            sets = listOf(
+                AoSet(
+                    id = "s1",
+                    name = "Daily",
+                    slots = mapOf(AoSlot.STAND to listOf(stand1, stand2)),
+                    standCycleSeconds = 30,
+                ),
+            ),
+        )
+        val oneStandProfile = AoProfile(
+            enabled = true,
+            activeSetId = "s1",
+            sets = listOf(
+                AoSet(
+                    id = "s1",
+                    name = "Single",
+                    slots = mapOf(AoSlot.STAND to listOf(stand1)),
+                    standCycleSeconds = 30,
+                ),
+            ),
+        )
 
-            val job = sc.launch {
-                runAoStandCycleLoop(
-                    powerProfile = powerProfile,
-                    intervalMs = 25L,
-                ) {
-                    ticks.incrementAndGet()
-                }
+        val connectionState = MutableStateFlow(ConnectionState.CONNECTED)
+        val powerProfile = MutableStateFlow(BackgroundPowerProfile.FOREGROUND)
+        val aoProfile = MutableStateFlow(twoStandProfile.copy(enabled = false))
+        val locomotion = MutableStateFlow(AoLocomotionState())
+        val wakeups = AtomicInteger(0)
+
+        val job = launch {
+            runAoStandCycleScheduler(
+                connectionState = connectionState,
+                powerProfile = powerProfile,
+                aoProfile = aoProfile,
+                locomotion = locomotion,
+            ) {
+                wakeups.incrementAndGet()
             }
-
-            delay(110L)
-            assertTrue("expected AO ticks in foreground, got ${ticks.get()}", ticks.get() >= 2)
-
-            powerProfile.value = BackgroundPowerProfile.BACKGROUND_PAUSED
-            delay(40L)
-            val pausedCount = ticks.get()
-            delay(150L)
-            assertEquals("AO stand-cycling must pause during background pause", pausedCount, ticks.get())
-
-            powerProfile.value = BackgroundPowerProfile.FOREGROUND
-            delay(110L)
-            assertTrue(
-                "AO stand-cycling must resume on foreground return (before=$pausedCount, after=${ticks.get()})",
-                ticks.get() >= pausedCount + 2,
-            )
-
-            job.cancel()
-        } finally {
-            sc.cancel()
         }
+        runCurrent()
+
+        // 1. Disabled AO -> zero wakeups even after 5 minutes.
+        advanceTimeBy(300_000L)
+        runCurrent()
+        assertEquals("Disabled AO must perform zero wakeups", 0, wakeups.get())
+
+        // 2. Enabled AO with only 1 stand -> zero wakeups.
+        aoProfile.value = oneStandProfile
+        runCurrent()
+        advanceTimeBy(300_000L)
+        runCurrent()
+        assertEquals("Single-stand AO must perform zero wakeups", 0, wakeups.get())
+
+        // 3. Enabled AO with 2 stands while walking (not standing) -> zero wakeups.
+        locomotion.value = AoLocomotionState(forward = 1)
+        aoProfile.value = twoStandProfile
+        runCurrent()
+        advanceTimeBy(300_000L)
+        runCurrent()
+        assertEquals("Walking avatar must perform zero stand-cycle wakeups", 0, wakeups.get())
+
+        // 4. Standing with 2 stands in foreground -> wakes exactly once per 30s standCycleSeconds interval.
+        locomotion.value = AoLocomotionState()
+        runCurrent()
+        advanceTimeBy(29_999L)
+        runCurrent()
+        assertEquals("Must not wake before standCycleSeconds deadline", 0, wakeups.get())
+
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals("Must wake exactly once at first 30s deadline", 1, wakeups.get())
+
+        advanceTimeBy(60_000L)
+        runCurrent()
+        assertEquals("Must wake exactly once per 30s interval (3 total after 90s)", 3, wakeups.get())
+
+        // 5. Background pause -> zero additional wakeups.
+        powerProfile.value = BackgroundPowerProfile.BACKGROUND_PAUSED
+        runCurrent()
+        advanceTimeBy(300_000L)
+        runCurrent()
+        assertEquals("Background pause must suppress all wakeups", 3, wakeups.get())
+
+        // 6. Return to foreground -> wakes again after exact 30s interval.
+        powerProfile.value = BackgroundPowerProfile.FOREGROUND
+        runCurrent()
+        advanceTimeBy(30_000L)
+        runCurrent()
+        assertEquals("Foreground return must resume exact standCycleSeconds wakeups", 4, wakeups.get())
+
+        job.cancel()
     }
 
     @Test

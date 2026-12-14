@@ -1540,7 +1540,7 @@ class GlesWorldRenderer(
                 } else {
                     null
                 }
-            val sig = objectSignature(o, lod, ownerAv?.localId ?: 0L, maxBonesSupported)
+            val sig = objectSignature(o, lod, ownerAv?.localId ?: 0L, maxBonesSupported, attachRoot?.attachmentPoint ?: 0)
 
             val existing = drawn[o.localId]
             val d =
@@ -2201,67 +2201,17 @@ class GlesWorldRenderer(
         ownerAv: SimObject?,
         attachRoot: SimObject?,
     ) {
-        val (px, py, pz, q, sx, sy, sz) =
-            when {
-                o.isAvatar -> {
-                    TransformTuple(pos.x, pos.y, pos.z, rot, 1f, 1f, 1f)
-                }
-
-                ownerAv != null && attachRoot != null -> {
-                    val res =
-                        avatarTracker.attachmentWorldTransform(
-                            ownerAv,
-                            pos,
-                            rot,
-                            attachRoot,
-                            o,
-                            session.scene,
-                            d.isRiggedAttachment,
-                        )
-                    if (res != null) {
-                        TransformTuple(
-                            res.first.x,
-                            res.first.y,
-                            res.first.z,
-                            res.second,
-                            res.third.x,
-                            res.third.y,
-                            res.third.z,
-                        )
-                    } else {
-                        TransformTuple(pos.x, pos.y, pos.z, rot, abs(o.scale.x), abs(o.scale.y), abs(o.scale.z))
-                    }
-                }
-
-                d.isAnimesh -> {
-                    TransformTuple(pos.x, pos.y, pos.z, rot, 1f, 1f, 1f)
-                }
-
-                else -> {
-                    TransformTuple(pos.x, pos.y, pos.z, rot, abs(o.scale.x), abs(o.scale.y), abs(o.scale.z))
-                }
-            }
-        d.worldCenterPos = Vec3(px, py, pz)
-        d.worldCenterRot = q
-        d.appliedScale = Vec3(sx, sy, sz)
-        d.worldHalfExtents =
-            Vec3(
-                maxOf(0.04f, abs(sx) * d.localHalfExtents.x),
-                maxOf(0.04f, abs(sy) * d.localHalfExtents.y),
-                maxOf(0.04f, abs(sz) * d.localHalfExtents.z),
-            )
-        Geometry.transform(px, py, pz, q.x, q.y, q.z, q.w, sx, sy, sz, out = d.tx)
+        updateGlesObjectTransform(
+            d = d,
+            o = o,
+            pos = pos,
+            rot = rot,
+            ownerAv = ownerAv,
+            attachRoot = attachRoot,
+            avatarTracker = avatarTracker,
+            scene = session.scene,
+        )
     }
-
-    private data class TransformTuple(
-        val px: Float,
-        val py: Float,
-        val pz: Float,
-        val rot: Quat,
-        val sx: Float,
-        val sy: Float,
-        val sz: Float,
-    )
 
     private fun stepDynamicGeometry(dt: Float, nowNanos: Long) {
         val drawCacheInvalidated =
@@ -2283,6 +2233,7 @@ class GlesWorldRenderer(
                         scratchPool = sharedPool.geometryScratchPool,
                     )
                 },
+                camPos = camPos,
             )
         if (drawCacheInvalidated) retainedDrawCache.invalidate()
     }
@@ -2294,6 +2245,10 @@ class GlesWorldRenderer(
      * transition or newly allocated/resized bone scratch arrays).
      */
     internal object GlesDynamicGeometryStepper {
+        /** Match Filament `WorldRenderer.AVATAR_SKIN_DISTANCE` / `AVATAR_GPU_SKIN_DISTANCE`. */
+        const val AVATAR_SKIN_DISTANCE = 48f
+        const val AVATAR_GPU_SKIN_DISTANCE = 96f
+
         fun step(
             drawn: Map<Long, GlesDrawnObject>,
             animatedDrawnIds: Set<Long>,
@@ -2306,14 +2261,33 @@ class GlesWorldRenderer(
             updateObjectTransform: (GlesDrawnObject, SimObject, Vec3, Quat, SimObject?, SimObject?) -> Unit,
             updateRiggedPose: (GlesDrawnObject, LlMesh.MeshSkin, AvatarPose, List<MeshFace>) -> Boolean,
             updateStaticVertices: (GlesMeshBuffer, MeshFace) -> Unit,
+            camPos: FloatArray? = null,
+            maxSkinDistance: Float = AVATAR_SKIN_DISTANCE,
+            maxGpuSkinDistance: Float = AVATAR_GPU_SKIN_DISTANCE,
         ): Boolean {
             var drawCacheInvalidated = false
+            val maxSkinD2 = maxSkinDistance * maxSkinDistance
+            val maxGpuSkinD2 = maxGpuSkinDistance * maxGpuSkinDistance
+
+            fun isWithinReskinDistance(
+                worldPos: Vec3,
+                isGpuSkinned: Boolean,
+            ): Boolean {
+                if (camPos == null || camPos.size < 3) return true
+                val dx = worldPos.x - camPos[0]
+                val dy = worldPos.y - camPos[1]
+                val dz = worldPos.z - camPos[2]
+                val limitD2 = if (isGpuSkinned) maxGpuSkinD2 else maxSkinD2
+                return dx * dx + dy * dy + dz * dz <= limitD2
+            }
 
             fun reskinRiggedIfNeeded(
                 d: GlesDrawnObject,
                 ownerLocalId: Long,
                 isAnimesh: Boolean,
+                worldPos: Vec3,
             ) {
+                if (!isWithinReskinDistance(worldPos, d.isGpuSkinned)) return
                 val decoded = d.riggedDecoded ?: return
                 val skin = decoded.skin ?: return
                 val pose: AvatarPose
@@ -2366,16 +2340,18 @@ class GlesWorldRenderer(
                 } else if (d.isBodyAttachment && d.ownerAvatarLocalId != null) {
                     val ownerAv = scene.get(d.ownerAvatarLocalId)
                     val attachRoot = scene.attachmentRoot(o)
-                    if (ownerAv != null && attachRoot != null) {
-                        scene.interpolatedWorldTransform(ownerAv, nowNanos)?.let { avWt ->
-                            updateObjectTransform(d, o, avWt.first, avWt.second, ownerAv, attachRoot)
-                        }
+                    val avWt = ownerAv?.let { scene.interpolatedWorldTransform(it, nowNanos) }
+                    if (ownerAv != null && attachRoot != null && avWt != null) {
+                        updateObjectTransform(d, o, avWt.first, avWt.second, ownerAv, attachRoot)
                     }
-                    if (d.isRiggedAttachment && d.riggedDecoded?.skin != null) {
-                        reskinRiggedIfNeeded(d, d.ownerAvatarLocalId, isAnimesh = false)
+                    if (d.isRiggedAttachment && d.riggedDecoded?.skin != null && avWt != null) {
+                        reskinRiggedIfNeeded(d, d.ownerAvatarLocalId, isAnimesh = false, avWt.first)
                     }
                 } else if (d.isAnimesh && d.riggedDecoded?.skin != null) {
-                    reskinRiggedIfNeeded(d, localId, isAnimesh = true)
+                    val wt = scene.interpolatedWorldTransform(o, nowNanos)
+                    if (wt != null) {
+                        reskinRiggedIfNeeded(d, localId, isAnimesh = true, wt.first)
+                    }
                 }
             }
 
@@ -3398,7 +3374,8 @@ class GlesWorldRenderer(
                 warmReadyPrefetches = tex::warmReadyPrefetches,
                 warmPreviewMip = tex::warmPreviewMip,
                 isResident = { tex.peekResident(it) != null },
-                recordPrefetchHint = tex::recordPrefetchHint,
+                recordPrefetchUsageHint = tex::recordPrefetchHint,
+                warmPreviewMipWithUsageHint = tex::warmPreviewMip,
             )
         if (warmed > 0 && hasPendingDrawTextures) retainedDrawCache.invalidate()
     }
@@ -3729,17 +3706,19 @@ class GlesWorldRenderer(
         decision: VSyncDecision,
     ) = surfaceFrameRateApplier.apply(surface, decision)
 
-    private fun objectSignature(
+    internal fun objectSignature(
         o: SimObject,
         lod: String?,
         ownerKey: Long,
         maxBonesSupported: Int = GlesShaderCatalog.MAX_GPU_BONES_ES3,
+        attachmentPoint: Int = 0,
     ): Int = computeGlesObjectSignature(
         o = o,
         lod = lod,
         ownerKey = ownerKey,
         gpuSkinningEnabled = gpuSkinningEnabled,
         maxBonesSupported = maxBonesSupported,
+        attachmentPoint = attachmentPoint,
     )
 
     override fun trimMemory(aggressive: Boolean) {
@@ -4159,23 +4138,111 @@ internal fun resolveGlesScaledSurfaceSize(
 }
 
 /**
+ * Pure-Kotlin transform updater backing `GlesWorldRenderer.updateObjectTransform`.
+ * Returns early without mutating [d] when `attachmentWorldTransform` returns `null`
+ * (e.g. a linkset child arriving before its attachment root), matching Filament's `WorldRenderer`.
+ */
+internal fun updateGlesObjectTransform(
+    d: GlesDrawnObject,
+    o: SimObject,
+    pos: Vec3,
+    rot: Quat,
+    ownerAv: SimObject?,
+    attachRoot: SimObject?,
+    avatarTracker: SharedAvatarPoseCoordinator,
+    scene: SceneStore,
+) {
+    val px: Float
+    val py: Float
+    val pz: Float
+    val q: Quat
+    val sx: Float
+    val sy: Float
+    val sz: Float
+    when {
+        o.isAvatar -> {
+            px = pos.x
+            py = pos.y
+            pz = pos.z
+            q = rot
+            sx = 1f
+            sy = 1f
+            sz = 1f
+        }
+
+        ownerAv != null && attachRoot != null -> {
+            val res =
+                avatarTracker.attachmentWorldTransform(
+                    ownerAv,
+                    pos,
+                    rot,
+                    attachRoot,
+                    o,
+                    scene,
+                    d.isRiggedAttachment,
+                ) ?: return
+            px = res.first.x
+            py = res.first.y
+            pz = res.first.z
+            q = res.second
+            sx = res.third.x
+            sy = res.third.y
+            sz = res.third.z
+        }
+
+        d.isAnimesh -> {
+            px = pos.x
+            py = pos.y
+            pz = pos.z
+            q = rot
+            sx = 1f
+            sy = 1f
+            sz = 1f
+        }
+
+        else -> {
+            px = pos.x
+            py = pos.y
+            pz = pos.z
+            q = rot
+            sx = abs(o.scale.x)
+            sy = abs(o.scale.y)
+            sz = abs(o.scale.z)
+        }
+    }
+    d.worldCenterPos = Vec3(px, py, pz)
+    d.worldCenterRot = q
+    d.appliedScale = Vec3(sx, sy, sz)
+    d.worldHalfExtents =
+        Vec3(
+            maxOf(0.04f, abs(sx) * d.localHalfExtents.x),
+            maxOf(0.04f, abs(sy) * d.localHalfExtents.y),
+            maxOf(0.04f, abs(sz) * d.localHalfExtents.z),
+        )
+    Geometry.transform(px, py, pz, q.x, q.y, q.z, q.w, sx, sy, sz, out = d.tx)
+}
+
+/**
  * Pure-Kotlin geometry signature helper for [GlesWorldRenderer] and [GlesHudPass].
  * Keyed by [maxBonesSupported] so rigged VBOs rebuild immediately if deferred `RIGGED_MESH`
  * compilation falls back from ES 3.0 (56 bones) to ES 2.0 (24 bones), while callers that omit
  * [maxBonesSupported] (such as HUD prims) keep a stable default signature.
+ * Includes [attachmentPoint] so moving an attachment between slots invalidates cached render state.
  */
 internal fun computeGlesObjectSignature(
     o: SimObject,
     lod: String?,
     ownerKey: Long,
-    gpuSkinningEnabled: Boolean,
+    gpuSkinningEnabled: Boolean = false,
     maxBonesSupported: Int = GlesShaderCatalog.MAX_GPU_BONES_ES3,
+    attachmentPoint: Int = 0,
 ): Int {
     var h = o.pcode.hashCode()
     h = h * 31 + (o.sculpt?.hashCode() ?: o.params.hashCode())
     h = h * 31 + (lod?.hashCode() ?: 0)
     h = h * 31 + Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
     h = h * 31 + ownerKey.hashCode()
+    h = h * 31 + attachmentPoint
     h = h * 31 + (if (o.flexible != null) 1 else 0)
     h = h * 31 + (if (o.isAnimesh) 1 else 0)
     h = h * 31 + (if (gpuSkinningEnabled) 1 else 0)

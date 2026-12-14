@@ -229,6 +229,9 @@ object Msg {
 
     /** LoadURL: Low 194, Trusted, Zerocoded (message_template.msg). An object script's llLoadURL web link prompt. */
     val LoadURL = low(194)
+
+    /** ScriptTeleportRequest: Low 195, Trusted, Zerocoded (message_template.msg). An object script's llMapDestination world-map request. */
+    val ScriptTeleportRequest = low(195)
     val ParcelPropertiesUpdate = low(198)
     val ParcelReturnObjects = low(199)
     val ParcelSetOtherCleanTime = low(200)

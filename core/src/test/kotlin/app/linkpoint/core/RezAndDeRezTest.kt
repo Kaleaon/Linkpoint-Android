@@ -12,6 +12,8 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireReader
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -22,6 +24,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -32,6 +35,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 class RezAndDeRezTest {
 
@@ -476,6 +480,134 @@ class RezAndDeRezTest {
                 decoded,
             )
         } finally {
+            try {
+                session.logout()
+            } catch (_: Throwable) {
+            }
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun derezAndDeleteResolveChildPrimsToLinksetRootAndRejectAvatarsAndAttachments() = runBlocking {
+        val sim = FakeSim()
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val notices = CopyOnWriteArrayList<ViewerNotice>()
+        val noticeJob = scope.launch(Dispatchers.Unconfined) {
+            session.notices.collect { notices += it }
+        }
+        try {
+            session.connect(buildLogin(sim, ""))
+
+            val avatarLocalId = 10L
+            val attachRootLocalId = 20L
+            val attachChildLocalId = 21L
+            val worldRootLocalId = 500L
+            val worldChildLocalId = 501L
+            val worldGrandchildLocalId = 502L
+
+            session.scene.putForTest(SimObject(localId = avatarLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+            session.scene.putForTest(
+                SimObject(
+                    localId = attachRootLocalId,
+                    fullId = UUID.randomUUID(),
+                    parentId = avatarLocalId,
+                    attachmentPoint = 1,
+                ),
+            )
+            session.scene.putForTest(
+                SimObject(
+                    localId = attachChildLocalId,
+                    fullId = UUID.randomUUID(),
+                    parentId = attachRootLocalId,
+                ),
+            )
+            session.scene.putForTest(SimObject(localId = worldRootLocalId, fullId = UUID.randomUUID(), parentId = 0L))
+            session.scene.putForTest(SimObject(localId = worldChildLocalId, fullId = UUID.randomUUID(), parentId = worldRootLocalId))
+            session.scene.putForTest(SimObject(localId = worldGrandchildLocalId, fullId = UUID.randomUUID(), parentId = worldChildLocalId))
+
+            // Avatars and worn attachments (both root and child prims) must be rejected with an error notice and zero packets.
+            for (rejectedId in listOf(avatarLocalId, attachRootLocalId, attachChildLocalId)) {
+                val beforeCount = notices.size
+                session.takeObject(rejectedId)
+                session.takeCopyObject(rejectedId)
+                session.returnObject(rejectedId)
+                session.trashObject(rejectedId)
+                session.deleteObject(rejectedId)
+                val addedErrors = notices.drop(beforeCount).filterIsInstance<ViewerNotice.Error>()
+                assertEquals(
+                    "All 5 derez/delete calls on localId=$rejectedId must emit ViewerNotice.Error",
+                    5,
+                    addedErrors.size,
+                )
+            }
+            assertTrue(
+                "No DeRezObject packets may be sent for avatar or worn attachments",
+                sim.receivedPackets.none { it.first == Msg.DeRezObject },
+            )
+            assertTrue(
+                "No ObjectDelete packets may be sent for avatar or worn attachments",
+                sim.receivedPackets.none { it.first == Msg.ObjectDelete },
+            )
+
+            // Child prims of a rezzed world linkset must resolve to the linkset root localId.
+            session.takeObject(worldChildLocalId)
+            session.takeCopyObject(worldGrandchildLocalId)
+            session.returnObject(worldChildLocalId)
+            session.trashObject(worldGrandchildLocalId)
+            session.deleteObject(worldChildLocalId)
+
+            val derezPackets = sim.awaitState(what = "4 resolved DeRezObject packets") { f ->
+                val found = f.receivedPackets.filter { it.first == Msg.DeRezObject }
+                if (found.size >= 4) found else null
+            }
+            val deletePackets = sim.awaitState(what = "1 resolved ObjectDelete packet") { f ->
+                val found = f.receivedPackets.filter { it.first == Msg.ObjectDelete }
+                if (found.isNotEmpty()) found else null
+            }
+
+            assertEquals(4, derezPackets.size)
+            for ((_, body) in derezPackets) {
+                val r = WireReader(body)
+                assertEquals(sim.agent, r.uuid())
+                r.uuid() // SessionID
+                r.uuid() // GroupID
+                r.u8() // Destination
+                r.uuid() // DestinationID
+                r.uuid() // TransactionID
+                assertEquals(1, r.u8()) // PacketCount
+                assertEquals(0, r.u8()) // PacketNumber
+                assertEquals(1, r.u8()) // ObjectData count
+                assertEquals(worldRootLocalId, r.u32())
+            }
+
+            assertEquals(1, deletePackets.size)
+            val dr = WireReader(deletePackets[0].second)
+            assertEquals(sim.agent, dr.uuid())
+            dr.uuid() // SessionID
+            dr.u8() // Force
+            assertEquals(1, dr.u8()) // ObjectData count
+            assertEquals(worldRootLocalId, dr.u32())
+        } finally {
+            noticeJob.cancel()
             try {
                 session.logout()
             } catch (_: Throwable) {
