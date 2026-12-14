@@ -305,8 +305,6 @@
     <string name="world_sound_world_master_volume">World master volume</string>
     <string name="world_sound_world_master_note">Mutes 3D sound, parcel music, and parcel media. UI chimes stay independent.</string>
     <string name="world_sound_stereo_test">Stereo L→R Test</string>
-    <string name="world_sound_im_chime">IM Chime</string>
-    <string name="world_sound_teleport">Teleport</string>
     <string name="world_sound_stream_status">Stream status: %1$s</string>
     <string name="world_sound_custom_stream_url_override_optional">Custom stream URL override (optional)</string>
     <string name="world_sound_https_stream_example_com_listen" translatable="false">https://stream.example.com/listen.pls</string>
