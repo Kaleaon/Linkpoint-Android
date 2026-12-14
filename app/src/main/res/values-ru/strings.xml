@@ -709,4 +709,11 @@
         <item quantity="many">Сброшено %1$d категорий настроек</item>
         <item quantity="other">Сброшено %1$d категории настроек</item>
     </plurals>
+    <string name="frame_rate_cap_title">Ограничение частоты кадров</string>
+    <string name="frame_rate_cap_summary">Ограничивает FPS области просмотра независимо от режима энергосбережения без снижения разрешения рендеринга или визуальных эффектов. Более строгие лимиты питания сохраняют приоритет.</string>
+    <string name="frame_rate_cap_auto">Авто</string>
+    <string name="frame_rate_cap_24">24 FPS</string>
+    <string name="frame_rate_cap_30">30 FPS</string>
+    <string name="frame_rate_cap_45">45 FPS</string>
+    <string name="frame_rate_cap_60">60 FPS</string>
 </resources>

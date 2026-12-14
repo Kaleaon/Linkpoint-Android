@@ -564,4 +564,41 @@
     <string name="shell_login_biometric_subtitle">Подтвердите личность, чтобы подставить сохранённый пароль для %1$s</string>
     <string name="shell_login_biometric_cancelled">Биометрическая разблокировка отменена. Введите пароль вручную или попробуйте снова.</string>
     <string name="shell_login_biometric_failed">Ошибка биометрической разблокировки: %1$s</string>
+
+    <!-- Unified QR pairing & zero-permission scanner -->
+    <string name="qr_action_show">Показать QR</string>
+    <string name="qr_action_scan">Сканировать QR</string>
+    <string name="qr_action_close">Закрыть панель QR</string>
+    <string name="qr_sheet_title_mcp">Привязать клиент MCP</string>
+    <string name="qr_sheet_title_local_region">Поделиться локальным регионом</string>
+    <string name="qr_sheet_title_slurl">Поделиться местом</string>
+    <string name="qr_screen_capture_blocked">Захват экрана заблокирован, пока показаны секреты</string>
+    <string name="qr_mcp_include_secrets_title">Включить секретные токены</string>
+    <string name="qr_mcp_include_secrets_summary">Встраивает bearer-токен из Android Keystore в QR-код</string>
+    <string name="qr_mcp_secrets_warning_title">Включить секретные токены в QR-код?</string>
+    <string name="qr_mcp_secrets_warning_body">Любой, кто отсканирует этот QR-код, получит ваш bearer-токен MCP (и relay-токен, если включён) и сможет управлять этой сессией. Захват экрана будет заблокирован, пока показаны секреты.</string>
+    <string name="qr_mcp_secrets_warning_confirm">Включить токены</string>
+    <string name="qr_summary_endpoint">Адрес</string>
+    <string name="qr_summary_tls">TLS</string>
+    <string name="qr_summary_login_url">URL входа</string>
+    <string name="qr_summary_invite_code">Код приглашения</string>
+    <string name="qr_summary_destination">Назначение</string>
+    <string name="qr_summary_slurl">SLurl</string>
+    <string name="qr_copy_client_config">Копировать конфиг клиента</string>
+    <string name="qr_copy_invite">Копировать приглашение</string>
+    <string name="qr_copy_slurl">Копировать SLurl</string>
+    <string name="qr_copied_notice">Скопировано!</string>
+    <string name="qr_code_content_description">QR-код для %1$s</string>
+    <string name="qr_encode_error">Не удалось создать QR-код для этих данных.</string>
+    <string name="qr_fallback_dialog_title">Сканировать QR с изображения</string>
+    <string name="qr_fallback_dialog_body">Сканирование QR в реальном времени требует сервисы Google Play. Вы всё равно можете распознать сохранённый скриншот QR-кода с устройства.</string>
+    <string name="qr_fallback_choose_image">Выбрать изображение QR</string>
+    <string name="qr_scan_error_unrecognized">В этом QR-коде не найден поддерживаемый SLurl Linkpoint или код привязки.</string>
+    <string name="qr_scan_error_no_qr_in_image">Не удалось найти читаемый QR-код на выбранном изображении.</string>
+    <string name="qr_scan_error_non_lan">QR-код локального региона отклонён: разрешены только частные адреса Wi-Fi/LAN.</string>
+    <string name="qr_scan_confirm_local_region_title">Подключиться к отсканированному локальному региону?</string>
+    <string name="qr_scan_confirm_local_region_body">Проверьте LAN URL входа и 8-значный код приглашения перед заполнением. Подключайтесь только в доверенных сетях Wi-Fi.</string>
+    <string name="qr_scan_confirm_apply">Заполнить данные</string>
+    <string name="qr_places_share_current_cd">Показать QR-код для текущего места</string>
+    <string name="qr_places_share_item_cd">Показать QR-код для %1$s</string>
 </resources>

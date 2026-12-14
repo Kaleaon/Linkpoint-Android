@@ -575,7 +575,8 @@
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA и SSR приостановлены при активной экономии батареи.</string>
     <string name="world_phototools_quality_gles_note">Для SSAO, TAA/MSAA и SSR требуется Filament PBR.</string>
     <string name="world_quick_prefs_audio_section">Звук и сигналы</string>
-    <string name="world_quick_prefs_audio_master_mute">Откл. всё</string>
+    <string name="world_quick_prefs_audio_master_mute">Откл. звук мира</string>
+    <string name="world_quick_prefs_audio_ui_chimes">Звуки интерфейса</string>
     <string name="world_quick_prefs_audio_chat">Чат</string>
     <string name="world_quick_prefs_audio_im_groups">ЛС и группы</string>
     <string name="world_quick_prefs_audio_offers">Предложения</string>
@@ -668,4 +669,13 @@
     <string name="hud_layout_reset_button">Сбросить макет HUD</string>
     <string name="hud_layout_preview_cd">Предпросмотр макета наложений HUD: масштаб %1$d%%, горизонтальный отступ %2$d%%, верхний %3$d%%, нижний %4$d%%</string>
     <string name="world_hud_menu_scale_padding">Глобальный масштаб и отступы…</string>
+    <string name="teleport_failed_with_reason">Телепортация не удалась: %1$s</string>
+    <string name="teleport_error_no_host">Не удалось найти точку назначения телепортации. Возможно, регион отключён или больше не существует.</string>
+    <string name="teleport_error_landmark_not_found">Не удалось найти точку назначения по закладке.</string>
+    <string name="teleport_error_region_full">Целевой регион переполнен.</string>
+    <string name="teleport_error_access_denied">Доступ к точке назначения телепортации ограничен.</string>
+    <string name="teleport_error_maturity_restricted">Настройки возрастных ограничений вашего аккаунта не позволяют перейти в это место.</string>
+    <string name="teleport_error_payment_info_required">Для посещения этого места требуются сохранённые платёжные данные.</string>
+    <string name="teleport_error_in_progress">Другая телепортация уже выполняется.</string>
+    <string name="teleport_error_cancelled">Телепортация отменена.</string>
 </resources>
