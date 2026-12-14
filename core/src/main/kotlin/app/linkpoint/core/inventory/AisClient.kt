@@ -152,6 +152,15 @@ interface AisOperations {
         "updateItemProperties not implemented by ${this::class.simpleName}",
     )
 
+    suspend fun updateItemPropertiesWithVersions(
+        itemId: String,
+        update: InventoryItemPropertiesUpdate,
+    ): AisMutationResult<String> = AisMutationResult(
+        value = updateItemProperties(itemId, update),
+        categoryVersions = emptyMap(),
+        usedAis = true,
+    )
+
     suspend fun moveItem(
         itemId: String,
         targetFolderId: String,
@@ -493,7 +502,12 @@ class AisClient(
     override suspend fun updateItemProperties(
         itemId: String,
         update: InventoryItemPropertiesUpdate,
-    ): String {
+    ): String = updateItemPropertiesWithVersions(itemId, update).value
+
+    override suspend fun updateItemPropertiesWithVersions(
+        itemId: String,
+        update: InventoryItemPropertiesUpdate,
+    ): AisMutationResult<String> {
         val fields = LinkedHashMap<String, Any>()
         update.name?.let { fields["name"] = it }
         update.description?.let { fields["desc"] = it }
@@ -526,8 +540,15 @@ class AisClient(
                 body = bodyPayload,
                 headers = mapOf("Content-Type" to CONTENT_TYPE_LLSD_XML),
             )
-        notifyFolderVersions(response.body)
-        return extractIdFromResponse(response.body, itemId)
+        val versions = extractCategoryVersions(response.body)
+        if (versions.isNotEmpty()) {
+            onFolderVersionsUpdated?.invoke(versions)
+        }
+        return AisMutationResult(
+            value = extractIdFromResponse(response.body, itemId),
+            categoryVersions = versions,
+            usedAis = true,
+        )
     }
 
     override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String {

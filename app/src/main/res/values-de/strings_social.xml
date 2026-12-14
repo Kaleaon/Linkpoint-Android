@@ -61,6 +61,7 @@
     <string name="notif_direct_reply_disconnected_text">Antwortet nicht gesendet — getrennt; Tippen Sie auf Wiederverbindung.</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
     <string name="notif_direct_reply_queued_status">In Warteschlange · wird nach Wiederverbindung gesendet</string>
+    <string name="notif_direct_reply_session_changed_text">Antwort nicht gesendet — aktives Grid oder Konto geändert.</string>
     <string name="notif_direct_reply_you">Sie</string>
     <string name="notif_fallback_conference">Konferenz</string>
     <string name="notif_fallback_group">Gruppe</string>

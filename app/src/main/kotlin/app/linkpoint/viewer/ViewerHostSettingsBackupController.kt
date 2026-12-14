@@ -100,6 +100,7 @@ internal class ViewerHostSettingsBackupController(
         host.lodFactor.value = prefs.lodFactor
         host.dynamicResolutionEnabled.value = prefs.dynamicResolutionEnabled
         host.batterySaverEnabled.value = prefs.batterySaverEnabled
+        host.displayPowerMonitor.updateAppBatterySaver(prefs.batterySaverEnabled)
         host.vsyncMode.value = VSyncMode.byKey(prefs.vsyncModeKey)
         host._frameRateCap.value = FrameRateCap.byKey(prefs.frameRateCapKey)
         host.predictiveTexturePreloading.value = prefs.predictiveTexturePreloading
@@ -160,6 +161,13 @@ internal class ViewerHostSettingsBackupController(
         host.notifyLocalChat.value = prefs.notifyLocalChat
         host.notifyInventoryOffers.value = prefs.notifyInventoryOffers
         host.notifyWorldAlerts.value = prefs.notifyWorldAlerts
+        host.notifyRadarAlerts.value = prefs.notifyRadarAlerts
+        host.radarAlertChatRange.value = prefs.radarAlertChatRange
+        host.radarAlertDrawDistance.value = prefs.radarAlertDrawDistance
+        host.radarAlertRegion.value = prefs.radarAlertRegion
+        host.radarAlertLocalChat.value = prefs.radarAlertLocalChat
+        host.radarAlertToast.value = prefs.radarAlertToast
+        host.radarAlertSound.value = prefs.radarAlertSound
         host.notifyIncomingVoiceCalls.value = prefs.notifyIncomingVoiceCalls
         host.keywordAlertConfig.value = prefs.loadKeywordAlertConfig()
         syncNotificationTonesFromPrefs()
@@ -168,9 +176,10 @@ internal class ViewerHostSettingsBackupController(
         host.rlvaTrustedOwners.value = prefs.loadRlvaTrustedOwners()
         host.lovenseConfig.value = prefs.loadLovenseConfig()
         val accountKey = host.activeAccountKey()
-        host.aoProfile.value = prefs.loadAoProfile(accountKey)
+        val legacyAccount = host.legacyActiveAccountKey()
+        host.aoProfile.value = prefs.loadAoProfile(accountKey, legacyAccount)
         host.assetBlacklistStore.loadPermanent(
-            entries = prefs.loadAssetBlacklist(accountKey),
+            entries = prefs.loadAssetBlacklist(accountKey, legacyAccount),
             clearTemporary = false,
             selfAvatarId = host.session.selfId,
         )

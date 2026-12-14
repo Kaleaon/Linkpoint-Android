@@ -60,6 +60,7 @@
     <string name="notif_direct_reply_disconnected_text">Reply not sent — disconnected. Tap to reconnect.</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
     <string name="notif_direct_reply_queued_status">Queued · will send on reconnect</string>
+    <string name="notif_direct_reply_session_changed_text">Reply not sent — active grid or account changed.</string>
     <string name="notif_direct_reply_you">You</string>
     <string name="notif_fallback_conference">Conference</string>
     <string name="notif_fallback_group">Group</string>

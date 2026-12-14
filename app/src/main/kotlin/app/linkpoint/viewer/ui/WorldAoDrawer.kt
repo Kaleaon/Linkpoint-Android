@@ -159,8 +159,21 @@ fun WorldAoDrawer(
     val liveSubtitle =
         when {
             !runtime.enabled -> "Off · ${activeSet.name} (${activeSet.totalAnimationCount()} anims)"
+
+            runtime.yieldedToHudAo -> {
+                val src = runtime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: "HUD AO"
+                "Yielded to $src"
+            }
+
+            runtime.hudAoConflictDetected && runtime.playingName != null -> {
+                val src = runtime.hudAoConflictSourceName?.takeIf { it.isNotBlank() } ?: "HUD AO"
+                "${runtime.detectedSlot.shortLabel} · ${runtime.playingName} · HUD conflict ($src)"
+            }
+
             runtime.playingName != null -> "${runtime.detectedSlot.shortLabel} · ${runtime.playingName}"
+
             runtime.detectedSlot == AoSlot.SIT && !activeSet.overrideSits -> "Paused on furniture sit"
+
             else -> "Active · ${runtime.detectedSlot.shortLabel} (no override assigned)"
         }
 

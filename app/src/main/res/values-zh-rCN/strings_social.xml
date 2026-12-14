@@ -57,6 +57,7 @@
     <string name="notif_direct_reply_disconnected_text">未发送回复 —— 已断开 。 连接 。</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
     <string name="notif_direct_reply_queued_status">已排队 · 重新连接后将发送</string>
+    <string name="notif_direct_reply_session_changed_text">未发送回复 — 当前网格或账号已更改。</string>
     <string name="notif_direct_reply_you">你个</string>
     <string name="notif_fallback_conference">会议</string>
     <string name="notif_fallback_group">群组</string>

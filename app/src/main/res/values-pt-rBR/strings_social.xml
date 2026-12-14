@@ -65,6 +65,7 @@
     <string name="notif_direct_reply_disconnected_text">Resposta não enviada, desconectada.</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
     <string name="notif_direct_reply_queued_status">Na fila · será enviada ao reconectar</string>
+    <string name="notif_direct_reply_session_changed_text">Resposta não enviada — a grade ou conta ativa mudou.</string>
     <string name="notif_direct_reply_you">Você.</string>
     <string name="notif_fallback_conference">Conferência</string>
     <string name="notif_fallback_group">Grupo</string>

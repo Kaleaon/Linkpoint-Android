@@ -69,6 +69,7 @@
     <string name="notif_direct_reply_disconnected_text">Ответ не отправлен — нет подключения. Нажмите, чтобы переподключиться.</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
     <string name="notif_direct_reply_queued_status">В очереди · отправится после переподключения</string>
+    <string name="notif_direct_reply_session_changed_text">Ответ не отправлен — активная сеть или аккаунт изменились.</string>
     <string name="notif_direct_reply_you">Вы</string>
     <string name="notif_fallback_conference">Конференция</string>
     <string name="notif_fallback_group">Группа</string>

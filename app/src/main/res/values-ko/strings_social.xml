@@ -57,6 +57,7 @@
     <string name="notif_direct_reply_disconnected_text">대답은 전송되지 않습니다 - 분리. 다시 연결 탭.</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
     <string name="notif_direct_reply_queued_status">대기 중 · 다시 연결되면 전송됩니다</string>
+    <string name="notif_direct_reply_session_changed_text">답장이 전송되지 않았습니다 — 활성 그리드 또는 계정이 변경되었습니다.</string>
     <string name="notif_direct_reply_you">나</string>
     <string name="notif_fallback_conference">컨퍼런스</string>
     <string name="notif_fallback_group">그룹</string>

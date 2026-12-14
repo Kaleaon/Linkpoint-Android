@@ -65,6 +65,7 @@
     <string name="notif_direct_reply_disconnected_text">Réponse non envoyée — déconnectée. Appuyez sur pour se reconnecter.</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
     <string name="notif_direct_reply_queued_status">En file d\'attente · envoi à la reconnexion</string>
+    <string name="notif_direct_reply_session_changed_text">Réponse non envoyée — la grille ou le compte actif a changé.</string>
     <string name="notif_direct_reply_you">Toi</string>
     <string name="notif_fallback_conference">Conférence</string>
     <string name="notif_fallback_group">Groupe</string>

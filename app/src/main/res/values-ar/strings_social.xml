@@ -77,6 +77,7 @@
     <string name="notif_direct_reply_disconnected_text">الرد لم يُرسَل - مُنقطع -</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
     <string name="notif_direct_reply_queued_status">في قائمة الانتظار · سيتم الإرسال عند إعادة الاتصال</string>
+    <string name="notif_direct_reply_session_changed_text">لم يُرسَل الرد — تغيّرت الشبكة أو الحساب النشط.</string>
     <string name="notif_direct_reply_you">أنت</string>
     <string name="notif_fallback_conference">مؤتمر</string>
     <string name="notif_fallback_group">مجموعة</string>

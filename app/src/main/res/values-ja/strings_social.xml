@@ -57,6 +57,7 @@
     <string name="notif_direct_reply_disconnected_text">返信が送信されない — 切断。 タップして再接続します。</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
     <string name="notif_direct_reply_queued_status">送信待ち · 再接続後に送信されます</string>
+    <string name="notif_direct_reply_session_changed_text">返信は送信されませんでした — アクティブなグリッドまたはアカウントが変更されました。</string>
     <string name="notif_direct_reply_you">お問い合わせ</string>
     <string name="notif_fallback_conference">カンファレンス</string>
     <string name="notif_fallback_group">グループ</string>
