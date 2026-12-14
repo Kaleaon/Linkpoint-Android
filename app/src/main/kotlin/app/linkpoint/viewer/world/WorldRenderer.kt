@@ -2854,10 +2854,20 @@ class WorldRenderer(
     )
 
     private fun runPredictiveTexturePreload(nowNanos: Long) {
-        predictivePreloadCoordinator.run(
-            nowNanos, currentBudget.predictivePreloadsAllowed, predictiveTexturePreloadingEnabled,
-            lastCameraPose, aspect.toFloat(), fovDegrees, drawDistanceMeters, batterySaverEnabled,
-            gpuTextures::isResidentFull, gpuTextures::warmReadyPrefetches, gpuTextures::warmPreviewMip,
+        val _ = predictivePreloadCoordinator.run(
+            nowNanos = nowNanos,
+            allowed = currentBudget.predictivePreloadsAllowed,
+            enabled = predictiveTexturePreloadingEnabled,
+            pose = lastCameraPose,
+            aspect = aspect.toFloat(),
+            fovDegrees = fovDegrees,
+            drawDistanceMeters = drawDistanceMeters,
+            batterySaver = batterySaverEnabled,
+            isResidentFull = gpuTextures::isResidentFull,
+            warmReadyPrefetches = gpuTextures::warmReadyPrefetches,
+            warmPreviewMip = gpuTextures::warmPreviewMip,
+            recordPrefetchHint = gpuTextures::recordPrefetchHint,
+            warmPreviewMipWithHint = gpuTextures::warmPreviewMip,
         ) { gpuTextures.peekAnyResident(it) != null }
     }
 

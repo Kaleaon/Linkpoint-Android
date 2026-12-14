@@ -3164,17 +3164,19 @@ class GlesWorldRenderer(
     ) {
         val warmed =
             predictivePreloadCoordinator.run(
-                nowNanos,
-                currentBudget.predictivePreloadsAllowed,
-                predictiveTexturePreloadingEnabled,
-                lastCameraPose,
-                aspect,
-                fovDegrees,
-                drawDistanceMeters,
-                batterySaverEnabled,
-                tex::isResidentFull,
-                tex::warmReadyPrefetches,
-                tex::warmPreviewMip,
+                nowNanos = nowNanos,
+                allowed = currentBudget.predictivePreloadsAllowed,
+                enabled = predictiveTexturePreloadingEnabled,
+                pose = lastCameraPose,
+                aspect = aspect,
+                fovDegrees = fovDegrees,
+                drawDistanceMeters = drawDistanceMeters,
+                batterySaver = batterySaverEnabled,
+                isResidentFull = tex::isResidentFull,
+                warmReadyPrefetches = tex::warmReadyPrefetches,
+                warmPreviewMip = tex::warmPreviewMip,
+                recordPrefetchHint = tex::recordPrefetchHint,
+                warmPreviewMipWithHint = tex::warmPreviewMip,
             ) { tex.peekResident(it) != null }
         if (warmed > 0 && hasPendingDrawTextures) retainedDrawCache.invalidate()
     }

@@ -6,6 +6,8 @@ import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.PredictiveTexturePreloader
+import app.linkpoint.core.scene.PredictiveTextureRequest
+import app.linkpoint.core.scene.PredictiveTextureUsageHint
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import java.util.UUID
@@ -63,6 +65,12 @@ class BackgroundFramePrepWorker(
         }
     }
 
+    /** One queued predictive preload texture ID paired with its merged [PredictiveTextureUsageHint]. */
+    data class QueuedPreloadRequest(
+        val textureId: UUID,
+        val usageHint: PredictiveTextureUsageHint = PredictiveTextureUsageHint.SRGB_COLOR,
+    )
+
     private val executor: ExecutorService =
         Executors.newSingleThreadExecutor { r ->
             Thread(r, threadName).apply { isDaemon = true }
@@ -70,7 +78,7 @@ class BackgroundFramePrepWorker(
     private val busy = AtomicBoolean(false)
     private val preloadBusy = AtomicBoolean(false)
     private val preloadQueueLock = Any()
-    private val queuedPreloadIds = ArrayDeque<UUID>()
+    private val queuedPreloadRequests = ArrayDeque<QueuedPreloadRequest>()
 
     @Volatile private var closed = false
 
@@ -190,23 +198,32 @@ class BackgroundFramePrepWorker(
         prepareTopDownSlab: Boolean = false,
         peekMaterial: (UUID) -> GltfMaterial? = { null },
         isTextureAlreadyReadyOrQueued: (UUID) -> Boolean = { false },
-        requestMip: (UUID, Int) -> Boolean = { id, targetDim ->
-            if (sharedPool != null && textureFetcher != null) {
-                sharedPool.prefetchTextureMipAsync(
-                    fetcher = textureFetcher,
-                    id = id,
-                    targetMaxDimension = targetDim,
-                    prepareTopDownSlab = prepareTopDownSlab,
-                )
-            } else {
-                false
-            }
-        },
+        requestMip: ((UUID, Int) -> Boolean)? = null,
+        requestMipWithHint: ((PredictiveTextureRequest) -> Boolean)? = null,
         decodedMipsCount: () -> Long = { textureFetcher?.preloadedMipCount ?: 0L },
         upgradedMipsCount: () -> Long = { textureFetcher?.upgradedToFullCount ?: 0L },
         batterySaver: Boolean = false,
     ): Boolean {
         if (closed || !preloadBusy.compareAndSet(false, true)) return false
+        val effectiveRequestMipWithHint: (PredictiveTextureRequest) -> Boolean =
+            when {
+                requestMipWithHint != null -> requestMipWithHint
+
+                requestMip != null -> { req -> requestMip(req.textureId, req.targetMaxDimension) }
+
+                sharedPool != null && textureFetcher != null -> { req ->
+                    sharedPool.prefetchTextureMipAsync(
+                        fetcher = textureFetcher,
+                        id = req.textureId,
+                        targetMaxDimension = req.targetMaxDimension,
+                        priorityScore = req.priorityScore,
+                        prepareTopDownSlab = prepareTopDownSlab,
+                        usageHint = req.usageHint,
+                    )
+                }
+
+                else -> { _ -> false }
+            }
         var submitted = false
         runCatching {
             executor.execute {
@@ -223,23 +240,23 @@ class BackgroundFramePrepWorker(
                             nowMs = nowMs,
                             peekMaterial = peekMaterial,
                             isTextureAlreadyReadyOrQueued = isTextureAlreadyReadyOrQueued,
-                            requestMip = requestMip,
+                            requestMipWithHint = effectiveRequestMipWithHint,
                             decodedMipsCount = decodedMipsCount,
                             upgradedMipsCount = upgradedMipsCount,
                             batterySaver = batterySaver,
                         )
                     if (closed) return@execute
                     if (sharedPool != null && textureFetcher != null) {
-                        sharedPool.pumpAsyncStreams(textureFetcher, prepareTopDownSlab = prepareTopDownSlab)
+                        val _ = sharedPool.pumpAsyncStreams(textureFetcher, prepareTopDownSlab = prepareTopDownSlab)
                     }
                     if (queued.isNotEmpty() && !closed && preloader.enabled) {
                         synchronized(preloadQueueLock) {
                             if (!closed && preloader.enabled) {
                                 for (req in queued) {
-                                    if (queuedPreloadIds.size >= MAX_QUEUED_PRELOAD_IDS) {
-                                        queuedPreloadIds.removeFirst()
+                                    if (queuedPreloadRequests.size >= MAX_QUEUED_PRELOAD_IDS) {
+                                        val _ = queuedPreloadRequests.removeFirst()
                                     }
-                                    queuedPreloadIds.addLast(req.textureId)
+                                    queuedPreloadRequests.addLast(QueuedPreloadRequest(req.textureId, req.usageHint))
                                 }
                             }
                         }
@@ -255,24 +272,27 @@ class BackgroundFramePrepWorker(
         return submitted
     }
 
-    /** Drain up to [maxCount] texture IDs newly queued by off-thread predictive preload passes. */
-    fun drainQueuedPreloadIds(maxCount: Int = MAX_QUEUED_PRELOAD_IDS): List<UUID> {
+    /** Drain up to [maxCount] queued predictive preload requests (ID + usage hint) from off-thread passes. */
+    fun drainQueuedPreloadRequests(maxCount: Int = MAX_QUEUED_PRELOAD_IDS): List<QueuedPreloadRequest> {
         if (maxCount <= 0) return emptyList()
         synchronized(preloadQueueLock) {
-            if (queuedPreloadIds.isEmpty()) return emptyList()
-            val count = minOf(maxCount, queuedPreloadIds.size)
-            val out = ArrayList<UUID>(count)
+            if (queuedPreloadRequests.isEmpty()) return emptyList()
+            val count = minOf(maxCount, queuedPreloadRequests.size)
+            val out = ArrayList<QueuedPreloadRequest>(count)
             repeat(count) {
-                out += queuedPreloadIds.removeFirst()
+                out += queuedPreloadRequests.removeFirst()
             }
             return out
         }
     }
 
+    /** Drain up to [maxCount] texture IDs newly queued by off-thread predictive preload passes. */
+    fun drainQueuedPreloadIds(maxCount: Int = MAX_QUEUED_PRELOAD_IDS): List<UUID> = drainQueuedPreloadRequests(maxCount).map { it.textureId }
+
     /** Discard any buffered preload texture IDs (e.g. when preloading is toggled off). */
     fun clearQueuedPreloadIds() {
         synchronized(preloadQueueLock) {
-            queuedPreloadIds.clear()
+            queuedPreloadRequests.clear()
         }
     }
 
