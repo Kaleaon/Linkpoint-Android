@@ -36,11 +36,11 @@ interface UdpInventoryPacketSender {
         newName: String = "",
     )
 
-    fun copyItem(
+    suspend fun copyItem(
         itemId: UUID,
         targetFolderId: UUID,
         newName: String = "",
-    ) {}
+    ): String? = null
 
     fun updateItem(item: InventoryItem) {}
 
@@ -109,19 +109,19 @@ class UdpInventoryDataSource(
         return itemId
     }
 
-    fun copyItem(
+    suspend fun copyItem(
         itemId: String,
         targetFolderId: String,
         newName: String = "",
-    ): String {
+    ): String? {
         val suffix = if (newName.isNotEmpty()) ", newName=$newName" else ""
         operationLog.add("UDP:CopyInventoryItem(itemId=$itemId, targetFolderId=$targetFolderId$suffix)")
-        if (packetSender != null) {
-            val copiedId = folderIdGenerator()
-            packetSender.copyItem(parseUuid(itemId), parseUuid(targetFolderId), newName)
-            return copiedId.toString()
+        val sender = packetSender ?: return null
+        return sender.copyItem(parseUuid(itemId), parseUuid(targetFolderId), newName)?.takeIf {
+            it.isNotBlank() &&
+                !it.equals(itemId, ignoreCase = true) &&
+                !it.equals(targetFolderId, ignoreCase = true)
         }
-        return "udp-copy-$itemId-$targetFolderId"
     }
 
     fun renameItem(
