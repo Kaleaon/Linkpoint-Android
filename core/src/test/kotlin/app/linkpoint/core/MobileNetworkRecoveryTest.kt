@@ -30,6 +30,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -85,28 +86,7 @@ class MobileNetworkRecoveryTest {
         raw = emptyMap(),
     )
 
-    private suspend fun <T> eventually(
-        timeoutMs: Long = 8_000,
-        f: () -> T?,
-    ): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
-    }
-
     private fun scope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
-    private fun collectNotices(
-        s: ViewerSession,
-        scope: CoroutineScope,
-    ): MutableList<ViewerNotice> {
-        val list = CopyOnWriteArrayList<ViewerNotice>()
-        scope.launch(start = CoroutineStart.UNDISPATCHED) { s.notices.collect { list += it } }
-        return list
-    }
 
     // ---- NetworkMonitor handover counter -----------------------------------------------------
 
@@ -352,7 +332,7 @@ class MobileNetworkRecoveryTest {
             val sc = scope()
             val seedFetches = AtomicInteger(0)
             val eqCalls = AtomicInteger(0)
-            val delivered = CopyOnWriteArrayList<String>()
+            val delivered = CompletableDeferred<String>()
 
             val http =
                 FakeHttp { url, _ ->
@@ -372,8 +352,7 @@ class MobileNetworkRecoveryTest {
 
                         url.contains("/eq/") -> {
                             val n = eqCalls.incrementAndGet()
-                            if (delivered.isEmpty()) {
-                                delivered += "SeedRefreshed"
+                            if (delivered.complete("SeedRefreshed")) {
                                 HttpResponse(
                                     200,
                                     Llsd
@@ -391,8 +370,7 @@ class MobileNetworkRecoveryTest {
                                         ).toByteArray(),
                                 )
                             } else {
-                                delay(40)
-                                HttpResponse(499, ByteArray(0))
+                                awaitCancellation()
                             }
                         }
 
@@ -415,7 +393,7 @@ class MobileNetworkRecoveryTest {
                 )
             try {
                 s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
-                eventually { delivered.firstOrNull() }
+                val _ = withTimeout(8_000) { delivered.await() }
                 assertTrue("Expected seed capability to be refreshed after 404", seedFetches.get() >= 2)
                 assertEquals(ConnectionState.CONNECTED, s.state.value)
             } finally {
@@ -442,11 +420,11 @@ class MobileNetworkRecoveryTest {
                 )
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
-                eventually { s.region.value?.takeIf { it.name == "HandoverSim" } }
+                val _ = s.region.awaitState(timeoutMs = 8_000) { it?.name == "HandoverSim" }
 
                 // Seed chat history before handover.
                 s.sendChat("before handover")
-                eventually { sim.chatSeen.firstOrNull { it == "before handover" } }
+                val _ = sim.awaitChat(timeoutMs = 8_000) { it == "before handover" }
                 val chatCountBefore = s.chat.value.size
                 val portBefore = s.currentCircuit!!.localPort
 
@@ -459,7 +437,7 @@ class MobileNetworkRecoveryTest {
 
                 // Verify new packets still reach the simulator after rebind.
                 s.sendChat("after handover")
-                eventually { sim.chatSeen.firstOrNull { it == "after handover" } }
+                val _ = sim.awaitChat(timeoutMs = 8_000) { it == "after handover" }
             } finally {
                 s.logout()
                 sc.cancel()
@@ -486,7 +464,7 @@ class MobileNetworkRecoveryTest {
                 reconnectProbeMs = 150L,
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
-        val notices = collectNotices(s, sc)
+        val notices = s.notices.recordIn(sc)
         val sawReconnecting = AtomicInteger(0)
         val stateCollector =
             sc.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -498,15 +476,13 @@ class MobileNetworkRecoveryTest {
 
             // Must enter RECONNECTING first, then cleanly disconnect after bounded retries exhaust.
             val disconnected =
-                eventually(timeoutMs = 15_000) {
-                    notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
+                notices.awaitStateValue(timeoutMs = 15_000) {
+                    it.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
                 }
             assertTrue("Expected RECONNECTING state before teardown", sawReconnecting.get() >= 1)
             // The notice is emitted before teardown flips the state, so its delivery does
-            // not imply DISCONNECTED is visible yet; poll for the terminal state.
-            eventually(timeoutMs = 5_000) {
-                s.state.value.takeIf { it == ConnectionState.DISCONNECTED }
-            }
+            // not imply DISCONNECTED is visible yet; await the terminal state.
+            val _ = s.state.awaitState(timeoutMs = 5_000) { it == ConnectionState.DISCONNECTED }
             assertEquals(ConnectionState.DISCONNECTED, s.state.value)
             assertTrue(disconnected.reason, disconnected.reason.contains("stopped responding"))
         } finally {
@@ -549,14 +525,12 @@ class MobileNetworkRecoveryTest {
                 )
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
-                eventually { s.region.value?.takeIf { it.name == "OriginSim" } }
+                val _ = s.region.awaitState(timeoutMs = 8_000) { it?.name == "OriginSim" }
 
                 // 1) Unanswered teleport must fail automatically when teleportTimeoutMs expires.
                 s.teleportHome()
                 assertNotNull(s.teleportSession.value)
-                eventually(timeoutMs = 3_000) {
-                    s.teleportSession.value?.takeIf { it.phase == TeleportPhase.FAILED }
-                }
+                val _ = s.teleportSession.awaitState(timeoutMs = 3_000) { it?.phase == TeleportPhase.FAILED }
                 assertTrue(
                     s.teleportSession.value!!
                         .error
@@ -710,9 +684,7 @@ class MobileNetworkRecoveryTest {
                     // Start logout in background, then immediately cancel it before LogoutReply arrives.
                     sim1.suppressLogoutReply = true
                     val logoutJob = sc.launch { s.logout() }
-                    eventually(timeoutMs = 2_000) {
-                        if (s.state.value == ConnectionState.LOGGING_OUT) Unit else null
-                    }
+                    val _ = s.state.awaitState(timeoutMs = 2_000) { it == ConnectionState.LOGGING_OUT }
                     s.cancelConnection()
                     assertEquals(ConnectionState.DISCONNECTED, s.state.value)
 
@@ -752,8 +724,7 @@ class MobileNetworkRecoveryTest {
                         }
 
                         url.endsWith("/eq") -> {
-                            delay(40)
-                            HttpResponse(499, ByteArray(0))
+                            awaitCancellation()
                         }
 
                         else -> {
@@ -774,7 +745,7 @@ class MobileNetworkRecoveryTest {
                 )
             try {
                 s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
-                eventually { s.capabilities.value["EventQueueGet"] }
+                val _ = s.capabilities.awaitStateValue(timeoutMs = 8_000) { it["EventQueueGet"] }
                 assertEquals(1, seedFetches.get())
 
                 // Simulate multiple network handovers / rebinds.
@@ -823,8 +794,7 @@ class MobileNetworkRecoveryTest {
                         }
 
                         url.endsWith("/eq") -> {
-                            delay(40)
-                            HttpResponse(499, ByteArray(0))
+                            awaitCancellation()
                         }
 
                         else -> {
@@ -844,9 +814,10 @@ class MobileNetworkRecoveryTest {
                 )
             try {
                 s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
-                eventually {
-                    recovery.telemetryLogs.value.firstOrNull { it.code == "ENV_FETCH_GONE" }
-                }
+                val _ =
+                    recovery.telemetryLogs.awaitStateValue(timeoutMs = 8_000) {
+                        it.firstOrNull { entry -> entry.code == "ENV_FETCH_GONE" }
+                    }
                 delay(200)
                 assertEquals("ExtEnvironment HTTP 404 must not be retried", 1, envFetches.get())
                 assertNull("ExtEnvironment HTTP 404 must not set activeError", recovery.activeError.value)
@@ -901,16 +872,14 @@ class MobileNetworkRecoveryTest {
                     eventQueueBaseBackoffMs = 5L,
                     endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
                 )
-            val notices = collectNotices(s, sc)
+            val notices = s.notices.recordIn(sc)
             try {
                 s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
                 val disconnected =
-                    eventually(timeoutMs = 5_000) {
-                        notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
+                    notices.awaitStateValue(timeoutMs = 5_000) {
+                        it.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
                     }
-                eventually(timeoutMs = 5_000) {
-                    s.state.value.takeIf { it == ConnectionState.DISCONNECTED }
-                }
+                val _ = s.state.awaitState(timeoutMs = 5_000) { it == ConnectionState.DISCONNECTED }
                 assertTrue(disconnected.reason, disconnected.reason.contains("expired", ignoreCase = true))
                 assertEquals(
                     "Seed should only be fetched initially and probed once after EQ 404",
@@ -949,8 +918,7 @@ class MobileNetworkRecoveryTest {
                     }
 
                     url.endsWith("/eq") -> {
-                        delay(40)
-                        HttpResponse(499, ByteArray(0))
+                        awaitCancellation()
                     }
 
                     else -> {
@@ -981,23 +949,22 @@ class MobileNetworkRecoveryTest {
                 },
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
-        val notices = collectNotices(s, sc)
+        val notices = s.notices.recordIn(sc)
         try {
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
-            eventually { s.capabilities.value["EventQueueGet"] }
+            val _ = s.capabilities.awaitStateValue(timeoutMs = 8_000) { it["EventQueueGet"] }
             sim.close()
 
-            eventually(timeoutMs = 12_000) {
-                notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
-            }
-            eventually(timeoutMs = 5_000) {
-                s.state.value.takeIf { it == ConnectionState.DISCONNECTED }
-            }
+            val _ =
+                notices.awaitStateValue(timeoutMs = 12_000) {
+                    it.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
+                }
+            val _ = s.state.awaitState(timeoutMs = 5_000) { it == ConnectionState.DISCONNECTED }
             assertEquals("Watchdog rebind must never re-POST consumed seed_capability", 1, seedFetches.get())
             assertNull("Watchdog escalation to full reconnect must not set activeError", recovery.activeError.value)
             assertTrue(
-                "Must not emit spurious circuit-request errors during rebind: $notices",
-                notices.filterIsInstance<ViewerNotice.Error>().none { it.text.contains("circuit request") },
+                "Must not emit spurious circuit-request errors during rebind: ${notices.value}",
+                notices.value.filterIsInstance<ViewerNotice.Error>().none { it.text.contains("circuit request") },
             )
             assertTrue(
                 "Must not trigger CAPS_FETCH_EXHAUSTED during rebind",
@@ -1029,8 +996,7 @@ class MobileNetworkRecoveryTest {
                     }
 
                     url.endsWith("/eq") -> {
-                        delay(40)
-                        HttpResponse(499, ByteArray(0))
+                        awaitCancellation()
                     }
 
                     else -> {
@@ -1049,30 +1015,29 @@ class MobileNetworkRecoveryTest {
                 reconnectProbeMs = 120L,
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
-        val notices = collectNotices(s, sc)
+        val notices = s.notices.recordIn(sc)
         try {
             s.connect(login(sim.socket.localPort, sim.agent, "http://caps.test/seed"))
-            eventually { s.capabilities.value["EventQueueGet"] }
+            val _ = s.capabilities.awaitStateValue(timeoutMs = 8_000) { it["EventQueueGet"] }
             sim.close()
 
             s.probeOrReconnectAfterHandover()
 
-            // The Disconnected notice is collected on Dispatchers.Default, so poll for its
+            // The Disconnected notice is collected on Dispatchers.Default, so await its
             // delivery (and the terminal state) with a generous deadline instead of
             // asserting in the same instant the probe returns — under a loaded CI runner
             // the collector can lag the escalation it is reporting.
-            eventually(timeoutMs = 5_000) {
-                notices.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
-            }
-            eventually(timeoutMs = 5_000) {
-                s.state.value.takeIf { it == ConnectionState.DISCONNECTED }
-            }
+            val _ =
+                notices.awaitStateValue(timeoutMs = 5_000) {
+                    it.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
+                }
+            val _ = s.state.awaitState(timeoutMs = 5_000) { it == ConnectionState.DISCONNECTED }
             assertEquals(ConnectionState.DISCONNECTED, s.state.value)
             assertEquals("Handover probe must not re-POST consumed seed_capability", 1, seedFetches.get())
             assertNull("Handover escalation must not set activeError", recovery.activeError.value)
             assertTrue(
                 "Must not emit circuit-request error during handover probe",
-                notices.filterIsInstance<ViewerNotice.Error>().none { it.text.contains("circuit request") },
+                notices.value.filterIsInstance<ViewerNotice.Error>().none { it.text.contains("circuit request") },
             )
         } finally {
             s.cancelConnection()
@@ -1108,7 +1073,7 @@ class MobileNetworkRecoveryTest {
                 val firstHandover = sc.launch { s.probeOrReconnectAfterHandover() }
 
                 // Wait until the first handover has rebound to the dead interface and entered its 3-second probe loop.
-                eventually(timeoutMs = 2_000) { sim.distinctClients.takeIf { it >= 2 } }
+                val _ = sim.awaitState(timeoutMs = 2_000) { sim.distinctClients.takeIf { it >= 2 } }
                 val stalePort = s.currentCircuit!!.localPort
 
                 // Trigger a second overlapping handover while the first 3-second probe is still active.
