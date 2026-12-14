@@ -1990,4 +1990,116 @@ class BackgroundNotificationManagerTest {
         assertEquals(1, poster.postedConversations.size)
         assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, poster.postedConversations.values.single().channel)
     }
+
+    @Test
+    fun `keyword match within 5s burst cooldown in local or group chat bypasses cooldown and refreshes timestamp`() {
+        var nowMs = 10_000L
+        val (manager, poster, _) = createTestFixture(
+            notifyLocalChat = MutableStateFlow(true),
+            notifyGroupChat = MutableStateFlow(true),
+            clock = { nowMs },
+            keywordMatcherProvider = {
+                KeywordAlertMatcher.compile(
+                    KeywordAlertConfig(
+                        enabled = true,
+                        rawKeywords = "urgent",
+                        includeAvatarName = false,
+                        wholeWordsOnly = true,
+                        watchLocalChat = true,
+                        watchPrivateIm = true,
+                        watchGroupChat = true,
+                    ),
+                )
+            },
+        )
+        val sender = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+
+        // Local chat: normal message starts 5s cooldown, keyword match at +1s bypasses cooldown,
+        // and another normal message at +4.5s (3.5s after keyword) is silenced by refreshed cooldown.
+        manager.onIncomingChatEntry(
+            ChatEntry(1L, ChatKind.LOCAL, sender, "Alice", "Normal local chatter", timestampMs = nowMs),
+        )
+        nowMs += 1_000L
+        manager.onIncomingChatEntry(
+            ChatEntry(2L, ChatKind.LOCAL, sender, "Bob", "This is urgent!", timestampMs = nowMs),
+        )
+        nowMs += 3_500L
+        manager.onIncomingChatEntry(
+            ChatEntry(3L, ChatKind.LOCAL, sender, "Alice", "Follow-up chatter", timestampMs = nowMs),
+        )
+
+        assertEquals(
+            listOf(false, false, true),
+            poster.conversationPostRecords.map { it.onlyAlertOnce },
+        )
+        assertEquals(BackgroundNotificationChannel.LOCAL_CHAT, poster.conversationPostRecords[0].snapshot.channel)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, poster.conversationPostRecords[1].snapshot.channel)
+
+        // Group chat: normal message starts 5s cooldown, keyword match at +1s bypasses cooldown on KEYWORD_ALERTS.
+        poster.conversationPostRecords.clear()
+        nowMs += 10_000L
+        manager.onIncomingGroupMessage(
+            groupId = groupId,
+            groupName = "Builders",
+            entry = GroupChatEntry(10L, groupId, sender, "Alice", "Regular group chat", false, nowMs),
+        )
+        nowMs += 1_000L
+        manager.onIncomingGroupMessage(
+            groupId = groupId,
+            groupName = "Builders",
+            entry = GroupChatEntry(11L, groupId, sender, "Bob", "Very urgent update", false, nowMs),
+        )
+        assertEquals(
+            listOf(false, false),
+            poster.conversationPostRecords.map { it.onlyAlertOnce },
+        )
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, poster.conversationPostRecords[0].snapshot.channel)
+        assertEquals(BackgroundNotificationChannel.KEYWORD_ALERTS, poster.conversationPostRecords[1].snapshot.channel)
+    }
+
+    @Test
+    fun `busy presence silences background notifications and toasts and restores manual DND state`() {
+        val (manager, poster, session) = createTestFixture()
+        val sender = UUID.randomUUID()
+
+        // Default: ONLINE, DND=false.
+        assertEquals(app.linkpoint.core.tools.PresenceStatus.ONLINE, session.presenceConfig.value.status)
+        assertFalse(session.doNotDisturb.value)
+
+        // Entering BUSY activates effective DND and silences background notifications.
+        session.setPresence(app.linkpoint.core.tools.PresenceStatus.BUSY)
+        assertTrue(session.doNotDisturb.value)
+        manager.onIncomingChatEntry(
+            ChatEntry(1L, ChatKind.IM, sender, "Alice", "Are you there?", sessionId = sender, timestampMs = 1_000L),
+        )
+        assertTrue("Busy presence must silence background notifications", poster.postedConversations.isEmpty())
+
+        // Leaving BUSY restores prior manual DND=false and re-enables background notifications.
+        session.setPresence(app.linkpoint.core.tools.PresenceStatus.AWAY)
+        assertFalse(session.doNotDisturb.value)
+        session.setPresence(app.linkpoint.core.tools.PresenceStatus.BUSY)
+        assertTrue(session.doNotDisturb.value)
+        session.setPresence(app.linkpoint.core.tools.PresenceStatus.ONLINE)
+        assertFalse(session.doNotDisturb.value)
+        manager.onIncomingChatEntry(
+            ChatEntry(2L, ChatKind.IM, sender, "Alice", "Back online?", sessionId = sender, timestampMs = 2_000L),
+        )
+        assertEquals(1, poster.postedConversations.size)
+
+        // Manual DND=true is restored when leaving BUSY.
+        session.setDoNotDisturb(true)
+        assertTrue(session.doNotDisturb.value)
+        session.setPresence(app.linkpoint.core.tools.PresenceStatus.BUSY)
+        assertTrue(session.doNotDisturb.value)
+        session.setPresence(app.linkpoint.core.tools.PresenceStatus.ONLINE)
+        assertTrue("Manual DND must be restored on leaving BUSY", session.doNotDisturb.value)
+
+        // Turning off DND while BUSY resets presence to ONLINE.
+        session.setPresence(app.linkpoint.core.tools.PresenceStatus.BUSY)
+        assertTrue(session.doNotDisturb.value)
+        session.setDoNotDisturb(false)
+        assertEquals(app.linkpoint.core.tools.PresenceStatus.ONLINE, session.presenceConfig.value.status)
+        assertFalse(session.doNotDisturb.value)
+    }
 }
