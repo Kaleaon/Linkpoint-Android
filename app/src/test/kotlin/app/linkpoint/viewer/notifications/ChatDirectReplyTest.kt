@@ -6,11 +6,13 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.BackgroundNotificationPoster
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
+import app.linkpoint.viewer.NotificationIdAllocator
 import app.linkpoint.viewer.UnreadConversationSnapshot
 import app.linkpoint.viewer.UnreadSummarySnapshot
 import kotlinx.coroutines.CoroutineScope
@@ -29,23 +31,31 @@ import java.util.UUID
 
 private class DirectReplyRecordingPoster : BackgroundNotificationPoster {
     val postedConversations = LinkedHashMap<Int, UnreadConversationSnapshot>()
+    val postSilentFlags = mutableListOf<Pair<Int, Boolean>>()
     var latestSummary: UnreadSummarySnapshot? = null
+    var summaryPostCount = 0
     val sentUpdates = mutableListOf<Triple<DirectReplyRequest, String, Long>>()
     val disconnectedFailures = mutableListOf<DirectReplyRequest>()
     val cancelled = mutableListOf<Int>()
 
     override fun ensureChannelsRegistered() = Unit
 
-    override fun postConversation(snapshot: UnreadConversationSnapshot) {
+    override fun postConversation(snapshot: UnreadConversationSnapshot, silent: Boolean) {
         postedConversations[snapshot.notificationId] = snapshot
+        postSilentFlags += snapshot.notificationId to silent
     }
 
     override fun postSummary(snapshot: UnreadSummarySnapshot) {
         latestSummary = snapshot
+        summaryPostCount++
     }
 
     override fun cancel(notificationId: Int) {
-        postedConversations.remove(notificationId)
+        if (notificationId == NotificationIdAllocator.SUMMARY_NOTIFICATION_ID) {
+            latestSummary = null
+        } else {
+            postedConversations.remove(notificationId)
+        }
         cancelled += notificationId
     }
 
@@ -366,7 +376,7 @@ class ChatDirectReplyTest {
     // --- 4. Notification Thread Update & Disconnected Failure Posting ---
 
     @Test
-    fun managerAppendsDirectReplyWithoutInflatingUnreadCountAndPostsDisconnectedFailure() {
+    fun managerAppendsDirectReplySilentlyClearsUnreadCountSyncsSummaryAndPostsDisconnectedFailure() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val session = ViewerSession(UrlConnectionHttp(), scope)
         val poster = DirectReplyRecordingPoster()
@@ -384,12 +394,18 @@ class ChatDirectReplyTest {
 
         val peerId = UUID.randomUUID()
         val sessionId = UUID.randomUUID()
+        val otherPeerId = UUID.randomUUID()
 
         manager.onIncomingChatEntry(
             entry = ChatEntry(1L, ChatKind.IM, peerId, "Alice", "Hey, are you free?", 1, sessionId, false, 1000L),
         )
-        val initialSnapshot = poster.postedConversations.values.single()
+        manager.onIncomingChatEntry(
+            entry = ChatEntry(2L, ChatKind.IM, otherPeerId, "Bob", "Ping", 1, otherPeerId, false, 1500L),
+        )
+        val initialSnapshot = poster.postedConversations.values.first { it.title == "Alice" }
         assertEquals(1, initialSnapshot.totalUnreadCount)
+        assertEquals(2, poster.latestSummary!!.totalUnreadCount)
+        assertEquals(false, poster.postSilentFlags.first { it.first == initialSnapshot.notificationId }.second)
 
         val replyRequest = DirectReplyRequest(
             target = DirectReplyTarget.PrivateIm(peerId, sessionId, "Alice"),
@@ -402,17 +418,101 @@ class ChatDirectReplyTest {
         assertTrue(handled)
         val updatedSnapshot = poster.postedConversations[initialSnapshot.notificationId]
         assertNotNull(updatedSnapshot)
-        // Unread count remains 1 (outgoing reply does not inflate unread badge).
-        assertEquals(1, updatedSnapshot!!.totalUnreadCount)
+        // Replying clears unread count to 0, posts silently, and refreshes summary to reflect only Bob's unread IM.
+        assertEquals(0, updatedSnapshot!!.totalUnreadCount)
+        assertEquals(initialSnapshot.notificationId to true, poster.postSilentFlags.last())
         assertEquals(2, updatedSnapshot.messages.size)
         assertFalse(updatedSnapshot.messages[0].outgoing)
         assertTrue(updatedSnapshot.messages[1].outgoing)
         assertEquals("Yes, jumping in now!", updatedSnapshot.messages[1].text)
         assertEquals("You: Yes, jumping in now!", updatedSnapshot.latestLine)
+        assertEquals(1, poster.latestSummary!!.totalUnreadCount)
+        assertEquals(1, poster.latestSummary!!.conversationCount)
+
+        // Replying to Bob as well leaves 0 total unread and cancels the grouped summary.
+        val bobSnapshot = poster.postedConversations.values.first { it.title == "Bob" }
+        val bobReply = DirectReplyRequest(
+            target = DirectReplyTarget.PrivateIm(otherPeerId, otherPeerId, "Bob"),
+            replyText = "Pong!",
+            notificationId = bobSnapshot.notificationId,
+            channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+        assertTrue(manager.onDirectReplySent(bobReply, senderName = "You", timestampMs = 3000L))
+        assertNull(poster.latestSummary)
+        assertTrue(NotificationIdAllocator.SUMMARY_NOTIFICATION_ID in poster.cancelled)
 
         // Disconnected failure delegates to poster.postDirectReplyDisconnected
         manager.onDirectReplyDisconnected(replyRequest)
         assertEquals(listOf(replyRequest), poster.disconnectedFailures)
+    }
+
+    @Test
+    fun dispatcherAdvancesReadCursorsOnSentReplyAndResolvesNullFromIdFromSession() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val session = ViewerSession(UrlConnectionHttp(), scope)
+        val poster = DirectReplyRecordingPoster()
+        val manager = BackgroundNotificationManager(
+            session = session,
+            scope = scope,
+            appInForeground = MutableStateFlow(false),
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = MutableStateFlow(true),
+            notifyLocalChat = MutableStateFlow(false),
+            notifyWorldAlerts = MutableStateFlow(true),
+            poster = poster,
+            clock = { 1000L },
+        )
+
+        val resolvedPeerId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+
+        // Incoming private IM with null fromId and non-null sessionId
+        manager.onIncomingChatEntry(
+            entry = ChatEntry(1L, ChatKind.IM, null, "Alice", "Reply here", 1, sessionId, false, 1000L),
+        )
+        val snapshot = poster.postedConversations.values.single()
+        val replyTarget = AndroidBackgroundNotificationPoster.resolveDirectReplyTarget(snapshot)
+        assertEquals(DirectReplyTarget.PrivateIm(peerId = null, sessionId = sessionId, peerName = "Alice"), replyTarget)
+
+        val sentIms = mutableListOf<UUID>()
+        val markedImReads = mutableListOf<Pair<UUID, UUID?>>()
+        val markedGroupReads = mutableListOf<UUID>()
+        val dispatcher = ChatDirectReplyDispatcher(
+            isConnected = { true },
+            resolvePeerIdForSession = { sid -> if (sid == sessionId) resolvedPeerId else null },
+            sendPrivateIm = { peerId, _, _ -> sentIms += peerId },
+            sendGroupChat = { _, _ -> },
+            onReplySent = { req ->
+                val _ = manager.onDirectReplySent(req, senderName = "You", timestampMs = 2000L)
+            },
+            onReplyDisconnected = { throw AssertionError("Should not disconnect") },
+            markImRead = { peerId, sid -> markedImReads += peerId to sid },
+            markGroupRead = { gid -> markedGroupReads += gid },
+        )
+
+        val imRequest = DirectReplyRequest(
+            target = replyTarget!!,
+            replyText = "Got it!",
+            notificationId = snapshot.notificationId,
+            channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+        assertEquals(DirectReplyOutcome.Sent(imRequest), dispatcher.dispatch(imRequest))
+        assertEquals(listOf(resolvedPeerId), sentIms)
+        assertEquals(listOf(resolvedPeerId to sessionId), markedImReads)
+        assertTrue(markedGroupReads.isEmpty())
+
+        val groupRequest = DirectReplyRequest(
+            target = DirectReplyTarget.GroupChat(groupId = groupId, groupName = "Builders"),
+            replyText = "Hello group!",
+            notificationId = 2101,
+            channelId = BackgroundNotificationChannel.GROUP_CHAT.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+        assertEquals(DirectReplyOutcome.Sent(groupRequest), dispatcher.dispatch(groupRequest))
+        assertEquals(listOf(groupId), markedGroupReads)
     }
 
     // --- 5. Manifest & Component Wiring Contract ---
@@ -437,6 +537,8 @@ class ChatDirectReplyTest {
         assertTrue(receiverSource.contains("PendingIntent.FLAG_MUTABLE"))
         assertTrue(receiverSource.contains("Intent(context, ChatDirectReplyReceiver::class.java)"))
         assertTrue(receiverSource.contains("RemoteInput.getResultsFromIntent(intent)"))
+        assertTrue(receiverSource.contains("markImSessionRead("))
+        assertTrue(receiverSource.contains("markGroupChatRead("))
 
         val managerSource =
             resolveAppFile("src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt")
@@ -444,5 +546,7 @@ class ChatDirectReplyTest {
         assertTrue(managerSource.contains("ChatDirectReply.buildReplyAction"))
         assertTrue(managerSource.contains("NotificationCompat.MessagingStyle"))
         assertTrue(managerSource.contains("reconnect = true"))
+        assertTrue(managerSource.contains("RECONNECT_REQUEST_CODE_OFFSET = 300_000"))
+        assertTrue(managerSource.contains("builder.setOnlyAlertOnce(true)"))
     }
 }

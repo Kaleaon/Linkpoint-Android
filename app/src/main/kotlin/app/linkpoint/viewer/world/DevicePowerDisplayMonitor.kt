@@ -25,6 +25,7 @@ data class DisplayPowerTelemetry(
     val appVsyncOffsetNanos: Long = 0L,
     val presentationDeadlineNanos: Long = 16_666_666L,
     val powerState: DevicePowerState = DevicePowerState(),
+    val isWideColorGamut: Boolean = false,
 )
 
 /**
@@ -266,6 +267,7 @@ class DevicePowerDisplayMonitor(
             false
         }
         val thermalHeadroom = thermalHeadroomPoller.poll()
+        val isWideColorGamut = runCatching { display?.isWideColorGamut == true }.getOrDefault(false)
 
         return DisplayPowerTelemetry(
             refreshRateHz = refreshHz,
@@ -280,6 +282,7 @@ class DevicePowerDisplayMonitor(
                 inPictureInPicture = pictureInPictureFlag,
                 thermalHeadroom = thermalHeadroom,
             ),
+            isWideColorGamut = isWideColorGamut,
         )
     }
 }
