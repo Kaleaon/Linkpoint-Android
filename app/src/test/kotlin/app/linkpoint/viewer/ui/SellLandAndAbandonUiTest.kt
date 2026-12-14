@@ -92,11 +92,11 @@ class SellLandAndAbandonUiTest {
         val stateFlow = stateField.get(session) as MutableStateFlow<ConnectionState>
         stateFlow.value = state
 
-        val agentField = ViewerSession::class.java.getDeclaredField("agentId")
+        val agentField = ViewerSession::class.java.getDeclaredField("agentIdBacking")
         agentField.isAccessible = true
         agentField.set(session, selfId)
 
-        val sessionField = ViewerSession::class.java.getDeclaredField("sessionId")
+        val sessionField = ViewerSession::class.java.getDeclaredField("sessionIdBacking")
         sessionField.isAccessible = true
         sessionField.set(session, UUID.randomUUID())
 
