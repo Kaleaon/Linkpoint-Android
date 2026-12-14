@@ -768,7 +768,7 @@ class ShapeSaveAndBakeStatusTest {
                         )
                         var nextPkt = 0
                         while (true) {
-                            val pkt = sim.awaitState(what = "SendXferPacket $xferId/$nextPkt") { s ->
+                            val pkt = sim.awaitState(what = "SendXferPacket $xferId#$nextPkt") { s ->
                                 s.packets.asSequence()
                                     .filter { it.first == Msg.SendXferPacket }
                                     .map { Messages.parse(Msg.SendXferPacket, it.second) as app.linkpoint.core.net.Incoming.SendXferPacket }

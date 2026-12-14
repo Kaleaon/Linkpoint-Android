@@ -20,6 +20,9 @@
     <string name="chat_group_session_active">Session de groupe active</string>
     <string name="chat_group_session_starting">Début de la session de groupe…</string>
     <string name="chat_action_back_cd">Précédent</string>
+    <string name="chat_previous_session_divider">Session précédente</string>
+    <string name="chat_previous_session_full_log">Journal complet</string>
+    <string name="social_presence_and_logs_open_conversation">Ouvrir la conversation</string>
     <string name="social_chat_local">Local</string>
     <string name="social_chat_messages">Messages</string>
     <string name="social_chat_groups">Groupes</string>
@@ -313,7 +316,11 @@
     <string name="social_info_filter_all">Tous</string>
     <string name="social_info_include_trash">Inclure la corbeille</string>
     <string name="social_info_no_matching_destination_folders">Pas de dossiers de destination correspondants.</string>
+    <string name="social_info_take_box">Prendre la boîte</string>
     <string name="social_info_delete_box">Supprimer la case</string>
+    <string name="social_info_delete_box_confirm_title">Supprimer la boîte dans le monde ?</string>
+    <string name="social_info_delete_box_confirm_message">Supprimer \"%1$s\" de la région ? La livraison de ses objets copiés n\'a pas été confirmée. Vous pouvez choisir Prendre la boîte pour la renvoyer en sécurité dans votre inventaire.</string>
+    <string name="social_info_delete_box_confirm_no_copy_message">Attention : \"%1$s\" contient des objets sans copie dont la livraison n\'a pas été confirmée. Supprimer cette boîte risque de les perdre définitivement. Choisissez Prendre la boîte pour la renvoyer dans votre inventaire.</string>
     <string name="social_info_open_theme_layout_studio">Ouvrir le &amp; Layout Studio</string>
     <string name="social_chat_lure_from">À partir de %1$s</string>
     <string name="social_info_search_loaded_folders_items">Recherche de dossiers et d\'éléments chargés…</string>
@@ -324,6 +331,7 @@
     <string name="social_info_landmark_no_destination_asset">Ce point de repère n\'a pas d\'identifiant d\'actif de destination.</string>
     <string name="social_info_landmark_confirm_teleport">Confirmez de commencer à téléporter vers ce point de repère.</string>
     <string name="social_info_currently_worn_on_layer">Actuellement porté sur la couche %1$s</string>
+    <string name="social_info_attached_badge">Attaché</string>
     <string name="social_info_updates_wearable_layer_outfit">Mise à jour de la couche et de l\'outfit portables %1$s</string>
     <string name="social_info_wear_on_top_of_layers">Porter sur les couches %1$s existantes</string>
     <string name="social_info_remove_from_layer">Supprimer de %1$s</string>
@@ -386,18 +394,6 @@
     <string name="radar_object_focus">Objectif</string>
     <string name="radar_object_beacon">Voie</string>
     <string name="radar_object_unnamed">Objet sans nom</string>
-    <string name="chat_previous_session_divider">Session précédente</string>
-    <string name="chat_previous_session_full_log">Journal complet</string>
-    <string name="social_presence_and_logs_open_conversation">Ouvrir la conversation</string>
-    <string name="social_info_take_box">Prendre la boîte</string>
-    <string name="social_info_delete_box_confirm_title">Supprimer la boîte dans le monde ?</string>
-    <string name="social_info_delete_box_confirm_message">Supprimer \"%1$s\" de la région ? La livraison de ses objets copiés n\'a pas été confirmée. Vous pouvez choisir Prendre la boîte pour la renvoyer en sécurité dans votre inventaire.</string>
-    <string name="social_info_delete_box_confirm_no_copy_message">Attention : \"%1$s\" contient des objets sans copie dont la livraison n\'a pas été confirmée. Supprimer cette boîte risque de les perdre définitivement. Choisissez Prendre la boîte pour la renvoyer dans votre inventaire.</string>
-    <string name="social_info_attached_badge">Attaché</string>
-    <string name="social_alt_switch_biometric_title">Déverrouiller le compte enregistré</string>
-    <string name="social_alt_switch_biometric_subtitle">Vérifiez votre identité pour vous connecter en tant que %1$s</string>
-    <string name="social_alt_switch_biometric_cancelled">Déverrouillage biométrique annulé. Changement de compte annulé.</string>
-    <string name="social_alt_switch_biometric_failed">Échec du déverrouillage biométrique : %1$s</string>
     <string name="chat_conference_invite_title">Invitation à une conférence</string>
     <string name="chat_conference_invite_from">Invité par %1$s</string>
     <string name="chat_conference_join">Rejoindre</string>
@@ -405,17 +401,21 @@
     <string name="chat_conference_leave">Quitter</string>
     <string name="chat_conference_roster">Participants</string>
     <string name="chat_conference_roster_title">Participants à la conférence</string>
-    <string name="chat_conference_roster_empty">Aucun participant listé pour le moment.</string>
+    <string name="chat_conference_roster_empty">Aucun participant répertorié pour le moment.</string>
     <string name="chat_conference_empty_transcript">Aucun message dans cette conférence pour le moment.</string>
     <string name="chat_conference_tap_to_open">Appuyez pour ouvrir la conférence</string>
-    <string name="social_conference_select">Conférence</string>
-    <string name="social_conference_cancel">Annuler</string>
-    <string name="social_conference_selected_hint">Sélectionnez 2 résidents ou plus</string>
-    <string name="social_conference_start">Démarrer la conférence</string>
-    <string name="social_conference_start_count">Démarrer la conférence (%1$d)</string>
     <plurals name="chat_conference_participant_count">
         <item quantity="one">%1$d participant</item>
         <item quantity="many">%1$d participants</item>
         <item quantity="other">%1$d participants</item>
     </plurals>
+    <string name="social_conference_select">Conférence</string>
+    <string name="social_conference_cancel">Annuler</string>
+    <string name="social_conference_selected_hint">Sélectionnez 2 résidents ou plus</string>
+    <string name="social_conference_start">Démarrer la conférence</string>
+    <string name="social_conference_start_count">Démarrer la conférence (%1$d)</string>
+    <string name="social_alt_switch_biometric_title">Déverrouiller le compte enregistré</string>
+    <string name="social_alt_switch_biometric_subtitle">Vérifiez votre identité pour vous connecter en tant que %1$s</string>
+    <string name="social_alt_switch_biometric_cancelled">Déverrouillage biométrique annulé. Changement de compte annulé.</string>
+    <string name="social_alt_switch_biometric_failed">Échec du déverrouillage biométrique : %1$s</string>
 </resources>

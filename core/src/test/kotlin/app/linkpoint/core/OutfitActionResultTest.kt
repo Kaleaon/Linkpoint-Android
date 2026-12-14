@@ -186,9 +186,7 @@ class OutfitActionResultTest {
                 // Connected detachWornObjectResult succeeds before RLVa @detach=n
                 val detachOk = session.detachWornObjectResult(777L, "Top Right")
                 assertTrue(detachOk is OutfitActionResult.Success)
-                val _ = sim.awaitState(what = "ObjectDetach") { s ->
-                    s.packets.firstOrNull { it.first == Msg.ObjectDetach }
-                }
+                val _ = sim.awaitPacket(Msg.ObjectDetach)
 
                 // RLVa restriction -> BlockedByRlva
                 session.rlva.enabled = true

@@ -562,7 +562,9 @@ class InventoryBulkOperationsTest {
             )
             try {
                 session.connect(buildLogin(sim, "http://sim.test/seed").copy(inventorySkeleton = extraFolders))
-                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") {
+                    it["FetchInventoryDescendents2"]
+                }
                 session.fetchInventoryFolder(linkChildId)
                 session.fetchInventoryFolder(noTransferChildId)
 

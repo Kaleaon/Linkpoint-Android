@@ -1299,24 +1299,11 @@ fun MapScreen(host: ViewerHost) {
                     val sel = selectedTarget
                     val selIsSameRegion = sel != null && sel.gridX == r.gridX && sel.gridY == r.gridY
                     val selBlock = sel?.let { mapBlocks[it.gridX to it.gridY] }
-                    val defaultSelectedZ by produceState(
-                        initialValue = if (sel != null) {
-                            MapScreenAccessibility.resolveLandingAltitude(
-                                isSameRegion = false,
-                                agentZ = null,
-                                targetWaterHeight = selBlock?.waterHeight,
-                            )
-                        } else {
-                            SlurlParser.DEFAULT_Z.toFloat()
-                        },
-                        sel,
-                        selIsSameRegion,
-                        selBlock?.waterHeight,
-                    ) {
-                        value = if (sel != null) {
+                    val defaultSelectedZ = remember(sel, selIsSameRegion, selBlock?.waterHeight) {
+                        if (sel != null) {
                             MapScreenAccessibility.resolveLandingAltitude(
                                 isSameRegion = selIsSameRegion,
-                                agentZ = host.session.agentPosition.value?.z,
+                                agentZ = snapshotAgentZ(host),
                                 targetWaterHeight = selBlock?.waterHeight,
                             )
                         } else {
@@ -3168,3 +3155,5 @@ private fun WorldMapSimInfoSection(
         onSelectMapItem = { item -> onSelectMapItem(simInfoSnapshot, item) },
     )
 }
+
+private fun snapshotAgentZ(host: ViewerHost): Float? = host.session.agentPosition.value?.z

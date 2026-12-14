@@ -420,8 +420,8 @@ class TeleportSessionLifecycleTest {
             session.setLocalHoverHeight(-1.10f, syncToGrid = true)
             assertEquals(-1.10f, session.scene.avatarAppearance(sim.agent)!!.hoverHeight.z, 1e-4f)
 
-            sim.awaitCondition(timeoutMs = 5_000L, what = "AgentSetAppearance #1") {
-                it.packets.count { p -> p.first == Msg.AgentSetAppearance } > beforeCount
+            sim.awaitCondition(timeoutMs = 5_000L, what = "AgentSetAppearance 1") { s ->
+                s.packets.count { it.first == Msg.AgentSetAppearance } > beforeCount
             }
             val pkt1 = sim.packets.last { it.first == Msg.AgentSetAppearance }
             assertEquals(-1.10f, readHoverZFromAppearancePacket(pkt1.second), 1e-4f)
@@ -431,8 +431,8 @@ class TeleportSessionLifecycleTest {
             session.setLocalHoverHeight(3.25f, syncToGrid = true)
             assertEquals(2.0f, session.scene.avatarAppearance(sim.agent)!!.hoverHeight.z, 1e-4f)
 
-            sim.awaitCondition(timeoutMs = 5_000L, what = "AgentSetAppearance #2") {
-                it.packets.count { p -> p.first == Msg.AgentSetAppearance } > beforeCount2
+            sim.awaitCondition(timeoutMs = 5_000L, what = "AgentSetAppearance 2") { s ->
+                s.packets.count { it.first == Msg.AgentSetAppearance } > beforeCount2
             }
             val pkt2 = sim.packets.last { it.first == Msg.AgentSetAppearance }
             assertEquals(2.0f, readHoverZFromAppearancePacket(pkt2.second), 1e-4f)
@@ -552,7 +552,7 @@ class TeleportSessionLifecycleTest {
                 .u32(0)
                 .toByteArray()
             sim.inject(Outgoing(Msg.TeleportFinish, tpFinishBody, true))
-            val _ = session.region.awaitState(timeoutMs = 5_000L, what = "pending hover cleared on region change") {
+            val _ = session.region.awaitState(timeoutMs = 5_000L, what = "region change clears pending hover") {
                 !session.hasPendingHoverHeightOverride
             }
             assertFalse("enterSimulator must clear pending localHoverHeightOverride on region change", session.hasPendingHoverHeightOverride)

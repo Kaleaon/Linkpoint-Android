@@ -521,6 +521,24 @@ class CameraRig {
     }
 
     /**
+     * Apply incremental handheld gyroscope yaw and pitch deltas (in radians) to the camera rig.
+     * Preserves existing mode-aware pitch limits (`-1.42..1.42` in [CameraMode.MOUSELOOK],
+     * `-0.45..1.42` in [CameraMode.ORBIT]/[CameraMode.FOCUS]/[CameraMode.FREE_PAN]) and
+     * enforces active RLVa distance bounds without disturbing touch drag or zoom state.
+     */
+    fun applyGyroDelta(deltaYaw: Float, deltaPitch: Float) {
+        if (!deltaYaw.isFinite() || !deltaPitch.isFinite()) return
+        if (deltaYaw == 0f && deltaPitch == 0f) return
+        clearSitCamera()
+        yaw = wrapAngle(yaw + deltaYaw)
+        val signedPitchDelta = if (mode == CameraMode.MOUSELOOK) deltaPitch else -deltaPitch
+        val minPitch = if (mode == CameraMode.MOUSELOOK) -1.42f else -0.45f
+        val maxPitch = 1.42f
+        pitch = (pitch + signedPitchDelta).coerceIn(minPitch, maxPitch)
+        clampDistance()
+    }
+
+    /**
      * Handle a single-finger viewport drag gesture according to the active [mode]:
      * - [CameraMode.FREE_PAN]: pans the camera smoothly without changing yaw or turning the avatar.
      * - [CameraMode.FOCUS]: orbits the camera around the avatar/target without turning the avatar.

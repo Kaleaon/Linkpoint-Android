@@ -1183,9 +1183,7 @@ class LLWearableCodecAndUploadTest {
             // Saving layer 1 in place updates only layer 1 and keeps layers 2 and 3 in bake order.
             var derivedAssetId: UUID? = null
             val responder = scope.launch {
-                val body = sim.awaitState(what = "AssetUploadRequest") { s ->
-                    s.packets.firstOrNull { it.first == Msg.AssetUploadRequest }?.second
-                }
+                val body = sim.awaitPacket(Msg.AssetUploadRequest)
                 val r = WireReader(body)
                 val txId = r.uuid()
                 val assetType = r.u8()
