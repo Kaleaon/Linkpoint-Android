@@ -405,9 +405,9 @@
     <string name="chat_conference_leave">Quitter</string>
     <string name="chat_conference_roster">Participants</string>
     <string name="chat_conference_roster_title">Participants à la conférence</string>
-    <string name="chat_conference_roster_empty">Aucun participant listé pour le moment.</string>
+    <string name="chat_conference_roster_empty">Aucun participant répertorié pour le moment.</string>
     <string name="chat_conference_empty_transcript">Aucun message dans cette conférence pour le moment.</string>
-    <string name="chat_conference_tap_to_open">Touchez pour ouvrir la conférence</string>
+    <string name="chat_conference_tap_to_open">Appuyez pour ouvrir la conférence</string>
     <string name="social_conference_select">Conférence</string>
     <string name="social_conference_cancel">Annuler</string>
     <string name="social_conference_selected_hint">Sélectionnez 2 résidents ou plus</string>

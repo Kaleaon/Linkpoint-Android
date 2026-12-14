@@ -650,17 +650,23 @@
     <string name="world_quick_prefs_audio_camera">الكاميرا</string>
     <string name="world_sound_world_audio_master">الصوت الرئيسي للعالم</string>
     <string name="world_sound_world_audio_muted">صوت العالم مكتوم</string>
-    <string name="world_sound_world_master_percent">الصوت الرئيسي للعالم %1$d%%</string>
+    <string name="world_sound_world_master_percent">رئيسي العالم %1$d%%</string>
     <string name="world_sound_unmute_world_audio">إلغاء كتم صوت العالم</string>
     <string name="world_sound_mute_world_audio">كتم صوت العالم</string>
     <string name="world_sound_world_master_volume">مستوى الصوت الرئيسي للعالم</string>
-    <string name="world_sound_world_master_note">يكتم الصوت ثلاثي الأبعاد وموسيقى القطعة ووسائطها. تبقى نغمات الواجهة مستقلة.</string>
+    <string name="world_sound_world_master_note">يكتم الصوت ثلاثي الأبعاد وموسيقى ووسائط القطعة. تبقى نغمات الواجهة مستقلة.</string>
     <string name="world_sound_stereo_test">اختبار ستيريو يسار←يمين</string>
     <string name="world_world_chat_bar_dictate_start">إملاء الدردشة المحلية</string>
     <string name="world_world_chat_bar_dictate_stop">إيقاف الإملاء الصوتي</string>
     <string name="world_world_chat_bar_dictate_state_listening">جارٍ الاستماع</string>
     <string name="world_world_chat_bar_dictate_state_idle">خامل</string>
     <string name="world_world_chat_bar_dictate_listening">جارٍ الاستماع للدردشة المحلية…</string>
-    <string name="world_world_chat_bar_dictate_listening_voice_muted">جارٍ الاستماع… تم كتم الصوت المكاني مؤقتًا</string>
-    <string name="world_world_chat_bar_dictate_permission_denied">إذن الميكروفون مطلوب للإملاء الصوتي.</string>
+    <string name="world_world_chat_bar_dictate_listening_voice_muted">جارٍ الاستماع… تم كتم الصوت المكاني مؤقتاً</string>
+    <string name="world_world_chat_bar_dictate_permission_denied">مطلوب إذن الميكروفون للإملاء الصوتي.</string>
+    <string name="world_quick_prefs_camera_motion_section">حركة الكاميرا</string>
+    <string name="world_quick_prefs_gyro_look_title">النظر بالجيروسكوب</string>
+    <string name="world_quick_prefs_gyro_look_summary">أمل الهاتف للنظر حولك في الوضع المحمول باليد</string>
+    <string name="world_quick_prefs_gyro_unavailable">مستشعر الدوران غير متوفر على هذا الجهاز</string>
+    <string name="world_quick_prefs_gyro_paused_stereo">متوقف مؤقتاً أثناء تفعيل تتبع الرأس للواقع الافتراضي المجسم</string>
+    <string name="world_gyro_recenter_chip">إعادة توسيط الجيروسكوب</string>
 </resources>

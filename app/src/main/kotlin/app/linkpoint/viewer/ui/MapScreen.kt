@@ -1291,7 +1291,7 @@ fun MapScreen(host: ViewerHost) {
                         if (sel != null) {
                             MapScreenAccessibility.resolveLandingAltitude(
                                 isSameRegion = selIsSameRegion,
-                                agentZ = if (selIsSameRegion) currentAgentZSnapshot(host) else null,
+                                agentZ = snapshotAgentZ(host),
                                 targetWaterHeight = selBlock?.waterHeight,
                             )
                         } else {
@@ -3137,4 +3137,4 @@ private fun WorldMapSimInfoSection(
     )
 }
 
-private fun currentAgentZSnapshot(host: ViewerHost): Float? = host.session.agentPosition.value?.z
+private fun snapshotAgentZ(host: ViewerHost): Float? = host.session.agentPosition.value?.z

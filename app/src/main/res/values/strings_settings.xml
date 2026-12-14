@@ -1,4 +1,4 @@
-<resources xmlns:tools="http://schemas.android.com/tools">
+<resources>
     <string name="render_engine_filament_name" translatable="false">Filament (PBR)</string>
     <string name="render_engine_filament_subtitle">Physically based PBR materials, sky IBL, cascaded sun shadows, and bloom</string>
     <string name="render_engine_gles_name" translatable="false">OpenGL ES (Lumiya)</string>
@@ -230,7 +230,10 @@
     <string name="settings_outfits_appearance_showing_female_sliders">Showing female sliders</string>
     <string name="settings_outfits_appearance_showing_male_sliders">Showing male sliders</string>
     <string name="settings_outfits_appearance_layers_header">Layers</string>
-    <string name="settings_outfits_appearance_layers_active_count" tools:ignore="PluralsCandidate">%1$d active</string>
+    <plurals name="settings_outfits_appearance_layers_active_count">
+        <item quantity="one">%1$d active</item>
+        <item quantity="other">%1$d active</item>
+    </plurals>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">Waiting for parcel data from the region…</string>
     <string name="settings_parcel_admin_owner_uuid">Owner: %1$s</string>
     <string name="settings_parcel_admin_parcel_name">Parcel Name</string>

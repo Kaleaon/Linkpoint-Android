@@ -1401,15 +1401,16 @@ class MobileNetworkRecoveryTest {
                     )
 
                     // Wait until enterSimulator() has created the fresh circuit and sent packets to hungNeighbor.
-                    val _ = hungNeighbor.awaitState(timeoutMs = 3_000, what = "hungNeighbor client") {
-                        it.distinctClients.takeIf { count -> count >= 1 }
+                    hungNeighbor.awaitCondition(timeoutMs = 3_000, what = "hungNeighbor client") {
+                        it.distinctClients >= 1
                     }
                     val freshCircuit = s.currentCircuit!!
                     assertNotEquals("Expected enterSimulator to create a fresh circuit", previousCircuit, freshCircuit)
 
                     // Cancel the in-flight crossing handoff and await rollback completion.
                     withTimeout(3_000) { s.cancelRegionCrossingForTesting() }
-                    assertEquals("Previous circuit must be restored on cancellation", previousCircuit, s.currentCircuit)
+
+                    assertEquals(previousCircuit, s.currentCircuit)
                     assertFalse("Fresh circuit must be closed on cancellation", freshCircuit.rebind())
                     assertEquals(ConnectionState.CONNECTED, s.state.value)
 
