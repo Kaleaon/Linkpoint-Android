@@ -2582,12 +2582,13 @@ class ViewerHost(
             }
         }
         // Keep Android dynamic launcher shortcuts (most recent saved account + top favorite landmark)
-        // synchronized whenever savedAccounts or favoriteLandmarks change.
+        // synchronized whenever savedAccounts, favoriteLandmarks, or appLanguageTag change.
         scope.launch {
             kotlinx.coroutines.flow.combine(
                 savedAccounts,
                 session.favoriteLandmarks,
-            ) { accounts, landmarks ->
+                appLanguageTag,
+            ) { accounts, landmarks, _ ->
                 accounts to landmarks
             }.collect { (accounts, landmarks) ->
                 try {

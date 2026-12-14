@@ -3,6 +3,7 @@ package app.linkpoint.viewer.theme
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -416,10 +417,13 @@ fun LinkpointTheme(
         }
     }
 
+    val focusIndication = remember { LinkpointFocusIndication() }
+
     CompositionLocalProvider(
         LocalLinkpoint provides extra,
         LocalLinkpointLayout provides layout,
         LocalLinkpointLook provides resolvedLook,
+        LocalFocusRingShape provides resolvedLook.tileShape,
         LocalCrtEffectsEnabled provides crtEffectsEnabled,
         LocalGlassEffectsEnabled provides glassEffectsEnabled,
     ) {
@@ -427,7 +431,11 @@ fun LinkpointTheme(
             colorScheme = scheme,
             shapes = shapes,
             typography = typography,
-            content = content,
-        )
+        ) {
+            CompositionLocalProvider(
+                LocalIndication provides focusIndication,
+                content = content,
+            )
+        }
     }
 }
