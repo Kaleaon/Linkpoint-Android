@@ -429,4 +429,23 @@
     <string name="settings_graphics_ssr_summary_needs_ibl">Enable Atmospheric / Dynamic Sky Lighting above to activate SSR</string>
     <string name="settings_graphics_ssr_summary_battery_saver">Paused while Battery Saver is active to protect frame pacing</string>
     <string name="settings_graphics_ssr_summary_gles">Screen-space reflections require the Filament PBR engine</string>
+    <string name="settings_security_panel_title">Security &amp; Biometrics</string>
+    <string name="settings_security_subtitle_off">Biometric confirmation off</string>
+    <string name="settings_security_subtitle_unavailable">No biometric or screen lock enrolled</string>
+    <string name="settings_security_subtitle_payments_all">Payments (all L$)</string>
+    <string name="settings_security_subtitle_payments_threshold">Payments (≥ L$ %1$d)</string>
+    <string name="settings_security_subtitle_saved_accounts">Saved accounts</string>
+    <string name="settings_security_unavailable_notice">No fingerprint, face, or device screen lock is currently enrolled on this device. Biometric gates will fall back cleanly until a screen lock is set up in Android Settings.</string>
+    <string name="settings_security_biometric_payment_title">Biometric Payment Confirmation</string>
+    <string name="settings_security_biometric_payment_summary_on_all">Active — every L$ transfer requires fingerprint, face, or device credential confirmation</string>
+    <string name="settings_security_biometric_payment_summary_on_threshold">Active — L$ transfers of L$ %1$d or more require fingerprint, face, or device credential confirmation</string>
+    <string name="settings_security_biometric_payment_summary_off">Off — L$ transfers confirm with the in-app review step only</string>
+    <string name="settings_security_threshold_section_title">Payment Confirmation Threshold (L$)</string>
+    <string name="settings_security_threshold_preset_all">All (L$ 0)</string>
+    <string name="settings_security_threshold_preset_amount">L$ %1$d</string>
+    <string name="settings_security_threshold_custom_label">Custom threshold (L$, 0 = all)</string>
+    <string name="settings_security_threshold_apply">Apply</string>
+    <string name="settings_security_biometric_account_title">Biometric Saved-Account Unlock</string>
+    <string name="settings_security_biometric_account_summary_on">Active — fingerprint, face, or device credential confirmation is required before auto-filling or signing into saved accounts</string>
+    <string name="settings_security_biometric_account_summary_off">Off — saved accounts auto-fill and switch without biometric confirmation</string>
 </resources>

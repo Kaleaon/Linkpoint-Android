@@ -201,16 +201,13 @@ class InventoryRepositoryTest {
 
     @Test
     fun testBroadenedHttpErrorsAndIoExceptionTriggerFallbackAndTripCircuitBreaker() = runBlocking {
-        val fallbackTriggers = listOf<Pair<String, () -> Nothing>>(
-            "HTTP 400" to { throw AisHttpException(400, "Bad Request") },
-            "HTTP 404" to { throw AisHttpException(404, "Not Found") },
-            "HTTP 415" to { throw AisHttpException(415, "Unsupported Media Type") },
-            "HTTP 500" to { throw AisHttpException(500, "Internal Server Error") },
-            "HTTP 503" to { throw AisHttpException(503, "Service Unavailable") },
-            "IOException" to { throw java.io.IOException("Connection reset") },
+        val permanentTriggers = listOf<Pair<String, () -> Nothing>>(
+            "AisCapabilityUnavailableException" to { throw AisCapabilityUnavailableException(405, "Method Not Allowed") },
+            "HTTP 405" to { throw AisHttpException(405, "Method Not Allowed") },
+            "HTTP 501" to { throw AisHttpException(501, "Not Implemented") },
         )
 
-        for ((label, failure) in fallbackTriggers) {
+        for ((label, failure) in permanentTriggers) {
             var aisCalls = 0
             val udp = UdpInventoryDataSource()
             val failingAis = object : AisOperations {
@@ -241,7 +238,7 @@ class InventoryRepositoryTest {
             }
             val repository = InventoryRepository(failingAis, udp)
 
-            // First call hits AIS, fails, falls back to UDP, and trips the per-region circuit breaker.
+            // Permanent unsupported errors fall back to UDP and trip the per-region circuit breaker.
             assertEquals("folder-1", repository.moveCategory("folder-1", "folder-2"))
             assertEquals("$label should call AIS once before tripping", 1, aisCalls)
             assertTrue("$label must trip AIS circuit breaker", repository.isAisDisabled)
@@ -258,6 +255,122 @@ class InventoryRepositoryTest {
             assertTrue(repository.deleteItem("item-1"))
             assertEquals("$label should retry AIS after reset", 2, aisCalls)
             assertTrue(repository.isAisDisabled)
+        }
+
+        val transientTriggers = listOf<Pair<String, () -> Nothing>>(
+            "HTTP 400" to { throw AisHttpException(400, "Bad Request") },
+            "HTTP 404" to { throw AisHttpException(404, "Not Found") },
+            "HTTP 415" to { throw AisHttpException(415, "Unsupported Media Type") },
+            "HTTP 500" to { throw AisHttpException(500, "Internal Server Error") },
+            "HTTP 503" to { throw AisHttpException(503, "Service Unavailable") },
+            "IOException" to { throw java.io.IOException("Connection reset") },
+        )
+
+        for ((label, failure) in transientTriggers) {
+            var aisCalls = 0
+            val udp = UdpInventoryDataSource()
+            val failingAis = object : AisOperations {
+                override suspend fun copyCategory(folderId: String, targetFolderId: String): String {
+                    aisCalls++
+                    failure()
+                }
+                override suspend fun moveCategory(folderId: String, targetFolderId: String): String {
+                    aisCalls++
+                    failure()
+                }
+                override suspend fun createFolder(parentId: String, name: String, folderType: Int): String {
+                    aisCalls++
+                    failure()
+                }
+                override suspend fun deleteFolder(folderId: String): Boolean {
+                    aisCalls++
+                    failure()
+                }
+                override suspend fun deleteItem(itemId: String): Boolean {
+                    aisCalls++
+                    failure()
+                }
+                override suspend fun postInventory(folderId: String, jsonPayload: String): String {
+                    aisCalls++
+                    failure()
+                }
+            }
+            val repository = InventoryRepository(failingAis, udp)
+
+            // Transient / per-item errors fall back to UDP for the current call without disabling AIS.
+            assertEquals("folder-1", repository.moveCategory("folder-1", "folder-2"))
+            assertEquals("$label should call AIS once", 1, aisCalls)
+            assertFalse("$label must keep AIS enabled", repository.isAisDisabled)
+            assertEquals(1, udp.operationLog.size)
+
+            // Subsequent call retries AIS instead of bypassing it.
+            assertEquals("udp-folder-Sub-folder-1", repository.createFolder("folder-1", "Sub", -1))
+            assertEquals("$label must allow subsequent calls to retry AIS", 2, aisCalls)
+            assertFalse("$label must keep AIS enabled after second failure", repository.isAisDisabled)
+            assertEquals(2, udp.operationLog.size)
+        }
+    }
+
+    @Test
+    fun testDeleteItemsWithVersionsIsolatesPerItemFailuresAndPreservesCategoryVersions() = runBlocking {
+        val failureCases = listOf<Pair<String, () -> Nothing>>(
+            "HTTP 404" to { throw AisHttpException(404, "Not Found") },
+            "IOException" to { throw java.io.IOException("Connection reset") },
+        )
+
+        for ((label, item2Failure) in failureCases) {
+            val udp = UdpInventoryDataSource()
+            val mutatedFolders = mutableListOf<String>()
+            val partialAis = object : AisOperations {
+                override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
+                override suspend fun moveCategory(folderId: String, targetFolderId: String): String = folderId
+                override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = parentId
+                override suspend fun deleteFolder(folderId: String): Boolean = true
+                override suspend fun deleteItem(itemId: String): Boolean = deleteItemWithVersions(itemId).value
+                override suspend fun deleteItemWithVersions(itemId: String): AisMutationResult<Boolean> = when (itemId) {
+                    "item-1" -> AisMutationResult(
+                        value = true,
+                        categoryVersions = mapOf("cof" to 11, "extra" to 4),
+                        usedAis = true,
+                    )
+
+                    "item-2" -> item2Failure()
+
+                    "item-3" -> AisMutationResult(
+                        value = true,
+                        categoryVersions = mapOf("cof" to 12),
+                        usedAis = true,
+                    )
+
+                    else -> AisMutationResult(value = true, categoryVersions = emptyMap(), usedAis = true)
+                }
+                override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
+            }
+
+            val repository = InventoryRepository(
+                aisClient = partialAis,
+                udpDataSource = udp,
+                onUdpFolderMutated = { mutatedFolders += it },
+            )
+            val result = repository.deleteItemsWithVersions(
+                itemIds = listOf("item-1", "item-2", "item-3"),
+                maxConcurrency = 3,
+                parentFolderId = "cof",
+            )
+
+            assertEquals("$label: all 3 deletes should complete", listOf(true, true, true), result.value)
+            assertEquals(
+                "$label: UDP delete must run only for failed item-2",
+                listOf("UDP:RemoveInventoryItem(itemId=item-2)"),
+                udp.operationLog,
+            )
+            assertEquals(
+                "$label: updatedCategoryVersions from items 1 and 3 must be preserved",
+                mapOf("cof" to 12, "extra" to 4),
+                result.updatedCategoryVersions,
+            )
+            assertFalse("$label: transient per-item failure must keep AIS enabled", repository.isAisDisabled)
+            assertEquals(listOf("cof"), mutatedFolders)
         }
     }
 
