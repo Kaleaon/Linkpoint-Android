@@ -116,73 +116,100 @@ class InventoryRepository(
         itemIds: List<String>,
         maxConcurrency: Int = 6,
         parentFolderId: String? = null,
-    ): List<Boolean> {
-        if (itemIds.isEmpty()) return emptyList()
-        val concurrency = maxConcurrency.coerceAtLeast(1)
-        return withFallback(
-            aisCall = { ais ->
-                coroutineScope {
-                    val semaphore = Semaphore(concurrency)
-                    itemIds.map { itemId ->
-                        async {
-                            semaphore.withPermit {
-                                ais.deleteItem(itemId)
-                            }
-                        }
-                    }.awaitAll()
-                }
-            },
-            udpCall = {
-                itemIds.map { itemId ->
-                    udpDataSource.deleteItem(itemId).also { deleted ->
-                        if (deleted && parentFolderId != null) onUdpFolderMutated?.invoke(parentFolderId)
-                    }
-                }
-            },
-        )
-    }
+    ): List<Boolean> = deleteItemsInternal(
+        itemIds = itemIds,
+        maxConcurrency = maxConcurrency,
+        parentFolderId = parentFolderId,
+        aisDelete = { ais, itemId ->
+            AisMutationResult(value = ais.deleteItem(itemId), categoryVersions = emptyMap(), usedAis = true)
+        },
+    ).value
 
     suspend fun deleteItemsWithVersions(
         itemIds: List<String>,
         maxConcurrency: Int = 6,
         parentFolderId: String? = null,
+    ): AisMutationResult<List<Boolean>> = deleteItemsInternal(
+        itemIds = itemIds,
+        maxConcurrency = maxConcurrency,
+        parentFolderId = parentFolderId,
+        aisDelete = { ais, itemId -> ais.deleteItemWithVersions(itemId) },
+    )
+
+    private suspend fun deleteItemsInternal(
+        itemIds: List<String>,
+        maxConcurrency: Int,
+        parentFolderId: String?,
+        aisDelete: suspend (AisOperations, String) -> AisMutationResult<Boolean>,
     ): AisMutationResult<List<Boolean>> {
         if (itemIds.isEmpty()) return AisMutationResult(emptyList())
+        val ais = aisClient?.takeUnless { aisDisabled }
+        if (ais == null) {
+            return AisMutationResult(
+                value = itemIds.map { itemId ->
+                    udpDataSource.deleteItem(itemId).also { deleted ->
+                        if (deleted && parentFolderId != null) onUdpFolderMutated?.invoke(parentFolderId)
+                    }
+                },
+                categoryVersions = emptyMap(),
+                usedAis = false,
+            )
+        }
         val concurrency = maxConcurrency.coerceAtLeast(1)
-        return withFallback(
-            aisCall = { ais ->
-                val results = coroutineScope {
-                    val semaphore = Semaphore(concurrency)
-                    itemIds.map { itemId ->
-                        async {
-                            semaphore.withPermit {
-                                ais.deleteItemWithVersions(itemId)
+        val aisResults: List<AisMutationResult<Boolean>?> = coroutineScope {
+            val semaphore = Semaphore(concurrency)
+            itemIds.map { itemId ->
+                async {
+                    semaphore.withPermit {
+                        if (aisDisabled) {
+                            null
+                        } else {
+                            try {
+                                aisDelete(ais, itemId)
+                            } catch (_: AisCapabilityUnavailableException) {
+                                aisDisabled = true
+                                null
+                            } catch (e: AisHttpException) {
+                                if (shouldFallbackToUdp(e.statusCode)) {
+                                    if (shouldDisableAis(e.statusCode)) {
+                                        aisDisabled = true
+                                    }
+                                    null
+                                } else {
+                                    throw e
+                                }
+                            } catch (_: IOException) {
+                                null
                             }
-                        }
-                    }.awaitAll()
-                }
-                val mergedVersions = LinkedHashMap<String, Int>()
-                for (res in results) {
-                    for ((catId, ver) in res.updatedCategoryVersions) {
-                        val existing = mergedVersions[catId]
-                        if (existing == null || ver > existing) {
-                            mergedVersions[catId] = ver
                         }
                     }
                 }
-                AisMutationResult(results.map { it.value }, mergedVersions)
-            },
-            udpCall = {
-                AisMutationResult(
-                    value = itemIds.map { itemId ->
-                        udpDataSource.deleteItem(itemId).also { deleted ->
-                            if (deleted && parentFolderId != null) onUdpFolderMutated?.invoke(parentFolderId)
-                        }
-                    },
-                    categoryVersions = emptyMap(),
-                    usedAis = false,
-                )
-            },
+            }.awaitAll()
+        }
+        val mergedVersions = LinkedHashMap<String, Int>()
+        var allUsedAis = true
+        val values = itemIds.mapIndexed { index, itemId ->
+            val aisRes = aisResults[index]
+            if (aisRes != null) {
+                for ((catId, ver) in aisRes.updatedCategoryVersions) {
+                    val existing = mergedVersions[catId]
+                    if (existing == null || ver > existing) {
+                        mergedVersions[catId] = ver
+                    }
+                }
+                if (!aisRes.usedAis) allUsedAis = false
+                aisRes.value
+            } else {
+                allUsedAis = false
+                udpDataSource.deleteItem(itemId).also { deleted ->
+                    if (deleted && parentFolderId != null) onUdpFolderMutated?.invoke(parentFolderId)
+                }
+            }
+        }
+        return AisMutationResult(
+            value = values,
+            categoryVersions = mergedVersions,
+            usedAis = allUsedAis,
         )
     }
 
@@ -272,6 +299,8 @@ class InventoryRepository(
         },
     )
 
+    private fun shouldDisableAis(statusCode: Int): Boolean = statusCode == 405 || statusCode == 501
+
     private fun shouldFallbackToUdp(statusCode: Int): Boolean = statusCode == 400 ||
         statusCode == 404 ||
         statusCode == 405 ||
@@ -291,13 +320,14 @@ class InventoryRepository(
             udpCall()
         } catch (e: AisHttpException) {
             if (shouldFallbackToUdp(e.statusCode)) {
-                aisDisabled = true
+                if (shouldDisableAis(e.statusCode)) {
+                    aisDisabled = true
+                }
                 udpCall()
             } else {
                 throw e
             }
         } catch (_: IOException) {
-            aisDisabled = true
             udpCall()
         }
     }
