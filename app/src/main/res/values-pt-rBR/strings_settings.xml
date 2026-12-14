@@ -517,4 +517,13 @@
     <string name="settings_auto_send_dictated_chat_title">Enviar mensagens ditadas automaticamente</string>
     <string name="settings_auto_send_dictated_chat_summary_on">Ativado — o ditado por voz na barra de chat 3D é enviado imediatamente quando o reconhecimento termina</string>
     <string name="settings_auto_send_dictated_chat_summary_off">Desativado — o texto ditado permanece na barra de chat para revisão antes de enviar</string>
+    <string name="settings_language_title">Idioma</string>
+    <string name="settings_language_close_cd">Fechar seletor de idioma</string>
+    <string name="settings_language_search_placeholder">Pesquisar idiomas</string>
+    <string name="settings_language_clear_search_cd">Limpar pesquisa de idioma</string>
+    <string name="settings_language_system_default">Padrão do sistema</string>
+    <string name="settings_language_system_default_summary">Padrão do sistema (%1$s)</string>
+    <string name="settings_language_selected_cd">Selecionado</string>
+    <string name="settings_language_no_results">Nenhum idioma corresponde a \"%1$s\".</string>
+    <string name="settings_language_change_action">Alterar idioma</string>
 </resources>

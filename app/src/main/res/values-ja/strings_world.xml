@@ -614,4 +614,8 @@
     <string name="world_quick_prefs_gyro_unavailable">この端末では回転センサーを利用できません</string>
     <string name="world_quick_prefs_gyro_paused_stereo">ステレオVRヘッドトラッキング有効中は一時停止</string>
     <string name="world_gyro_recenter_chip">ジャイロ再中央揃え</string>
+    <string name="world_tool_dock_drag_handle_cd">ドックされたツールパネルのサイズを変更</string>
+    <string name="world_tool_dock_detent_peek">ヘッダーのみ表示</string>
+    <string name="world_tool_dock_detent_compact">コンパクト表示</string>
+    <string name="world_tool_dock_detent_expanded">拡大表示</string>
 </resources>

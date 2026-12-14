@@ -669,4 +669,8 @@
     <string name="world_quick_prefs_gyro_unavailable">مستشعر الدوران غير متوفر على هذا الجهاز</string>
     <string name="world_quick_prefs_gyro_paused_stereo">متوقف مؤقتاً أثناء تفعيل تتبع الرأس للواقع الافتراضي المجسم</string>
     <string name="world_gyro_recenter_chip">إعادة توسيط الجيروسكوب</string>
+    <string name="world_tool_dock_drag_handle_cd">تغيير حجم لوحة الأدوات المثبتة</string>
+    <string name="world_tool_dock_detent_peek">رأس المعاينة</string>
+    <string name="world_tool_dock_detent_compact">ارتفاع مضغوط</string>
+    <string name="world_tool_dock_detent_expanded">ارتفاع موسّع</string>
 </resources>

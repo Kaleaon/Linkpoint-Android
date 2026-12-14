@@ -196,8 +196,10 @@ class BuildManifestIntegrityTest {
             .forEach { file ->
                 val rel = file.relativeTo(root).path.replace(File.separatorChar, '/')
                 val inSourceSet =
-                    Regex("""^[\w-]+/src/(main|test|testFixtures|liveTest)/(kotlin|java)/""")
-                        .containsMatchIn(rel)
+                    Regex("""^[\w-]+/src/(main|test|testFixtures)/(kotlin|java)/""")
+                        .containsMatchIn(rel) ||
+                        Regex("""^core/src/liveTest/(kotlin|java)/""")
+                            .containsMatchIn(rel)
                 if (!inSourceSet) {
                     stray += rel
                 } else {

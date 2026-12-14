@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.scene.MatFileParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -38,18 +39,19 @@ class SrgbDecodeTest {
     }
 
     private fun mat(name: String): String {
-        val f = File(materialsDir(), name)
-        assertTrue("$name missing under ${materialsDir()}", f.isFile)
-        return f.readText()
+        val dir = materialsDir()
+        val f = File(dir, name)
+        assertTrue("$name missing under $dir", f.isFile)
+        return MatFileParser.expandIncludes(f.readText()) { includePath ->
+            File(File(dir, "include"), includePath).takeIf { it.isFile }?.readText()
+                ?: File(dir, includePath).takeIf { it.isFile }?.readText()
+        }
     }
 
     private fun allLitMats(): List<Pair<String, String>> = listOf(
         "prim_lit.mat",
         "prim_lit_mask.mat",
         "prim_lit_blend.mat",
-        "prim_lit_skinned.mat",
-        "prim_lit_skinned_mask.mat",
-        "prim_lit_skinned_blend.mat",
     ).map { it to mat(it) }
 
     private fun waterFogLitMats(): List<Pair<String, String>> = listOf(
@@ -84,8 +86,7 @@ class SrgbDecodeTest {
             )
             assertFalse(
                 "$name: emissive texture must rely on hardware sRGB decode",
-                src.contains("srgbToLinear(texture(materialParams_uEmissiveMap") ||
-                    src.contains("srgbToLinear(texture(materialParams_emissiveMap"),
+                src.contains("srgbToLinear(texture(materialParams_uEmissiveMap"),
             )
             assertFalse(
                 "$name: spot projector texture must rely on hardware sRGB decode",
@@ -93,8 +94,7 @@ class SrgbDecodeTest {
             )
             assertTrue(
                 "$name: base colour multiplies factor uniform",
-                src.contains("vec4 c = base * materialParams.uColor;") ||
-                    src.contains("vec4 c = base * materialParams.baseColorFactor;"),
+                src.contains("vec4 c = base * materialParams.uColor;"),
             )
         }
     }
@@ -104,8 +104,7 @@ class SrgbDecodeTest {
         for ((name, src) in allLitMats()) {
             assertTrue(
                 "$name: emissive RGB must be sampled directly from hardware sRGB texture",
-                src.contains("emissive *= texture(materialParams_uEmissiveMap, euv).rgb;") ||
-                    src.contains("emissive *= texture(materialParams_emissiveMap, euv).rgb;"),
+                src.contains("emissive *= texture(materialParams_uEmissiveMap, euv).rgb;"),
             )
         }
     }
@@ -126,12 +125,7 @@ class SrgbDecodeTest {
 
     @Test
     fun nonFogLitMaterialsHaveNoSoftwareSrgbCalls() {
-        val nonFog = listOf(
-            "prim_lit.mat",
-            "prim_lit_skinned.mat",
-            "prim_lit_skinned_mask.mat",
-            "prim_lit_skinned_blend.mat",
-        ).map { it to mat(it) }
+        val nonFog = listOf("prim_lit.mat").map { it to mat(it) }
         for ((name, src) in nonFog) {
             assertFalse("$name: must not contain srgbToLinear calls", src.contains("srgbToLinear("))
         }

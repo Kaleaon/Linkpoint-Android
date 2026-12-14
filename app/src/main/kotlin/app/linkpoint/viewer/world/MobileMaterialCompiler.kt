@@ -197,11 +197,11 @@ object MobileMaterialCompiler {
                 }
             }
 
-            // 2. Load .mat source from assets for on-device mobile compilation.
-            val matSource = runCatching {
+            // 2. Load .mat source from assets (expanding //!include directives) for on-device mobile compilation.
+            val rawMatSource = runCatching {
                 context.assets.open("materials/$name.mat").bufferedReader(Charsets.UTF_8).use { it.readText() }
             }.getOrNull()
-            if (matSource == null) {
+            if (rawMatSource == null) {
                 return@withContext PreparedOrSource.Ready(
                     PreparedMaterialPayload(
                         name = name,
@@ -209,6 +209,25 @@ object MobileMaterialCompiler {
                         source = SOURCE_MISSING,
                         elapsedMs = 0L,
                         error = "Neither materials/$name.filamat nor materials/$name.mat found in assets",
+                        targetApiName = targetApi.name,
+                    ),
+                )
+            }
+            val matSource = try {
+                MatFileParser.expandIncludes(rawMatSource) { incName ->
+                    runCatching {
+                        context.assets.open("materials/include/$incName").bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    }.getOrNull()
+                }
+            } catch (t: Throwable) {
+                val ms = (System.nanoTime() - startNs) / 1_000_000L
+                return@withContext PreparedOrSource.Ready(
+                    PreparedMaterialPayload(
+                        name = name,
+                        bytes = null,
+                        source = SOURCE_FALLBACK,
+                        elapsedMs = ms,
+                        error = "${t::class.simpleName}: ${t.message}",
                         targetApiName = targetApi.name,
                     ),
                 )
@@ -320,15 +339,31 @@ object MobileMaterialCompiler {
             }
         }
 
-        // 2. Load .mat source from assets for on-device mobile compilation.
-        val matSource = readAssetText("materials/$name.mat")
-        if (matSource == null) {
+        // 2. Load .mat source from assets (expanding //!include directives) for on-device mobile compilation.
+        val rawMatSource = readAssetText("materials/$name.mat")
+        if (rawMatSource == null) {
             return PreparedMaterialPayload(
                 name = name,
                 bytes = null,
                 source = SOURCE_MISSING,
                 elapsedMs = 0L,
                 error = "Neither materials/$name.filamat nor materials/$name.mat found in assets",
+                targetApiName = targetApiName,
+            )
+        }
+        val matSource = try {
+            MatFileParser.expandIncludes(rawMatSource) { incName ->
+                readAssetText("materials/include/$incName")
+            }
+        } catch (t: Throwable) {
+            val ms = ((clockNanos() - startNs) / 1_000_000L).coerceAtLeast(0L)
+            onCompileFailure?.invoke(name, t)
+            return PreparedMaterialPayload(
+                name = name,
+                bytes = null,
+                source = SOURCE_FALLBACK,
+                elapsedMs = ms,
+                error = "${t::class.simpleName}: ${t.message}",
                 targetApiName = targetApiName,
             )
         }

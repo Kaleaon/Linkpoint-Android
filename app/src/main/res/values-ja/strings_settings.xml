@@ -503,4 +503,13 @@
     <string name="settings_auto_send_dictated_chat_title">音声入力メッセージを自動送信</string>
     <string name="settings_auto_send_dictated_chat_summary_on">オン — 3Dチャットバーでの音声入力は認識終了後すぐに送信されます</string>
     <string name="settings_auto_send_dictated_chat_summary_off">オフ — 音声入力テキストは送信前に確認できるようチャットバーに残ります</string>
+    <string name="settings_language_title">言語</string>
+    <string name="settings_language_close_cd">言語ピッカーを閉じる</string>
+    <string name="settings_language_search_placeholder">言語を検索</string>
+    <string name="settings_language_clear_search_cd">言語検索をクリア</string>
+    <string name="settings_language_system_default">システム既定</string>
+    <string name="settings_language_system_default_summary">システム既定 (%1$s)</string>
+    <string name="settings_language_selected_cd">選択中</string>
+    <string name="settings_language_no_results">「%1$s」に一致する言語がありません。</string>
+    <string name="settings_language_change_action">言語を変更</string>
 </resources>

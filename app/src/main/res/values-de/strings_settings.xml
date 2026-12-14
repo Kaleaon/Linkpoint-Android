@@ -510,4 +510,13 @@
     <string name="settings_auto_send_dictated_chat_title">Diktierte Nachrichten automatisch senden</string>
     <string name="settings_auto_send_dictated_chat_summary_on">Aktiviert — Sprachdiktat in der 3D-Chatleiste wird sofort nach Ende der Erkennung gesendet</string>
     <string name="settings_auto_send_dictated_chat_summary_off">Aus — diktierter Text bleibt vor dem Senden zur Prüfung in der Chatleiste</string>
+    <string name="settings_language_title">Sprache</string>
+    <string name="settings_language_close_cd">Sprachauswahl schließen</string>
+    <string name="settings_language_search_placeholder">Sprachen suchen</string>
+    <string name="settings_language_clear_search_cd">Sprachsuche löschen</string>
+    <string name="settings_language_system_default">Systemstandard</string>
+    <string name="settings_language_system_default_summary">Systemstandard (%1$s)</string>
+    <string name="settings_language_selected_cd">Ausgewählt</string>
+    <string name="settings_language_no_results">Keine Sprachen stimmen mit \"%1$s\" überein.</string>
+    <string name="settings_language_change_action">Sprache ändern</string>
 </resources>

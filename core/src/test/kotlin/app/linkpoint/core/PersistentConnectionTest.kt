@@ -22,6 +22,7 @@ import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.core.net.SimEvent
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -540,14 +541,14 @@ class PersistentConnectionTest {
         )
         try {
             // 1) Exhaustion after 3 failed attempts.
-            val exhaustedCount = AtomicInteger(0)
+            val exhaustedCount = CompletableDeferred<Int>()
             controller.start(
                 shouldContinue = { true },
                 attemptReconnect = { ReconnectAttemptResult.RETRY },
-                onExhausted = { exhaustedCount.set(it) },
+                onExhausted = { exhaustedCount.complete(it) },
             )
             val _ = controller.state.awaitStateValue(what = "Exhausted") { it as? AutoReconnectState.Exhausted }
-            assertEquals(3, exhaustedCount.get())
+            assertEquals(3, withTimeout(5_000L) { exhaustedCount.await() })
 
             // 2) Immediate abort (e.g. MFA required or auth rejected) returns to Idle without retrying.
             val abortAttempts = AtomicInteger(0)

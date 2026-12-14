@@ -651,4 +651,60 @@ class SceneDiagnosticsTest {
         rig.orbit(deltaYaw = 0f, deltaPitch = 5.0f)
         assertEquals(1.42f, rig.pitch, 1e-4f)
     }
+
+    @Test
+    fun `prim_lit_blend does not trigger UNLIT_ALPHA_BLEND and checks UNLIT_WHITE_UNTEXTURED`() {
+        val coverage = ScreenCoverageMetrics(distanceMeters = 5f, inFront = true, cameraInsideBounds = false, screenFillPercent = 12f)
+        val texturedLitBlend = DrawnFaceDiagnostics(
+            faceIndex = 0,
+            shaderPath = "prim_lit_blend",
+            hidden = false,
+            colorR = 1f,
+            colorG = 1f,
+            colorB = 1f,
+            alpha = 0.5f,
+            fullbright = false,
+            glow = 0f,
+            repeatU = 1f,
+            repeatV = 1f,
+            textureId = "22222222-2222-2222-2222-222222222222",
+            textureState = "resident",
+            isBom = false,
+            pbrAlphaMode = "BLEND",
+            isInvisibleTexUuid = false,
+        )
+        val (texturedLabels, _) = SceneDiagnosticsAnalyzer.classifyLabels(
+            category = SceneObjectCategory.WORLD_PRIM,
+            renderState = "DRAWN",
+            scale = Vec3(1f, 1f, 1f),
+            boundingRadius = 0.8f,
+            coverage = coverage,
+            rawSimName = "Glass Window",
+            skinningMode = "Static",
+            geometryKind = "Mesh",
+            meshAnomalySummary = null,
+            faces = listOf(texturedLitBlend),
+        )
+        assertFalse(SceneDiagnosticLabel.UNLIT_ALPHA_BLEND in texturedLabels)
+        assertFalse(SceneDiagnosticLabel.UNLIT_WHITE_UNTEXTURED in texturedLabels)
+
+        val untexturedWhiteLitBlend = texturedLitBlend.copy(
+            textureId = null,
+            textureState = "none",
+        )
+        val (untexturedLabels, _) = SceneDiagnosticsAnalyzer.classifyLabels(
+            category = SceneObjectCategory.WORLD_PRIM,
+            renderState = "DRAWN",
+            scale = Vec3(1f, 1f, 1f),
+            boundingRadius = 0.8f,
+            coverage = coverage,
+            rawSimName = "Untextured Glass",
+            skinningMode = "Static",
+            geometryKind = "Mesh",
+            meshAnomalySummary = null,
+            faces = listOf(untexturedWhiteLitBlend),
+        )
+        assertFalse(SceneDiagnosticLabel.UNLIT_ALPHA_BLEND in untexturedLabels)
+        assertTrue(SceneDiagnosticLabel.UNLIT_WHITE_UNTEXTURED in untexturedLabels)
+    }
 }

@@ -72,6 +72,7 @@
     <string name="inventory_share_failed">Não poderia compartilhar o item.</string>
     <string name="inventory_properties_title">Propriedades do Item</string>
     <string name="inventory_properties_creator">Criador</string>
+    <string name="inventory_properties_copied_uuid">%1$s copiado para a área de transferência.</string>
     <string name="inventory_properties_owner">Dono.</string>
     <string name="inventory_properties_acquired">Adquirido</string>
     <string name="inventory_properties_description">Descrição</string>
@@ -624,4 +625,23 @@
         <item quantity="many">%1$d amigos online</item>
         <item quantity="other">%1$d amigos online</item>
     </plurals>
+    <string name="async_state_empty_default">Nada para exibir ainda.</string>
+    <string name="async_state_timeout_default">Esta solicitação expirou. Tente novamente.</string>
+    <string name="async_state_error_default">Algo deu errado. Tente novamente.</string>
+    <string name="grid_search_timed_out">A busca expirou aguardando o grid. Tente novamente.</string>
+    <string name="grid_search_failed">Não foi possível iniciar a busca. Tente novamente.</string>
+    <string name="profile_picks_load_failed">Não foi possível carregar os destaques do grid.</string>
+    <string name="profile_classifieds_load_failed">Não foi possível carregar os classificados do grid.</string>
+    <string name="profile_notes_load_failed">Não foi possível carregar as notas do grid.</string>
+    <string name="voice_moderation_mute_all_failed">Não foi possível silenciar todos os participantes neste canal.</string>
+    <string name="voice_moderation_unmute_all_failed">Não foi possível ativar o som de todos os participantes neste canal.</string>
+    <string name="voice_call_start_failed">Não foi possível iniciar a chamada de voz. Tente novamente.</string>
+    <string name="inventory_attach_failed">Não foi possível anexar %1$s. Tente novamente.</string>
+    <string name="inventory_takeoff_failed">Não foi possível retirar %1$s. Tente novamente.</string>
+    <string name="world_build_studio_copying_contents">Copiando conteúdos para o inventário…</string>
+    <string name="world_build_studio_copy_folder_create_failed">Não foi possível criar uma pasta no inventário para \"%1$s\".</string>
+    <string name="world_build_studio_copy_folder_refresh_failed">Conteúdos copiados para \"%1$s\", mas não foi possível atualizar a pasta para vestir os itens.</string>
+    <string name="world_build_studio_copy_wear_failed">Conteúdos copiados para \"%1$s\", mas não foi possível vestir os itens do traje.</string>
+    <string name="world_ao_load_animations_failed">Não foi possível carregar a pasta de Animações do inventário.</string>
+    <string name="world_ao_load_notecards_failed">Não foi possível carregar a pasta de Notas do inventário.</string>
 </resources>

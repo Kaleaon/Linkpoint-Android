@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -8,10 +9,11 @@ import java.io.File
 
 /**
  * Behavioral and source-contract tests for splitting [ActiveWorldTool] panels into:
- * - Non-modal bottom-docked live-viewport host (no scrim, live 3D orbiting)
+ * - Non-modal bottom-docked live-viewport host (no scrim, live 3D orbiting, interactive 3-detent drag handle)
  * - Flat single-layer [ModalBottomSheet] host (`ThemedToolPanel(embeddedInSheet = true)`)
  * - Responsive `scrollableBody = true` drawers without fixed `420.dp..460.dp` caps
- * - Consistent `imePadding()` + `navigationBarsPadding()` across all tool/media/places/camera sheets
+ * - Consistent `ThemedToolPanel` chrome, viewport-proportional height caps, chevron icons, and
+ *   `imePadding()` + `navigationBarsPadding()` across all tool/media/places/camera/action sheets
  */
 class WorldToolHostSplitTest {
 
@@ -67,6 +69,78 @@ class WorldToolHostSplitTest {
     }
 
     @Test
+    fun dockedViewportDetentMathComputesHeightsSnapsAndPeekTogglesAccurately() {
+        val viewport = 800.dp
+
+        val peekH = DockedViewportDetentMath.heightForDetent(DockedViewportDetent.PEEK, viewport)
+        val compactH = DockedViewportDetentMath.heightForDetent(DockedViewportDetent.COMPACT, viewport)
+        val expandedH = DockedViewportDetentMath.heightForDetent(DockedViewportDetent.EXPANDED, viewport)
+
+        assertEquals(112.dp, peekH)
+        assertEquals(288.dp, compactH) // 36% of 800dp
+        assertEquals(448.dp, expandedH) // 56% of 800dp
+
+        // Stationary release snaps to nearest detent
+        assertEquals(
+            DockedViewportDetent.PEEK,
+            DockedViewportDetentMath.resolveSnapDetent(150.dp, velocityPxPerSec = 0f, viewportHeight = viewport),
+        )
+        assertEquals(
+            DockedViewportDetent.COMPACT,
+            DockedViewportDetentMath.resolveSnapDetent(300.dp, velocityPxPerSec = 0f, viewportHeight = viewport),
+        )
+        assertEquals(
+            DockedViewportDetent.EXPANDED,
+            DockedViewportDetentMath.resolveSnapDetent(410.dp, velocityPxPerSec = 0f, viewportHeight = viewport),
+        )
+
+        // Upward fling from peek snaps to compact; upward fling from compact snaps to expanded
+        assertEquals(
+            DockedViewportDetent.COMPACT,
+            DockedViewportDetentMath.resolveSnapDetent(140.dp, velocityPxPerSec = -900f, viewportHeight = viewport),
+        )
+        assertEquals(
+            DockedViewportDetent.EXPANDED,
+            DockedViewportDetentMath.resolveSnapDetent(290.dp, velocityPxPerSec = -900f, viewportHeight = viewport),
+        )
+
+        // Downward fling from expanded snaps to compact; downward fling from compact snaps to peek
+        assertEquals(
+            DockedViewportDetent.COMPACT,
+            DockedViewportDetentMath.resolveSnapDetent(420.dp, velocityPxPerSec = 900f, viewportHeight = viewport),
+        )
+        assertEquals(
+            DockedViewportDetent.PEEK,
+            DockedViewportDetentMath.resolveSnapDetent(280.dp, velocityPxPerSec = 900f, viewportHeight = viewport),
+        )
+
+        // Single-tap cycle order and peek toggle restoration
+        assertEquals(DockedViewportDetent.COMPACT, DockedViewportDetentMath.nextCycleDetent(DockedViewportDetent.EXPANDED))
+        assertEquals(DockedViewportDetent.PEEK, DockedViewportDetentMath.nextCycleDetent(DockedViewportDetent.COMPACT))
+        assertEquals(DockedViewportDetent.EXPANDED, DockedViewportDetentMath.nextCycleDetent(DockedViewportDetent.PEEK))
+
+        assertEquals(
+            DockedViewportDetent.PEEK,
+            DockedViewportDetentMath.togglePeek(DockedViewportDetent.COMPACT, DockedViewportDetent.COMPACT),
+        )
+        assertEquals(
+            DockedViewportDetent.COMPACT,
+            DockedViewportDetentMath.togglePeek(DockedViewportDetent.PEEK, DockedViewportDetent.COMPACT),
+        )
+        assertEquals(
+            DockedViewportDetent.EXPANDED,
+            DockedViewportDetentMath.togglePeek(DockedViewportDetent.PEEK, DockedViewportDetent.PEEK),
+        )
+    }
+
+    @Test
+    fun worldActionSheetMaxHeightIsViewportProportionalWithSafeFloorAndFallback() {
+        assertEquals(448.dp, computeWorldActionSheetMaxHeight(800.dp))
+        assertEquals(240.dp, computeWorldActionSheetMaxHeight(300.dp))
+        assertEquals(420.dp, computeWorldActionSheetMaxHeight(0.dp))
+    }
+
+    @Test
     fun themedToolPanelSupportsEmbeddedInSheetWithoutDuplicatingSurfaceChrome() {
         val chromeSrc = readAppSource("app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
         val panelBody = chromeSrc
@@ -88,7 +162,7 @@ class WorldToolHostSplitTest {
     }
 
     @Test
-    fun worldScreenSplitsDockedAndModalToolHostsWithImeAndNavigationBarsPadding() {
+    fun worldScreenSplitsDockedAndModalToolHostsWithInteractiveDragHandleAndImePadding() {
         val worldSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
 
         assertTrue(
@@ -101,9 +175,14 @@ class WorldToolHostSplitTest {
         assertTrue("Docked host must apply navigationBarsPadding()", dockedBlock.contains(".navigationBarsPadding()"))
         assertTrue("Docked host must apply imePadding()", dockedBlock.contains(".imePadding()"))
         assertFalse("Docked host must not wrap in ModalBottomSheet", dockedBlock.contains("ModalBottomSheet("))
+        assertTrue("Docked host must expose interactive drag handle", dockedBlock.contains("testTag(\"world_docked_drag_handle\")"))
+        assertTrue("Docked drag handle must support vertical dragging", dockedBlock.contains("Orientation.Vertical"))
+        assertTrue("Docked drag handle must enforce 48dp minHeight", dockedBlock.contains("defaultMinSize(minHeight = 48.dp)"))
         assertTrue(
-            "Camera Controls must mount inside the non-modal docked host",
-            dockedBlock.contains("testTag(\"world_cam_bottom_sheet\")") &&
+            "Docked host must wrap Camera Controls in ThemedToolPanel",
+            dockedBlock.contains("camControlsExpanded ->") &&
+                dockedBlock.contains("ThemedToolPanel(") &&
+                dockedBlock.contains("testTag(\"world_cam_bottom_sheet\")") &&
                 dockedBlock.contains("testTag(\"world_camera_controls_panel\")"),
         )
         for (tool in listOf("QUICK_PREFS", "AO", "PHOTOTOOLS", "EEP_EDITOR", "POSER", "BODY_SHAPE", "BUILD_STUDIO")) {
@@ -121,7 +200,7 @@ class WorldToolHostSplitTest {
             "TOOLS_MENU must use ThemedToolPanel with embeddedInSheet = true",
             modalBlock.contains("ThemedToolPanel(") && modalBlock.contains("embeddedInSheet = true"),
         )
-        for (tool in listOf("TOOLS_MENU", "VOICE_MIXER", "RLVA_AUDIT", "LOVENSE_CONTROL")) {
+        for (tool in listOf("TOOLS_MENU", "VOICE_MIXER", "RLVA_AUDIT", "LOVENSE_CONTROL", "AVATAR_HEALTH")) {
             assertTrue("Modal host must route ActiveWorldTool.$tool", modalBlock.contains("ActiveWorldTool.$tool"))
         }
         for (dockedTool in listOf("QUICK_PREFS", "AO")) {
@@ -141,7 +220,7 @@ class WorldToolHostSplitTest {
     }
 
     @Test
-    fun bodyShapeSharedMediaPlacesAndSystemDialogMeetSingleLayerAndImeContracts() {
+    fun bodyShapeSharedMediaPlacesActionSheetEepAndSystemDialogMeetChromeContracts() {
         val bodyShapeSrc = readAppSource("app/linkpoint/viewer/ui/BodyShapeStudio.kt")
         val sheetFn = bodyShapeSrc.substringAfter("fun BodyShapeStudioSheet(")
         assertTrue("BodyShapeStudioSheet must accept embeddedInSheet", sheetFn.contains("embeddedInSheet: Boolean = false"))
@@ -161,6 +240,16 @@ class WorldToolHostSplitTest {
         val placesSrc = readAppSource("app/linkpoint/viewer/ui/PlacesDrawer.kt")
         val placesSurface = placesSrc.substringAfter("Surface(").substringBefore("testTag(\"places_drawer\")")
         assertTrue("PlacesDrawer Surface must apply imePadding()", placesSurface.contains(".imePadding()"))
+        assertTrue("PlacesDrawer must render header through ThemedToolPanel", placesSrc.contains("ThemedToolPanel("))
+        assertTrue("PlacesDrawer must preserve places_drawer_close tag", placesSrc.contains("closeTestTag = \"places_drawer_close\""))
+
+        val actionSheetSrc = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
+        assertTrue("WorldActionSheet must compute viewport-proportional height via LocalWindowInfo", actionSheetSrc.contains("LocalWindowInfo.current"))
+        assertTrue("WorldActionSheet must apply heightIn(max = maxSheetHeight)", actionSheetSrc.contains(".heightIn(max = maxSheetHeight)"))
+
+        val eepSrc = readAppSource("app/linkpoint/viewer/ui/EepEditorDialog.kt")
+        assertTrue("EepEditorDialog must use ExpandLess and ExpandMore chevrons", eepSrc.contains("Icons.Filled.ExpandLess") && eepSrc.contains("Icons.Filled.ExpandMore"))
+        assertFalse("EepEditorDialog must not use Visibility or VisibilityOff peek icons", eepSrc.contains("Icons.Filled.Visibility"))
 
         val systemDialogSrc = readAppSource("app/linkpoint/viewer/ui/SystemDialogSheetHost.kt")
         val containerFn = systemDialogSrc

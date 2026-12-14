@@ -68,6 +68,7 @@
     <string name="inventory_share_failed">无法共享项目 。</string>
     <string name="inventory_properties_title">项目属性</string>
     <string name="inventory_properties_creator">创建者</string>
+    <string name="inventory_properties_copied_uuid">已将 %1$s 复制到剪贴板。</string>
     <string name="inventory_properties_owner">拥有者</string>
     <string name="inventory_properties_acquired">获得</string>
     <string name="inventory_properties_description">说明</string>
@@ -592,4 +593,23 @@
     <plurals name="presence_widget_friends_online">
         <item quantity="other">%1$d 位好友在线</item>
     </plurals>
+    <string name="async_state_empty_default">暂无可显示内容。</string>
+    <string name="async_state_timeout_default">此请求已超时，请重试。</string>
+    <string name="async_state_error_default">发生错误，请重试。</string>
+    <string name="grid_search_timed_out">等待网格响应时搜索超时，请重试。</string>
+    <string name="grid_search_failed">无法启动搜索，请重试。</string>
+    <string name="profile_picks_load_failed">无法从网格加载精选内容。</string>
+    <string name="profile_classifieds_load_failed">无法从网格加载分类广告。</string>
+    <string name="profile_notes_load_failed">无法从网格加载备注。</string>
+    <string name="voice_moderation_mute_all_failed">无法将此频道中的所有发言者静音。</string>
+    <string name="voice_moderation_unmute_all_failed">无法取消此频道中所有发言者的静音。</string>
+    <string name="voice_call_start_failed">无法发起语音通话，请重试。</string>
+    <string name="inventory_attach_failed">无法附加 %1$s，请重试。</string>
+    <string name="inventory_takeoff_failed">无法卸下 %1$s，请重试。</string>
+    <string name="world_build_studio_copying_contents">正在将内容复制到物品栏…</string>
+    <string name="world_build_studio_copy_folder_create_failed">无法在物品栏中为 \"%1$s\" 创建文件夹。</string>
+    <string name="world_build_studio_copy_folder_refresh_failed">已将内容复制到 \"%1$s\"，但无法刷新文件夹以穿戴物品。</string>
+    <string name="world_build_studio_copy_wear_failed">已将内容复制到 \"%1$s\"，但无法穿戴装扮物品。</string>
+    <string name="world_ao_load_animations_failed">无法从物品栏加载动画文件夹。</string>
+    <string name="world_ao_load_notecards_failed">无法从物品栏加载记事卡文件夹。</string>
 </resources>
