@@ -452,8 +452,7 @@ internal class IncomingVoiceCallAcceptCoordinator(
 }
 
 internal fun handleInputDeviceRemoved(worldInput: app.linkpoint.viewer.input.WorldInputController) {
-    worldInput.refreshConnectedGamepads()
-    worldInput.clearHeld()
+    worldInput.onHardwareDeviceRemoved()
 }
 
 internal fun handleWindowFocusChanged(
