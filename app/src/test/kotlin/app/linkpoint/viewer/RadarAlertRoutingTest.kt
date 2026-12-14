@@ -143,7 +143,7 @@ class RadarAlertRoutingTest {
             scriptPermissions = MutableStateFlow(emptyList()),
             paymentNotices = MutableStateFlow(emptyList()),
             groupNotices = MutableStateFlow(emptyList()),
-            playSound = { effect, _, _, channel -> played += effect to channel },
+            playSound = { effect, _, _, channel, _ -> played += effect to channel },
             radarPresenceEvents = radarEvents,
             shouldPlayRadarPresenceSound = { allowSound },
         )

@@ -182,6 +182,7 @@ fun InventoryScreen(host: ViewerHost) {
     val fallbackSnack = remember { SnackbarHostState() }
     val snack = hostSnack ?: fallbackSnack
     var path by rememberSaveable(stateSaver = UuidListSaver) { mutableStateOf<List<UUID>>(emptyList()) }
+    var libraryPath by rememberSaveable(stateSaver = UuidListSaver) { mutableStateOf<List<UUID>>(emptyList()) }
     var filterQuery by rememberSaveable { mutableStateOf("") }
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_INVENTORY] ?: "all"
@@ -189,8 +190,10 @@ fun InventoryScreen(host: ViewerHost) {
         "recent" -> InventoryTab.RECENT
         "worn" -> InventoryTab.WORN
         "inbox" -> InventoryTab.INBOX
+        "library" -> InventoryTab.LIBRARY
         else -> InventoryTab.ALL
     }
+    val isLibraryTab = activeTab == InventoryTab.LIBRARY
     var baseFilterState by remember { mutableStateOf(InventoryFilterState()) }
     val filterState = remember(baseFilterState, activeTab) { baseFilterState.copy(tab = activeTab) }
     var recentWindow by remember { mutableStateOf(RecentTimeWindow.LAST_7D) }
@@ -250,6 +253,7 @@ fun InventoryScreen(host: ViewerHost) {
     var confirmBulkPermanentDelete by remember { mutableStateOf(false) }
     var bulkFailureDetails by remember { mutableStateOf<List<String>>(emptyList()) }
     val root = inv.rootId
+    val libraryRoot = inv.libraryRootId
     val hasActiveSearch = filterQuery.isNotBlank() || selectedAssetTypes.isNotEmpty() || filterState.hasActiveItemFilter || filterState.includeTrash
     fun clearActiveSelection() {
         if (selectionState.hasSelection) {
@@ -258,9 +262,12 @@ fun InventoryScreen(host: ViewerHost) {
     }
     LaunchedEffect(activeTab) {
         clearActiveSelection()
+        if (activeTab == InventoryTab.LIBRARY && selectionState.isMultiSelectMode) {
+            selectionState = selectionState.exitMultiSelect()
+        }
         when (activeTab) {
             InventoryTab.RECENT -> sortOrder = InventorySortOrder.NEWEST_FIRST
-            InventoryTab.ALL -> sortOrder = InventorySortOrder.NAME_ASC
+            InventoryTab.ALL, InventoryTab.LIBRARY -> sortOrder = InventorySortOrder.NAME_ASC
             else -> Unit
         }
     }
@@ -274,13 +281,18 @@ fun InventoryScreen(host: ViewerHost) {
             includeTrash = false,
         )
     }
-    val inventoryBackEnabled = !showAssetUpload && (mutationBusy || selectionState.isMultiSelectMode || filterState.tab != InventoryTab.ALL || hasActiveSearch || path.isNotEmpty())
+    val inventoryBackEnabled = !showAssetUpload && (mutationBusy || selectionState.isMultiSelectMode || filterState.tab != InventoryTab.ALL || hasActiveSearch || path.isNotEmpty() || libraryPath.isNotEmpty())
     val handleInventoryBack: () -> Unit = {
         if (!mutationBusy) {
             when {
                 selectionState.isMultiSelectMode -> selectionState = selectionState.exitMultiSelect()
 
                 hasActiveSearch -> clearSearchAndFilters()
+
+                isLibraryTab && libraryPath.isNotEmpty() -> {
+                    clearActiveSelection()
+                    libraryPath = libraryPath.dropLast(1)
+                }
 
                 filterState.tab != InventoryTab.ALL -> {
                     clearActiveSelection()
@@ -345,8 +357,15 @@ fun InventoryScreen(host: ViewerHost) {
         }
     }
 
+    LaunchedEffect(inv.folders, inv.libraryRootId, libraryPath) {
+        val reconciled = InventoryActionLogic.reconcileNavigationPath(inv, libraryPath, rootId = inv.libraryRootId)
+        if (reconciled != libraryPath) {
+            libraryPath = reconciled
+        }
+    }
+
     // Clear active selections whenever the visible view context changes so hidden off-screen entries are never mutated.
-    LaunchedEffect(filterState, path, filterQuery, selectedAssetTypes, recentWindow) {
+    LaunchedEffect(filterState, path, libraryPath, filterQuery, selectedAssetTypes, recentWindow) {
         clearActiveSelection()
     }
 
@@ -439,8 +458,14 @@ fun InventoryScreen(host: ViewerHost) {
         }
     }
 
-    val current = path.lastOrNull() ?: root
-    val currentFolder = inv.folders[current]
+    val activePath = if (isLibraryTab) libraryPath else path
+    val libraryMissing = isLibraryTab && libraryRoot == null
+    val current: UUID = if (isLibraryTab) {
+        libraryRoot?.let { libraryPath.lastOrNull() ?: it } ?: root
+    } else {
+        path.lastOrNull() ?: root
+    }
+    val currentFolder = if (libraryMissing) null else inv.folders[current]
     val trashId = inv.trashFolderId()
     val defaultLoadError = stringResource(R.string.inventory_load_failed)
 
@@ -464,6 +489,12 @@ fun InventoryScreen(host: ViewerHost) {
 
     // Fetch a folder's contents the first time it is opened, when invalidated, or whenever the user taps Refresh.
     LaunchedEffect(current, current in inv.loaded, inventoryLoadAttempt, forceRefreshNonce) {
+        if (libraryMissing) {
+            loading = false
+            error = null
+            canRetryInventoryLoad = false
+            return@LaunchedEffect
+        }
         val isForcedRefresh = forceRefreshNonce != lastHandledRefreshNonce
         if (isForcedRefresh) {
             lastHandledRefreshNonce = forceRefreshNonce
@@ -551,12 +582,12 @@ fun InventoryScreen(host: ViewerHost) {
         filter = filterState,
         selectedAssetTypes = selectedAssetTypes,
     )
-    val currentFolderItems = inv.items[current]
-    val browseFolders = remember(inv.folders, current, isBrowseMode) {
-        if (isBrowseMode) InventoryActionLogic.directChildren(inv, current) else emptyList()
+    val currentFolderItems = if (libraryMissing) null else inv.items[current]
+    val browseFolders = remember(inv.folders, current, isBrowseMode, libraryMissing) {
+        if (isBrowseMode && !libraryMissing) InventoryActionLogic.directChildren(inv, current) else emptyList()
     }
-    val browseItems = remember(currentFolderItems, sortOrder, isBrowseMode) {
-        if (isBrowseMode) InventoryActionLogic.sortItemsByOrder(currentFolderItems.orEmpty(), sortOrder) else emptyList()
+    val browseItems = remember(currentFolderItems, sortOrder, isBrowseMode, libraryMissing) {
+        if (isBrowseMode && !libraryMissing) InventoryActionLogic.sortItemsByOrder(currentFolderItems.orEmpty(), sortOrder) else emptyList()
     }
     var asyncVisible by remember { mutableStateOf<InventoryVisibleEntries?>(null) }
     var lastAsyncQuery by remember { mutableStateOf(filterQuery) }
@@ -606,7 +637,9 @@ fun InventoryScreen(host: ViewerHost) {
             folders = browseFolders,
             items = browseItems,
             isRecentView = false,
-            unloadedFolderCount = if (crawlProgress.totalFolders > 0) {
+            unloadedFolderCount = if (isLibraryTab) {
+                0
+            } else if (crawlProgress.totalFolders > 0) {
                 (crawlProgress.totalFolders - crawlProgress.loadedFolders).coerceAtLeast(0)
             } else {
                 inv.unloadedFolderCount
@@ -618,7 +651,9 @@ fun InventoryScreen(host: ViewerHost) {
             folders = emptyList(),
             items = emptyList(),
             isRecentView = filterState.tab == InventoryTab.RECENT,
-            unloadedFolderCount = if (crawlProgress.totalFolders > 0) {
+            unloadedFolderCount = if (isLibraryTab) {
+                0
+            } else if (crawlProgress.totalFolders > 0) {
                 (crawlProgress.totalFolders - crawlProgress.loadedFolders).coerceAtLeast(0)
             } else {
                 inv.unloadedFolderCount
@@ -643,7 +678,12 @@ fun InventoryScreen(host: ViewerHost) {
             maxOf(crawlProgress.indexedItems, inv.totalLoadedItemCount())
         }
     }
-    val isLoaded = (filterState.tab != InventoryTab.ALL || visible.isGlobalSearch || visible.isRecentView || current in inv.loaded) && !loading && error == null
+    val isLoaded = (
+        (filterState.tab != InventoryTab.ALL && filterState.tab != InventoryTab.LIBRARY) ||
+            visible.isGlobalSearch ||
+            visible.isRecentView ||
+            (!libraryMissing && current in inv.loaded)
+        ) && !loading && error == null
 
     fun triggerManualRefresh(folderId: UUID) {
         if (folderId == current) {
@@ -670,11 +710,12 @@ fun InventoryScreen(host: ViewerHost) {
     }
 
     // Pin active navigation path so LRU eviction never drops the visible folder or its breadcrumbs.
-    LaunchedEffect(host.session, root, path) {
+    LaunchedEffect(host.session, isLibraryTab, root, libraryRoot, activePath) {
+        val activeRoot = if (isLibraryTab) libraryRoot else root
         host.session.setActiveInventoryPath(
-            buildList(path.size + 1) {
-                add(root)
-                addAll(path)
+            buildList(activePath.size + 1) {
+                if (activeRoot != null) add(activeRoot)
+                addAll(activePath)
             },
         )
     }
@@ -726,8 +767,13 @@ fun InventoryScreen(host: ViewerHost) {
                 val targetFolderId = inv.resolveLinkedFolderId(item)
                 if (targetFolderId != null) {
                     clearSearchAndFilters()
-                    host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
-                    path = inv.navigationPathTo(targetFolderId)
+                    if (inv.isLibraryFolder(targetFolderId)) {
+                        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "library")
+                        libraryPath = inv.navigationPathTo(targetFolderId)
+                    } else {
+                        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+                        path = inv.navigationPathTo(targetFolderId)
+                    }
                 } else {
                     activeSheetTarget = InventoryTarget.Item(item)
                 }
@@ -831,11 +877,14 @@ fun InventoryScreen(host: ViewerHost) {
                             .padding(start = 4.dp, end = 4.dp, top = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (hasActiveSearch || (filterState.tab == InventoryTab.ALL && path.isNotEmpty())) {
+                        if (hasActiveSearch || ((filterState.tab == InventoryTab.ALL || filterState.tab == InventoryTab.LIBRARY) && activePath.isNotEmpty())) {
                             IconButton(
                                 onClick = {
                                     if (hasActiveSearch) {
                                         clearSearchAndFilters()
+                                    } else if (isLibraryTab) {
+                                        clearActiveSelection()
+                                        libraryPath = libraryPath.dropLast(1)
                                     } else {
                                         clearActiveSelection()
                                         path = path.dropLast(1)
@@ -859,6 +908,9 @@ fun InventoryScreen(host: ViewerHost) {
                                 text = when {
                                     visible.isRecentView -> "Recent Items"
 
+                                    filterState.tab == InventoryTab.LIBRARY && !visible.isGlobalSearch ->
+                                        currentFolder?.name ?: stringResource(R.string.inventory_section_library)
+
                                     filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch && path.isNotEmpty() ->
                                         currentFolder?.name ?: "Inventory"
 
@@ -876,7 +928,7 @@ fun InventoryScreen(host: ViewerHost) {
                                     size = 14.dp,
                                     label = stringResource(R.string.loading_folder_contents),
                                 )
-                            } else if (crawlProgress.isCrawling && crawlProgress.totalFolders > 0) {
+                            } else if (!isLibraryTab && crawlProgress.isCrawling && crawlProgress.totalFolders > 0) {
                                 Text(
                                     text = stringResource(
                                         R.string.inventory_indexing_progress,
@@ -889,7 +941,9 @@ fun InventoryScreen(host: ViewerHost) {
                             } else if (isLoaded) {
                                 val baseCount = pluralStringResource(R.plurals.inventory_folder_item_count, totalCount, totalCount)
                                 val indexedLabel = pluralStringResource(R.plurals.inventory_indexed_count, indexedCount, indexedCount)
-                                val countAnnouncement = if (filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch) {
+                                val countAnnouncement = if (isLibraryTab) {
+                                    baseCount
+                                } else if (filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch) {
                                     baseCount
                                 } else if (visible.isGlobalSearch && filterQuery.isNotBlank()) {
                                     "$baseCount · $indexedLabel"
@@ -907,17 +961,19 @@ fun InventoryScreen(host: ViewerHost) {
                                 )
                             }
                         }
-                        IconButton(
-                            onClick = { selectionState = selectionState.enterMultiSelect() },
-                            enabled = !mutationBusy && (folders.isNotEmpty() || items.isNotEmpty()),
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("inventory_multi_select_toggle"),
-                        ) {
-                            Icon(
-                                Icons.Filled.Checklist,
-                                contentDescription = stringResource(R.string.inventory_multi_select_toggle),
-                            )
+                        if (!isLibraryTab) {
+                            IconButton(
+                                onClick = { selectionState = selectionState.enterMultiSelect() },
+                                enabled = !mutationBusy && (folders.isNotEmpty() || items.isNotEmpty()),
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("inventory_multi_select_toggle"),
+                            ) {
+                                Icon(
+                                    Icons.Filled.Checklist,
+                                    contentDescription = stringResource(R.string.inventory_multi_select_toggle),
+                                )
+                            }
                         }
                         val manualRefreshFolderId = tabContext.manualRefreshFolderId
                         IconButton(
@@ -979,13 +1035,17 @@ fun InventoryScreen(host: ViewerHost) {
                         }
                     }
                 }
-                val breadcrumbFolders = remember(inv, current) { inv.folderBreadcrumbFolders(current) }
-                if (filterState.tab == InventoryTab.ALL && breadcrumbFolders.isNotEmpty()) {
+                val breadcrumbFolders = remember(inv, current, libraryMissing) {
+                    if (libraryMissing) emptyList() else inv.folderBreadcrumbFolders(current)
+                }
+                if ((filterState.tab == InventoryTab.ALL || filterState.tab == InventoryTab.LIBRARY) && breadcrumbFolders.isNotEmpty()) {
                     val breadcrumbScroll = rememberScrollState()
                     LaunchedEffect(current, breadcrumbFolders.size) {
                         breadcrumbScroll.animateScrollTo(breadcrumbScroll.maxValue)
                     }
-                    val breadcrumbText = remember(inv, current) { inv.folderBreadcrumb(current) }
+                    val breadcrumbText = remember(inv, current, libraryMissing) {
+                        if (libraryMissing) "" else inv.folderBreadcrumb(current)
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1007,7 +1067,7 @@ fun InventoryScreen(host: ViewerHost) {
                                 )
                             }
                             Text(
-                                text = folder.name.ifBlank { "My Inventory" },
+                                text = folder.name.ifBlank { if (isLibraryTab) "Library" else "My Inventory" },
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (isCurrentSegment) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (isCurrentSegment) {
@@ -1023,7 +1083,11 @@ fun InventoryScreen(host: ViewerHost) {
                                         if (hasActiveSearch) {
                                             clearSearchAndFilters()
                                         }
-                                        path = inv.navigationPathTo(folder.id)
+                                        if (isLibraryTab) {
+                                            libraryPath = inv.navigationPathTo(folder.id)
+                                        } else {
+                                            path = inv.navigationPathTo(folder.id)
+                                        }
                                     }
                                     .padding(horizontal = 4.dp, vertical = 4.dp)
                                     .testTag("inventory_breadcrumb_${folder.id}"),
@@ -1258,6 +1322,7 @@ fun InventoryScreen(host: ViewerHost) {
                     InventoryTab.INBOX -> R.string.inventory_section_received_items
                     InventoryTab.RECENT -> R.string.inventory_section_recent
                     InventoryTab.WORN -> R.string.inventory_section_worn
+                    InventoryTab.LIBRARY -> R.string.inventory_section_library
                     InventoryTab.ALL -> null
                 }
                 if (sectionLabelRes != null) {
@@ -1456,6 +1521,8 @@ fun InventoryScreen(host: ViewerHost) {
 
                         filterState.tab == InventoryTab.INBOX -> stringResource(R.string.inventory_empty_inbox)
 
+                        filterState.tab == InventoryTab.LIBRARY && libraryRoot == null -> stringResource(R.string.inventory_empty_library)
+
                         else -> stringResource(R.string.inventory_folder_empty)
                     }
                     LinkpointStateBlock(
@@ -1478,7 +1545,14 @@ fun InventoryScreen(host: ViewerHost) {
                                 busy = mutationBusy,
                                 onOpen = {
                                     clearActiveSelection()
-                                    if (filterState.tab != InventoryTab.ALL) {
+                                    if (filterState.tab == InventoryTab.LIBRARY) {
+                                        if (visible.isGlobalSearch) {
+                                            libraryPath = inv.navigationPathTo(f.id)
+                                            clearSearchAndFilters()
+                                        } else {
+                                            libraryPath = libraryPath + f.id
+                                        }
+                                    } else if (filterState.tab != InventoryTab.ALL) {
                                         host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
                                         path = inv.navigationPathTo(f.id)
                                         filterQuery = ""
@@ -1491,7 +1565,11 @@ fun InventoryScreen(host: ViewerHost) {
                                 },
                                 onOpenActions = { activeSheetTarget = InventoryTarget.Folder(f) },
                                 onToggleSelect = { selectionState = selectionState.toggle(f.id) },
-                                onEnterMultiSelect = { selectionState = selectionState.enterMultiSelect(f.id) },
+                                onEnterMultiSelect = {
+                                    if (!isLibraryTab) {
+                                        selectionState = selectionState.enterMultiSelect(f.id)
+                                    }
+                                },
                             )
                         }
                         items(items, key = { "item_${it.id}" }) { i ->
@@ -1512,7 +1590,11 @@ fun InventoryScreen(host: ViewerHost) {
                                 onPrimaryTap = { handlePrimaryItemTap(i) },
                                 onOpenActions = { activeSheetTarget = InventoryTarget.Item(i) },
                                 onToggleSelect = { selectionState = selectionState.toggle(i.id) },
-                                onEnterMultiSelect = { selectionState = selectionState.enterMultiSelect(i.id) },
+                                onEnterMultiSelect = {
+                                    if (!isLibraryTab) {
+                                        selectionState = selectionState.enterMultiSelect(i.id)
+                                    }
+                                },
                             )
                         }
                     }
@@ -1901,6 +1983,7 @@ fun InventoryScreen(host: ViewerHost) {
             onCopiedUuid = { label ->
                 outfitNotice = copiedUuidTemplate.replace("%s", label)
             },
+            readOnly = inv.isLibraryItem(latestItem),
         )
     }
 
@@ -2182,7 +2265,7 @@ fun InventoryScreen(host: ViewerHost) {
                     ThemedButton(onClick = { notecardReloadNonce++ }) {
                         Text(stringResource(R.string.action_retry))
                     }
-                } else if (!notecardLoading && notecardBody != null) {
+                } else if (!notecardLoading && notecardBody != null && !inv.isLibraryItem(notecard)) {
                     ThemedButton(
                         onClick = {
                             val currentBody = notecardBody ?: return@ThemedButton
@@ -2292,6 +2375,7 @@ fun InventoryScreen(host: ViewerHost) {
             host = host,
             inventoryItem = scriptItem,
             onDismiss = { editingScript = null },
+            readOnly = inv.isLibraryItem(scriptItem),
         )
     }
 
@@ -3163,7 +3247,9 @@ private fun InventoryActionBottomSheet(
                     )
                     val meta = when (target) {
                         is InventoryTarget.Folder -> {
-                            if (caps.isProtectedSystemFolder) {
+                            if (inv.isLibraryFolder(target.folder.id)) {
+                                "Library (read-only) · ${inv.folderBreadcrumb(target.folder.id)}"
+                            } else if (caps.isProtectedSystemFolder) {
                                 "System folder · ${inv.folderBreadcrumb(target.folder.id)}"
                             } else {
                                 "Folder · ${inv.folderBreadcrumb(target.folder.id)}"
@@ -3231,33 +3317,40 @@ private fun InventoryActionBottomSheet(
                     .verticalScroll(rememberScrollState()),
             ) {
                 // Folder shopping & authoring actions
-                if (target is InventoryTarget.Folder && caps.canCreateSubfolder) {
-                    SafeListItem(
-                        headlineContent = { Text(stringResource(R.string.social_info_wear_add_outfit_items)) },
-                        supportingContent = { Text(stringResource(R.string.social_info_attach_wear_clothing_body_parts)) },
-                        leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clickable(role = Role.Button) { onWearFolderOutfit(target.folder, true) }
-                            .testTag("inventory_sheet_wear_folder"),
-                    )
-                    SafeListItem(
-                        headlineContent = { Text(stringResource(R.string.social_info_add_to_outfit)) },
-                        supportingContent = { Text(stringResource(R.string.social_info_add_to_outfit_desc)) },
-                        leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clickable(role = Role.Button) { onWearFolderOutfit(target.folder, false) }
-                            .testTag("inventory_sheet_add_folder"),
-                    )
-                    SafeListItem(
-                        headlineContent = { Text(stringResource(R.string.social_info_new_notecard_here)) },
-                        leadingContent = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .clickable(role = Role.Button) { onNewNotecard(target.folder.id) }
-                            .testTag("inventory_sheet_new_notecard"),
-                    )
+                if (target is InventoryTarget.Folder) {
+                    val canWearFolder = !caps.isTrashRootFolder &&
+                        !inv.isFolderInTrash(target.folder.id) &&
+                        !inv.isCurrentOutfitFolder(target.folder.id)
+                    if (canWearFolder) {
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.social_info_wear_add_outfit_items)) },
+                            supportingContent = { Text(stringResource(R.string.social_info_attach_wear_clothing_body_parts)) },
+                            leadingContent = { Icon(Icons.Filled.Checkroom, contentDescription = null) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button) { onWearFolderOutfit(target.folder, true) }
+                                .testTag("inventory_sheet_wear_folder"),
+                        )
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.social_info_add_to_outfit)) },
+                            supportingContent = { Text(stringResource(R.string.social_info_add_to_outfit_desc)) },
+                            leadingContent = { Icon(Icons.Filled.Layers, contentDescription = null) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button) { onWearFolderOutfit(target.folder, false) }
+                                .testTag("inventory_sheet_add_folder"),
+                        )
+                    }
+                    if (caps.canCreateSubfolder) {
+                        SafeListItem(
+                            headlineContent = { Text(stringResource(R.string.social_info_new_notecard_here)) },
+                            leadingContent = { Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = null) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clickable(role = Role.Button) { onNewNotecard(target.folder.id) }
+                                .testTag("inventory_sheet_new_notecard"),
+                        )
+                    }
                 }
 
                 // Primary / type-specific item actions
@@ -3297,7 +3390,7 @@ private fun InventoryActionBottomSheet(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .clickable(role = Role.Button) { onPrimaryReadNotecard(resolved) },
                             )
-                            if (caps.canUseItemActions) {
+                            if (caps.canUseItemActions && !inv.isLibraryItem(resolved)) {
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_edit_notecard)) },
                                     leadingContent = { Icon(Icons.Filled.EditNote, contentDescription = null) },
@@ -3723,7 +3816,7 @@ private fun InventoryActionBottomSheet(
                 }
 
                 // Share action (enabled for transferable items & user folders; disabled with explanation for non-transferable items)
-                if (target is InventoryTarget.Item || caps.canShare) {
+                if ((target is InventoryTarget.Item && !inv.isLibraryItem(target.item)) || caps.canShare) {
                     val shareSubtitle = when {
                         caps.canShare -> stringResource(R.string.inventory_action_share_subtitle)
 
@@ -3784,8 +3877,13 @@ private fun InventoryActionBottomSheet(
                 }
 
                 if (caps.canCopy && target is InventoryTarget.Item) {
+                    val copyLabelRes = if (inv.isLibraryItem(target.item)) {
+                        R.string.inventory_action_copy_to_my_inventory
+                    } else {
+                        R.string.social_info_copy_to_folder
+                    }
                     SafeListItem(
-                        headlineContent = { Text(stringResource(R.string.social_info_copy_to_folder)) },
+                        headlineContent = { Text(stringResource(copyLabelRes)) },
                         leadingContent = { Icon(Icons.Filled.ContentCopy, contentDescription = null) },
                         modifier = Modifier
                             .clickable(role = Role.Button) { onCopy(target.item) }

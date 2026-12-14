@@ -81,10 +81,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
-import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
-import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.qr.QrPairingSheet
 import app.linkpoint.viewer.ui.qr.QrSummaryRow
@@ -372,8 +370,6 @@ fun PlacesDrawer(
         baseScrimAlpha = 0.55f,
         reducedMotion = reducedMotion,
     ).scrimAlpha
-    val performUiAudio = rememberUiAudioPerformer()
-
     AccessibleModalOverlayHost(
         paneTitle = placesTitle,
         onDismiss = onDismiss,
@@ -381,9 +377,9 @@ fun PlacesDrawer(
         scrimColor = cs.scrim.copy(alpha = scrimAlpha),
         overlayTestTag = "places_drawer_overlay",
         scrimTestTag = "places_drawer_scrim",
-    ) { headerFocusRequester ->
+    ) { headerFocusRequester, dismissOverlay ->
         PredictiveBackDrawerContainer(
-            onDismiss = onDismiss,
+            onDismiss = dismissOverlay,
             onProgressChanged = { backProgress = it },
             modifier = Modifier
                 .align(Alignment.CenterEnd)
@@ -409,10 +405,7 @@ fun PlacesDrawer(
                         title = placesTitle,
                         subtitle = "${favorites.size} ${stringResource(R.string.world_places_tab_favorites)} · ${allLandmarks.size} ${stringResource(R.string.world_places_tab_landmarks)}",
                         accentColor = cs.primary,
-                        onClose = {
-                            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
-                            onDismiss()
-                        },
+                        onClose = dismissOverlay,
                         closeTestTag = "places_drawer_close",
                         closeContentDescription = "Close Places",
                         headerActions = {

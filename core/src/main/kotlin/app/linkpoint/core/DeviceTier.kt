@@ -65,6 +65,12 @@ data class DeviceTierDefaults(
     val glassEffectsEnabled: Boolean,
     val cacheTotalLimitMb: Int,
     val recommendedGraphicsPresetKey: String,
+    val chatLogMaxBytes: Long = DEFAULT_CHAT_LOG_MAX_BYTES,
+    val maxChatEntries: Int = DEFAULT_MAX_CHAT_ENTRIES,
+    val maxGroupChatEntriesPerSession: Int = DEFAULT_MAX_GROUP_CHAT_ENTRIES_PER_SESSION,
+    val maxRetainedGroupChatSessions: Int = DEFAULT_MAX_RETAINED_GROUP_CHAT_SESSIONS,
+    val maxRetainedConferenceChatSessions: Int = DEFAULT_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS,
+    val maxTotalGroupAndConferenceChatEntries: Int = DEFAULT_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES,
     val inventoryAutoCrawlAllFolders: Boolean,
     val inventoryMaxLoadedItems: Int,
     val inventoryMaxLoadedFolders: Int,
@@ -92,6 +98,18 @@ data class DeviceTierDefaults(
         const val DEFAULT_AREA_SEARCH_PREFETCH_MAX_REQUESTS = 160
         const val DEFAULT_WORLD_MAP_TILE_BITMAP_CACHE_ENTRIES = 64
         const val DEFAULT_WORLD_MAP_RENDER_HALF_SPAN = 12
+        const val CONSTRAINED_CHAT_LOG_MAX_BYTES: Long = 1L * 1024L * 1024L
+        const val DEFAULT_CHAT_LOG_MAX_BYTES: Long = 4L * 1024L * 1024L
+        const val CONSTRAINED_MAX_CHAT_ENTRIES: Int = 300
+        const val DEFAULT_MAX_CHAT_ENTRIES: Int = 1_000
+        const val CONSTRAINED_MAX_GROUP_CHAT_ENTRIES_PER_SESSION: Int = 150
+        const val DEFAULT_MAX_GROUP_CHAT_ENTRIES_PER_SESSION: Int = 500
+        const val CONSTRAINED_MAX_RETAINED_GROUP_CHAT_SESSIONS: Int = 8
+        const val DEFAULT_MAX_RETAINED_GROUP_CHAT_SESSIONS: Int = 16
+        const val CONSTRAINED_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS: Int = 4
+        const val DEFAULT_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS: Int = 8
+        const val CONSTRAINED_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES: Int = 1_000
+        const val DEFAULT_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES: Int = 4_000
         const val CONSTRAINED_INVENTORY_MAX_LOADED_ITEMS = 5_000
         const val CONSTRAINED_INVENTORY_MAX_LOADED_FOLDERS = 128
         const val CONSTRAINED_INVENTORY_MAX_KNOWN_IDS = 4_096
@@ -121,6 +139,12 @@ data class DeviceTierDefaults(
             glassEffectsEnabled = false,
             cacheTotalLimitMb = 512,
             recommendedGraphicsPresetKey = "low",
+            chatLogMaxBytes = CONSTRAINED_CHAT_LOG_MAX_BYTES,
+            maxChatEntries = CONSTRAINED_MAX_CHAT_ENTRIES,
+            maxGroupChatEntriesPerSession = CONSTRAINED_MAX_GROUP_CHAT_ENTRIES_PER_SESSION,
+            maxRetainedGroupChatSessions = CONSTRAINED_MAX_RETAINED_GROUP_CHAT_SESSIONS,
+            maxRetainedConferenceChatSessions = CONSTRAINED_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS,
+            maxTotalGroupAndConferenceChatEntries = CONSTRAINED_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES,
             inventoryAutoCrawlAllFolders = false,
             inventoryMaxLoadedItems = CONSTRAINED_INVENTORY_MAX_LOADED_ITEMS,
             inventoryMaxLoadedFolders = CONSTRAINED_INVENTORY_MAX_LOADED_FOLDERS,
@@ -152,6 +176,12 @@ data class DeviceTierDefaults(
             glassEffectsEnabled = true,
             cacheTotalLimitMb = AssetCacheManager.DEFAULT_TOTAL_CACHE_MB,
             recommendedGraphicsPresetKey = "mid",
+            chatLogMaxBytes = DEFAULT_CHAT_LOG_MAX_BYTES,
+            maxChatEntries = DEFAULT_MAX_CHAT_ENTRIES,
+            maxGroupChatEntriesPerSession = DEFAULT_MAX_GROUP_CHAT_ENTRIES_PER_SESSION,
+            maxRetainedGroupChatSessions = DEFAULT_MAX_RETAINED_GROUP_CHAT_SESSIONS,
+            maxRetainedConferenceChatSessions = DEFAULT_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS,
+            maxTotalGroupAndConferenceChatEntries = DEFAULT_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES,
             inventoryAutoCrawlAllFolders = true,
             inventoryMaxLoadedItems = STANDARD_INVENTORY_MAX_LOADED_ITEMS,
             inventoryMaxLoadedFolders = STANDARD_INVENTORY_MAX_LOADED_FOLDERS,
@@ -183,6 +213,12 @@ data class DeviceTierDefaults(
             glassEffectsEnabled = true,
             cacheTotalLimitMb = AssetCacheManager.DEFAULT_TOTAL_CACHE_MB,
             recommendedGraphicsPresetKey = "high",
+            chatLogMaxBytes = DEFAULT_CHAT_LOG_MAX_BYTES,
+            maxChatEntries = DEFAULT_MAX_CHAT_ENTRIES,
+            maxGroupChatEntriesPerSession = DEFAULT_MAX_GROUP_CHAT_ENTRIES_PER_SESSION,
+            maxRetainedGroupChatSessions = DEFAULT_MAX_RETAINED_GROUP_CHAT_SESSIONS,
+            maxRetainedConferenceChatSessions = DEFAULT_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS,
+            maxTotalGroupAndConferenceChatEntries = DEFAULT_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES,
             inventoryAutoCrawlAllFolders = true,
             inventoryMaxLoadedItems = HIGH_END_INVENTORY_MAX_LOADED_ITEMS,
             inventoryMaxLoadedFolders = HIGH_END_INVENTORY_MAX_LOADED_FOLDERS,

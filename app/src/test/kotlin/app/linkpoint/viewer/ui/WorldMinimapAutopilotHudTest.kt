@@ -33,10 +33,10 @@ class WorldMinimapAutopilotHudTest {
             hudFnBody.contains("val cameraYawRad by cameraYawFlow.collectAsState()"),
         )
         assertTrue(
-            "WorldMinimapHud must align TopEnd, use measured topClearance, and auto-hide when any bottom sheet is expanded",
+            "WorldMinimapHud must align TopEnd, use measured topClearance with default 10.dp endPadding, and auto-hide when any bottom sheet is expanded",
             worldScreen.contains("showMinimap = !anyBottomSheetExpanded") &&
-                hudFnBody.contains(".align(Alignment.TopEnd)") &&
                 hudFnBody.contains("endPadding: Dp = 10.dp") &&
+                hudFnBody.contains(".align(Alignment.TopEnd)") &&
                 hudFnBody.contains(".padding(top = topClearance, end = endPadding)") &&
                 hudFnBody.contains("WorldMinimapOverlay("),
         )

@@ -1985,6 +1985,10 @@ fun MeshAssetIntegrityScannerPanel(
                 }
             }
 
+            var capturedScanReport by remember(summary) { mutableStateOf<BugReport?>(null) }
+            fun ensureCapturedScanReport(): BugReport? = capturedScanReport
+                ?: host.bugReporter.captureMeshIntegrityScanReport(summary)?.also { capturedScanReport = it }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1992,16 +1996,12 @@ fun MeshAssetIntegrityScannerPanel(
                 ThemedButton(
                     onClick = {
                         val md = MeshAssetDiagnostics.formatMarkdownReport(summary)
-                        val created = host.bugReporter.captureEvent(
-                            severity = BugReportSeverity.RENDERER_ERROR,
-                            title = "3D Mesh Integrity Scan (${summary.flaggedCount} flagged / ${summary.totalAssetsScanned} scanned)",
-                            message = "Reversed Normals: ${summary.reversedNormalsCount}, Inverted UVs: ${summary.invertedUvsCount}, Negative Scale: ${summary.negativeScalingCount}",
-                            details = md,
+                        host.bugReporter.copyDiagnosticMarkdownToClipboard(
+                            ctx = ctx,
+                            label = "Linkpoint 3D Mesh Integrity Scan",
+                            markdown = md,
                         )
-                        if (created != null) {
-                            host.bugReporter.copyReportToClipboard(ctx, created)
-                            onStatusNotice("Copied 3D mesh diagnostic report (${created.fingerprint}) to clipboard.")
-                        }
+                        onStatusNotice("Copied 3D mesh diagnostic report to clipboard.")
                     },
                     modifier = Modifier
                         .weight(1f)
@@ -2015,13 +2015,7 @@ fun MeshAssetIntegrityScannerPanel(
                 }
                 ThemedButton(
                     onClick = {
-                        val md = MeshAssetDiagnostics.formatMarkdownReport(summary)
-                        val created = host.bugReporter.captureEvent(
-                            severity = BugReportSeverity.RENDERER_ERROR,
-                            title = "3D Mesh Integrity Scan: ${summary.flaggedCount} flagged (normals=${summary.reversedNormalsCount}, uvs=${summary.invertedUvsCount}, scale=${summary.negativeScalingCount})",
-                            message = "Automated 3D asset metadata audit found ${summary.flaggedCount} flagged asset(s) out of ${summary.totalAssetsScanned} scanned.",
-                            details = md,
-                        )
+                        val created = ensureCapturedScanReport()
                         if (created != null) {
                             host.bugReporter.sendBugReportToGitHub(ctx, created)
                             onStatusNotice("Opened pre-filled GitHub issue with 3D mesh metadata scan.")
@@ -2041,13 +2035,7 @@ fun MeshAssetIntegrityScannerPanel(
                 ThemedButton(
                     enabled = !uploadingReports,
                     onClick = {
-                        val md = MeshAssetDiagnostics.formatMarkdownReport(summary)
-                        val created = host.bugReporter.captureEvent(
-                            severity = BugReportSeverity.RENDERER_ERROR,
-                            title = "3D Mesh Integrity Scan: ${summary.flaggedCount} flagged (normals=${summary.reversedNormalsCount}, uvs=${summary.invertedUvsCount}, scale=${summary.negativeScalingCount})",
-                            message = "Automated 3D asset metadata audit found ${summary.flaggedCount} flagged asset(s) out of ${summary.totalAssetsScanned} scanned.",
-                            details = md,
-                        )
+                        val created = ensureCapturedScanReport()
                         if (created != null) {
                             scope.launch {
                                 val res = host.bugReporter.uploadReportByIdNow(created.id)

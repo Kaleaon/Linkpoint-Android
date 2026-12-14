@@ -291,7 +291,7 @@ object AvatarBodyMesh {
             capBottom = false,
             capTop = true,
             uvMap = { theta, v ->
-                val u = 0.5f - (theta / (2.0 * PI).toFloat())
+                val u = 0.5f + (theta / (2.0 * PI).toFloat())
                 u to v
             },
             radialDeform = { rIdx, theta, rx, ry ->
@@ -397,8 +397,8 @@ object AvatarBodyMesh {
             uvMap = { theta, v ->
                 val isFront = abs(theta) <= (PI * 0.5).toFloat()
                 val u = if (isFront) {
-                    val t = (theta / (PI * 0.5).toFloat()) * 0.5f + 0.5f // 0..1 across front
-                    0.06f + (1f - t) * 0.40f
+                    val t = (theta / (PI * 0.5).toFloat()) * 0.5f + 0.5f // 0..1 across front (viewer left -> right)
+                    0.06f + t * 0.40f
                 } else {
                     val backAng = if (theta > 0f) theta - (PI * 0.5).toFloat() else theta + (1.5 * PI).toFloat()
                     val t = (backAng / PI.toFloat()).coerceIn(0f, 1f)
@@ -511,7 +511,7 @@ object AvatarBodyMesh {
             val isFront = abs(theta) <= (PI * 0.5).toFloat()
             val u = if (isFront) {
                 val t = (theta / (PI * 0.5).toFloat()) * 0.5f + 0.5f
-                0.06f + (1f - t) * 0.40f
+                0.06f + t * 0.40f
             } else {
                 val backAng = if (theta > 0f) theta - (PI * 0.5).toFloat() else theta + (1.5 * PI).toFloat()
                 val t = (backAng / PI.toFloat()).coerceIn(0f, 1f)
@@ -590,7 +590,7 @@ object AvatarBodyMesh {
                     // Angle in Y-Z plane: (y = rx * cos, z = ry * sin); tangent x (+X) = (-sin, cos) -> outward!
                     val y = r.cy + r.rx * cos(theta)
                     val z = (r.cz + r.ry * sin(theta)).coerceAtLeast(-AvatarRig.SOLE_TO_PELVIS)
-                    val u = if (side > 0f) 0.10f + frac * 0.25f else 0.65f + frac * 0.25f
+                    val u = if (side > 0f) 0.35f - frac * 0.25f else 0.90f - frac * 0.25f
                     grid[rIdx][s] = b.vertex(r.cx, y, z, u, r.v, r.defaultWeights())
                 }
             }
@@ -627,17 +627,21 @@ object AvatarBodyMesh {
             val slices = 12
             val grid = Array(stacks + 1) { IntArray(slices + 1) }
             for (st in 0..stacks) {
-                val phi = (-PI * 0.5 + PI * st / stacks).toFloat() // -pi/2 (bottom) .. +pi/2 (top)
-                val cp = cos(phi)
-                val sp = sin(phi)
+                // Parameterize poles along +X (front iris center) -> -X (back sclera) so azimuthal UV
+                // mapping is non-mirrored and monotonic across the entire eyeball without back-side fold-over.
+                val alpha = (PI * st / stacks).toFloat()
+                val ca = cos(alpha)
+                val sa = sin(alpha)
+                val uvRadius = (alpha / PI.toFloat()) * 0.46f
                 for (sl in 0..slices) {
-                    val theta = (-PI + 2.0 * PI * sl / slices).toFloat()
-                    val nx = cp * cos(theta)
-                    val ny = cp * sin(theta)
-                    val nz = sp
-                    // Forward-facing (+X) planar projection onto iris center (0.5, 0.5).
-                    val u = (0.5f - ny * 0.42f).coerceIn(0.02f, 0.98f)
-                    val v = (0.5f + nz * 0.42f).coerceIn(0.02f, 0.98f)
+                    val beta = (2.0 * PI * sl / slices).toFloat()
+                    val cb = cos(beta)
+                    val sb = sin(beta)
+                    val nx = ca
+                    val ny = sa * cb
+                    val nz = sa * sb
+                    val u = (0.5f + uvRadius * cb).coerceIn(0.02f, 0.98f)
+                    val v = (0.5f + uvRadius * sb).coerceIn(0.02f, 0.98f)
                     grid[st][sl] = b.vertex(
                         center.x + radius * nx,
                         center.y + radius * ny,
@@ -651,7 +655,7 @@ object AvatarBodyMesh {
             }
             for (st in 0 until stacks) {
                 for (sl in 0 until slices) {
-                    b.quad(grid[st][sl], grid[st][sl + 1], grid[st + 1][sl + 1], grid[st + 1][sl])
+                    b.quad(grid[st][sl], grid[st + 1][sl], grid[st + 1][sl + 1], grid[st][sl + 1])
                 }
             }
         }

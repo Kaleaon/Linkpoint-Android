@@ -79,6 +79,7 @@ enum class InventoryTab {
     RECENT,
     WORN,
     INBOX,
+    LIBRARY,
 }
 enum class InventoryAssetFilter(
     val label: String,
@@ -473,12 +474,16 @@ object InventoryActionLogic {
      * - If an ancestor or leaf folder was moved, follows the deepest existing folder reachable from `rootId`.
      * - If folders were deleted or orphaned, truncates safely to the deepest valid ancestor (or empty list).
      */
-    fun reconcileNavigationPath(state: InventoryState, path: List<UUID>): List<UUID> {
-        val rootId = state.rootId ?: return emptyList()
+    fun reconcileNavigationPath(
+        state: InventoryState,
+        path: List<UUID>,
+        rootId: UUID? = state.rootId,
+    ): List<UUID> {
+        val effectiveRoot = rootId ?: return emptyList()
         if (path.isEmpty()) return emptyList()
 
         fun isValidChain(chain: List<UUID>): Boolean {
-            var expectedParent = rootId
+            var expectedParent = effectiveRoot
             val visited = HashSet<UUID>(chain.size)
             for (folderId in chain) {
                 if (!visited.add(folderId)) return false
@@ -514,12 +519,12 @@ object InventoryActionLogic {
             if (byDate != 0) byDate else String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name)
         }
 
-    /** True when the UI is in direct-folder browse mode (ALL tab, blank query, and no active filters). */
+    /** True when the UI is in direct-folder browse mode (ALL or LIBRARY tab, blank query, and no active filters). */
     fun isBrowseMode(
         query: String,
         filter: InventoryFilterState,
         selectedAssetTypes: Set<Int> = emptySet(),
-    ): Boolean = filter.tab == InventoryTab.ALL &&
+    ): Boolean = (filter.tab == InventoryTab.ALL || filter.tab == InventoryTab.LIBRARY) &&
         query.isBlank() &&
         !filter.hasActiveItemFilter &&
         selectedAssetTypes.isEmpty()
@@ -615,32 +620,47 @@ object InventoryActionLogic {
             InventoryTab.INBOX -> state.receivedItemsFolderId()
             InventoryTab.WORN -> state.currentOutfitFolderId()
             InventoryTab.RECENT -> null
+            InventoryTab.LIBRARY -> allTabFolderId?.takeIf { state.libraryRootId != null && state.isLibraryFolder(it) }
         }
         val actionFolder = actionFolderId?.let { state.folders[it] }
+        val isLibraryContext = tab == InventoryTab.LIBRARY || (actionFolderId != null && state.isLibraryFolder(actionFolderId))
         val trashId = state.trashFolderId()
         val isTrashRoot =
-            actionFolderId != null &&
+            !isLibraryContext &&
+                actionFolderId != null &&
                 (actionFolder?.typeDefault == 14 || (trashId != null && actionFolderId == trashId))
         val isInTrashSubtree =
-            actionFolderId != null &&
+            !isLibraryContext &&
+                actionFolderId != null &&
                 (isTrashRoot || (trashId != null && state.isInSubtree(actionFolderId, trashId)))
-        val isInCurrentOutfitSubtree = actionFolderId != null && state.isCurrentOutfitFolder(actionFolderId)
+        val isInCurrentOutfitSubtree =
+            !isLibraryContext &&
+                actionFolderId != null &&
+                state.isCurrentOutfitFolder(actionFolderId)
         val isDirectFolderView = actionFolderId != null && !visible.isGlobalSearch && !visible.isRecentView
-        val canEmptyTrash = isDirectFolderView && isTrashRoot
-        val canCreateInFolder = isDirectFolderView && !isInTrashSubtree && !isInCurrentOutfitSubtree
+        val canEmptyTrash = !isLibraryContext && isDirectFolderView && isTrashRoot
+        val canCreateInFolder = !isLibraryContext && isDirectFolderView && !isInTrashSubtree && !isInCurrentOutfitSubtree
         val canWearFolderOutfit = isDirectFolderView && !isInTrashSubtree && !isInCurrentOutfitSubtree
-        val firstUnloadedFolderId = state.folders.keys.firstOrNull { it !in state.loaded }
+        val firstUnloadedPersonalFolderId = state.folders.keys.firstOrNull { !state.isLibraryFolder(it) && it !in state.loaded }
+        val firstUnloadedLibraryFolderId = state.folders.keys.firstOrNull { state.isLibraryFolder(it) && it !in state.loaded }
         val manualRefreshFolderId: UUID? = when (tab) {
             InventoryTab.ALL,
             InventoryTab.INBOX,
             InventoryTab.WORN,
+            InventoryTab.LIBRARY,
             -> actionFolderId
 
-            InventoryTab.RECENT -> firstUnloadedFolderId ?: state.rootId
+            InventoryTab.RECENT -> firstUnloadedPersonalFolderId ?: state.rootId
         }
         val unloadedRefreshFolderId: UUID? = when {
+            tab == InventoryTab.LIBRARY -> when {
+                actionFolderId != null && actionFolderId !in state.loaded -> actionFolderId
+                else -> firstUnloadedLibraryFolderId ?: actionFolderId
+            }
+
             tab != InventoryTab.RECENT && actionFolderId != null && actionFolderId !in state.loaded -> actionFolderId
-            else -> firstUnloadedFolderId ?: actionFolderId ?: state.rootId
+
+            else -> firstUnloadedPersonalFolderId ?: actionFolderId ?: state.rootId
         }
         return InventoryTabFolderContext(
             actionFolderId = actionFolderId,
@@ -988,6 +1008,45 @@ object InventoryActionLogic {
                     )
                 }
             }
+
+            InventoryTab.LIBRARY -> {
+                if (state.libraryRootId == null) {
+                    InventoryVisibleEntries(
+                        isGlobalSearch = false,
+                        folders = emptyList(),
+                        items = emptyList(),
+                        isRecentView = false,
+                        unloadedFolderCount = 0,
+                    )
+                } else if (trimmed.isEmpty() && !hasAnyItemFilter) {
+                    InventoryVisibleEntries(
+                        isGlobalSearch = false,
+                        folders = state.children(currentFolderId),
+                        items = state.items[currentFolderId].orEmpty().sortedByOrder(InventorySortOrder.NAME_ASC),
+                        isRecentView = false,
+                        unloadedFolderCount = 0,
+                    )
+                } else {
+                    val matchedFolders =
+                        if (trimmed.isNotEmpty() && !hasAnyItemFilter) {
+                            state.searchLibraryFolders(trimmed)
+                        } else {
+                            emptyList()
+                        }
+                    val matchedItems =
+                        state
+                            .allLoadedLibraryItems()
+                            .filter { matchesFilters(state, it, trimmed, filter, selectedAssetTypes) }
+                            .sortedByOrder(InventorySortOrder.NAME_ASC)
+                    InventoryVisibleEntries(
+                        isGlobalSearch = true,
+                        folders = matchedFolders,
+                        items = matchedItems,
+                        isRecentView = false,
+                        unloadedFolderCount = 0,
+                    )
+                }
+            }
         }
     }
 
@@ -1033,6 +1092,25 @@ object InventoryActionLogic {
         return when (target) {
             is InventoryTarget.Folder -> {
                 val folder = target.folder
+                if (state.isLibraryFolder(folder.id)) {
+                    return InventoryActionCapabilities(
+                        isProtectedSystemFolder = true,
+                        isTrashRootFolder = false,
+                        canCreateSubfolder = false,
+                        canRename = false,
+                        canMove = false,
+                        canCopy = false,
+                        canCreateLink = false,
+                        canRestoreFromTrash = false,
+                        canMoveToTrash = false,
+                        canDeletePermanentlyWithConfirm = false,
+                        canEmptyTrashWithConfirm = false,
+                        canShare = false,
+                        requiresNoCopyTransferConfirm = false,
+                        canViewProperties = false,
+                        canUseItemActions = false,
+                    )
+                }
                 val protected = state.isProtectedFolder(folder.id)
                 val isTrashRoot = folder.typeDefault == 14 || (trashId != null && folder.id == trashId)
                 val inTrash = state.isFolderInTrash(folder.id)
@@ -1083,6 +1161,25 @@ object InventoryActionLogic {
 
             is InventoryTarget.Item -> {
                 val item = target.item
+                if (state.isLibraryItem(item)) {
+                    return InventoryActionCapabilities(
+                        isProtectedSystemFolder = false,
+                        isTrashRootFolder = false,
+                        canCreateSubfolder = false,
+                        canRename = false,
+                        canMove = false,
+                        canCopy = !item.isLink,
+                        canCreateLink = false,
+                        canRestoreFromTrash = false,
+                        canMoveToTrash = false,
+                        canDeletePermanentlyWithConfirm = false,
+                        canEmptyTrashWithConfirm = false,
+                        canShare = false,
+                        requiresNoCopyTransferConfirm = false,
+                        canViewProperties = true,
+                        canUseItemActions = true,
+                    )
+                }
                 val inTrash = state.isItemInTrash(item)
                 val resolvedInTrash = state.isItemInTrash(state.resolveItem(item))
                 val inCurrentOutfit = state.isItemInCurrentOutfit(item)
@@ -1119,8 +1216,10 @@ object InventoryActionLogic {
     fun isProtectedForBulkDelete(state: InventoryState, folder: InventoryFolder): Boolean {
         val trashId = state.trashFolderId()
         return state.isProtectedFolder(folder.id) ||
+            state.isLibraryFolder(folder.id) ||
             state.isCurrentOutfitFolder(folder.id) ||
             folder.id == state.rootId ||
+            folder.id == state.libraryRootId ||
             folder.id == trashId ||
             folder.typeDefault == FOLDER_TYPE_TRASH ||
             folder.typeDefault == FOLDER_TYPE_LOST_AND_FOUND
@@ -1192,6 +1291,9 @@ object InventoryActionLogic {
         for (target in targets) {
             val caps = capabilitiesFor(state, target)
             if (caps.isProtectedSystemFolder || caps.isTrashRootFolder) {
+                hasProtected = true
+            }
+            if (target is InventoryTarget.Item && state.isLibraryItem(target.item)) {
                 hasProtected = true
             }
             if (target is InventoryTarget.Folder && isProtectedForBulkDelete(state, target.folder)) {

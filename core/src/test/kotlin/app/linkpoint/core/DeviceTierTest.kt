@@ -272,6 +272,24 @@ class DeviceTierTest {
         assertEquals(48, constrained.areaSearchPrefetchMaxRequests)
         assertEquals(24, constrained.worldMapTileBitmapCacheEntries)
         assertEquals(6, constrained.worldMapRenderHalfSpan)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_CHAT_LOG_MAX_BYTES, constrained.chatLogMaxBytes)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_MAX_CHAT_ENTRIES, constrained.maxChatEntries)
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_MAX_GROUP_CHAT_ENTRIES_PER_SESSION,
+            constrained.maxGroupChatEntriesPerSession,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_MAX_RETAINED_GROUP_CHAT_SESSIONS,
+            constrained.maxRetainedGroupChatSessions,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS,
+            constrained.maxRetainedConferenceChatSessions,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES,
+            constrained.maxTotalGroupAndConferenceChatEntries,
+        )
         assertFalse(constrained.inventoryAutoCrawlAllFolders)
         assertEquals(DeviceTierDefaults.CONSTRAINED_INVENTORY_MAX_LOADED_ITEMS, constrained.inventoryMaxLoadedItems)
         assertEquals(DeviceTierDefaults.CONSTRAINED_INVENTORY_MAX_LOADED_FOLDERS, constrained.inventoryMaxLoadedFolders)
@@ -302,6 +320,24 @@ class DeviceTierTest {
             assertTrue(defaults.mapItemsCacheCap > constrained.mapItemsCacheCap)
             assertTrue(defaults.taskInventoryCacheCap > constrained.taskInventoryCacheCap)
             assertTrue(defaults.areaSearchPrefetchMaxRequests > constrained.areaSearchPrefetchMaxRequests)
+            assertEquals(DeviceTierDefaults.DEFAULT_CHAT_LOG_MAX_BYTES, defaults.chatLogMaxBytes)
+            assertEquals(DeviceTierDefaults.DEFAULT_MAX_CHAT_ENTRIES, defaults.maxChatEntries)
+            assertEquals(
+                DeviceTierDefaults.DEFAULT_MAX_GROUP_CHAT_ENTRIES_PER_SESSION,
+                defaults.maxGroupChatEntriesPerSession,
+            )
+            assertEquals(
+                DeviceTierDefaults.DEFAULT_MAX_RETAINED_GROUP_CHAT_SESSIONS,
+                defaults.maxRetainedGroupChatSessions,
+            )
+            assertEquals(
+                DeviceTierDefaults.DEFAULT_MAX_RETAINED_CONFERENCE_CHAT_SESSIONS,
+                defaults.maxRetainedConferenceChatSessions,
+            )
+            assertEquals(
+                DeviceTierDefaults.DEFAULT_MAX_TOTAL_GROUP_AND_CONFERENCE_CHAT_ENTRIES,
+                defaults.maxTotalGroupAndConferenceChatEntries,
+            )
             assertTrue(defaults.inventoryAutoCrawlAllFolders)
         }
         assertEquals("mid", DeviceTierDefaults.STANDARD.recommendedGraphicsPresetKey)

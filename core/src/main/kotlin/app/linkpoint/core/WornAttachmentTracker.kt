@@ -49,9 +49,9 @@ internal class WornAttachmentTracker {
         scene: SceneStore,
         selfId: UUID?,
     ): Int? {
-        val obj = scene.findByAttachItemId(itemId)
+        val myLocalId = selfId?.let { scene.findByFullId(it)?.localId }
+        val obj = scene.findByAttachItemId(itemId, ownerLocalId = myLocalId)
         if (obj != null && obj.attachmentPoint > 0) {
-            val myLocalId = selfId?.let { scene.findByFullId(it)?.localId }
             val parentObj = if (obj.parentId != 0L) scene.get(obj.parentId) else null
             val belongsToOtherAvatar =
                 parentObj != null &&
@@ -102,7 +102,7 @@ internal class WornAttachmentTracker {
         }
         for ((itemId, fallbackPt) in fallbackPointIds) {
             if (fallbackPt != normalizedPt) continue
-            val liveObj = scene.findByAttachItemId(itemId)
+            val liveObj = scene.findByAttachItemId(itemId, ownerLocalId = myLocalId)
             val liveOnSelf =
                 liveObj != null &&
                     myLocalId != null &&
