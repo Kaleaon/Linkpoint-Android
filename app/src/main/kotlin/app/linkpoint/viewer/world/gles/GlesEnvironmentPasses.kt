@@ -35,6 +35,7 @@ import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.core.terrain.TerrainRebuildThrottle
 import app.linkpoint.viewer.world.Geometry
 import app.linkpoint.viewer.world.Lighting
+import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.VirtualWorldNode
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
@@ -103,6 +104,8 @@ internal object GlesTerrainGrid {
     fun gridStep(isEs3: Boolean): Int = if (isEs3) 1 else 2
 
     fun gridCols(size: Int, isEs3: Boolean): Int = (size - 1) / gridStep(isEs3) + 1
+
+    fun gridColsForStep(size: Int, step: Int): Int = (size - 1 + step - 1) / step + 1
 
     fun fillVertices(
         heights: FloatArray,
@@ -209,6 +212,8 @@ internal class GlesEnvironmentPasses(
     private var terrainUvScratch: FloatArray? = null
     private var terrainScratchCols = 0
     private val terrainThrottle = TerrainRebuildThrottle()
+    private var terrainAppliedStep = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM
+    private var terrainLastStrideRebuildNanos = 0L
     private val detailGlIds = IntArray(4)
     private val detailApplied = BooleanArray(4)
     private val detailIds = arrayOfNulls<UUID>(4)
@@ -327,6 +332,7 @@ internal class GlesEnvironmentPasses(
         gridX: Int,
         gridY: Int,
         nowNanos: Long,
+        step: Int = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
     ) {
         if (info != null) {
             reconcileGlesTerrainDetailSlots(
@@ -338,40 +344,55 @@ internal class GlesEnvironmentPasses(
                 resolveTexture = { id -> textures.get(id)?.let { it.glId to it.isPreviewMip } },
             )
         }
-        if (!terrainThrottle.shouldRebuild(h, nowNanos)) return
+        if (h.patchCount == 0) return
+        // Subsample >= 2 on ES 2.0 to keep index buffer <= 65535 vertices (16-bit safe).
+        val minStep = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM
+        val effectiveStep = TerrainLodPolicy.sanitizeStep(maxOf(step, minStep))
+        val strideChanged = terrainMesh != null && effectiveStep != terrainAppliedStep
+        val versionRebuild = terrainThrottle.shouldRebuild(h, nowNanos)
+        if (!versionRebuild && !strideChanged) return
+        if (!versionRebuild && strideChanged &&
+            nowNanos - terrainLastStrideRebuildNanos < TerrainLodPolicy.MIN_STRIDE_REBUILD_INTERVAL_NANOS
+        ) {
+            return
+        }
 
         val n = Heightmap.SIZE
         val sampleCount = n * n
         val heights = h.heights.copyOf()
-        val valuesScratch =
-            terrainCompValues?.takeIf { it.size == sampleCount }
-                ?: FloatArray(sampleCount).also { terrainCompValues = it }
-        val bytesScratch =
-            terrainCompBytes?.takeIf { it.size == sampleCount }
-                ?: ByteArray(sampleCount).also { terrainCompBytes = it }
-        val values =
-            if (info != null) {
-                TerrainComposition.compose(
-                    heights,
-                    n,
-                    TerrainComposition.Params(
-                        info.startHeights,
-                        info.heightRanges,
-                        gridX * 256.0,
-                        gridY * 256.0,
-                    ),
-                    valuesScratch,
-                )
-            } else {
-                valuesScratch.fill(1.5f)
-                valuesScratch
-            }
-        val bytes = TerrainComposition.toBytes(values, bytesScratch)
-        uploadTerrainComposition(n, bytes)
+        if (versionRebuild) {
+            val valuesScratch =
+                terrainCompValues?.takeIf { it.size == sampleCount }
+                    ?: FloatArray(sampleCount).also { terrainCompValues = it }
+            val bytesScratch =
+                terrainCompBytes?.takeIf { it.size == sampleCount }
+                    ?: ByteArray(sampleCount).also { terrainCompBytes = it }
+            val values =
+                if (info != null) {
+                    TerrainComposition.compose(
+                        heights,
+                        n,
+                        TerrainComposition.Params(
+                            info.startHeights,
+                            info.heightRanges,
+                            gridX * 256.0,
+                            gridY * 256.0,
+                        ),
+                        valuesScratch,
+                    )
+                } else {
+                    valuesScratch.fill(1.5f)
+                    valuesScratch
+                }
+            val bytes = TerrainComposition.toBytes(values, bytesScratch)
+            uploadTerrainComposition(n, bytes)
+        }
+        if (terrainMesh == null || strideChanged) {
+            terrainLastStrideRebuildNanos = nowNanos
+        }
+        terrainAppliedStep = effectiveStep
 
-        // Subsample 256x256 -> 128x128 on ES 2.0 to keep index buffer <= 65535 vertices (16-bit safe).
-        val step = GlesTerrainGrid.gridStep(isEs3)
-        val cols = GlesTerrainGrid.gridCols(n, isEs3)
+        val cols = GlesTerrainGrid.gridColsForStep(n, effectiveStep)
         val vertCount = cols * cols
         if (terrainScratchCols != cols || terrainPosScratch == null || terrainNrmScratch == null || terrainUvScratch == null) {
             terrainPosScratch = FloatArray(vertCount * 3)
@@ -382,7 +403,7 @@ internal class GlesEnvironmentPasses(
         val pos = terrainPosScratch ?: return
         val nrm = terrainNrmScratch ?: return
         val uv = terrainUvScratch ?: return
-        GlesTerrainGrid.fillVertices(heights, n, step, cols, pos, nrm, uv)
+        GlesTerrainGrid.fillVertices(heights, n, effectiveStep, cols, pos, nrm, uv)
 
         val existingMesh = terrainMesh
         if (existingMesh != null && existingMesh.vertexCount == vertCount) {
@@ -1350,6 +1371,8 @@ internal class GlesEnvironmentPasses(
         destroyShadowResources()
         terrainMesh?.destroy()
         terrainMesh = null
+        terrainAppliedStep = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM
+        terrainLastStrideRebuildNanos = 0L
         if (terrainCompTex != 0) {
             GLES20.glDeleteTextures(1, intArrayOf(terrainCompTex), 0)
             terrainCompTex = 0

@@ -226,6 +226,7 @@ import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.GyroCameraController
+import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -369,11 +370,14 @@ fun WorldScreen(
                     )
                     if (previous != null) {
                         engine.cameraRig.copyFrom(previous.cameraRig)
+                        val activeRawTransform = previous.displayedHudId
+                            ?.let { previous.hudLayoutSnapshots()[it] }
+                            ?: HudLayoutTransform()
                         engine.restoreHudLayout(
                             displayedHudId = previous.displayedHudId,
-                            scaleFactor = previous.hudScaleFactor,
-                            offsetX = previous.hudOffsetX,
-                            offsetY = previous.hudOffsetY,
+                            scaleFactor = activeRawTransform.scaleFactor,
+                            offsetX = activeRawTransform.offsetX,
+                            offsetY = activeRawTransform.offsetY,
                             visibleHudIds = previous.visibleHudIds,
                             layouts = previous.hudLayoutSnapshots(),
                             knownWornHudIds = previous.wornHuds.map { it.localId },
