@@ -16,12 +16,14 @@ class AppAudioFocusCoordinatorTest {
         var mediaAbandonCount: Int = 0
         var nextVoiceResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         var nextMediaResult: Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        val callLog: MutableList<String> = mutableListOf()
 
         private var voiceListener: ((Int) -> Unit)? = null
         private var mediaListener: ((Int) -> Unit)? = null
 
         override fun requestVoiceFocus(onFocusChange: (Int) -> Unit): Int {
             voiceRequestCount++
+            callLog += "requestVoice"
             if (nextVoiceResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
                 voiceListener = onFocusChange
             }
@@ -30,11 +32,13 @@ class AppAudioFocusCoordinatorTest {
 
         override fun abandonVoiceFocus() {
             voiceAbandonCount++
+            callLog += "abandonVoice"
             voiceListener = null
         }
 
         override fun requestMediaFocus(onFocusChange: (Int) -> Unit): Int {
             mediaRequestCount++
+            callLog += "requestMedia"
             if (nextMediaResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
                 mediaListener = onFocusChange
             }
@@ -43,6 +47,7 @@ class AppAudioFocusCoordinatorTest {
 
         override fun abandonMediaFocus() {
             mediaAbandonCount++
+            callLog += "abandonMedia"
             mediaListener = null
         }
 
@@ -173,6 +178,101 @@ class AppAudioFocusCoordinatorTest {
         assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
         // Media focus was NOT re-requested on external loss.
         assertEquals(1, bridge.mediaRequestCount)
+    }
+
+    @Test
+    fun staleOwnerAbandonVoiceFocusDoesNotClearActiveVoiceOrRestoreMedia() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+        val ownerA = Any()
+        val ownerB = Any()
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertEquals(1, bridge.mediaRequestCount)
+
+        // Owner A acquires voice focus, then Owner B takes over voice focus.
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestVoiceFocus(ownerA) {},
+        )
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestVoiceFocus(ownerB) {},
+        )
+        val abandonCountBeforeStale = bridge.voiceAbandonCount
+        assertTrue(coordinator.isVoiceFocusActive)
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+
+        // Stale Owner A finishes closing and calls abandonVoiceFocus -> must be ignored.
+        coordinator.abandonVoiceFocus(ownerA, externalLoss = false)
+        assertTrue(coordinator.isVoiceFocusActive)
+        assertFalse(coordinator.isMediaFocusHeld)
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+        assertEquals(abandonCountBeforeStale, bridge.voiceAbandonCount)
+        assertEquals(1, bridge.mediaRequestCount)
+
+        // Active Owner B releases -> voice focus is abandoned and parcel media restores.
+        coordinator.abandonVoiceFocus(ownerB, externalLoss = false)
+        assertFalse(coordinator.isVoiceFocusActive)
+        assertTrue(coordinator.isMediaFocusHeld)
+        assertEquals(abandonCountBeforeStale + 1, bridge.voiceAbandonCount)
+        assertEquals(2, bridge.mediaRequestCount)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+    }
+
+    @Test
+    fun failedVoiceFocusRequestPausesParcelMediaUntilExplicitRecovery() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+        val voiceOwner = Any()
+
+        // Parcel music is playing before voice join attempt.
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertEquals(1, bridge.mediaRequestCount)
+        assertTrue(coordinator.isMediaFocusHeld)
+
+        // External phone call causes Android to deny voice focus.
+        bridge.nextVoiceResult = AudioManager.AUDIOFOCUS_REQUEST_FAILED
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_FAILED,
+            coordinator.requestVoiceFocus(voiceOwner) {},
+        )
+        assertFalse(coordinator.isVoiceFocusActive)
+        assertFalse(coordinator.isMediaFocusHeld)
+        assertEquals(1, bridge.mediaAbandonCount)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+
+        // ParcelAudioPlayer re-observing mediaFocusState calls setMediaPlaybackWanted(true);
+        // coordinator must keep parcel media PAUSED without re-requesting AUDIOFOCUS_GAIN.
+        assertEquals(MediaFocusState.PAUSED, coordinator.setMediaPlaybackWanted(true))
+        assertEquals(1, bridge.mediaRequestCount)
+        assertFalse(coordinator.isMediaFocusHeld)
+
+        // Explicit user-initiated recovery restores parcel media focus once external call ends.
+        assertEquals(MediaFocusState.GAINED, coordinator.requestMediaFocusRecovery())
+        assertEquals(2, bridge.mediaRequestCount)
+        assertTrue(coordinator.isMediaFocusHeld)
+    }
+
+    @Test
+    fun repeatedRequestVoiceFocusAbandonsPriorRequestBeforeRequestingNewOne() {
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+        val voiceOwner = Any()
+
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestVoiceFocus(voiceOwner) {},
+        )
+        assertEquals(listOf("requestVoice"), bridge.callLog)
+
+        assertEquals(
+            AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+            coordinator.requestVoiceFocus(voiceOwner) {},
+        )
+        assertEquals(listOf("requestVoice", "abandonVoice", "requestVoice"), bridge.callLog)
+        assertEquals(1, bridge.voiceAbandonCount)
+        assertEquals(2, bridge.voiceRequestCount)
     }
 
     @Test
