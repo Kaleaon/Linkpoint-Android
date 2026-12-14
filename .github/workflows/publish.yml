@@ -229,7 +229,6 @@ jobs:
         with:
           name: publish-failure-reports-${{ github.run_number }}-${{ github.run_attempt }}
           path: |
-            app/build/reports/lint-results-*.*
             app/build/outputs/mapping/release/configuration.txt
           if-no-files-found: ignore
 

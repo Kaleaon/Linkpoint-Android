@@ -79,6 +79,7 @@ class SharedTextureCacheCoordinator<T : Any>(
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val clockNs: () -> Long = System::nanoTime,
     private val maxUploadTimeBudgetNs: Long = TextureUploadBudget.DEFAULT_MAX_TIME_BUDGET_NS,
+    initialBudgetBytes: Long = TextureEviction.DEFAULT_BUDGET_BYTES,
     var collectActiveTextureIds: (() -> Set<UUID>)? = null,
 ) {
     private val textures = HashMap<TextureCacheKey, T>()
@@ -100,7 +101,7 @@ class SharedTextureCacheCoordinator<T : Any>(
     val uploadsDeferredThisFrame: Boolean get() = uploadBudget.deferredThisFrame
 
     @Volatile
-    var budgetBytes: Long = TextureEviction.DEFAULT_BUDGET_BYTES
+    var budgetBytes: Long = initialBudgetBytes.coerceAtLeast(1L)
 
     private val mediaTextures = HashMap<UUID, T>()
     private val mediaSizes = HashMap<UUID, Pair<Int, Int>>()
@@ -133,6 +134,22 @@ class SharedTextureCacheCoordinator<T : Any>(
     fun canAcceptForegroundUpload(): Boolean = !uploadBudget.deferredThisFrame &&
         (uploadBudget.uploadsThisFrame == 0 || uploadBudget.canUpload(0L, nowNanos = clockNs()))
 
+    /**
+     * Record a render-thread color-space and RGB565 compaction hint for [id] without inserting it
+     * into the foreground [loadQueue]. Never relaxes an existing `allowCompactRgb565 = false`
+     * restriction for linear data maps.
+     */
+    fun recordHint(
+        id: UUID,
+        colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
+        allowCompactRgb565: Boolean = true,
+    ) {
+        val map = queuedHints.getOrPut(id) { LinkedHashMap(2) }
+        val prev = map[colorSpace]
+        // Never relax a false (data-map) restriction if any slot requested non-quantized linear.
+        map[colorSpace] = if (prev == null) allowCompactRgb565 else (prev && allowCompactRgb565)
+    }
+
     fun enqueuePriorityLocal(
         id: UUID,
         priorityTier: Int,
@@ -142,10 +159,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
         allowCompactRgb565: Boolean = true,
     ) {
-        val map = queuedHints.getOrPut(id) { LinkedHashMap(2) }
-        val prev = map[colorSpace]
-        // Never relax a false (data-map) restriction if any slot requested non-quantized linear.
-        map[colorSpace] = if (prev == null) allowCompactRgb565 else (prev && allowCompactRgb565)
+        recordHint(id, colorSpace, allowCompactRgb565)
         loadQueue.enqueue(id, priorityTier, distanceSq, targetMaxDimension, highPriority)
     }
 
@@ -208,7 +222,10 @@ class SharedTextureCacheCoordinator<T : Any>(
         return uploadedIds
     }
 
-    fun warmReadyPrefetches(maxItems: Int = maxPreloadUploadsPerFrame): Int {
+    fun warmReadyPrefetches(
+        maxItems: Int = maxPreloadUploadsPerFrame,
+        defaultColorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
+    ): Int {
         if (maxItems <= 0) return 0
         val streamer = sharedPool?.textureStreamer ?: return 0
         return streamer.drainReadyForGpu(
@@ -216,7 +233,7 @@ class SharedTextureCacheCoordinator<T : Any>(
             maxPriorityTier = PriorityTextureLoadQueue.TIER_PREVIEW_MIP,
             shouldContinue = { uploadBudget.canPreload(0L, nowNanos = clockNs()) },
             consumer = { req, entry ->
-                val _ = tryUploadSharedEntry(req, entry)
+                val _ = tryUploadSharedEntry(req, entry, defaultColorSpace = defaultColorSpace)
                 uploadBudget.canPreload(0L, nowNanos = clockNs())
             },
         )
@@ -251,18 +268,25 @@ class SharedTextureCacheCoordinator<T : Any>(
         val _ = requestCompatibleDecode(id, highPriority, targetMaxDimension)
     }
 
-    private fun tryUploadSharedEntry(req: PriorityTextureLoadQueue.Request, entry: SharedTextureEntry): Boolean {
+    private fun tryUploadSharedEntry(
+        req: PriorityTextureLoadQueue.Request,
+        entry: SharedTextureEntry,
+        defaultColorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
+    ): Boolean {
         val id = req.id
         if (mediaTextures.containsKey(id)) return false
         val isPrefetchTier = req.priorityTier >= PriorityTextureLoadQueue.TIER_PREVIEW_MIP
+        val fallbackColorSpace = if (isPrefetchTier) defaultColorSpace else TextureColorSpace.LINEAR
         val hints = queuedHints[id]?.entries?.toList()
-            ?: listOf(java.util.AbstractMap.SimpleImmutableEntry(TextureColorSpace.LINEAR, true))
+            ?: listOf(java.util.AbstractMap.SimpleImmutableEntry(fallbackColorSpace, true))
         var anyUploaded = false
         for ((colorSpace, allowCompactRgb565) in hints) {
             val key = TextureCacheKey(id, colorSpace)
             val existing = textures[key]
             if (existing != null) {
-                lru.recordTouch(key)
+                if (!isPrefetchTier) {
+                    lru.recordTouch(key)
+                }
                 if (!backend.isPreviewMip(existing)) continue
                 if (!backend.supportsFormat(entry.data.pixelFormat)) {
                     purgeIncompatibleAndReRequest(id, highPriority = req.highPriority, targetMaxDimension = req.targetMaxDimension)
@@ -297,7 +321,7 @@ class SharedTextureCacheCoordinator<T : Any>(
             if (!backend.isValid(uploaded)) continue
             uploadBudget.recordUpload(b)
             evictFor(b)
-            recordResident(key, uploaded, b, markUsedThisFrame = true)
+            recordResident(key, uploaded, b, markUsedThisFrame = !isPrefetchTier)
             anyUploaded = true
         }
         if (!uploadBudget.deferredThisFrame) {
@@ -503,6 +527,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         if (!backend.isPreviewMip(uploaded)) {
             val _ = residentFullKeys.add(key)
             val _ = residentFullIds.add(key.id)
+            pruneCompletedHints(key.id)
         }
         lru.recordInsert(key, byteSize, markUsedThisFrame = markUsedThisFrame)
     }
@@ -533,6 +558,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         if (!backend.isPreviewMip(upgraded)) {
             val _ = residentFullKeys.add(key)
             val _ = residentFullIds.add(key.id)
+            pruneCompletedHints(key.id)
         }
         lru.recordResize(key, newBytes)
         upgradedOnGpuCount++
