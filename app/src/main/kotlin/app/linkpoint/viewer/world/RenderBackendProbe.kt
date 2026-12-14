@@ -7,6 +7,7 @@ import android.os.Build
 import android.util.Log
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TextureMemoryTier
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.MaterialFetcher
@@ -156,6 +157,24 @@ object RenderBackendProbe {
         val cfg = am?.deviceConfigurationInfo
         decodeGlEsVersion(cfg?.reqGlEsVersion ?: 0)
     }.getOrDefault(0 to 0)
+
+    /**
+     * Probe Android [ActivityManager] memory signals at startup and classify the device into
+     * [TextureMemoryTier.CONSTRAINED] or [TextureMemoryTier.STANDARD].
+     *
+     * Defaults to [TextureMemoryTier.STANDARD] when [ActivityManager] is unavailable.
+     */
+    fun detectTextureMemoryTier(context: Context): TextureMemoryTier = runCatching {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            ?: return TextureMemoryTier.STANDARD
+        val memInfo = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(memInfo)
+        TextureMemoryTier.classify(
+            isLowRamDevice = am.isLowRamDevice,
+            totalRamBytes = memInfo.totalMem,
+            memoryClassMb = am.memoryClass,
+        )
+    }.getOrDefault(TextureMemoryTier.STANDARD)
 
     /**
      * Probe the device's Vulkan hardware version and feature level via Android's [PackageManager]
