@@ -111,9 +111,18 @@ class Prefs(private val sp: SharedPreferences) {
     var uiSoundsVolume: Float
         get() = sp.getFloat("ui_sounds_volume", 0.7f).coerceIn(0f, 1f)
         set(v) = sp.edit { putFloat("ui_sounds_volume", v.coerceIn(0f, 1f)) }
+    var uiInteractionSoundsOn: Boolean
+        get() = sp.getBoolean("ui_interaction_sounds_on", true)
+        set(v) = sp.edit { putBoolean("ui_interaction_sounds_on", v) }
+    var uiPackAudioThemeEnabled: Boolean
+        get() = sp.getBoolean("ui_pack_audio_theme_enabled", true)
+        set(v) = sp.edit { putBoolean("ui_pack_audio_theme_enabled", v) }
     var earsAtCamera: Boolean
         get() = sp.getBoolean("ears_at_camera", true)
         set(v) = sp.edit { putBoolean("ears_at_camera", v) }
+    var headTrackedSpatialAudio: Boolean
+        get() = sp.getBoolean("head_tracked_spatial_audio", true)
+        set(v) = sp.edit { putBoolean("head_tracked_spatial_audio", v) }
     var voicePttEnabled: Boolean
         get() = sp.getBoolean("voice_ptt_enabled", false)
         set(v) = sp.edit { putBoolean("voice_ptt_enabled", v) }
@@ -218,6 +227,16 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("ssr_enabled", false)
         set(v) = sp.edit { putBoolean("ssr_enabled", v) }
 
+    // Interior bounce light + adaptive exposure (Afterlight study,
+    // core/scene/InteriorLight.kt): preset-driven, off at Mid and below.
+    var bounceLightLevel: Int
+        get() = sp.getInt("bounce_light_level", app.linkpoint.core.scene.BOUNCE_LIGHT_DEFAULT)
+        set(v) = sp.edit { putInt("bounce_light_level", v.coerceIn(0, 2)) }
+
+    var adaptiveExposure: Boolean
+        get() = sp.getBoolean("adaptive_exposure", app.linkpoint.core.scene.ADAPTIVE_EXPOSURE_DEFAULT)
+        set(v) = sp.edit { putBoolean("adaptive_exposure", v) }
+
     // Object-media auto-play (design §6, Phase 5 playback): the viewer's
     // ParcelMediaAutoPlayEnable (S32, default 1 — 0 no autoplay, 1 autoplay,
     // 2 ask; the trunk reads it as a boolean, on for 1 and 2) and
@@ -320,6 +339,7 @@ class Prefs(private val sp: SharedPreferences) {
         internal const val KEY_NOTIFY_GROUP_CHAT = "notify_group_chat"
         internal const val KEY_NOTIFY_LOCAL_CHAT = "notify_local_chat"
         internal const val KEY_NOTIFY_WORLD_ALERTS = "notify_world_alerts"
+        internal const val KEY_NOTIFY_CHAT_BUBBLES = "notify_chat_bubbles"
     }
 
     fun loadCustomGrids(): List<Grid> = Grid.decodeCustomList(sp.getString("custom_grids", null))
@@ -700,6 +720,11 @@ class Prefs(private val sp: SharedPreferences) {
     val unacknowledgedCrashId: String?
         get() = sp.getString("bug_unacknowledged_crash_id", null)?.takeIf { it.isNotBlank() }
 
+    /**
+     * Async update using `apply()` for normal UI and background-worker paths.
+     * Reserve [setUnacknowledgedCrashIdSync] (`commit = true`) strictly for the dying
+     * `UncaughtExceptionHandler` path so the UI thread never blocks on disk flushes.
+     */
     fun setUnacknowledgedCrashId(reportId: String?) {
         val normalized = reportId?.takeIf { it.isNotBlank() }
         if (normalized == unacknowledgedCrashId) return
@@ -851,6 +876,11 @@ class Prefs(private val sp: SharedPreferences) {
     var notifyWorldAlerts: Boolean
         get() = sp.getBoolean(KEY_NOTIFY_WORLD_ALERTS, true)
         set(v) = sp.edit { putBoolean(KEY_NOTIFY_WORLD_ALERTS, v) }
+
+    /** Publish Android Conversation Shortcuts and BubbleMetadata for Private IM and Group Chat notifications (API 30+). */
+    var notifyChatBubbles: Boolean
+        get() = sp.getBoolean(KEY_NOTIFY_CHAT_BUBBLES, true)
+        set(v) = sp.edit { putBoolean(KEY_NOTIFY_CHAT_BUBBLES, v) }
 
     private fun migrateLegacyNotificationPrefsIfNeeded() {
         migrateLegacyNotificationPrefs(
@@ -1073,6 +1103,24 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getInt("mcp_port", app.linkpoint.core.mcp.McpLocalServer.DEFAULT_PORT).coerceIn(1024, 65535)
         set(v) = sp.edit { putInt("mcp_port", v.coerceIn(1024, 65535)) }
 
+    var mcpApprovalTimeoutMs: Long
+        get() = sp.getLong(
+            "mcp_approval_timeout_ms",
+            app.linkpoint.core.mcp.McpPolicyController.DEFAULT_APPROVAL_TIMEOUT_MS,
+        ).coerceIn(
+            app.linkpoint.core.mcp.McpPolicyController.MIN_APPROVAL_TIMEOUT_MS,
+            app.linkpoint.core.mcp.McpPolicyController.MAX_APPROVAL_TIMEOUT_MS,
+        )
+        set(v) = sp.edit {
+            putLong(
+                "mcp_approval_timeout_ms",
+                v.coerceIn(
+                    app.linkpoint.core.mcp.McpPolicyController.MIN_APPROVAL_TIMEOUT_MS,
+                    app.linkpoint.core.mcp.McpPolicyController.MAX_APPROVAL_TIMEOUT_MS,
+                ),
+            )
+        }
+
     val mcpBearerToken: String
         get() {
             secrets.get(MCP_BEARER_TOKEN).takeIf { it.length >= 16 }?.let { return it }
@@ -1180,6 +1228,171 @@ class Prefs(private val sp: SharedPreferences) {
     fun clearRecentTeleportLocations(gridKey: String) {
         val safe = ChatLogStore.sanitizeKey(gridKey.ifBlank { "default" })
         sp.edit { remove("recent_teleports_$safe") }
+    }
+
+    /**
+     * Captures a read-only snapshot of all currently persisted, allowlisted preferences in
+     * [categories]. Excluded keys (secrets, device ID, ToS flags, ephemeral caches) are never read.
+     */
+    fun captureSettingsSnapshot(
+        categories: Set<SettingsCategory> = SettingsCategory.entries.toSet(),
+    ): Map<SettingsCategory, Map<String, TypedPrefValue>> {
+        val result = LinkedHashMap<SettingsCategory, LinkedHashMap<String, TypedPrefValue>>()
+        for (cat in SettingsCategory.entries) {
+            if (cat in categories) {
+                result[cat] = LinkedHashMap()
+            }
+        }
+        val allEntries = sp.all
+        for ((key, rawValue) in allEntries) {
+            val resolved = PrefsKeyRegistry.resolve(key) ?: continue
+            if (resolved.category !in categories) continue
+            val typed = TypedPrefValue.fromRaw(rawValue, resolved.valueType) ?: continue
+            result[resolved.category]?.set(key, typed)
+        }
+        return result
+    }
+
+    /**
+     * Builds a versioned [SettingsBackupDocument] containing only allowlisted non-secret keys
+     * belonging to [categories].
+     */
+    fun exportSettingsBackup(
+        appVersion: String,
+        categories: Set<SettingsCategory> = SettingsCategory.entries.toSet(),
+        now: java.time.Instant = java.time.Instant.now(),
+    ): SettingsBackupDocument = SettingsBackupDocument(
+        schemaVersion = SettingsBackupCodec.CURRENT_SCHEMA_VERSION,
+        exportedAtUtc = now.toString(),
+        appVersion = appVersion,
+        categories = captureSettingsSnapshot(categories),
+    )
+
+    /**
+     * Applies only [selectedCategories] from a validated [document], returning a
+     * [SettingsImportResult] with an in-memory rollback snapshot for undo.
+     *
+     * Any key outside [PrefsKeyRegistry] or mismatched with its category/type is rejected
+     * before any write occurs.
+     */
+    fun importSettingsBackup(
+        document: SettingsBackupDocument,
+        selectedCategories: Set<SettingsCategory>,
+    ): SettingsImportResult {
+        val validatedEntries = LinkedHashMap<String, TypedPrefValue>()
+        val appliedCategories = LinkedHashSet<SettingsCategory>()
+        for (category in SettingsCategory.entries) {
+            if (category !in selectedCategories) continue
+            val entries = document.categories[category] ?: continue
+            appliedCategories += category
+            for ((key, typed) in entries) {
+                val resolved = PrefsKeyRegistry.resolve(key)
+                    ?: throw IllegalArgumentException("Refusing to import non-allowlisted key '$key'")
+                require(resolved.category == category) {
+                    "Refusing to import key '$key' into wrong category '${category.wireKey}'"
+                }
+                require(typed.type == resolved.valueType) {
+                    "Refusing to import key '$key' with mismatched type '${typed.type.wireName}'"
+                }
+                validatedEntries[key] = typed
+            }
+        }
+        val rollback = SettingsRollbackSnapshot(
+            categories = appliedCategories,
+            previousValues = captureSettingsSnapshot(appliedCategories),
+        )
+        if (validatedEntries.isNotEmpty()) {
+            sp.edit {
+                for ((key, typed) in validatedEntries) {
+                    writeTypedPref(key, typed)
+                }
+            }
+        }
+        return SettingsImportResult(
+            appliedCategories = appliedCategories,
+            appliedEntryCount = validatedEntries.size,
+            rollbackSnapshot = rollback,
+        )
+    }
+
+    /**
+     * Removes all allowlisted preference keys belonging to [categories] so getters fall back to
+     * their built-in defaults. Returns an in-memory [SettingsRollbackSnapshot] for undo.
+     *
+     * Never removes Keystore secrets (`pwd:*`, `mfa:*`, `local_grid_access_code`,
+     * `mcp_bearer_token`, `mcp_relay_token`), `device`, or `tos_accepted_*`.
+     */
+    fun resetSettingsCategories(
+        categories: Set<SettingsCategory>,
+    ): SettingsRollbackSnapshot {
+        val rollback = SettingsRollbackSnapshot(
+            categories = categories.toSet(),
+            previousValues = captureSettingsSnapshot(categories),
+        )
+        val keysToRemove = LinkedHashSet<String>()
+        for (cat in categories) {
+            keysToRemove.addAll(PrefsKeyRegistry.exactKeysFor(cat))
+        }
+        for (storedKey in sp.all.keys) {
+            val resolved = PrefsKeyRegistry.resolve(storedKey) ?: continue
+            if (resolved.category in categories) {
+                keysToRemove += storedKey
+            }
+        }
+        if (keysToRemove.isNotEmpty()) {
+            sp.edit {
+                for (key in keysToRemove) {
+                    if (!PrefsKeyRegistry.isExcludedKey(key)) {
+                        remove(key)
+                    }
+                }
+            }
+        }
+        return rollback
+    }
+
+    /**
+     * Restores the exact allowlisted preference state captured in [snapshot], removing any keys
+     * added to [SettingsRollbackSnapshot.categories] since the snapshot was taken and writing
+     * back every previously stored key-value pair. Excluded keys are never touched.
+     */
+    fun restoreSettingsRollback(snapshot: SettingsRollbackSnapshot) {
+        val keysToRemove = LinkedHashSet<String>()
+        for (cat in snapshot.categories) {
+            keysToRemove.addAll(PrefsKeyRegistry.exactKeysFor(cat))
+        }
+        for (storedKey in sp.all.keys) {
+            val resolved = PrefsKeyRegistry.resolve(storedKey) ?: continue
+            if (resolved.category in snapshot.categories) {
+                keysToRemove += storedKey
+            }
+        }
+        sp.edit {
+            for (key in keysToRemove) {
+                if (!PrefsKeyRegistry.isExcludedKey(key)) {
+                    remove(key)
+                }
+            }
+            for ((cat, entries) in snapshot.previousValues) {
+                if (cat !in snapshot.categories) continue
+                for ((key, typed) in entries) {
+                    val resolved = PrefsKeyRegistry.resolve(key) ?: continue
+                    if (resolved.category == cat && resolved.valueType == typed.type) {
+                        writeTypedPref(key, typed)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun SharedPreferences.Editor.writeTypedPref(key: String, typed: TypedPrefValue) {
+        when (typed) {
+            is TypedPrefValue.StringVal -> putString(key, typed.value)
+            is TypedPrefValue.BooleanVal -> putBoolean(key, typed.value)
+            is TypedPrefValue.IntVal -> putInt(key, typed.value)
+            is TypedPrefValue.LongVal -> putLong(key, typed.value)
+            is TypedPrefValue.FloatVal -> putFloat(key, typed.value)
+        }
     }
 
     fun registerOnSharedPreferenceChangeListener(

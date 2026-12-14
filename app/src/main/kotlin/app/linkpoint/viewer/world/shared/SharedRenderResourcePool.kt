@@ -166,8 +166,10 @@ class SharedRenderResourcePool(
 
     @Volatile var maxTexturePoolBytes: Long = maxTexturePoolBytes.coerceAtLeast(MIN_POOL_BYTES)
         private set
+
     @Volatile var maxGeometryPoolBytes: Long = maxGeometryPoolBytes.coerceAtLeast(MIN_POOL_BYTES)
         private set
+
     @Volatile var maxRiggedGeometryPoolBytes: Long = maxRiggedGeometryPoolBytes.coerceAtLeast(MIN_POOL_BYTES)
         private set
 
@@ -263,8 +265,13 @@ class SharedRenderResourcePool(
         val dataBytes = estimateTextureBytes(data)
         synchronized(textureLock) {
             val existing = textureLru[id]
-            if (existing != null && !existing.data.isPreviewMip && data.isPreviewMip) {
-                return existing
+            if (existing != null && existing.data.pixelFormat == data.pixelFormat) {
+                if (!existing.data.isPreviewMip && data.isPreviewMip) {
+                    return existing
+                }
+                if (existing.data.isPreviewMip && data.isPreviewMip && existing.data.targetMaxDimension > data.targetMaxDimension) {
+                    return existing
+                }
             }
             val candidate = SharedTextureEntry(
                 id = id,
@@ -311,6 +318,46 @@ class SharedRenderResourcePool(
             _texturePoolBytes = (_texturePoolBytes - entry.totalBytes).coerceAtLeast(0L)
             true
         }
+    }
+
+    /**
+     * Unconditionally remove [id] from the shared texture pool and streamer queues (even while
+     * [isBackendSwapPinned] is active), used when a pooled texture's pixel format is incompatible
+     * with the active GPU backend.
+     */
+    fun removeTexture(id: UUID): Boolean {
+        val removed = synchronized(textureLock) {
+            val entry = textureLru.remove(id)
+            if (entry != null) {
+                _texturePoolBytes = (_texturePoolBytes - entry.totalBytes).coerceAtLeast(0L)
+            }
+            entry != null
+        }
+        textureStreamer.onTexturePurged(id)
+        return removed
+    }
+
+    /**
+     * Unconditionally purge all pooled textures matching [predicate] from both [textureLru] and
+     * [textureStreamer] (even while [isBackendSwapPinned] is active).
+     */
+    fun purgeTexturesWhere(predicate: (TextureData) -> Boolean): Int {
+        val removedIds = ArrayList<UUID>()
+        synchronized(textureLock) {
+            val it = textureLru.entries.iterator()
+            while (it.hasNext()) {
+                val entry = it.next()
+                if (predicate(entry.value.data)) {
+                    _texturePoolBytes = (_texturePoolBytes - entry.value.totalBytes).coerceAtLeast(0L)
+                    removedIds += entry.key
+                    it.remove()
+                }
+            }
+        }
+        for (id in removedIds) {
+            textureStreamer.onTexturePurged(id)
+        }
+        return removedIds.size
     }
 
     /** Request an asynchronous texture stream into the shared pool at [priorityTier]. */

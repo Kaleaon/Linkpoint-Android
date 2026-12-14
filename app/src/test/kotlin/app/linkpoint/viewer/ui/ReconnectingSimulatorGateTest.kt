@@ -4,6 +4,9 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.sim.LocalGridServer
@@ -275,6 +278,134 @@ class ReconnectingSimulatorGateTest {
         assertTrue(
             "strings_shell.xml must define shell_reconnecting_action_unavailable",
             stringsShell.contains("name=\"shell_reconnecting_action_unavailable\""),
+        )
+    }
+
+    @Test
+    fun worldActionSheetGuardsMutatingActionsAndShowsReconnectingBanner() {
+        val worldAction = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
+
+        assertTrue(
+            "WorldActionSheet must collect session.state",
+            worldAction.contains("val sessionState by session.state.collectAsState()"),
+        )
+        assertTrue(
+            "WorldActionSheet must show SimulatorReconnectingBanner when disconnected",
+            worldAction.contains("SimulatorReconnectingBanner(testTag = \"world_action_reconnecting_banner\")"),
+        )
+
+        val requiredGuardedCalls = listOf(
+            "session.touchObject(",
+            "session.standUp()",
+            "session.sitOn(",
+            "session.detachSceneObject(",
+            "session.attachWorldObject(",
+            "session.takeObject(",
+            "session.takeCopyObject(",
+            "session.returnObject(",
+            "session.muteEntity(",
+            "session.trashObject(",
+            "session.renameObject(",
+            "session.deleteObject(",
+        )
+        for (call in requiredGuardedCalls) {
+            val idx = worldAction.indexOf(call)
+            assertTrue("Expected $call in WorldActionSheet.kt", idx >= 0)
+            val prefix = worldAction.substring(maxOf(0, idx - 320), idx)
+            assertTrue(
+                "Expected $call to be guarded by runConnectedSessionAction",
+                prefix.contains("runConnectedSessionAction("),
+            )
+        }
+    }
+
+    @Test
+    fun buildStudioAddItemExcludesTrashAndPromptsBeforeNoCopyMove() {
+        val rootId = UUID.randomUUID()
+        val objectsId = UUID.randomUUID()
+        val trashId = UUID.randomUUID()
+        val trashSubId = UUID.randomUUID()
+
+        val normalItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = objectsId,
+            name = "Working Script",
+            assetType = 10,
+            invType = 10,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val linkItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = objectsId,
+            name = "Object Link",
+            assetType = 24,
+            invType = 6,
+            description = "",
+            assetId = normalItem.id,
+        )
+        val trashItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = trashId,
+            name = "Discarded Note",
+            assetType = 7,
+            invType = 7,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+        val nestedTrashItem = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = trashSubId,
+            name = "Old Box",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID.randomUUID(),
+        )
+
+        val state = InventoryState(
+            rootId = rootId,
+            folders = listOf(
+                InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                InventoryFolder(objectsId, rootId, "Objects", 6, 1),
+                InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                InventoryFolder(trashSubId, trashId, "Old Folder", -1, 1),
+            ).associateBy { it.id },
+            items = mapOf(
+                objectsId to listOf(normalItem, linkItem),
+                trashId to listOf(trashItem),
+                trashSubId to listOf(nestedTrashItem),
+            ),
+            loaded = setOf(rootId, objectsId, trashId, trashSubId),
+        )
+
+        val candidates = filterAddToTaskInventoryCandidates(state, "")
+        assertEquals(listOf(normalItem.id), candidates.map { it.id })
+
+        val buildStudio = readAppSource("app/linkpoint/viewer/ui/BuildStudioSheet.kt")
+        assertTrue(
+            "BuildStudioSheet must guard no-copy moves with !invItem.canOwnerCopy",
+            buildStudio.contains("if (!invItem.canOwnerCopy)"),
+        )
+        assertTrue(
+            "BuildStudioSheet must expose no-copy move confirmation tag",
+            buildStudio.contains("testTag(\"contents_move_no_copy_confirm\")"),
+        )
+        assertTrue(
+            "BuildStudioSheet must rethrow CancellationException when copying task item to inventory",
+            buildStudio.contains("host.copyTaskItemToInventory(selectedObject, item)") &&
+                buildStudio.contains("if (err is CancellationException) throw err"),
+        )
+
+        val viewerHost = readAppSource("app/linkpoint/viewer/ViewerHost.kt")
+        val copyFn = viewerHost.substringAfter("suspend fun copyTaskItemToInventory(").substringBefore("fun recordInventoryDelivery(")
+        assertTrue(
+            "ViewerHost.copyTaskItemToInventory must route via session.defaultFolderForAssetType(item.assetType)",
+            copyFn.contains("session.defaultFolderForAssetType(item.assetType)"),
+        )
+        assertFalse(
+            "ViewerHost.copyTaskItemToInventory must not swallow failures with runCatching",
+            copyFn.contains("runCatching"),
         )
     }
 }
