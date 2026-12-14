@@ -57,6 +57,8 @@ import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
+import app.linkpoint.core.model.PaymentDirection
+import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -128,6 +130,7 @@ import app.linkpoint.viewer.audio.LocalUiSounds
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.audio.SoundController
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.audio.UiSoundPolicy
 import app.linkpoint.viewer.data.AvatarOverrideCodec
 import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.data.ChatHistoryHydrator
@@ -841,11 +844,33 @@ class ViewerHost(
         },
     )
 
+    /** Category-routed sound policy enforcing category mutes, DND, muted senders, and cooldowns. */
+    val uiSoundPolicy = UiSoundPolicy()
+
+    /** Plays [effect] if allowed by [uiSoundPolicy] for the current audio settings and session state. */
+    fun playUiSound(
+        effect: UiSoundEffect,
+        senderId: UUID? = null,
+        respectDoNotDisturb: Boolean = true,
+    ) {
+        if (uiSoundPolicy.shouldPlay(
+                effect = effect,
+                settings = audioSettings.value,
+                doNotDisturb = session.doNotDisturb.value,
+                respectDoNotDisturb = respectDoNotDisturb,
+                senderId = senderId,
+                mutedIds = session.mutedIds.value,
+            )
+        ) {
+            uiSounds.play(effect)
+        }
+    }
+
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
     val notificationPresentation = NotificationPresentationCoordinator(
         scope = scope,
         isDoNotDisturb = { session.doNotDisturb.value },
-        onPlayAlertSound = { uiSounds.play(UiSoundEffect.ALERT) },
+        onPlayAlertSound = { playUiSound(UiSoundEffect.ALERT) },
         onMarkNotificationRead = { session.markNotificationRead(it) },
     )
 
@@ -1073,8 +1098,21 @@ class ViewerHost(
     val notifyPrivateIm = MutableStateFlow(prefs.notifyPrivateIm)
     val notifyGroupChat = MutableStateFlow(prefs.notifyGroupChat)
     val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
+    val notifyInventoryOffers = MutableStateFlow(prefs.notifyInventoryOffers)
     val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
     val notifyChatBubbles = MutableStateFlow(prefs.notifyChatBubbles)
+
+    val notificationToneUris = MutableStateFlow(
+        BackgroundNotificationChannel.entries.associateWith { ch ->
+            prefs.notificationToneUri(ch.channelId)
+        },
+    )
+
+    val notificationChannelRevisions = MutableStateFlow(
+        BackgroundNotificationChannel.entries.associateWith { ch ->
+            prefs.notificationChannelRevision(ch.channelId)
+        },
+    )
 
     /** Hold a Wi-Fi lock while connected (`keep_wifi_on`, default on). */
     val keepWifiOn = MutableStateFlow(prefs.keepWifiOn)
@@ -1100,7 +1138,14 @@ class ViewerHost(
         notifyPrivateIm = notifyPrivateIm,
         notifyGroupChat = notifyGroupChat,
         notifyLocalChat = notifyLocalChat,
+        notifyInventoryOffers = notifyInventoryOffers,
         notifyWorldAlerts = notifyWorldAlerts,
+        channelConfigProvider = { channel ->
+            BackgroundNotificationChannelConfig(
+                revision = notificationChannelRevisions.value[channel] ?: prefs.notificationChannelRevision(channel.channelId),
+                toneUri = notificationToneUris.value[channel],
+            )
+        },
         notifyChatBubbles = notifyChatBubbles,
     )
 
@@ -1333,6 +1378,7 @@ class ViewerHost(
 
     /** Optional one-shot LazyColumn item key for [SettingsScreen] to scroll to on open. */
     val openSettingsTargetKey = MutableStateFlow<String?>(null)
+    val openSoundTargetKey = MutableStateFlow<String?>(null)
 
     /** Developer Mode switch gating the floating 3D Render Diagnostics Inspector on WorldScreen. */
     val developerModeEnabled = MutableStateFlow(prefs.developerModeEnabled)
@@ -1783,6 +1829,7 @@ class ViewerHost(
                     assetBlacklistStore.clearTemporary()
                     pendingMapRegionQuery.value = null
                     notificationPresentation.reset()
+                    uiSoundPolicy.resetCooldowns()
                     backgroundNotifications.cancelAllBackgroundNotifications()
                     VoiceCallNotifications.dismissIncomingCall(app)
                     subViews.reset()
@@ -1849,27 +1896,128 @@ class ViewerHost(
                 notificationPresentation.onLiveNotification(record)
             }
         }
-        // Play UI sound cues for unmuted incoming 1-to-1 IMs (respecting Do Not Disturb).
+        // Play category-routed UI sound cues for unmuted incoming local chat, object IMs, and 1-to-1 IMs.
         scope.launch {
-            var lastSoundedImId = Long.MIN_VALUE
+            var lastSoundedChatId = Long.MIN_VALUE
+            var firstEmission = true
             session.chat.collect { entries ->
                 if (entries.isEmpty()) {
-                    lastSoundedImId = Long.MIN_VALUE
+                    lastSoundedChatId = Long.MIN_VALUE
+                    firstEmission = session.state.value == ConnectionState.DISCONNECTED
                     return@collect
                 }
-                val muted = session.mutedIds.value
-                val dnd = session.doNotDisturb.value
-                var shouldPlay = false
+                if (firstEmission) {
+                    firstEmission = false
+                    lastSoundedChatId =
+                        entries.filterNot { it.isHistorical }.maxOfOrNull { it.id } ?: Long.MIN_VALUE
+                    return@collect
+                }
                 for (e in entries) {
                     if (e.isHistorical) continue
-                    if (e.id <= lastSoundedImId) continue
-                    lastSoundedImId = e.id
-                    if (e.kind == ChatKind.IM && !e.outgoing && !dnd && (e.fromId == null || e.fromId !in muted)) {
-                        shouldPlay = true
+                    if (e.id <= lastSoundedChatId) continue
+                    lastSoundedChatId = e.id
+                    if (e.outgoing) continue
+                    when (e.kind) {
+                        ChatKind.IM -> playUiSound(UiSoundEffect.IM_RECEIVED, senderId = e.fromId)
+                        ChatKind.LOCAL, ChatKind.OBJECT_IM -> playUiSound(UiSoundEffect.CHAT_MESSAGE, senderId = e.fromId)
+                        ChatKind.SYSTEM -> Unit
                     }
                 }
-                if (shouldPlay) {
-                    uiSounds.play(UiSoundEffect.IM_RECEIVED)
+            }
+        }
+        // Play IM_RECEIVED chime for unmuted incoming group chat messages after initial state replay.
+        scope.launch {
+            val lastSoundedGroupIds = HashMap<UUID, Long>()
+            var firstEmission = true
+            session.groupChat.collect { byGroup ->
+                if (byGroup.isEmpty()) {
+                    lastSoundedGroupIds.clear()
+                    firstEmission = session.state.value == ConnectionState.DISCONNECTED
+                    return@collect
+                }
+                if (firstEmission) {
+                    firstEmission = false
+                    for ((gid, list) in byGroup) {
+                        list.filterNot { it.isHistorical }.maxOfOrNull { it.id }?.let { maxId ->
+                            lastSoundedGroupIds[gid] = maxId
+                        }
+                    }
+                    return@collect
+                }
+                for ((gid, list) in byGroup) {
+                    var lastId = lastSoundedGroupIds[gid] ?: Long.MIN_VALUE
+                    for (entry in list) {
+                        if (entry.isHistorical) continue
+                        if (entry.id <= lastId) continue
+                        lastId = entry.id
+                        if (!entry.outgoing) {
+                            playUiSound(UiSoundEffect.IM_RECEIVED, senderId = entry.fromId)
+                        }
+                    }
+                    if (lastId != Long.MIN_VALUE) lastSoundedGroupIds[gid] = lastId
+                }
+            }
+        }
+        // Play OFFER_RECEIVED chime for newly arrived PendingOffer items after initial state replay.
+        scope.launch {
+            val seenOfferIds = HashSet<UUID>()
+            var firstEmission = true
+            session.offers.collect { offers ->
+                if (offers.isEmpty()) {
+                    seenOfferIds.clear()
+                    firstEmission = session.state.value == ConnectionState.DISCONNECTED
+                    return@collect
+                }
+                if (firstEmission) {
+                    firstEmission = false
+                    for (offer in offers) {
+                        val _ = seenOfferIds.add(offer.id)
+                    }
+                    return@collect
+                }
+                for (offer in offers) {
+                    if (seenOfferIds.add(offer.id)) {
+                        playUiSound(UiSoundEffect.OFFER_RECEIVED, senderId = offer.fromAgentId)
+                    }
+                }
+            }
+        }
+        // Play PAYMENT chime for incoming L$ receipts and confirmed outgoing L$ payments.
+        scope.launch {
+            val seenReceivedIds = HashSet<Long>()
+            val seenConfirmedIds = HashSet<Long>()
+            var firstEmission = true
+            session.paymentNotices.collect { notices ->
+                if (notices.isEmpty()) {
+                    seenReceivedIds.clear()
+                    seenConfirmedIds.clear()
+                    firstEmission = session.state.value == ConnectionState.DISCONNECTED
+                    return@collect
+                }
+                if (firstEmission) {
+                    firstEmission = false
+                    for (notice in notices) {
+                        if (notice.status == PaymentStatus.RECEIVED) {
+                            val _ = seenReceivedIds.add(notice.id)
+                        } else if (notice.status == PaymentStatus.CONFIRMED) {
+                            val _ = seenConfirmedIds.add(notice.id)
+                        }
+                    }
+                    return@collect
+                }
+                for (notice in notices) {
+                    when (notice.status) {
+                        PaymentStatus.RECEIVED -> if (seenReceivedIds.add(notice.id)) {
+                            val senderId = if (notice.direction == PaymentDirection.INCOMING) notice.targetId else null
+                            playUiSound(UiSoundEffect.PAYMENT, senderId = senderId)
+                        }
+
+                        PaymentStatus.CONFIRMED -> if (seenConfirmedIds.add(notice.id)) {
+                            playUiSound(UiSoundEffect.PAYMENT, respectDoNotDisturb = false)
+                        }
+
+                        PaymentStatus.SENT, PaymentStatus.FAILED -> Unit
+                    }
                 }
             }
         }
@@ -1891,13 +2039,12 @@ class ViewerHost(
                     return@collect
                 }
                 val muted = session.mutedIds.value
-                val dnd = session.doNotDisturb.value
-                val cameOnline = !dnd && friends.any { f ->
+                val newlyOnlineFriend = friends.firstOrNull { f ->
                     f.online == true && prevOnline[f.id] != true && f.id !in muted
                 }
                 prevOnline = friends.associate { it.id to it.online }
-                if (cameOnline) {
-                    uiSounds.play(UiSoundEffect.FRIEND_ONLINE)
+                if (newlyOnlineFriend != null) {
+                    playUiSound(UiSoundEffect.FRIEND_ONLINE, senderId = newlyOnlineFriend.id)
                 }
             }
         }
@@ -2023,7 +2170,7 @@ class ViewerHost(
                         if (isHandoverCircuitNoise) {
                             bugReporter.recordBreadcrumb("session", "Suppressed transient rebind error: ${notice.text}")
                         } else {
-                            uiSounds.play(UiSoundEffect.ALERT)
+                            playUiSound(UiSoundEffect.ALERT)
                             bugReporter.captureEvent(
                                 severity = BugReportSeverity.NON_FATAL_ERROR,
                                 title = "Session error: ${notice.text.take(80)}",
@@ -2049,7 +2196,7 @@ class ViewerHost(
                     }
 
                     is ViewerNotice.Teleport -> {
-                        uiSounds.play(UiSoundEffect.TELEPORT)
+                        playUiSound(UiSoundEffect.TELEPORT, respectDoNotDisturb = false)
                         bugReporter.recordBreadcrumb("teleport", "Teleport notice: ${notice.text}")
                     }
                 }
@@ -2938,6 +3085,7 @@ class ViewerHost(
                             )
                         }
                     }
+                    playUiSound(UiSoundEffect.GROUP_NOTICE, senderId = notice.groupId)
                     backgroundNotifications.onIncomingGroupNotice(notice)
                 }
             }
@@ -3419,6 +3567,11 @@ class ViewerHost(
         prefs.mediaVolume = n.mediaVolume
         prefs.uiSoundsOn = n.uiSoundsOn
         prefs.uiSoundsVolume = n.uiSoundsVolume
+        prefs.uiSoundsChatOn = n.chatSoundsOn
+        prefs.uiSoundsImAndGroupsOn = n.imAndGroupSoundsOn
+        prefs.uiSoundsInventoryAndCommerceOn = n.inventoryAndCommerceSoundsOn
+        prefs.uiSoundsWorldEventsOn = n.worldEventSoundsOn
+        prefs.uiSoundsCameraAndUiOn = n.cameraAndUiSoundsOn
         prefs.uiInteractionSoundsOn = n.uiInteractionSoundsOn
         prefs.uiPackAudioThemeEnabled = n.uiPackAudioThemeEnabled
         prefs.earsAtCamera = n.earsAtCamera
@@ -3770,6 +3923,10 @@ class ViewerHost(
         prefs.notifyLocalChat = on
         notifyLocalChat.value = on
     }
+    fun setNotifyInventoryOffers(on: Boolean) {
+        prefs.notifyInventoryOffers = on
+        notifyInventoryOffers.value = on
+    }
     fun setNotifyWorldAlerts(on: Boolean) {
         prefs.notifyWorldAlerts = on
         notifyWorldAlerts.value = on
@@ -3777,6 +3934,30 @@ class ViewerHost(
     fun setNotifyChatBubbles(on: Boolean) {
         prefs.notifyChatBubbles = on
         notifyChatBubbles.value = on
+    }
+
+    /**
+     * Persists [toneUri] for [channel], increments its Android notification channel revision
+     * counter, deletes the prior channel ID, and registers the new versioned channel with the
+     * selected sound URI so API 26+ devices immediately play the new tone.
+     */
+    fun setNotificationTone(channel: BackgroundNotificationChannel, toneUri: String?) {
+        val cleanUri = toneUri?.trim()?.takeIf { it.isNotEmpty() }
+        val previousRevision = (
+            notificationChannelRevisions.value[channel]
+                ?: prefs.notificationChannelRevision(channel.channelId)
+            ).coerceAtLeast(1)
+        val nextRevision = previousRevision + 1
+        prefs.setNotificationToneUri(channel.channelId, cleanUri)
+        prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
+        notificationToneUris.update { it + (channel to cleanUri) }
+        notificationChannelRevisions.update { it + (channel to nextRevision) }
+        backgroundNotifications.rotateChannelTone(
+            channel = channel,
+            previousRevision = previousRevision,
+            newRevision = nextRevision,
+            toneUri = cleanUri,
+        )
     }
 
     fun setAuroraGodRaysEnabled(enabled: Boolean) {
@@ -4624,6 +4805,7 @@ class ViewerHost(
         notifyPrivateIm.value = prefs.notifyPrivateIm
         notifyGroupChat.value = prefs.notifyGroupChat
         notifyLocalChat.value = prefs.notifyLocalChat
+        notifyInventoryOffers.value = prefs.notifyInventoryOffers
         notifyWorldAlerts.value = prefs.notifyWorldAlerts
         rlvaEnabled.value = prefs.rlvaEnabled
         rlvaOwnerVerificationMode.value = prefs.rlvaOwnerVerificationMode
@@ -5570,6 +5752,7 @@ class ViewerHost(
                             boxName,
                             "Copied $copied item${if (copied == 1) "" else "s"} into \"$boxName\" and returned the box to Inventory.",
                         )
+                        playUiSound(UiSoundEffect.INVENTORY_UNPACKED, respectDoNotDisturb = false)
                     } else {
                         val hasNoCopyContents = resolvedContents.any { (it.ownerMask and InventoryItem.PERM_COPY) == 0L }
                         unpackProgress.value = UnpackProgressState.Unconfirmed(
@@ -5697,6 +5880,7 @@ class ViewerHost(
                     boxName,
                     "Copied ${contents.size} item${if (contents.size == 1) "" else "s"} into \"$boxName\".",
                 )
+                playUiSound(UiSoundEffect.INVENTORY_UNPACKED, respectDoNotDisturb = false)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -5740,6 +5924,7 @@ class ViewerHost(
                 "Accepted from $from ($itemCount item(s)); delivery not yet confirmed — check your inventory."
             },
         )
+        playUiSound(UiSoundEffect.INVENTORY_UNPACKED, respectDoNotDisturb = false)
         val status = if (confirmed) "confirmed" else "pending"
         bugReporter.recordBreadcrumb(
             "inventory",
