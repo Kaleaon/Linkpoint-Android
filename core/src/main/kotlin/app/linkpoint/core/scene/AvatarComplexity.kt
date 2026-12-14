@@ -6,8 +6,10 @@ import java.util.UUID
 enum class AvatarRenderOverride {
     /** Follow the global max complexity ceiling automatically. */
     AUTO,
+
     /** Always render full avatar & attachments regardless of ARC score. */
     ALWAYS_RENDER,
+
     /** Always render as a lightweight JellyDoll impostor. */
     ALWAYS_JELLYDOLL,
 }
@@ -70,10 +72,16 @@ object AvatarComplexity {
         }
 
         val jelly = when {
-            isSelf -> false // Never JellyDoll the resident's own avatar.
+            isSelf -> false
+
+            // Never JellyDoll the resident's own avatar.
             override == AvatarRenderOverride.ALWAYS_RENDER -> false
+
             override == AvatarRenderOverride.ALWAYS_JELLYDOLL -> true
-            maxComplexity <= 0 -> false // 0 = unlimited
+
+            maxComplexity <= 0 -> false
+
+            // 0 = unlimited
             else -> score > maxComplexity
         }
 

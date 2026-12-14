@@ -305,6 +305,7 @@ internal class StreamPlayer(
                         sawBlockedTarget = true
                         null
                     }
+
                     isCleartextBlocked(e) -> {
                         sawCleartextBlocked = true
                         val httpsCandidate = upgradeToHttpsIfHttp(url)
@@ -313,10 +314,12 @@ internal class StreamPlayer(
                         }
                         null
                     }
+
                     queue.isEmpty() && lastHttpFailure == null && !sawBlockedTarget && !sawCleartextBlocked -> {
                         // Transient IO errors may still succeed via ExoPlayer or next candidate.
                         ProbeOutcome.Playable(listOf(url), initialIsHls || StreamUrlResolver.isHlsUrl(url), discoveredTitle)
                     }
+
                     else -> null
                 }
             }
@@ -326,12 +329,15 @@ internal class StreamPlayer(
 
         val errMsg = when (val code = lastHttpFailure) {
             404, 410 -> "Stream offline (HTTP $code)"
+
             401, 403 -> "Stream access denied (HTTP $code)"
+
             null -> when {
                 sawBlockedTarget -> "Blocked non-public stream URL"
                 sawCleartextBlocked -> "Stream requires HTTPS (cleartext HTTP blocked)"
                 else -> "No playable stream URL found"
             }
+
             else -> "Stream unavailable (HTTP $code)"
         }
         return ProbeOutcome.Failed(errMsg)

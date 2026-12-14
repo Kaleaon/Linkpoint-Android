@@ -13,13 +13,12 @@ class SharedWornHudTracker(
 ) {
     private var lastWornHudIds: Set<Long> = emptySet()
 
-    fun discoverWornHuds(ownLocalId: Long): List<HudOption> =
-        scene.wornHudCandidates(ownLocalId).mapNotNull { o ->
-            val point = AttachmentPoint.of(o.attachmentPoint) ?: return@mapNotNull null
-            val name = o.fullId?.let(knownName)
-            if (name != null && name.startsWith("#")) return@mapNotNull null
-            HudOption(o.localId, o.attachmentPoint, name ?: "HUD · ${point.name}", point.name)
-        }
+    fun discoverWornHuds(ownLocalId: Long): List<HudOption> = scene.wornHudCandidates(ownLocalId).mapNotNull { o ->
+        val point = AttachmentPoint.of(o.attachmentPoint) ?: return@mapNotNull null
+        val name = o.fullId?.let(knownName)
+        if (name != null && name.startsWith("#")) return@mapNotNull null
+        HudOption(o.localId, o.attachmentPoint, name ?: "HUD · ${point.name}", point.name)
+    }
 
     fun update(
         ownLocalId: Long?,
@@ -27,12 +26,19 @@ class SharedWornHudTracker(
         onWornHudsChanged: (List<HudOption>) -> Unit,
         onSelectHud: (Long?) -> Unit,
     ) {
-        if (ownLocalId == null) { onWornHudsChanged(emptyList()); lastWornHudIds = emptySet(); return }
+        if (ownLocalId == null) {
+            onWornHudsChanged(emptyList())
+            lastWornHudIds = emptySet()
+            return
+        }
         val list = discoverWornHuds(ownLocalId)
         onWornHudsChanged(list)
         val ids = list.map { it.localId }.toSet()
-        if (currentDisplayedHudId != null && currentDisplayedHudId !in ids) onSelectHud(null)
-        else if (currentDisplayedHudId == null && lastWornHudIds.isEmpty() && ids.size == 1) onSelectHud(ids.first())
+        if (currentDisplayedHudId != null && currentDisplayedHudId !in ids) {
+            onSelectHud(null)
+        } else if (currentDisplayedHudId == null && lastWornHudIds.isEmpty() && ids.size == 1) {
+            onSelectHud(ids.first())
+        }
         lastWornHudIds = ids
     }
 

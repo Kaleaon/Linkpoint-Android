@@ -152,8 +152,10 @@ class SwapChainLifecycleTest {
         )
 
         val win1 = coordinator.onSurfaceCreated { FakeSwapChain("win-1") }
-        assertNull("Headless SwapChain must not be created while window SwapChain is active",
-            coordinator.ensureHeadlessSwapChain { FakeSwapChain("headless-should-not-exist") })
+        assertNull(
+            "Headless SwapChain must not be created while window SwapChain is active",
+            coordinator.ensureHeadlessSwapChain { FakeSwapChain("headless-should-not-exist") },
+        )
 
         assertTrue(coordinator.onSurfaceDestroyed())
         assertEquals(listOf(win1), destroyed)

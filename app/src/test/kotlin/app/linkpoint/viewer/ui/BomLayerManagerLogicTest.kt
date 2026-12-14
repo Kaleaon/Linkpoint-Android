@@ -28,8 +28,7 @@ class BomLayerManagerLogicTest {
         return File("app/$relativePath")
     }
 
-    private fun solidFace(textureId: UUID): FaceAppearance =
-        FaceAppearance(textureId = textureId, color = floatArrayOf(1f, 1f, 1f, 1f), repeatU = 1f, repeatV = 1f, glow = 0f)
+    private fun solidFace(textureId: UUID): FaceAppearance = FaceAppearance(textureId = textureId, color = floatArrayOf(1f, 1f, 1f, 1f), repeatU = 1f, repeatV = 1f, glow = 0f)
 
     @Test
     fun mergeAndDiagnosticsReportAll11BomChannelsMeshBindingAndCompositeOrder() {

@@ -124,6 +124,7 @@ data class Grid(
             label = "On-device Local Region",
             loginUrl = "http://127.0.0.1:${app.linkpoint.core.sim.LocalGridServer.DEFAULT_HTTP_PORT}/login",
         )
+
         /** Offline manifold planet (Track B0): no account, no password, seed-generated. */
         val MY_WORLD = Grid(
             key = "world:my-world",

@@ -21,7 +21,7 @@ Pull requests and GitHub Merge Queue runs are verified by `.github/workflows/ci.
 - Pure-JVM check suite (no Android SDK required; matches `core-and-mockgrid` in CI):
   `./gradlew :core:test :mockgrid:test -Plinkpoint.jvmOnly=true --dependency-verification=strict --build-cache && ./gradlew :mockgrid:runOar --args=/tmp/linkpoint-test.oar -Plinkpoint.jvmOnly=true --dependency-verification=strict --build-cache && test -s /tmp/linkpoint-test.oar && rm -f /tmp/linkpoint-test.oar`
 - Individual checks:
-  - Kotlin style check on modified `.kt`/`.kts` files (Spotless + ktlint + `.editorconfig`, ratcheted from `origin/main` or `-PspotlessRatchetFrom=<ref>`): `./gradlew spotlessCheck --dependency-verification=strict` (auto-format modified files with `./gradlew spotlessApply`)
+  - Kotlin style check on modified `.kt`/`.kts` files (Spotless + ktlint + `.editorconfig`, ratcheted from `origin/main` or `-PspotlessRatchetFrom=<ref>`, or full-repository unratcheted mode with `-PspotlessRatchetFrom=none` as used on scheduled and manual `workflow_dispatch` CI runs): `./gradlew spotlessCheck --dependency-verification=strict` (auto-format modified files with `./gradlew spotlessApply`, or check the full repository with `./gradlew spotlessCheck -PspotlessRatchetFrom=none -Plinkpoint.jvmOnly=true --dependency-verification=strict --no-configuration-cache --no-daemon`)
   - Core JVM protocol & decoder unit tests (includes a fake grid over real sockets): `./gradlew :core:test --dependency-verification=strict`
   - App JVM unit tests: `./gradlew :app:testDebugUnitTest --dependency-verification=strict`
   - Design token parity check: `./gradlew :app:verifyDesignTokensParity --dependency-verification=strict`

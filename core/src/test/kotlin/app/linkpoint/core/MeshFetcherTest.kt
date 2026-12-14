@@ -2,23 +2,32 @@ package app.linkpoint.core
 
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.MeshFetcher
+import kotlinx.coroutines.*
+import org.junit.Assert.*
+import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.zip.Deflater
-import kotlinx.coroutines.*
-import org.junit.Assert.*
-import org.junit.Test
 
 /** Minimal binary-LLSD writer for building fixtures (same shape as MeshAndSceneTest's). */
 private class MeshB {
     val out = ByteArrayOutputStream()
     fun raw(vararg b: Int) = apply { b.forEach { out.write(it) } }
     fun i32(v: Int) = apply { out.write(ByteBuffer.allocate(4).putInt(v).array()) }
-    fun key(k: String) = apply { raw('k'.code).i32(k.length); out.write(k.toByteArray()) }
+    fun key(k: String) = apply {
+        raw('k'.code).i32(k.length)
+        out.write(k.toByteArray())
+    }
     fun int(v: Int) = apply { raw('i'.code).i32(v) }
-    fun real(v: Double) = apply { raw('r'.code); out.write(ByteBuffer.allocate(8).putDouble(v).array()) }
-    fun bin(b: ByteArray) = apply { raw('b'.code).i32(b.size); out.write(b) }
+    fun real(v: Double) = apply {
+        raw('r'.code)
+        out.write(ByteBuffer.allocate(8).putDouble(v).array())
+    }
+    fun bin(b: ByteArray) = apply {
+        raw('b'.code).i32(b.size)
+        out.write(b)
+    }
     fun map(n: Int) = raw('{'.code).i32(n)
     fun endMap() = raw('}'.code)
     fun arr(n: Int) = raw('['.code).i32(n)
@@ -32,15 +41,22 @@ class MeshFetcherTest {
 
     private fun u16s(vararg v: Int): ByteArray {
         val o = ByteArrayOutputStream()
-        for (x in v) { o.write(x and 0xFF); o.write(x ushr 8) }
+        for (x in v) {
+            o.write(x and 0xFF)
+            o.write(x ushr 8)
+        }
         return o.toByteArray()
     }
 
     private fun deflate(b: ByteArray): ByteArray {
-        val d = Deflater(); d.setInput(b); d.finish()
-        val out = ByteArrayOutputStream(); val buf = ByteArray(1024)
+        val d = Deflater()
+        d.setInput(b)
+        d.finish()
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(1024)
         while (!d.finished()) out.write(buf, 0, d.deflate(buf))
-        d.end(); return out.toByteArray()
+        d.end()
+        return out.toByteArray()
     }
 
     /** One submesh of [tris] triangles over the unit-cube domain. */
@@ -70,7 +86,12 @@ class MeshFetcherTest {
 
     private fun fetcher(asset: ByteArray = twoLodAsset(), gets: IntArray = intArrayOf(0)): Pair<MeshFetcher, CoroutineScope> {
         val http = FakeHttp { url, _ ->
-            if (url.contains("mesh_id=")) { gets[0]++; HttpResponse(200, asset) } else HttpResponse(404, ByteArray(0))
+            if (url.contains("mesh_id=")) {
+                gets[0]++
+                HttpResponse(200, asset)
+            } else {
+                HttpResponse(404, ByteArray(0))
+            }
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         return MeshFetcher(http, scope, { "http://sim.test/GetMesh2" }) to scope
@@ -85,7 +106,9 @@ class MeshFetcherTest {
             assertEquals(2, d.faces.single().indices.size / 3)
             assertSame(d, f.peek(id))
             assertEquals("one download for the whole asset", 1, gets[0])
-        } finally { scope.cancel() }
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test fun peekDecodesTheRequestedLodFromTheSameDownload() = runBlocking {
@@ -101,7 +124,9 @@ class MeshFetcherTest {
             // A LOD the asset does not carry falls back to the highest available.
             assertEquals("high_lod", f.peek(id, "medium_lod")!!.lod)
             assertEquals(1, gets[0])
-        } finally { scope.cancel() }
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test fun peekBeforeAnyRequestIsNull() = runBlocking {
@@ -109,7 +134,9 @@ class MeshFetcherTest {
         try {
             assertNull(f.peek(id))
             assertNull(f.peek(id, "lowest_lod"))
-        } finally { scope.cancel() }
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test fun failedDownloadReportsFailure() = runBlocking {
@@ -120,7 +147,9 @@ class MeshFetcherTest {
             assertTrue(f.request(id)!!.await().isFailure)
             assertNull(f.peek(id))
             assertNotNull(f.failure(id))
-        } finally { scope.cancel() }
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test fun peekNonBlockingDoesNotBlockBeforeCompletionAndReturnsDecodedLodAfterward() = runBlocking {
@@ -131,6 +160,8 @@ class MeshFetcherTest {
             val decoded = f.peekNonBlocking(id, "lowest_lod")
             assertNotNull(decoded)
             assertEquals("lowest_lod", decoded!!.lod)
-        } finally { scope.cancel() }
+        } finally {
+            scope.cancel()
+        }
     }
 }

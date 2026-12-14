@@ -52,8 +52,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -729,8 +729,10 @@ fun DiagnosticsAndBugReportsContent(
                 val freshnessSubtitle = when (freshness) {
                     SimStatsFreshness.LIVE ->
                         "SIMSTATS·LIVE · ${simTelemetry.ageLabel(telemetryNowMs)} · source: SimStats from ${region?.name ?: "unknown"}"
+
                     SimStatsFreshness.STALE ->
                         "SIMSTATS·STALE (last-known) · last update ${simTelemetry.lastUpdateLabel() ?: "unknown"} · ${simTelemetry.ageLabel(telemetryNowMs)} · source: SimStats from ${region?.name ?: "unknown"}"
+
                     SimStatsFreshness.NO_SAMPLE ->
                         "SIMSTATS·NO SAMPLE · source: unknown"
                 }
@@ -749,13 +751,25 @@ fun DiagnosticsAndBugReportsContent(
                         TelemetryMetricTile(
                             label = stringResource(R.string.diagnostics_sim_fps_label),
                             value = fpsText,
-                            accent = if (!isLive) mutedAccent else if (fpsHealthy) extra.ok else extra.warn,
+                            accent = if (!isLive) {
+                                mutedAccent
+                            } else if (fpsHealthy) {
+                                extra.ok
+                            } else {
+                                extra.warn
+                            },
                             modifier = Modifier.weight(1f).testTag("diagnostics_metric_fps"),
                         )
                         TelemetryMetricTile(
                             label = stringResource(R.string.diagnostics_time_dilation_label),
                             value = dilationText,
-                            accent = if (!isLive) mutedAccent else if (dilationHealthy) extra.ok else extra.warn,
+                            accent = if (!isLive) {
+                                mutedAccent
+                            } else if (dilationHealthy) {
+                                extra.ok
+                            } else {
+                                extra.warn
+                            },
                             modifier = Modifier.weight(1f).testTag("diagnostics_metric_dilation"),
                         )
                     }
@@ -766,13 +780,25 @@ fun DiagnosticsAndBugReportsContent(
                         TelemetryMetricTile(
                             label = stringResource(R.string.diagnostics_ping_rtt_label),
                             value = pingText,
-                            accent = if (!isLive) mutedAccent else if (pingHealthy) cs.primary else extra.warn,
+                            accent = if (!isLive) {
+                                mutedAccent
+                            } else if (pingHealthy) {
+                                cs.primary
+                            } else {
+                                extra.warn
+                            },
                             modifier = Modifier.weight(1f).testTag("diagnostics_metric_ping"),
                         )
                         TelemetryMetricTile(
                             label = stringResource(R.string.diagnostics_packet_loss_label),
                             value = lossText,
-                            accent = if (!isLive) mutedAccent else if (lossHealthy) extra.ok else cs.error,
+                            accent = if (!isLive) {
+                                mutedAccent
+                            } else if (lossHealthy) {
+                                extra.ok
+                            } else {
+                                cs.error
+                            },
                             modifier = Modifier.weight(1f).testTag("diagnostics_metric_loss"),
                         )
                     }
