@@ -692,4 +692,6 @@
     <string name="notices_mark_all_read">Tout marquer comme lu</string>
     <string name="profile_open_editor">Ouvrir l\'éditeur de profil complet</string>
     <string name="profile_picks_empty">Aucun coup de cœur chargé pour ce résident.</string>
+    <string name="settings_graphics_max_texture_res_title">Résolution maximale des textures</string>
+    <string name="settings_graphics_max_texture_res_summary">Limite la taille décodée des textures du monde et des avatars (selon les limites du GPU) pour équilibrer netteté et mémoire</string>
 </resources>

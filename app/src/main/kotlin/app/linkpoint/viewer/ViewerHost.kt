@@ -807,6 +807,7 @@ class ViewerHost(
         http = http,
         scope = scope,
         capability = { session.capabilities.value["GetTexture"] },
+        maxDimension = prefs.maxTextureDimension,
         diskCache = caches.textures,
         generateCpuMipChain = false,
     )
@@ -1091,6 +1092,9 @@ class ViewerHost(
 
     /** Configurable GPU texture VRAM budget in MB (default 256 MB). */
     val vramBudgetMb = MutableStateFlow(prefs.vramBudgetMb)
+
+    /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, default 512). */
+    val maxTextureDimension = MutableStateFlow(prefs.maxTextureDimension)
 
     /** Max Avatar Complexity (ARC) before JellyDoll silhouette fallback (default 120,000). */
     val maxAvatarComplexity = MutableStateFlow(prefs.maxAvatarComplexity)
@@ -4053,6 +4057,15 @@ class ViewerHost(
         sharedRenderPool.updateVramBudgetMb(prefs.vramBudgetMb)
     }
 
+    fun setMaxTextureDimension(dimension: Int) {
+        prefs.maxTextureDimension = dimension
+        val clamped = prefs.maxTextureDimension
+        maxTextureDimension.value = clamped
+        val prev = textures.maxDimension
+        textures.updateMaxDimension(clamped)
+        val _ = sharedRenderPool.onMaxTextureDimensionChanged(prev, textures.maxDimension)
+    }
+
     fun setMaxAvatarComplexity(arc: Int) {
         prefs.maxAvatarComplexity = arc
         maxAvatarComplexity.value = prefs.maxAvatarComplexity
@@ -4849,6 +4862,7 @@ class ViewerHost(
         dynamicSkyIbl = dynamicSkyIbl.value,
         gpuSkinningEnabled = gpuSkinningEnabled.value,
         vramBudgetMb = vramBudgetMb.value,
+        maxTextureDimension = maxTextureDimension.value,
         maxAvatarComplexity = maxAvatarComplexity.value,
         antiAliasingMode = antiAliasingMode.value,
         ssaoQuality = ssaoQuality.value,
@@ -4869,6 +4883,7 @@ class ViewerHost(
         setDynamicSkyIbl(s.dynamicSkyIbl)
         setGpuSkinningEnabled(s.gpuSkinningEnabled)
         setVramBudgetMb(s.vramBudgetMb)
+        setMaxTextureDimension(s.maxTextureDimension)
         setMaxAvatarComplexity(s.maxAvatarComplexity)
         setAntiAliasingMode(s.antiAliasingMode)
         setSsaoQuality(s.ssaoQuality)
@@ -5105,6 +5120,10 @@ class ViewerHost(
         ssrEnabled.value = prefs.ssrEnabled
         vramBudgetMb.value = prefs.vramBudgetMb
         sharedRenderPool.updateVramBudgetMb(prefs.vramBudgetMb)
+        maxTextureDimension.value = prefs.maxTextureDimension
+        val prevTexDim = textures.maxDimension
+        textures.updateMaxDimension(prefs.maxTextureDimension)
+        val _ = sharedRenderPool.onMaxTextureDimensionChanged(prevTexDim, textures.maxDimension)
         maxAvatarComplexity.value = prefs.maxAvatarComplexity
         avatarOverrides.value = prefs.loadAvatarOverrides()
         stereoPreviewEnabled.value = prefs.stereoPreviewEnabled

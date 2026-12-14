@@ -676,4 +676,6 @@
     <string name="notices_mark_all_read">Alle als gelesen markieren</string>
     <string name="profile_open_editor">Vollständigen Profil-Editor öffnen</string>
     <string name="profile_picks_empty">Für diesen Bewohner wurden noch keine Empfehlungen geladen.</string>
+    <string name="settings_graphics_max_texture_res_title">Maximale Texturauflösung</string>
+    <string name="settings_graphics_max_texture_res_summary">Begrenzt die dekodierte Größe von Welt- und Avatar-Texturen (auf GPU-Hardwaregrenzen) für Schärfe und Speicherbalance</string>
 </resources>

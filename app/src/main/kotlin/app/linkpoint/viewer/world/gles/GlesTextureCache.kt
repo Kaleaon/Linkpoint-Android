@@ -28,6 +28,68 @@ internal class GlesTexture(
     val targetMaxDimension: Int = maxOf(width, height),
 )
 
+/** Result of clamping a decoded RGBA8 texture to the active `GL_MAX_TEXTURE_SIZE` ceiling. */
+internal data class GlesClampedUpload(
+    val rgba: ByteArray,
+    val width: Int,
+    val height: Int,
+)
+
+/**
+ * Ensures RGBA8 pixel data passed to `GLES20.glTexImage2D` never exceeds [maxTextureSize] on either
+ * axis. Reuses an existing lower mip level when present, or iteratively 2x2 box-downsamples level 0.
+ */
+internal fun clampTextureForUpload(
+    data: TextureData,
+    maxTextureSize: Int,
+): GlesClampedUpload {
+    val safeLimit = maxTextureSize.coerceAtLeast(1)
+    if (data.width <= safeLimit && data.height <= safeLimit) {
+        return GlesClampedUpload(data.levels[0], data.width, data.height)
+    }
+    var w = data.width
+    var h = data.height
+    for (levelIndex in 1 until data.levels.size) {
+        w = maxOf(1, w / 2)
+        h = maxOf(1, h / 2)
+        if (w <= safeLimit && h <= safeLimit && data.levels[levelIndex].size == w * h * 4) {
+            return GlesClampedUpload(data.levels[levelIndex], w, h)
+        }
+    }
+    var cur = data.levels[0]
+    w = data.width
+    h = data.height
+    while (w > safeLimit || h > safeLimit) {
+        val nw = maxOf(1, w / 2)
+        val nh = maxOf(1, h / 2)
+        val next = ByteArray(nw * nh * 4)
+        for (y in 0 until nh) {
+            val sy0 = (y * 2).coerceAtMost(h - 1)
+            val sy1 = (sy0 + 1).coerceAtMost(h - 1)
+            for (x in 0 until nw) {
+                val sx0 = (x * 2).coerceAtMost(w - 1)
+                val sx1 = (sx0 + 1).coerceAtMost(w - 1)
+                val p00 = (sy0 * w + sx0) * 4
+                val p10 = (sy0 * w + sx1) * 4
+                val p01 = (sy1 * w + sx0) * 4
+                val p11 = (sy1 * w + sx1) * 4
+                val dst = (y * nw + x) * 4
+                for (c in 0..3) {
+                    val sum = (cur[p00 + c].toInt() and 0xFF) +
+                        (cur[p10 + c].toInt() and 0xFF) +
+                        (cur[p01 + c].toInt() and 0xFF) +
+                        (cur[p11 + c].toInt() and 0xFF)
+                    next[dst + c] = (sum ushr 2).toByte()
+                }
+            }
+        }
+        cur = next
+        w = nw
+        h = nh
+    }
+    return GlesClampedUpload(cur, w, h)
+}
+
 /**
  * VRAM-bounded LRU OpenGL ES texture cache mirroring [app.linkpoint.viewer.world.GpuTextures].
  *
@@ -39,7 +101,14 @@ internal class GlesTextureCache(
     private val fetcher: TextureFetcher,
     private val isEs3: Boolean,
     private val sharedPool: SharedRenderResourcePool? = null,
+    maxTextureSize: Int = DEFAULT_MAX_TEXTURE_SIZE,
 ) {
+    val maxTextureSize: Int =
+        if (maxTextureSize > 0) {
+            maxTextureSize.coerceAtLeast(TextureFetcher.MIN_PRELOAD_MIP_DIM)
+        } else {
+            DEFAULT_MAX_TEXTURE_SIZE
+        }
     private val uploadPool = sharedPool?.textureStagingPool ?: NativeBufferPool(maxTotalRetainedBytes = 8L * 1024L * 1024L)
     private var preferCompactOpaqueRgb565: Boolean = false
 
@@ -51,8 +120,15 @@ internal class GlesTextureCache(
     var onBeforeDestroyTexture: ((textureId: UUID, oldGlId: Int, replacementGlId: Int?) -> Unit)? = null
 
     init {
+        val prevCap = fetcher.maxDimension
+        fetcher.updateHardwareMaxDimension(this.maxTextureSize)
         fetcher.configureCompression(TextureCompressionProfile.UNCOMPRESSED, null)
-        val _ = sharedPool?.purgeTexturesWhere { it.pixelFormat != TexturePixelFormat.RGBA8 }
+        val effectiveCap = fetcher.maxDimension
+        val _ = sharedPool?.purgeTexturesWhere {
+            it.pixelFormat != TexturePixelFormat.RGBA8 ||
+                maxOf(it.width, it.height) > this.maxTextureSize ||
+                (effectiveCap < prevCap && (maxOf(it.width, it.height) > effectiveCap || it.targetMaxDimension > effectiveCap))
+        }
     }
 
     private val backend = object : TextureCacheBackend<GlesTexture> {
@@ -223,15 +299,17 @@ internal class GlesTextureCache(
         height: Int,
         backgroundColorArgb: Int,
     ): GlesTexture {
+        val safeW = width.coerceIn(1, maxTextureSize)
+        val safeH = height.coerceIn(1, maxTextureSize)
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
         val texId = ids[0]
-        if (texId == 0) return GlesTexture(0, true, width, height)
+        if (texId == 0) return GlesTexture(0, true, safeW, safeH)
         val r = ((backgroundColorArgb shr 16) and 0xFF).toByte()
         val g = ((backgroundColorArgb shr 8) and 0xFF).toByte()
         val b = (backgroundColorArgb and 0xFF).toByte()
         val a = ((backgroundColorArgb ushr 24) and 0xFF).toByte()
-        val pixels = ByteArray(width * height * 4)
+        val pixels = ByteArray(safeW * safeH * 4)
         var i = 0
         while (i < pixels.size) {
             pixels[i] = r
@@ -250,12 +328,12 @@ internal class GlesTextureCache(
                 GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
                 GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
                 GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
-                GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, width, height, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
+                GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, safeW, safeH, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, buf)
             } finally {
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
             }
         }
-        return GlesTexture(texId, hasAlpha = true, width = width, height = height)
+        return GlesTexture(texId, hasAlpha = true, width = safeW, height = safeH)
     }
 
     private fun uploadTexture(
@@ -271,12 +349,15 @@ internal class GlesTextureCache(
         if (texId == 0) return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
 
         // TextureOps stores rows bottom-up for legacy GL, matching OpenGL ES's bottom-left (0,0) UV origin.
-        val base = d.levels[0]
-        val pot = isPowerOfTwo(d.width) && isPowerOfTwo(d.height)
-        val canMipmap = (isEs3 || pot) && d.width > 1 && d.height > 1
+        val clamped = clampTextureForUpload(d, maxTextureSize)
+        val uploadW = clamped.width
+        val uploadH = clamped.height
+        val base = clamped.rgba
+        val pot = isPowerOfTwo(uploadW) && isPowerOfTwo(uploadH)
+        val canMipmap = (isEs3 || pot) && uploadW > 1 && uploadH > 1
         val wrapMode = if (isEs3 || pot) GLES20.GL_REPEAT else GLES20.GL_CLAMP_TO_EDGE
-        val useRgb565 = shouldUseCompactRgb565(d)
-        val payload = if (useRgb565) TextureOps.packRgb565(base, d.width * d.height) else base
+        val useRgb565 = shouldUseCompactRgb565(d) && base.size == uploadW * uploadH * 4
+        val payload = if (useRgb565) TextureOps.packRgb565(base, uploadW * uploadH) else base
 
         uploadPool.withScratch(payload.size) { buf ->
             buf.put(payload).flip()
@@ -288,8 +369,8 @@ internal class GlesTextureCache(
                     GLES20.GL_TEXTURE_2D,
                     0,
                     if (useRgb565) GLES20.GL_RGB else GLES20.GL_RGBA,
-                    d.width,
-                    d.height,
+                    uploadW,
+                    uploadH,
                     0,
                     if (useRgb565) GLES20.GL_RGB else GLES20.GL_RGBA,
                     if (useRgb565) GLES20.GL_UNSIGNED_SHORT_5_6_5 else GLES20.GL_UNSIGNED_BYTE,
@@ -317,11 +398,11 @@ internal class GlesTextureCache(
         return GlesTexture(
             glId = texId,
             hasAlpha = d.hasAlpha,
-            width = d.width,
-            height = d.height,
+            width = uploadW,
+            height = uploadH,
             isFullyTransparent = d.isFullyTransparent,
             isPreviewMip = d.isPreviewMip,
-            targetMaxDimension = d.targetMaxDimension,
+            targetMaxDimension = minOf(d.targetMaxDimension, maxTextureSize),
         )
     }
 
@@ -371,6 +452,7 @@ internal class GlesTextureCache(
     }
 
     private companion object {
+        const val DEFAULT_MAX_TEXTURE_SIZE = 2048
         const val MAX_UPLOADS_PER_FRAME = 6
         const val MAX_PRELOAD_UPLOADS_PER_FRAME = 4
         const val MAX_UPLOAD_BYTES_PER_FRAME = 4L * 1024L * 1024L

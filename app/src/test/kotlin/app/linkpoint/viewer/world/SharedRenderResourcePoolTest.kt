@@ -750,4 +750,29 @@ class SharedRenderResourcePoolTest {
                 .effectiveVramBudgetMb(4096, 8192 * mb),
         )
     }
+
+    @Test
+    fun `onMaxTextureDimensionChanged purges mismatched pooled textures on cap lower and raise`() {
+        val pool = SharedRenderResourcePool()
+        val id128 = UUID.randomUUID()
+        val id512 = UUID.randomUUID()
+        val id1024 = UUID.randomUUID()
+
+        val _ = pool.putTexture(id128, sampleTexture(128, 1))
+        val _ = pool.putTexture(id512, sampleTexture(512, 2))
+        val _ = pool.putTexture(id1024, sampleTexture(1024, 3))
+
+        // Lowering cap from 1024 -> 256 evicts 512px and 1024px entries while keeping 128px.
+        val purgedOnLower = pool.onMaxTextureDimensionChanged(previousMaxDimension = 1024, newMaxDimension = 256)
+        assertEquals(2, purgedOnLower)
+        assertNotNull(pool.peekTexture(id128))
+        assertNull(pool.peekTexture(id512))
+        assertNull(pool.peekTexture(id1024))
+
+        // Raising cap from 256 -> 1024 evicts under-capped 128px entry so it can upgrade cleanly.
+        val purgedOnRaise = pool.onMaxTextureDimensionChanged(previousMaxDimension = 256, newMaxDimension = 1024)
+        assertEquals(1, purgedOnRaise)
+        assertNull(pool.peekTexture(id128))
+        pool.shutdown()
+    }
 }

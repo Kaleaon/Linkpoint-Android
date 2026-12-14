@@ -5690,6 +5690,7 @@ class WorldRenderer(
                 antiAliasingMode = antiAliasingMode,
                 ssaoQuality = ssaoQuality,
                 ssrEnabled = ssrEnabled,
+                maxTextureDimension = textureFetcherRef.maxDimension,
             ),
         )
         val viewQuality = FilamentRenderPolicy.resolveViewQuality(

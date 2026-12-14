@@ -568,7 +568,12 @@ class GlesWorldRenderer(
                 culler = frustumCuller,
                 selfLocalId = ownLocalId,
                 lodFactor = lodFactor,
-                textures = textures ?: GlesTextureCache(textureFetcher, glContext.isEs3, sharedPool = sharedPool),
+                textures = textures ?: GlesTextureCache(
+                    textureFetcher,
+                    glContext.isEs3,
+                    sharedPool = sharedPool,
+                    maxTextureSize = glContext.maxTextureSize,
+                ),
                 textureFetcher = textureFetcher,
                 waterHiddenLocalIds = waterHiddenLocalIds,
                 meshes = meshes,
@@ -688,7 +693,12 @@ class GlesWorldRenderer(
             culler = frustumCuller,
             selfLocalId = ownLocalId,
             lodFactor = lodFactor,
-            textures = tex ?: GlesTextureCache(textureFetcher, isEs3 = glContext.isEs3, sharedPool = sharedPool),
+            textures = tex ?: GlesTextureCache(
+                textureFetcher,
+                isEs3 = glContext.isEs3,
+                sharedPool = sharedPool,
+                maxTextureSize = glContext.maxTextureSize,
+            ),
             textureFetcher = textureFetcher,
             waterHiddenLocalIds = waterHiddenLocalIds,
             meshes = meshes,
@@ -795,7 +805,12 @@ class GlesWorldRenderer(
     private fun ensureGlInitialized() {
         if (glInitialized) return
         val texCache =
-            GlesTextureCache(textureFetcher, isEs3 = glContext.isEs3, sharedPool = sharedPool).also {
+            GlesTextureCache(
+                textureFetcher,
+                isEs3 = glContext.isEs3,
+                sharedPool = sharedPool,
+                maxTextureSize = glContext.maxTextureSize,
+            ).also {
                 it.budgetBytes = pendingVramBudgetBytes
                 it.initFallbacks()
             }

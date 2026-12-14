@@ -1435,4 +1435,47 @@ class WorldRenderOptimizationTest {
                 mainActivity.contains("ActivityInfo.COLOR_MODE_DEFAULT"),
         )
     }
+
+    @Test
+    fun `graphics presets assign texture resolution tiers and codec defaults legacy presets to 512`() {
+        assertEquals(256, GraphicsPreset.LOW.maxTextureDimension)
+        assertEquals(512, GraphicsPreset.LOW_MID.maxTextureDimension)
+        assertEquals(512, GraphicsPreset.MID.maxTextureDimension)
+        assertEquals(512, GraphicsPreset.MID_HIGH.maxTextureDimension)
+        assertEquals(1024, GraphicsPreset.HIGH.maxTextureDimension)
+        assertEquals(1024, GraphicsPreset.HIGH_ULTRA.maxTextureDimension)
+        assertEquals(1024, GraphicsPreset.ULTRA.maxTextureDimension)
+
+        assertEquals(128, WorldRenderOptimization.clampMaxTextureDimension(64))
+        assertEquals(128, WorldRenderOptimization.clampMaxTextureDimension(128))
+        assertEquals(256, WorldRenderOptimization.clampMaxTextureDimension(200))
+        assertEquals(256, WorldRenderOptimization.clampMaxTextureDimension(256))
+        assertEquals(512, WorldRenderOptimization.clampMaxTextureDimension(384))
+        assertEquals(512, WorldRenderOptimization.clampMaxTextureDimension(512))
+        assertEquals(1024, WorldRenderOptimization.clampMaxTextureDimension(1024))
+        assertEquals(1024, WorldRenderOptimization.clampMaxTextureDimension(4096))
+
+        // Overriding maxTextureDimension breaks exact preset match.
+        val customTex = GraphicsPreset.MID.toSnapshot().copy(maxTextureDimension = 1024)
+        assertNull(WorldRenderOptimization.matchingPreset(customTex))
+        assertFalse(GraphicsPreset.MID.toSnapshot().approxEquals(customTex))
+
+        // Codec round-trips maxTextureDimension.
+        val encoded = SavedGraphicsPresetCodec.encode(
+            listOf(
+                SavedGraphicsPreset("LowTex", GraphicsPreset.LOW.toSnapshot().copy(maxTextureDimension = 128)),
+                SavedGraphicsPreset("UltraTex", GraphicsPreset.ULTRA.toSnapshot()),
+            ),
+        )
+        val decoded = SavedGraphicsPresetCodec.decode(encoded)
+        assertEquals(2, decoded.size)
+        assertEquals(128, decoded[0].snapshot.maxTextureDimension)
+        assertEquals(1024, decoded[1].snapshot.maxTextureDimension)
+
+        // Legacy saved preset JSON without maxTexDim defaults to 512.
+        val legacyJson = """[{"name":"Legacy","draw":128.0,"objs":1000,"lod":1.25,"dynRes":true,"shadows":1,"shadowScale":0.75,"glow":true,"skyIbl":true,"gpuSkin":true,"vram":256,"arc":120000}]"""
+        val legacyDecoded = SavedGraphicsPresetCodec.decode(legacyJson)
+        assertEquals(1, legacyDecoded.size)
+        assertEquals(512, legacyDecoded[0].snapshot.maxTextureDimension)
+    }
 }

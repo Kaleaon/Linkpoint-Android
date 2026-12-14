@@ -546,6 +546,21 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getInt("vram_budget_mb", 256).coerceIn(64, 1024)
         set(v) = sp.edit { putInt("vram_budget_mb", v.coerceIn(64, 1024)) }
 
+    /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, default 512). */
+    var maxTextureDimension: Int
+        get() = app.linkpoint.viewer.world.WorldRenderOptimization.clampMaxTextureDimension(
+            sp.getInt(
+                "max_texture_dimension",
+                app.linkpoint.viewer.world.WorldRenderOptimization.DEFAULT_MAX_TEXTURE_DIMENSION,
+            ),
+        )
+        set(v) = sp.edit {
+            putInt(
+                "max_texture_dimension",
+                app.linkpoint.viewer.world.WorldRenderOptimization.clampMaxTextureDimension(v),
+            )
+        }
+
     /** Max avatar render complexity (ARC) before JellyDoll fallback (20k..350k, default 120k). */
     var maxAvatarComplexity: Int
         get() = sp.getInt("max_avatar_complexity", app.linkpoint.core.scene.AvatarComplexity.DEFAULT_MAX_COMPLEXITY)
