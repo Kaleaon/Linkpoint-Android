@@ -16,6 +16,11 @@
     <string name="voice_status_listen_only">اسمع فقط</string>
     <string name="service_action_return">عودة</string>
     <string name="service_action_disconnect">قطع الاتصال</string>
+    <string name="media_notification_channel">صوت القطعة</string>
+    <string name="media_action_play">تشغيل</string>
+    <string name="media_action_pause">إيقاف مؤقت</string>
+    <string name="media_action_stop">إيقاف</string>
+    <string name="media_default_title">صوت القطعة</string>
     <string name="loading_state_default">جارٍ التحميل…</string>
     <string name="loading_folder_contents">محتويات الملف</string>
     <plurals name="inventory_folder_item_count">

@@ -16,6 +16,11 @@
     <string name="voice_status_listen_only">Ouça-apenas</string>
     <string name="service_action_return">Voltar</string>
     <string name="service_action_disconnect">Desconectar</string>
+    <string name="media_notification_channel">Áudio do terreno</string>
+    <string name="media_action_play">Reproduzir</string>
+    <string name="media_action_pause">Pausar</string>
+    <string name="media_action_stop">Parar</string>
+    <string name="media_default_title">Áudio do terreno</string>
     <string name="loading_state_default">Carregando…</string>
     <string name="loading_folder_contents">Carregando o conteúdo da pasta</string>
     <plurals name="inventory_folder_item_count">
