@@ -5428,6 +5428,13 @@ internal fun shouldUseFlightVerticalLabels(
     scriptControls: ScriptControlState,
 ): Boolean = isFlying || (isSeated && scriptControls.hasVerticalCapture)
 
+/**
+ * Resolves whether primary fire is active for the current frame.
+ *
+ * [rightTriggerPressed] is the contextual Mouselook / script button-capture fire fallback emitted
+ * only when `KEYCODE_BUTTON_R2` keeps its default [WorldAction.ZOOM_IN] binding; explicit
+ * [WorldAction.PRIMARY_FIRE] bindings (on R2 or any other control) arrive via [hardwarePrimaryFire].
+ */
 internal fun resolvePrimaryFireActive(
     touchFirePressed: Boolean,
     hardwarePrimaryFire: Boolean,

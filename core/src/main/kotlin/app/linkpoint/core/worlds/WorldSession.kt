@@ -135,6 +135,7 @@ class LocalWorldSession(
         val pitch = (s.camPitch + pitchDelta).coerceIn(-1.4, 1.4)
 
         // 3. Tangent-plane movement, preserving radial velocity for jump/fly.
+        val wasGrounded = s.grounded && !input.fly
         val forward = orientation.rotate(Vec3d.NEG_Z)
         val right = orientation.rotate(Vec3d.X)
         val wish = (right * input.strafe + forward * input.forward)
@@ -144,26 +145,38 @@ class LocalWorldSession(
 
         // 4. Radial dynamics: gravity toward centre, jump impulse, fly lift.
         var radialVel = s.radialVelocity
-        val groundR = params.radius + heightAt(pos.normalized(Vec3d.Y))
-        val altitude = pos.length() - groundR
-        var grounded = altitude <= 0.001 && radialVel <= 0.0
-        if (input.jump && grounded) {
-            radialVel = JUMP_SPEED
-            grounded = false
-        }
+        val posDir = pos.normalized(Vec3d.Y)
+        val groundR = params.radius + heightAt(posDir)
+        var grounded = wasGrounded
         if (input.fly) {
             radialVel = if (input.jump) FLY_SPEED * 0.6 else 0.0
             grounded = false
-        } else if (!grounded) {
-            radialVel -= GRAVITY * dt
-        }
-        val upNow = pos.normalized(Vec3d.Y)
-        pos += upNow * (radialVel * dt)
-        val newGroundR = params.radius + heightAt(pos.normalized(Vec3d.Y))
-        if (pos.length() <= newGroundR) {
-            pos = pos.normalized(Vec3d.Y) * newGroundR
+        } else if (wasGrounded && input.jump) {
+            if (pos.length() < groundR) {
+                pos = posDir * groundR
+            }
+            radialVel = JUMP_SPEED
+            grounded = false
+        } else if (wasGrounded) {
+            pos = posDir * groundR
             radialVel = 0.0
             grounded = true
+        }
+        if (!input.fly && !grounded) {
+            radialVel -= GRAVITY * dt
+        }
+        if (!grounded) {
+            val upNow = pos.normalized(Vec3d.Y)
+            pos += upNow * (radialVel * dt)
+            val newDir = pos.normalized(Vec3d.Y)
+            val newGroundR = params.radius + heightAt(newDir)
+            if (pos.length() <= newGroundR) {
+                pos = newDir * newGroundR
+                if (radialVel <= 0.0 && !input.fly) {
+                    radialVel = 0.0
+                    grounded = true
+                }
+            }
         }
 
         s = AvatarState(pos, orientation, pitch, radialVel, grounded)
