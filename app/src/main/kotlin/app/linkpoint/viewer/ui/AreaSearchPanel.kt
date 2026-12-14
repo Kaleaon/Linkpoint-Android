@@ -738,6 +738,7 @@ private fun AreaSearchResultRow(
                     label = beaconLabel,
                     icon = Icons.Filled.Explore,
                     active = isBeaconActive,
+                    selected = isBeaconActive,
                     accent = cs.primary,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(beaconLabel, item.name),
                     onClick = onToggleBeacon,

@@ -85,6 +85,7 @@ class DeviceTierPrefsAndProbeTest {
         val backup = prefs.exportSettingsBackup(appVersion = "test")
         assertTrue(backup.categories.values.all { it.isEmpty() })
 
+        prefs.graphicsAutoTierApplied = true
         val host = ViewerHost(app, prefs)
         assertEquals(0.75f, host.lodFactor.value, 0.001f)
         assertEquals(50_000, host.maxAvatarComplexity.value)
@@ -124,6 +125,7 @@ class DeviceTierPrefsAndProbeTest {
             val backup = prefs.exportSettingsBackup(appVersion = "test")
             assertTrue(backup.categories.values.all { it.isEmpty() })
 
+            prefs.graphicsAutoTierApplied = true
             val host = ViewerHost(app, prefs)
             assertEquals(WorldRenderOptimization.DEFAULT_LOD_FACTOR, host.lodFactor.value, 0.001f)
             assertEquals(AvatarComplexity.DEFAULT_MAX_COMPLEXITY, host.maxAvatarComplexity.value)

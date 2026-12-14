@@ -808,7 +808,7 @@ fun ThemedToolPanel(
                 title = title,
                 style = style,
                 accentColor = accentColor,
-                titleModifier = Modifier.then(
+                modifier = Modifier.then(
                     if (headerFocusRequester != null) {
                         Modifier.linkpointFocusableHeader(headerFocusRequester)
                     } else {
@@ -887,7 +887,7 @@ internal fun PanelChromeHeader(
     title: String,
     style: PanelChromeStyle,
     accentColor: Color,
-    titleModifier: Modifier = Modifier,
+    modifier: Modifier = Modifier,
     subtitle: String? = null,
     onClose: (() -> Unit)? = null,
     closeTestTag: String? = null,
@@ -928,7 +928,7 @@ internal fun PanelChromeHeader(
                 color = style.titleColor,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = titleModifier,
+                modifier = modifier,
             )
             if (!subtitle.isNullOrBlank() && style.subtitlePlacement == PanelSubtitlePlacement.IN_HEADER) {
                 Text(

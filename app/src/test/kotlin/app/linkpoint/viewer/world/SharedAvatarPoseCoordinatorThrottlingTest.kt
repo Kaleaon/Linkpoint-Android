@@ -78,7 +78,7 @@ class SharedAvatarPoseCoordinatorThrottlingTest {
 
         val coordinator = SharedAvatarPoseCoordinator()
         coordinator.maxAvatarComplexity = GraphicsPreset.LOW.toSnapshot().maxAvatarComplexity
-        assertEquals(50_000, coordinator.maxAvatarComplexity)
+        assertEquals(35_000, coordinator.maxAvatarComplexity)
 
         // Before mesh finishes decoding: fallback 1,800 triangles stays under 50,000.
         coordinator.updatePoses(

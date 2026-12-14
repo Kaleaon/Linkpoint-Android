@@ -294,7 +294,7 @@ fun ThemedDialog(
                     title = title,
                     style = style,
                     accentColor = accentColor,
-                    titleModifier = Modifier.semantics { heading() },
+                    modifier = Modifier.semantics { heading() },
                     subtitle = subtitle,
                     onClose = if (showCloseButton) handleDismiss else null,
                     closeTestTag = closeTestTag,

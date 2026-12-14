@@ -79,12 +79,13 @@ class PlanetScreenAndMyWorldTest {
         app.host.enterWorld(Grid.MY_WORLD, "Explorer With A Very Long Display Name")
         val session = requireNotNull(app.host.worldSession.value)
 
+        val palette = Palettes.byKey(app.host.palette.value)
         composeRule.setContent {
             val baseDensity = LocalDensity.current
             CompositionLocalProvider(
                 LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale),
             ) {
-                LinkpointTheme(palette = Palettes.byKey(app.host.palette.value)) {
+                LinkpointTheme(palette = palette) {
                     Box(Modifier.size(width = 360.dp, height = 740.dp)) {
                         PlanetScreen(host = app.host, session = session, isInPip = false)
                     }
@@ -136,8 +137,9 @@ class PlanetScreenAndMyWorldTest {
         app.host.enterWorld(Grid.MY_WORLD, "Explorer")
         val session = requireNotNull(app.host.worldSession.value)
 
+        val palette = Palettes.byKey(app.host.palette.value)
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byKey(app.host.palette.value)) {
+            LinkpointTheme(palette = palette) {
                 PlanetScreen(host = app.host, session = session, isInPip = false)
             }
         }
@@ -178,8 +180,9 @@ class PlanetScreenAndMyWorldTest {
         app.host.enterWorld(Grid.MY_WORLD, "Explorer")
         val session = requireNotNull(app.host.worldSession.value)
 
+        val palette = Palettes.byKey(app.host.palette.value)
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byKey(app.host.palette.value)) {
+            LinkpointTheme(palette = palette) {
                 PlanetScreen(host = app.host, session = session, isInPip = true)
             }
         }
@@ -198,8 +201,9 @@ class PlanetScreenAndMyWorldTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.prefs.gridKey = Grid.MY_WORLD.key
 
+        val palette = Palettes.byKey(app.host.palette.value)
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byKey(app.host.palette.value)) {
+            LinkpointTheme(palette = palette) {
                 Box(Modifier.size(width = 360.dp, height = 740.dp)) {
                     LoginScreen(app.host)
                 }
@@ -219,8 +223,9 @@ class PlanetScreenAndMyWorldTest {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         app.host.prefs.gridKey = Grid.MY_WORLD.key
 
+        val palette = Palettes.byKey(app.host.palette.value)
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byKey(app.host.palette.value)) {
+            LinkpointTheme(palette = palette) {
                 Box(Modifier.size(width = 1000.dp, height = 740.dp)) {
                     LoginScreen(app.host)
                 }
