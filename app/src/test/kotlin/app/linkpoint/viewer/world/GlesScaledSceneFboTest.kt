@@ -386,7 +386,7 @@ class GlesScaledSceneFboTest {
         assertTrue(rendererSrc.contains("farPlane = effectiveDrawDistanceMeters()"))
         assertTrue(rendererSrc.contains("val drawDist = effectiveDrawDistanceMeters()"))
         assertTrue(rendererSrc.contains("maxRangeMeters = effectiveDrawDistanceMeters()"))
-        assertTrue(rendererSrc.contains("val effectiveDrawDist = effectiveDrawDistanceMeters()"))
+        assertTrue(rendererSrc.contains("drawDistanceMeters = effectiveDrawDistanceMeters()"))
 
         // Requirement 2: thermalPressure and gpuOverloaded forwarded to AdaptiveFrameGovernor.
         assertTrue(rendererSrc.contains("thermalPressure: ThermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure"))
