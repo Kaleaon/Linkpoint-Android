@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.StatFs
 import android.os.SystemClock
+import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.TransportRecoveryTrigger
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.SoundFetcher
@@ -194,9 +195,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -205,8 +208,10 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -306,6 +311,23 @@ sealed class LoginUi {
     data object Working : LoginUi()
     data class NeedsMfa(val message: String, val rejectedCode: Boolean = false) : LoginUi()
     data class Failed(val message: String, val code: String = "login_failed") : LoginUi()
+}
+
+/**
+ * Process-local in-memory login form credential draft preserved across Activity recreation
+ * (such as runtime language changes) without writing plaintext passwords to Android
+ * `savedInstanceState` bundles or `Prefs`.
+ */
+data class LoginFormDraft(
+    val accountKey: String = "",
+    val password: String = "",
+    val passwordVisible: Boolean = false,
+    val passwordEditedManually: Boolean = false,
+    val unlockedAccountKey: String? = null,
+) {
+    fun matchesAccount(currentAccountKey: String): Boolean = accountKey.isNotEmpty() && accountKey == currentAccountKey
+
+    fun hasRestorableState(): Boolean = password.isNotEmpty() || passwordVisible || passwordEditedManually || unlockedAccountKey != null
 }
 
 /** Persistent post-disconnect alert shown on [app.linkpoint.viewer.ui.LoginScreen] after an unexpected drop. */
@@ -847,6 +869,7 @@ class ViewerHost(
         scope = scope,
         settings = audioSettings,
         soundStageDir = File(caches.rootDirectory(), "sound_stage"),
+        powerProfile = session.powerProfile,
     )
 
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
@@ -871,6 +894,7 @@ class ViewerHost(
             val vs = session.voice.state.value
             vs == VoiceSessionState.CONNECTING || vs == VoiceSessionState.CONNECTED
         },
+        notificationToneProvider = { channel -> notificationToneUris.value[channel] },
     )
 
     /** Category-routed sound policy enforcing category mutes, DND, muted senders, and cooldowns. */
@@ -881,7 +905,12 @@ class ViewerHost(
         effect: UiSoundEffect,
         senderId: UUID? = null,
         respectDoNotDisturb: Boolean = true,
+        channel: BackgroundNotificationChannel? = null,
     ) {
+        val effectiveChannel = channel ?: LocalUiSounds.notificationChannelFor(effect)
+        if (effectiveChannel != null && Prefs.isSilentNotificationTone(notificationToneUris.value[effectiveChannel])) {
+            return
+        }
         if (uiSoundPolicy.shouldPlay(
                 effect = effect,
                 settings = audioSettings.value,
@@ -891,7 +920,11 @@ class ViewerHost(
                 mutedIds = session.mutedIds.value,
             )
         ) {
-            uiSounds.play(effect)
+            if (channel != null) {
+                uiSounds.play(effect, channel = channel)
+            } else {
+                uiSounds.play(effect)
+            }
         }
     }
 
@@ -954,6 +987,36 @@ class ViewerHost(
         notificationPresentation.dismissWebLinkCaution(markRead = markRead)
     }
     val loginUi = MutableStateFlow<LoginUi>(LoginUi.Idle)
+
+    /**
+     * In-memory login credential draft preserved across Activity recreation (e.g. locale changes).
+     * Never persisted to `savedInstanceState` bundles or `Prefs`.
+     */
+    @Volatile
+    private var loginFormDraft: LoginFormDraft? = null
+
+    fun currentLoginFormDraft(accountKey: String): LoginFormDraft? = loginFormDraft?.takeIf { it.matchesAccount(accountKey) }
+
+    fun updateLoginFormDraft(
+        accountKey: String,
+        password: String,
+        passwordVisible: Boolean,
+        passwordEditedManually: Boolean,
+        unlockedAccountKey: String?,
+    ) {
+        val draft = LoginFormDraft(
+            accountKey = accountKey,
+            password = password,
+            passwordVisible = passwordVisible,
+            passwordEditedManually = passwordEditedManually,
+            unlockedAccountKey = unlockedAccountKey,
+        )
+        loginFormDraft = draft.takeIf { it.hasRestorableState() }
+    }
+
+    fun clearLoginFormDraft() {
+        loginFormDraft = null
+    }
 
     /** Last unexpected disconnect reason preserved across the transition back to LoginScreen. */
     val lastDisconnectNotice = MutableStateFlow<DisconnectNotice?>(null)
@@ -1676,6 +1739,9 @@ class ViewerHost(
         session.configureLovense(lovenseConfig.value)
         session.setRlvaOwnerVerificationMode(prefs.rlvaOwnerVerificationMode)
         session.setRlvaTrustedOwners(rlvaTrustedOwners.value)
+        val avatarPrefetchEnabled = session.powerProfile
+            .map { it.avatarPrefetchEnabled }
+            .stateIn(scope, SharingStarted.Eagerly, session.powerProfile.value.avatarPrefetchEnabled)
         backgroundCache.start()
         backgroundCache.startAvatarPrefetcher(
             sceneProvider = { if (session.state.value == ConnectionState.CONNECTED) session.scene else null },
@@ -1690,6 +1756,7 @@ class ViewerHost(
                 requestSculpt = { sculpts.request(it) },
                 requestAnim = { animations.request(it) },
             ),
+            enabled = avatarPrefetchEnabled,
         )
         try {
             worldInput.refreshConnectedGamepads()
@@ -1998,8 +2065,10 @@ class ViewerHost(
         }
         // Periodic 1s stand-cycling ticker for client-side AO when enabled & standing.
         scope.launch {
-            while (true) {
-                delay(1_000L)
+            runAoStandCycleLoop(
+                powerProfile = session.powerProfile,
+                intervalMs = 1_000L,
+            ) {
                 if (session.state.value == ConnectionState.CONNECTED && aoProfile.value.enabled) {
                     evaluateAoNow()
                 }
@@ -2066,7 +2135,11 @@ class ViewerHost(
                         if (entry.id <= lastId) continue
                         lastId = entry.id
                         if (!entry.outgoing) {
-                            playUiSound(UiSoundEffect.IM_RECEIVED, senderId = entry.fromId)
+                            playUiSound(
+                                effect = UiSoundEffect.IM_RECEIVED,
+                                senderId = entry.fromId,
+                                channel = BackgroundNotificationChannel.GROUP_CHAT,
+                            )
                         }
                     }
                     if (lastId != Long.MIN_VALUE) lastSoundedGroupIds[gid] = lastId
@@ -2553,12 +2626,13 @@ class ViewerHost(
             }
         }
         // Keep Android dynamic launcher shortcuts (most recent saved account + top favorite landmark)
-        // synchronized whenever savedAccounts or favoriteLandmarks change.
+        // synchronized whenever savedAccounts, favoriteLandmarks, or appLanguageTag change.
         scope.launch {
             kotlinx.coroutines.flow.combine(
                 savedAccounts,
                 session.favoriteLandmarks,
-            ) { accounts, landmarks ->
+                appLanguageTag,
+            ) { accounts, landmarks, _ ->
                 accounts to landmarks
             }.collect { (accounts, landmarks) ->
                 try {
@@ -2819,6 +2893,7 @@ class ViewerHost(
                 switchActiveGridCache(grid)
                 recentTeleportLocations.value = prefs.loadRecentTeleportLocations(grid.key)
                 session.connect(result, grid)
+                clearLoginFormDraft()
                 loginUi.value = LoginUi.Idle
             } catch (e: kotlinx.coroutines.CancellationException) {
                 loginUi.value = LoginUi.Idle
@@ -4213,7 +4288,7 @@ class ViewerHost(
      * selected sound URI so API 26+ devices immediately play the new tone.
      */
     fun setNotificationTone(channel: BackgroundNotificationChannel, toneUri: String?) {
-        val cleanUri = toneUri?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanUri = Prefs.normalizeNotificationToneUri(toneUri)
         val previousRevision = (
             notificationChannelRevisions.value[channel]
                 ?: prefs.notificationChannelRevision(channel.channelId)
@@ -6534,3 +6609,25 @@ internal fun removeSavedLookPreset(
     existing: List<SavedLookPreset>,
     id: String,
 ): List<SavedLookPreset> = existing.filterNot { it.id == id }
+
+/**
+ * Power-aware ticker for client-side AO stand cycling.
+ * Suspends with zero wakeups while [BackgroundPowerProfile.aoStandCycleEnabled] is `false`,
+ * and resumes firing [onTick] every [intervalMs] once foreground resumes.
+ */
+internal suspend fun runAoStandCycleLoop(
+    powerProfile: StateFlow<BackgroundPowerProfile>,
+    intervalMs: Long = 1_000L,
+    onTick: () -> Unit,
+) {
+    while (currentCoroutineContext().isActive) {
+        if (!powerProfile.value.aoStandCycleEnabled) {
+            val _ = powerProfile.first { it.aoStandCycleEnabled }
+        }
+        val pausedDuringWait = withTimeoutOrNull(intervalMs) {
+            powerProfile.first { !it.aoStandCycleEnabled }
+        } != null
+        if (pausedDuringWait) continue
+        onTick()
+    }
+}

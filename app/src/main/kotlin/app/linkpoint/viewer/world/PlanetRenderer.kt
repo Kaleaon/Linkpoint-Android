@@ -1,29 +1,92 @@
 package app.linkpoint.viewer.world
 
 import android.content.Context
+import android.util.Log
 import android.view.Choreographer
 import android.view.SurfaceHolder
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.worlds.MoveInput
 import app.linkpoint.core.worlds.PlanetMesh
 import app.linkpoint.core.worlds.Vec3d
 import app.linkpoint.core.worlds.WorldSession
 import com.google.android.filament.Box
 import com.google.android.filament.Camera
+import com.google.android.filament.ColorGrading
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
 import com.google.android.filament.IndexBuffer
+import com.google.android.filament.IndirectLight
+import com.google.android.filament.LightManager
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.RenderableManager
 import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
 import com.google.android.filament.Skybox
 import com.google.android.filament.SwapChain
-import com.google.android.filament.TransformManager
+import com.google.android.filament.ToneMapper
 import com.google.android.filament.VertexBuffer
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.sqrt
+
+/**
+ * Pure-Kotlin helper that selects the requested Filament graphics API for [PlanetRenderer]
+ * using the same Vulkan capability probe and driver denylist as [WorldRenderer].
+ */
+internal fun resolvePlanetFilamentApi(
+    vulkanCapability: VulkanCapabilityInfo,
+    glesMajor: Int = 3,
+    glesMinor: Int = 0,
+): FilamentBackendApi = RenderBackendProbe.evaluatePreFlight(
+    requested = RenderEngineBackend.FILAMENT,
+    glesMajor = glesMajor,
+    glesMinor = glesMinor,
+    filamentApiPreference = FilamentGraphicsApi.AUTO,
+    vulkanCapability = vulkanCapability,
+).activeFilamentApi
+
+internal fun resolvePlanetFilamentApi(context: Context): FilamentBackendApi {
+    val (glesMajor, glesMinor) = RenderBackendProbe.detectDeviceGlEsVersion(context)
+    val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(context)
+    return resolvePlanetFilamentApi(
+        vulkanCapability = vulkanCapability,
+        glesMajor = glesMajor,
+        glesMinor = glesMinor,
+    )
+}
+
+/**
+ * Shared lighting and View quality defaults for [PlanetRenderer], kept consistent with
+ * [WorldRenderer] and unit-testable on the JVM without native Filament handles.
+ */
+internal object PlanetRendererConfig {
+    /** Normalized vector pointing toward the directional sun. */
+    val SUN_DIRECTION: FloatArray = normalize3(0.4f, 0.8f, 0.45f)
+
+    /** Warm sunlight RGB color matching the planet's sky palette. */
+    val SUN_COLOR: FloatArray = floatArrayOf(0.85f, 0.82f, 0.75f)
+
+    /** 1-band ambient spherical harmonic irradiance so the shaded hemisphere stays legible. */
+    val AMBIENT_SH: FloatArray = floatArrayOf(0.35f, 0.38f, 0.42f)
+
+    /** Normalized sun intensity consistent with `WorldRenderer.SUN_INTENSITY` (design §6). */
+    const val SUN_INTENSITY: Float = 3.0f
+
+    /** Resolve default Dynamic Resolution scaling consistent with [WorldRenderer]. */
+    fun resolveDynamicResolutionProfile(): WorldRenderOptimization.RenderResolutionProfile = WorldRenderOptimization.resolveRenderResolutionProfile(
+        dynamicResolutionEnabled = true,
+        drawDistanceMeters = GraphicsPreset.RECOMMENDED.drawDistanceMeters,
+        maxDrawnObjects = GraphicsPreset.RECOMMENDED.maxDrawnObjects,
+        batterySaverEnabled = false,
+    )
+
+    private fun normalize3(x: Float, y: Float, z: Float): FloatArray {
+        val len = sqrt(x * x + y * y + z * z)
+        return if (len > 1e-6f) floatArrayOf(x / len, y / len, z / len) else floatArrayOf(0f, 1f, 0f)
+    }
+}
 
 /** Pre-generated cubesphere terrain and sea meshes built off the UI thread. */
 data class PlanetMeshes(
@@ -36,8 +99,9 @@ data class PlanetMeshes(
  * sphere + avatar marker, driven by a [WorldSession].
  *
  * Deliberately separate from WorldRenderer (which is Linden-session-shaped).
- * Shared with the Linden path: Filament engine/surface lifecycle pattern,
- * [Materials] (prim/flat), and the tangent-quat vertex packing in [Geometry].
+ * Shared with the Linden path: Vulkan-with-GLES-fallback engine creation,
+ * guarded Filament surface lifecycle, View AA/ColorGrading/DynamicResolution,
+ * [Materials] (`prim_lit` / `flat`), and tangent-quat vertex packing in [Geometry].
  *
  * Precision: session state is f64 world space; conversion to f32 happens
  * here at upload, relative to the planet centre / camera.
@@ -46,23 +110,43 @@ class PlanetRenderer(
     context: Context,
     private val session: WorldSession,
     meshes: PlanetMeshes,
+    requestedFilamentApi: FilamentBackendApi = resolvePlanetFilamentApi(context),
     /** Current control intent, read each frame; pads write, renderer consumes. */
     val input: () -> MoveInput,
 ) : SurfaceHolder.Callback,
     Choreographer.FrameCallback {
 
-    private val engine: Engine = Engine.create(Engine.Backend.OPENGL)
+    private val engineInitResult: FilamentEngineInitResult<Engine> = createFilamentEngineWithFallback(
+        requestedApi = requestedFilamentApi,
+        createEngine = { api ->
+            when (api) {
+                FilamentBackendApi.VULKAN -> Engine.create(Engine.Backend.VULKAN)
+                FilamentBackendApi.OPENGL_ES -> Engine.create(Engine.Backend.OPENGL)
+            }
+        },
+        onVulkanInitFailed = { t ->
+            Log.w(TAG, "Filament Vulkan init failed in PlanetRenderer; falling back to OpenGL ES", t)
+        },
+    )
+    private val engine: Engine = engineInitResult.engine
+    val activeFilamentApi: FilamentBackendApi = engineInitResult.activeApi
+    val vulkanFallbackReason: RenderFallbackReason? = engineInitResult.fallbackReason
     private var renderer: Renderer? = null
     private var scene: Scene? = null
     private var view: View? = null
     private var cameraEntity = 0
     private var camera: Camera? = null
+    private var sunEntity = 0
     private var materials: Materials? = null
+    private var colorGrading: ColorGrading? = null
+    private var indirectLight: IndirectLight? = null
     private var swapChain: SwapChain? = null
+    private var attachedHolder: SurfaceHolder? = null
     private var width = 1
     private var height = 1
     private var lastFrameNs = 0L
-    private var destroyed = false
+
+    @Volatile private var destroyed = false
 
     private val entities = mutableListOf<Int>()
     private val vertexBuffers = mutableListOf<VertexBuffer>()
@@ -78,10 +162,50 @@ class PlanetRenderer(
             val v = engine.createView().also { view = it }
             val camEnt = EntityManager.get().create().also { cameraEntity = it }
             val cam = engine.createCamera(camEnt).also { camera = it }
-            materials = Materials(engine, context)
+            val sunEnt = EntityManager.get().create().also { sunEntity = it }
+            materials = Materials(
+                engine = engine,
+                context = context,
+                deferOptionalMaterials = true,
+                targetApi = activeFilamentApi.toMaterialTargetApi(),
+            )
+            val cg = ColorGrading.Builder()
+                .toneMapper(ToneMapper.Linear())
+                .build(engine)
+                .also { colorGrading = it }
+
             v.scene = sc
             v.camera = cam
+            v.colorGrading = cg
+            v.isPostProcessingEnabled = true
+            v.antiAliasing = View.AntiAliasing.FXAA
+            v.dithering = View.Dithering.TEMPORAL
+            val resProfile = PlanetRendererConfig.resolveDynamicResolutionProfile()
+            val dynRes = View.DynamicResolutionOptions()
+            dynRes.enabled = resProfile.enabled
+            dynRes.minScale = resProfile.minScale
+            dynRes.maxScale = resProfile.maxScale
+            dynRes.quality = if (resProfile.highQualityUpscaling) View.QualityLevel.MEDIUM else View.QualityLevel.LOW
+            v.dynamicResolutionOptions = dynRes
+
             skybox = Skybox.Builder().color(0.35f, 0.55f, 0.85f, 1f).build(engine).also { sc.skybox = it }
+            LightManager.Builder(LightManager.Type.DIRECTIONAL)
+                .color(PlanetRendererConfig.SUN_COLOR[0], PlanetRendererConfig.SUN_COLOR[1], PlanetRendererConfig.SUN_COLOR[2])
+                .intensity(PlanetRendererConfig.SUN_INTENSITY)
+                .direction(
+                    -PlanetRendererConfig.SUN_DIRECTION[0],
+                    -PlanetRendererConfig.SUN_DIRECTION[1],
+                    -PlanetRendererConfig.SUN_DIRECTION[2],
+                )
+                .castShadows(false)
+                .build(engine, sunEnt)
+            sc.addEntity(sunEnt)
+            indirectLight = IndirectLight.Builder()
+                .irradiance(1, PlanetRendererConfig.AMBIENT_SH)
+                .intensity(1.0f)
+                .build(engine)
+                .also { sc.indirectLight = it }
+
             buildTerrain(meshes.terrain)
             buildSea(meshes.sea)
             avatarEntity = buildAvatarMarker()
@@ -91,25 +215,26 @@ class PlanetRenderer(
         }
     }
 
-    private fun primInstance(r: Float, g: Float, b: Float, a: Float = 1f): MaterialInstance {
+    /** Lit opaque PBR instance owned by [materials] (backface culling enabled via `doubleSided = false`). */
+    private fun litInstance(r: Float, g: Float, b: Float, a: Float = 1f): MaterialInstance {
         val mats = checkNotNull(materials) { "PlanetRenderer materials not initialized" }
-        return mats.prim.createInstance().also { mi ->
-            mi.setParameter("uColor", r, g, b, a)
-            mi.setParameter("uLightDir", 0.4f, 0.8f, 0.45f)
-            mi.setParameter("uLightColor", 0.85f, 0.82f, 0.75f)
-            mi.setParameter("uAmbientColor", 0.35f, 0.38f, 0.42f)
-            mi.setParameter("uGlow", 0f)
-            mi.setParameter("uUseTexture", 0f)
-            mi.setParameter("uFullbright", 0f)
-            mi.setParameter("uUvXform", 1f, 1f, 0f, 0f)
-            mi.setParameter("uRotation", 0f)
-            mi.setParameter("uTexture", mats.white, mats.sampler)
-            instances += mi
-        }
+        return mats.faceLit(
+            app = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(r, g, b, a), 1f, 1f, 0f),
+            texture = null,
+            pbr = LitMaterial.LEGACY_PRIM_PBR,
+        )
     }
 
-    /** Upload interleaved position + tangent-quat + uv (the prim material layout). */
-    private fun upload(positions: FloatArray, normals: FloatArray, uvs: FloatArray, indices: IntArray, mi: MaterialInstance, bounds: Float): Int {
+    /** Upload interleaved position + tangent-quat + uv (the prim/prim_lit material layout). */
+    private fun upload(
+        positions: FloatArray,
+        normals: FloatArray,
+        uvs: FloatArray,
+        indices: IntArray,
+        mi: MaterialInstance,
+        bounds: Float,
+        culling: Boolean = true,
+    ): Int {
         val sc = checkNotNull(scene) { "PlanetRenderer scene not initialized" }
         val vertexCount = positions.size / 3
         val data = ByteBuffer.allocateDirect(vertexCount * Geometry.STRIDE).order(ByteOrder.nativeOrder())
@@ -140,7 +265,7 @@ class PlanetRenderer(
             .boundingBox(Box(0f, 0f, 0f, bounds, bounds, bounds))
             .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, indices.size)
             .material(0, mi)
-            .culling(false).castShadows(false).receiveShadows(false)
+            .culling(culling).castShadows(false).receiveShadows(false)
             .build(engine, entity)
         sc.addEntity(entity)
         entities += entity
@@ -150,7 +275,7 @@ class PlanetRenderer(
     }
 
     private fun buildTerrain(mesh: PlanetMesh) {
-        upload(mesh.positions, mesh.normals, mesh.uvs, mesh.indices, primInstance(0.32f, 0.62f, 0.30f), (session.params.radius + 8.0).toFloat())
+        upload(mesh.positions, mesh.normals, mesh.uvs, mesh.indices, litInstance(0.32f, 0.62f, 0.30f), (session.params.radius + 8.0).toFloat())
     }
 
     private fun buildSea(mesh: PlanetMesh) {
@@ -176,12 +301,14 @@ class PlanetRenderer(
             0, 4, 2, 0, 3, 4, 0, 5, 3, 0, 2, 5,
             1, 2, 4, 1, 4, 3, 1, 3, 5, 1, 5, 2,
         )
-        return upload(pos, nrm, uv, idx, primInstance(0.95f, 0.55f, 0.15f), 2f)
+        return upload(pos, nrm, uv, idx, litInstance(0.95f, 0.55f, 0.15f), 2f)
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        if (destroyed) return
+        if (destroyed || !holder.surface.isValid) return
+        attachedHolder = holder
         if (swapChain == null) swapChain = engine.createSwapChain(holder.surface)
+        Choreographer.getInstance().removeFrameCallback(this)
         Choreographer.getInstance().postFrameCallback(this)
     }
 
@@ -195,10 +322,9 @@ class PlanetRenderer(
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         Choreographer.getInstance().removeFrameCallback(this)
-        if (!destroyed) {
-            swapChain?.let { engine.destroySwapChain(it) }
-            swapChain = null
-        }
+        if (destroyed) return
+        swapChain?.let { engine.destroySwapChain(it) }
+        swapChain = null
     }
 
     override fun doFrame(frameTimeNs: Long) {
@@ -251,8 +377,9 @@ class PlanetRenderer(
         if (destroyed) return
         destroyed = true
         Choreographer.getInstance().removeFrameCallback(this)
-        swapChain?.let { engine.destroySwapChain(it) }
-        swapChain = null
+        attachedHolder?.removeCallback(this)
+        attachedHolder = null
+        engine.flushAndWait()
         val sc = scene
         entities.forEach { e ->
             sc?.remove(e)
@@ -266,10 +393,31 @@ class PlanetRenderer(
         indexBuffers.clear()
         instances.forEach { engine.destroyMaterialInstance(it) }
         instances.clear()
+        sc?.skybox = null
         skybox?.let { engine.destroySkybox(it) }
         skybox = null
+        sc?.indirectLight = null
+        indirectLight?.let { engine.destroyIndirectLight(it) }
+        indirectLight = null
+        if (sunEntity != 0) {
+            sc?.remove(sunEntity)
+            engine.destroyEntity(sunEntity)
+            EntityManager.get().destroy(sunEntity)
+            sunEntity = 0
+        }
+        view?.colorGrading = null
+        colorGrading?.let { engine.destroyColorGrading(it) }
+        colorGrading = null
         materials?.destroy()
         materials = null
+        swapChain?.let { engine.destroySwapChain(it) }
+        swapChain = null
+        view?.let { engine.destroyView(it) }
+        view = null
+        scene?.let { engine.destroyScene(it) }
+        scene = null
+        renderer?.let { engine.destroyRenderer(it) }
+        renderer = null
         if (cameraEntity != 0) {
             if (camera != null) {
                 engine.destroyCameraComponent(cameraEntity)
@@ -278,16 +426,11 @@ class PlanetRenderer(
             EntityManager.get().destroy(cameraEntity)
             cameraEntity = 0
         }
-        view?.let { engine.destroyView(it) }
-        view = null
-        scene?.let { engine.destroyScene(it) }
-        scene = null
-        renderer?.let { engine.destroyRenderer(it) }
-        renderer = null
         engine.destroy()
     }
 
     companion object {
+        private const val TAG = "PlanetRenderer"
         const val TERRAIN_RESOLUTION = 48
         const val SEA_RESOLUTION = 32
 
