@@ -37,55 +37,137 @@ object TerrainComposition {
 
     /** 2D Perlin noise, deterministic, roughly in -1..1. */
     fun noise2(xIn: Double, yIn: Double): Double {
-        val xi = floor(xIn).toInt() and 255; val yi = floor(yIn).toInt() and 255
-        val x = xIn - floor(xIn); val y = yIn - floor(yIn)
-        val u = fade(x); val v = fade(y)
-        val a = PERM[xi] + yi; val b = PERM[xi + 1] + yi
-        return lerp(v,
+        val xi = floor(xIn).toInt() and 255
+        val yi = floor(yIn).toInt() and 255
+        val x = xIn - floor(xIn)
+        val y = yIn - floor(yIn)
+        val u = fade(x)
+        val v = fade(y)
+        val a = PERM[xi] + yi
+        val b = PERM[xi + 1] + yi
+        return lerp(
+            v,
             lerp(u, grad(PERM[a], x, y), grad(PERM[b], x - 1, y)),
-            lerp(u, grad(PERM[a + 1], x, y - 1), grad(PERM[b + 1], x - 1, y - 1)))
+            lerp(u, grad(PERM[a + 1], x, y - 1), grad(PERM[b + 1], x - 1, y - 1)),
+        )
     }
 
     fun turbulence2(x: Double, y: Double, octaves: Int): Double {
-        var t = 0.0; var f = 1.0
-        repeat(octaves) { t += abs(noise2(x * f, y * f)) / f; f *= 2 }
+        var t = 0.0
+        var f = 1.0
+        repeat(octaves) {
+            t += abs(noise2(x * f, y * f)) / f
+            f *= 2
+        }
         return t
     }
 
     /** Start heights and height ranges at the corners in RegionHandshake order 00, 01, 10, 11 (SW, SE, NW, NE). */
     class Params(val startHeights: FloatArray, val heightRanges: FloatArray, val originX: Double = 0.0, val originY: Double = 0.0)
 
+    private class NoiseCacheEntry(
+        val size: Int,
+        val originX: Double,
+        val originY: Double,
+        val twiddle: DoubleArray,
+    )
+
+    @Volatile
+    private var noiseCache: NoiseCacheEntry? = null
+
     private fun bilinear(sw: Double, se: Double, nw: Double, ne: Double, fx: Double, fy: Double) = lerp(fy, lerp(fx, sw, se), lerp(fx, nw, ne))
 
-    /** Composition value 0..3 for each height sample; row = y (south to north). */
-    fun compose(heights: FloatArray, size: Int, p: Params): FloatArray {
-        val out = FloatArray(size * size)
+    /**
+     * Returns the height-independent Perlin/turbulence noise offset array (`twiddle`) for the
+     * given grid [size] and region origin ([originX], [originY]), reusing the cached table when
+     * the key matches.
+     */
+    internal fun noiseOffsetsFor(size: Int, originX: Double, originY: Double): DoubleArray {
+        val cached = noiseCache
+        if (cached != null && cached.size == size && cached.originX == originX && cached.originY == originY) {
+            return cached.twiddle
+        }
+        val twiddle = computeNoiseOffsets(size, originX, originY)
+        noiseCache = NoiseCacheEntry(size, originX, originY, twiddle)
+        return twiddle
+    }
+
+    internal fun computeNoiseOffsets(size: Int, originX: Double, originY: Double): DoubleArray {
+        val twiddle = DoubleArray(size * size)
         val slopeSq = 1.5 * 1.5
         val xyScaleInv = 1.0 / 4.9215
         val magnitude = 2.0
-        val s = p.startHeights.map { it.toDouble() }; val r = p.heightRanges.map { it.toDouble() }
         val scale = 256.0 / size
-        for (j in 0 until size) for (i in 0 until size) {
-            val fx = i.toDouble() / size; val fy = j.toDouble() / size
-            val start = bilinear(s[0], s[1], s[2], s[3], fx, fy)
-            val range = max(bilinear(r[0], r[1], r[2], r[3], fx, fy), 0.001)
-            val x = (p.originX + i * scale) * xyScaleInv
-            val y = (p.originY + j * scale) * xyScaleInv
-            var twiddle = noise2(x * 0.2222222222, y * 0.2222222222) * 6.5
-            twiddle += turbulence2(x, y, 2) * slopeSq
-            twiddle *= magnitude
-            val value = ((heights[j * size + i] + twiddle - start) * 4.0) / range
-            out[j * size + i] = min(3.0, max(0.0, value)).toFloat()
+        for (j in 0 until size) {
+            val y = (originY + j * scale) * xyScaleInv
+            val rowOffset = j * size
+            for (i in 0 until size) {
+                val x = (originX + i * scale) * xyScaleInv
+                var t = noise2(x * 0.2222222222, y * 0.2222222222) * 6.5
+                t += turbulence2(x, y, 2) * slopeSq
+                twiddle[rowOffset + i] = t * magnitude
+            }
+        }
+        return twiddle
+    }
+
+    internal fun clearNoiseCache() {
+        noiseCache = null
+    }
+
+    /** Composition value 0..3 for each height sample; row = y (south to north). */
+    fun compose(heights: FloatArray, size: Int, p: Params): FloatArray = compose(heights, size, p, FloatArray(size * size))
+
+    /**
+     * Allocation-free overload writing composition values 0..3 into [out] and returning [out].
+     * Reuses the cached region-invariant noise table for `(size, p.originX, p.originY)`.
+     */
+    fun compose(heights: FloatArray, size: Int, p: Params, out: FloatArray): FloatArray {
+        val count = size * size
+        require(heights.size >= count) { "heights size ${heights.size} < $count" }
+        require(out.size >= count) { "out size ${out.size} < $count" }
+        val twiddle = noiseOffsetsFor(size, p.originX, p.originY)
+        val s0 = p.startHeights[0].toDouble()
+        val s1 = p.startHeights[1].toDouble()
+        val s2 = p.startHeights[2].toDouble()
+        val s3 = p.startHeights[3].toDouble()
+        val r0 = p.heightRanges[0].toDouble()
+        val r1 = p.heightRanges[1].toDouble()
+        val r2 = p.heightRanges[2].toDouble()
+        val r3 = p.heightRanges[3].toDouble()
+        for (j in 0 until size) {
+            val fy = j.toDouble() / size
+            val rowOffset = j * size
+            for (i in 0 until size) {
+                val fx = i.toDouble() / size
+                val start = bilinear(s0, s1, s2, s3, fx, fy)
+                val range = max(bilinear(r0, r1, r2, r3, fx, fy), 0.001)
+                val idx = rowOffset + i
+                val value = ((heights[idx] + twiddle[idx] - start) * 4.0) / range
+                out[idx] = min(3.0, max(0.0, value)).toFloat()
+            }
         }
         return out
     }
 
     /** One byte per sample, R = value / 3, ready to upload as an 8-bit texture. */
-    fun toBytes(values: FloatArray): ByteArray = ByteArray(values.size) { Math.round(values[it] / 3f * 255f).toByte() }
+    fun toBytes(values: FloatArray): ByteArray = toBytes(values, ByteArray(values.size))
+
+    /** Allocation-free overload writing one byte per sample (`R = value / 3`) into [out] and returning [out]. */
+    fun toBytes(values: FloatArray, out: ByteArray): ByteArray {
+        require(out.size >= values.size) { "out size ${out.size} < ${values.size}" }
+        for (i in values.indices) {
+            out[i] = Math.round(values[i] / 3f * 255f).toByte()
+        }
+        return out
+    }
 
     /** Colours shown for a layer until its detail texture arrives (dirt, grass, mountain, rock). */
     val FALLBACK_COLORS = arrayOf(
-        floatArrayOf(0.45f, 0.36f, 0.26f), floatArrayOf(0.33f, 0.45f, 0.22f), floatArrayOf(0.5f, 0.45f, 0.4f), floatArrayOf(0.58f, 0.56f, 0.54f),
+        floatArrayOf(0.45f, 0.36f, 0.26f),
+        floatArrayOf(0.33f, 0.45f, 0.22f),
+        floatArrayOf(0.5f, 0.45f, 0.4f),
+        floatArrayOf(0.58f, 0.56f, 0.54f),
     )
 
     const val DETAIL_TILE_METRES = 16f

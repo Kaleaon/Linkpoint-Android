@@ -27,9 +27,9 @@
     <string name="commerce_grid_search_maturity_g_short">G</string>
     <string name="commerce_grid_search_maturity_m_short">M</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>
-    <string name="commerce_grid_search_maturity_general">General (G)</string>
-    <string name="commerce_grid_search_maturity_moderate">Moderate (M)</string>
-    <string name="commerce_grid_search_maturity_adult">Adult (A)</string>
+    <string name="commerce_grid_search_maturity_general">一般 (G)</string>
+    <string name="commerce_grid_search_maturity_moderate">モデレート (M)</string>
+    <string name="commerce_grid_search_maturity_adult">アダルト (A)</string>
     <string name="commerce_grid_search_category_any">すべて</string>
     <string name="commerce_grid_search_category_chip">カテゴリ: %1$s</string>
     <string name="commerce_grid_search_region_chip">リージョン: %1$s</string>
