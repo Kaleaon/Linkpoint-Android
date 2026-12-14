@@ -217,9 +217,9 @@ class WorldHudCoordinatorTest {
         assertFalse("WorldScreen must not hardcode top = 64.dp", world.contains("top = 64.dp"))
         assertFalse("WorldScreen must not hardcode top = 112.dp", world.contains("top = 112.dp"))
 
-        // anyOverlayOpen and BackHandler must include camControlsExpanded
+        // Non-modal docked Camera Controls must stay excluded from anyOverlayOpen while BackHandler still dismisses it
         val anyOverlayBlock = world.substringAfter("val anyOverlayOpen =").substringBefore("val viewportHoldsFocus")
-        assertTrue("anyOverlayOpen must include camControlsExpanded", anyOverlayBlock.contains("camControlsExpanded"))
+        assertFalse("anyOverlayOpen must exclude non-modal camControlsExpanded", anyOverlayBlock.contains("camControlsExpanded"))
 
         val backBlock = world.substringAfter("BackHandler(enabled =").substringBefore("val owner = LocalLifecycleOwner.current")
         val menuIdx = backBlock.indexOf("hudMenuOpen ->")

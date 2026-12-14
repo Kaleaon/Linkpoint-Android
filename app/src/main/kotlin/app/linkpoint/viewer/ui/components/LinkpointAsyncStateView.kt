@@ -14,7 +14,6 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -25,6 +24,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 /**
  * Shared sizing, accessibility, and message resolution defaults for
@@ -175,10 +175,18 @@ private fun AsyncFailureCard(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    Surface(
-        color = cs.errorContainer,
-        shape = MaterialTheme.shapes.small,
-        border = BorderStroke(1.dp, cs.error.copy(alpha = 0.25f)),
+    val look = LocalLinkpointLook.current
+    val borderStroke = if (look.cardBorder != null) {
+        BorderStroke(look.controlBorderWidth, cs.error.copy(alpha = 0.45f))
+    } else {
+        null
+    }
+    ThemedCard(
+        containerColor = cs.errorContainer,
+        contentColor = cs.onErrorContainer,
+        border = borderStroke,
+        useDefaultBorder = false,
+        accentBarColor = cs.error,
         modifier = modifier
             .fillMaxWidth()
             .then(if (cardTag != null) Modifier.testTag(cardTag) else Modifier),
@@ -260,16 +268,24 @@ fun LinkpointInlineStatusBanner(
                 is AsyncActionFeedback.Error -> feedback.message
                 is AsyncActionFeedback.Success -> feedback.message
             }
+            val look = LocalLinkpointLook.current
             val containerColor = if (isError) cs.errorContainer else cs.primaryContainer
             val contentColor = if (isError) cs.onErrorContainer else cs.onPrimaryContainer
-            val borderColor = if (isError) cs.error.copy(alpha = 0.25f) else cs.primary.copy(alpha = 0.25f)
+            val accentColor = if (isError) cs.error else cs.primary
+            val borderStroke = if (look.cardBorder != null) {
+                BorderStroke(look.controlBorderWidth, accentColor.copy(alpha = 0.45f))
+            } else {
+                null
+            }
             val resolvedRetry = retryLabel ?: stringResource(R.string.action_retry)
             val resolvedDismiss = dismissLabel ?: stringResource(R.string.social_info_dismiss)
 
-            Surface(
-                color = containerColor,
-                shape = MaterialTheme.shapes.small,
-                border = BorderStroke(1.dp, borderColor),
+            ThemedCard(
+                containerColor = containerColor,
+                contentColor = contentColor,
+                border = borderStroke,
+                useDefaultBorder = false,
+                accentBarColor = accentColor,
                 modifier = modifier
                     .fillMaxWidth()
                     .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
