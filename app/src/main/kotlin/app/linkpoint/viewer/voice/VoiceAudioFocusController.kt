@@ -182,8 +182,11 @@ class VoiceAudioFocusController internal constructor(
 
             AudioManager.AUDIOFOCUS_LOSS -> {
                 isFocusMuted = true
+                onFocusSuspended()
                 releaseInternal(externalLoss = true)
-                onFocusLostPermanently()
+                if (onFocusLostPermanently !== onFocusSuspended) {
+                    onFocusLostPermanently()
+                }
             }
         }
     }

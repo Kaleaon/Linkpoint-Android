@@ -293,14 +293,15 @@ object WorldPicker {
         return best
     }
 
-    private class TriHit(val t: Float, val faceIndex: Int, val u: Float, val v: Float)
+    internal class TriHit(val t: Float, val faceIndex: Int, val u: Float, val v: Float)
 
-    private fun intersectMeshFaces(
+    internal fun intersectMeshFaces(
         localOrigin: Vec3,
         localDir: Vec3,
         scale: Vec3,
         faces: List<MeshFace>,
         maxT: Float,
+        minDist: Float = MIN_PICK_DIST,
     ): TriHit? {
         val sx = if (abs(scale.x) < 0.001f) if (scale.x < 0f) -0.001f else 0.001f else scale.x
         val sy = if (abs(scale.y) < 0.001f) if (scale.y < 0f) -0.001f else 0.001f else scale.y
@@ -360,7 +361,7 @@ object WorldPicker {
                             val bv = (dx * qx + dy * qy + dz * qz) * invDet
                             if (bv >= -1e-5f && bu + bv <= 1f + 1e-5f) {
                                 val t = (e2x * qx + e2y * qy + e2z * qz) * invDet
-                                if (t >= MIN_PICK_DIST && t < bestT) {
+                                if (t >= minDist && t < bestT) {
                                     bestT = t
                                     bestFace = face.faceIndex
                                     val w0 = 1f - bu - bv
