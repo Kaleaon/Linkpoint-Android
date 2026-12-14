@@ -17,14 +17,18 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.PanoramaPhotosphere
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.ScreenRotation
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
@@ -34,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -80,6 +85,8 @@ import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.SsaoQuality
+import app.linkpoint.viewer.xr.GyroViewfinderState
+import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -163,6 +170,12 @@ fun PhototoolsDrawer(
     onCameraChanged: () -> Unit = {},
     onClose: (() -> Unit)? = null,
     embeddedInSheet: Boolean = false,
+    gyroViewfinderState: GyroViewfinderState = GyroViewfinderState(),
+    onToggleGyroViewfinder: (Boolean) -> Unit = {},
+    onRecenterGyroViewfinder: () -> Unit = {},
+    onToggleGyroLock: () -> Unit = {},
+    onGyroSensitivityChange: (Float) -> Unit = {},
+    onGyroDutchRollChange: (Boolean) -> Unit = {},
 ) {
     val bookmarks by host.cameraBookmarks.collectAsState()
     val auroraSettings by host.auroraSettings.collectAsState()
@@ -197,6 +210,11 @@ fun PhototoolsDrawer(
     var fovDeg by remember(cameraRig) { mutableFloatStateOf(cameraRig?.fovDegrees ?: 60f) }
     var rollDeg by remember(cameraRig) { mutableFloatStateOf(cameraRig?.rollDegrees ?: 0f) }
     var camMode by remember(cameraRig) { mutableStateOf(cameraRig?.mode ?: CameraMode.ORBIT) }
+    LaunchedEffect(cameraRig, gyroViewfinderState.enabled, gyroViewfinderState.dutchRollEnabled, gyroViewfinderState.deltaRollDeg) {
+        if (cameraRig != null && gyroViewfinderState.enabled && gyroViewfinderState.dutchRollEnabled) {
+            rollDeg = cameraRig.rollDegrees
+        }
+    }
 
     fun applyCustomSun(
         azimuthDeg: Float,
@@ -1079,6 +1097,89 @@ fun PhototoolsDrawer(
                     sliderModifier = Modifier.testTag("phototools_roll_slider"),
                 )
 
+                ThemedHudChip(
+                    label = stringResource(R.string.phototools_gyro_viewfinder),
+                    icon = Icons.Filled.ScreenRotation,
+                    checked = gyroViewfinderState.enabled,
+                    enabled = gyroViewfinderState.hasSensor,
+                    accent = cs.secondary,
+                    onClick = { onToggleGyroViewfinder(!gyroViewfinderState.enabled) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("phototools_gyro_toggle"),
+                )
+                if (!gyroViewfinderState.hasSensor) {
+                    Text(
+                        text = stringResource(R.string.phototools_gyro_unavailable),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("phototools_gyro_unavailable"),
+                    )
+                } else if (gyroViewfinderState.enabled) {
+                    Text(
+                        text = stringResource(
+                            if (gyroViewfinderState.locked) {
+                                R.string.phototools_gyro_status_locked
+                            } else {
+                                R.string.phototools_gyro_status_live
+                            },
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (gyroViewfinderState.locked) cs.tertiary else cs.primary,
+                        modifier = Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("phototools_gyro_status"),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ThemedHudChip(
+                            label = stringResource(R.string.phototools_gyro_recenter),
+                            icon = Icons.Filled.CenterFocusStrong,
+                            enabled = !gyroViewfinderState.locked,
+                            onClick = onRecenterGyroViewfinder,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("phototools_gyro_recenter"),
+                        )
+                        ThemedHudChip(
+                            label = stringResource(
+                                if (gyroViewfinderState.locked) {
+                                    R.string.phototools_gyro_locked
+                                } else {
+                                    R.string.phototools_gyro_lock_framing
+                                },
+                            ),
+                            icon = if (gyroViewfinderState.locked) Icons.Filled.Lock else Icons.Filled.LockOpen,
+                            checked = gyroViewfinderState.locked,
+                            accent = cs.tertiary,
+                            onClick = onToggleGyroLock,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("phototools_gyro_lock"),
+                        )
+                    }
+                    ThemedLabeledSlider(
+                        label = stringResource(R.string.phototools_gyro_sensitivity),
+                        value = gyroViewfinderState.sensitivity,
+                        onValueChange = onGyroSensitivityChange,
+                        valueRange = HandheldGyroViewfinderController.MIN_SENSITIVITY..HandheldGyroViewfinderController.MAX_SENSITIVITY,
+                        unit = SliderValueUnit.MULTIPLIER,
+                        sliderModifier = Modifier.testTag("phototools_gyro_sensitivity"),
+                    )
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.phototools_gyro_dutch_roll_title),
+                        summary = stringResource(R.string.phototools_gyro_dutch_roll_summary),
+                        checked = gyroViewfinderState.dutchRollEnabled,
+                        onCheckedChange = onGyroDutchRollChange,
+                        modifier = Modifier.testTag("phototools_gyro_dutch_roll"),
+                    )
+                }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     ThemedHudChip(
                         label = stringResource(R.string.world_phototools_save_preset),
@@ -1112,6 +1213,9 @@ fun PhototoolsDrawer(
                             fovDeg = 60f
                             rollDeg = 0f
                             camMode = cameraRig.mode
+                            if (gyroViewfinderState.enabled) {
+                                onRecenterGyroViewfinder()
+                            }
                             onCameraChanged()
                         },
                         modifier = Modifier.testTag("phototools_reset_cam"),
@@ -1133,6 +1237,9 @@ fun PhototoolsDrawer(
                                     fovDeg = cameraRig.fovDegrees
                                     rollDeg = cameraRig.rollDegrees
                                     camMode = cameraRig.mode
+                                    if (gyroViewfinderState.enabled) {
+                                        onRecenterGyroViewfinder()
+                                    }
                                     onCameraChanged()
                                 },
                                 modifier = Modifier.weight(1f),

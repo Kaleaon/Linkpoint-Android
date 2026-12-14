@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Build
 import android.os.StatFs
 import android.os.SystemClock
-import androidx.core.content.ContextCompat
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.SoundFetcher
 import app.linkpoint.core.cache.AssetCacheManager
@@ -184,6 +183,7 @@ import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -837,6 +837,7 @@ class ViewerHost(
         context = app,
         scope = scope,
         settings = audioSettings,
+        cacheDir = File(app.cacheDir, "ui_sounds"),
         isAppInForeground = { appInForeground.value },
         isVoiceActive = {
             val vs = session.voice.state.value
@@ -1098,8 +1099,21 @@ class ViewerHost(
     val notifyPrivateIm = MutableStateFlow(prefs.notifyPrivateIm)
     val notifyGroupChat = MutableStateFlow(prefs.notifyGroupChat)
     val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
+    val notifyInventoryOffers = MutableStateFlow(prefs.notifyInventoryOffers)
     val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
     val notifyChatBubbles = MutableStateFlow(prefs.notifyChatBubbles)
+
+    val notificationToneUris = MutableStateFlow(
+        BackgroundNotificationChannel.entries.associateWith { ch ->
+            prefs.notificationToneUri(ch.channelId)
+        },
+    )
+
+    val notificationChannelRevisions = MutableStateFlow(
+        BackgroundNotificationChannel.entries.associateWith { ch ->
+            prefs.notificationChannelRevision(ch.channelId)
+        },
+    )
 
     /** Hold a Wi-Fi lock while connected (`keep_wifi_on`, default on). */
     val keepWifiOn = MutableStateFlow(prefs.keepWifiOn)
@@ -1125,7 +1139,14 @@ class ViewerHost(
         notifyPrivateIm = notifyPrivateIm,
         notifyGroupChat = notifyGroupChat,
         notifyLocalChat = notifyLocalChat,
+        notifyInventoryOffers = notifyInventoryOffers,
         notifyWorldAlerts = notifyWorldAlerts,
+        channelConfigProvider = { channel ->
+            BackgroundNotificationChannelConfig(
+                revision = notificationChannelRevisions.value[channel] ?: prefs.notificationChannelRevision(channel.channelId),
+                toneUri = notificationToneUris.value[channel],
+            )
+        },
         notifyChatBubbles = notifyChatBubbles,
     )
 
@@ -1291,7 +1312,7 @@ class ViewerHost(
                 }
             }
         scope.launch(Dispatchers.Main) {
-            runCatching { ContextCompat.startForegroundService(app, intent) }
+            runCatching { app.startForegroundService(intent) }
                 .onFailure { t ->
                     bugReporter.recordBreadcrumb("service", "Foreground service sync skipped: ${t.message ?: t::class.simpleName}")
                 }
@@ -1358,6 +1379,7 @@ class ViewerHost(
 
     /** Optional one-shot LazyColumn item key for [SettingsScreen] to scroll to on open. */
     val openSettingsTargetKey = MutableStateFlow<String?>(null)
+    val openSoundTargetKey = MutableStateFlow<String?>(null)
 
     /** Developer Mode switch gating the floating 3D Render Diagnostics Inspector on WorldScreen. */
     val developerModeEnabled = MutableStateFlow(prefs.developerModeEnabled)
@@ -1562,6 +1584,9 @@ class ViewerHost(
     val latestWorldStats = MutableStateFlow(WorldStats())
 
     init {
+        val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
+            uiSounds.release()
+        }
         McpRuntime.policyController = mcpPolicy
         McpRuntime.sessionBridge = mcpBridge
         McpRuntime.isSessionConnected = { session.state.value == ConnectionState.CONNECTED }
@@ -1589,7 +1614,14 @@ class ViewerHost(
                 requestAnim = { animations.request(it) },
             ),
         )
-        worldInput.refreshConnectedGamepads()
+        try {
+            worldInput.refreshConnectedGamepads()
+        } catch (t: Throwable) {
+            val _ = bugReporter.captureException(
+                throwable = t,
+                title = "Gamepad input init failed",
+            )
+        }
         connectivityObserver.refreshNow()
         bugReporter.networkOnlineProvider = { networkMonitor.isOnline.value }
         bugReporter.contextProvider = {
@@ -1655,7 +1687,14 @@ class ViewerHost(
                 }
             },
         ).start()
-        backgroundNotifications.start()
+        try {
+            backgroundNotifications.start()
+        } catch (t: Throwable) {
+            val _ = bugReporter.captureException(
+                throwable = t,
+                title = "Background notification init failed",
+            )
+        }
         startGroupNoticeChatLogging()
         bindForegroundLifecycle(scope, appInForeground, session)
         scope.launch {
@@ -2352,7 +2391,16 @@ class ViewerHost(
             ) { accounts, landmarks ->
                 accounts to landmarks
             }.collect { (accounts, landmarks) ->
-                LauncherShortcutPublisher.publish(app, accounts, landmarks)
+                try {
+                    LauncherShortcutPublisher.publish(app, accounts, landmarks)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    val _ = bugReporter.captureException(
+                        throwable = t,
+                        title = "Launcher shortcut sync failed",
+                    )
+                }
             }
         }
     }
@@ -3902,6 +3950,10 @@ class ViewerHost(
         prefs.notifyLocalChat = on
         notifyLocalChat.value = on
     }
+    fun setNotifyInventoryOffers(on: Boolean) {
+        prefs.notifyInventoryOffers = on
+        notifyInventoryOffers.value = on
+    }
     fun setNotifyWorldAlerts(on: Boolean) {
         prefs.notifyWorldAlerts = on
         notifyWorldAlerts.value = on
@@ -3909,6 +3961,30 @@ class ViewerHost(
     fun setNotifyChatBubbles(on: Boolean) {
         prefs.notifyChatBubbles = on
         notifyChatBubbles.value = on
+    }
+
+    /**
+     * Persists [toneUri] for [channel], increments its Android notification channel revision
+     * counter, deletes the prior channel ID, and registers the new versioned channel with the
+     * selected sound URI so API 26+ devices immediately play the new tone.
+     */
+    fun setNotificationTone(channel: BackgroundNotificationChannel, toneUri: String?) {
+        val cleanUri = toneUri?.trim()?.takeIf { it.isNotEmpty() }
+        val previousRevision = (
+            notificationChannelRevisions.value[channel]
+                ?: prefs.notificationChannelRevision(channel.channelId)
+            ).coerceAtLeast(1)
+        val nextRevision = previousRevision + 1
+        prefs.setNotificationToneUri(channel.channelId, cleanUri)
+        prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
+        notificationToneUris.update { it + (channel to cleanUri) }
+        notificationChannelRevisions.update { it + (channel to nextRevision) }
+        backgroundNotifications.rotateChannelTone(
+            channel = channel,
+            previousRevision = previousRevision,
+            newRevision = nextRevision,
+            toneUri = cleanUri,
+        )
     }
 
     fun setAuroraGodRaysEnabled(enabled: Boolean) {
@@ -4116,7 +4192,7 @@ class ViewerHost(
             .putExtra(McpBridgeService.EXTRA_PORT, mcpPort.value)
         if (enabled) {
             try {
-                ContextCompat.startForegroundService(app, intent)
+                app.startForegroundService(intent)
             } catch (e: Exception) {
                 prefs.mcpEnabled = false
                 McpRuntime.updateStatus(
@@ -4346,7 +4422,7 @@ class ViewerHost(
             .putExtra(LocalGridService.EXTRA_ENABLED, true)
             .putExtra(LocalGridService.EXTRA_SHAREABLE, shareable)
         try {
-            ContextCompat.startForegroundService(app, intent)
+            app.startForegroundService(intent)
         } catch (e: Exception) {
             prefs.localGridEnabled = false
             LocalGridRuntime.update(
@@ -4756,6 +4832,7 @@ class ViewerHost(
         notifyPrivateIm.value = prefs.notifyPrivateIm
         notifyGroupChat.value = prefs.notifyGroupChat
         notifyLocalChat.value = prefs.notifyLocalChat
+        notifyInventoryOffers.value = prefs.notifyInventoryOffers
         notifyWorldAlerts.value = prefs.notifyWorldAlerts
         rlvaEnabled.value = prefs.rlvaEnabled
         rlvaOwnerVerificationMode.value = prefs.rlvaOwnerVerificationMode

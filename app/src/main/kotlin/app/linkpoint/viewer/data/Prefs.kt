@@ -353,7 +353,10 @@ class Prefs(private val sp: SharedPreferences) {
         internal const val KEY_NOTIFY_PRIVATE_IM = "notify_private_im"
         internal const val KEY_NOTIFY_GROUP_CHAT = "notify_group_chat"
         internal const val KEY_NOTIFY_LOCAL_CHAT = "notify_local_chat"
+        internal const val KEY_NOTIFY_INVENTORY_OFFERS = "notify_inventory_offers"
         internal const val KEY_NOTIFY_WORLD_ALERTS = "notify_world_alerts"
+        internal const val KEY_NOTIFY_TONE_PREFIX = "notify_tone_"
+        internal const val KEY_NOTIFY_REVISION_PREFIX = "notify_channel_rev_"
         internal const val KEY_NOTIFY_CHAT_BUBBLES = "notify_chat_bubbles"
     }
 
@@ -882,10 +885,38 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean(KEY_NOTIFY_LOCAL_CHAT, false)
         set(v) = sp.edit { putBoolean(KEY_NOTIFY_LOCAL_CHAT, v) }
 
-    /** Post notifications for world alerts (lures, offers, script dialogs, alerts) while backgrounded. */
+    /** Post notifications for incoming inventory offers while backgrounded. */
+    var notifyInventoryOffers: Boolean
+        get() = sp.getBoolean(KEY_NOTIFY_INVENTORY_OFFERS, true)
+        set(v) = sp.edit { putBoolean(KEY_NOTIFY_INVENTORY_OFFERS, v) }
+
+    /** Post notifications for world alerts (lures, friend requests, script dialogs, alerts) while backgrounded. */
     var notifyWorldAlerts: Boolean
         get() = sp.getBoolean(KEY_NOTIFY_WORLD_ALERTS, true)
         set(v) = sp.edit { putBoolean(KEY_NOTIFY_WORLD_ALERTS, v) }
+
+    /** Custom notification tone URI for [channelId], or `null` for the system default notification sound. */
+    fun notificationToneUri(channelId: String): String? = sp.getString("$KEY_NOTIFY_TONE_PREFIX$channelId", null)?.takeIf { it.isNotBlank() }
+
+    /** Persists a custom notification tone URI for [channelId], or clears it back to system default when `null`/blank. */
+    fun setNotificationToneUri(channelId: String, uri: String?) {
+        val clean = uri?.trim()?.takeIf { it.isNotEmpty() }
+        sp.edit {
+            if (clean == null) {
+                remove("$KEY_NOTIFY_TONE_PREFIX$channelId")
+            } else {
+                putString("$KEY_NOTIFY_TONE_PREFIX$channelId", clean)
+            }
+        }
+    }
+
+    /** Active Android NotificationChannel revision counter (>= 1) for [channelId], incremented on tone changes. */
+    fun notificationChannelRevision(channelId: String): Int = sp.getInt("$KEY_NOTIFY_REVISION_PREFIX$channelId", 1).coerceAtLeast(1)
+
+    /** Persists the active Android NotificationChannel revision counter (>= 1) for [channelId]. */
+    fun setNotificationChannelRevision(channelId: String, revision: Int) {
+        sp.edit { putInt("$KEY_NOTIFY_REVISION_PREFIX$channelId", revision.coerceAtLeast(1)) }
+    }
 
     /** Publish Android Conversation Shortcuts and BubbleMetadata for Private IM and Group Chat notifications (API 30+). */
     var notifyChatBubbles: Boolean
