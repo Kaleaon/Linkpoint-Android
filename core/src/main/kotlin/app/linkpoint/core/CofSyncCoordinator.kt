@@ -3,6 +3,8 @@ package app.linkpoint.core
 import app.linkpoint.core.inventory.AisHttpException
 import app.linkpoint.core.inventory.AisLinkRequest
 import app.linkpoint.core.inventory.InventoryRepository
+import app.linkpoint.core.inventory.PartialBatchCreateLinksException
+import app.linkpoint.core.inventory.PartialBatchDeleteException
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -28,6 +30,7 @@ internal class CofSyncCoordinator(
     private val currentCofId: () -> UUID?,
     private val inventoryFlow: MutableStateFlow<InventoryState>,
     private val fetchFolder: suspend (UUID) -> Unit,
+    private val refreshFolder: suspend (UUID) -> Unit = fetchFolder,
     private val repositoryProvider: () -> InventoryRepository,
     private val onSyncFailure: (message: String, cause: Throwable?) -> Unit,
     private val onUpdatedCategoryVersions: (Map<String, Int>) -> Unit = {},
@@ -160,7 +163,11 @@ internal class CofSyncCoordinator(
             val targetId = inv.linkTargetId(rawItem)
             if (!existingTargetIds.add(targetId)) continue
             val effType = inv.effectiveAssetType(rawItem)
-            val linkInvType = if (effType == 5 || effType == 13) 18 else resolved.invType
+            val linkInvType = when (effType) {
+                5, 13 -> 18
+                ViewerSession.AT_GESTURE -> 20
+                else -> resolved.invType
+            }
             pendingLinks += PendingCofLink(
                 request = AisLinkRequest(
                     targetId = targetId.toString(),
@@ -194,11 +201,22 @@ internal class CofSyncCoordinator(
         var needsCofRefresh = false
 
         if (pendingLinks.isNotEmpty()) {
+            var isPartialBatch = false
             val batchResult =
                 try {
                     repo.createLinksWithVersions(cofId.toString(), pendingLinks.map { it.request })
                 } catch (e: CancellationException) {
                     throw e
+                } catch (e: PartialBatchCreateLinksException) {
+                    isPartialBatch = true
+                    val cause = e.firstError
+                    if (cause is AisHttpException && cause.statusCode in 200..299) {
+                        needsCofRefresh = true
+                    } else {
+                        if (firstCreateError == null) firstCreateError = cause
+                        anyCreateFailed = true
+                    }
+                    e.partialResult
                 } catch (e: AisHttpException) {
                     if (e.statusCode in 200..299) {
                         needsCofRefresh = true
@@ -213,8 +231,12 @@ internal class CofSyncCoordinator(
                     null
                 }
             if (batchResult != null) {
-                onUpdatedCategoryVersions(batchResult.updatedCategoryVersions)
-                for ((index, pending) in pendingLinks.withIndex()) {
+                if (batchResult.updatedCategoryVersions.isNotEmpty()) {
+                    onUpdatedCategoryVersions(batchResult.updatedCategoryVersions)
+                }
+                val limit = if (isPartialBatch) minOf(pendingLinks.size, batchResult.value.size) else pendingLinks.size
+                for (index in 0 until limit) {
+                    val pending = pendingLinks[index]
                     val trimmed = batchResult.value.getOrNull(index)?.trim().orEmpty()
                     if (trimmed.isEmpty()) {
                         needsCofRefresh = true
@@ -268,7 +290,7 @@ internal class CofSyncCoordinator(
         if (needsCofRefresh) {
             if (canFetchCof()) {
                 try {
-                    fetchFolder(cofId)
+                    refreshFolder(cofId)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -289,13 +311,13 @@ internal class CofSyncCoordinator(
                 if (refreshFailed) {
                     logger.warning(
                         "Failed to refresh Current Outfit Folder ($cofId) after link creation: " +
-                            (refreshError?.message ?: "FetchInventoryDescendents2 unavailable"),
+                            (refreshError?.message ?: "folder fetch transport unavailable"),
                     )
                 }
                 onSyncFailure(msg, firstCreateError)
             } else {
                 val msg = "Failed to refresh Current Outfit Folder after link creation"
-                logger.warning("$msg ($cofId): ${refreshError?.message ?: "FetchInventoryDescendents2 unavailable"}")
+                logger.warning("$msg ($cofId): ${refreshError?.message ?: "folder fetch transport unavailable"}")
                 onSyncFailure(msg, refreshError)
             }
         }
@@ -369,6 +391,17 @@ internal class CofSyncCoordinator(
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: PartialBatchDeleteException) {
+                if (e.partialResult.updatedCategoryVersions.isNotEmpty()) {
+                    onUpdatedCategoryVersions(e.partialResult.updatedCategoryVersions)
+                }
+                for ((index, linkId) in deletableIds.withIndex()) {
+                    if (e.partialResult.value.getOrNull(index) == true) {
+                        deletedIds += linkId
+                    }
+                }
+                if (firstError == null) firstError = e.firstError
+                anyFailed = true
             } catch (e: Exception) {
                 if (firstError == null) firstError = e
                 anyFailed = true
