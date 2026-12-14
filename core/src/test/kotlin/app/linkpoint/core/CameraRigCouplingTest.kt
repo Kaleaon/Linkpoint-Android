@@ -7,6 +7,7 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapAngle
 import app.linkpoint.core.scene.CameraSnapPreset
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -774,5 +775,185 @@ class CameraRigCouplingTest {
         assertTrue(decoupledDue.shouldDispatch)
         assertEquals(0.74f, decoupledDue.avatarYaw, 1e-5f)
         assertEquals(1, decoupledDue.effectiveTurn)
+    }
+
+    @Test
+    fun handleTwoFingerPanEntersFreePanWithPixelScalingAndIgnoresMouselook() {
+        val rig = CameraRig().apply {
+            mode = CameraMode.ORBIT
+            distance = 10f
+            yaw = 0f
+        }
+
+        // Zero delta is a no-op and preserves ORBIT.
+        rig.handleTwoFingerPan(deltaXPx = 0f, deltaYPx = 0f)
+        assertEquals(CameraMode.ORBIT, rig.mode)
+        assertEquals(Vec3.ZERO, rig.freeOffset)
+
+        // Non-zero delta scales identically to handleTouchDrag in FREE_PAN and enters FREE_PAN.
+        val expectedPanScale = (10f * 0.0022f).coerceIn(0.006f, 0.09f)
+        rig.handleTwoFingerPan(deltaXPx = 50f, deltaYPx = 25f)
+        assertEquals(CameraMode.FREE_PAN, rig.mode)
+        assertEquals(0f, rig.yaw, 1e-5f)
+        assertEquals(0f, rig.freeOffset.x, 1e-5f)
+        assertEquals(50f * expectedPanScale, rig.freeOffset.y, 1e-5f)
+        assertEquals(25f * expectedPanScale, rig.freeOffset.z, 1e-5f)
+
+        // In MOUSELOOK, handleTwoFingerPan is ignored so first-person view never switches to FREE_PAN.
+        rig.toggleMouselook()
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        rig.handleTwoFingerPan(deltaXPx = 120f, deltaYPx = -80f)
+        assertEquals(CameraMode.MOUSELOOK, rig.mode)
+        assertEquals(Vec3.ZERO, rig.freeOffset)
+    }
+
+    @Test
+    fun modePresetCustomAngleAndBookmarkTransitionsClearSitCamera() {
+        val avatarPos = Vec3(128f, 128f, 25f)
+        val avatarEyeHeight = 1.62f
+        val eyeOffset = Vec3(0f, 10f, 4f)
+        val atOffset = Vec3(0f, 2f, 1f)
+        val seatOrigin = Vec3(140f, 132f, 26f)
+        val seatRot = Quat.aroundZ((PI / 2.0).toFloat())
+
+        fun seatedRig(): CameraRig = CameraRig().apply {
+            applySitCamera(eyeOffset, atOffset, forceMouselook = false)
+            updateSitFrame(seatOrigin, seatRot)
+            assertNotNull(this.sitEyeOffset)
+            assertNotNull(this.sitAtOffset)
+            assertNotNull(this.sitFrameOrigin)
+            assertNotNull(this.sitFrameRotation)
+        }
+
+        fun assertSitCleared(rig: CameraRig, label: String) {
+            assertNull("$label must clear sitEyeOffset", rig.sitEyeOffset)
+            assertNull("$label must clear sitAtOffset", rig.sitAtOffset)
+            assertNull("$label must clear sitFrameOrigin", rig.sitFrameOrigin)
+            assertNull("$label must clear sitFrameRotation", rig.sitFrameRotation)
+        }
+
+        fun assertMatchesFreshOrbitPose(rig: CameraRig, label: String) {
+            val expected = CameraRig().apply {
+                mode = rig.mode
+                yaw = rig.yaw
+                pitch = rig.pitch
+                distance = rig.distance
+                fovDegrees = rig.fovDegrees
+                rollDegrees = rig.rollDegrees
+                focusTarget = rig.focusTarget
+                freeOffset = rig.freeOffset
+            }.resolveMono(avatarPos, avatarEyeHeight)
+            val actual = rig.resolveMono(avatarPos, avatarEyeHeight)
+            assertEquals("$label eye.x", expected.eye.x, actual.eye.x, 1e-4f)
+            assertEquals("$label eye.y", expected.eye.y, actual.eye.y, 1e-4f)
+            assertEquals("$label eye.z", expected.eye.z, actual.eye.z, 1e-4f)
+            assertEquals("$label center.x", expected.center.x, actual.center.x, 1e-4f)
+            assertEquals("$label center.y", expected.center.y, actual.center.y, 1e-4f)
+            assertEquals("$label center.z", expected.center.z, actual.center.z, 1e-4f)
+        }
+
+        // enterMovementFollow
+        val followRig = seatedRig()
+        followRig.enterMovementFollow(avatarYaw = 0.5f)
+        assertEquals(CameraMode.ORBIT, followRig.mode)
+        assertSitCleared(followRig, "enterMovementFollow")
+        assertMatchesFreshOrbitPose(followRig, "enterMovementFollow")
+
+        // toggleMouselook enter and exit
+        val mouselookRig = seatedRig()
+        mouselookRig.toggleMouselook(avatarYaw = 0.4f)
+        assertEquals(CameraMode.MOUSELOOK, mouselookRig.mode)
+        assertSitCleared(mouselookRig, "toggleMouselook(enter)")
+        mouselookRig.toggleMouselook(avatarYaw = 0.4f)
+        assertEquals(CameraMode.ORBIT, mouselookRig.mode)
+        assertSitCleared(mouselookRig, "toggleMouselook(exit)")
+        assertMatchesFreshOrbitPose(mouselookRig, "toggleMouselook(exit)")
+
+        // Direct toggleMouselook exit when sit offsets were present while in MOUSELOOK
+        val directExitRig = seatedRig().apply { mode = CameraMode.MOUSELOOK }
+        directExitRig.toggleMouselook()
+        assertEquals(CameraMode.ORBIT, directExitRig.mode)
+        assertSitCleared(directExitRig, "toggleMouselook(direct exit)")
+        assertMatchesFreshOrbitPose(directExitRig, "toggleMouselook(direct exit)")
+
+        // cycleMode clears sit camera immediately and stays clear when cycling back to ORBIT
+        val cycleRig = seatedRig()
+        cycleRig.cycleMode(avatarYaw = 0.3f)
+        assertEquals(CameraMode.FOCUS, cycleRig.mode)
+        assertSitCleared(cycleRig, "cycleMode(ORBIT->FOCUS)")
+        cycleRig.cycleMode(avatarYaw = 0.3f)
+        assertEquals(CameraMode.FREE_PAN, cycleRig.mode)
+        cycleRig.cycleMode(avatarYaw = 0.3f)
+        assertEquals(CameraMode.MOUSELOOK, cycleRig.mode)
+        cycleRig.cycleMode(avatarYaw = 0.3f)
+        assertEquals(CameraMode.ORBIT, cycleRig.mode)
+        assertSitCleared(cycleRig, "cycleMode(MOUSELOOK->ORBIT)")
+        assertMatchesFreshOrbitPose(cycleRig, "cycleMode(MOUSELOOK->ORBIT)")
+
+        // snapToPreset for coupled (BEHIND, SHOULDER) and decoupled (FRONT) presets
+        for (preset in listOf(CameraSnapPreset.BEHIND, CameraSnapPreset.SHOULDER, CameraSnapPreset.FRONT)) {
+            val presetRig = seatedRig()
+            presetRig.snapToPreset(preset, avatarYaw = 0.8f)
+            assertSitCleared(presetRig, "snapToPreset(${preset.name})")
+            assertMatchesFreshOrbitPose(presetRig, "snapToPreset(${preset.name})")
+        }
+
+        // snapToCustomAngle for coupled and decoupled custom angles
+        val coupledAngle = CameraSnapAngle(
+            yawOffsetRad = 0.2f,
+            pitchRad = 0.35f,
+            distanceMeters = 6.0f,
+            decouplesAvatar = false,
+        )
+        val decoupledAngle = CameraSnapAngle(
+            yawOffsetRad = 1.1f,
+            pitchRad = 0.25f,
+            distanceMeters = 8.0f,
+            decouplesAvatar = true,
+        )
+        for ((label, angle) in listOf("coupled" to coupledAngle, "decoupled" to decoupledAngle)) {
+            val customRig = seatedRig()
+            customRig.snapToCustomAngle(angle, avatarYaw = 0.6f)
+            assertSitCleared(customRig, "snapToCustomAngle($label)")
+            assertMatchesFreshOrbitPose(customRig, "snapToCustomAngle($label)")
+        }
+
+        // applyBookmark (ORBIT bookmark must resolve orbitPoseAround, not sit camera)
+        val bookmarkRig = seatedRig()
+        bookmarkRig.applyBookmark(
+            CameraBookmark(
+                id = "orb-seat",
+                name = "Orbit Seat",
+                yaw = 0.9f,
+                pitch = 0.4f,
+                distance = 5.5f,
+                mode = CameraMode.ORBIT,
+            ),
+        )
+        assertEquals(CameraMode.ORBIT, bookmarkRig.mode)
+        assertSitCleared(bookmarkRig, "applyBookmark")
+        assertMatchesFreshOrbitPose(bookmarkRig, "applyBookmark")
+
+        // focusOn, enterCameraOnlyOrbit, enterCameraOnlyPan release sit override before any later return to ORBIT
+        val focusRig = seatedRig()
+        focusRig.focusOn(Vec3(132f, 129f, 26f), focusDistance = 5.0f)
+        assertEquals(CameraMode.FOCUS, focusRig.mode)
+        assertSitCleared(focusRig, "focusOn")
+        focusRig.mode = CameraMode.ORBIT
+        assertMatchesFreshOrbitPose(focusRig, "focusOn->ORBIT")
+
+        val orbitOnlyRig = seatedRig()
+        orbitOnlyRig.enterCameraOnlyOrbit()
+        assertEquals(CameraMode.FOCUS, orbitOnlyRig.mode)
+        assertSitCleared(orbitOnlyRig, "enterCameraOnlyOrbit")
+        orbitOnlyRig.mode = CameraMode.ORBIT
+        assertMatchesFreshOrbitPose(orbitOnlyRig, "enterCameraOnlyOrbit->ORBIT")
+
+        val panOnlyRig = seatedRig()
+        panOnlyRig.enterCameraOnlyPan()
+        assertEquals(CameraMode.FREE_PAN, panOnlyRig.mode)
+        assertSitCleared(panOnlyRig, "enterCameraOnlyPan")
+        panOnlyRig.mode = CameraMode.ORBIT
+        assertMatchesFreshOrbitPose(panOnlyRig, "enterCameraOnlyPan->ORBIT")
     }
 }

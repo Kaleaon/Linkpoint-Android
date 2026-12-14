@@ -61,6 +61,21 @@ class DownloadVerificationTests(unittest.TestCase):
 
             self.assertEqual(result, dest)
             self.assertEqual(mock_call.call_count, 1)
+            cmd = mock_call.call_args[0][0]
+            self.assertEqual(
+                cmd,
+                [
+                    "curl",
+                    "-fsSL",
+                    "--connect-timeout", "30",
+                    "--speed-limit", "102400",
+                    "--speed-time", "60",
+                    "-m", "600",
+                    "--retry", "2",
+                    "-o", dest + ".part",
+                    "https://example.invalid/archive.zip",
+                ],
+            )
             with open(dest, "rb") as f:
                 self.assertEqual(f.read(), payload)
             self.assertFalse(os.path.exists(dest + ".part"))
@@ -283,6 +298,67 @@ class OarAssetIdsTests(unittest.TestCase):
             self.assertEqual(result, ids_path)
             with open(ids_path) as f:
                 self.assertEqual(f.read().strip(), "11111111-2222-3333-4444-555555555555")
+
+
+class PrefetchBigOarTests(unittest.TestCase):
+    def _build_sample_oar_bytes(self, tmp, asset_names):
+        oar_src = os.path.join(tmp, "source.tgz")
+        asset_file = os.path.join(tmp, "asset.bin")
+        with open(asset_file, "wb") as f:
+            f.write(b"asset-bytes")
+        with tarfile.open(oar_src, "w:gz") as t:
+            for name in asset_names:
+                t.add(asset_file, arcname=name)
+        with open(oar_src, "rb") as f:
+            return f.read()
+
+    def test_prefetch_big_oar_downloads_verifies_and_indexes_assets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_dir = os.path.join(tmp, "cache")
+            oar_bytes = self._build_sample_oar_bytes(
+                tmp,
+                [
+                    "assets/aaaaaaaa-1111-2222-3333-444444444444_mesh.llmesh",
+                    "assets/bbbbbbbb-1111-2222-3333-444444444444_texture.jp2",
+                    "objects/chair.xml",
+                ],
+            )
+            expected_sha = sha256_bytes(oar_bytes)
+
+            def fake_curl(cmd):
+                out_path = cmd[cmd.index("-o") + 1]
+                with open(out_path, "wb") as f:
+                    f.write(oar_bytes)
+                return 0
+
+            with mock.patch.object(live, "BIG_OAR", "https://example.invalid/OAR-Furniture_Vault(1X1).tgz"), \
+                 mock.patch.object(live, "BIG_OAR_SHA256", expected_sha), \
+                 mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
+                 mock.patch.object(live.subprocess, "call", side_effect=fake_curl) as mock_call:
+                oar_path, ids_path = live.prefetch_big_oar(cache=cache_dir)
+
+            self.assertEqual(mock_call.call_count, 1)
+            self.assertEqual(oar_path, os.path.join(cache_dir, live.BIG_OAR_FILENAME))
+            self.assertEqual(ids_path, oar_path + ".ids")
+            self.assertTrue(os.path.isfile(oar_path))
+            with open(ids_path, encoding="utf-8") as f:
+                self.assertEqual(
+                    f.read().splitlines(),
+                    [
+                        "aaaaaaaa-1111-2222-3333-444444444444",
+                        "bbbbbbbb-1111-2222-3333-444444444444",
+                    ],
+                )
+
+            # Second call reuses the verified cached OAR and .ids without re-downloading.
+            with mock.patch.object(live, "BIG_OAR", "https://example.invalid/OAR-Furniture_Vault(1X1).tgz"), \
+                 mock.patch.object(live, "BIG_OAR_SHA256", expected_sha), \
+                 mock.patch.object(live.shutil, "which", return_value="/usr/bin/curl"), \
+                 mock.patch.object(live.subprocess, "call") as mock_call_again:
+                oar_path2, ids_path2 = live.prefetch_big_oar(cache=cache_dir)
+
+            self.assertEqual((oar_path2, ids_path2), (oar_path, ids_path))
+            mock_call_again.assert_not_called()
 
 
 if __name__ == "__main__":
