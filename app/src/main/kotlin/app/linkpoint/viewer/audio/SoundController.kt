@@ -12,7 +12,6 @@ import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.voice.SlData
 import app.linkpoint.core.voice.VoiceSessionState
-import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.io.File
 
 /**
  * Connects the session to the speakers: feeds simulator sound events to a [SoundScene], re-places
@@ -46,15 +46,22 @@ class SoundController(
         mutedIds = { session.mutedIds.value },
     )
     private val _playing = MutableStateFlow(0)
+
     /** How many 3D sound channels are playing right now. */
     val playing: StateFlow<Int> = _playing.asStateFlow()
 
     private val _activeSources = MutableStateFlow<List<ActiveSoundInfo>>(emptyList())
+
     /** Live list of audible 3D sound sources (for SoundScreen monitoring & 1-tap object mute). */
     val activeSources: StateFlow<List<ActiveSoundInfo>> = _activeSources.asStateFlow()
 
+    /** Live Android 13+ Spatializer and head-tracking earbud status. */
+    val spatializerStatus: StateFlow<SpatializerStatus> = backend.spatializerStatus
+
     @Volatile private var cameraPos: Vec3? = null
+
     @Volatile private var cameraForward: Vec3? = null
+
     @Volatile private var avatarPos: Vec3? = null
 
     /**
@@ -84,10 +91,16 @@ class SoundController(
             settings.collect { cfg ->
                 scene.enabled = cfg.effectiveSoundOn
                 scene.masterVolume = cfg.effectiveSoundVolume
+                backend.setSpatialAudioEnabled(cfg.headTrackedSpatialAudio)
             }
         }
         // New region, new sounds: nothing from the old one should keep playing or fire late.
-        scope.launch { session.region.map { it?.handle }.distinctUntilChanged().collect { scene.stopAll(); _activeSources.value = emptyList() } }
+        scope.launch {
+            session.region.map { it?.handle }.distinctUntilChanged().collect {
+                scene.stopAll()
+                _activeSources.value = emptyList()
+            }
+        }
         scope.launch {
             while (true) {
                 delay(TICK_MS)
