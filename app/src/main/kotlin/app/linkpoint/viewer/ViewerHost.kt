@@ -140,6 +140,8 @@ import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.data.HudOverlayPaddingPreset
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.data.Prefs
@@ -311,6 +313,23 @@ sealed class LoginUi {
     data object Working : LoginUi()
     data class NeedsMfa(val message: String, val rejectedCode: Boolean = false) : LoginUi()
     data class Failed(val message: String, val code: String = "login_failed") : LoginUi()
+}
+
+/**
+ * Process-local in-memory login form credential draft preserved across Activity recreation
+ * (such as runtime language changes) without writing plaintext passwords to Android
+ * `savedInstanceState` bundles or `Prefs`.
+ */
+data class LoginFormDraft(
+    val accountKey: String = "",
+    val password: String = "",
+    val passwordVisible: Boolean = false,
+    val passwordEditedManually: Boolean = false,
+    val unlockedAccountKey: String? = null,
+) {
+    fun matchesAccount(currentAccountKey: String): Boolean = accountKey.isNotEmpty() && accountKey == currentAccountKey
+
+    fun hasRestorableState(): Boolean = password.isNotEmpty() || passwordVisible || passwordEditedManually || unlockedAccountKey != null
 }
 
 /** Persistent post-disconnect alert shown on [app.linkpoint.viewer.ui.LoginScreen] after an unexpected drop. */
@@ -971,6 +990,36 @@ class ViewerHost(
     }
     val loginUi = MutableStateFlow<LoginUi>(LoginUi.Idle)
 
+    /**
+     * In-memory login credential draft preserved across Activity recreation (e.g. locale changes).
+     * Never persisted to `savedInstanceState` bundles or `Prefs`.
+     */
+    @Volatile
+    private var loginFormDraft: LoginFormDraft? = null
+
+    fun currentLoginFormDraft(accountKey: String): LoginFormDraft? = loginFormDraft?.takeIf { it.matchesAccount(accountKey) }
+
+    fun updateLoginFormDraft(
+        accountKey: String,
+        password: String,
+        passwordVisible: Boolean,
+        passwordEditedManually: Boolean,
+        unlockedAccountKey: String?,
+    ) {
+        val draft = LoginFormDraft(
+            accountKey = accountKey,
+            password = password,
+            passwordVisible = passwordVisible,
+            passwordEditedManually = passwordEditedManually,
+            unlockedAccountKey = unlockedAccountKey,
+        )
+        loginFormDraft = draft.takeIf { it.hasRestorableState() }
+    }
+
+    fun clearLoginFormDraft() {
+        loginFormDraft = null
+    }
+
     /** Last unexpected disconnect reason preserved across the transition back to LoginScreen. */
     val lastDisconnectNotice = MutableStateFlow<DisconnectNotice?>(null)
     private var loginJob: kotlinx.coroutines.Job? = null
@@ -1016,6 +1065,7 @@ class ViewerHost(
     val movementControlStyle = MutableStateFlow(prefs.movementControlStyle)
     val joystickHorizontalMode = MutableStateFlow(prefs.joystickHorizontalMode)
     val thumbstickPlacement = MutableStateFlow(prefs.thumbstickPlacement)
+    val hudOverlayLayoutSettings = MutableStateFlow(prefs.hudOverlayLayoutSettings)
     val chatLogsEnabled = MutableStateFlow(prefs.chatLogsEnabled)
     val chatLogStore = ChatLogStore(File(app.filesDir, "chat_logs"))
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
@@ -2579,12 +2629,13 @@ class ViewerHost(
             }
         }
         // Keep Android dynamic launcher shortcuts (most recent saved account + top favorite landmark)
-        // synchronized whenever savedAccounts or favoriteLandmarks change.
+        // synchronized whenever savedAccounts, favoriteLandmarks, or appLanguageTag change.
         scope.launch {
             kotlinx.coroutines.flow.combine(
                 savedAccounts,
                 session.favoriteLandmarks,
-            ) { accounts, landmarks ->
+                appLanguageTag,
+            ) { accounts, landmarks, _ ->
                 accounts to landmarks
             }.collect { (accounts, landmarks) ->
                 try {
@@ -2845,6 +2896,7 @@ class ViewerHost(
                 switchActiveGridCache(grid)
                 recentTeleportLocations.value = prefs.loadRecentTeleportLocations(grid.key)
                 session.connect(result, grid)
+                clearLoginFormDraft()
                 loginUi.value = LoginUi.Idle
             } catch (e: kotlinx.coroutines.CancellationException) {
                 loginUi.value = LoginUi.Idle
@@ -5152,6 +5204,7 @@ class ViewerHost(
         movementControlStyle.value = prefs.movementControlStyle
         joystickHorizontalMode.value = prefs.joystickHorizontalMode
         thumbstickPlacement.value = prefs.thumbstickPlacement
+        hudOverlayLayoutSettings.value = prefs.hudOverlayLayoutSettings
         quickTouchEnabled.value = prefs.quickTouchEnabled
         hapticFeedbackEnabled.value = prefs.hapticFeedbackEnabled
         autoSendDictatedChat.value = prefs.autoSendDictatedChat
@@ -5646,6 +5699,39 @@ class ViewerHost(
     fun setThumbstickPlacement(placement: ThumbstickPlacement) {
         prefs.thumbstickPlacement = placement
         thumbstickPlacement.value = placement
+    }
+
+    fun updateHudOverlayLayoutSettings(
+        transform: (HudOverlayLayoutSettings) -> HudOverlayLayoutSettings,
+    ) {
+        val next = transform(hudOverlayLayoutSettings.value).normalized()
+        if (next == hudOverlayLayoutSettings.value) return
+        prefs.hudOverlayLayoutSettings = next
+        hudOverlayLayoutSettings.value = next
+    }
+
+    fun setGlobalHudScale(scale: Float) {
+        updateHudOverlayLayoutSettings { it.copy(globalScale = scale) }
+    }
+
+    fun setHudHorizontalPadding(padding: Float) {
+        updateHudOverlayLayoutSettings { it.copy(horizontalPadding = padding) }
+    }
+
+    fun setHudTopPadding(padding: Float) {
+        updateHudOverlayLayoutSettings { it.copy(topPadding = padding) }
+    }
+
+    fun setHudBottomPadding(padding: Float) {
+        updateHudOverlayLayoutSettings { it.copy(bottomPadding = padding) }
+    }
+
+    fun applyHudPaddingPreset(preset: HudOverlayPaddingPreset) {
+        updateHudOverlayLayoutSettings { it.withPreset(preset) }
+    }
+
+    fun resetHudOverlayLayoutSettings() {
+        updateHudOverlayLayoutSettings { HudOverlayLayoutSettings.DEFAULT }
     }
 
     // ---- Presence (Online / Away / Busy & Auto-Response) ---------------------------------------

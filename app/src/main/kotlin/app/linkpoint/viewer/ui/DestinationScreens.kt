@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -87,6 +86,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkeletonDetail
@@ -94,6 +94,7 @@ import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -217,6 +218,7 @@ fun TransactionsScreen(
     val session = host.session
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
     val ctx = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -285,10 +287,7 @@ fun TransactionsScreen(
                     )
                 }
             }
-            Surface(
-                shape = MaterialTheme.shapes.medium,
-                color = cs.surfaceContainerLow,
-                border = BorderStroke(1.dp, cs.outlineVariant),
+            ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -390,24 +389,30 @@ fun TransactionsScreen(
                 }
             }
 
+            val compactCardPadding = PaddingValues(
+                start = if (look.cardAccentBarWidth > 0.dp) 8.dp else 12.dp,
+                end = 12.dp,
+                top = 8.dp,
+                bottom = 8.dp,
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.surfaceContainerLow,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                ThemedCard(
+                    accentBarColor = lp.ok,
+                    contentPadding = compactCardPadding,
                     modifier = Modifier.weight(1f).testTag("transactions_session_inflow_card"),
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.transactions_session_inflow),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = "+L$ ${totals.inflow}",
@@ -416,23 +421,24 @@ fun TransactionsScreen(
                                 fontWeight = FontWeight.Bold,
                             ),
                             color = lp.ok,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.surfaceContainerLow,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                ThemedCard(
+                    contentPadding = compactCardPadding,
                     modifier = Modifier.weight(1f).testTag("transactions_session_outflow_card"),
                 ) {
                     Column(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
                             text = stringResource(R.string.transactions_session_outflow),
                             style = MaterialTheme.typography.labelSmall,
                             color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = "-L$ ${totals.outflow}",
@@ -441,6 +447,8 @@ fun TransactionsScreen(
                                 fontWeight = FontWeight.Bold,
                             ),
                             color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -534,10 +542,8 @@ fun TransactionsScreen(
             icon = { Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null, tint = cs.primary) },
             title = { Text(stringResource(R.string.transactions_receipt_title)) },
             text = {
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = cs.surfaceContainerLow,
-                    border = BorderStroke(1.dp, cs.outlineVariant),
+                ThemedCard(
+                    shape = look.tileShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
@@ -1142,10 +1148,7 @@ fun OfflineGridScreen(
                                 }
                             }
                             resetTarget?.let { target ->
-                                Surface(
-                                    shape = MaterialTheme.shapes.small,
-                                    color = cs.surfaceContainerLow,
-                                    border = BorderStroke(1.dp, cs.outlineVariant),
+                                ThemedCard(
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Column(
@@ -1550,6 +1553,7 @@ fun GridConsoleScreen(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val look = LocalLinkpointLook.current
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
@@ -1603,7 +1607,7 @@ fun GridConsoleScreen(
                 verticalSpacing = 6.dp,
             ) {
                 Surface(
-                    shape = MaterialTheme.shapes.small,
+                    shape = look.badgeShape,
                     color = cs.surfaceContainerHigh,
                     modifier = Modifier.testTag("grid_console_entries_counter"),
                 ) {
@@ -1615,7 +1619,7 @@ fun GridConsoleScreen(
                     )
                 }
                 Surface(
-                    shape = MaterialTheme.shapes.small,
+                    shape = look.badgeShape,
                     color = lp.warn,
                     modifier = Modifier.testTag("grid_console_warn_counter"),
                 ) {
@@ -1627,7 +1631,7 @@ fun GridConsoleScreen(
                     )
                 }
                 Surface(
-                    shape = MaterialTheme.shapes.small,
+                    shape = look.badgeShape,
                     color = errorBadgeBg,
                     modifier = Modifier.testTag("grid_console_errors_counter"),
                 ) {
@@ -1730,11 +1734,9 @@ fun GridConsoleScreen(
                 )
             }
 
-            Surface(
-                color = cs.background,
+            ThemedCard(
+                containerColor = cs.background,
                 contentColor = lp.ok,
-                shape = MaterialTheme.shapes.small,
-                border = BorderStroke(1.dp, cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
