@@ -79,7 +79,11 @@ class LinkpointUiAudioTest {
                 val second = sounds.getOrSynthesizeInteractionPcm(cue, profile)
                 assertSame("PCM cache must return identical buffer for $profile/$cue", first, second)
                 assertTrue("PCM buffer must be non-empty for $profile/$cue", first.isNotEmpty())
-                assertTrue("PCM buffer must be stereo interleaved for $profile/$cue", first.size % 2 == 0)
+                val expectedFrames = (LocalUiSounds.SAMPLE_RATE * LocalUiSounds.interactionDurationMsFor(cue) / 1_000L).toInt()
+                assertTrue(
+                    "PCM buffer must match mono frame count for $profile/$cue (expected ~$expectedFrames, got ${first.size})",
+                    abs(first.size - expectedFrames) <= 10,
+                )
                 val peak = first.maxOf { abs(it.toInt()) }
                 assertTrue("PCM buffer must be audible for $profile/$cue", peak > 200)
             }
@@ -141,7 +145,7 @@ class LinkpointUiAudioTest {
         settings.value = settings.value.copy(uiInteractionSoundsOn = false)
         sounds.playInteraction(UiInteractionSound.TAB_SWITCH, NavChrome.LCARS_SPLIT_FRAME)
         assertEquals(2, playedInteractions.size)
-        sounds.play(UiSoundEffect.IM_RECEIVED)
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
         assertEquals(1, playedEvents.size)
         assertEquals(UiSoundEffect.IM_RECEIVED, playedEvents.last().first)
 
@@ -149,7 +153,7 @@ class LinkpointUiAudioTest {
         now += 100L
         settings.value = settings.value.copy(uiInteractionSoundsOn = true, masterMuted = true)
         sounds.playInteraction(UiInteractionSound.DRAWER_OPEN, NavChrome.LIQUID_GLASS)
-        sounds.play(UiSoundEffect.TELEPORT)
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT))
         assertEquals(3, playedInteractions.size)
         assertEquals(2, playedEvents.size)
 
@@ -157,7 +161,7 @@ class LinkpointUiAudioTest {
         now += 100L
         settings.value = settings.value.copy(uiSoundsOn = false)
         sounds.playInteraction(UiInteractionSound.DRAWER_OPEN, NavChrome.LIQUID_GLASS)
-        sounds.play(UiSoundEffect.TELEPORT)
+        assertFalse(sounds.play(UiSoundEffect.TELEPORT))
         assertEquals(3, playedInteractions.size)
         assertEquals(2, playedEvents.size)
     }

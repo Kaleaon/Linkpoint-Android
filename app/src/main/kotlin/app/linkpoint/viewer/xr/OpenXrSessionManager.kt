@@ -2,18 +2,18 @@ package app.linkpoint.viewer.xr
 
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.hardware.display.DisplayManager
-import android.os.Build
 import android.view.Display
 import android.view.Surface
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.getPackageInfoCompat
+import app.linkpoint.viewer.queryIntentServicesCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.asin
@@ -222,16 +222,13 @@ class OpenXrSessionManager internal constructor(
         private fun probeRuntime(context: Context, hasRotationSensor: Boolean): XrRuntimeStatus {
             val pm = context.packageManager
             val openXrIntent = Intent("org.khronos.openxr.OpenXRRuntimeService")
-            val services = runCatching { pm.queryIntentServices(openXrIntent, PackageManager.MATCH_ALL) }.getOrDefault(emptyList())
+            val services = runCatching {
+                pm.queryIntentServicesCompat(openXrIntent, PackageManager.MATCH_ALL)
+            }.getOrDefault(emptyList())
             val detectedPkg = services.firstOrNull()?.serviceInfo?.packageName
                 ?: KNOWN_XR_PACKAGES.firstOrNull { pkg ->
                     runCatching {
-                        val info: PackageInfo? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
-                        } else {
-                            @Suppress("DEPRECATION")
-                            pm.getPackageInfo(pkg, 0)
-                        }
+                        val info = pm.getPackageInfoCompat(pkg, 0)
                         info != null
                     }.getOrDefault(false)
                 }
