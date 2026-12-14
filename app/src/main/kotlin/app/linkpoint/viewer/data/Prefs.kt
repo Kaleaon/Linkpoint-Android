@@ -111,6 +111,21 @@ class Prefs(private val sp: SharedPreferences) {
     var uiSoundsVolume: Float
         get() = sp.getFloat("ui_sounds_volume", 0.7f).coerceIn(0f, 1f)
         set(v) = sp.edit { putFloat("ui_sounds_volume", v.coerceIn(0f, 1f)) }
+    var uiSoundsChatOn: Boolean
+        get() = sp.getBoolean("ui_sounds_chat_on", true)
+        set(v) = sp.edit { putBoolean("ui_sounds_chat_on", v) }
+    var uiSoundsImAndGroupsOn: Boolean
+        get() = sp.getBoolean("ui_sounds_im_groups_on", true)
+        set(v) = sp.edit { putBoolean("ui_sounds_im_groups_on", v) }
+    var uiSoundsInventoryAndCommerceOn: Boolean
+        get() = sp.getBoolean("ui_sounds_inventory_commerce_on", true)
+        set(v) = sp.edit { putBoolean("ui_sounds_inventory_commerce_on", v) }
+    var uiSoundsWorldEventsOn: Boolean
+        get() = sp.getBoolean("ui_sounds_world_events_on", true)
+        set(v) = sp.edit { putBoolean("ui_sounds_world_events_on", v) }
+    var uiSoundsCameraAndUiOn: Boolean
+        get() = sp.getBoolean("ui_sounds_camera_ui_on", true)
+        set(v) = sp.edit { putBoolean("ui_sounds_camera_ui_on", v) }
     var uiInteractionSoundsOn: Boolean
         get() = sp.getBoolean("ui_interaction_sounds_on", true)
         set(v) = sp.edit { putBoolean("ui_interaction_sounds_on", v) }
