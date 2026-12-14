@@ -8,6 +8,7 @@ import android.view.Choreographer
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.ViewConfiguration
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.*
 import app.linkpoint.core.env.Amblit
@@ -343,6 +344,7 @@ class WorldRenderer(
     preloadedCorePayloads: Map<String, PreparedMaterialPayload>? = null,
     deferOptionalMaterials: Boolean = preloadedCorePayloads != null,
     requestedFilamentApi: FilamentBackendApi = FilamentBackendApi.OPENGL_ES,
+    private val deviceTier: DeviceTier = DeviceTier.STANDARD,
 ) : WorldRenderEngine,
     SurfaceHolder.Callback,
     Choreographer.FrameCallback {
@@ -5562,6 +5564,7 @@ class WorldRenderer(
             osPowerSaveMode = powerState.osPowerSaveMode,
             thermalThrottling = thermalThrottling,
             thermalTier = appliedThermalTier,
+            deviceTier = deviceTier,
         )
         val qualityRequiresPost = WorldRenderOptimization.resolveQualityPostOptions(
             antiAliasingMode = antiAliasingMode,

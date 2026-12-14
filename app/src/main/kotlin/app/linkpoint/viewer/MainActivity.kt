@@ -31,6 +31,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.voice.VoiceCallNotifications
@@ -198,6 +199,7 @@ class MainActivity :
             batterySaverEnabled = batterySaverEnabled,
             osPowerSaveMode = osPowerSaveMode,
             thermalThrottling = thermalThrottling,
+            deviceTier = if (::host.isInitialized) host.deviceTier else DeviceTier.STANDARD,
         )
         val desiredColorMode = if (profile.wideColorGamutEnabled) {
             ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
