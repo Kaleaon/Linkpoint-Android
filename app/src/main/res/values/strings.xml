@@ -501,7 +501,6 @@
     <string name="transactions_buy_lindex_error">Could not open LindeX billing page.</string>
     <string name="transactions_no_matches">No transfers match your current filter.</string>
     <string name="diagnostics_live_telemetry_title">Live Simulator Telemetry</string>
-    <string name="diagnostics_live_telemetry_subtitle">Real-time UDP SimStats &amp; circuit health (1 Hz)</string>
     <string name="diagnostics_sim_fps_label">Sim FPS</string>
     <string name="diagnostics_time_dilation_label">Time Dilation</string>
     <string name="diagnostics_ping_rtt_label">Ping RTT</string>
