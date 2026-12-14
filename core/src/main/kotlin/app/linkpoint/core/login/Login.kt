@@ -257,6 +257,9 @@ data class LoginResult(
     val buddies: List<Buddy>,
     val inventoryRootId: String?,
     val inventorySkeleton: List<InventoryFolder> = emptyList(),
+    val libraryRootId: String? = null,
+    val libraryOwnerId: String? = null,
+    val librarySkeleton: List<InventoryFolder> = emptyList(),
     /** Active gesture (itemId to assetId) pairs sent by the grid at login. */
     val activeGestures: List<Pair<java.util.UUID, java.util.UUID>> = emptyList(),
     /** Returned after an MFA login so this device is not challenged again. */
@@ -624,13 +627,11 @@ object LoginClient {
             val id = bm["buddy_id"]?.toString() ?: return@mapNotNull null
             Buddy(id, (bm["buddy_rights_given"] as? Number)?.toInt() ?: 0, (bm["buddy_rights_has"] as? Number)?.toInt() ?: 0)
         }
-        val root = ((m["inventory-root"] as? List<*>)?.firstOrNull() as? Map<*, *>)?.get("folder_id")?.toString()
-        val skeleton = (m["inventory-skeleton"] as? List<*>).orEmpty().mapNotNull { f ->
-            val fm = f as? Map<*, *> ?: return@mapNotNull null
-            val id = runCatching { java.util.UUID.fromString(fm["folder_id"]?.toString()) }.getOrNull() ?: return@mapNotNull null
-            val parent = runCatching { java.util.UUID.fromString(fm["parent_id"]?.toString()) }.getOrNull()?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
-            InventoryFolder(id, parent, fm["name"]?.toString() ?: "", (fm["type_default"] as? Number)?.toInt() ?: -1, (fm["version"] as? Number)?.toInt() ?: 0)
-        }
+        val root = parseFolderIdField(m["inventory-root"])
+        val skeleton = parseInventorySkeleton(m["inventory-skeleton"])
+        val libraryRoot = parseFolderIdField(m["inventory-lib-root"])
+        val libraryOwner = parseAgentIdField(m["inventory-lib-owner"])
+        val librarySkeleton = parseInventorySkeleton(m["inventory-skel-lib"])
         val gestures = (m["gestures"] as? List<*>).orEmpty().mapNotNull { g ->
             val gm = g as? Map<*, *> ?: return@mapNotNull null
             val itemId = runCatching { java.util.UUID.fromString(gm["item_id"]?.toString()) }.getOrNull() ?: return@mapNotNull null
@@ -653,12 +654,55 @@ object LoginClient {
             firstName = str("first_name").trim('"'), lastName = str("last_name").trim('"'),
             regionX = int("region_x"), regionY = int("region_y"),
             message = str("message"), buddies = buddies, inventoryRootId = root, inventorySkeleton = skeleton,
+            libraryRootId = libraryRoot, libraryOwnerId = libraryOwner, librarySkeleton = librarySkeleton,
             activeGestures = gestures,
             mfaHash = m["mfa_hash"]?.toString()?.trim()?.takeIf { it.isNotEmpty() },
             mapServerUrl = mapServerUrl,
             agentAccess = agentAccess,
             agentAccessMax = agentAccessMax,
             raw = m,
+        )
+    }
+
+    private fun parseFolderIdField(raw: Any?): String? = when (raw) {
+        is List<*> -> when (val first = raw.firstOrNull()) {
+            is Map<*, *> -> first["folder_id"]?.toString()
+            is String -> first
+            else -> null
+        }
+
+        is Map<*, *> -> raw["folder_id"]?.toString()
+
+        is String -> raw
+
+        else -> null
+    }?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun parseAgentIdField(raw: Any?): String? = when (raw) {
+        is List<*> -> when (val first = raw.firstOrNull()) {
+            is Map<*, *> -> first["agent_id"]?.toString()
+            is String -> first
+            else -> null
+        }
+
+        is Map<*, *> -> raw["agent_id"]?.toString()
+
+        is String -> raw
+
+        else -> null
+    }?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun parseInventorySkeleton(raw: Any?): List<InventoryFolder> = (raw as? List<*>).orEmpty().mapNotNull { f ->
+        val fm = f as? Map<*, *> ?: return@mapNotNull null
+        val id = runCatching { java.util.UUID.fromString(fm["folder_id"]?.toString()) }.getOrNull() ?: return@mapNotNull null
+        val parent = runCatching { java.util.UUID.fromString(fm["parent_id"]?.toString()) }.getOrNull()
+            ?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+        InventoryFolder(
+            id = id,
+            parentId = parent,
+            name = fm["name"]?.toString() ?: "",
+            typeDefault = (fm["type_default"] as? Number)?.toInt() ?: -1,
+            version = (fm["version"] as? Number)?.toInt() ?: 0,
         )
     }
 

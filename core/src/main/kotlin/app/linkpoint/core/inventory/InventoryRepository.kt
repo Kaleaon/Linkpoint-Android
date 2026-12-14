@@ -168,7 +168,8 @@ class InventoryRepository(
         itemId: String,
         targetFolderId: String,
         newName: String = "",
-    ): String? = udpDataSource.copyItem(itemId, targetFolderId, newName).also {
+        oldAgentId: UUID? = null,
+    ): String? = udpDataSource.copyItem(itemId, targetFolderId, newName, oldAgentId).also {
         onUdpFolderMutated?.invoke(targetFolderId)
     }
 
