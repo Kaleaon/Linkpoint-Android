@@ -107,6 +107,8 @@ internal fun Texture.uploadImage(
     buffer: Buffer,
     format: Texture.Format,
     type: Texture.Type,
+    callbackExecutor: Executor? = null,
+    callback: Runnable? = null,
 ) {
     setImage(
         engine,
@@ -117,6 +119,6 @@ internal fun Texture.uploadImage(
         width,
         height,
         depth,
-        pixelBufferDescriptor(buffer, format, type),
+        pixelBufferDescriptor(buffer, format, type, callbackExecutor, callback),
     )
 }

@@ -149,4 +149,30 @@ class WorldMinimapAutopilotHudTest {
             abs(u1 - u0) > 0.05f || abs(v1 - v0) > 0.05f,
         )
     }
+
+    @Test
+    fun minimapWiresTerrainBackdropSocialMarkersAndCalloutPill() {
+        val worldScreen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val hudFnStart = worldScreen.indexOf("private fun BoxScope.WorldMinimapHud(")
+        val hudFnBody = worldScreen.substring(hudFnStart, worldScreen.indexOf("private fun WorldAutopilotTopBanner("))
+        assertTrue(hudFnBody.contains("host.session.region.collectAsState()"))
+        assertTrue(hudFnBody.contains("host.session.mapServerUrl.collectAsState()"))
+        assertTrue(hudFnBody.contains("host.session.terrainVersion.collectAsState()"))
+        assertTrue(hudFnBody.contains("host.session.friends.collectAsState()"))
+        assertTrue(hudFnBody.contains("host.session.mutedIds.collectAsState()"))
+        assertTrue(hudFnBody.contains("host.session.rlvaRestrictions.collectAsState()"))
+        assertTrue(hudFnBody.contains("heightmap = host.session.heightmap"))
+        assertTrue(hudFnBody.contains("rlvaCanShowNames = rlvaCanShowNames"))
+
+        val overlay = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt")
+        assertTrue(overlay.contains("MapTiles.tileUrl("))
+        assertTrue(overlay.contains("MapTiles.renderTerrainTileArgb("))
+        assertTrue(overlay.contains("MapTiles.WATER_COLOR"))
+        assertTrue(overlay.contains("MiniMapNavigation.hitTestPip("))
+        assertTrue(overlay.contains("MiniMapNavigation.computeBackdropTransform("))
+        assertTrue(overlay.contains("testTag(\"minimap_resident_callout\")"))
+        assertTrue(overlay.contains("testTag(\"minimap_callout_walk_button\")"))
+        assertTrue(overlay.contains("testTag(\"minimap_callout_tp_button\")"))
+        assertTrue(overlay.contains("testTag(\"minimap_callout_dismiss_button\")"))
+    }
 }
