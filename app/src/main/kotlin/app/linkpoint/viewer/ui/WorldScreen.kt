@@ -3369,19 +3369,21 @@ fun WorldScreen(
                                 }
                             }
                         }
+                    }
+                }
 
-                        sharedMediaTarget?.let { (mediaHit, faceIndex) ->
-                            SharedMediaSheet(
-                                host = host,
-                                hit = mediaHit,
-                                initialFaceIndex = faceIndex,
-                                onFocusCamera = { pos ->
-                                    renderer.cameraRig.focusOn(pos)
-                                    camModeLabel = renderer.cameraRig.mode.label
-                                },
-                                onDismiss = { sharedMediaTarget = null },
-                            )
-                        }
+                if (!zenMode) {
+                    sharedMediaTarget?.let { (mediaHit, faceIndex) ->
+                        SharedMediaSheet(
+                            host = host,
+                            hit = mediaHit,
+                            initialFaceIndex = faceIndex,
+                            onFocusCamera = { pos ->
+                                renderer.cameraRig.focusOn(pos)
+                                camModeLabel = renderer.cameraRig.mode.label
+                            },
+                            onDismiss = { sharedMediaTarget = null },
+                        )
                     }
                 }
 
