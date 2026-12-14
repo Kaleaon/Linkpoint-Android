@@ -144,6 +144,52 @@ object GlesDrawListPlanner {
 }
 
 /**
+ * Rebinds or clears [oldGlId] across all diffuse and PBR texture slots in [items] in place.
+ *
+ * Returns `true` if at least one item in [items] referenced [oldGlId].
+ */
+fun <T> rebindOrClearDrawItemsTexture(
+    items: MutableList<GlesDrawItem<T>>,
+    oldGlId: Int,
+    replacementGlId: Int?,
+    whiteTextureId: Int,
+): Boolean {
+    if (oldGlId == 0) return false
+    val replacement = replacementGlId?.takeIf { it != 0 }
+    if (replacement == oldGlId) return false
+    var updated = false
+    for (i in items.indices) {
+        val item = items[i]
+        val matchDiffuse = item.textureGlId == oldGlId
+        val matchNormal = item.normalTexGlId == oldGlId
+        val matchMr = item.mrTexGlId == oldGlId
+        val matchEmissive = item.emissiveTexGlId == oldGlId
+        if (!matchDiffuse && !matchNormal && !matchMr && !matchEmissive) continue
+        updated = true
+        items[i] =
+            if (replacement != null) {
+                item.copy(
+                    textureGlId = if (matchDiffuse) replacement else item.textureGlId,
+                    normalTexGlId = if (matchNormal) replacement else item.normalTexGlId,
+                    mrTexGlId = if (matchMr) replacement else item.mrTexGlId,
+                    emissiveTexGlId = if (matchEmissive) replacement else item.emissiveTexGlId,
+                )
+            } else {
+                item.copy(
+                    textureGlId = if (matchDiffuse) whiteTextureId else item.textureGlId,
+                    normalTexGlId = if (matchNormal) 0 else item.normalTexGlId,
+                    mrTexGlId = if (matchMr) 0 else item.mrTexGlId,
+                    emissiveTexGlId = if (matchEmissive) 0 else item.emissiveTexGlId,
+                    hasNormalMap = if (matchNormal) false else item.hasNormalMap,
+                    hasMrMap = if (matchMr) false else item.hasMrMap,
+                    hasEmissiveMap = if (matchEmissive) false else item.hasEmissiveMap,
+                )
+            }
+    }
+    return updated
+}
+
+/**
  * Retained dirty-invalidated draw-list cache that skips redundant per-frame `GlesDrawItem`
  * reconstruction & sorting whenever scene state, textures, and camera cell haven't changed.
  */
@@ -151,20 +197,79 @@ class RetainedGlesDrawCache<T>(
     private val cameraCellMeters: Float = DEFAULT_CAMERA_CELL_METERS,
 ) {
     private var cachedBuckets: GlesDrawListBuckets<T>? = null
+    private var cachedOpaque: MutableList<GlesDrawItem<T>>? = null
+    private var cachedTransparent: MutableList<GlesDrawItem<T>>? = null
+    private val referencedTextureIds = HashSet<Int>()
     private var lastSceneVersion: Long = -1L
     private var lastGlowOn: Boolean = true
     private var lastCamCellX: Int = Int.MIN_VALUE
     private var lastCamCellY: Int = Int.MIN_VALUE
     private var lastCamCellZ: Int = Int.MIN_VALUE
     private var dirty: Boolean = true
+    private var building: Boolean = false
+    private var invalidatedDuringBuild: Boolean = false
 
     var reuseHits: Long = 0L
         private set
     var rebuildCount: Long = 0L
         private set
 
+    internal val isDirty: Boolean
+        get() = dirty
+
+    internal fun isTextureReferenced(glId: Int): Boolean = referencedTextureIds.contains(glId)
+
     fun invalidate() {
         dirty = true
+        if (building) {
+            invalidatedDuringBuild = true
+        }
+    }
+
+    /**
+     * Synchronously rebinds or clears [oldGlId] in cached draw buckets before the GL texture
+     * handle is deleted.
+     *
+     * - If [oldGlId] is not referenced by any cached draw item, this is an O(1) no-op and [dirty]
+     *   remains unchanged.
+     * - If [replacementGlId] is non-zero (preview-mip promotion or media replacement), matching
+     *   diffuse and PBR texture handles are rebound in place without invalidating the cache.
+     * - If [replacementGlId] is `null` or `0` (LRU eviction or media pruning), matching diffuse
+     *   handles fall back to [whiteTextureId], matching PBR map handles reset to `0` with their
+     *   corresponding map flags cleared, and the cache is marked dirty so the next frame rebuilds.
+     */
+    fun onBeforeDestroyTexture(
+        oldGlId: Int,
+        replacementGlId: Int?,
+        whiteTextureId: Int,
+    ) {
+        if (oldGlId == 0 || !referencedTextureIds.contains(oldGlId)) return
+        val replacement = replacementGlId?.takeIf { it != 0 }
+        if (replacement == oldGlId) return
+
+        var matched = false
+        cachedOpaque?.let { opaque ->
+            if (rebindOrClearDrawItemsTexture(opaque, oldGlId, replacement, whiteTextureId)) {
+                matched = true
+            }
+        }
+        cachedTransparent?.let { transparent ->
+            if (rebindOrClearDrawItemsTexture(transparent, oldGlId, replacement, whiteTextureId)) {
+                matched = true
+            }
+        }
+
+        val _ = referencedTextureIds.remove(oldGlId)
+        if (!matched) return
+
+        if (replacement != null) {
+            val _ = referencedTextureIds.add(replacement)
+        } else {
+            if (whiteTextureId != 0) {
+                val _ = referencedTextureIds.add(whiteTextureId)
+            }
+            invalidate()
+        }
     }
 
     fun getOrRebuild(
@@ -195,26 +300,65 @@ class RetainedGlesDrawCache<T>(
             return existing
         }
 
-        val items = builder()
+        building = true
+        invalidatedDuringBuild = false
+        val items =
+            try {
+                builder()
+            } finally {
+                building = false
+            }
         val planned = GlesDrawListPlanner.planDrawLists(items)
         cachedBuckets = planned
+        cachedOpaque = planned.opaque as? MutableList<GlesDrawItem<T>>
+        cachedTransparent = planned.transparent as? MutableList<GlesDrawItem<T>>
+        rebuildReferencedTextureIds(planned)
         lastSceneVersion = sceneVersion
         lastGlowOn = glowOn
         lastCamCellX = cx
         lastCamCellY = cy
         lastCamCellZ = cz
-        dirty = hasPendingTextures
+        dirty = hasPendingTextures || invalidatedDuringBuild
+        invalidatedDuringBuild = false
         rebuildCount++
         return planned
     }
 
     fun clear() {
         cachedBuckets = null
+        cachedOpaque = null
+        cachedTransparent = null
+        referencedTextureIds.clear()
         lastSceneVersion = -1L
         lastCamCellX = Int.MIN_VALUE
         lastCamCellY = Int.MIN_VALUE
         lastCamCellZ = Int.MIN_VALUE
         dirty = true
+        invalidatedDuringBuild = false
+    }
+
+    private fun rebuildReferencedTextureIds(buckets: GlesDrawListBuckets<T>) {
+        referencedTextureIds.clear()
+        recordTextureIds(buckets.opaque)
+        recordTextureIds(buckets.transparent)
+    }
+
+    private fun recordTextureIds(items: List<GlesDrawItem<T>>) {
+        for (i in items.indices) {
+            val item = items[i]
+            if (item.textureGlId != 0) {
+                val _ = referencedTextureIds.add(item.textureGlId)
+            }
+            if (item.normalTexGlId != 0) {
+                val _ = referencedTextureIds.add(item.normalTexGlId)
+            }
+            if (item.mrTexGlId != 0) {
+                val _ = referencedTextureIds.add(item.mrTexGlId)
+            }
+            if (item.emissiveTexGlId != 0) {
+                val _ = referencedTextureIds.add(item.emissiveTexGlId)
+            }
+        }
     }
 
     companion object {

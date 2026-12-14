@@ -652,6 +652,37 @@ class AndroidSoundBackend private constructor(
         }
     }
 
+    /**
+     * Evict idle decoded PCM buffers under Android memory pressure.
+     * Holds [lock], preserves sounds referenced by active [channels] or [decodingPcm],
+     * and evicts least-recently-used idle entries down to 50% of current cached bytes on
+     * normal trim or all idle entries on aggressive trim.
+     */
+    fun trimMemory(aggressive: Boolean) {
+        synchronized(lock) {
+            if (released || pcmCache.isEmpty()) return
+            val busy = HashSet<UUID>(channels.size + decodingPcm.size)
+            for (c in channels.values) busy += c.soundId
+            busy.addAll(decodingPcm)
+            val targetBytes = if (aggressive) 0L else pcmCacheBytes / 2L
+            val it = pcmCache.entries.iterator()
+            while (it.hasNext() && (aggressive || pcmCacheBytes > targetBytes)) {
+                val (id, buf) = it.next()
+                if (id in busy) continue
+                pcmCacheBytes = (pcmCacheBytes - buf.size * 4L).coerceAtLeast(0L)
+                it.remove()
+            }
+        }
+    }
+
+    internal val cachedPcmCount: Int
+        get() = synchronized(lock) { pcmCache.size }
+
+    internal val cachedPcmBytes: Long
+        get() = synchronized(lock) { pcmCacheBytes }
+
+    internal fun isPcmCached(soundId: UUID): Boolean = synchronized(lock) { pcmCache.containsKey(soundId) }
+
     private fun onBinauralChannelFinished(channel: Int) {
         val finished = synchronized(lock) {
             val c = channels[channel]

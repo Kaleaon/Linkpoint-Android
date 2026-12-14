@@ -98,6 +98,7 @@ class BoundedRenderCachesTest {
         override var batterySaverEnabled: Boolean = false
         override var pictureInPictureMode: Boolean = false
         override var vsyncMode: VSyncMode = VSyncMode.DEFAULT
+        override var frameRateCap: FrameRateCap = FrameRateCap.DEFAULT
         override var hapticsEnabled: Boolean = true
         override var predictiveTexturePreloadingEnabled: Boolean = true
         override var backgroundWarmupEnabled: Boolean = true
@@ -537,7 +538,15 @@ class BoundedRenderCachesTest {
         assertTrue("Materials exposes trimCaches", materials.contains("fun trimCaches(aggressive: Boolean)"))
 
         assertTrue("ViewerHost registers active render engine", host.contains("fun registerActiveRenderEngine(engine: WorldRenderEngine)"))
-        assertTrue("ViewerHost forwards trimMemory to active engine", host.contains("activeRenderEngineRegistry.dispatchTrimMemory(aggressive)"))
+        assertTrue("ViewerHost forwards trimMemory to active engine", host.contains("activeRenderEngineRegistry.dispatchTrimMemory(tier)"))
+        assertTrue("WorldRenderer uses RenderThreadTrimDispatcher", worldRenderer.contains("RenderThreadTrimDispatcher("))
+        assertTrue("WorldRenderer trims gpuTextures on drain", worldRenderer.contains("gpuTextures.trimMemory(tier"))
+        assertTrue("WorldRenderer flushes Filament engine on stopped trim", worldRenderer.contains("engine.flushAndWait()"))
+        assertTrue("WorldRenderer cancels pending trim callbacks on destroy", worldRenderer.contains("trimDispatcher.cancel()"))
+        assertTrue("GlesWorldRenderer uses RenderThreadTrimDispatcher", glesRenderer.contains("RenderThreadTrimDispatcher("))
+        assertTrue("GlesWorldRenderer trims GLES textures on drain", glesRenderer.contains("textures?.trimMemory(tier"))
+        assertTrue("GlesWorldRenderer binds offscreen pbuffer on stopped trim", glesRenderer.contains("glContext.makeCurrentOffscreenStatus()"))
+        assertTrue("GlesWorldRenderer cancels pending trim callbacks on destroy", glesRenderer.contains("trimDispatcher.cancel()"))
         assertTrue("WorldScreen registers renderer with host", worldScreen.contains("host.registerActiveRenderEngine(renderer)"))
         assertTrue("WorldScreen unregisters renderer on dispose", worldScreen.contains("host.unregisterActiveRenderEngine(renderer)"))
     }
