@@ -218,6 +218,7 @@ class TeleportSessionLifecycleTest {
 
         val sim = FakeSim()
         val postedCalls = CopyOnWriteArrayList<Pair<String, String>>()
+        val postSignal = TestSignal()
         val http = object : Http {
             override suspend fun post(
                 url: String,
@@ -229,6 +230,7 @@ class TeleportSessionLifecycleTest {
             ): HttpResponse {
                 val text = body.toString(Charsets.UTF_8)
                 postedCalls += url to text
+                postSignal.signal()
                 return when (url) {
                     "http://sim.test/seed" -> HttpResponse(
                         200,
@@ -269,9 +271,8 @@ class TeleportSessionLifecycleTest {
             session.connect(login)
 
             // Wait for capabilities fetch so AgentPreferences URL is populated.
-            val capDeadline = System.currentTimeMillis() + 5_000L
-            while (session.capabilities.value["AgentPreferences"] == null && System.currentTimeMillis() < capDeadline) {
-                delay(20)
+            val _ = session.capabilities.awaitState(what = "AgentPreferences capability") {
+                it["AgentPreferences"] != null
             }
             assertEquals("http://sim.test/agent_prefs", session.capabilities.value["AgentPreferences"])
 
@@ -299,9 +300,8 @@ class TeleportSessionLifecycleTest {
 
             // Set local hover height and verify it posts LLSD XML to AgentPreferences without sending AgentSetAppearance.
             session.setLocalHoverHeight(0.25f, syncToGrid = true)
-            val postDeadline = System.currentTimeMillis() + 5_000L
-            while (postedCalls.none { it.first == "http://sim.test/agent_prefs" } && System.currentTimeMillis() < postDeadline) {
-                delay(20)
+            postSignal.awaitCondition(what = "POST to AgentPreferences capability") {
+                postedCalls.any { it.first == "http://sim.test/agent_prefs" }
             }
             val prefCall = postedCalls.lastOrNull { it.first == "http://sim.test/agent_prefs" }
             assertNotNull("Expected POST to AgentPreferences capability", prefCall)
@@ -319,10 +319,7 @@ class TeleportSessionLifecycleTest {
 
             // Verify syncAvatarAppearance encodes the avatar's actual bounding size.
             session.syncAvatarAppearance(serverParams)
-            val appDeadline = System.currentTimeMillis() + 5_000L
-            while (sim.packets.none { it.first == Msg.AgentSetAppearance } && System.currentTimeMillis() < appDeadline) {
-                delay(20)
-            }
+            val _ = sim.awaitPacket(Msg.AgentSetAppearance)
             val appearancePkt = sim.packets.lastOrNull { it.first == Msg.AgentSetAppearance }
             assertNotNull("Expected AgentSetAppearance packet", appearancePkt)
             val reader = WireReader(appearancePkt!!.second)
@@ -373,8 +370,8 @@ class TeleportSessionLifecycleTest {
     @Test
     fun teleportFromHigherCofVersionRegionAcceptsLowerCofVersionSelfAppearance() = runBlocking {
         val loopback = byteArrayOf(127, 0, 0, 1)
-        val queues = HashMap<String, java.util.concurrent.ConcurrentLinkedQueue<Map<String, Any?>>>()
-        fun queue(sim: String) = queues.getOrPut(sim) { java.util.concurrent.ConcurrentLinkedQueue() }
+        val queues = java.util.concurrent.ConcurrentHashMap<String, ScriptedEventQueue>()
+        fun queue(sim: String) = queues.computeIfAbsent(sim) { ScriptedEventQueue() }
         fun seed(sim: String) = "http://caps.test/$sim/seed"
         fun eq(sim: String) = "http://caps.test/$sim/eq"
         fun teleportFinishEvent(sim: FakeSim, seedUrl: String) = mapOf(
@@ -427,30 +424,12 @@ class TeleportSessionLifecycleTest {
             out.write(ByteArray(12))
             return Outgoing(Msg.AvatarAppearance, out.toByteArray(), reliable = false)
         }
-        suspend fun <T> eventually(timeoutMs: Long = 8_000, check: () -> T?): T {
-            val deadline = System.currentTimeMillis() + timeoutMs
-            while (System.currentTimeMillis() < deadline) {
-                check()?.let { return it }
-                delay(20)
-            }
-            throw AssertionError("Timed out waiting for condition")
-        }
 
         val http = FakeHttp { url, _ ->
             val simName = url.removePrefix("http://caps.test/").substringBefore('/')
             when {
                 url.endsWith("/seed") -> HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to eq(simName))).toByteArray())
-
-                url.endsWith("/eq") -> {
-                    val events = generateSequence { queue(simName).poll() }.toList()
-                    if (events.isEmpty()) {
-                        delay(30)
-                        HttpResponse(499, ByteArray(0))
-                    } else {
-                        HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to events)).toByteArray())
-                    }
-                }
-
+                url.endsWith("/eq") -> queue(simName).pollResponse()
                 else -> HttpResponse(404, ByteArray(0))
             }
         }
@@ -482,38 +461,44 @@ class TeleportSessionLifecycleTest {
                                 raw = emptyMap(),
                             ),
                         )
-                        eventually { session.capabilities.value["EventQueueGet"] }
+                        val _ = session.capabilities.awaitStateValue(timeoutMs = 8_000, what = "EventQueueGet cap") { it["EventQueueGet"] }
 
                         val originTex = UUID.fromString("10000000-0000-4000-8000-000000000010")
                         origin.inject(avatarAppearancePacket(sharedAgent, originTex, cofVersion = 10))
-                        val originState = eventually {
-                            session.scene.avatarAppearance(sharedAgent)?.takeIf { it.cofVersion == 10 }
+                        val originState = session.scene.awaitSceneValue(timeoutMs = 8_000, what = "origin cofVersion=10 appearance") {
+                            it.avatarAppearance(sharedAgent)?.takeIf { a -> a.cofVersion == 10 }
                         }
                         assertEquals(originTex, originState.textures?.default?.textureId)
 
                         // Teleport to a region that sends cofVersion = 0.
                         queue("origin").add(teleportFinishEvent(destZero, seed("destZero")))
-                        eventually { session.region.value?.takeIf { it.name == "NonSsaDest" } }
+                        val _ = session.region.awaitStateValue(timeoutMs = 8_000, what = "NonSsaDest region") {
+                            it?.takeIf { r -> r.name == "NonSsaDest" }
+                        }
 
                         val destZeroTex = UUID.fromString("20000000-0000-4000-8000-000000000000")
                         destZero.inject(avatarAppearancePacket(sharedAgent, destZeroTex, cofVersion = 0))
-                        val destZeroState = eventually {
-                            session.scene.avatarAppearance(sharedAgent)?.takeIf { it.textures?.default?.textureId == destZeroTex }
+                        val destZeroState = session.scene.awaitSceneValue(timeoutMs = 8_000, what = "destZero appearance") {
+                            it.avatarAppearance(sharedAgent)?.takeIf { a -> a.textures?.default?.textureId == destZeroTex }
                         }
                         assertEquals(0, destZeroState.cofVersion)
 
                         // Bump COF version back up to 10, then teleport to a region that sends cofVersion = 2.
                         val highTex = UUID.fromString("20000000-0000-4000-8000-000000000010")
                         destZero.inject(avatarAppearancePacket(sharedAgent, highTex, cofVersion = 10))
-                        eventually { session.scene.avatarAppearance(sharedAgent)?.takeIf { it.cofVersion == 10 } }
+                        val _ = session.scene.awaitSceneValue(timeoutMs = 8_000, what = "destZero cofVersion=10 appearance") {
+                            it.avatarAppearance(sharedAgent)?.takeIf { a -> a.cofVersion == 10 }
+                        }
 
                         queue("destZero").add(teleportFinishEvent(destTwo, seed("destTwo")))
-                        eventually { session.region.value?.takeIf { it.name == "LowCofDest" } }
+                        val _ = session.region.awaitStateValue(timeoutMs = 8_000, what = "LowCofDest region") {
+                            it?.takeIf { r -> r.name == "LowCofDest" }
+                        }
 
                         val destTwoTex = UUID.fromString("30000000-0000-4000-8000-000000000002")
                         destTwo.inject(avatarAppearancePacket(sharedAgent, destTwoTex, cofVersion = 2))
-                        val destTwoState = eventually {
-                            session.scene.avatarAppearance(sharedAgent)?.takeIf { it.textures?.default?.textureId == destTwoTex }
+                        val destTwoState = session.scene.awaitSceneValue(timeoutMs = 8_000, what = "destTwo appearance") {
+                            it.avatarAppearance(sharedAgent)?.takeIf { a -> a.textures?.default?.textureId == destTwoTex }
                         }
                         assertEquals(2, destTwoState.cofVersion)
                     } finally {

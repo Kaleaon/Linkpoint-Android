@@ -31,7 +31,7 @@ import java.util.UUID
 
 private class DirectReplyRecordingPoster : BackgroundNotificationPoster {
     val postedConversations = LinkedHashMap<Int, UnreadConversationSnapshot>()
-    val postSilentFlags = mutableListOf<Pair<Int, Boolean>>()
+    val postedOnlyAlertOnce = mutableListOf<Pair<Int, Boolean>>()
     var latestSummary: UnreadSummarySnapshot? = null
     var summaryPostCount = 0
     val sentUpdates = mutableListOf<Triple<DirectReplyRequest, String, Long>>()
@@ -40,9 +40,9 @@ private class DirectReplyRecordingPoster : BackgroundNotificationPoster {
 
     override fun ensureChannelsRegistered() = Unit
 
-    override fun postConversation(snapshot: UnreadConversationSnapshot, silent: Boolean) {
+    override fun postConversation(snapshot: UnreadConversationSnapshot, onlyAlertOnce: Boolean) {
         postedConversations[snapshot.notificationId] = snapshot
-        postSilentFlags += snapshot.notificationId to silent
+        postedOnlyAlertOnce += snapshot.notificationId to onlyAlertOnce
     }
 
     override fun postSummary(snapshot: UnreadSummarySnapshot) {
@@ -405,7 +405,7 @@ class ChatDirectReplyTest {
         val initialSnapshot = poster.postedConversations.values.first { it.title == "Alice" }
         assertEquals(1, initialSnapshot.totalUnreadCount)
         assertEquals(2, poster.latestSummary!!.totalUnreadCount)
-        assertEquals(false, poster.postSilentFlags.first { it.first == initialSnapshot.notificationId }.second)
+        assertEquals(false, poster.postedOnlyAlertOnce.first { it.first == initialSnapshot.notificationId }.second)
 
         val replyRequest = DirectReplyRequest(
             target = DirectReplyTarget.PrivateIm(peerId, sessionId, "Alice"),
@@ -420,7 +420,7 @@ class ChatDirectReplyTest {
         assertNotNull(updatedSnapshot)
         // Replying clears unread count to 0, posts silently, and refreshes summary to reflect only Bob's unread IM.
         assertEquals(0, updatedSnapshot!!.totalUnreadCount)
-        assertEquals(initialSnapshot.notificationId to true, poster.postSilentFlags.last())
+        assertEquals(initialSnapshot.notificationId to true, poster.postedOnlyAlertOnce.last())
         assertEquals(2, updatedSnapshot.messages.size)
         assertFalse(updatedSnapshot.messages[0].outgoing)
         assertTrue(updatedSnapshot.messages[1].outgoing)
@@ -441,6 +441,8 @@ class ChatDirectReplyTest {
         assertTrue(manager.onDirectReplySent(bobReply, senderName = "You", timestampMs = 3000L))
         assertNull(poster.latestSummary)
         assertTrue(NotificationIdAllocator.SUMMARY_NOTIFICATION_ID in poster.cancelled)
+        // Initial incoming IMs alert audibly; inline direct reply updates post silently.
+        assertEquals(listOf(false, false, true, true), poster.postedOnlyAlertOnce.map { it.second })
 
         // Disconnected failure delegates to poster.postDirectReplyDisconnected
         manager.onDirectReplyDisconnected(replyRequest)
@@ -547,6 +549,6 @@ class ChatDirectReplyTest {
         assertTrue(managerSource.contains("NotificationCompat.MessagingStyle"))
         assertTrue(managerSource.contains("reconnect = true"))
         assertTrue(managerSource.contains("RECONNECT_REQUEST_CODE_OFFSET = 300_000"))
-        assertTrue(managerSource.contains("builder.setOnlyAlertOnce(true)"))
+        assertTrue(managerSource.contains(".setOnlyAlertOnce(onlyAlertOnce)"))
     }
 }

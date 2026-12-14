@@ -837,6 +837,7 @@ class ViewerHost(
         context = app,
         scope = scope,
         settings = audioSettings,
+        cacheDir = File(app.cacheDir, "ui_sounds"),
         isAppInForeground = { appInForeground.value },
         isVoiceActive = {
             val vs = session.voice.state.value
@@ -1101,6 +1102,9 @@ class ViewerHost(
     val notifyInventoryOffers = MutableStateFlow(prefs.notifyInventoryOffers)
     val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
     val notifyChatBubbles = MutableStateFlow(prefs.notifyChatBubbles)
+
+    /** Optional auto-send after voice dictation completes in WorldChatBar (default off). */
+    val autoSendDictatedChat = MutableStateFlow(prefs.autoSendDictatedChat)
 
     val notificationToneUris = MutableStateFlow(
         BackgroundNotificationChannel.entries.associateWith { ch ->
@@ -1583,6 +1587,9 @@ class ViewerHost(
     val latestWorldStats = MutableStateFlow(WorldStats())
 
     init {
+        val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
+            uiSounds.release()
+        }
         McpRuntime.policyController = mcpPolicy
         McpRuntime.sessionBridge = mcpBridge
         McpRuntime.isSessionConnected = { session.state.value == ConnectionState.CONNECTED }
@@ -3958,6 +3965,10 @@ class ViewerHost(
         prefs.notifyChatBubbles = on
         notifyChatBubbles.value = on
     }
+    fun setAutoSendDictatedChat(on: Boolean) {
+        prefs.autoSendDictatedChat = on
+        autoSendDictatedChat.value = on
+    }
 
     /**
      * Persists [toneUri] for [channel], increments its Android notification channel revision
@@ -4811,6 +4822,7 @@ class ViewerHost(
         thumbstickPlacement.value = prefs.thumbstickPlacement
         quickTouchEnabled.value = prefs.quickTouchEnabled
         hapticFeedbackEnabled.value = prefs.hapticFeedbackEnabled
+        autoSendDictatedChat.value = prefs.autoSendDictatedChat
         hideSelfInMouselook.value = prefs.hideSelfInMouselook
         audioSettings.value = AudioSettings.load(prefs)
         session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())

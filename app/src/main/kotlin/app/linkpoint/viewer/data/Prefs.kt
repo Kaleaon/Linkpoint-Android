@@ -144,6 +144,9 @@ class Prefs(private val sp: SharedPreferences) {
     var voicePttToggleMode: Boolean
         get() = sp.getBoolean("voice_ptt_toggle_mode", false)
         set(v) = sp.edit { putBoolean("voice_ptt_toggle_mode", v) }
+    var autoSendDictatedChat: Boolean
+        get() = sp.getBoolean("auto_send_dictated_chat", false)
+        set(v) = sp.edit { putBoolean("auto_send_dictated_chat", v) }
     var customMusicUrl: String
         get() = sp.getString("custom_music_url", "") ?: ""
         set(v) = sp.edit { putString("custom_music_url", v.trim()) }

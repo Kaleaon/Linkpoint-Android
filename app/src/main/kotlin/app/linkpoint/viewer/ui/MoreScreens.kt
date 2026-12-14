@@ -1350,6 +1350,7 @@ internal fun SettingsScreen(
     var showLovenseControl by remember { mutableStateOf(false) }
     val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
     val reduceMotionEnabled by host.reduceMotionEnabled.collectAsState()
+    val autoSendDictatedChat by host.autoSendDictatedChat.collectAsState()
     val autoCapture by host.bugReporter.autoCaptureEnabled.collectAsState()
     val autoSaveDownloads by host.bugReporter.autoSaveToDownloadsEnabled.collectAsState()
     val developerMode by host.developerModeEnabled.collectAsState()
@@ -1577,6 +1578,20 @@ internal fun SettingsScreen(
                         checked = reduceMotionEnabled,
                         onCheckedChange = { enabled -> host.setReduceMotionEnabled(enabled) },
                         modifier = Modifier.testTag("settings_reduce_motion_toggle"),
+                    )
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.settings_auto_send_dictated_chat_title),
+                        summary =
+                        stringResource(
+                            if (autoSendDictatedChat) {
+                                R.string.settings_auto_send_dictated_chat_summary_on
+                            } else {
+                                R.string.settings_auto_send_dictated_chat_summary_off
+                            },
+                        ),
+                        checked = autoSendDictatedChat,
+                        onCheckedChange = { enabled -> host.setAutoSendDictatedChat(enabled) },
+                        modifier = Modifier.testTag("settings_auto_send_dictated_chat_toggle"),
                     )
                     ThemedCard(
                         modifier = Modifier.fillMaxWidth(),

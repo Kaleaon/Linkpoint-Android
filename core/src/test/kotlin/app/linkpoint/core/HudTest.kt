@@ -21,7 +21,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -354,15 +353,6 @@ class HudTest {
         assertEquals(502L, r.u32())
     }
 
-    private suspend fun <T> eventually(timeoutMs: Long = 10_000, what: String, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("timed out waiting for $what")
-    }
-
     @Test fun viewerSessionDragGrabSendsGrabThrottledUpdatesAndDeGrabIncludingCancel() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
@@ -374,7 +364,7 @@ class HudTest {
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test Resident", "pw", deviceId = "hud-grab-test"),
                 )
                 s.connect(login)
-                val pillar = eventually(what = "scene object #2") { s.scene.get(2L) }
+                val pillar = s.scene.awaitObject(2L)
                 val basePos = Vec3(0f, 0.2f, 0.3f)
                 assertTrue(s.beginTouchObject(pillar.localId, 0, basePos, Vec3(0.2f, 0.3f, 0f), Vec3(0.2f, 0.3f, 0f), nowMs = 1000L))
                 // Within 50ms throttle window -> suppressed.
@@ -384,8 +374,8 @@ class HudTest {
                 // Gesture release / cancel -> ObjectDeGrab sent.
                 assertTrue(s.endTouchObject(pillar.localId, 0, Vec3(0f, 0.3f, 0.4f), Vec3(0.3f, 0.4f, 0f), Vec3(0.3f, 0.4f, 0f)))
 
-                val touches = eventually(what = "ObjectGrab, ObjectGrabUpdate, ObjectDeGrab") {
-                    grid.touchesReceived.takeIf { it.size >= 3 }
+                val touches = grid.awaitState(what = "ObjectGrab, ObjectGrabUpdate, ObjectDeGrab") {
+                    it.touchesReceived.takeIf { t -> t.size >= 3 }
                 }
                 assertFalse(touches[0].isUpdate)
                 assertFalse(touches[0].isDeGrab)
@@ -414,11 +404,11 @@ class HudTest {
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Test Resident", "pw", deviceId = "hud-detach-test"),
                 )
                 s.connect(login)
-                eventually(what = "connected scene") { s.scene.get(2L) }
+                val _ = s.scene.awaitObject(2L)
                 // Allowed when no RLVa detach restriction is active.
                 assertTrue(s.detachWornObject(777L, "Top Right"))
-                val detached = eventually(what = "ObjectDetach packet") {
-                    grid.detachedObjectsReceived.takeIf { 777L in it }
+                val detached = grid.awaitState(what = "ObjectDetach packet") {
+                    it.detachedObjectsReceived.takeIf { d -> 777L in d }
                 }
                 assertTrue(777L in detached)
 

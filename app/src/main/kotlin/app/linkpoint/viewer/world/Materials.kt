@@ -306,6 +306,91 @@ internal object TextureRebindLogic {
 }
 
 /**
+ * Pure-Kotlin bidirectional index maintenance between bound textures (`textureBindings`) and
+ * material instances (`instanceTextures`), eliminating quadratic full-map scans when reclaiming
+ * retired [MaterialInstance]s.
+ */
+internal object TextureBindingIndexLogic {
+    fun <TEX, MI, SLOT> addBinding(
+        textureBindings: MutableMap<TEX, ArrayList<SLOT>>,
+        instanceTextures: MutableMap<MI, ArrayList<TEX>>,
+        texture: TEX,
+        instance: MI,
+        slot: SLOT,
+    ) {
+        textureBindings.getOrPut(texture) { ArrayList(4) }.add(slot)
+        val boundTextures = instanceTextures.getOrPut(instance) { ArrayList(4) }
+        if (!containsIdentity(boundTextures, texture)) {
+            boundTextures.add(texture)
+        }
+    }
+
+    fun <TEX, MI, SLOT> removeInstances(
+        textureBindings: MutableMap<TEX, ArrayList<SLOT>>,
+        instanceTextures: MutableMap<MI, ArrayList<TEX>>,
+        removedInstances: Set<MI>,
+        instanceOf: (SLOT) -> MI,
+    ) {
+        if (removedInstances.isEmpty()) return
+        val affectedTextures: MutableSet<TEX> = Collections.newSetFromMap(IdentityHashMap())
+        for (mi in removedInstances) {
+            val boundTextures = instanceTextures.remove(mi) ?: continue
+            for (i in 0 until boundTextures.size) {
+                affectedTextures.add(boundTextures[i])
+            }
+        }
+        for (tex in affectedTextures) {
+            val slots = textureBindings[tex] ?: continue
+            slots.removeAll { instanceOf(it) in removedInstances }
+            if (slots.isEmpty()) {
+                textureBindings.remove(tex)
+            }
+        }
+    }
+
+    fun <TEX, MI, SLOT> removeTexture(
+        textureBindings: MutableMap<TEX, ArrayList<SLOT>>,
+        instanceTextures: MutableMap<MI, ArrayList<TEX>>,
+        texture: TEX,
+        instanceOf: (SLOT) -> MI,
+    ): ArrayList<SLOT>? {
+        val slots = textureBindings.remove(texture) ?: return null
+        for (i in 0 until slots.size) {
+            val mi = instanceOf(slots[i])
+            val boundTextures = instanceTextures[mi] ?: continue
+            removeIdentity(boundTextures, texture)
+            if (boundTextures.isEmpty()) {
+                instanceTextures.remove(mi)
+            }
+        }
+        return slots
+    }
+
+    fun <TEX, MI, SLOT> clear(
+        textureBindings: MutableMap<TEX, ArrayList<SLOT>>,
+        instanceTextures: MutableMap<MI, ArrayList<TEX>>,
+    ) {
+        textureBindings.clear()
+        instanceTextures.clear()
+    }
+
+    private fun <T> containsIdentity(list: ArrayList<T>, target: T): Boolean {
+        for (i in 0 until list.size) {
+            if (list[i] === target) return true
+        }
+        return false
+    }
+
+    private fun <T> removeIdentity(list: ArrayList<T>, target: T) {
+        for (i in list.size - 1 downTo 0) {
+            if (list[i] === target) {
+                list.removeAt(i)
+            }
+        }
+    }
+}
+
+/**
  * Pure-Kotlin coordinator for background Filament `Material.compile(...)` shader variant warmups.
  *
  * Tracks scheduled and completed warmup counts thread-safely, targets only active scene variant
@@ -745,6 +830,9 @@ class Materials(
     /** Reverse index from each bound non-placeholder [Texture] to the [MaterialInstance] slots referencing it. */
     private val textureBindings = IdentityHashMap<Texture, ArrayList<BoundTextureSlot>>()
 
+    /** Reverse index from each [MaterialInstance] to the unique non-placeholder [Texture]s bound to it. */
+    private val instanceTextures = IdentityHashMap<MaterialInstance, ArrayList<Texture>>()
+
     /** Instances removed from lookup maps after a bound texture changed/evicted, reclaimed once detached from all renderables. */
     private val retiredInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val retiredLitInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
@@ -780,8 +868,13 @@ class Materials(
         useFlagParam: String?,
     ) {
         if (texture == null || texture === white || texture === whiteCubemap) return
-        textureBindings.getOrPut(texture) { ArrayList(4) }
-            .add(BoundTextureSlot(mi, cacheKind, cacheKey, textureParam, useFlagParam))
+        TextureBindingIndexLogic.addBinding(
+            textureBindings = textureBindings,
+            instanceTextures = instanceTextures,
+            texture = texture,
+            instance = mi,
+            slot = BoundTextureSlot(mi, cacheKind, cacheKey, textureParam, useFlagParam),
+        )
     }
 
     private fun retireFromCache(
@@ -881,7 +974,8 @@ class Materials(
      */
     fun reclaimUnusedRetired(activeNativeObjects: Set<Long>): Int {
         if (retiredInstances.isEmpty()) return 0
-        return MaterialRetirementLogic.reclaimUnused(
+        val removedInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
+        val reclaimed = MaterialRetirementLogic.reclaimUnused(
             retired = retiredInstances,
             activeNativeObjects = activeNativeObjects,
             nativeObjectOf = ::safeMaterialNativeObject,
@@ -891,12 +985,7 @@ class Materials(
                 retiredLitBlendInstances.remove(mi)
                 retiredUnlitInstances.remove(mi)
                 retiredUnlitBlendInstances.remove(mi)
-                val tbIt = textureBindings.entries.iterator()
-                while (tbIt.hasNext()) {
-                    val entry = tbIt.next()
-                    entry.value.removeAll { it.instance === mi }
-                    if (entry.value.isEmpty()) tbIt.remove()
-                }
+                removedInstances.add(mi)
             },
             onDestroy = { mi ->
                 // Issue #71: destroyMaterialInstance throws IllegalArgumentException
@@ -921,6 +1010,13 @@ class Materials(
                 }
             },
         )
+        TextureBindingIndexLogic.removeInstances(
+            textureBindings = textureBindings,
+            instanceTextures = instanceTextures,
+            removedInstances = removedInstances,
+            instanceOf = { it.instance },
+        )
+        return reclaimed
     }
 
     private var loggedRetiredDestroyRefusal = false
@@ -935,7 +1031,12 @@ class Materials(
     fun onBeforeDestroyTexture(oldTexture: Texture, replacement: Texture?) {
         val validReplacement = replacement?.takeIf { safeTextureNativeObject(it) != 0L }
         val target = validReplacement ?: white
-        val slots = textureBindings.remove(oldTexture)
+        val slots = TextureBindingIndexLogic.removeTexture(
+            textureBindings = textureBindings,
+            instanceTextures = instanceTextures,
+            texture = oldTexture,
+            instanceOf = { it.instance },
+        )
         TextureRebindLogic.rebindSlots(
             slots = slots,
             hasReplacement = validReplacement != null && validReplacement !== white && validReplacement !== whiteCubemap,
@@ -1862,7 +1963,7 @@ class Materials(
         destroyed = true
         cancelPendingWarmups()
         terrainInstance = null
-        textureBindings.clear()
+        TextureBindingIndexLogic.clear(textureBindings, instanceTextures)
         currentProjectorTexture = null
         currentProjectorShadowTexture = null
         hasProjectorShadowMatrix = false
