@@ -574,7 +574,7 @@ fun InventoryScreen(host: ViewerHost) {
                 val targetFolderId = inv.resolveLinkedFolderId(item)
                 if (targetFolderId != null) {
                     clearSearchAndFilters()
-                    filterState = filterState.copy(tab = InventoryTab.ALL)
+                    host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
                     path = inv.navigationPathTo(targetFolderId)
                 } else {
                     activeSheetTarget = InventoryTarget.Item(item)
