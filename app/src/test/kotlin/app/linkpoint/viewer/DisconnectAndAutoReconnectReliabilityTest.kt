@@ -294,7 +294,7 @@ class DisconnectAndAutoReconnectReliabilityTest {
             .substringAfter("private fun startOrUpdateViewerService(")
             .substringBefore("private fun scheduleAutoReconnect()")
         assertTrue(startOrUpdateFn.contains("syncForegroundService(statusOverride = statusText)"))
-        assertFalse(startOrUpdateFn.contains("ContextCompat.startForegroundService"))
+        assertFalse(startOrUpdateFn.contains("startForegroundService("))
 
         val connectedBranch = hostSrc
             .substringAfter("session.state.collect { st ->")
