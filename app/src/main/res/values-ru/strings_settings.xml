@@ -29,6 +29,15 @@
     <string name="settings_background_keep_wifi_on_summary_off">Выкл. — позволяет Android переводить Wi-Fi в спящий режим для экономии батареи</string>
     <string name="settings_background_keep_wifi_on_summary_on">Вкл. — удерживает блокировку Wi-Fi с низкой задержкой во время сессии для снижения разрывов в фоне</string>
     <string name="settings_background_keep_wifi_on_title">Не отключать Wi-Fi при подключении</string>
+    <string name="settings_cache_cached_grids_active_badge">Активный</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">Это удалит кэшированные файлы на диске для %1$s (%2$s). Активный грид и остальные кэшированные гриды останутся нетронутыми.</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="one">%1$s сохранено в %2$d гриде</item>
+        <item quantity="few">%1$s сохранено в %2$d гридах</item>
+        <item quantity="many">%1$s сохранено в %2$d гридах</item>
+        <item quantity="other">%1$s сохранено в %2$d гридах</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_title">Кэшированные гриды</string>
     <string name="settings_cache_confirm_clear_bucket_message">Удаляет все кэшированные файлы в %1$s. Ресурсы будут загружены снова при необходимости.</string>
     <string name="settings_cache_confirm_clear_bucket_title">Очистить кэш %1$s?</string>
     <string name="settings_cache_confirm_switch_root_action">Перенести и удалить</string>
@@ -190,6 +199,10 @@
     <string name="settings_language_system_default">Системный по умолчанию</string>
     <string name="settings_language_system_default_summary">Системный по умолчанию (%1$s)</string>
     <string name="settings_language_title">Язык</string>
+    <string name="settings_large_type_badge_on">КРУПНЫЙ ШРИФТ: ВКЛ.</string>
+    <string name="settings_large_type_summary_off">Обычный масштаб текста — включите для основного текста 18sp и мелких подписей 14sp во всех темах оформления</string>
+    <string name="settings_large_type_summary_on">Вкл. — увеличивает основной текст до 18sp и мелкие подписи до 14sp во всех темах оформления</string>
+    <string name="settings_large_type_title">Крупный шрифт</string>
     <string name="settings_lovense_active_objects_header">Активные объекты со скриптами (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">Разрешить на сессию</string>
     <string name="settings_lovense_consent_deny">Отклонить</string>

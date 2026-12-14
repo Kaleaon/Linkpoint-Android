@@ -247,7 +247,8 @@ class AppLanguageAndPickerContractTest {
     fun loginScreenAndLanguagePickerObserveConfigurationLocaleAndExposeA11yAndDraftLifecycle() {
         val loginSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")
         assertTrue(loginSrc.contains("LocalConfiguration.current"))
-        assertTrue(loginSrc.contains("configuration.locales.isEmpty"))
+        assertTrue(loginSrc.contains("AppLocaleController.resolveSystemLocale("))
+        assertFalse(loginSrc.contains("configuration.locales.isEmpty"))
         assertTrue(loginSrc.contains("remember(appLanguageTag, systemLocale)"))
         assertTrue(loginSrc.contains("AppLanguages.pillCode(appLanguageTag, systemLocale)"))
         assertTrue(loginSrc.contains("R.string.shell_login_language_cd"))
@@ -263,9 +264,27 @@ class AppLanguageAndPickerContractTest {
 
         val pickerSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LanguagePicker.kt")
         assertTrue(pickerSrc.contains("LocalConfiguration.current"))
-        assertTrue(pickerSrc.contains("configuration.locales.isEmpty"))
+        assertTrue(pickerSrc.contains("AppLocaleController.resolveSystemLocale("))
+        assertFalse(pickerSrc.contains("configuration.locales.isEmpty"))
         assertTrue(pickerSrc.contains("remember(systemLocale) { AppLanguages.systemDefaultNativeName(systemLocale) }"))
         assertTrue(pickerSrc.contains("systemLocale = systemLocale"))
+
+        val moreSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt") +
+            "\n" + readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt")
+        assertTrue(moreSrc.contains("LocalConfiguration.current"))
+        assertTrue(moreSrc.contains("AppLocaleController.resolveSystemLocale("))
+        assertTrue(moreSrc.contains("AppLanguages.systemDefaultNativeName(systemLocale)"))
+        assertFalse(
+            "Settings language panel must pass resolved OS locale to systemDefaultNativeName",
+            moreSrc.contains("systemDefaultNativeName()"),
+        )
+
+        val controllerSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/locale/AppLocaleController.kt")
+        assertFalse(
+            "AppLocaleController must not cache a stale startup locale",
+            controllerSrc.contains("initialSystemLocale"),
+        )
+        assertTrue(controllerSrc.contains("resolveSystemLocale(context)"))
 
         val viewerHostSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
         assertTrue(viewerHostSrc.contains("private var loginFormDraft: LoginFormDraft? = null"))
@@ -493,6 +512,75 @@ class AppLanguageAndPickerContractTest {
         )
         assertEquals("ar", api32Tag)
         assertTrue(AppLanguages.isRtl(api32Tag, Locale.US))
+    }
+
+    @Test
+    fun resolveSystemLocaleUsesLocaleManagerOnApi33AndFallsBackToSystemResourcesAndDefault() {
+        val api33PlatformLocale = AppLocaleController.resolveSystemLocaleInternal(
+            sdkInt = 33,
+            readPlatformSystemLocale = { Locale.US },
+            readSystemResourcesLocale = { error("Resources.getSystem() must not be read when LocaleManager provides a system locale") },
+            fallbackLocale = { Locale.JAPAN },
+        )
+        assertEquals(Locale.US, api33PlatformLocale)
+
+        val api33UnavailableManagerFallback = AppLocaleController.resolveSystemLocaleInternal(
+            sdkInt = 33,
+            readPlatformSystemLocale = { null },
+            readSystemResourcesLocale = { Locale.FRANCE },
+            fallbackLocale = { Locale.JAPAN },
+        )
+        assertEquals(Locale.FRANCE, api33UnavailableManagerFallback)
+
+        val api32SystemResources = AppLocaleController.resolveSystemLocaleInternal(
+            sdkInt = 32,
+            readPlatformSystemLocale = { error("LocaleManager must not be queried below API 33") },
+            readSystemResourcesLocale = { Locale.GERMANY },
+            fallbackLocale = { Locale.JAPAN },
+        )
+        assertEquals(Locale.GERMANY, api32SystemResources)
+
+        val api26SystemResources = AppLocaleController.resolveSystemLocaleInternal(
+            sdkInt = 26,
+            readPlatformSystemLocale = { error("LocaleManager must not be queried below API 33") },
+            readSystemResourcesLocale = { Locale.ITALY },
+            fallbackLocale = { Locale.JAPAN },
+        )
+        assertEquals(Locale.ITALY, api26SystemResources)
+
+        val api33EmptyFallback = AppLocaleController.resolveSystemLocaleInternal(
+            sdkInt = 33,
+            readPlatformSystemLocale = { null },
+            readSystemResourcesLocale = { null },
+            fallbackLocale = { Locale.UK },
+        )
+        assertEquals(Locale.UK, api33EmptyFallback)
+
+        val api32EmptyFallback = AppLocaleController.resolveSystemLocaleInternal(
+            sdkInt = 32,
+            readPlatformSystemLocale = { error("LocaleManager must not be queried below API 33") },
+            readSystemResourcesLocale = { null },
+            fallbackLocale = { Locale.CANADA_FRENCH },
+        )
+        assertEquals(Locale.CANADA_FRENCH, api32EmptyFallback)
+    }
+
+    @Test
+    fun languageRecoveryUsesLiveSystemLocaleWhenActiveAppLanguageDiffers() {
+        val liveSystemLocale = AppLocaleController.resolveSystemLocaleInternal(
+            sdkInt = 33,
+            readPlatformSystemLocale = { Locale.US },
+            readSystemResourcesLocale = { Locale.JAPAN },
+            fallbackLocale = { Locale.JAPAN },
+        )
+        assertEquals("English", AppLanguages.systemDefaultNativeName(liveSystemLocale))
+        val (includeSystemDefault, matches) = AppLanguages.filter(
+            query = "English",
+            systemDefaultLabel = "システムのデフォルト",
+            systemLocale = liveSystemLocale,
+        )
+        assertTrue(includeSystemDefault)
+        assertEquals(listOf("en"), matches.map { it.tag })
     }
 
     @Test

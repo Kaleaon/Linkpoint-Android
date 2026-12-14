@@ -68,6 +68,7 @@ import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
+import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.TeleportHistoryEntry
@@ -140,6 +141,7 @@ import app.linkpoint.viewer.audio.NotificationTonePreviewController
 import app.linkpoint.viewer.audio.ParcelAudioPlayer
 import app.linkpoint.viewer.audio.SoundController
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
+import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundPolicy
 import app.linkpoint.viewer.data.AvatarOverrideCodec
@@ -161,7 +163,6 @@ import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.ThumbstickPlacement
-import app.linkpoint.viewer.data.bootstrapFirstLaunchGraphicsPreset
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
@@ -620,20 +621,6 @@ class ScreenSubViewRegistry(
     }
 }
 
-/** Progress state for the Inventory boxed-object Quick Unpacker flow. */
-sealed class UnpackProgressState {
-    data object Idle : UnpackProgressState()
-    data class Working(val itemName: String, val stepLabel: String) : UnpackProgressState()
-    data class Done(val itemName: String, val summary: String) : UnpackProgressState()
-    data class Unconfirmed(
-        val itemName: String,
-        val reason: String,
-        val boxLocalId: Long,
-        val hasNoCopyContents: Boolean = false,
-    ) : UnpackProgressState()
-    data class Error(val itemName: String, val reason: String) : UnpackProgressState()
-}
-
 /** Hoisted Phototools / Quick-Prefs EEP sky preset and sun orientation state. */
 data class PhototoolsSkyState(
     val activePreset: String = "Region",
@@ -655,7 +642,6 @@ class ViewerHost(
     private val avatarPoserController by lazy { ViewerHostAvatarPoserController(this) }
     private val mcpController by lazy { ViewerHostMcpController(this) }
     private val settingsBackupController by lazy { ViewerHostSettingsBackupController(this) }
-    private val shoppingUnpackerController by lazy { ViewerHostShoppingUnpackerController(this) }
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + bugReporter.coroutineExceptionHandler)
     val deviceTier: DeviceTier
         get() = prefs.deviceTierDefaults.tier
@@ -755,6 +741,12 @@ class ViewerHost(
     /** Display label of the grid whose cache namespace is currently active. */
     val activeGridDisplayLabel = MutableStateFlow(initialGrid.label)
 
+    /** Centralized startup memory budget profile scaled to JVM heap, device RAM, and VRAM budget. */
+    val memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(
+        context = app,
+        vramBudgetMb = prefs.vramBudgetMb,
+    )
+
     /** Serializes per-grid cache switches, custom-grid deletions, and world-entry cache transitions. */
     private val gridCacheMutex = Mutex()
 
@@ -765,6 +757,7 @@ class ViewerHost(
         initialDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
         initialStreamingEnabled = prefs.isCacheBucketEnabled(CacheBucket.STREAMING),
         initialDownloadsEnabled = prefs.isCacheBucketEnabled(CacheBucket.DOWNLOADS),
+        initialMemoryCacheBytes = memoryBudgetProfile.coilMemoryCacheBytes,
         isMediaSessionActive = { parcelAudioRef?.state?.value?.isAnyStreamActive == true },
     ).also { streamingCacheRef = it }
 
@@ -875,20 +868,42 @@ class ViewerHost(
         }
         return current
     }
-    val textureMemoryTier: TextureMemoryTier = RenderBackendProbe.detectTextureMemoryTier(app)
+    val textureMemoryTier: TextureMemoryTier = TextureMemoryTier.fromDeviceTier(deviceTier)
     val textures = TextureFetcher.forMemoryTier(
         tier = textureMemoryTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value["GetTexture"] },
         diskCache = caches.textures,
+        maxDecodedCacheBytes = memoryBudgetProfile.textureDecodedCacheBytes,
+        maxMipCacheBytes = memoryBudgetProfile.textureMipCacheBytes,
         generateCpuMipChain = false,
+        maxStagedRawBytes = memoryBudgetProfile.textureStagedRawBytes,
     )
-    val sculpts = SculptFetcher(http, scope, { session.capabilities.value["GetTexture"] }, diskCache = caches.meshesAssets)
-    val meshes = MeshFetcher(http, scope, { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } }, diskCache = caches.meshesAssets)
+    val sculpts = SculptFetcher(
+        http = http,
+        scope = scope,
+        capability = { session.capabilities.value["GetTexture"] },
+        diskCache = caches.meshesAssets,
+        maxCachedBytes = memoryBudgetProfile.sculptCacheBytes,
+    )
+    val meshes = MeshFetcher(
+        http = http,
+        scope = scope,
+        capability = { session.capabilities.value.let { it["GetMesh2"] ?: it["GetMesh"] } },
+        diskCache = caches.meshesAssets,
+        maxRawCacheBytes = memoryBudgetProfile.meshRawCacheBytes,
+        maxDecodedCacheBytes = memoryBudgetProfile.meshDecodedCacheBytes,
+    )
 
     /** PBR glTF 2.0 material assets (design §6, step 3b): cached in dedicated glTF disk bucket. */
-    val materials = MaterialFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.gltfAssets)
+    val materials = MaterialFetcher(
+        http = http,
+        scope = scope,
+        capability = { session.capabilities.value["ViewerAsset"] },
+        diskCache = caches.gltfAssets,
+        maxCachedBytes = memoryBudgetProfile.materialCacheBytes,
+    )
 
     /** Legacy Blinn-Phong material alpha modes & cutoffs fetched from the RenderMaterials capability. */
     val legacyMaterials = LegacyMaterialFetcher(http, scope, { session.capabilities.value["RenderMaterials"] })
@@ -897,7 +912,13 @@ class ViewerHost(
     val animations = AnimFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.meshesAssets)
 
     /** Sound assets come from the region's ViewerAsset capability, backed by persistent disk cache. */
-    val sounds = SoundFetcher(http, scope, { session.capabilities.value["ViewerAsset"] }, diskCache = caches.sounds)
+    val sounds = SoundFetcher(
+        http = http,
+        scope = scope,
+        capability = { session.capabilities.value["ViewerAsset"] },
+        maxCacheBytes = memoryBudgetProfile.soundRawCacheBytes,
+        diskCache = caches.sounds,
+    )
 
     /** Persist and apply WebRTC voice audio processing settings (AEC, AGC, 5-level NS). */
     fun updateVoiceProcessingSettings(settings: VoiceProcessingSettings) {
@@ -912,7 +933,11 @@ class ViewerHost(
     val audioFocusCoordinator = AppAudioFocusCoordinator(app)
 
     /** Native Android WebRTC voice engine wired into `session.voice.engine`. */
-    val voiceEngine = AndroidWebRtcVoiceEngine(app, audioFocusCoordinator)
+    val voiceEngine = AndroidWebRtcVoiceEngine(
+        context = app,
+        audioFocusCoordinator = audioFocusCoordinator,
+        onAudioModeChanged = { systemAudioPolicyGate.warmUpAsync() },
+    )
 
     /** Unified hardware keyboard (SL defaults) + game controller input controller. */
     val worldInput = WorldInputController(
@@ -930,6 +955,7 @@ class ViewerHost(
         settings = audioSettings,
         soundStageDir = File(caches.rootDirectory(), "sound_stage"),
         powerProfile = session.powerProfile,
+        maxPcmCacheBytes = memoryBudgetProfile.soundPcmCacheBytes,
     ).also { soundControllerRef = it }
 
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
@@ -965,6 +991,7 @@ class ViewerHost(
         senderId: UUID? = null,
         respectDoNotDisturb: Boolean = true,
         channel: BackgroundNotificationChannel? = null,
+        cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(effect),
     ) {
         val effectiveChannel = channel ?: LocalUiSounds.notificationChannelFor(effect)
         if (effectiveChannel != null && Prefs.isSilentNotificationTone(notificationToneUris.value[effectiveChannel])) {
@@ -977,6 +1004,7 @@ class ViewerHost(
                 respectDoNotDisturb = respectDoNotDisturb,
                 senderId = senderId,
                 mutedIds = session.mutedIds.value,
+                cooldownBucket = cooldownBucket,
             )
         ) {
             val played = if (channel != null) {
@@ -985,7 +1013,7 @@ class ViewerHost(
                 uiSounds.play(effect)
             }
             if (played) {
-                uiSoundPolicy.recordPlayed(effect.category)
+                uiSoundPolicy.recordPlayed(cooldownBucket)
             }
         }
     }
@@ -1001,12 +1029,13 @@ class ViewerHost(
         scriptPermissions = session.scriptPermissions,
         paymentNotices = session.paymentNotices,
         groupNotices = session.groupNotices,
-        playSound = { effect, senderId, respectDoNotDisturb, channel ->
+        playSound = { effect, senderId, respectDoNotDisturb, channel, cooldownBucket ->
             playUiSound(
                 effect = effect,
                 senderId = senderId,
                 respectDoNotDisturb = respectDoNotDisturb,
                 channel = channel?.toNotificationChannel(),
+                cooldownBucket = cooldownBucket,
             )
         },
         keywordMatcherProvider = ::currentKeywordMatcher,
@@ -1158,7 +1187,43 @@ class ViewerHost(
     private val aoController = ClientAoController()
     val aoProfile = MutableStateFlow(AoProfile())
     val aoRuntime = MutableStateFlow(AoRuntimeState())
-    val unpackProgress = MutableStateFlow<UnpackProgressState>(UnpackProgressState.Idle)
+    private val boxUnpackCoordinator = BoxUnpackCoordinator(
+        scope = scope,
+        gateway = object : BoxUnpackGateway {
+            override fun isConnected(): Boolean = session.state.value == ConnectionState.CONNECTED
+            override fun selfId(): UUID? = session.selfId
+            override fun sceneSnapshot(): List<SimObject> = session.scene.snapshot()
+            override fun objectProperties(): Map<UUID, ObjectPropertiesInfo> = session.objectProperties.value
+            override fun taskInventoryStates(): Map<UUID, TaskInventoryLoadState> = session.taskInventoryStates.value
+            override fun taskInventories(): Map<UUID, List<TaskInventoryItem>> = session.taskInventories.value
+            override val inventoryDeliveries get() = session.inventoryDeliveries
+            override fun folderItemIds(folderId: UUID): Set<UUID> = session.inventory.value.items[folderId].orEmpty().mapTo(HashSet()) { it.id }
+            override fun receivedItemsOrObjectsFolderId(): UUID = session.receivedItemsOrObjectsFolderId()
+            override fun rezInventoryItem(item: InventoryItem): Vec3 = session.rezInventoryItem(item)
+            override fun inspectObject(localId: Long) = session.inspectObject(localId)
+            override fun requestTaskInventory(localId: Long) = session.requestTaskInventory(localId)
+            override suspend fun createInventoryFolderAsync(parentId: UUID, name: String): UUID = session.createInventoryFolderAsync(parentId, name)
+            override fun copyTaskInventoryToFolder(localId: Long, folderId: UUID, itemId: UUID) = session.copyTaskInventoryToFolder(localId, folderId, itemId)
+            override suspend fun fetchInventoryFolder(folderId: UUID) = session.fetchInventoryFolder(folderId)
+            override fun takeObject(localId: Long) = session.takeObject(localId)
+            override fun wearFolderOutfitItems(folderId: UUID): Int = session.wearFolderOutfitItems(folderId)
+        },
+        messages = BoxUnpackMessages(
+            folderCreateFailed = { boxName ->
+                app.getString(R.string.world_build_studio_copy_folder_create_failed, boxName)
+            },
+            folderRefreshFailed = { boxName ->
+                app.getString(R.string.world_build_studio_copy_folder_refresh_failed, boxName)
+            },
+            wearFailed = { boxName ->
+                app.getString(R.string.world_build_studio_copy_wear_failed, boxName)
+            },
+        ),
+        onUnpackSucceeded = {
+            playUiSound(UiSoundEffect.INVENTORY_UNPACKED, respectDoNotDisturb = false)
+        },
+    )
+    val unpackProgress: StateFlow<UnpackProgressState> = boxUnpackCoordinator.unpackProgress
     val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
     val layout: MutableStateFlow<String> = MutableStateFlow(LayoutPacks.byKey(prefs.layoutKey).key)
     val appLanguageTag: MutableStateFlow<String> = MutableStateFlow(
@@ -1184,10 +1249,6 @@ class ViewerHost(
 
     /** Hardware capability profile probed at startup without opening EGL or Vulkan. */
     val deviceCapabilityProfile: DeviceCapabilityProfile = DeviceCapabilityProbe.probe(app)
-
-    init {
-        val _ = bootstrapFirstLaunchGraphicsPreset(prefs, recommendedGraphicsPreset)
-    }
 
     /** Dynamic-sky IBL flag (design §6): on by default; Settings → Graphics toggles it. */
     val dynamicSkyIbl = MutableStateFlow(prefs.dynamicSkyIbl)
@@ -1409,6 +1470,7 @@ class ViewerHost(
     )
 
     private val _notificationPermissionVersion = MutableStateFlow(0)
+    private val parcelAudioLocaleRefresh = MutableStateFlow(0)
 
     /** Increments whenever an in-app POST_NOTIFICATIONS prompt completes so Settings refreshes immediately. */
     val notificationPermissionVersion: StateFlow<Int> = _notificationPermissionVersion.asStateFlow()
@@ -1533,10 +1595,13 @@ class ViewerHost(
         session.setForeground(inForeground)
         syncPowerWifiLock()
         if (!inForeground) {
+            systemAudioPolicyGate.stopObserving()
             uiSounds.onAppBackgrounded()
             notificationTonePreview.stop()
         }
         if (inForeground) {
+            systemAudioPolicyGate.startObserving()
+            systemAudioPolicyGate.warmUpAsync()
             backgroundNotifications.onAppForegrounded()
             if (session.state.value != ConnectionState.DISCONNECTED) {
                 connectivityObserver.refreshNow()
@@ -1753,7 +1818,7 @@ class ViewerHost(
             totalMemBytes = deviceCapabilityProfile.totalRamBytes,
             isLowRamDevice = deviceCapabilityProfile.isLowRamDevice,
         )
-        updateVramBudgetMb(prefs.vramBudgetMb)
+        applyBudgetProfile(memoryBudgetProfile)
     }
 
     /** Live predictive mipmap preloading telemetry for Settings and diagnostics. */
@@ -1796,6 +1861,9 @@ class ViewerHost(
 
     /** Optional Liquid Glass AGSL refractive shaders, frosted backdrop blur, and silk wave atmosphere. */
     val glassEffectsEnabled = MutableStateFlow(prefs.glassEffectsEnabled)
+
+    /** Semantic Large Type typography scale across all layout packs. */
+    val largeTypeEnabled = MutableStateFlow(prefs.largeTypeEnabled)
 
     /** Debug builds only: a tab to switch to (set by an intent extra). */
     val debugTab = MutableStateFlow<String?>(null)
@@ -1949,9 +2017,12 @@ class ViewerHost(
 
     init {
         val _ = scope.coroutineContext[kotlinx.coroutines.Job]?.invokeOnCompletion {
+            systemAudioPolicyGate.stopObserving()
             uiSounds.release()
             notificationTonePreview.release()
         }
+        systemAudioPolicyGate.startObserving()
+        systemAudioPolicyGate.warmUpAsync()
         val _ = scope.launch(Dispatchers.IO) {
             val activeStagedPath = (pendingInboundUpload.value as? PendingInboundUpload.StagedImage)?.filePath
             val _ = InboundShareStager.cleanupStaleFiles(app.cacheDir, keepFilePath = activeStagedPath)
@@ -2067,6 +2138,7 @@ class ViewerHost(
                     block()
                 }
             },
+            onEvictHttpConnections = { http.evictIdleConnections() },
             probeOrReconnect = { session.probeOrReconnectAfterHandover() },
             rebindTransport = { session.probeOrReconnectAfterHandover() },
             onVoiceHandover = { session.voice.onNetworkHandover() },
@@ -2269,7 +2341,7 @@ class ViewerHost(
                     incomingCallRingtone.stop()
                     VoiceCallNotifications.dismissIncomingCall(app)
                     subViews.reset()
-                    unpackProgress.value = UnpackProgressState.Idle
+                    boxUnpackCoordinator.reset()
                     miniMapState.update { it.copy(activeWaypoint = null) }
                     aoController.reset()
                     aoRuntime.value = AoRuntimeState(
@@ -2669,7 +2741,8 @@ class ViewerHost(
             kotlinx.coroutines.flow.combine(
                 parcelAudio.mediaNotificationState,
                 audioSettings,
-            ) { mediaState, audio ->
+                parcelAudioLocaleRefresh,
+            ) { mediaState, audio, _ ->
                 mediaState to audio.masterMuted
             }.collect { (mediaState, masterMuted) ->
                 withContext(Dispatchers.Main) {
@@ -3282,6 +3355,7 @@ class ViewerHost(
             backgroundCache.resetPendingWrites()
             clearInMemoryAssetCaches(clearStagedSoundFiles = false)
             caches.switchGrid(targetKey)
+            backgroundCache.resetPendingWrites()
             val newGridRoot = caches.rootDirectory()
             soundController.switchCacheDirectory(File(newGridRoot, "sound_stage"))
             streamingCache.reconfigure(
@@ -3408,13 +3482,17 @@ class ViewerHost(
     /** Clear all cache buckets for the currently active grid only, leaving other grids intact. */
     fun clearAllCaches() {
         scope.launch(Dispatchers.IO) {
-            withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
-            backgroundCache.resetPendingWrites()
-            clearInMemoryAssetCaches(clearStagedSoundFiles = true)
-            caches.clearAll()
-            cacheOverview.value = caches.overview()
-            withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
+            clearActiveGridCachesOnIo()
         }
+    }
+
+    private suspend fun clearActiveGridCachesOnIo() {
+        withContext(Dispatchers.Main) { parcelAudio.releaseActivePlayersForCacheReset() }
+        backgroundCache.resetPendingWrites()
+        clearInMemoryAssetCaches(clearStagedSoundFiles = true)
+        caches.clearAll()
+        cacheOverview.value = caches.overview()
+        withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
     }
 
     /** Clear cached data across ALL grids (active + inactive grids + any legacy un-namespaced caches). */
@@ -3428,6 +3506,31 @@ class ViewerHost(
             withContext(Dispatchers.Main) { parcelAudio.reconnectActiveStreams() }
         }
     }
+
+    /**
+     * Clear cached data for a single grid identified by [gridKey].
+     * Checks [AssetCacheManager.activeGridKey] inside [Dispatchers.IO] so UI callers never block
+     * on `AssetCacheManager.lock` while another deletion is running: clears the active grid via
+     * [clearActiveGridCachesOnIo] when [gridKey] matches the active grid, or deletes only the
+     * inactive grid directory without disturbing active caches or media otherwise.
+     */
+    fun clearGridCache(gridKey: String) {
+        val targetKey = GridCacheKey.sanitize(gridKey)
+        scope.launch(Dispatchers.IO) {
+            if (targetKey == caches.activeGridKey()) {
+                clearActiveGridCachesOnIo()
+                return@launch
+            }
+            caches.clearGrid(targetKey)
+            cacheOverview.value = caches.overview()
+        }
+    }
+
+    /**
+     * Resolve a human-readable display label for a per-grid cache directory key, matching built-in
+     * presets and saved [customGrids] before falling back to [gridKey].
+     */
+    fun resolveGridDisplayLabel(gridKey: String): String = resolveGridCacheDisplayLabel(gridKey, customGrids.value)
 
     fun setCacheAutoPurgeEnabled(enabled: Boolean) {
         prefs.cacheAutoPurgeEnabled = enabled
@@ -4339,6 +4442,11 @@ class ViewerHost(
         glassEffectsEnabled.value = enabled
     }
 
+    fun setLargeTypeEnabled(enabled: Boolean) {
+        prefs.largeTypeEnabled = enabled
+        largeTypeEnabled.value = enabled
+    }
+
     fun setAppLanguage(tag: String) {
         val normalized = AppLocaleController.writeStoredTag(prefs, tag)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -4350,6 +4458,11 @@ class ViewerHost(
 
     internal fun syncAppLanguageTagFromPlatform(tag: String) {
         appLanguageTag.value = AppLocaleController.normalizeStoredTag(tag)
+    }
+
+    fun refreshParcelAudioLocale() {
+        parcelAudio.refreshLocale()
+        parcelAudioLocaleRefresh.value += 1
     }
 
     fun setDynamicSkyIbl(on: Boolean) {
@@ -4501,7 +4614,11 @@ class ViewerHost(
     fun setVramBudgetMb(mb: Int) {
         prefs.vramBudgetMb = mb
         vramBudgetMb.value = prefs.vramBudgetMb
-        sharedRenderPool.updateVramBudgetMb(prefs.vramBudgetMb)
+        sharedRenderPool.updateVramBudgetMb(
+            vramBudgetMb = prefs.vramBudgetMb,
+            maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
+            totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
+        )
     }
 
     fun setMaxAvatarComplexity(arc: Int) {
@@ -5822,13 +5939,19 @@ class ViewerHost(
 
     // ---- Per-Account Chat & IM Logs (Zero-Permission App-Private Storage) ----------------------
 
+    private fun connectedSelfName(): String? = if (session.state.value == ConnectionState.CONNECTED) {
+        session.selfName?.takeIf { it.isNotBlank() }
+    } else {
+        null
+    }
+
     fun activeAccountKey(): String {
         val grid = prefs.gridKey.ifBlank { "agni" }
-        val name = session.selfName?.takeIf { it.isNotBlank() } ?: prefs.rememberedName.ifBlank { "resident" }
+        val name = connectedSelfName() ?: prefs.rememberedName.ifBlank { "resident" }
         return "${grid}_$name"
     }
 
-    fun activeAccountLabel(): String = session.selfName?.takeIf { it.isNotBlank() } ?: prefs.rememberedName.ifBlank { "Resident" }
+    fun activeAccountLabel(): String = connectedSelfName() ?: prefs.rememberedName.ifBlank { "Resident" }
 
     fun setChatLogsEnabled(enabled: Boolean) {
         prefs.chatLogsEnabled = enabled
@@ -6110,35 +6233,47 @@ class ViewerHost(
         }
     }
 
-    // ---- Shopping Tools: Guided Boxed-Object Quick Unpacker (delegated to ViewerHostShoppingUnpackerController) ----
+    // ---- Shopping Tools: Guided Boxed-Object Quick Unpacker ----
 
-    fun dismissUnpackProgress() = shoppingUnpackerController.dismissUnpackProgress()
+    fun dismissUnpackProgress() {
+        boxUnpackCoordinator.dismiss()
+    }
 
     /** Manual safe recovery invoked when the resident taps Take Box on the unconfirmed banner. */
-    fun takeUnpackedBox(localId: Long) = shoppingUnpackerController.takeUnpackedBox(localId)
+    fun takeUnpackedBox(localId: Long) {
+        if (session.state.value == ConnectionState.CONNECTED) {
+            val _ = runCatching { session.takeObject(localId) }
+        }
+        boxUnpackCoordinator.dismiss()
+    }
 
     /** Manual cleanup invoked only when the resident explicitly confirms box deletion. */
-    fun deleteUnpackedBox(localId: Long) = shoppingUnpackerController.deleteUnpackedBox(localId)
+    fun deleteUnpackedBox(localId: Long) {
+        if (session.state.value == ConnectionState.CONNECTED) {
+            val _ = runCatching { session.deleteObject(localId) }
+        }
+        boxUnpackCoordinator.dismiss()
+    }
 
     /**
-     * Unpacks a boxed Inventory object (`assetType == 6`) by rezzing it briefly in front of the
-     * avatar, matching only a newly rezzed object owned by the resident, fetching its task
-     * inventory, copying all contents into a newly created matching folder, verifying delivery via
-     * `fetchInventoryFolder`, and returning the box to Inventory via `takeObject`.
+     * Unpacks a boxed Inventory object (`assetType == 6`) via [BoxUnpackCoordinator].
      * Never calls `deleteObject`.
      */
-    fun unpackBoxItem(item: InventoryItem) = shoppingUnpackerController.unpackBoxItem(item)
+    fun unpackBoxItem(item: InventoryItem) {
+        boxUnpackCoordinator.unpackBoxItem(item)
+    }
 
     /**
      * Non-destructive in-world unpack helper for already-rezzed boxes (`WorldActionSheet` and
-     * `BuildStudioSheet`). Copies all contents into a newly created matching Inventory folder and
-     * leaves the rezzed box completely intact in-world.
+     * `BuildStudioSheet`) via [BoxUnpackCoordinator].
      */
     fun unpackRezzedObject(
         obj: SimObject,
         displayName: String? = null,
         alsoWear: Boolean = false,
-    ) = shoppingUnpackerController.unpackRezzedObject(obj, displayName, alsoWear)
+    ) {
+        boxUnpackCoordinator.unpackRezzedObject(obj, displayName, alsoWear)
+    }
 
     /** Copy a single item from an in-world object's task inventory into the resident's Inventory. */
     suspend fun copyTaskItemToInventory(obj: SimObject, item: TaskInventoryItem) {
@@ -6164,9 +6299,9 @@ class ViewerHost(
     ) {
         val name = itemName.ifBlank { "Inventory item" }
         val from = source.ifBlank { "unknown sender" }
-        unpackProgress.value = UnpackProgressState.Done(
-            name,
-            if (confirmed) {
+        boxUnpackCoordinator.recordDelivery(
+            itemName = name,
+            summary = if (confirmed) {
                 "Delivered from $from ($itemCount item(s))."
             } else {
                 "Accepted from $from ($itemCount item(s)); delivery not yet confirmed — check your inventory."
@@ -6510,4 +6645,19 @@ internal suspend fun runAoStandCycleLoop(
         if (pausedDuringWait) continue
         onTick()
     }
+}
+
+/**
+ * Resolves a human-readable display label for a per-grid cache directory key by matching built-in
+ * grid presets (`AGNI`, `ADITI`, `OSGRID`, `KITELY`, `LOCAL`, etc.) and saved [customGrids] via
+ * [GridCacheKey.fromGrid], falling back to the raw [gridKey] for orphaned or unknown directories.
+ */
+internal fun resolveGridCacheDisplayLabel(
+    gridKey: String,
+    customGrids: Iterable<Grid>,
+): String {
+    val normalized = GridCacheKey.sanitize(gridKey)
+    Grid.ALL.firstOrNull { GridCacheKey.fromGrid(it) == normalized }?.let { return it.label }
+    customGrids.firstOrNull { GridCacheKey.fromGrid(it) == normalized }?.let { return it.label }
+    return gridKey
 }

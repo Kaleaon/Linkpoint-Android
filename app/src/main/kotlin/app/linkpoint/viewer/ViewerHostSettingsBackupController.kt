@@ -45,6 +45,7 @@ internal class ViewerHostSettingsBackupController(
         val _ = host.layoutPackController.reloadFromStore(resolvedPack.key, resolvedPalette)
         host.crtEffectsEnabled.value = prefs.crtEffectsEnabled
         host.glassEffectsEnabled.value = prefs.glassEffectsEnabled
+        host.largeTypeEnabled.value = prefs.largeTypeEnabled
         host.reduceMotionEnabled.value = prefs.reduceMotionEnabled
         host.showFavoritesBar.value = prefs.showFavoritesBar
         host.miniMapState.value = host.miniMapState.value.copy(visible = prefs.miniMapVisible)
@@ -81,7 +82,11 @@ internal class ViewerHostSettingsBackupController(
         host.ssaoQuality.value = prefs.ssaoQuality
         host.ssrEnabled.value = prefs.ssrEnabled
         host.vramBudgetMb.value = prefs.vramBudgetMb
-        host.sharedRenderPool.updateVramBudgetMb(prefs.vramBudgetMb)
+        host.sharedRenderPool.updateVramBudgetMb(
+            vramBudgetMb = prefs.vramBudgetMb,
+            maxHeapBytes = host.memoryBudgetProfile.maxHeapBytes,
+            totalDeviceRamBytes = host.memoryBudgetProfile.totalDeviceRamBytes,
+        )
         host.maxAvatarComplexity.value = prefs.maxAvatarComplexity
         host.avatarOverrides.value = prefs.loadAvatarOverrides()
         host.stereoPreviewEnabled.value = prefs.stereoPreviewEnabled

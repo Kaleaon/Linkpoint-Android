@@ -29,6 +29,14 @@
     <string name="settings_background_keep_wifi_on_summary_off">Spento — consente ad Android di sospendere il Wi-Fi in inattività per risparmiare batteria</string>
     <string name="settings_background_keep_wifi_on_summary_on">Attivo — mantiene un blocco Wi-Fi a bassa latenza mentre sei connesso per ridurre disconnessioni in background</string>
     <string name="settings_background_keep_wifi_on_title">Mantieni Wi-Fi attivo durante la connessione</string>
+    <string name="settings_cache_cached_grids_active_badge">Attivo</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">Questa operazione elimina i file memorizzati nella cache su disco per %1$s (%2$s). Il grid attivo e gli altri grid in cache rimangono intatti.</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="one">%1$s archiviati su %2$d grid</item>
+        <item quantity="many">%1$s archiviati su %2$d grid</item>
+        <item quantity="other">%1$s archiviati su %2$d grid</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_title">Grid in cache</string>
     <string name="settings_cache_confirm_clear_bucket_message">Elimina tutti i file nella cache di %1$s. Le risorse verranno riscaricate al bisogno.</string>
     <string name="settings_cache_confirm_clear_bucket_title">Svuotare la cache %1$s?</string>
     <string name="settings_cache_confirm_switch_root_action">Cambia ed elimina</string>
@@ -190,6 +198,10 @@
     <string name="settings_language_system_default">Predefinita di sistema</string>
     <string name="settings_language_system_default_summary">Predefinita di sistema (%1$s)</string>
     <string name="settings_language_title">Lingua</string>
+    <string name="settings_large_type_badge_on">TESTO GRANDE: ATTIVO</string>
+    <string name="settings_large_type_summary_off">Scala testo predefinita — attiva per testo principale più grande a 18sp ed etichette piccole a 14sp in tutti i pacchetti di layout</string>
+    <string name="settings_large_type_summary_on">Attivo — imposta il testo principale a 18sp e porta le etichette piccole a 14sp in tutti i pacchetti di layout</string>
+    <string name="settings_large_type_title">Testo grande</string>
     <string name="settings_lovense_active_objects_header">Oggetti con script attivi (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">Consenti sessione</string>
     <string name="settings_lovense_consent_deny">Rifiuta</string>

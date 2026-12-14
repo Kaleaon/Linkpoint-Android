@@ -88,6 +88,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.locale.AppLanguages
+import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
 import app.linkpoint.viewer.security.BiometricGatePolicy
@@ -96,11 +97,13 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -131,7 +134,6 @@ import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.qr.ScannedLocalRegionConfirmDialog
 import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
 import kotlinx.coroutines.launch
-import java.util.Locale
 import kotlin.math.roundToInt
 
 private enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DIAGNOSTICS, MCP_AGENT }
@@ -2467,7 +2469,8 @@ fun LoginScreen(host: ViewerHost) {
             XmbSilkWaveBackdrop(modifier = Modifier.fillMaxSize())
         }
         val wideLayout = maxWidth >= 860.dp
-        val wrapTopBar = LocalDensity.current.fontScale >= 1.3f || maxWidth < 480.dp
+        val effectiveScale = effectiveFontScale(LocalDensity.current.fontScale, LocalLargeTypeEnabled.current)
+        val wrapTopBar = effectiveScale >= 1.3f || maxWidth < 480.dp
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -2490,10 +2493,8 @@ fun LoginScreen(host: ViewerHost) {
                 )
             }
             val configuration = LocalConfiguration.current
-            val systemLocale = if (configuration.locales.isEmpty) {
-                Locale.getDefault()
-            } else {
-                configuration.locales[0]
+            val systemLocale = remember(context, configuration) {
+                AppLocaleController.resolveSystemLocale(context)
             }
             val activeLanguage = remember(appLanguageTag, systemLocale) {
                 AppLanguages.resolveActive(appLanguageTag, systemLocale)

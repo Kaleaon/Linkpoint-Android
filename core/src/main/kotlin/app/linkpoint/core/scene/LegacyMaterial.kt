@@ -4,7 +4,9 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.Http
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -430,6 +432,7 @@ class LegacyMaterialFetcher(
 ) {
     private data class CacheSlot(val material: LegacyMaterial?)
 
+    private val maxConcurrent = maxConcurrent.coerceAtLeast(1)
     private val lock = Any()
     private val generation = java.util.concurrent.atomic.AtomicLong(0L)
     private val lru = LinkedHashMap<UUID, CacheSlot>(128, 0.75f, true)
@@ -437,7 +440,7 @@ class LegacyMaterialFetcher(
     private val pendingQueue = LinkedHashSet<UUID>()
     private var flushScheduled = false
     private var drainJob: kotlinx.coroutines.Job? = null
-    private val gate = Semaphore(maxConcurrent)
+    private val gate = Semaphore(this.maxConcurrent)
 
     /** Return the cached [LegacyMaterial] if available, or null if pending, absent, or unknown. */
     fun peek(id: UUID): LegacyMaterial? {
@@ -493,54 +496,77 @@ class LegacyMaterialFetcher(
 
     private suspend fun drainBatches(batchGen: Long) {
         while (generation.get() == batchGen) {
-            val batch: List<UUID> = synchronized(lock) {
+            val workerCount = synchronized(lock) {
                 if (generation.get() != batchGen || pendingQueue.isEmpty()) {
                     if (generation.get() == batchGen) flushScheduled = false
                     return
                 }
-                val chunk = ArrayList<UUID>(minOf(pendingQueue.size, maxBatchSize))
-                val it = pendingQueue.iterator()
-                while (it.hasNext() && chunk.size < maxBatchSize) {
-                    chunk.add(it.next())
-                    it.remove()
-                }
-                chunk
+                val batchSize = maxBatchSize.coerceAtLeast(1)
+                val pendingBatches = (pendingQueue.size + batchSize - 1) / batchSize
+                minOf(maxConcurrent, pendingBatches)
             }
-            val capUrl = capability()
-            if (capUrl == null) {
-                synchronized(lock) {
-                    if (generation.get() == batchGen) {
-                        inFlight.removeAll(batch.toSet())
+            coroutineScope {
+                repeat(workerCount) {
+                    launch {
+                        while (generation.get() == batchGen) {
+                            val batch = dequeueBatch(batchGen) ?: break
+                            fetchAndStoreBatch(batch, batchGen)
+                        }
                     }
                 }
-                continue
             }
-            val decoded = gate.withPermit {
-                if (generation.get() != batchGen) return
-                runCatching {
-                    val body = LegacyMaterialCodec.encodeRequest(batch)
-                    val resp = http.post(
-                        capUrl,
-                        body,
-                        "application/llsd+xml",
-                        mapOf("Accept" to "application/llsd+xml"),
-                        30_000,
-                        maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
-                    )
-                    if (!resp.ok) throw java.io.IOException("RenderMaterials HTTP ${resp.status}")
-                    LegacyMaterialCodec.decodeResponse(resp.body)
-                }.getOrNull()
-            }
+        }
+    }
+
+    private fun dequeueBatch(batchGen: Long): List<UUID>? = synchronized(lock) {
+        if (generation.get() != batchGen || pendingQueue.isEmpty()) return null
+        val batchSize = maxBatchSize.coerceAtLeast(1)
+        val chunk = ArrayList<UUID>(minOf(pendingQueue.size, batchSize))
+        val it = pendingQueue.iterator()
+        while (it.hasNext() && chunk.size < batchSize) {
+            chunk.add(it.next())
+            it.remove()
+        }
+        chunk
+    }
+
+    private suspend fun fetchAndStoreBatch(batch: List<UUID>, batchGen: Long) {
+        val capUrl = capability()
+        if (capUrl == null) {
             synchronized(lock) {
-                if (generation.get() != batchGen) return
-                for (id in batch) {
-                    inFlight.remove(id)
-                    if (decoded != null) {
-                        putBoundedLocked(id, CacheSlot(decoded[id]))
-                    } else {
-                        // Negative-cache failed requests for the session to avoid retry storms.
-                        putBoundedLocked(id, CacheSlot(null))
-                    }
+                if (generation.get() == batchGen) {
+                    inFlight.removeAll(batch.toSet())
+                }
+            }
+            return
+        }
+        val decoded = gate.withPermit {
+            if (generation.get() != batchGen) return
+            runCatching {
+                val body = LegacyMaterialCodec.encodeRequest(batch)
+                val resp = http.post(
+                    capUrl,
+                    body,
+                    "application/llsd+xml",
+                    mapOf("Accept" to "application/llsd+xml"),
+                    30_000,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
+                if (!resp.ok) throw java.io.IOException("RenderMaterials HTTP ${resp.status}")
+                LegacyMaterialCodec.decodeResponse(resp.body)
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+            }.getOrNull()
+        }
+        synchronized(lock) {
+            if (generation.get() != batchGen) return
+            for (id in batch) {
+                inFlight.remove(id)
+                if (decoded != null) {
+                    putBoundedLocked(id, CacheSlot(decoded[id]))
+                } else {
+                    // Negative-cache failed requests for the session to avoid retry storms.
+                    putBoundedLocked(id, CacheSlot(null))
                 }
             }
         }

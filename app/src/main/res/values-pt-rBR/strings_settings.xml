@@ -29,6 +29,14 @@
     <string name="settings_background_keep_wifi_on_summary_off">Off - deixa Android dormir Wi-Fi quando ocioso para economizar bateria</string>
     <string name="settings_background_keep_wifi_on_summary_on">Activo: mantém uma trava Wi-Fi de baixa latência enquanto faz login para reduzir as gotas de fundo.</string>
     <string name="settings_background_keep_wifi_on_title">Mantenha o Wi-Fi acordado enquanto conectado.</string>
+    <string name="settings_cache_cached_grids_active_badge">Ativo</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">Isso exclui os arquivos em cache armazenados em disco para %1$s (%2$s). Seu grid ativo e os outros grids em cache permanecem intactos.</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="one">%1$s armazenados em %2$d grid</item>
+        <item quantity="many">%1$s armazenados em %2$d grids</item>
+        <item quantity="other">%1$s armazenados em %2$d grids</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_title">Grids em cache</string>
     <string name="settings_cache_confirm_clear_bucket_message">Apaga todos os arquivos em cache no %1$s, e os ativos serão re-download quando necessário.</string>
     <string name="settings_cache_confirm_clear_bucket_title">Limpar o Cache %1$s?</string>
     <string name="settings_cache_confirm_switch_root_action">Trocar e limpar</string>
@@ -190,6 +198,10 @@
     <string name="settings_language_system_default">Padrão do sistema</string>
     <string name="settings_language_system_default_summary">Padrão do sistema (%1$s)</string>
     <string name="settings_language_title">Idioma</string>
+    <string name="settings_large_type_badge_on">TEXTO GRANDE: SIM</string>
+    <string name="settings_large_type_summary_off">Escala de texto padrão — ative para texto principal de 18sp e rótulos pequenos de 14sp em todos os pacotes</string>
+    <string name="settings_large_type_summary_on">Ativado — aumenta o texto principal para 18sp e os rótulos pequenos para 14sp em todos os pacotes de layout</string>
+    <string name="settings_large_type_title">Texto grande</string>
     <string name="settings_lovense_active_objects_header">Objetos Ativos Roteiros (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">Permitir sessão</string>
     <string name="settings_lovense_consent_deny">Negar</string>

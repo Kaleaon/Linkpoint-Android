@@ -16,6 +16,9 @@
     <string name="hud_layout_preview_cd">HUD 叠加层布局预览，显示缩放 %1$d%%，水平边距 %2$d%%，顶部边距 %3$d%%，底部边距 %4$d%%</string>
     <string name="hud_layout_reset_button">重置 HUD 布局</string>
     <string name="hud_layout_section_title">HUD 叠加层与边距</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · 当前</string>
+    <string name="offline_grid_cached_grids_cleared_notice">已清除 %1$s 的缓存。</string>
+    <string name="offline_grid_cached_grids_title">已缓存的网格</string>
     <string name="outfits_avatar_health_card_subtitle">停止卡住的动画、撤销脚本权限或重置变形骨骼</string>
     <string name="outfits_avatar_health_open_button">打开</string>
     <string name="planet_action_backward_cd">后退</string>
@@ -89,8 +92,12 @@
     <string name="world_action_buy_linden">购买 %1$d 美元</string>
     <string name="world_action_derender_perm">德伦德( Perm)</string>
     <string name="world_action_derender_temp">德伦德 (Temp)</string>
+    <string name="world_action_sit_blocked_rlva">坐下已被 RLVa 阻止</string>
+    <string name="world_action_sit_blocked_rlva_max">坐下已被 RLVa 阻止（最远 %1$.1f m）</string>
+    <string name="world_always_run_locked_cd">始终奔跑已被 RLVa 锁定</string>
     <string name="world_always_run_off_cd">总是禁用运行 。</string>
     <string name="world_always_run_on_cd">总是启用运行。 磁带可走</string>
+    <string name="world_always_run_state_locked">已被 RLVa 锁定</string>
     <string name="world_always_run_state_off">关闭</string>
     <string name="world_always_run_state_on">打开</string>
     <string name="world_ao_confirm_delete_set_message">永久删除\"%1$s\"动画\"超越器集及其槽分配.</string>
@@ -518,6 +525,7 @@
     <string name="world_quick_prefs_reset_0_00m">重置 0. 0m 重置 :</string>
     <string name="world_quick_prefs_subtitle">例程 · 状态 · 光照 · 图形</string>
     <string name="world_quick_prefs_thumbstick_section">缩略图插座</string>
+    <string name="world_rlva_locked_state">已被 RLVa 锁定</string>
     <string name="world_shared_media_action_details">细节</string>
     <string name="world_shared_media_action_focus">焦点</string>
     <string name="world_shared_media_action_open_external">打开外部</string>

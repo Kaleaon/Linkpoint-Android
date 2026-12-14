@@ -16,6 +16,9 @@
     <string name="hud_layout_preview_cd">Aperçu de la disposition des superpositions HUD affichant une échelle de %1$d%% et des marges horizontale %2$d%%, supérieure %3$d%% et inférieure %4$d%%</string>
     <string name="hud_layout_reset_button">Réinitialiser la disposition HUD</string>
     <string name="hud_layout_section_title">Superpositions HUD et marges</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · Actif</string>
+    <string name="offline_grid_cached_grids_cleared_notice">Cache vidé pour %1$s.</string>
+    <string name="offline_grid_cached_grids_title">Grilles en cache</string>
     <string name="outfits_avatar_health_card_subtitle">Arrêtez les animations bloquées, révoquez les permissions de scripts ou réinitialisez un squelette déformé</string>
     <string name="outfits_avatar_health_open_button">Ouvrir</string>
     <string name="planet_action_backward_cd">Reculer</string>
@@ -93,8 +96,12 @@
     <string name="world_action_buy_linden">Acheter L$%1$d</string>
     <string name="world_action_derender_perm">Débardeur (Perm)</string>
     <string name="world_action_derender_temp">Débardeur (Temp)</string>
+    <string name="world_action_sit_blocked_rlva">S’asseoir bloqué par RLVa</string>
+    <string name="world_action_sit_blocked_rlva_max">S’asseoir bloqué par RLVa (max %1$.1f m)</string>
+    <string name="world_always_run_locked_cd">Course permanente verrouillée par RLVa</string>
     <string name="world_always_run_off_cd">Toujours courir désactivé. Appuyez sur pour courir</string>
     <string name="world_always_run_on_cd">Courez toujours activé. Appuyez sur pour marcher</string>
+    <string name="world_always_run_state_locked">Verrouillé par RLVa</string>
     <string name="world_always_run_state_off">Désactive</string>
     <string name="world_always_run_state_on">À</string>
     <string name="world_ao_confirm_delete_set_message">Supprime définitivement le jeu \"%1$s\" Animation Overrider et ses tâches de fente.</string>
@@ -536,6 +543,7 @@
     <string name="world_quick_prefs_reset_0_00m">Réinitialiser 0,00m</string>
     <string name="world_quick_prefs_subtitle">Routines · Présence · Éclairage · Graphismes</string>
     <string name="world_quick_prefs_thumbstick_section">Placement de la tige d\'appui</string>
+    <string name="world_rlva_locked_state">Verrouillé par RLVa</string>
     <string name="world_shared_media_action_details">Détails</string>
     <string name="world_shared_media_action_focus">Objectif</string>
     <string name="world_shared_media_action_open_external">Ouvert Externe</string>

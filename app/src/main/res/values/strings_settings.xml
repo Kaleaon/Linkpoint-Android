@@ -32,6 +32,13 @@
     <string name="settings_background_keep_wifi_on_summary_off">Off — lets Android sleep Wi-Fi when idle to save battery</string>
     <string name="settings_background_keep_wifi_on_summary_on">Active — holds a low-latency Wi-Fi lock while logged in to reduce background drops</string>
     <string name="settings_background_keep_wifi_on_title">Keep Wi-Fi Awake While Connected</string>
+    <string name="settings_cache_cached_grids_active_badge">Active</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">This deletes cached files stored on disk for %1$s (%2$s). Your active grid and other cached grids remain intact.</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="one">%1$s stored across %2$d grid</item>
+        <item quantity="other">%1$s stored across %2$d grids</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_title">Cached Grids</string>
     <string name="settings_cache_confirm_clear_bucket_message">Deletes all cached files in %1$s. Assets will be re-downloaded as needed.</string>
     <string name="settings_cache_confirm_clear_bucket_title">Clear %1$s Cache?</string>
     <string name="settings_cache_confirm_switch_root_action">Switch &amp; Wipe</string>
@@ -193,6 +200,10 @@
     <string name="settings_language_system_default">System default</string>
     <string name="settings_language_system_default_summary">System default (%1$s)</string>
     <string name="settings_language_title">Language</string>
+    <string name="settings_large_type_badge_on">LARGE TYPE: ON</string>
+    <string name="settings_large_type_summary_off">Default type scale — turn on for larger 18sp body text and 14sp small labels across all layout packs</string>
+    <string name="settings_large_type_summary_on">Enabled — scales body text to 18sp and raises small labels to 14sp across all layout packs</string>
+    <string name="settings_large_type_title">Large type</string>
     <string name="settings_lovense_active_objects_header">Active Scripted Objects (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">Allow Session</string>
     <string name="settings_lovense_consent_deny">Deny</string>

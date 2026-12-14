@@ -29,6 +29,12 @@
     <string name="settings_background_keep_wifi_on_summary_off">오프 - idle이 배터리를 저장 할 때 Android 수면 Wi-Fi를 허용합니다.</string>
     <string name="settings_background_keep_wifi_on_summary_on">Active - 백그라운드 드롭을 줄이기 위해 로그인 한 동안 저속 Wi-Fi 잠금을 보유</string>
     <string name="settings_background_keep_wifi_on_title">Wi-Fi를 연결하는 동안 유지하십시오</string>
+    <string name="settings_cache_cached_grids_active_badge">활성</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">%1$s(%2$s)의 디스크 캐시 파일을 삭제합니다. 활성 그리드와 다른 캐시된 그리드는 그대로 유지됩니다.</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="other">%2$d개 그리드에 %1$s 저장됨</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_title">캐시된 그리드</string>
     <string name="settings_cache_confirm_clear_bucket_message">%1$s의 모든 캐시 된 파일을 삭제합니다. 자산은 필요에 따라 다시 다운로드됩니다.</string>
     <string name="settings_cache_confirm_clear_bucket_title">%1$s 캐시를 지우십시오?</string>
     <string name="settings_cache_confirm_switch_root_action">스위치 &amp; 닦음</string>
@@ -190,6 +196,10 @@
     <string name="settings_language_system_default">시스템 기본값</string>
     <string name="settings_language_system_default_summary">시스템 기본값 (%1$s)</string>
     <string name="settings_language_title">언어</string>
+    <string name="settings_large_type_badge_on">큰 글씨: 켜짐</string>
+    <string name="settings_large_type_summary_off">기본 글꼴 크기 — 켜면 모든 레이아웃 팩에서 18sp 본문과 14sp 작은 레이블을 사용합니다</string>
+    <string name="settings_large_type_summary_on">사용 중 — 모든 레이아웃 팩에서 본문을 18sp로, 작은 레이블을 14sp로 확대합니다</string>
+    <string name="settings_large_type_title">큰 글씨</string>
     <string name="settings_lovense_active_objects_header">Active Scripted 개체 (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">정기연주회</string>
     <string name="settings_lovense_consent_deny">거부</string>

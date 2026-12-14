@@ -29,6 +29,12 @@
     <string name="settings_background_keep_wifi_on_summary_off">オフ — バッテリーを節約するためにアイドル時に Android 睡眠 Wi-Fi を許可します</string>
     <string name="settings_background_keep_wifi_on_summary_on">アクティブ — バックグラウンドドロップを減らすためにログインしながら、低レイテンシのWi-Fiロックを保持</string>
     <string name="settings_background_keep_wifi_on_title">接続中にWi-Fi Awakeをキープ</string>
+    <string name="settings_cache_cached_grids_active_badge">使用中</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">%1$s（%2$s）のディスク上のキャッシュファイルを削除します。使用中のグリッドや他のグリッドのキャッシュは保持されます。</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="other">%2$d 件のグリッドに %1$s を保存中</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_title">キャッシュ済みグリッド</string>
     <string name="settings_cache_confirm_clear_bucket_message">%1$s ですべてのキャッシュされたファイルを削除します。必要に応じてアセットを再ダウンロードします。</string>
     <string name="settings_cache_confirm_clear_bucket_title">%1$sキャッシュをクリア?</string>
     <string name="settings_cache_confirm_switch_root_action">スイッチ&amp;ワイプ</string>
@@ -190,6 +196,10 @@
     <string name="settings_language_system_default">システム既定</string>
     <string name="settings_language_system_default_summary">システム既定 (%1$s)</string>
     <string name="settings_language_title">言語</string>
+    <string name="settings_large_type_badge_on">大きい文字: オン</string>
+    <string name="settings_large_type_summary_off">標準の文字サイズ — オンにするとすべてのレイアウトパックで本文18sp・小さいラベル14spになります</string>
+    <string name="settings_large_type_summary_on">有効 — すべてのレイアウトパックで本文を18sp、小さいラベルを14spに拡大します</string>
+    <string name="settings_large_type_title">大きい文字</string>
     <string name="settings_lovense_active_objects_header">アクティブスクリプトオブジェクト(%1$d)</string>
     <string name="settings_lovense_consent_allow_session">セッションの許可</string>
     <string name="settings_lovense_consent_deny">デンディ</string>

@@ -29,6 +29,12 @@
     <string name="settings_background_keep_wifi_on_summary_off">关闭——当闲置时让Android去睡Wi-Fi去保存电池</string>
     <string name="settings_background_keep_wifi_on_summary_on">活动 – 在登录时持有低常态的 Wi- Fi 锁来减少背景投放</string>
     <string name="settings_background_keep_wifi_on_title">连接时保持 Wi-Fi 醒来</string>
+    <string name="settings_cache_cached_grids_active_badge">当前</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">这将删除 %1$s（%2$s）在磁盘上的缓存文件。当前活动网格和其他已缓存网格保持不变。</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="other">已在 %2$d 个网格中存储 %1$s</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_title">已缓存的网格</string>
     <string name="settings_cache_confirm_clear_bucket_message">删除 %1$s 中的所有缓存文件。 资产将视需要重新下载 。</string>
     <string name="settings_cache_confirm_clear_bucket_title">清除 %1$s 缓存?</string>
     <string name="settings_cache_confirm_switch_root_action">切换擦拭( W)</string>
@@ -190,6 +196,10 @@
     <string name="settings_language_system_default">系统默认</string>
     <string name="settings_language_system_default_summary">系统默认 (%1$s)</string>
     <string name="settings_language_title">语言</string>
+    <string name="settings_large_type_badge_on">大号字体：开</string>
+    <string name="settings_large_type_summary_off">默认字体比例 — 开启后在所有布局包中使用 18sp 正文和 14sp 小标签</string>
+    <string name="settings_large_type_summary_on">已启用 — 在所有布局包中将正文放大至 18sp，并将小标签提升至 14sp</string>
+    <string name="settings_large_type_title">大号字体</string>
     <string name="settings_lovense_active_objects_header">活动脚本对象( %1$d)</string>
     <string name="settings_lovense_consent_allow_session">允许会话</string>
     <string name="settings_lovense_consent_deny">拒绝</string>

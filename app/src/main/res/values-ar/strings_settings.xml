@@ -29,6 +29,17 @@
     <string name="settings_background_keep_wifi_on_summary_off">\"أخرج\" \"دع (أندرويد) ينام \"واي فاي\" عندما ينقذ البطارية</string>
     <string name="settings_background_keep_wifi_on_summary_on">عامل - يمسك بقفل منخفض التردد وي-فاي بينما يسجل في خفض قطرات المعلومات الأساسية</string>
     <string name="settings_background_keep_wifi_on_title">أبقوا (واي فاي أواكي) بينما يتواصلون</string>
+    <string name="settings_cache_cached_grids_active_badge">نشطة</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">سيؤدي هذا إلى حذف الملفات المخزنة مؤقتًا على القرص لشبكة %1$s (%2$s). ستبقى شبكتك النشطة والشبكات الأخرى المخزنة مؤقتًا دون تغيير.</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="zero">%1$s مخزنة عبر %2$d شبكة</item>
+        <item quantity="one">%1$s مخزنة عبر شبكة واحدة (%2$d)</item>
+        <item quantity="two">%1$s مخزنة عبر شبكتين (%2$d)</item>
+        <item quantity="few">%1$s مخزنة عبر %2$d شبكات</item>
+        <item quantity="many">%1$s مخزنة عبر %2$d شبكة</item>
+        <item quantity="other">%1$s مخزنة عبر %2$d شبكة</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_title">الشبكات المخزنة مؤقتًا</string>
     <string name="settings_cache_confirm_clear_bucket_message">تحذف جميع الملفات المخبأة في %1$s.</string>
     <string name="settings_cache_confirm_clear_bucket_title">مسح ذاكرة التخزين المؤقت لـ %1$s؟</string>
     <string name="settings_cache_confirm_switch_root_action">Switch \" Wipe</string>
@@ -190,6 +201,10 @@
     <string name="settings_language_system_default">افتراضي النظام</string>
     <string name="settings_language_system_default_summary">افتراضي النظام (%1$s)</string>
     <string name="settings_language_title">اللغة</string>
+    <string name="settings_large_type_badge_on">خط كبير: مفعّل</string>
+    <string name="settings_large_type_summary_off">حجم الخط الافتراضي — فعّله للحصول على نص أساسي أكبر بحجم 18sp وتسميات صغيرة بحجم 14sp في جميع حزم التخطيط</string>
+    <string name="settings_large_type_summary_on">مفعّل — يكبّر النص الأساسي إلى 18sp ويرفع التسميات الصغيرة إلى 14sp في جميع حزم التخطيط</string>
+    <string name="settings_large_type_title">خط كبير</string>
     <string name="settings_lovense_active_objects_header">(%1$d)</string>
     <string name="settings_lovense_consent_allow_session">الجلسة</string>
     <string name="settings_lovense_consent_deny">ديني</string>

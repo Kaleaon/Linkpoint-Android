@@ -29,6 +29,13 @@
     <string name="settings_background_keep_wifi_on_summary_off">Ausschalten - lässt Android Wi-Fi im Leerlauf schlafen, um Batterie zu sparen</string>
     <string name="settings_background_keep_wifi_on_summary_on">Aktiv - hält eine Wi-Fi-Sperre mit niedriger Latenz, während Sie eingeloggt sind, um Hintergrundverluste zu reduzieren</string>
     <string name="settings_background_keep_wifi_on_title">Halten Sie Wi-Fi wach, während Sie verbunden sind</string>
+    <string name="settings_cache_cached_grids_active_badge">Aktiv</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">Dadurch werden zwischengespeicherte Dateien auf dem Datenträger für %1$s (%2$s) gelöscht. Dein aktives Grid und andere zwischengespeicherte Grids bleiben erhalten.</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="one">%1$s in %2$d Grid gespeichert</item>
+        <item quantity="other">%1$s in %2$d Grids gespeichert</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_title">Zwischengespeicherte Grids</string>
     <string name="settings_cache_confirm_clear_bucket_message">Löscht alle zwischengespeicherten Dateien in %1$s. Assets werden bei Bedarf erneut heruntergeladen.</string>
     <string name="settings_cache_confirm_clear_bucket_title">%1$s Cache löschen?</string>
     <string name="settings_cache_confirm_switch_root_action">Wechseln &amp; löschen</string>
@@ -190,6 +197,10 @@
     <string name="settings_language_system_default">Systemstandard</string>
     <string name="settings_language_system_default_summary">Systemstandard (%1$s)</string>
     <string name="settings_language_title">Sprache</string>
+    <string name="settings_large_type_badge_on">GROSSE SCHRIFT: EIN</string>
+    <string name="settings_large_type_summary_off">Standard-Schriftgröße — aktivieren für größeren 18sp-Fließtext und 14sp-Beschriftungen in allen Layout-Paketen</string>
+    <string name="settings_large_type_summary_on">Aktiviert — skaliert Fließtext auf 18sp und vergrößert kleine Beschriftungen auf 14sp in allen Layout-Paketen</string>
+    <string name="settings_large_type_title">Große Schrift</string>
     <string name="settings_lovense_active_objects_header">Aktive Scripted Objects (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">Erlauben der Sitzung</string>
     <string name="settings_lovense_consent_deny">Leugnen</string>

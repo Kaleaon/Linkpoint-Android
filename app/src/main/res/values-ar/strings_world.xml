@@ -16,6 +16,9 @@
     <string name="hud_layout_preview_cd">معاينة تخطيط تراكب HUD تعرض المقياس %1$d%% والهامش الأفقي %2$d%% والعلوي %3$d%% والسفلي %4$d%%</string>
     <string name="hud_layout_reset_button">إعادة تعيين تخطيط HUD</string>
     <string name="hud_layout_section_title">تراكبات HUD والهوامش</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · نشطة</string>
+    <string name="offline_grid_cached_grids_cleared_notice">تم مسح ذاكرة التخزين المؤقت لشبكة %1$s.</string>
+    <string name="offline_grid_cached_grids_title">الشبكات المخزنة مؤقتًا</string>
     <string name="outfits_avatar_health_card_subtitle">أوقف الحركات العالقة أو ألغِ صلاحيات النصوص البرمجية أو أعد ضبط الهيكل المشوه</string>
     <string name="outfits_avatar_health_open_button">فتح</string>
     <string name="planet_action_backward_cd">التحرك للخلف</string>
@@ -99,8 +102,12 @@
     <string name="world_action_buy_linden">شراء L$%1$d</string>
     <string name="world_action_derender_perm">إخفاء العرض (دائم)</string>
     <string name="world_action_derender_temp">إخفاء العرض (مؤقت)</string>
+    <string name="world_action_sit_blocked_rlva">الجلوس محظور بواسطة RLVa</string>
+    <string name="world_action_sit_blocked_rlva_max">الجلوس محظور بواسطة RLVa (الحد الأقصى %1$.1f م)</string>
+    <string name="world_always_run_locked_cd">الجري الدائم مقفل بواسطة RLVa</string>
     <string name="world_always_run_off_cd">دائماً أركضوا مُعاقين</string>
     <string name="world_always_run_on_cd">اركضوا مُمكناً دائماً</string>
+    <string name="world_always_run_state_locked">مقفل بواسطة RLVa</string>
     <string name="world_always_run_state_off">قبالة</string>
     <string name="world_always_run_state_on">على</string>
     <string name="world_ao_confirm_delete_set_message">يحذف نهائياً مجموعة متجاوز الحركة \"%1$s\" وتعيينات خاناتها.</string>
@@ -563,6 +570,7 @@
     <string name="world_quick_prefs_reset_0_00m">إعادة تعيين 0.00 م</string>
     <string name="world_quick_prefs_subtitle">الإجراءات · التواجد · الإضاءة · الرسوميات</string>
     <string name="world_quick_prefs_thumbstick_section">التنسيب الإبهام</string>
+    <string name="world_rlva_locked_state">مقفل بواسطة RLVa</string>
     <string name="world_shared_media_action_details">التفاصيل</string>
     <string name="world_shared_media_action_focus">التركيز</string>
     <string name="world_shared_media_action_open_external">مفتوح خارجي</string>

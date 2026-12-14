@@ -16,6 +16,9 @@
     <string name="hud_layout_preview_cd">Prévia do layout de sobreposição de HUD mostrando escala de %1$d%% e margem horizontal %2$d%%, superior %3$d%%, inferior %4$d%%</string>
     <string name="hud_layout_reset_button">Redefinir layout de HUD</string>
     <string name="hud_layout_section_title">Sobreposições de HUD e margens</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · Ativo</string>
+    <string name="offline_grid_cached_grids_cleared_notice">Cache limpo para %1$s.</string>
+    <string name="offline_grid_cached_grids_title">Grids em cache</string>
     <string name="outfits_avatar_health_card_subtitle">Pare animações presas, revogue permissões de scripts ou redefina um esqueleto deformado</string>
     <string name="outfits_avatar_health_open_button">Abrir</string>
     <string name="planet_action_backward_cd">Recuar</string>
@@ -93,8 +96,12 @@
     <string name="world_action_buy_linden">Compre L$%1$d</string>
     <string name="world_action_derender_perm">Ocultar (Perm.)</string>
     <string name="world_action_derender_temp">Ocultar (Temp.)</string>
+    <string name="world_action_sit_blocked_rlva">Sentar bloqueado pelo RLVa</string>
+    <string name="world_action_sit_blocked_rlva_max">Sentar bloqueado pelo RLVa (máx. %1$.1f m)</string>
+    <string name="world_always_run_locked_cd">Correr sempre bloqueado pelo RLVa</string>
     <string name="world_always_run_off_cd">Sempre desativada.</string>
     <string name="world_always_run_on_cd">Sempre corra ativado, toque para andar</string>
+    <string name="world_always_run_state_locked">Bloqueado pelo RLVa</string>
     <string name="world_always_run_state_off">Desligado.</string>
     <string name="world_always_run_state_on">Em frente.</string>
     <string name="world_ao_confirm_delete_set_message">Exclui permanentemente o conjunto de Animação Overrider \"%1$s\" e suas tarefas de slot.</string>
@@ -536,6 +543,7 @@
     <string name="world_quick_prefs_reset_0_00m">Reinicie 0,00m.</string>
     <string name="world_quick_prefs_subtitle">Rotinas · Presença · Iluminação · Gráficos</string>
     <string name="world_quick_prefs_thumbstick_section">Polegar Posicionamento</string>
+    <string name="world_rlva_locked_state">Bloqueado pelo RLVa</string>
     <string name="world_shared_media_action_details">Detalhes</string>
     <string name="world_shared_media_action_focus">Foco</string>
     <string name="world_shared_media_action_open_external">Abra o Externo</string>

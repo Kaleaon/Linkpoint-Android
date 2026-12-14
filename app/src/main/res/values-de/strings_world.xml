@@ -16,6 +16,9 @@
     <string name="hud_layout_preview_cd">Vorschau des HUD-Overlay-Layouts mit Skalierung %1$d%% und Abstand horizontal %2$d%%, oben %3$d%%, unten %4$d%%</string>
     <string name="hud_layout_reset_button">HUD-Layout zurücksetzen</string>
     <string name="hud_layout_section_title">HUD-Overlays &amp; Randabstand</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · Aktiv</string>
+    <string name="offline_grid_cached_grids_cleared_notice">Cache für %1$s geleert.</string>
+    <string name="offline_grid_cached_grids_title">Zwischengespeicherte Grids</string>
     <string name="outfits_avatar_health_card_subtitle">Hängende Animationen stoppen, Skriptrechte widerrufen oder verformtes Skelett zurücksetzen</string>
     <string name="outfits_avatar_health_open_button">Öffnen</string>
     <string name="planet_action_backward_cd">Rückwärts bewegen</string>
@@ -91,8 +94,12 @@
     <string name="world_action_buy_linden">L$%1$d kaufen</string>
     <string name="world_action_derender_perm">Ausblenden (Dauerh.)</string>
     <string name="world_action_derender_temp">Ausblenden (Temp.)</string>
+    <string name="world_action_sit_blocked_rlva">Sitzen durch RLVa blockiert</string>
+    <string name="world_action_sit_blocked_rlva_max">Sitzen durch RLVa blockiert (max. %1$.1f m)</string>
+    <string name="world_always_run_locked_cd">Immer rennen durch RLVa gesperrt</string>
     <string name="world_always_run_off_cd">Immer deaktiviert laufen. Tippen Sie auf laufen</string>
     <string name="world_always_run_on_cd">Immer laufen aktiviert. Tap zum Laufen</string>
+    <string name="world_always_run_state_locked">Durch RLVa gesperrt</string>
     <string name="world_always_run_state_off">Ausgeschaltet</string>
     <string name="world_always_run_state_on">am</string>
     <string name="world_ao_confirm_delete_set_message">Löscht dauerhaft das Animations-Overrider-Set \"%1$s\" und seine Slot-Zuweisungen.</string>
@@ -527,6 +534,7 @@
     <string name="world_quick_prefs_reset_0_00m">Zurücksetzen 0,00 m</string>
     <string name="world_quick_prefs_subtitle">Routinen · Präsenz · Beleuchtung · Grafik</string>
     <string name="world_quick_prefs_thumbstick_section">Daumenstielplatzierung</string>
+    <string name="world_rlva_locked_state">Durch RLVa gesperrt</string>
     <string name="world_shared_media_action_details">Einzelheiten</string>
     <string name="world_shared_media_action_focus">Schwerpunkt</string>
     <string name="world_shared_media_action_open_external">Offene Außenstelle</string>

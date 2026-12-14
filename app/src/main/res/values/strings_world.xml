@@ -15,6 +15,9 @@
     <string name="hud_layout_preview_cd">HUD overlay layout preview showing scale %1$d%% and padding horizontal %2$d%%, top %3$d%%, bottom %4$d%%</string>
     <string name="hud_layout_reset_button">Reset HUD Layout</string>
     <string name="hud_layout_section_title">HUD Overlays &amp; Padding</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · Active</string>
+    <string name="offline_grid_cached_grids_cleared_notice">Cleared cache for %1$s.</string>
+    <string name="offline_grid_cached_grids_title">Cached Grids</string>
     <string name="outfits_avatar_health_card_subtitle">Stop stuck animations, revoke script permissions, or reset deformed skeleton</string>
     <string name="outfits_avatar_health_open_button">Open</string>
     <string name="planet_action_backward_cd">Move backward</string>
@@ -90,8 +93,12 @@
     <string name="world_action_buy_linden">Buy L$%1$d</string>
     <string name="world_action_derender_perm">Derender (Perm)</string>
     <string name="world_action_derender_temp">Derender (Temp)</string>
+    <string name="world_action_sit_blocked_rlva">Sit blocked by RLVa</string>
+    <string name="world_action_sit_blocked_rlva_max">Sit blocked by RLVa (max %1$.1f m)</string>
+    <string name="world_always_run_locked_cd">Always Run locked by RLVa</string>
     <string name="world_always_run_off_cd">Always Run disabled. Tap to run</string>
     <string name="world_always_run_on_cd">Always Run enabled. Tap to walk</string>
+    <string name="world_always_run_state_locked">Locked by RLVa</string>
     <string name="world_always_run_state_off">Off</string>
     <string name="world_always_run_state_on">On</string>
     <string name="world_ao_confirm_delete_set_message">Permanently deletes the \"%1$s\" Animation Overrider set and its slot assignments.</string>
@@ -526,6 +533,7 @@
     <string name="world_quick_prefs_reset_0_00m">Reset 0.00m</string>
     <string name="world_quick_prefs_subtitle">Routines · Presence · Lighting · Graphics</string>
     <string name="world_quick_prefs_thumbstick_section">Thumbstick Placement</string>
+    <string name="world_rlva_locked_state">Locked by RLVa</string>
     <string name="world_shared_media_action_details">Details</string>
     <string name="world_shared_media_action_focus">Focus</string>
     <string name="world_shared_media_action_open_external">Open External</string>

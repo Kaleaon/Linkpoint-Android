@@ -16,6 +16,9 @@
     <string name="hud_layout_preview_cd">배율 %1$d%%, 가로 여백 %2$d%%, 상단 여백 %3$d%%, 하단 여백 %4$d%%를 표시하는 HUD 오버레이 레이아웃 미리보기</string>
     <string name="hud_layout_reset_button">HUD 레이아웃 초기화</string>
     <string name="hud_layout_section_title">HUD 오버레이 및 여백</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · 활성</string>
+    <string name="offline_grid_cached_grids_cleared_notice">%1$s의 캐시를 지웠습니다.</string>
+    <string name="offline_grid_cached_grids_title">캐시된 그리드</string>
     <string name="outfits_avatar_health_card_subtitle">멈춘 애니메이션 중지, 스크립트 권한 철회 또는 변형된 스켈레톤 초기화</string>
     <string name="outfits_avatar_health_open_button">열기</string>
     <string name="planet_action_backward_cd">뒤로 이동</string>
@@ -89,8 +92,12 @@
     <string name="world_action_buy_linden">L$%1$d 구매</string>
     <string name="world_action_derender_perm">렌더링 (Perm)</string>
     <string name="world_action_derender_temp">디어렌더 (Temp)</string>
+    <string name="world_action_sit_blocked_rlva">앉기가 RLVa에 의해 차단되었습니다</string>
+    <string name="world_action_sit_blocked_rlva_max">앉기가 RLVa에 의해 차단되었습니다(최대 %1$.1f m)</string>
+    <string name="world_always_run_locked_cd">항상 달리기가 RLVa에 의해 잠겨 있습니다</string>
     <string name="world_always_run_off_cd">항상 비활성화를 실행합니다. 실행 탭</string>
     <string name="world_always_run_on_cd">항상 실행 가능. 탭을 걸어</string>
+    <string name="world_always_run_state_locked">RLVa에 의해 잠김</string>
     <string name="world_always_run_state_off">기타 제품</string>
     <string name="world_always_run_state_on">으로</string>
     <string name="world_ao_confirm_delete_set_message">영구적으로 \"%1$s\"애니메이션 오버레이너 세트 및 슬롯 할당을 삭제합니다.</string>
@@ -518,6 +525,7 @@
     <string name="world_quick_prefs_reset_0_00m">리셋 0.00m</string>
     <string name="world_quick_prefs_subtitle">루틴 · 상태 · 조명 · 그래픽</string>
     <string name="world_quick_prefs_thumbstick_section">Thumbstick 배치</string>
+    <string name="world_rlva_locked_state">RLVa에 의해 잠김</string>
     <string name="world_shared_media_action_details">제품 정보</string>
     <string name="world_shared_media_action_focus">주요 특징</string>
     <string name="world_shared_media_action_open_external">외부 링크</string>
