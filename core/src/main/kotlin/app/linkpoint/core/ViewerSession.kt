@@ -562,6 +562,7 @@ class ViewerSession(
 
     @Volatile private var wearablesSyncedFromServer = false
     private val wearablesRequestSent = AtomicBoolean(false)
+    private val pendingLegacyAppearanceSync = AtomicBoolean(false)
     private val lastAppliedSelfCofVersion = java.util.concurrent.atomic.AtomicInteger(Int.MIN_VALUE)
     private val wornAttachmentTracker = WornAttachmentTracker()
 
@@ -641,12 +642,16 @@ class ViewerSession(
         debounceMs = appearanceBakeDebounceMs,
         retryBaseDelayMs = appearanceBakeRetryBaseDelayMs,
         onBakeEvent = { msg -> errorRecoveryManager?.logTelemetry("appearance", "SSA_BAKE", msg) },
-        fallbackSsaCapUrl = { _capabilities.value["UpdateAvatarAppearance"] },
+        fallbackSsaCapUrl = {
+            val centralBakeVersion = (_gridCapabilityProfile.value.simulatorFeatures["CentralBakeVersion"] as? Number)?.toInt()
+            if (centralBakeVersion == 0) null else _capabilities.value["UpdateAvatarAppearance"]
+        },
         onLegacyAppearanceWithIndices = { isRebake, forcedRebakeIndices ->
             scheduleLegacyBake(isRebake, forcedRebakeIndices)
         },
         onBakeState = { _appearanceSyncState.value = it },
         awaitCofBeforeLegacySync = { !_capabilities.value["InventoryAPIv3"].isNullOrBlank() },
+        onCancelLegacyBake = { appearanceBakeJob.getAndSet(null)?.cancel() },
     )
 
     @Volatile private var rlvaSharedEffectsChannel: Channel<RlvaEffect>? = null
@@ -2092,6 +2097,7 @@ class ViewerSession(
         clearOfferProvenance()
         wearablesSyncedFromServer = false
         wearablesRequestSent.set(false)
+        pendingLegacyAppearanceSync.set(false)
         _wornWearables.value = emptyMap()
         wearableSerial.set(1L)
         attachedItemIds.clear()
@@ -2170,6 +2176,9 @@ class ViewerSession(
             enterSimulator(result.simIp, result.simPort, result.seedCapability, startCapabilities = false)
             loginTimestampSecBacking = (clock() / 1000L).coerceAtLeast(0L)
             _state.value = ConnectionState.CONNECTED
+            if (pendingLegacyAppearanceSync.compareAndSet(true, false)) {
+                appearanceBakeCoordinator.requestLegacySyncIfNotSsa()
+            }
             resetAgentPauseState(rescheduleIfBackgrounded = true)
             val rlvCh = Channel<RlvaEffect>(Channel.UNLIMITED)
             rlvaSharedEffectsChannel = rlvCh
@@ -3169,9 +3178,7 @@ class ViewerSession(
                             simulatorFeatures = seedResult.simulatorFeatures,
                             loginRaw = login?.raw,
                         ) ?: return@launch
-                        configureRegionAppearanceSsa(updatedProfile.capabilities, seedResult.simulatorFeatures)
-                        _capabilities.value = updatedProfile.capabilities
-                        _gridCapabilityProfile.value = updatedProfile
+                        publishActiveCapabilities(updatedProfile, seedResult.simulatorFeatures)
                         if (caps.containsKey("ObjectMedia")) {
                             scene.markAllMediaDirty()
                             checkObjectMedia()
@@ -3326,9 +3333,7 @@ class ViewerSession(
                                                     loginRaw = login?.raw,
                                                 )
                                                 if (updated != null) {
-                                                    configureRegionAppearanceSsa(updated.capabilities, fetchedResult.simulatorFeatures)
-                                                    _capabilities.value = updated.capabilities
-                                                    _gridCapabilityProfile.value = updated
+                                                    publishActiveCapabilities(updated, fetchedResult.simulatorFeatures)
                                                     startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
                                                 }
                                             } catch (_: CapabilityGoneException) {
@@ -4205,12 +4210,12 @@ class ViewerSession(
                 AgentUpdateCoordinator.lookAtToYaw(m.lookAt)?.let { bodyYaw = it }
                 agentUpdateCoordinator.clearCameraPose()
                 seedCurrentRegionMapBlock()
+                completeTeleportSession(_region.value?.name)
                 movementDone?.complete(Unit)
                 sendAgentUpdate()
-                if (!wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
+                if (_state.value == ConnectionState.CONNECTED && !wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
                     circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
                 }
-                completeTeleportSession(_region.value?.name)
             }
 
             is Incoming.SimulatorViewerTime -> _viewerTime.value = ViewerTime(
@@ -4643,8 +4648,16 @@ class ViewerSession(
                         }
                     }
                     _wornWearables.value = updated.mapValues { (_, list) -> list.toList() }
-                    if (circuit != null && _state.value == ConnectionState.CONNECTED) {
-                        appearanceBakeCoordinator.requestLegacySyncIfNotSsa()
+                    if (circuit != null) {
+                        if (_state.value == ConnectionState.CONNECTED) {
+                            pendingLegacyAppearanceSync.set(false)
+                            appearanceBakeCoordinator.requestLegacySyncIfNotSsa()
+                        } else {
+                            pendingLegacyAppearanceSync.set(true)
+                            if (_state.value == ConnectionState.CONNECTED && pendingLegacyAppearanceSync.compareAndSet(true, false)) {
+                                appearanceBakeCoordinator.requestLegacySyncIfNotSsa()
+                            }
+                        }
                     }
                 }
             }
@@ -9982,6 +9995,15 @@ class ViewerSession(
         if (!_appearanceSyncState.value.isActive) {
             _appearanceSyncState.value = AppearanceSyncState.Idle
         }
+    }
+
+    private fun publishActiveCapabilities(
+        profile: GridCapabilityProfile,
+        inlineFeatures: Map<String, Any?>?,
+    ) {
+        _gridCapabilityProfile.value = profile
+        _capabilities.value = profile.capabilities
+        configureRegionAppearanceSsa(profile.capabilities, inlineFeatures)
     }
 
     private fun configureRegionAppearanceSsa(
@@ -21504,6 +21526,7 @@ class ViewerSession(
         muteListSyncedFromServer = false
         wearablesSyncedFromServer = false
         wearablesRequestSent.set(false)
+        pendingLegacyAppearanceSync.set(false)
         _wornWearables.value = emptyMap()
         _appearanceSyncState.value = AppearanceSyncState.Idle
         _appearanceEditingDirty.value = false

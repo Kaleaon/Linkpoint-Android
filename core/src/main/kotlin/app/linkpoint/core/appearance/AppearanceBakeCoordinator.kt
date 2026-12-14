@@ -64,6 +64,7 @@ class AppearanceBakeCoordinator(
     private val onLegacyAppearanceWithIndices: ((isRebake: Boolean, forcedRebakeIndices: Set<Int>) -> Unit)? = null,
     private val onBakeState: (AppearanceSyncState) -> Unit = {},
     private val awaitCofBeforeLegacySync: () -> Boolean = { true },
+    private val onCancelLegacyBake: () -> Unit = {},
 ) {
     private val _regionConfig = MutableStateFlow(RegionSsaConfig())
     val regionConfig: StateFlow<RegionSsaConfig> = _regionConfig
@@ -111,6 +112,7 @@ class AppearanceBakeCoordinator(
             pendingSyncNeeded = false
             pendingForcedRebakeIndices.clear()
         }
+        onCancelLegacyBake()
         onBakeState(AppearanceSyncState.Idle)
         return gen
     }
@@ -140,6 +142,7 @@ class AppearanceBakeCoordinator(
                 bakeJob?.cancel()
                 bakeJob = null
             }
+            onCancelLegacyBake()
         }
         return gen
     }
@@ -182,6 +185,7 @@ class AppearanceBakeCoordinator(
             pendingSyncNeeded = false
             pendingForcedRebakeIndices.clear()
         }
+        onCancelLegacyBake()
         onBakeState(AppearanceSyncState.Idle)
     }
 
@@ -214,13 +218,18 @@ class AppearanceBakeCoordinator(
             }
             return
         }
+        var cancelLegacyBake = false
         synchronized(scheduleLock) {
             pendingMutations++
             if (triggerSync) {
                 pendingSyncNeeded = true
                 bakeJob?.cancel()
                 bakeJob = null
+                cancelLegacyBake = true
             }
+        }
+        if (cancelLegacyBake) {
+            onCancelLegacyBake()
         }
         scope.launch {
             try {
@@ -250,13 +259,18 @@ class AppearanceBakeCoordinator(
         triggerSync: Boolean = true,
         mutation: suspend () -> T,
     ): T {
+        var cancelLegacyBake = false
         synchronized(scheduleLock) {
             pendingMutations++
             if (triggerSync) {
                 pendingSyncNeeded = true
                 bakeJob?.cancel()
                 bakeJob = null
+                cancelLegacyBake = true
             }
+        }
+        if (cancelLegacyBake) {
+            onCancelLegacyBake()
         }
         return try {
             mutationMutex.withLock {
@@ -333,7 +347,10 @@ class AppearanceBakeCoordinator(
                         false
                     }
                 }
-            if (deferred) return
+            if (deferred) {
+                onCancelLegacyBake()
+                return
+            }
         }
         if (!ssaEnabled && immediate) {
             val (effectiveRebake, combinedIndices) = synchronized(scheduleLock) {
