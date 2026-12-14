@@ -131,7 +131,7 @@ class LiveHarnessTest(unittest.TestCase):
 
     def test_gradle_passes_no_daemon_and_jvm_only(self):
         with mock.patch.object(live.subprocess, "call", return_value=0) as mock_call:
-            rc = live.gradle(":core:test", "--rerun", env={"OPENSIM_LOGIN_URL": "http://127.0.0.1:9002/"})
+            rc = live.gradle(":core:liveTest", "--rerun", env={"OPENSIM_LOGIN_URL": "http://127.0.0.1:9002/"})
 
         self.assertEqual(rc, 0)
         mock_call.assert_called_once()
@@ -140,7 +140,7 @@ class LiveHarnessTest(unittest.TestCase):
         self.assertEqual(cmd[0], os.path.join(live.ROOT, "gradlew"))
         self.assertIn("--no-daemon", cmd)
         self.assertIn("-Plinkpoint.jvmOnly=true", cmd)
-        self.assertEqual(cmd[-2:], [":core:test", "--rerun"])
+        self.assertEqual(cmd[-2:], [":core:liveTest", "--rerun"])
         self.assertEqual(kwargs["cwd"], live.ROOT)
         self.assertEqual(kwargs["env"]["OPENSIM_LOGIN_URL"], "http://127.0.0.1:9002/")
 

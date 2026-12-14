@@ -119,6 +119,9 @@ import app.linkpoint.core.tools.NotecardParser as ToolsNotecardParser
  */
 private const val ARRIVAL_GRACE_MS = 2_500L
 
+/** Delay before re-requesting a teleport after a failed destination arrival handshake. */
+private const val TELEPORT_RETRY_DELAY_MS = 1_000L
+
 /** How long after a re-request a TeleportFailed (before the next TeleportStart) is taken to belong to the replaced attempt. */
 private const val STALE_FAILURE_WINDOW_MS = 45_000L
 
@@ -237,6 +240,9 @@ class ViewerSession(
     private val eventQueueMinHeldPollMs: Long = EventQueue.DEFAULT_MIN_HELD_POLL_MS,
     private val eventQueueStaleTimeoutMs: Long = DEFAULT_EVENT_QUEUE_STALE_TIMEOUT_MS,
     private val maxEventQueueWatchdogRecoveries: Int = DEFAULT_MAX_EVENT_QUEUE_WATCHDOG_RECOVERIES,
+    private val arrivalGraceMs: Long = ARRIVAL_GRACE_MS,
+    private val teleportRetryDelayMs: Long = TELEPORT_RETRY_DELAY_MS,
+    private val sitTransitionGraceMs: Long = SIT_TRANSITION_GRACE_MS,
 ) {
     private fun createCircuit(circuitScope: CoroutineScope, host: String, port: Int): Circuit = circuitFactory?.invoke(circuitScope, host, port) ?: Circuit(
         scope = circuitScope,
@@ -2188,7 +2194,7 @@ class ViewerSession(
         while (teleportInFlight && monotonicClock() - startWait < 30_000) delay(50)
         // Right after arriving, the new region's event queue has usually not announced its neighbours yet; if we sent the
         // request now they would be announced (and connected) in the middle of the teleport. Let that happen first.
-        val grace = arrivedAt + ARRIVAL_GRACE_MS - monotonicClock()
+        val grace = arrivedAt + arrivalGraceMs - monotonicClock()
         if (arrivedAt != 0L && grace > 0) settleDelay(grace)
         val end = monotonicClock() + maxWaitMs
         while (monotonicClock() < end && children.values.any { !it.heard && monotonicClock() - it.openedAt < maxWaitMs }) settleDelay(50)
@@ -2591,14 +2597,18 @@ class ViewerSession(
                         }
                         launch { fetchPendingGestureAssets() }
                         // Voice gate (U-10): SimulatorFeatures are fetched per region
-                        // entry; entering a region leaves the old region's voice.
-                        launch {
-                            voice.onRegionEntered(
-                                seedUrl = seed,
-                                prefetchedFeatures = seedResult.simulatorFeatures,
-                                featuresCapUrl = caps["SimulatorFeatures"],
-                                seedAlreadyFetched = true,
-                            )
+                        // entry; entering a region leaves the old region's voice. Skip on
+                        // EventQueue 404 cap-refresh retries so a retry cannot race with
+                        // teardown(preserveVoiceIntent = true) and consume rejoin intent.
+                        if (goneRefreshes == 0) {
+                            launch {
+                                voice.onRegionEntered(
+                                    seedUrl = seed,
+                                    prefetchedFeatures = seedResult.simulatorFeatures,
+                                    featuresCapUrl = caps["SimulatorFeatures"],
+                                    seedAlreadyFetched = true,
+                                )
+                            }
                         }
                         launch { fetchOfflineMsgs(caps) }
                         caps["ExtEnvironment"]?.let { url ->
@@ -2998,7 +3008,7 @@ class ViewerSession(
                     teleportRetriesLeft--
                     _notices.tryEmit(ViewerNotice.Teleport("The teleport did not complete; trying again…"))
                     updateTeleportProgress(TeleportPhase.CONTACTING, 40, "The teleport did not complete; trying again…", requireActive = true)
-                    delay(1_000)
+                    delay(teleportRetryDelayMs)
                     teleportAskedAt = monotonicClock()
                     retriedAt = monotonicClock()
                     awaitingRetryStart = true
@@ -7510,7 +7520,7 @@ class ViewerSession(
         standUpLatchUntilMs = 0L
         sitOnGroundLatchUntilMs = 0L
         pendingSitState = true
-        pendingSitUntilMs = monotonicClock() + SIT_TRANSITION_GRACE_MS
+        pendingSitUntilMs = monotonicClock() + sitTransitionGraceMs
         _isGroundSitting.value = false
         clearFlightState(clearPending = true)
         clearReconciledPosture()
@@ -7543,7 +7553,7 @@ class ViewerSession(
         _sitCamera.value = null
         val now = monotonicClock()
         pendingSitState = false
-        pendingSitUntilMs = now + SIT_TRANSITION_GRACE_MS
+        pendingSitUntilMs = now + sitTransitionGraceMs
         sitOnGroundLatchUntilMs = 0L
         standUpLatchUntilMs = monotonicLatchDeadline(STAND_UP_LATCH_MS)
         _isSeated.value = false
@@ -7586,7 +7596,7 @@ class ViewerSession(
         _sitCamera.value = null
         val now = monotonicClock()
         pendingSitState = true
-        pendingSitUntilMs = now + SIT_TRANSITION_GRACE_MS
+        pendingSitUntilMs = now + sitTransitionGraceMs
         standUpLatchUntilMs = 0L
         sitOnGroundLatchUntilMs = monotonicLatchDeadline(SIT_ON_GROUND_LATCH_MS)
         _isSeated.value = true
