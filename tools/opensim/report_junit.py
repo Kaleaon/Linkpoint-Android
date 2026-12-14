@@ -52,7 +52,7 @@ def render_markdown(totals, failures, step_outcome, log_tail):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Publish JUnit summary and annotations for OpenSim Live Tests.")
-    ap.add_argument("--results-dir", default="core/build/test-results/test")
+    ap.add_argument("--results-dir", default="core/build/test-results/liveTest")
     ap.add_argument("--opensim-log", default="/tmp/linkpoint-opensim/opensim.log")
     ap.add_argument("--step-outcome", default="")
     ap.add_argument("--summary-file", default=os.environ.get("GITHUB_STEP_SUMMARY", ""))

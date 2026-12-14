@@ -201,7 +201,7 @@ jobs:
           STEP_OUTCOME: ${{ steps.run-opensim-live.outcome }}
         run: |
           python3 tools/opensim/report_junit.py \
-            --results-dir core/build/test-results/test \
+            --results-dir core/build/test-results/liveTest \
             --opensim-log /tmp/linkpoint-opensim/opensim.log \
             --step-outcome "$STEP_OUTCOME"
 
@@ -212,8 +212,8 @@ jobs:
           name: opensim-live-failure-reports-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             /tmp/linkpoint-opensim/opensim.log
-            core/build/test-results/test/**/*.xml
-            core/build/reports/tests/test/**
+            core/build/test-results/liveTest/**/*.xml
+            core/build/reports/tests/liveTest/**
           if-no-files-found: ignore
 
   opensim-live-gate:

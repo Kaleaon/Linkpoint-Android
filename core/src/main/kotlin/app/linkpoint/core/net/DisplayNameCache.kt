@@ -6,6 +6,10 @@ import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.AvatarName
 import app.linkpoint.core.model.SetDisplayNameResult
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -13,10 +17,6 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /**
  * Pure-JVM Second Life Display Name cache modeled after Official Viewer & Firestorm
@@ -36,7 +36,11 @@ class DisplayNameCache(
     private val clock: () -> Long = System::currentTimeMillis,
     private val delayFn: suspend (Long) -> Unit = { ms -> delay(ms) },
     private val defaultTtlMs: Long = DEFAULT_TTL_MS,
+    private val maxEntries: Int = DEFAULT_MAX_ENTRIES,
 ) {
+    init {
+        require(maxEntries > 0) { "maxEntries must be positive" }
+    }
     private val entries = ConcurrentHashMap<UUID, AvatarName>()
     private val inFlight = ConcurrentHashMap.newKeySet<UUID>()
     private val backoffUntilMs = AtomicLong(0L)
@@ -84,6 +88,7 @@ class DisplayNameCache(
             expiresAtMs = now + defaultTtlMs,
         )
         entries[agentId] = legacy
+        evictIfNeeded(now)
         onUpdated(mapOf(agentId to legacy))
         return legacy
     }
@@ -157,6 +162,7 @@ class DisplayNameCache(
                             for ((id, avatarName) in parsed.agents) {
                                 entries[id] = avatarName
                             }
+                            evictIfNeeded(receivedNow)
                             onUpdated(parsed.agents)
                         }
                         val unresolved = batch.filter { it !in parsed.agents && it !in parsed.badIds }
@@ -165,6 +171,7 @@ class DisplayNameCache(
                         }
                         return
                     }
+
                     response.status == 429 || response.status == 503 -> {
                         val throttles = consecutiveThrottleCount.incrementAndGet()
                         val retryMs = computeBackoffMs(response.headers, throttles, clock())
@@ -177,6 +184,7 @@ class DisplayNameCache(
                             return
                         }
                     }
+
                     else -> {
                         onFallbackUdp(batch)
                         return
@@ -201,6 +209,7 @@ class DisplayNameCache(
             val parsed = parseAgentEntry(agentMap, expiresAtMs)
             if (parsed != null) {
                 entries[parsed.agentId] = parsed
+                evictIfNeeded(now)
                 onUpdated(mapOf(parsed.agentId to parsed))
                 return parsed
             }
@@ -216,13 +225,32 @@ class DisplayNameCache(
      * Store a confirmed [AvatarName] directly (e.g. from `SetDisplayNameReply`).
      */
     fun putConfirmed(avatarName: AvatarName) {
+        val now = clock()
         val effective = if (avatarName.expiresAtMs > 0L) {
             avatarName
         } else {
-            avatarName.copy(expiresAtMs = clock() + defaultTtlMs)
+            avatarName.copy(expiresAtMs = now + defaultTtlMs)
         }
         entries[effective.agentId] = effective
+        evictIfNeeded(now)
         onUpdated(mapOf(effective.agentId to effective))
+    }
+
+    private fun evictIfNeeded(now: Long) {
+        if (entries.size <= maxEntries) return
+        for ((key, value) in entries.entries) {
+            if (value.isExpired(now)) {
+                entries.remove(key, value)
+            }
+        }
+        val overflow = entries.size - maxEntries
+        if (overflow <= 0) return
+        val victims = entries.entries
+            .sortedBy { it.value.expiresAtMs }
+            .take(overflow)
+        for ((key, value) in victims) {
+            entries.remove(key, value)
+        }
     }
 
     data class ParsedBatch(
@@ -233,6 +261,9 @@ class DisplayNameCache(
     companion object {
         /** Second Life `GetDisplayNames` capability maximum UUIDs per HTTP GET request. */
         const val MAX_BATCH_SIZE: Int = 90
+
+        /** Default maximum cached resident entries before expired and earliest-expiring eviction. */
+        const val DEFAULT_MAX_ENTRIES: Int = 4_096
 
         /** Default cache entry TTL when the simulator omits `Expires` and `Cache-Control` (1 hour). */
         const val DEFAULT_TTL_MS: Long = 3_600_000L
@@ -375,16 +406,27 @@ class DisplayNameCache(
 
         internal fun parseTimestampMs(raw: Any?): Long = when (raw) {
             is LlsdDate -> parseIsoDateMs(raw.iso)
+
             is Number -> {
                 val d = raw.toDouble()
-                if (d <= 0.0 || d.isNaN()) 0L
-                else if (d > 1e12) d.toLong() else (d * 1_000.0).toLong()
+                if (d <= 0.0 || d.isNaN()) {
+                    0L
+                } else if (d > 1e12) {
+                    d.toLong()
+                } else {
+                    (d * 1_000.0).toLong()
+                }
             }
+
             is String -> raw.trim().let { s ->
-                if (s.isEmpty()) 0L
-                else s.toDoubleOrNull()?.let { d -> if (d > 1e12) d.toLong() else (d * 1_000.0).toLong() }
-                    ?: parseIsoDateMs(s)
+                if (s.isEmpty()) {
+                    0L
+                } else {
+                    s.toDoubleOrNull()?.let { d -> if (d > 1e12) d.toLong() else (d * 1_000.0).toLong() }
+                        ?: parseIsoDateMs(s)
+                }
             }
+
             else -> 0L
         }
 
