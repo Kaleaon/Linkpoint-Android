@@ -321,14 +321,14 @@ class TerrainRenderer(
         gridY: Int,
         nowNanos: Long,
         step: Int = TerrainLodPolicy.STEP_FULL,
-    ) {
-        if (h.patchCount == 0) return
+    ): Boolean {
+        if (h.patchCount == 0) return false
         val sanitizedStep = TerrainLodPolicy.sanitizeStep(step)
         val versionChanged = h.version != shownVersion
         val strideChanged = hasBuiltAnyChunk && sanitizedStep != appliedStep
-        if (!versionChanged && !strideChanged) return
-        if (versionChanged && nowNanos - lastBuild < 1_000_000_000L && !h.isComplete) return
-        if (!versionChanged && strideChanged && nowNanos - lastStrideRebuildNanos < TerrainLodPolicy.MIN_STRIDE_REBUILD_INTERVAL_NANOS) return
+        if (!versionChanged && !strideChanged) return false
+        if (versionChanged && nowNanos - lastBuild < 1_000_000_000L && !h.isComplete) return false
+        if (!versionChanged && strideChanged && nowNanos - lastStrideRebuildNanos < TerrainLodPolicy.MIN_STRIDE_REBUILD_INTERVAL_NANOS) return false
 
         val n = Heightmap.SIZE
         val heights: FloatArray
@@ -439,6 +439,7 @@ class TerrainRenderer(
                 hasBuiltAnyChunk = true
             }
         }
+        return true
     }
 
     fun destroy() {
