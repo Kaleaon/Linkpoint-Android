@@ -47,12 +47,7 @@ object AppVersion {
         return AppVersionInfo(name, code)
     }
 
-    private fun resolveVersionCode(info: PackageInfo): Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-        info.longVersionCode.toInt()
-    } else {
-        @Suppress("DEPRECATION")
-        info.versionCode
-    }
+    private fun resolveVersionCode(info: PackageInfo): Int = info.longVersionCode.toInt()
 
     private fun fallback(): AppVersionInfo = AppVersionInfo(
         versionName = BuildConfig.VERSION_NAME,

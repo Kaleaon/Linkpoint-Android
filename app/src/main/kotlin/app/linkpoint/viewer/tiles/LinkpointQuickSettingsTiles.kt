@@ -196,9 +196,7 @@ private fun Tile.applyModel(context: Context, model: QuickSettingsTileModel) {
         resolvedLabel,
         resolvedSubtitle,
     )
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-        subtitle = resolvedSubtitle
-    }
+    subtitle = resolvedSubtitle
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
         stateDescription = resolvedStateDescription
     }

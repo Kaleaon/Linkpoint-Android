@@ -5,7 +5,6 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
-import android.os.Build
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -21,9 +20,9 @@ import kotlinx.coroutines.launch
  * Foreground incoming-call ringtone controller backed by Android's [RingtoneManager] using
  * [AudioAttributes.USAGE_NOTIFICATION_RINGTONE].
  *
- * - On API 28+ (`Build.VERSION_CODES.P`), uses native `Ringtone.isLooping = true`.
- * - On API 26–27, uses a coroutine replay fallback that restarts playback whenever the ringtone
- *   finishes a cycle while still active.
+ * - Uses native `Ringtone.isLooping = true` on all supported Android versions (minSdk 29+).
+ * - Retains the coroutine replay fallback when a test or custom [RingtonePlayerBridge] reports
+ *   `isNativeLoopingSupported = false`.
  * - Integrates with [AppAudioFocusCoordinator] so active ringing ducks parcel music/audio streams
  *   and restores them cleanly when ringing stops without accepting the call.
  */
@@ -154,7 +153,7 @@ class IncomingCallRingtoneController internal constructor(
         private var currentRingtone: Ringtone? = null
 
         override val isNativeLoopingSupported: Boolean
-            get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+            get() = true
 
         override fun play(): Boolean {
             val ringtone = synchronized(bridgeLock) {
@@ -191,9 +190,7 @@ class IncomingCallRingtoneController internal constructor(
                 .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                ringtone.isLooping = true
-            }
+            ringtone.isLooping = true
             return ringtone
         }
     }

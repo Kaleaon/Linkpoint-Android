@@ -442,13 +442,7 @@ class PowerAndWifiLockManager(
             return PowerAndWifiLockManager(
                 wifiLockFactory = {
                     val wm = appCtx.getSystemService(WifiManager::class.java) ?: return@PowerAndWifiLockManager null
-                    val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        WifiManager.WIFI_MODE_FULL_LOW_LATENCY
-                    } else {
-                        @Suppress("DEPRECATION")
-                        WifiManager.WIFI_MODE_FULL
-                    }
-                    val nativeLock = wm.createWifiLock(mode, WIFI_LOCK_TAG).apply {
+                    val nativeLock = wm.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, WIFI_LOCK_TAG).apply {
                         setReferenceCounted(false)
                     }
                     object : WifiLockHandle {

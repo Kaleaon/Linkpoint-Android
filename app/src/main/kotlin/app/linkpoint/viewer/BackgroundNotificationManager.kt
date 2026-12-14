@@ -775,9 +775,7 @@ internal class AndroidBackgroundNotificationPoster(
                 resolveSound = ::resolveSoundUri,
                 audioAttributes = ::notificationAudioAttributes,
             )
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-                (channel == BackgroundNotificationChannel.PRIVATE_IM || channel == BackgroundNotificationChannel.GROUP_CHAT)
-            ) {
+            if (channel == BackgroundNotificationChannel.PRIVATE_IM || channel == BackgroundNotificationChannel.GROUP_CHAT) {
                 setAllowBubbles(true)
             }
         }

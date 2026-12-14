@@ -3,7 +3,6 @@ package app.linkpoint.viewer.diagnostics
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
-import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import app.linkpoint.core.diagnostics.BugReport
@@ -96,9 +95,8 @@ object BugReportExporter {
     }
 
     /**
-     * Writes sanitized [markdown] to `Downloads/Linkpoint/<fileName>` on Android 10+ (API 29+)
-     * with zero runtime storage permissions. On API 26–28, returns [BugReportSaveResult.NeedsDocumentPicker]
-     * so the caller can invoke the zero-permission system document creation picker.
+     * Writes sanitized [markdown] to `Downloads/Linkpoint/<fileName>` via [MediaStore.Downloads]
+     * with zero runtime storage permissions.
      */
     fun saveMarkdownToDownloads(
         ctx: Context,
@@ -107,12 +105,6 @@ object BugReportExporter {
     ): BugReportSaveResult {
         val safeName = sanitizeFileName(fileName, "md")
         val cleanContent = BugReportSanitizer.sanitize(markdown)
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            return BugReportSaveResult.NeedsDocumentPicker(
-                suggestedFileName = safeName,
-                content = cleanContent,
-            )
-        }
 
         val resolver = ctx.contentResolver
         val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/$DOWNLOADS_SUBFOLDER"
@@ -170,9 +162,6 @@ object BugReportExporter {
         mimeType: String = "image/jpeg",
     ): BugReportSaveResult {
         val safeName = sanitizeFileName(fileName, "jpg")
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            return BugReportSaveResult.Failed("Binary Downloads export requires Android 10+; use Share to export image.")
-        }
         val resolver = ctx.contentResolver
         val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/$DOWNLOADS_SUBFOLDER"
         val values = ContentValues().apply {

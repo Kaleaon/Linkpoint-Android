@@ -2,7 +2,6 @@ package app.linkpoint.viewer.update
 
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.Build
 import java.io.File
 import java.security.MessageDigest
 
@@ -20,16 +19,14 @@ import java.security.MessageDigest
  * APK) live in [apkMatchesInstalledSigner]; a signature read that
  * fails or comes back empty never verifies.
  *
- * API split: GET_SIGNING_CERTIFICATES (API 28+) returns
- * SigningInfo.apkContentsSigners; minSdk 26 still needs the
- * GET_SIGNATURES fallback for API 26/27.
+ * Uses `GET_SIGNING_CERTIFICATES` and `SigningInfo.apkContentsSigners`
+ * directly (minSdk 29+).
  */
 object UpdateSigner {
 
     /** Lower-case hex SHA-256 of [bytes]. */
-    fun sha256Hex(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes)
-            .joinToString("") { "%02x".format(it) }
+    fun sha256Hex(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
+        .joinToString("") { "%02x".format(it) }
 
     /**
      * True only when both sides carry at least one signature and the
@@ -51,48 +48,27 @@ object UpdateSigner {
      * key. Any failure — unknown package, unreadable APK, missing
      * signing info — returns false, never throws.
      */
-    fun apkMatchesInstalledSigner(ctx: Context, apkFile: File): Boolean =
-        runCatching {
-            val installed = installedSignatures(ctx) ?: return false
-            val apk = apkSignatures(ctx, apkFile) ?: return false
-            signaturesMatch(installed, apk)
-        }.getOrDefault(false)
+    fun apkMatchesInstalledSigner(ctx: Context, apkFile: File): Boolean = runCatching {
+        val installed = installedSignatures(ctx) ?: return false
+        val apk = apkSignatures(ctx, apkFile) ?: return false
+        signaturesMatch(installed, apk)
+    }.getOrDefault(false)
 
     private fun installedSignatures(ctx: Context): List<ByteArray>? {
         val packageManager = ctx.packageManager
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val info = packageManager.getPackageInfo(
-                ctx.packageName,
-                PackageManager.GET_SIGNING_CERTIFICATES,
-            )
-            info.signingInfo?.apkContentsSigners?.map { it.toByteArray() }
-        } else {
-            @Suppress("DEPRECATION")
-            val info = packageManager.getPackageInfo(
-                ctx.packageName,
-                PackageManager.GET_SIGNATURES,
-            )
-            @Suppress("DEPRECATION")
-            info.signatures?.map { it.toByteArray() }
-        }
+        val info = packageManager.getPackageInfo(
+            ctx.packageName,
+            PackageManager.GET_SIGNING_CERTIFICATES,
+        )
+        return info.signingInfo?.apkContentsSigners?.map { it.toByteArray() }
     }
 
     private fun apkSignatures(ctx: Context, apkFile: File): List<ByteArray>? {
         val packageManager = ctx.packageManager
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val info = packageManager.getPackageArchiveInfo(
-                apkFile.path,
-                PackageManager.GET_SIGNING_CERTIFICATES,
-            )
-            info?.signingInfo?.apkContentsSigners?.map { it.toByteArray() }
-        } else {
-            @Suppress("DEPRECATION")
-            val info = packageManager.getPackageArchiveInfo(
-                apkFile.path,
-                PackageManager.GET_SIGNATURES,
-            )
-            @Suppress("DEPRECATION")
-            info?.signatures?.map { it.toByteArray() }
-        }
+        val info = packageManager.getPackageArchiveInfo(
+            apkFile.path,
+            PackageManager.GET_SIGNING_CERTIFICATES,
+        )
+        return info?.signingInfo?.apkContentsSigners?.map { it.toByteArray() }
     }
 }

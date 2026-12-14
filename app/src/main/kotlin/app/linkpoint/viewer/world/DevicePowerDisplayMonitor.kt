@@ -126,14 +126,9 @@ class DevicePowerDisplayMonitor(
         }
     }
 
-    private val thermalListener: PowerManager.OnThermalStatusChangedListener? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            PowerManager.OnThermalStatusChangedListener {
-                refresh(displayOverride = null)
-            }
-        } else {
-            null
-        }
+    private val thermalListener = PowerManager.OnThermalStatusChangedListener {
+        refresh(displayOverride = null)
+    }
 
     fun start(display: Display? = null) {
         if (display != null) {
@@ -159,13 +154,8 @@ class DevicePowerDisplayMonitor(
                 ContextCompat.RECEIVER_NOT_EXPORTED,
             )
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val listener = thermalListener
-            if (listener != null) {
-                val _ = runCatching {
-                    powerManager?.addThermalStatusListener(appContext.mainExecutor, listener)
-                }
-            }
+        val _ = runCatching {
+            powerManager?.addThermalStatusListener(appContext.mainExecutor, thermalListener)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             mainHandler.removeCallbacks(thermalHeadroomPollRunnable)
@@ -183,12 +173,7 @@ class DevicePowerDisplayMonitor(
         mainHandler.removeCallbacks(thermalHeadroomPollRunnable)
         val _ = runCatching { displayManager?.unregisterDisplayListener(displayListener) }
         val _ = runCatching { appContext.unregisterReceiver(powerReceiver) }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val listener = thermalListener
-            if (listener != null) {
-                val _ = runCatching { powerManager?.removeThermalStatusListener(listener) }
-            }
-        }
+        val _ = runCatching { powerManager?.removeThermalStatusListener(thermalListener) }
     }
 
     fun updateAppBatterySaver(enabled: Boolean) {
@@ -258,14 +243,10 @@ class DevicePowerDisplayMonitor(
         }
 
         val osPowerSave = runCatching { powerManager?.isPowerSaveMode == true }.getOrDefault(false)
-        val osThermalThrottling = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            runCatching {
-                (powerManager?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE) >=
-                    PowerManager.THERMAL_STATUS_MODERATE
-            }.getOrDefault(false)
-        } else {
-            false
-        }
+        val osThermalThrottling = runCatching {
+            (powerManager?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE) >=
+                PowerManager.THERMAL_STATUS_MODERATE
+        }.getOrDefault(false)
         val thermalHeadroom = thermalHeadroomPoller.poll()
         val thermalThrottling = osThermalThrottling ||
             (thermalHeadroom != null && thermalHeadroom >= DevicePowerState.THERMAL_HEADROOM_CRITICAL_THRESHOLD)
