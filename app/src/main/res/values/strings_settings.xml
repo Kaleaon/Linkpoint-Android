@@ -410,6 +410,11 @@
         <item quantity="one">%1$d of %2$d channel active</item>
         <item quantity="other">%1$d of %2$d channels active</item>
     </plurals>
+    <string name="settings_notifications_panel_subtitle_blocked">Blocked in Android settings</string>
+    <string name="settings_notifications_blocked_title">Android notifications are turned off</string>
+    <string name="settings_notifications_blocked_body">Background IMs, world alerts, and incoming voice calls cannot appear until notifications are enabled for Linkpoint.</string>
+    <string name="settings_notifications_allow_button">Allow Notifications</string>
+    <string name="settings_notifications_open_settings_button">Open Android Settings</string>
     <string name="settings_notifications_summary_active">Active: %1$s</string>
     <string name="settings_notifications_summary_none">All background notification categories are paused.</string>
     <string name="settings_notifications_summary_hint">Customize alert toggles, custom tones, previews, and Android channels in Sound Settings.</string>

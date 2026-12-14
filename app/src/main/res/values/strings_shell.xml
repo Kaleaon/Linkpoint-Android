@@ -384,6 +384,7 @@
     <string name="shell_notification_center_decline">Decline</string>
     <string name="shell_notification_center_response">Response</string>
     <string name="shell_notification_center_submit">Submit</string>
+    <string name="shell_notification_center_call_back">Call Back</string>
     <string name="shell_root_grid_host">Grid host: %1$s</string>
     <string name="shell_root_an_external_link_requested_an">An external link requested an in-world teleport to this region and coordinates. Confirm to teleport now.</string>
     <string name="shell_root_teleport">Teleport</string>
