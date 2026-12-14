@@ -54,10 +54,21 @@ class MeshFetcher(
 
     /** Decoded meshes, one job per (id, preferred LOD); a null LOD means highest available. */
     private val decoded = ConcurrentHashMap<Pair<UUID, String?>, Deferred<Result<LlMesh.Decoded>>>()
+    private val triangleCounts = ConcurrentHashMap<UUID, Int>()
     private val decodedLruLock = Any()
     private val decodedLru = LinkedHashMap<Pair<UUID, String?>, Long>(64, 0.75f, true)
     private var decodedLruBytes: Long = 0L
     private val generation = AtomicLong(0L)
+    private val decodeCompletionCounter = AtomicLong(0L)
+
+    /** Monotonic version incremented whenever a mesh asset's cached triangle count is populated, raised, or cleared. */
+    val decodeCompletionVersion: Long get() = decodeCompletionCounter.get()
+
+    /**
+     * Non-blocking, allocation-free lookup of the cached decoded triangle count for mesh asset [id],
+     * or `null` while no LOD of the asset has finished decoding. Never triggers synchronous decoding.
+     */
+    fun peekTriangleCount(id: UUID): Int? = triangleCounts[id]
 
     internal val decodedCacheBytes: Long get() = synchronized(decodedLruLock) { decodedLruBytes }
     internal val decodedCacheEntryCount: Int get() = synchronized(decodedLruLock) { decodedLru.size }
@@ -78,6 +89,7 @@ class MeshFetcher(
         if (decoded.putIfAbsent(key, CompletableDeferred(result)) == null && decodedMesh != null) {
             trackDecodedKey(key, decodedMesh)
         }
+        decodedMesh?.let { recordDecodedMesh(id, it) }
         return decodedMesh
     }
 
@@ -102,6 +114,7 @@ class MeshFetcher(
                 val mesh = LlMesh.decode(bytes, preferredLod)
                 if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
                 trackDecodedKey(key, mesh)
+                recordDecodedMesh(id, mesh)
                 mesh
             }
         }
@@ -138,6 +151,7 @@ class MeshFetcher(
                 val mesh = LlMesh.decode(it, preferredLod)
                 if (generation.get() != reqGen) throw CancellationException("MeshFetcher reset for grid switch")
                 trackDecodedKey(key, mesh)
+                recordDecodedMesh(id, mesh)
                 mesh
             }
         }
@@ -170,6 +184,7 @@ class MeshFetcher(
                     if (decoded.putIfAbsent(key, CompletableDeferred(Result.success(dec))) == null) {
                         trackDecodedKey(key, dec)
                     }
+                    recordDecodedMesh(id, dec)
                     result[id] = dec
                 }
             }
@@ -223,11 +238,41 @@ class MeshFetcher(
         }
     }
 
+    private fun recordDecodedMesh(id: UUID, mesh: LlMesh.Decoded) {
+        var tris = 0
+        val faces = mesh.faces
+        for (i in faces.indices) {
+            tris += faces[i].indices.size / 3
+        }
+        var updated = false
+        while (true) {
+            val prev = triangleCounts[id]
+            if (prev == null) {
+                if (triangleCounts.putIfAbsent(id, tris) == null) {
+                    updated = true
+                    break
+                }
+            } else if (tris > prev) {
+                if (triangleCounts.replace(id, prev, tris)) {
+                    updated = true
+                    break
+                }
+            } else {
+                break
+            }
+        }
+        if (updated) {
+            decodeCompletionCounter.incrementAndGet()
+        }
+    }
+
     fun clear() {
         generation.incrementAndGet()
         downloads.clear()
         val snapshot = decoded.values.toList()
         decoded.clear()
+        triangleCounts.clear()
+        decodeCompletionCounter.incrementAndGet()
         for (deferred in snapshot) {
             if (!deferred.isCompleted) deferred.cancel()
         }

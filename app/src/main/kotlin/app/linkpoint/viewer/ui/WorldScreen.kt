@@ -226,13 +226,16 @@ import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.GyroCameraController
+import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.MobileMaterialCompiler
+import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderFallbackReason
 import app.linkpoint.viewer.world.SnapshotCapture
 import app.linkpoint.viewer.world.SnapshotFormat
+import app.linkpoint.viewer.world.SnapshotMetadata
 import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.StagedMaterialPreloader
 import app.linkpoint.viewer.world.WorldRenderEngine
@@ -320,6 +323,9 @@ fun WorldScreen(
     var engineSelection by remember { mutableStateOf<Pair<WorldRenderEngine, RenderBackendStatus>?>(null) }
 
     LaunchedEffect(renderEngineBackend, filamentGraphicsApi) {
+        if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
+            NativeGraphicsLoader.ensureInitialized(host.bugReporter)
+        }
         val (glesMajor, glesMinor, vulkanCapability) = withContext(Dispatchers.Default) {
             val (major, minor) = RenderBackendProbe.detectDeviceGlEsVersion(ctx)
             val capability = RenderBackendProbe.detectDeviceVulkanCapability(ctx)
@@ -370,11 +376,14 @@ fun WorldScreen(
                     )
                     if (previous != null) {
                         engine.cameraRig.copyFrom(previous.cameraRig)
+                        val activeRawTransform = previous.displayedHudId
+                            ?.let { previous.hudLayoutSnapshots()[it] }
+                            ?: HudLayoutTransform()
                         engine.restoreHudLayout(
                             displayedHudId = previous.displayedHudId,
-                            scaleFactor = previous.hudScaleFactor,
-                            offsetX = previous.hudOffsetX,
-                            offsetY = previous.hudOffsetY,
+                            scaleFactor = activeRawTransform.scaleFactor,
+                            offsetX = activeRawTransform.offsetX,
+                            offsetY = activeRawTransform.offsetY,
                             visibleHudIds = previous.visibleHudIds,
                             layouts = previous.hudLayoutSnapshots(),
                             knownWornHudIds = previous.wornHuds.map { it.localId },
@@ -649,6 +658,7 @@ fun WorldScreen(
     var selectedSnapshotResolution by rememberSaveable { mutableStateOf(SnapshotResolution.NATIVE) }
     var showSnapshotPreview by remember { mutableStateOf(false) }
     var snapshotPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var snapshotPreviewIs360 by remember { mutableStateOf(false) }
     var hideHudBeforeSnapshotCapture by remember { mutableStateOf(false) }
     var retakingSnapshotPreview by remember { mutableStateOf(false) }
     DisposableEffect(snapshotPreviewBitmap) {
@@ -824,6 +834,7 @@ fun WorldScreen(
             quickTouchBanner = null
             showSnapshotPreview = false
             snapshotPreviewBitmap = null
+            snapshotPreviewIs360 = false
             movementPadRevealed = false
             showToolsTeleports = false
             touchFirePressed = false
@@ -861,6 +872,7 @@ fun WorldScreen(
             hudPanExpanded = false
             showSnapshotPreview = false
             snapshotPreviewBitmap = null
+            snapshotPreviewIs360 = false
             captureStatus = null
             movementPadRevealed = false
             showToolsTeleports = false
@@ -1142,6 +1154,7 @@ fun WorldScreen(
                 showSnapshotPreview -> {
                     showSnapshotPreview = false
                     snapshotPreviewBitmap = null
+                    snapshotPreviewIs360 = false
                 }
 
                 hudMenuOpen -> hudMenuOpen = false
@@ -1277,7 +1290,6 @@ fun WorldScreen(
                 isStarted = started,
                 isInPictureInPictureMode = inPip,
             )
-            val shouldWarmInBackground = !isActive && resumed && keepWorldInBackground && !batterySaver
             host.worldInput.worldActive = shouldRenderVisible && !inPip
             if (shouldRenderVisible) {
                 if (inPip) {
@@ -1291,13 +1303,9 @@ fun WorldScreen(
                 haltWorldInputs()
                 diagnosticPickMode = false
                 renderer.diagnosticPickMode = false
-                if (shouldWarmInBackground) {
-                    // Keep Choreographer ticking while SurfaceView is GONE so the 1x1 headless
-                    // SwapChain / EGL pbuffer warms pending uploads at ~2 Hz.
-                    renderer.start()
-                } else {
-                    renderer.stop()
-                }
+                // Pause Choreographer immediately whenever the World viewport is not visible
+                // while keeping the mounted WorldRenderEngine parked in memory if keepWorldReady.
+                renderer.stop()
             }
         }
     }
@@ -1815,16 +1823,31 @@ fun WorldScreen(
         }
     }
 
+    fun currentSnapshotMetadata(): SnapshotMetadata {
+        val pos = host.session.agentPosition.value
+        return SnapshotMetadata(
+            regionName = host.session.region.value?.name,
+            parcelName = host.session.parcel.value?.name,
+            x = pos?.x?.roundToInt(),
+            y = pos?.y?.roundToInt(),
+            z = pos?.z?.roundToInt(),
+            photographerName = host.session.selfName,
+            includeLocation = true,
+            includePhotographer = false,
+        )
+    }
+
     fun trigger2dSnapshot() {
         if (capturingPhoto) return
         val sv = surfaceViewRef ?: return
         val format = selectedSnapshotFormat
         val resolution = selectedSnapshotResolution
+        val metadata = currentSnapshotMetadata()
         scope.launch {
             runPhototools2dSnapshot(
                 format = format,
                 resolution = resolution,
-                saveSnapshot = { fmt, res -> SnapshotCapture.save2dSnapshot(ctx, sv, fmt, res) },
+                saveSnapshot = { fmt, res -> SnapshotCapture.save2dSnapshot(ctx, sv, fmt, res, metadata = metadata) },
                 onCapturingChanged = { capturingPhoto = it },
                 onHaptic = performHaptic,
                 onStatus = { captureStatus = it },
@@ -1853,6 +1876,7 @@ fun WorldScreen(
                 val bmp = SnapshotCapture.captureSurfaceBitmap(sv)
                 if (bmp != null) {
                     host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
+                    snapshotPreviewIs360 = false
                     snapshotPreviewBitmap = bmp
                     showSnapshotPreview = true
                     activeTool = ActiveWorldTool.NONE
@@ -1892,6 +1916,7 @@ fun WorldScreen(
                 val bmp = SnapshotCapture.captureSurfaceBitmap(sv)
                 if (bmp != null) {
                     host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
+                    snapshotPreviewIs360 = false
                     snapshotPreviewBitmap = bmp
                 } else {
                     performHaptic(HapticEffect.REJECT)
@@ -1918,6 +1943,7 @@ fun WorldScreen(
         capturingPhoto = true
         capturing360 = true
         captureStatus = "Capturing 360° panorama…"
+        val metadata = currentSnapshotMetadata()
         scope.launch {
             try {
                 // Allow the static scrim to compose before flipping the 6 cubemap camera directions (WCAG 2.3.1).
@@ -1935,12 +1961,28 @@ fun WorldScreen(
                 renderer.cubemapPoseOverride = null
                 if (captured.size == 6) {
                     captureStatus = "Stitching 360° equirectangular JPEG…"
-                    val saved = SnapshotCapture.stitchAndSave360Panorama(ctx, captured.toTypedArray())
-                    if (saved != null) {
+                    val stitched = SnapshotCapture.stitch360PanoramaBitmap(captured.toTypedArray())
+                    if (stitched != null) {
+                        val saved = SnapshotCapture.saveBitmapToDevice(
+                            context = ctx,
+                            bitmap = stitched,
+                            format = SnapshotFormat.JPEG,
+                            resolution = SnapshotResolution.NATIVE,
+                            metadata = metadata,
+                            includePostcardBadge = false,
+                            is360Panorama = true,
+                        )
                         host.playUiSound(UiSoundEffect.SNAPSHOT_SHUTTER, respectDoNotDisturb = false)
+                        performHaptic(if (saved != null) HapticEffect.CONFIRM else HapticEffect.REJECT)
+                        captureStatus = if (saved != null) "Saved 360° $saved" else "360° stitch failed"
+                        snapshotPreviewIs360 = true
+                        snapshotPreviewBitmap = stitched
+                        showSnapshotPreview = true
+                        activeTool = ActiveWorldTool.NONE
+                    } else {
+                        performHaptic(HapticEffect.REJECT)
+                        captureStatus = "360° stitch failed"
                     }
-                    performHaptic(if (saved != null) HapticEffect.CONFIRM else HapticEffect.REJECT)
-                    captureStatus = if (saved != null) "Saved 360° $saved" else "360° stitch failed"
                 } else {
                     captured.forEach { it.recycle() }
                     performHaptic(HapticEffect.REJECT)
@@ -5002,7 +5044,9 @@ fun WorldScreen(
                 onDismiss = {
                     showSnapshotPreview = false
                     snapshotPreviewBitmap = null
+                    snapshotPreviewIs360 = false
                 },
+                is360Panorama = snapshotPreviewIs360,
                 onStatusMessage = { captureStatus = it },
             )
         }

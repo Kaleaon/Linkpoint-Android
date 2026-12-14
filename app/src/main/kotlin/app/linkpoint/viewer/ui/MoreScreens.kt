@@ -55,7 +55,6 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
@@ -116,8 +115,6 @@ import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.model.MuteType
-import app.linkpoint.core.model.NotificationKind
-import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
@@ -425,7 +422,12 @@ fun MoreScreen(
             backStack = emptyList()
         } else {
             MoreScreen.entries.firstOrNull { it.name.equals(targetName, ignoreCase = true) }?.let { target ->
-                backStack = MoreRouteStack.encode(listOf(target))
+                if (target == MoreScreen.NOTICES) {
+                    backStack = emptyList()
+                    host.openNotificationDrawer()
+                } else {
+                    backStack = MoreRouteStack.encode(listOf(target))
+                }
             }
         }
         host.consumeMoreNavigation(req.first)
@@ -446,12 +448,13 @@ fun MoreScreen(
         val look = LocalLinkpointLook.current
         val navChrome = layout.navChrome
         val presence by host.session.presenceConfig.collectAsState()
+        val unreadNotifications by host.session.unreadNotificationCount.collectAsState()
         val quickTiles = remember { MoreScreen.entries.filter { it.isQuickTile } }
         val openItem: (MoreScreen) -> Unit = { target ->
-            if (target == MoreScreen.REPORT_ABUSE) {
-                host.openAbuseReport()
-            } else {
-                openRoute(target)
+            when (target) {
+                MoreScreen.REPORT_ABUSE -> host.openAbuseReport()
+                MoreScreen.NOTICES -> host.openNotificationDrawer()
+                else -> openRoute(target)
             }
         }
 
@@ -474,7 +477,7 @@ fun MoreScreen(
             }
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().testTag("more_menu_list"),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(hubSpacing.coerceAtLeast(10.dp)),
         ) {
@@ -854,6 +857,24 @@ fun MoreScreen(
                                                 )
                                             }
                                         }
+                                        if (m == MoreScreen.NOTICES && unreadNotifications > 0) {
+                                            val badgeLabel =
+                                                if (unreadNotifications > 99) "99+" else unreadNotifications.toString()
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = cs.primaryContainer,
+                                                contentColor = cs.onPrimaryContainer,
+                                                modifier = Modifier.testTag("more_item_notices_badge"),
+                                            ) {
+                                                Text(
+                                                    text = badgeLabel,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                                )
+                                            }
+                                        }
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                             contentDescription = null,
@@ -925,7 +946,12 @@ fun MoreScreen(
 
                 MoreScreen.PROFILE -> ProfileScreen(host)
 
-                MoreScreen.NOTICES -> NoticesScreen(host)
+                MoreScreen.NOTICES -> {
+                    LaunchedEffect(Unit) {
+                        host.openNotificationDrawer()
+                        navigateBack()
+                    }
+                }
 
                 MoreScreen.PARCEL -> ParcelAdminScreen(host)
 
@@ -1608,6 +1634,12 @@ internal fun SettingsScreen(
                             )
                         }
                     }
+                }
+                item(key = SETTINGS_KEYWORD_ALERTS_PANEL_KEY) {
+                    KeywordAlertsSettingsPanel(
+                        host = host,
+                        presetGroup = activeGroup,
+                    )
                 }
                 item(key = SETTINGS_NOTIFICATIONS_PANEL_KEY) {
                     NotificationsSettingsPanel(
@@ -3360,166 +3392,6 @@ fun CacheScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         storageAndCacheSettingsItems(host)
-    }
-}
-
-/**
- * Standalone Notices screen mapped to canonical route `NOTICES`
- * (`ScreenSubViewRegistry.SCREEN_NOTICES`) with `IM` and `System` sub-view filtering.
- */
-@Composable
-fun NoticesScreen(
-    host: ViewerHost,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val notifications by host.session.notifications.collectAsState()
-    val groupNotices by host.session.groupNotices.collectAsState()
-    val subViews by host.subViews.activeSubViews.collectAsState()
-    val activeSubView = subViews[ScreenSubViewRegistry.SCREEN_NOTICES] ?: "im"
-
-    val filteredNotifications = remember(notifications, activeSubView) {
-        if (activeSubView == "im") {
-            notifications.filter { it.kind == NotificationKind.OFFER || it.kind == NotificationKind.WEB_LINK }
-        } else {
-            notifications.filter { it.kind == NotificationKind.SIMULATOR_ALERT || it.kind == NotificationKind.SCRIPT_DIALOG || it.kind == NotificationKind.SCRIPT_PERMISSION }
-        }
-    }
-
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(12.dp)
-            .testTag("notices_screen"),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        ThemedToolPanel(
-            title = stringResource(R.string.more_notices_label),
-            subtitle = stringResource(R.string.more_notices_subtitle),
-            accentColor = cs.primary,
-            modifier = Modifier
-                .fillMaxSize()
-                .widthIn(max = 760.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedFlowActionRow(horizontalSpacing = 8.dp, verticalSpacing = 6.dp) {
-                    ThemedChip(
-                        selected = activeSubView == "im",
-                        onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_NOTICES, "im") },
-                        label = { Text("IM") },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("notices_tab_im"),
-                    )
-                    ThemedChip(
-                        selected = activeSubView == "system",
-                        onClick = { host.subViews.select(ScreenSubViewRegistry.SCREEN_NOTICES, "system") },
-                        label = { Text("System") },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("notices_tab_system"),
-                    )
-                }
-                if (notifications.any { it.status == NotificationStatus.UNREAD }) {
-                    ThemedButton(
-                        onClick = { host.session.markAllNotificationsRead() },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("notices_mark_all_read"),
-                        variant = ThemedButtonVariant.TEXT,
-                    ) {
-                        Icon(Icons.Filled.MarkEmailRead, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.notices_mark_all_read))
-                    }
-                }
-            }
-
-            if (filteredNotifications.isEmpty() && (activeSubView == "im" || groupNotices.isEmpty())) {
-                LinkpointStateBlock(
-                    kind = StateBlockKind.EMPTY,
-                    title = stringResource(R.string.more_notices_label),
-                    message = stringResource(
-                        if (activeSubView == "im") R.string.notices_empty_im else R.string.notices_empty_system,
-                    ),
-                    icon = Icons.Filled.Notifications,
-                    modifier = Modifier.fillMaxWidth().testTag("notices_empty_state"),
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(filteredNotifications, key = { it.id }) { item ->
-                        Surface(
-                            shape = MaterialTheme.shapes.small,
-                            color = cs.surfaceContainerLow,
-                            border = BorderStroke(1.dp, cs.outlineVariant),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .clickable(role = Role.Button) { host.session.markNotificationRead(item.id) },
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    text = item.title.ifBlank { "—" },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = if (item.status == NotificationStatus.UNREAD) FontWeight.Bold else FontWeight.Medium,
-                                )
-                                if (item.subtitle.isNotBlank()) {
-                                    Text(
-                                        text = item.subtitle,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cs.primary,
-                                    )
-                                }
-                                if (item.body.isNotBlank()) {
-                                    Text(
-                                        text = item.body,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = cs.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    if (activeSubView == "system") {
-                        items(groupNotices, key = { "gn_${it.id}" }) { notice ->
-                            Surface(
-                                shape = MaterialTheme.shapes.small,
-                                color = cs.surfaceContainerLow,
-                                border = BorderStroke(1.dp, cs.outlineVariant),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(
-                                        text = notice.subject.ifBlank { notice.groupName.ifBlank { "—" } },
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Text(
-                                        text = "${notice.groupName.ifBlank { "—" }} · ${notice.senderName.ifBlank { "—" }}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = cs.primary,
-                                    )
-                                    if (notice.body.isNotBlank()) {
-                                        Text(
-                                            text = notice.body,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = cs.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
