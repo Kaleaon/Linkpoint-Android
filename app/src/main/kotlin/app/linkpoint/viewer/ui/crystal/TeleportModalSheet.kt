@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui.crystal
 
+import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -42,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.TeleportHistoryEntry
+import app.linkpoint.core.model.TeleportMessages
 import app.linkpoint.core.model.TeleportPhase
 import app.linkpoint.core.model.TeleportPresentationMode
 import app.linkpoint.core.model.TeleportSessionState
@@ -70,6 +73,28 @@ val TELEPORT_MILESTONES = listOf(
     TeleportMilestone("preparing", "Prepare", 65, Icons.Filled.Description),
     TeleportMilestone("arriving", "Arrive", 90, Icons.Filled.Explore),
 )
+
+@StringRes
+internal fun teleportFailureReasonResId(reasonCode: String?): Int? = when (reasonCode) {
+    TeleportMessages.CODE_NO_HOST -> R.string.teleport_error_no_host
+    TeleportMessages.CODE_LANDMARK_NOT_FOUND -> R.string.teleport_error_landmark_not_found
+    TeleportMessages.CODE_REGION_FULL -> R.string.teleport_error_region_full
+    TeleportMessages.CODE_ACCESS_DENIED -> R.string.teleport_error_access_denied
+    TeleportMessages.CODE_MATURITY_RESTRICTED -> R.string.teleport_error_maturity_restricted
+    TeleportMessages.CODE_PAYMENT_INFO_REQUIRED -> R.string.teleport_error_payment_info_required
+    TeleportMessages.CODE_IN_PROGRESS -> R.string.teleport_error_in_progress
+    TeleportMessages.CODE_CANCELLED -> R.string.teleport_error_cancelled
+    else -> null
+}
+
+internal fun localizedTeleportFailureNotice(
+    context: Context,
+    reasonCode: String?,
+    fallbackText: String,
+): String {
+    val reasonRes = teleportFailureReasonResId(reasonCode) ?: return fallbackText
+    return context.getString(R.string.teleport_failed_with_reason, context.getString(reasonRes))
+}
 
 object TeleportBannerTransitionDefaults {
     const val ENTER_FADE_DURATION_MS = 200
@@ -191,6 +216,19 @@ fun TeleportModalSheetContent(
     reducedMotion: Boolean = false,
 ) {
     val isFailed = teleport.phase == TeleportPhase.FAILED
+    val localizedFailureReason = if (isFailed) {
+        teleportFailureReasonResId(teleport.reasonCode)?.let { stringResource(it) }
+    } else {
+        null
+    }
+    val statusDisplayText = if (localizedFailureReason != null) {
+        stringResource(R.string.teleport_failed_with_reason, localizedFailureReason)
+    } else {
+        teleport.statusText.ifBlank {
+            if (isFailed) "Unable to complete transfer" else "Connecting to destination region..."
+        }
+    }
+    val failureAnnouncement = localizedFailureReason ?: teleport.error ?: teleport.statusText
     val percent = teleport.stepPercent.coerceIn(0, 100)
     var historyExpanded by rememberSaveable(teleport.attemptId) { mutableStateOf(false) }
     val animatedProgress by animateFloatAsState(
@@ -277,9 +315,7 @@ fun TeleportModalSheetContent(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = teleport.statusText.ifBlank {
-                                if (isFailed) "Unable to complete transfer" else "Connecting to destination region..."
-                            },
+                            text = statusDisplayText,
                             style = MaterialTheme.typography.bodySmall.copy(
                                 color = if (isFailed) cs.onErrorContainer else cs.onSurfaceVariant,
                             ),
@@ -287,7 +323,7 @@ fun TeleportModalSheetContent(
                             overflow = TextOverflow.Ellipsis,
                             modifier = if (isFailed) {
                                 Modifier.linkpointAssertiveAlert(
-                                    announcement = teleport.error ?: teleport.statusText,
+                                    announcement = failureAnnouncement,
                                     mergeDescendants = false,
                                 )
                             } else {
