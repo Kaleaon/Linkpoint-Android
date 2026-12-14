@@ -1298,7 +1298,8 @@ data class TrackSegment(
 
 /**
  * Theme-adapted linear progress/meter track with a recessed [LinkpointColors.trackFill]
- * interior and a 1dp [LinkpointColors.trackOutline] border (WCAG 2.2 SC 1.4.11, G209).
+ * interior and a [ResolvedLook.controlBorderWidth] [LinkpointColors.trackOutline] border
+ * (WCAG 2.2 SC 1.4.11, G209). Defaults to [ResolvedLook.progressTrackShape].
  */
 @Composable
 fun ThemedLinearTrack(
@@ -1308,16 +1309,19 @@ fun ThemedLinearTrack(
     trackFillColor: Color = LocalLinkpoint.current.trackFill,
     borderColor: Color = LocalLinkpoint.current.trackOutline,
     height: Dp = 6.dp,
-    shape: Shape = RoundedCornerShape(999.dp),
+    shape: Shape? = null,
 ) {
+    val look = LocalLinkpointLook.current
+    val resolvedShape = shape ?: look.progressTrackShape
+    val borderWidth = look.controlBorderWidth
     val clamped = progress.coerceIn(0f, 1f)
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .clip(shape)
+            .clip(resolvedShape)
             .background(trackFillColor)
-            .border(1.dp, borderColor, shape),
+            .border(borderWidth, borderColor, resolvedShape),
     ) {
         if (clamped > 0f) {
             Box(
@@ -1332,7 +1336,8 @@ fun ThemedLinearTrack(
 
 /**
  * Theme-adapted multi-segment stacked bar with a recessed [LinkpointColors.trackFill]
- * interior and a 1dp [LinkpointColors.trackOutline] border (WCAG 2.2 SC 1.4.11, G209).
+ * interior and a [ResolvedLook.controlBorderWidth] [LinkpointColors.trackOutline] border
+ * (WCAG 2.2 SC 1.4.11, G209). Defaults to [ResolvedLook.progressTrackShape].
  */
 @Composable
 fun ThemedStackedTrack(
@@ -1341,16 +1346,19 @@ fun ThemedStackedTrack(
     trackFillColor: Color = LocalLinkpoint.current.trackFill,
     borderColor: Color = LocalLinkpoint.current.trackOutline,
     height: Dp = 16.dp,
-    shape: Shape = RoundedCornerShape(8.dp),
+    shape: Shape? = null,
     minSegmentWidth: Dp = 3.dp,
 ) {
+    val look = LocalLinkpointLook.current
+    val resolvedShape = shape ?: look.progressTrackShape
+    val borderWidth = look.controlBorderWidth
     Canvas(
         modifier = modifier
             .fillMaxWidth()
             .height(height)
-            .clip(shape)
+            .clip(resolvedShape)
             .background(trackFillColor)
-            .border(1.dp, borderColor, shape),
+            .border(borderWidth, borderColor, resolvedShape),
     ) {
         var cursorX = 0f
         val minNonZeroPx = minSegmentWidth.toPx()
