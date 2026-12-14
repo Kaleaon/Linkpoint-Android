@@ -498,6 +498,7 @@ class HudSyncGateTest {
             anchorZ = point.anchorZ,
             aspect = 1.777f,
             zOffset = 0f,
+            maxDepth = SharedHudPassCoordinator.HUD_LAYER_MAX_DEPTH,
         )
         for (i in 0 until 16) {
             assertEquals(expected[i], first!![i], 1e-6f)

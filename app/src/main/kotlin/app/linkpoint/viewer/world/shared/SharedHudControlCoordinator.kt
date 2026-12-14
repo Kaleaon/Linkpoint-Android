@@ -306,6 +306,7 @@ class SharedHudControlCoordinator(
         val grab = activeHudGrab ?: return
         val repick = if (viewWidth > 0 && viewHeight > 0) {
             pickHud(grab.hudRootId, x, y, viewWidth, viewHeight)
+                ?.takeIf { it.pick.localId == grab.pick.localId }
         } else {
             null
         }
@@ -333,6 +334,7 @@ class SharedHudControlCoordinator(
         activeHudGrab = null
         val repick = if (viewWidth > 0 && viewHeight > 0) {
             pickHud(grab.hudRootId, x, y, viewWidth, viewHeight)
+                ?.takeIf { it.pick.localId == grab.pick.localId }
         } else {
             null
         }

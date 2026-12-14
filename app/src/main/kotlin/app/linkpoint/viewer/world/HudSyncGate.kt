@@ -22,6 +22,8 @@ internal class HudSlotLayoutState {
     private var cachedAttachmentPoint = Int.MIN_VALUE
     private var cachedAspect = Float.NaN
     private var cachedOrderIndex = Int.MIN_VALUE
+    private var cachedZStep = Float.NaN
+    private var cachedMaxDepth = Float.NaN
 
     /**
      * Recomputes [fitMatrixScratch] if any layout input changed since the previous call.
@@ -34,6 +36,7 @@ internal class HudSlotLayoutState {
         aspect: Float,
         orderIndex: Int,
         zStep: Float = SharedHudPassCoordinator.HUD_LAYER_Z_STEP,
+        maxDepth: Float = SharedHudPassCoordinator.HUD_LAYER_MAX_DEPTH,
     ): FloatArray? {
         if (hasCachedLayout &&
             cachedExtents == extents &&
@@ -42,7 +45,9 @@ internal class HudSlotLayoutState {
             cachedOffsetY == transform.offsetY &&
             cachedAttachmentPoint == attachmentPoint &&
             cachedAspect == aspect &&
-            cachedOrderIndex == orderIndex
+            cachedOrderIndex == orderIndex &&
+            cachedZStep == zStep &&
+            cachedMaxDepth == maxDepth
         ) {
             return null
         }
@@ -57,6 +62,7 @@ internal class HudSlotLayoutState {
             anchorZ = point?.anchorZ ?: 0f,
             aspect = aspect,
             zOffset = orderIndex * zStep,
+            maxDepth = maxDepth,
         )
         cachedExtents = extents
         cachedScaleFactor = transform.scaleFactor
@@ -65,6 +71,8 @@ internal class HudSlotLayoutState {
         cachedAttachmentPoint = attachmentPoint
         cachedAspect = aspect
         cachedOrderIndex = orderIndex
+        cachedZStep = zStep
+        cachedMaxDepth = maxDepth
         hasCachedLayout = true
         return matrix
     }

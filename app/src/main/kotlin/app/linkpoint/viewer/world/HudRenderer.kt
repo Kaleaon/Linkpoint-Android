@@ -223,6 +223,7 @@ class HudRenderer(
                 attachmentPoint = rootObj.attachmentPoint,
                 aspect = aspect,
                 orderIndex = orderIndex,
+                maxDepth = SharedHudPassCoordinator.HUD_LAYER_MAX_DEPTH,
             )
             if (updatedMatrix != null) {
                 tm.setTransform(tm.getInstance(slot.rootEntity), updatedMatrix)

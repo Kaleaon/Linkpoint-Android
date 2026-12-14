@@ -1,8 +1,8 @@
 name: Refresh Gradle Verification Metadata
 
 on:
-  pull_request_target:
-    types: [labeled]
+  issue_comment:
+    types: [created]
   workflow_dispatch:
     inputs:
       pr_number:
@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: refresh-verification-${{ github.event.pull_request.number || inputs.pr_number || github.run_id }}
+  group: refresh-verification-${{ github.event.issue.number || inputs.pr_number || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -25,11 +25,14 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (
-        github.event_name == 'pull_request_target' &&
-        github.event.label.name == 'refresh-verification' &&
-        github.event.pull_request.user.login == 'dependabot[bot]' &&
-        github.event.pull_request.head.repo.full_name == github.repository &&
-        startsWith(github.event.pull_request.head.ref, 'dependabot/gradle/')
+        github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request != null &&
+        (
+          github.event.comment.author_association == 'OWNER' ||
+          github.event.comment.author_association == 'MEMBER' ||
+          github.event.comment.author_association == 'COLLABORATOR'
+        ) &&
+        github.event.comment.body == '/refresh-verification'
       )
     permissions:
       contents: write
@@ -43,7 +46,7 @@ jobs:
           ACTOR: ${{ github.actor }}
           REPO: ${{ github.repository }}
           INPUT_PR_NUMBER: ${{ inputs.pr_number }}
-          EVENT_PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_PR_NUMBER: ${{ github.event.issue.number }}
         run: |
           set -euo pipefail
 
@@ -128,49 +131,8 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Locate Android SDK
-        id: android-sdk
-        run: |
-          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          if command -v sudo >/dev/null 2>&1; then
-            sudo mkdir -p \
-              "$SDK_DIR/platforms/android-37.0" \
-              "$SDK_DIR/build-tools/37.0.0" \
-              "$SDK_DIR/licenses" 2>/dev/null || true
-            sudo chown "$(id -u):$(id -g)" \
-              "$SDK_DIR" \
-              "$SDK_DIR/platforms" \
-              "$SDK_DIR/build-tools" \
-              "$SDK_DIR/platforms/android-37.0" \
-              "$SDK_DIR/build-tools/37.0.0" \
-              "$SDK_DIR/licenses" \
-              "$SDK_DIR/licenses"/* 2>/dev/null || true
-          fi
-          echo "dir=$SDK_DIR" >> "$GITHUB_OUTPUT"
-
-      - name: Cache Android SDK platform 37.0 and build-tools 37.0.0
-        id: cache-android-sdk
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: |
-            ${{ steps.android-sdk.outputs.dir }}/platforms/android-37.0
-            ${{ steps.android-sdk.outputs.dir }}/build-tools/37.0.0
-          key: android-sdk-linux-37.0-37.0.0
-
-      - name: Accept Android SDK licenses and install SDK 37 packages
-        env:
-          SDK_CACHE_HIT: ${{ steps.cache-android-sdk.outputs.cache-hit }}
-        run: |
-          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -1)
-          test -n "$SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          if [ "$SDK_CACHE_HIT" != "true" ] || [ ! -f "$SDK_DIR/platforms/android-37.0/android.jar" ] || [ ! -f "$SDK_DIR/build-tools/37.0.0/aapt2" ]; then
-            rmdir "$SDK_DIR/platforms/android-37.0" "$SDK_DIR/build-tools/37.0.0" 2>/dev/null || true
-            "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
-          else
-            echo "Using cached Android SDK platform 37.0 and build-tools 37.0.0"
-          fi
+      - name: Set up Android SDK 37
+        uses: ./.github/actions/setup-android-sdk
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
@@ -259,7 +221,7 @@ jobs:
           git commit -m "chore(deps): refresh gradle/verification-metadata.xml"
           git push origin "HEAD:${HEAD_REF}"
 
-      - name: Post PR diff summary comment and clear trigger label
+      - name: Post PR diff summary comment
         if: always() && steps.validate.outputs.pr_number != ''
         env:
           GH_TOKEN: ${{ secrets.VERIFICATION_REFRESH_TOKEN || github.token }}
@@ -277,6 +239,3 @@ jobs:
             fi
             gh pr comment "$PR_NUMBER" --repo "$REPO" --body-file "$BODY_FILE"
           fi
-
-          # Remove the trigger label if present so maintainers can re-trigger after future rebases.
-          gh api --method DELETE "repos/${REPO}/issues/${PR_NUMBER}/labels/refresh-verification" >/dev/null 2>&1 || true
