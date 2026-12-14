@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.ThermalPressure
 
 /**
@@ -90,10 +91,11 @@ class AdaptiveFrameGovernor(
         batterySaverEnabled: Boolean,
         thermalPressure: ThermalPressure = ThermalPressure.NONE,
         gpuOverloaded: Boolean = false,
+        frameSkipped: Boolean = false,
     ): BudgetSnapshot {
         val safeTargetFps = targetFps.coerceIn(24f, 144f)
         val targetMs = 1000f / safeTargetFps
-        if (frameDurationNanos in 1L..250_000_000L) {
+        if (!frameSkipped && frameDurationNanos in 1L..250_000_000L) {
             val sampleMs = frameDurationNanos / 1_000_000f
             emaFrameMs = emaFrameMs * (1f - EMA_ALPHA) + sampleMs * EMA_ALPHA
         }
@@ -119,10 +121,18 @@ class AdaptiveFrameGovernor(
             healthyFrames = 0
         }
 
+        // Non-skipped calls with non-positive duration (e.g., thermal-tier syncs) refresh tier
+        // ceilings without counting as either a healthy or overloaded frame sample.
+        if (!frameSkipped && frameDurationNanos <= 0L) {
+            val snap = snapshotFor(currentTier, emaFrameMs, targetMs)
+            currentSnapshot = snap
+            return snap
+        }
+
         val pressureThresholdMs = targetMs * PRESSURE_RATIO
         val relaxThresholdMs = targetMs * RELAX_RATIO
-        val isOverloaded = emaFrameMs > pressureThresholdMs || gpuOverloaded
-        val isHealthy = emaFrameMs < relaxThresholdMs && !gpuOverloaded
+        val isOverloaded = frameSkipped || emaFrameMs > pressureThresholdMs || gpuOverloaded
+        val isHealthy = !frameSkipped && emaFrameMs < relaxThresholdMs && !gpuOverloaded
 
         if (isOverloaded) {
             overloadedFrames++
@@ -231,5 +241,27 @@ class AdaptiveFrameGovernor(
         const val RELAX_RATIO = 0.78f
         const val DEFAULT_STEP_DOWN_FRAMES = 10
         const val DEFAULT_STEP_UP_FRAMES = 45
+
+        /**
+         * Combines main-thread CPU [workNanos] with the wall-clock [presentedIntervalNanos] between
+         * consecutive accepted frames. On-target V-Sync intervals within pacing tolerance return
+         * [workNanos] so V-Sync idle wait does not block recovery; missed V-Sync deadlines return
+         * `maxOf(workNanos, presentedIntervalNanos)` so GPU stalls drive governor step-down.
+         */
+        fun effectiveFrameDurationNanos(
+            workNanos: Long,
+            presentedIntervalNanos: Long,
+            targetFps: Float,
+        ): Long {
+            val safeWork = workNanos.coerceAtLeast(0L)
+            if (presentedIntervalNanos <= 0L) return safeWork
+            val safeTargetFps = targetFps.coerceIn(24f, 144f)
+            val targetIntervalNanos = (1_000_000_000.0 / safeTargetFps).toLong()
+            return if (presentedIntervalNanos > targetIntervalNanos + AdaptiveVSyncController.FRAME_PACING_TOLERANCE_NS) {
+                maxOf(safeWork, presentedIntervalNanos)
+            } else {
+                safeWork
+            }
+        }
     }
 }

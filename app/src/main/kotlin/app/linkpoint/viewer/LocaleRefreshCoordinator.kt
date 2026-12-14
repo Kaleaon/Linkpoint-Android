@@ -17,8 +17,9 @@ object LocaleRefreshCoordinator {
     /**
      * Re-registers notification channels for [BackgroundNotificationManager],
      * [VoiceCallNotifications], [ViewerService], [LocalGridService], and [McpBridgeService],
-     * refreshes any active foreground notifications, pushes an update to [PresenceGlanceWidget],
-     * requests a refresh for Quick Settings tiles, and re-publishes dynamic launcher shortcuts.
+     * refreshes any active foreground and parcel audio media notifications, pushes an update to
+     * [PresenceGlanceWidget], requests a refresh for Quick Settings tiles, and re-publishes
+     * dynamic launcher shortcuts.
      */
     fun refresh(context: Context) {
         refreshObserverForTest?.invoke(context)
@@ -42,6 +43,10 @@ object LocaleRefreshCoordinator {
             refreshViewerService = {
                 ViewerService.ensureNotificationChannel(context)
                 ViewerService.refreshActiveNotification(context)
+            },
+            refreshParcelAudioMedia = {
+                val host = app?.let { runCatching { it.host }.getOrNull() }
+                host?.refreshParcelAudioLocale()
             },
             refreshLocalGridService = {
                 LocalGridService.ensureNotificationChannel(context)
@@ -74,6 +79,7 @@ object LocaleRefreshCoordinator {
         refreshBackgroundNotifications: () -> Unit,
         refreshVoiceCallNotifications: () -> Unit = {},
         refreshViewerService: () -> Unit,
+        refreshParcelAudioMedia: () -> Unit = {},
         refreshLocalGridService: () -> Unit,
         refreshMcpBridgeService: () -> Unit,
         refreshPresenceWidget: () -> Unit,
@@ -83,6 +89,7 @@ object LocaleRefreshCoordinator {
         val _ = runCatching { refreshBackgroundNotifications() }
         val _ = runCatching { refreshVoiceCallNotifications() }
         val _ = runCatching { refreshViewerService() }
+        val _ = runCatching { refreshParcelAudioMedia() }
         val _ = runCatching { refreshLocalGridService() }
         val _ = runCatching { refreshMcpBridgeService() }
         val _ = runCatching { refreshPresenceWidget() }

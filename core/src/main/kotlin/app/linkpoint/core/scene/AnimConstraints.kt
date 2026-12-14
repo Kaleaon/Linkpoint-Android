@@ -81,11 +81,17 @@ object AnimConstraints {
     /** Chain lengths above this are not applied (wiki: 4 crashes the viewer, > 4 will not play). */
     const val MAX_APPLIED_CHAIN_LENGTH = 3
 
+    /** Maximum number of concurrently tracked constraints per [AvatarPoseWorkspace]. */
+    internal const val MAX_TRACKED_CONSTRAINTS = 32
+
     private const val JOINT_LENGTH_K = 0.7f
     private const val MAX_ITERATIONS = 20
     private const val MIN_ITERATION_COUNT = 1
     private const val MIN_ACCELERATION_SQUARED = 0.0005f * 0.0005f
     private const val UNREACHABLE_SLOP = 0.95f
+    private const val REACH_IN_LERP = 0.3f
+    private const val REACH_OUT_LERP = 0.1f
+    private const val MAX_GROUND_PLANE_DISTANCE = 3.0f
 
     /** One live constraint with the animation-sample time it applies at. */
     data class ConstraintApplication(
@@ -141,6 +147,92 @@ object AnimConstraints {
         return q.normalized()
     }
 
+    /** Allocation-free fingerprint for tracking one constraint across frames in [AvatarPoseWorkspace]. */
+    private fun constraintKey(c: KeyframeAnim.AnimConstraint): Long {
+        var h1 = c.chainLength
+        h1 = 31 * h1 + c.constraintType
+        h1 = 31 * h1 + c.sourceVolume.hashCode()
+        var h2 = c.targetVolume.hashCode()
+        h2 = 31 * h2 + c.easeInStart.toBits()
+        h2 = 31 * h2 + c.easeOutStop.toBits()
+        return (h1.toLong() shl 32) or (h2.toLong() and 0xFFFF_FFFFL)
+    }
+
+    /**
+     * Smooth reachability weight across frames in [workspace] without allocating.
+     *
+     * On the first frame a constraint is seen in [workspace], initializes to `1f` when reachable
+     * or `0f` when unreachable so single-frame solves match stateless [apply]. On subsequent frames,
+     * ramps by [REACH_IN_LERP] toward `1f` when reachable and [REACH_OUT_LERP] toward `0f` when
+     * unreachable (matching `LLKeyframeMotion`).
+     */
+    private fun smoothReachabilityWeight(
+        workspace: AvatarPoseWorkspace,
+        key: Long,
+        frameStamp: Int,
+        reachable: Boolean,
+    ): Float {
+        val keys = workspace.constraintKeys
+        val weights = workspace.constraintReachWeights
+        val lastFrame = workspace.constraintLastFrame
+        val count = workspace.constraintStateCount
+
+        for (i in 0 until count) {
+            if (keys[i] == key && lastFrame[i] != frameStamp) {
+                lastFrame[i] = frameStamp
+                val prev = weights[i]
+                val next = if (reachable) {
+                    val v = prev + (1f - prev) * REACH_IN_LERP
+                    if (v > 1f - 1e-4f) 1f else v
+                } else {
+                    val v = prev * (1f - REACH_OUT_LERP)
+                    if (v < 1e-4f) 0f else v
+                }
+                weights[i] = next
+                return next
+            }
+        }
+
+        val initial = if (reachable) 1f else 0f
+        if (count < MAX_TRACKED_CONSTRAINTS) {
+            keys[count] = key
+            weights[count] = initial
+            lastFrame[count] = frameStamp
+            workspace.constraintStateCount = count + 1
+        } else {
+            for (i in 0 until count) {
+                if (lastFrame[i] != frameStamp) {
+                    keys[i] = key
+                    weights[i] = initial
+                    lastFrame[i] = frameStamp
+                    break
+                }
+            }
+        }
+        return initial
+    }
+
+    /** Remove constraint reachability entries not touched during [frameStamp]. */
+    private fun pruneStaleConstraintState(workspace: AvatarPoseWorkspace, frameStamp: Int) {
+        val keys = workspace.constraintKeys
+        val weights = workspace.constraintReachWeights
+        val lastFrame = workspace.constraintLastFrame
+        var i = 0
+        var count = workspace.constraintStateCount
+        while (i < count) {
+            if (lastFrame[i] != frameStamp) {
+                val last = count - 1
+                keys[i] = keys[last]
+                weights[i] = weights[last]
+                lastFrame[i] = lastFrame[last]
+                count = last
+            } else {
+                i++
+            }
+        }
+        workspace.constraintStateCount = count
+    }
+
     /** World position of a volume: its joint's world position plus [offset] rotated by the joint's world rotation. */
     private fun volumePos(jointIdx: Int, worldPositions: Array<Vec3>, worldRotations: Array<Quat>, offset: Vec3): Vec3 = worldPositions[jointIdx] + worldRotations[jointIdx].rotate(offset)
 
@@ -168,6 +260,8 @@ object AnimConstraints {
         worldPositions: Array<Vec3>,
         worldRotations: Array<Quat>,
         applications: List<ConstraintApplication>,
+        collisionPlane: Vec4? = null,
+        avatarWorldPos: Vec3? = null,
         forwardKinematics: (rotations: Map<String, Quat>, extraPositions: Map<String, Vec3>) -> Pair<Array<Vec3>, Array<Quat>>,
     ): SolvedConstraints {
         val jointIndex = joints.withIndex().associate { (i, j) -> j.name to i }
@@ -181,22 +275,49 @@ object AnimConstraints {
             val easeWeight = constraintWeight(c, app.sampleTimeSec)
             if (easeWeight <= 1e-4f) continue
             if (c.constraintType != CONSTRAINT_TYPE_POINT && c.constraintType != CONSTRAINT_TYPE_PLANE) continue
-            if (c.targetVolume == GROUND_TARGET_VOLUME) continue // No ground in avatar-root space.
+            val isGround = c.targetVolume == GROUND_TARGET_VOLUME
             val srcIdx = jointIndex[c.sourceVolume] ?: continue
-            val tgtIdx = jointIndex[c.targetVolume] ?: continue
+            val tgtIdx = if (isGround) -1 else (jointIndex[c.targetVolume] ?: continue)
             val chainLength = c.chainLength
             if (chainLength < 0 || chainLength > MAX_APPLIED_CHAIN_LENGTH) continue
 
             // Keyframed source point and target point (both in avatar-root space).
             val keyframeSourcePos = volumePos(srcIdx, worldPos, worldRot, c.sourceOffset)
-            var targetPos = volumePos(tgtIdx, worldPos, worldRot, c.targetOffset)
-            if (c.constraintType == CONSTRAINT_TYPE_PLANE) {
-                var norm = targetPos - worldPos[tgtIdx]
-                if (norm.length() < 1e-9f) {
-                    norm = worldRot[srcIdx].rotate(c.sourceOffset * -1f)
+            var targetPos: Vec3
+            if (isGround) {
+                val plane = collisionPlane ?: continue
+                val avPos = avatarWorldPos ?: continue
+                if (!plane.x.isFinite() || !plane.y.isFinite() || !plane.z.isFinite() || !plane.w.isFinite()) continue
+                if (!avPos.x.isFinite() || !avPos.y.isFinite() || !avPos.z.isFinite()) continue
+                val nLen = plane.normalLength()
+                if (!nLen.isFinite() || nLen < 1e-4f || plane.z / nLen < 0.2f) continue
+                val dLocal = plane.x * avPos.x + plane.y * avPos.y + plane.z * avPos.z + plane.w
+                val groundLocalZ = -dLocal / plane.z
+                if (!groundLocalZ.isFinite() || kotlin.math.abs(groundLocalZ) > MAX_GROUND_PLANE_DISTANCE) continue
+                val unx = plane.x / nLen
+                val uny = plane.y / nLen
+                val unz = plane.z / nLen
+                val uDLocal = dLocal / nLen
+                val distToPlane = unx * keyframeSourcePos.x + uny * keyframeSourcePos.y + unz * keyframeSourcePos.z + uDLocal
+                targetPos = Vec3(
+                    keyframeSourcePos.x - unx * distToPlane + c.targetOffset.x,
+                    keyframeSourcePos.y - uny * distToPlane + c.targetOffset.y,
+                    keyframeSourcePos.z - unz * distToPlane + c.targetOffset.z,
+                )
+                if (c.constraintType == CONSTRAINT_TYPE_PLANE) {
+                    val norm = Vec3(unx, uny, unz)
+                    targetPos = keyframeSourcePos + norm * ((targetPos - keyframeSourcePos).dot(norm))
                 }
-                norm = norm.normalized()
-                targetPos = keyframeSourcePos + norm * ((targetPos - keyframeSourcePos).dot(norm))
+            } else {
+                targetPos = volumePos(tgtIdx, worldPos, worldRot, c.targetOffset)
+                if (c.constraintType == CONSTRAINT_TYPE_PLANE) {
+                    var norm = targetPos - worldPos[tgtIdx]
+                    if (norm.length() < 1e-9f) {
+                        norm = worldRot[srcIdx].rotate(c.sourceOffset * -1f)
+                    }
+                    norm = norm.normalized()
+                    targetPos = keyframeSourcePos + norm * ((targetPos - keyframeSourcePos).dot(norm))
+                }
             }
             val sourceToTarget = targetPos - keyframeSourcePos
 
@@ -334,6 +455,8 @@ object AnimConstraints {
         workspace: AvatarPoseWorkspace,
         pelvisZ: Float,
         applications: List<ConstraintApplication>,
+        collisionPlane: Vec4? = null,
+        avatarWorldPos: Vec3? = null,
     ) {
         val jointIndex = AvatarRig.JOINT_INDEX
         val parentIndex = AvatarRig.PARENT_INDEX
@@ -347,6 +470,37 @@ object AnimConstraints {
         val fractions = workspace.fractions
         val solvePos = workspace.solvePos
         val solveVel = workspace.solveVel
+        val frameStamp = ++workspace.constraintFrameStamp
+
+        // Pre-validate ground plane once per frame (zero allocations).
+        var groundValid = false
+        var gUnx = 0f
+        var gUny = 0f
+        var gUnz = 1f
+        var gUDLocal = 0f
+        if (collisionPlane != null && avatarWorldPos != null) {
+            val pnx = collisionPlane.x
+            val pny = collisionPlane.y
+            val pnz = collisionPlane.z
+            val pd = collisionPlane.w
+            if (pnx.isFinite() && pny.isFinite() && pnz.isFinite() && pd.isFinite() &&
+                avatarWorldPos.x.isFinite() && avatarWorldPos.y.isFinite() && avatarWorldPos.z.isFinite()
+            ) {
+                val nLen = collisionPlane.normalLength()
+                if (nLen.isFinite() && nLen >= 1e-4f && pnz / nLen >= 0.2f) {
+                    val dLocal = pnx * avatarWorldPos.x + pny * avatarWorldPos.y + pnz * avatarWorldPos.z + pd
+                    val groundLocalZ = -dLocal / pnz
+                    if (groundLocalZ.isFinite() && kotlin.math.abs(groundLocalZ) <= MAX_GROUND_PLANE_DISTANCE) {
+                        val invN = 1f / nLen
+                        gUnx = pnx * invN
+                        gUny = pny * invN
+                        gUnz = pnz * invN
+                        gUDLocal = dLocal * invN
+                        groundValid = true
+                    }
+                }
+            }
+        }
 
         for (appIdx in applications.indices) {
             val app = applications[appIdx]
@@ -354,9 +508,10 @@ object AnimConstraints {
             val easeWeight = constraintWeight(c, app.sampleTimeSec)
             if (easeWeight <= 1e-4f) continue
             if (c.constraintType != CONSTRAINT_TYPE_POINT && c.constraintType != CONSTRAINT_TYPE_PLANE) continue
-            if (c.targetVolume == GROUND_TARGET_VOLUME) continue
+            val isGround = c.targetVolume == GROUND_TARGET_VOLUME
+            if (isGround && !groundValid) continue
             val srcIdx = jointIndex[c.sourceVolume] ?: continue
-            val tgtIdx = jointIndex[c.targetVolume] ?: continue
+            val tgtIdx = if (isGround) -1 else (jointIndex[c.targetVolume] ?: continue)
             val chainLength = c.chainLength
             if (chainLength < 0 || chainLength > MAX_APPLIED_CHAIN_LENGTH) continue
 
@@ -377,54 +532,70 @@ object AnimConstraints {
             val ksy = worldPos[s3 + 1] + soy + sqw * sty0 + (sqz * stx0 - sqx * stz0)
             val ksz = worldPos[s3 + 2] + soz + sqw * stz0 + (sqx * sty0 - sqy * stx0)
 
-            // Target point: worldPos[tgtIdx] + worldRot[tgtIdx].rotate(targetOffset)
-            val t3 = tgtIdx * 3
-            val t4 = tgtIdx * 4
-            val tqx = worldRot[t4]
-            val tqy = worldRot[t4 + 1]
-            val tqz = worldRot[t4 + 2]
-            val tqw = worldRot[t4 + 3]
-            val tox = c.targetOffset.x
-            val toy = c.targetOffset.y
-            val toz = c.targetOffset.z
-            val ttx0 = 2f * (tqy * toz - tqz * toy)
-            val tty0 = 2f * (tqz * tox - tqx * toz)
-            val ttz0 = 2f * (tqx * toy - tqy * tox)
-            var tx = worldPos[t3] + tox + tqw * ttx0 + (tqy * ttz0 - tqz * tty0)
-            var ty = worldPos[t3 + 1] + toy + tqw * tty0 + (tqz * ttx0 - tqx * ttz0)
-            var tz = worldPos[t3 + 2] + toz + tqw * ttz0 + (tqx * tty0 - tqy * ttx0)
+            var tx: Float
+            var ty: Float
+            var tz: Float
+            if (isGround) {
+                val distToPlane = gUnx * ksx + gUny * ksy + gUnz * ksz + gUDLocal
+                tx = ksx - gUnx * distToPlane + c.targetOffset.x
+                ty = ksy - gUny * distToPlane + c.targetOffset.y
+                tz = ksz - gUnz * distToPlane + c.targetOffset.z
+                if (c.constraintType == CONSTRAINT_TYPE_PLANE) {
+                    val proj = (tx - ksx) * gUnx + (ty - ksy) * gUny + (tz - ksz) * gUnz
+                    tx = ksx + gUnx * proj
+                    ty = ksy + gUny * proj
+                    tz = ksz + gUnz * proj
+                }
+            } else {
+                // Target point: worldPos[tgtIdx] + worldRot[tgtIdx].rotate(targetOffset)
+                val t3 = tgtIdx * 3
+                val t4 = tgtIdx * 4
+                val tqx = worldRot[t4]
+                val tqy = worldRot[t4 + 1]
+                val tqz = worldRot[t4 + 2]
+                val tqw = worldRot[t4 + 3]
+                val tox = c.targetOffset.x
+                val toy = c.targetOffset.y
+                val toz = c.targetOffset.z
+                val ttx0 = 2f * (tqy * toz - tqz * toy)
+                val tty0 = 2f * (tqz * tox - tqx * toz)
+                val ttz0 = 2f * (tqx * toy - tqy * tox)
+                tx = worldPos[t3] + tox + tqw * ttx0 + (tqy * ttz0 - tqz * tty0)
+                ty = worldPos[t3 + 1] + toy + tqw * tty0 + (tqz * ttx0 - tqx * ttz0)
+                tz = worldPos[t3 + 2] + toz + tqw * ttz0 + (tqx * tty0 - tqy * ttx0)
 
-            if (c.constraintType == CONSTRAINT_TYPE_PLANE) {
-                var nx = tx - worldPos[t3]
-                var ny = ty - worldPos[t3 + 1]
-                var nz = tz - worldPos[t3 + 2]
-                var nLen = kotlin.math.sqrt(nx * nx + ny * ny + nz * nz)
-                if (nLen < 1e-9f) {
-                    val nsx = -sox
-                    val nsy = -soy
-                    val nsz = -soz
-                    val ntx = 2f * (sqy * nsz - sqz * nsy)
-                    val nty = 2f * (sqz * nsx - sqx * nsz)
-                    val ntz = 2f * (sqx * nsy - sqy * nsx)
-                    nx = nsx + sqw * ntx + (sqy * ntz - sqz * nty)
-                    ny = nsy + sqw * nty + (sqz * ntx - sqx * ntz)
-                    nz = nsz + sqw * ntz + (sqx * nty - sqy * ntx)
-                    nLen = kotlin.math.sqrt(nx * nx + ny * ny + nz * nz)
+                if (c.constraintType == CONSTRAINT_TYPE_PLANE) {
+                    var nx = tx - worldPos[t3]
+                    var ny = ty - worldPos[t3 + 1]
+                    var nz = tz - worldPos[t3 + 2]
+                    var nLen = kotlin.math.sqrt(nx * nx + ny * ny + nz * nz)
+                    if (nLen < 1e-9f) {
+                        val nsx = -sox
+                        val nsy = -soy
+                        val nsz = -soz
+                        val ntx = 2f * (sqy * nsz - sqz * nsy)
+                        val nty = 2f * (sqz * nsx - sqx * nsz)
+                        val ntz = 2f * (sqx * nsy - sqy * nsx)
+                        nx = nsx + sqw * ntx + (sqy * ntz - sqz * nty)
+                        ny = nsy + sqw * nty + (sqz * ntx - sqx * ntz)
+                        nz = nsz + sqw * ntz + (sqx * nty - sqy * ntx)
+                        nLen = kotlin.math.sqrt(nx * nx + ny * ny + nz * nz)
+                    }
+                    if (nLen > 1e-12f) {
+                        val inv = 1f / nLen
+                        nx *= inv
+                        ny *= inv
+                        nz *= inv
+                    } else {
+                        nx = 0f
+                        ny = 0f
+                        nz = 1f
+                    }
+                    val proj = (tx - ksx) * nx + (ty - ksy) * ny + (tz - ksz) * nz
+                    tx = ksx + nx * proj
+                    ty = ksy + ny * proj
+                    tz = ksz + nz * proj
                 }
-                if (nLen > 1e-12f) {
-                    val inv = 1f / nLen
-                    nx *= inv
-                    ny *= inv
-                    nz *= inv
-                } else {
-                    nx = 0f
-                    ny = 0f
-                    nz = 1f
-                }
-                val proj = (tx - ksx) * nx + (ty - ksy) * ny + (tz - ksz) * nz
-                tx = ksx + nx * proj
-                ty = ksy + ny * proj
-                tz = ksz + nz * proj
             }
 
             val stx = tx - ksx
@@ -515,13 +686,14 @@ object AnimConstraints {
                 fractions[j] = jointLengths[j] / totalLength
             }
 
-            // Reachability check.
+            // Reachability check with per-constraint frame-to-frame smoothing in workspace.
             val rdx = rootX - tx
             val rdy = rootY - ty
             val rdz = rootZ - tz
             val toTargetSq = rdx * rdx + rdy * rdy + rdz * rdz
             val reachable = toTargetSq * UNREACHABLE_SLOP <= totalLength * totalLength
-            val weight = if (reachable) easeWeight else 0f
+            val reachWeight = smoothReachabilityWeight(workspace, constraintKey(c), frameStamp, reachable)
+            val weight = easeWeight * reachWeight
             if (weight <= 1e-4f) continue
 
             // Shear chain toward goal, then relax segment lengths via Verlet step.
@@ -839,5 +1011,6 @@ object AnimConstraints {
             }
             AvatarRig.runTransformFk(workspace, pelvisZ, startIdx = endIdx)
         }
+        pruneStaleConstraintState(workspace, frameStamp)
     }
 }

@@ -84,7 +84,7 @@ class HudSyncGateTest {
         private val coordinator = SharedHudPassCoordinator(
             scene = scene,
             knownName = { null },
-            touchObject = { _, _, _, _, _ -> },
+            touchObject = { _, _, _, _, _, _, _ -> },
             requestMesh = {},
             peekMesh = { _, _ -> null },
             hasMeshFailure = { false },
@@ -652,7 +652,7 @@ class HudSyncGateTest {
         val coordinator = SharedHudPassCoordinator(
             scene = scene,
             knownName = { null },
-            touchObject = { _, _, _, _, _ -> },
+            touchObject = { _, _, _, _, _, _, _ -> },
             requestMesh = {},
             peekMesh = { _, _ -> null },
             hasMeshFailure = { false },

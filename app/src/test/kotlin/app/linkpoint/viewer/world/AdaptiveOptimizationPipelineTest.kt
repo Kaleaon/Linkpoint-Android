@@ -272,6 +272,138 @@ class AdaptiveOptimizationPipelineTest {
     }
 
     @Test
+    fun `adaptive frame governor steps FULL to BALANCED to CONSERVE under skipped frames and long presented intervals with fast CPU`() {
+        val gov = AdaptiveFrameGovernor(stepDownThresholdFrames = 4, stepUpThresholdFrames = 6)
+        val cpuWorkNs = 6_000_000L // 6 ms CPU work (< 8 ms)
+        val onTarget60Ns = 16_666_667L
+        val dropped60Ns = 33_333_334L
+
+        // Verify effectiveFrameDurationNanos returns CPU work on-target and presented interval on missed V-Sync.
+        assertEquals(
+            cpuWorkNs,
+            AdaptiveFrameGovernor.effectiveFrameDurationNanos(cpuWorkNs, onTarget60Ns, targetFps = 60f),
+        )
+        assertEquals(
+            dropped60Ns,
+            AdaptiveFrameGovernor.effectiveFrameDurationNanos(cpuWorkNs, dropped60Ns, targetFps = 60f),
+        )
+        assertEquals(
+            cpuWorkNs,
+            AdaptiveFrameGovernor.effectiveFrameDurationNanos(cpuWorkNs, presentedIntervalNanos = 0L, targetFps = 60f),
+        )
+
+        // Isolated single skipped frame + single 33.33ms presented interval must not drop FULL tier.
+        repeat(10) {
+            val effective = AdaptiveFrameGovernor.effectiveFrameDurationNanos(cpuWorkNs, onTarget60Ns, targetFps = 60f)
+            val _ = gov.recordFrameTimeNanos(effective, targetFps = 60f, batterySaverEnabled = false)
+        }
+        val _ = gov.recordFrameTimeNanos(0L, targetFps = 60f, batterySaverEnabled = false, frameSkipped = true)
+        val _ = gov.recordFrameTimeNanos(
+            AdaptiveFrameGovernor.effectiveFrameDurationNanos(cpuWorkNs, dropped60Ns, targetFps = 60f),
+            targetFps = 60f,
+            batterySaverEnabled = false,
+        )
+        assertEquals(BudgetTier.FULL, gov.currentSnapshot.tier)
+
+        // Alternating GPU-bound skips (0L + frameSkipped=true) and 33.33ms presented intervals with 6ms CPU work
+        // must step FULL -> BALANCED -> CONSERVE.
+        var sawBalanced = false
+        for (tick in 1..40) {
+            val snap = if (tick % 2 == 1) {
+                gov.recordFrameTimeNanos(
+                    frameDurationNanos = 0L,
+                    targetFps = 60f,
+                    batterySaverEnabled = false,
+                    frameSkipped = true,
+                )
+            } else {
+                val effective = AdaptiveFrameGovernor.effectiveFrameDurationNanos(cpuWorkNs, dropped60Ns, targetFps = 60f)
+                gov.recordFrameTimeNanos(
+                    frameDurationNanos = effective,
+                    targetFps = 60f,
+                    batterySaverEnabled = false,
+                )
+            }
+            if (snap.tier == BudgetTier.BALANCED) {
+                sawBalanced = true
+            }
+        }
+        assertTrue("Expected governor to pass through BALANCED during GPU stutter", sawBalanced)
+        assertEquals(BudgetTier.CONSERVE, gov.currentSnapshot.tier)
+
+        // Skipped frames must never increment healthyFrames even if EMA was previously low.
+        val skipOnlyGov = AdaptiveFrameGovernor(stepDownThresholdFrames = 3, stepUpThresholdFrames = 4)
+        repeat(3) {
+            val _ = skipOnlyGov.recordFrameTimeNanos(
+                frameDurationNanos = 0L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                frameSkipped = true,
+            )
+        }
+        assertEquals(BudgetTier.BALANCED, skipOnlyGov.currentSnapshot.tier)
+        // Non-skipped 0L thermal sync must not increment healthyFrames either.
+        repeat(10) {
+            val _ = skipOnlyGov.recordFrameTimeNanos(
+                frameDurationNanos = 0L,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+                frameSkipped = false,
+            )
+        }
+        assertEquals(BudgetTier.BALANCED, skipOnlyGov.currentSnapshot.tier)
+
+        // Once drops stop and on-target 16.67ms presented intervals resume with 6ms CPU work,
+        // governor recovers cleanly CONSERVE -> BALANCED -> FULL.
+        var recoveredThroughBalanced = false
+        for (tick in 1..60) {
+            val effective = AdaptiveFrameGovernor.effectiveFrameDurationNanos(cpuWorkNs, onTarget60Ns, targetFps = 60f)
+            val snap = gov.recordFrameTimeNanos(
+                frameDurationNanos = effective,
+                targetFps = 60f,
+                batterySaverEnabled = false,
+            )
+            if (snap.tier == BudgetTier.BALANCED) {
+                recoveredThroughBalanced = true
+            }
+        }
+        assertTrue("Expected recovery to step through BALANCED", recoveredThroughBalanced)
+        assertEquals(BudgetTier.FULL, gov.currentSnapshot.tier)
+    }
+
+    @Test
+    fun `world renderer feeds presented intervals and skipped frames to governor while keeping ADPF CPU-only`() {
+        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+
+        // Presented-frame interval tracking and baseline resets across start(), stop(), and V-Sync target changes.
+        assertTrue(src.contains("lastAcceptedFrameNanos = 0L"))
+        val startIdx = src.indexOf("override fun start()")
+        val stopIdx = src.indexOf("override fun stop()")
+        val surfaceCreatedIdx = src.indexOf("override fun surfaceCreated(")
+        assertTrue(startIdx in 0 until stopIdx && stopIdx < surfaceCreatedIdx)
+        assertTrue(src.substring(startIdx, stopIdx).contains("lastAcceptedFrameNanos = 0L"))
+        assertTrue(src.substring(stopIdx, surfaceCreatedIdx).contains("lastAcceptedFrameNanos = 0L"))
+
+        val syncVsyncStart = src.indexOf("private fun syncVSyncAndDisplayInfo()")
+        val applySurfaceStart = src.indexOf("private fun applySurfaceFrameRate(")
+        assertTrue(syncVsyncStart in 0 until applySurfaceStart)
+        assertTrue(src.substring(syncVsyncStart, applySurfaceStart).contains("lastAcceptedFrameNanos = 0L"))
+
+        // doFrame feeds effectiveFrameDurationNanos & frameSkipped to updateFrameGovernor,
+        // marks sunShadowsDirty and qualityPostDirty when recordFrameHealth transitions,
+        // and reports CPU-only workNanos to performanceHintController.
+        val doFrameStart = src.indexOf("override fun doFrame(")
+        val doFrameEnd = src.indexOf("// ---- per-frame update", startIndex = doFrameStart)
+        assertTrue(doFrameStart in 0 until doFrameEnd)
+        val doFrameBody = src.substring(doFrameStart, doFrameEnd)
+        assertTrue(doFrameBody.contains("AdaptiveFrameGovernor.effectiveFrameDurationNanos("))
+        assertTrue(doFrameBody.contains("frameSkipped = cubemapPoseOverride == null"))
+        assertTrue(doFrameBody.contains("performanceHintController.reportActualWorkDuration(workNanos, targetFps = decision.targetFps)"))
+        assertTrue(doFrameBody.contains("sunShadowsDirty = true"))
+        assertTrue(doFrameBody.contains("qualityPostDirty = true"))
+    }
+
+    @Test
     fun `priority texture load queue orders by tier and distance, deduplicates, and honors budget`() {
         val queue = PriorityTextureLoadQueue()
         val idFar = UUID.randomUUID()

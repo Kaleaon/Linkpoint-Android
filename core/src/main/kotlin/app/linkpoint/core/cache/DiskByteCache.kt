@@ -239,6 +239,8 @@ class DiskByteCache(
 
     fun directory(): File = synchronized(lock) { dir }
 
+    internal fun dirGeneration(): Long = synchronized(lock) { dirGeneration }
+
     fun maxBytes(): Long = synchronized(lock) { maxBytes }
 
     fun bytesUsed(): Long = synchronized(lock) { bytesUsed }
@@ -369,20 +371,26 @@ class DiskByteCache(
         if (writer != null && writer(key, data, timestampMs)) {
             return
         }
-        putImmediate(key, data, timestampMs)
+        val _ = putImmediate(key, data, timestampMs)
     }
 
     /** Synchronous disk write used directly or by [BackgroundAssetCacheEngine]'s IO worker. */
-    fun putImmediate(key: String, data: ByteArray, timestampMs: Long = System.currentTimeMillis()) {
-        if (!enabled || data.isEmpty()) return
+    fun putImmediate(
+        key: String,
+        data: ByteArray,
+        timestampMs: Long = System.currentTimeMillis(),
+        expectedDirGeneration: Long? = null,
+    ): Boolean {
+        if (!enabled || data.isEmpty()) return false
         val size = data.size.toLong()
         val fileName = hashedFileName(key)
         val (targetDir, generation) = synchronized(lock) {
-            if (maxBytes <= 0L || size > maxBytes) return
+            if (maxBytes <= 0L || size > maxBytes) return false
+            if (expectedDirGeneration != null && dirGeneration != expectedDirGeneration) return false
             dir to dirGeneration
         }
 
-        if (!targetDir.exists() && !targetDir.mkdirs() && !targetDir.isDirectory) return
+        if (!targetDir.exists() && !targetDir.mkdirs() && !targetDir.isDirectory) return false
 
         val target = File(targetDir, fileName)
         val tmpName = "$fileName.${tmpCounter.incrementAndGet()}.tmp"
@@ -396,7 +404,7 @@ class DiskByteCache(
             val _ = runCatching { tmp.setLastModified(timestampMs) }
             if (synchronized(lock) { dirGeneration != generation || !enabled }) {
                 val _ = runCatching { tmp.delete() }
-                return
+                return false
             }
             moveAtomically(tmp, target)
         } catch (_: Exception) {
@@ -405,7 +413,7 @@ class DiskByteCache(
         } finally {
             activeTmpFiles.remove(tmpName)
         }
-        if (!moved) return
+        if (!moved) return false
 
         var written = false
         var deleteTargetOnAbort = false
@@ -430,6 +438,7 @@ class DiskByteCache(
         if (written) {
             onBytesWritten?.invoke(size)
         }
+        return written
     }
 
     fun trimToSize(targetBytes: Long): PurgeResult {
