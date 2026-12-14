@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.util.Log
+import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.ActiveSoundInfo
 import app.linkpoint.core.audio.Listener
@@ -17,13 +18,17 @@ import app.linkpoint.core.voice.SlData
 import app.linkpoint.core.voice.VoiceSessionState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import kotlin.math.PI
 import kotlin.math.sin
@@ -40,6 +45,7 @@ class SoundController(
     private val scope: CoroutineScope,
     private val settings: StateFlow<AudioSettings>,
     soundStageDir: File? = null,
+    private val powerProfile: StateFlow<BackgroundPowerProfile> = session.powerProfile,
 ) {
     private val backend = AndroidSoundBackend(
         context = context,
@@ -108,29 +114,46 @@ class SoundController(
             }
         }
         scope.launch {
-            while (true) {
-                delay(TICK_MS)
-                try {
-                    val region = session.region.value
-                    val me = session.agentPosition.value
-                    if (session.state.value != ConnectionState.CONNECTED || region == null || me == null) {
-                        if (_playing.value != 0 || _activeSources.value.isNotEmpty()) {
-                            scene.stopAll()
-                            _playing.value = 0
-                            _activeSources.value = emptyList()
+            runTickLoop(
+                powerProfile = powerProfile,
+                voiceState = session.voice.state,
+                isSpatialChannel = session.voice.isSpatialChannel,
+                onFullTick = {
+                    try {
+                        val region = session.region.value
+                        val me = session.agentPosition.value
+                        if (session.state.value != ConnectionState.CONNECTED || region == null || me == null) {
+                            if (_playing.value != 0 || _activeSources.value.isNotEmpty()) {
+                                scene.stopAll()
+                                _playing.value = 0
+                                _activeSources.value = emptyList()
+                            }
+                            return@runTickLoop
                         }
-                        continue
+                        val speakerPos = avatarPos ?: me
+                        val listener = resolveListener(speakerPos)
+                        scene.tick(listener, session.scene)
+                        pushVoiceSpatial(region, speakerPos)
+                        _playing.value = scene.activeChannels
+                        _activeSources.value = scene.activeSources
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Sound tick failed: ${e.message}")
                     }
-                    val speakerPos = avatarPos ?: me
-                    val listener = resolveListener(speakerPos)
-                    scene.tick(listener, session.scene)
-                    pushVoiceSpatial(region, speakerPos)
-                    _playing.value = scene.activeChannels
-                    _activeSources.value = scene.activeSources
-                } catch (e: Exception) {
-                    Log.w(TAG, "Sound tick failed: ${e.message}")
-                }
-            }
+                },
+                onVoiceSpatialTick = {
+                    try {
+                        val region = session.region.value
+                        val me = session.agentPosition.value
+                        if (session.state.value != ConnectionState.CONNECTED || region == null || me == null) {
+                            return@runTickLoop
+                        }
+                        val speakerPos = avatarPos ?: me
+                        pushVoiceSpatial(region, speakerPos)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Background voice spatial tick failed: ${e.message}")
+                    }
+                },
+            )
         }
     }
 
@@ -228,6 +251,54 @@ class SoundController(
         const val TAG = "SoundController"
         const val TICK_MS = 100L
         const val STEREO_TEST_SAMPLE_RATE = 44_100
+
+        /**
+         * Power-aware tick loop for 3D audio and spatial voice:
+         * - Foreground (`spatialAudioTickEnabled == true`): runs [onFullTick] every [foregroundTickMs].
+         * - Background-paused with an active spatial voice call: runs low-overhead [onVoiceSpatialTick]
+         *   every [BackgroundPowerProfile.backgroundVoiceSpatialTickMs] without running 3D object ticks.
+         * - Background-paused without spatial voice: suspends with zero timer wakeups until either
+         *   foreground resumes or a spatial voice call connects.
+         */
+        internal suspend fun runTickLoop(
+            powerProfile: StateFlow<BackgroundPowerProfile>,
+            voiceState: StateFlow<VoiceSessionState>,
+            isSpatialChannel: StateFlow<Boolean>,
+            foregroundTickMs: Long = TICK_MS,
+            onFullTick: () -> Unit,
+            onVoiceSpatialTick: () -> Unit,
+        ) {
+            val activeGate = combine(powerProfile, voiceState, isSpatialChannel) { profile, vs, spatial ->
+                profile.spatialAudioTickEnabled || (vs == VoiceSessionState.CONNECTED && spatial)
+            }
+            while (currentCoroutineContext().isActive) {
+                val profile = powerProfile.value
+                val spatialVoice = voiceState.value == VoiceSessionState.CONNECTED && isSpatialChannel.value
+                when {
+                    profile.spatialAudioTickEnabled -> {
+                        val leftForeground = withTimeoutOrNull(foregroundTickMs) {
+                            powerProfile.first { !it.spatialAudioTickEnabled }
+                        } != null
+                        if (leftForeground) continue
+                        onFullTick()
+                    }
+
+                    spatialVoice -> {
+                        val modeChanged = withTimeoutOrNull(profile.backgroundVoiceSpatialTickMs) {
+                            combine(powerProfile, voiceState, isSpatialChannel) { p, vs, sp ->
+                                p.spatialAudioTickEnabled || vs != VoiceSessionState.CONNECTED || !sp
+                            }.first { it }
+                        } != null
+                        if (modeChanged) continue
+                        onVoiceSpatialTick()
+                    }
+
+                    else -> {
+                        val _ = activeGate.first { it }
+                    }
+                }
+            }
+        }
 
         internal fun playStereoPanTest(
             cfg: AudioSettings,

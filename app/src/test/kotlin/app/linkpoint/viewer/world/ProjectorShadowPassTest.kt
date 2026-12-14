@@ -660,4 +660,154 @@ class ProjectorShadowPassTest {
             dynamicTotalJni * 4 <= baselineStationaryJniPerFrame,
         )
     }
+
+    @Test
+    fun reprojectWithoutShadowArgsPreservesBoundShadowMapAndReturnsEarlyOnStationaryFrames() {
+        val cache = ProjectorReprojectStateCache<String>()
+        val projector = testProjector()
+        val projTex = "projTex"
+        val depthTex = "depthTex"
+        val lightSpace = ProjectorShadowPass.buildLightSpaceMatrix(projector)
+
+        // Frame 1: syncLights calls reproject(projector, projTex) without shadow args.
+        assertTrue(
+            "Initial reproject must apply projector uniforms",
+            cache.updateReproject(
+                projector = projector,
+                validTexture = projTex,
+                validShadowTexture = null,
+                lightSpaceMatrix = null,
+                preserveExistingShadow = true,
+            ),
+        )
+        assertFalse("Shadow not bound yet before shadow pass", cache.hasBoundShadow)
+
+        // Frame 1 doFrame: shadow pass binds depthTex + lightSpaceMatrix.
+        assertTrue(
+            "bindProjectorShadowMap must bind shadow map when projector is active",
+            cache.updateShadowMap(depthTex, lightSpace),
+        )
+        assertTrue("Shadow map should now be bound", cache.hasBoundShadow)
+        assertEquals(depthTex, cache.shadowTexture)
+
+        // Frame 2..N (stationary): syncLights calls reproject(projector, projTex) without shadow args.
+        // Must return false (zero setParameter calls) and preserve existing shadow binding.
+        var setParameterSweeps = 0
+        for (frame in 0 until 10) {
+            val changed = cache.updateReproject(
+                projector = projector,
+                validTexture = projTex,
+                validShadowTexture = null,
+                lightSpaceMatrix = null,
+                preserveExistingShadow = true,
+            )
+            if (changed) setParameterSweeps++
+        }
+        assertEquals(
+            "Consecutive reproject(projector, projTex) calls while shadow map is bound must trigger zero sweeps",
+            0,
+            setParameterSweeps,
+        )
+        assertTrue("Existing shadow binding must be preserved", cache.hasBoundShadow)
+        assertEquals(depthTex, cache.shadowTexture)
+
+        // When projector color changes but shadow args are omitted, projector updates while shadow stays bound.
+        val recolored = projector.copy(colorR = 0.25f)
+        assertTrue(
+            "Projector parameter change must trigger reproject sweep",
+            cache.updateReproject(
+                projector = recolored,
+                validTexture = projTex,
+                validShadowTexture = null,
+                lightSpaceMatrix = null,
+                preserveExistingShadow = true,
+            ),
+        )
+        assertTrue("Shadow binding must stay preserved across omitted-shadow reproject", cache.hasBoundShadow)
+        assertEquals(depthTex, cache.shadowTexture)
+
+        // Explicit 4-arg reproject with null shadow clears shadow binding while keeping projector active.
+        assertTrue(
+            "Explicit null shadow arguments must clear shadow binding",
+            cache.updateReproject(
+                projector = recolored,
+                validTexture = projTex,
+                validShadowTexture = null,
+                lightSpaceMatrix = null,
+                preserveExistingShadow = false,
+            ),
+        )
+        assertFalse("Explicit null shadow must unbind shadow map", cache.hasBoundShadow)
+        assertEquals(recolored, cache.projector)
+
+        // Re-bind shadow, then clear projector -> must clear shadow binding too.
+        assertTrue(cache.updateShadowMap(depthTex, lightSpace))
+        assertTrue(cache.hasBoundShadow)
+        assertTrue(
+            "Clearing projector to null must clear shadow binding",
+            cache.updateReproject(
+                projector = null,
+                validTexture = null,
+                validShadowTexture = null,
+                lightSpaceMatrix = null,
+                preserveExistingShadow = true,
+            ),
+        )
+        assertFalse("Shadow binding must be cleared when projector becomes null", cache.hasBoundShadow)
+    }
+
+    @Test
+    fun reprojectClearsShadowBindingWhenProjectorTextureBecomesNull() {
+        val cache = ProjectorReprojectStateCache<String>()
+        val projector = testProjector()
+        val lightSpace = ProjectorShadowPass.buildLightSpaceMatrix(projector)
+
+        assertTrue(
+            cache.updateReproject(
+                projector = projector,
+                validTexture = "projTex",
+                validShadowTexture = "depthTex",
+                lightSpaceMatrix = lightSpace,
+                preserveExistingShadow = false,
+            ),
+        )
+        assertTrue(cache.hasBoundShadow)
+
+        assertTrue(
+            "Null projector texture must unbind projector and clear shadow binding",
+            cache.updateReproject(
+                projector = projector,
+                validTexture = null,
+                validShadowTexture = null,
+                lightSpaceMatrix = null,
+                preserveExistingShadow = true,
+            ),
+        )
+        assertFalse("Shadow binding must be cleared when projector texture becomes null", cache.hasBoundShadow)
+    }
+
+    @Test
+    fun worldRendererDirtyGatesProjectorShadowPassAndInvalidatesWhenDisabled() {
+        val src = worldFile("WorldRenderer.kt")
+        val doFrameBody = src.substringAfter("override fun doFrame(").substringBefore("val cubemap = cubemapPoseOverride")
+        assertTrue(
+            "doFrame must gate ProjectorShadowPass via FilamentRenderPolicy.shouldRedrawProjectorShadowPass",
+            doFrameBody.contains("FilamentRenderPolicy.shouldRedrawProjectorShadowPass("),
+        )
+        val unbindIdx = doFrameBody.indexOf("materials.bindProjectorShadowMap(null, null)")
+        val renderIdx = doFrameBody.indexOf("projectorShadowPass.render(renderer, boundProjector)")
+        val rebindIdx = doFrameBody.indexOf("materials.bindProjectorShadowMap(projectorShadowPass.depthTexture, lightSpaceMatrix)")
+        assertTrue(
+            "Redraw sequence must unbind -> render -> rebind",
+            unbindIdx in 0 until renderIdx && renderIdx < rebindIdx,
+        )
+        assertTrue(
+            "Clean frames must increment projectorShadowFramesSinceRedraw",
+            doFrameBody.contains("projectorShadowFramesSinceRedraw++"),
+        )
+        assertTrue(
+            "Disabling shadows or unbinding projector must invalidate projectorShadowTargetValid",
+            doFrameBody.contains("projectorShadowTargetValid = false"),
+        )
+    }
 }

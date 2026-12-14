@@ -124,6 +124,9 @@ internal class ProjectorUniformState<T : Any> {
         APPLY_SHADOW_ONLY,
     }
 
+    val hasBoundShadow: Boolean
+        get() = currentProjectorShadowTexture != null && hasProjectorShadowMatrix
+
     fun boundLightSpaceMatrixOrNull(): FloatArray? = if (hasProjectorShadowMatrix) currentProjectorLightSpaceMatrix else null
 
     fun updateProjector(
@@ -132,6 +135,7 @@ internal class ProjectorUniformState<T : Any> {
         updateShadow: Boolean = false,
         validShadowTexture: T? = null,
         lightSpaceMatrix: FloatArray? = null,
+        isTextureValid: (T) -> Boolean = { true },
     ): ReprojectAction {
         val active = projector != null && validTexture != null
         val effectiveProjector = if (active) projector else null
@@ -154,13 +158,18 @@ internal class ProjectorUniformState<T : Any> {
         }
 
         if (!updateShadow) {
+            val staleShadow = currentProjectorShadowTexture?.let { !isTextureValid(it) } == true
+            if (staleShadow) {
+                currentProjectorShadowTexture = null
+                hasProjectorShadowMatrix = false
+            }
             if (!projectorChanged) {
-                return ReprojectAction.NONE
+                return if (staleShadow) ReprojectAction.APPLY_SHADOW_ONLY else ReprojectAction.NONE
             }
             hasAppliedProjector = true
             lastAppliedProjector = effectiveProjector
             currentProjectorTexture = effectiveTexture
-            return ReprojectAction.APPLY_PROJECTOR_ONLY
+            return if (staleShadow) ReprojectAction.APPLY_PROJECTOR_AND_SHADOW else ReprojectAction.APPLY_PROJECTOR_ONLY
         }
 
         val effectiveShadow = if (lightSpaceMatrix != null && lightSpaceMatrix.size >= 16) {
@@ -248,6 +257,147 @@ internal class ProjectorUniformState<T : Any> {
             }
             return true
         }
+    }
+}
+
+/**
+ * Pure-Kotlin state cache for the active spot-light projector and its bound shadow map.
+ *
+ * When [updateReproject] is invoked with `preserveExistingShadow = true` (the 2-argument
+ * `Materials.reproject(projector, texture)` call from `WorldRenderer.syncLights`), any currently
+ * bound shadow texture and light-space matrix are preserved as long as the projector remains
+ * active, so stationary frames return early with zero `MaterialInstance.setParameter` calls.
+ * Shadow bindings are cleared when the projector or its texture becomes null, or when a caller
+ * explicitly supplies shadow arguments.
+ */
+internal class ProjectorReprojectStateCache<T : Any> {
+    var hasApplied: Boolean = false
+        private set
+    var projector: SpotProjector? = null
+        private set
+    var texture: T? = null
+        private set
+    var shadowTexture: T? = null
+        private set
+    var hasShadowMatrix: Boolean = false
+        private set
+    val lightSpaceMatrix: FloatArray = FloatArray(16)
+
+    val activeLightSpaceMatrix: FloatArray?
+        get() = if (hasShadowMatrix) lightSpaceMatrix else null
+
+    val hasBoundShadow: Boolean
+        get() = shadowTexture != null && hasShadowMatrix
+
+    fun updateReproject(
+        projector: SpotProjector?,
+        validTexture: T?,
+        validShadowTexture: T?,
+        lightSpaceMatrix: FloatArray?,
+        preserveExistingShadow: Boolean,
+        isTextureValid: (T) -> Boolean = { true },
+    ): Boolean {
+        val active = projector != null && validTexture != null
+        val effectiveProjector = if (active) projector else null
+        val effectiveTexture = if (active) validTexture else null
+        val effectiveShadow: T?
+        val effectiveMatrix: FloatArray?
+        if (!active) {
+            effectiveShadow = null
+            effectiveMatrix = null
+        } else if (preserveExistingShadow) {
+            val preservedShadow = shadowTexture?.takeIf(isTextureValid)
+            if (preservedShadow != null && hasShadowMatrix) {
+                effectiveShadow = preservedShadow
+                effectiveMatrix = this.lightSpaceMatrix
+            } else {
+                effectiveShadow = null
+                effectiveMatrix = null
+            }
+        } else if (validShadowTexture != null && lightSpaceMatrix != null && lightSpaceMatrix.size >= 16) {
+            effectiveShadow = validShadowTexture
+            effectiveMatrix = lightSpaceMatrix
+        } else {
+            effectiveShadow = null
+            effectiveMatrix = null
+        }
+
+        val shadowChanged = effectiveShadow !== shadowTexture ||
+            (effectiveMatrix != null) != hasShadowMatrix ||
+            (effectiveMatrix != null && effectiveMatrix !== this.lightSpaceMatrix && !matricesClose(this.lightSpaceMatrix, effectiveMatrix))
+
+        if (hasApplied &&
+            this.projector == effectiveProjector &&
+            this.texture === effectiveTexture &&
+            !shadowChanged
+        ) {
+            return false
+        }
+
+        hasApplied = true
+        this.projector = effectiveProjector
+        this.texture = effectiveTexture
+        this.shadowTexture = effectiveShadow
+        if (effectiveMatrix != null) {
+            if (effectiveMatrix !== this.lightSpaceMatrix) {
+                System.arraycopy(effectiveMatrix, 0, this.lightSpaceMatrix, 0, 16)
+            }
+            hasShadowMatrix = true
+        } else {
+            hasShadowMatrix = false
+        }
+        return true
+    }
+
+    fun updateShadowMap(
+        validShadowTexture: T?,
+        lightSpaceMatrix: FloatArray?,
+    ): Boolean {
+        val effectiveShadow = if (
+            projector != null &&
+            texture != null &&
+            lightSpaceMatrix != null &&
+            lightSpaceMatrix.size >= 16
+        ) {
+            validShadowTexture
+        } else {
+            null
+        }
+        val effectiveMatrix = if (effectiveShadow != null) lightSpaceMatrix else null
+        val unchanged = effectiveShadow === shadowTexture &&
+            (effectiveMatrix != null) == hasShadowMatrix &&
+            (effectiveMatrix == null || matricesClose(this.lightSpaceMatrix, effectiveMatrix))
+        if (unchanged) return false
+        shadowTexture = effectiveShadow
+        if (effectiveMatrix != null) {
+            System.arraycopy(effectiveMatrix, 0, this.lightSpaceMatrix, 0, 16)
+            hasShadowMatrix = true
+        } else {
+            hasShadowMatrix = false
+        }
+        return true
+    }
+
+    fun onProjectorTextureReplaced(replacement: T?) {
+        texture = replacement
+        if (replacement == null) {
+            projector = null
+            shadowTexture = null
+            hasShadowMatrix = false
+        }
+    }
+
+    fun clear() {
+        texture = null
+        shadowTexture = null
+        hasShadowMatrix = false
+    }
+
+    private fun matricesClose(a: FloatArray, b: FloatArray): Boolean {
+        for (i in 0 until 16) {
+            if (kotlin.math.abs(a[i] - b[i]) > 1e-5f) return false
+        }
+        return true
     }
 }
 
@@ -1043,6 +1193,9 @@ class Materials(
     private val projectorState = ProjectorUniformState<Texture>()
     private val shadowParamCapsCache = IdentityHashMap<Material, ProjectorShadowBindingLogic.ShadowParamCaps>()
 
+    /** True when a valid projector depth shadow map and light-space matrix are currently bound. */
+    val hasBoundProjectorShadow: Boolean get() = projectorState.hasBoundShadow
+
     // Cached environment fog state so unchanged fog skips uniform broadcasts across all blend/masked instances.
     private val fogStateCache = WaterFogStateCache()
 
@@ -1704,11 +1857,10 @@ class Materials(
      * 246): pushes one projector's frustum + texture into every cached lit,
      * lit-masked, and lit-blend instance, for the `postLighting` term in
      * prim_lit.mat / prim_lit_mask.mat / prim_lit_blend.mat. [projector] null
-     * (or [texture] null) unbinds — `uUseProjector` 0, and the term adds
-     * nothing. When [shadowTexture] and [lightSpaceMatrix] are supplied, the
-     * shader samples the dedicated 512x512 depth shadow map with 2x2 PCF;
-     * otherwise it falls back to `uProjShadow = 1f` (shadows disabled or
-     * Battery Saver active).
+     * (or [texture] null) unbinds — `uUseProjector` 0, and clears any bound
+     * shadow map. When called without explicit shadow arguments for an active
+     * projector, any currently bound shadow texture and light-space matrix are
+     * preserved so stationary frames return early with zero `setParameter` calls.
      */
     fun reproject(
         projector: SpotProjector?,
@@ -1723,6 +1875,12 @@ class Materials(
         )
     }
 
+    /**
+     * Explicit shadow-binding overload of [reproject]: when [shadowTexture] and
+     * [lightSpaceMatrix] are supplied, the shader samples the dedicated 512x512
+     * depth shadow map with 2x2 PCF; passing nulls clears the shadow binding and
+     * falls back to `uProjShadow = 1f`.
+     */
     fun reproject(
         projector: SpotProjector?,
         texture: Texture?,
@@ -1757,6 +1915,7 @@ class Materials(
             updateShadow = updateShadow,
             validShadowTexture = validShadow,
             lightSpaceMatrix = lightSpaceMatrix,
+            isTextureValid = { tex -> safeTextureNativeObject(tex) != 0L },
         )
         when (action) {
             ProjectorUniformState.ReprojectAction.NONE -> return

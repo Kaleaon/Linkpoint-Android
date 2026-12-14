@@ -78,6 +78,7 @@ import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointColors
+import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -1132,51 +1133,53 @@ fun ThemedHudChip(
         else -> Modifier
     }
 
-    Row(
-        modifier = modifier
-            .then(semanticsModifier)
-            .then(interactionModifier)
-            .minimumInteractiveComponentSize()
-            .defaultMinSize(minHeight = 36.dp)
-            .then(skinSurfaceModifier)
-            .clip(shape)
-            .then(if (bg != Color.Transparent && !(pack.navChrome == NavChrome.MAC_AQUA && isActive)) Modifier.background(bg, shape) else Modifier)
-            .then(if (border != null) Modifier.border(border, shape) else Modifier)
-            .then(topPivotBarModifier)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-    ) {
-        if (pack.navChrome == NavChrome.WINAMP_CLASSIC) {
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .clip(CircleShape)
-                    .background(if (isActive) fg else cs.outlineVariant.copy(alpha = 0.55f)),
+    CompositionLocalProvider(LocalFocusRingShape provides shape) {
+        Row(
+            modifier = modifier
+                .then(semanticsModifier)
+                .then(interactionModifier)
+                .minimumInteractiveComponentSize()
+                .defaultMinSize(minHeight = 36.dp)
+                .then(skinSurfaceModifier)
+                .clip(shape)
+                .then(if (bg != Color.Transparent && !(pack.navChrome == NavChrome.MAC_AQUA && isActive)) Modifier.background(bg, shape) else Modifier)
+                .then(if (border != null) Modifier.border(border, shape) else Modifier)
+                .then(topPivotBarModifier)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        ) {
+            if (pack.navChrome == NavChrome.WINAMP_CLASSIC) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (isActive) fg else cs.outlineVariant.copy(alpha = 0.55f)),
+                )
+            }
+            if (showStatefulActiveCue) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = effectiveFg,
+                    modifier = Modifier.size(14.dp),
+                )
+            } else if (icon != null) {
+                Icon(icon, contentDescription = null, tint = effectiveFg, modifier = Modifier.size(16.dp))
+            }
+            Text(
+                text = displayLabel,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (isActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) FontWeight.Bold else FontWeight.SemiBold,
+                    letterSpacing = if (pack.uppercaseHeaders) 0.9.sp else 0.sp,
+                ),
+                color = effectiveFg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = if (!accessibilityLabel.isNullOrBlank()) Modifier.clearAndSetSemantics {} else Modifier,
             )
+            trailingContent?.invoke(this)
         }
-        if (showStatefulActiveCue) {
-            Icon(
-                imageVector = Icons.Filled.Check,
-                contentDescription = null,
-                tint = effectiveFg,
-                modifier = Modifier.size(14.dp),
-            )
-        } else if (icon != null) {
-            Icon(icon, contentDescription = null, tint = effectiveFg, modifier = Modifier.size(16.dp))
-        }
-        Text(
-            text = displayLabel,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = if (isActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) FontWeight.Bold else FontWeight.SemiBold,
-                letterSpacing = if (pack.uppercaseHeaders) 0.9.sp else 0.sp,
-            ),
-            color = effectiveFg,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = if (!accessibilityLabel.isNullOrBlank()) Modifier.clearAndSetSemantics {} else Modifier,
-        )
-        trailingContent?.invoke(this)
     }
 }
 
