@@ -650,4 +650,7 @@
     <string name="teleport_error_payment_info_required">O destino exige informações de pagamento cadastradas.</string>
     <string name="teleport_error_in_progress">Outro teletransporte já está em andamento.</string>
     <string name="teleport_error_cancelled">O teletransporte foi cancelado.</string>
+    <string name="world_planet_leave">Sair</string>
+    <string name="world_planet_leave_confirm_title">Sair do mundo?</string>
+    <string name="world_planet_leave_confirm_message">Sair de %1$s e voltar para a tela de login?</string>
 </resources>
