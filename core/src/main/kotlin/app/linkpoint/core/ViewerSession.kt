@@ -2186,6 +2186,7 @@ class ViewerSession(
             enterSimulator(result.simIp, result.simPort, result.seedCapability, startCapabilities = false)
             loginTimestampSecBacking = (clock() / 1000L).coerceAtLeast(0L)
             _state.value = ConnectionState.CONNECTED
+            syncSimulatorAlwaysRun()
             resetAgentPauseState(rescheduleIfBackgrounded = true)
             val rlvCh = Channel<RlvaEffect>(Channel.UNLIMITED)
             rlvaSharedEffectsChannel = rlvCh
@@ -2734,10 +2735,12 @@ class ViewerSession(
         val done = CompletableDeferred<Unit>()
         movementDone = done
         circuitJobs = mutableListOf()
+        val previousLastSentAlwaysRun = lastSentAlwaysRun
         circuit = fresh
         currentCircuitCode = code
         lastRebindStartedAt = 0L
         seedCapabilityConsumed = false
+        lastSentAlwaysRun = false
         if (promoted == null) fresh.start()
         // UNDISPATCHED: the flows do not replay, so we must be subscribed before the first packet can arrive.
         circuitJobs += scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -2746,6 +2749,7 @@ class ViewerSession(
                     _state.value = ConnectionState.CONNECTED
                     errorRecoveryManager?.clearActiveError()
                     syncAgentPauseOnConnected()
+                    syncSimulatorAlwaysRun()
                 }
                 onMessage(rx)
             }
@@ -2799,7 +2803,7 @@ class ViewerSession(
             circuitJobs.forEach { it.cancel() }
             if (movementDone === done) movementDone = null
             // Go back to listening to the old simulator, if there was one.
-            restorePreviousCircuit(previous)
+            restorePreviousCircuit(previous, previousLastSentAlwaysRun)
             throw java.io.IOException("The simulator did not complete the handshake in ${timeoutMs / 1000.0} seconds".replace(".0 ", " "))
         } catch (ce: CancellationException) {
             withContext(NonCancellable) {
@@ -2812,7 +2816,7 @@ class ViewerSession(
                     _state.value != ConnectionState.DISCONNECTED &&
                     _state.value != ConnectionState.LOGGING_OUT
                 if (shouldRestorePrevious) {
-                    restorePreviousCircuit(previous)
+                    restorePreviousCircuit(previous, previousLastSentAlwaysRun)
                 } else {
                     previous?.close()
                     if (circuit === fresh) circuit = null
@@ -2916,8 +2920,9 @@ class ViewerSession(
         true
     }
 
-    private fun restorePreviousCircuit(previous: Circuit?) {
+    private fun restorePreviousCircuit(previous: Circuit?, previousLastSentAlwaysRun: Boolean) {
         circuit = previous
+        lastSentAlwaysRun = previousLastSentAlwaysRun
         circuitJobs = if (previous != null) {
             mutableListOf(
                 scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -2926,6 +2931,7 @@ class ViewerSession(
                             _state.value = ConnectionState.CONNECTED
                             errorRecoveryManager?.clearActiveError()
                             syncAgentPauseOnConnected()
+                            syncSimulatorAlwaysRun()
                         }
                         onMessage(rx)
                     }
@@ -3048,6 +3054,7 @@ class ViewerSession(
                         _state.value = ConnectionState.CONNECTED
                         recovery.clearActiveError()
                         syncAgentPauseOnConnected()
+                        syncSimulatorAlwaysRun()
                         val _ = recovery.logTelemetry(
                             "session",
                             "CIRCUIT_TIMEOUT_SUCCESS",
@@ -3098,6 +3105,7 @@ class ViewerSession(
                 _state.value = ConnectionState.CONNECTED
                 errorRecoveryManager?.clearActiveError()
                 syncAgentPauseOnConnected()
+                syncSimulatorAlwaysRun()
             }
             return TransportRecoveryCycleResult.RECOVERED
         }
@@ -3128,6 +3136,7 @@ class ViewerSession(
             _state.value = ConnectionState.CONNECTED
             errorRecoveryManager?.clearActiveError()
             syncAgentPauseOnConnected()
+            syncSimulatorAlwaysRun()
             return TransportRecoveryCycleResult.RECOVERED
         }
         if (_state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
