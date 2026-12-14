@@ -25,6 +25,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -60,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ObjectPayPrice
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
@@ -240,6 +242,11 @@ object LindenPaymentModalDefaults {
     fun canAdvanceToConfirmation(step: PaymentModalStep, validation: PaymentValidationResult): Boolean = step == PaymentModalStep.ENTRY && validation is PaymentValidationResult.Valid
 
     fun canTransmitMoneyTransfer(step: PaymentModalStep, validation: PaymentValidationResult): Boolean = step == PaymentModalStep.CONFIRM && validation is PaymentValidationResult.Valid
+
+    fun shouldOfferBuyLinden(
+        validation: PaymentValidationResult?,
+        buyCurrencyUrl: String?,
+    ): Boolean = !buyCurrencyUrl.isNullOrBlank() && validation is PaymentValidationResult.InsufficientBalance
 }
 
 /**
@@ -265,8 +272,16 @@ fun LindenPaymentModal(
     val objectOwners by session.objectOwners.collectAsState()
     val groupOwnedObjects by session.groupOwnedObjects.collectAsState()
     val groups by session.groups.collectAsState()
+    val customGrids by host.customGrids.collectAsState()
     val biometricPaymentEnabled by host.biometricPaymentConfirmEnabled.collectAsState()
     val biometricPaymentThreshold by host.biometricPaymentThresholdLinden.collectAsState()
+
+    val activeGrid = remember(host.prefs.gridKey, customGrids) {
+        Grid.byKey(host.prefs.gridKey, customGrids)
+    }
+    val buyCurrencyUrl = remember(activeGrid.buyCurrencyUrl) {
+        BuyLandModalDefaults.validatedHttpsUrl(activeGrid.buyCurrencyUrl)
+    }
 
     var step by remember(target) {
         mutableStateOf(
@@ -283,7 +298,12 @@ fun LindenPaymentModal(
     var customInput by remember(target) { mutableStateOf("") }
     var paymentNote by remember(target) { mutableStateOf("") }
     var submitError by remember(target) { mutableStateOf<String?>(null) }
+    var submitRejectedReason by remember(target) { mutableStateOf<PaymentValidationResult?>(null) }
     var authenticatingBiometric by remember(target) { mutableStateOf(false) }
+
+    LaunchedEffect(balance) {
+        submitRejectedReason = null
+    }
 
     val handleDismiss: () -> Unit = {
         if (!uploadConfirmed && target is PaymentTarget.AssetUploadFee) {
@@ -587,6 +607,7 @@ fun LindenPaymentModal(
                                                 selectedPreset = amt
                                                 customInput = ""
                                                 submitError = null
+                                                submitRejectedReason = null
                                             },
                                             modifier = Modifier
                                                 .defaultMinSize(minHeight = 48.dp)
@@ -608,6 +629,7 @@ fun LindenPaymentModal(
                                         customInput = LindenPaymentModalDefaults.sanitizeDigitsInput(raw)
                                         if (customInput.isNotEmpty()) selectedPreset = null
                                         submitError = null
+                                        submitRejectedReason = null
                                     },
                                     label = { Text(stringResource(R.string.commerce_linden_payment_modal_custom_l_amount)) },
                                     placeholder = { Text(stringResource(R.string.commerce_linden_payment_modal_enter_positive_l_integer)) },
@@ -658,6 +680,29 @@ fun LindenPaymentModal(
                                         .testTag("payment_validation_error"),
                                 )
                             }
+                            if (
+                                LindenPaymentModalDefaults.shouldOfferBuyLinden(
+                                    validation = evaluation.validation,
+                                    buyCurrencyUrl = buyCurrencyUrl,
+                                ) && buyCurrencyUrl != null
+                            ) {
+                                ThemedButton(
+                                    onClick = { launchValidatedHttpsUrl(context, buyCurrencyUrl) },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("payment_entry_buy_l_button"),
+                                ) {
+                                    Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
+                                    Spacer(Modifier.width(4.dp))
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
 
                             val canReview = LindenPaymentModalDefaults.canAdvanceToConfirmation(step, evaluation.validation)
                             val validAmt = (evaluation.validation as? PaymentValidationResult.Valid)?.amount
@@ -680,6 +725,7 @@ fun LindenPaymentModal(
                                     enabled = canReview,
                                     onClick = {
                                         submitError = null
+                                        submitRejectedReason = null
                                         step = PaymentModalStep.CONFIRM
                                     },
                                     modifier = Modifier
@@ -817,6 +863,32 @@ fun LindenPaymentModal(
                                         .testTag("payment_confirm_error"),
                                 )
                             }
+                            val offerConfirmBuyLinden =
+                                LindenPaymentModalDefaults.shouldOfferBuyLinden(
+                                    validation = evaluation.validation,
+                                    buyCurrencyUrl = buyCurrencyUrl,
+                                ) || LindenPaymentModalDefaults.shouldOfferBuyLinden(
+                                    validation = submitRejectedReason,
+                                    buyCurrencyUrl = buyCurrencyUrl,
+                                )
+                            if (offerConfirmBuyLinden && buyCurrencyUrl != null) {
+                                ThemedButton(
+                                    onClick = { launchValidatedHttpsUrl(context, buyCurrencyUrl) },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("payment_confirm_buy_l_button"),
+                                ) {
+                                    Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
+                                    Spacer(Modifier.width(4.dp))
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
 
                             val canConfirmSend =
                                 LindenPaymentModalDefaults.canTransmitMoneyTransfer(step, evaluation.validation) &&
@@ -844,14 +916,19 @@ fun LindenPaymentModal(
                                     usingCustomInput = evaluation.usingCustomInput,
                                 )
                                 when (result) {
-                                    is PaymentSubmissionResult.Sent -> onDismiss()
+                                    is PaymentSubmissionResult.Sent -> {
+                                        submitRejectedReason = null
+                                        onDismiss()
+                                    }
 
                                     is PaymentSubmissionResult.Rejected -> {
+                                        submitRejectedReason = result.reason
                                         submitError = LindenPaymentModalDefaults.validationMessage(result.reason)
                                             ?: "Payment rejected locally."
                                     }
 
                                     PaymentSubmissionResult.Disconnected -> {
+                                        submitRejectedReason = null
                                         submitError = "Disconnected from simulator. Payment was not sent."
                                     }
                                 }
@@ -875,6 +952,7 @@ fun LindenPaymentModal(
                                     ThemedButton(
                                         onClick = {
                                             submitError = null
+                                            submitRejectedReason = null
                                             step = PaymentModalStep.ENTRY
                                         },
                                         modifier = Modifier
@@ -907,6 +985,7 @@ fun LindenPaymentModal(
 
                                                 GateDecision.RequirePrompt -> {
                                                     submitError = null
+                                                    submitRejectedReason = null
                                                     authenticatingBiometric = true
                                                     BiometricGate.authenticate(
                                                         context = context,
