@@ -222,6 +222,110 @@ class CapabilityAssetCacheTest {
     }
 
     @Test
+    fun animFetcherEnforcesByteLruEvictionAndRefreshesRecencyOnPeek() = runBlocking {
+        val id1 = UUID.randomUUID()
+        val id2 = UUID.randomUUID()
+        val id3 = UUID.randomUUID()
+        val sampleAnim = KeyframeAnim(
+            version = 1,
+            subVersion = 0,
+            basePriority = 3,
+            duration = 2.0f,
+            emoteName = "smile",
+            loopInPoint = 0f,
+            loopOutPoint = 2.0f,
+            loop = true,
+            easeInDuration = 0.25f,
+            easeOutDuration = 0.25f,
+            handPose = 0,
+            joints = listOf(
+                KeyframeAnim.JointTrack(
+                    name = "mTorso",
+                    priority = 3,
+                    rotations = List(16) { i ->
+                        KeyframeAnim.RotKey(i * 0.1f, app.linkpoint.core.scene.Quat.IDENTITY)
+                    },
+                    positions = List(8) { i ->
+                        KeyframeAnim.PosKey(i * 0.2f, app.linkpoint.core.scene.Vec3(0f, 0f, 0f))
+                    },
+                ),
+            ),
+        )
+        val encoded = AnimDecoder.encode(sampleAnim)
+        val decodedSample = AnimDecoder.decode(encoded)
+        val singleAnimBytes = AnimFetcher.estimateAnimBytes(decodedSample)
+        assertTrue("estimateAnimBytes must be positive", singleAnimBytes > 0L)
+
+        val http = RecordingHttp { HttpResponse(200, encoded) }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            // Budget holds two animations, so loading a third evicts the least-recently-used entry.
+            val fetcher = AnimFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/ViewerAsset" },
+                maxCachedBytes = singleAnimBytes * 2L,
+            )
+
+            assertNotNull(fetcher.request(id1)!!.await().getOrThrow())
+            assertNotNull(fetcher.request(id2)!!.await().getOrThrow())
+            // Refresh id1 so id2 becomes the LRU victim.
+            assertNotNull(fetcher.peek(id1))
+
+            assertNotNull(fetcher.request(id3)!!.await().getOrThrow())
+            assertNotNull("Most-recently-peeked animation must stay cached", fetcher.peek(id1))
+            assertNull("Least-recently-used animation must be evicted when maxCachedBytes is exceeded", fetcher.peek(id2))
+            assertNotNull("Newly decoded animation must stay cached", fetcher.peek(id3))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun animFetcherTrimMemoryDropsCompletedAnimationsButPreservesFailures() = runBlocking {
+        val goodId = UUID.randomUUID()
+        val badId = UUID.randomUUID()
+        val animBytes = AnimDecoder.encode(
+            KeyframeAnim(
+                version = 1,
+                subVersion = 0,
+                basePriority = 2,
+                duration = 1.0f,
+                emoteName = "",
+                loopInPoint = 0f,
+                loopOutPoint = 1.0f,
+                loop = false,
+                easeInDuration = 0.1f,
+                easeOutDuration = 0.1f,
+                handPose = 0,
+                joints = emptyList(),
+            ),
+        )
+        val http = RecordingHttp { req ->
+            if (goodId.toString() in req.url) {
+                HttpResponse(200, animBytes)
+            } else {
+                HttpResponse(500, ByteArray(0))
+            }
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = AnimFetcher(http, scope, { "https://sim.example/ViewerAsset" })
+            assertNotNull(fetcher.request(goodId)!!.await().getOrThrow())
+            assertTrue(fetcher.request(badId)!!.await().isFailure)
+
+            assertNotNull(fetcher.peek(goodId))
+            assertNotNull(fetcher.failure(badId))
+
+            fetcher.trimMemory()
+            assertNull("trimMemory must drop completed animations from heap", fetcher.peek(goodId))
+            assertNotNull("trimMemory must preserve cached failure entries", fetcher.failure(badId))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun sculptFetcherDownscales128PxMapTo64PxUsingSharedJ2kDiscardHelper() = runBlocking {
         val checker128 = javaClass.getResourceAsStream("/mock/checker.j2k")!!.readBytes()
         assertEquals(128 to 128, J2kHeader.size(checker128))

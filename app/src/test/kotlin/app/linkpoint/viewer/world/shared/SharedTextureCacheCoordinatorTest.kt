@@ -967,6 +967,220 @@ class SharedTextureCacheCoordinatorTest {
     }
 
     @Test
+    fun `queuedHints pruned after full resolution upload via local queue and shared pool`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
+                )
+
+            val idShared = UUID.randomUUID()
+            val idLocal = UUID.randomUUID()
+            pool.putTexture(idShared, sampleTexture(16, isPreviewMip = false))
+            pool.putTexture(idLocal, sampleTexture(16, isPreviewMip = false))
+
+            coordinator.enqueuePriorityLocal(
+                id = idShared,
+                priorityTier = PriorityTextureLoadQueue.TIER_SELF_AVATAR,
+                distanceSq = 1f,
+                targetMaxDimension = 16,
+                highPriority = true,
+                colorSpace = TextureColorSpace.SRGB,
+                allowCompactRgb565 = false,
+            )
+            pool.enqueueReadyForGpuIfPooled(idShared, PriorityTextureLoadQueue.TIER_SELF_AVATAR, 1f, highPriority = true)
+
+            coordinator.enqueuePriorityLocal(
+                id = idLocal,
+                priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                distanceSq = 4f,
+                targetMaxDimension = 16,
+                highPriority = false,
+                colorSpace = TextureColorSpace.LINEAR,
+                allowCompactRgb565 = false,
+            )
+
+            assertTrue(coordinator.hasQueuedHints(idShared))
+            assertTrue(coordinator.hasQueuedHints(idLocal))
+
+            coordinator.beginFrameBudget()
+            val uploaded = coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 8)
+            assertEquals(setOf(idShared, idLocal), uploaded)
+            assertTrue(coordinator.isResidentFull(idShared, TextureColorSpace.SRGB))
+            assertTrue(coordinator.isResidentFull(idLocal, TextureColorSpace.LINEAR))
+            assertFalse("Completed shared upload must prune queuedHints", coordinator.hasQueuedHints(idShared))
+            assertFalse("Completed local queue upload must prune queuedHints", coordinator.hasQueuedHints(idLocal))
+            assertEquals(0, coordinator.queuedHintCount)
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `queuedHints retained while deferred or awaiting preview promotion preserving RGB565 restriction`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val recordedAllowRgb565 = ArrayList<Pair<UUID, Boolean>>()
+            val backend =
+                object : FakeBackend() {
+                    override fun upload(
+                        id: UUID,
+                        data: TextureData,
+                        entry: SharedTextureEntry?,
+                        colorSpace: TextureColorSpace,
+                        allowCompactRgb565: Boolean,
+                    ): FakeHandle {
+                        recordedAllowRgb565 += id to allowCompactRgb565
+                        return super.upload(id, data, entry, colorSpace, allowCompactRgb565)
+                    }
+                }
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 1,
+                    clockNs = { 1_000_000L },
+                    maxUploadTimeBudgetNs = 0L,
+                )
+
+            val idFirst = UUID.randomUUID()
+            val idRestricted = UUID.randomUUID()
+            pool.putTexture(idFirst, sampleTexture(16, isPreviewMip = false))
+            pool.putTexture(idRestricted, sampleTexture(8, isPreviewMip = true))
+
+            coordinator.enqueuePriorityLocal(
+                id = idFirst,
+                priorityTier = PriorityTextureLoadQueue.TIER_SELF_AVATAR,
+                distanceSq = 1f,
+                targetMaxDimension = 16,
+                highPriority = true,
+                colorSpace = TextureColorSpace.LINEAR,
+                allowCompactRgb565 = true,
+            )
+            coordinator.enqueuePriorityLocal(
+                id = idRestricted,
+                priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                distanceSq = 4f,
+                targetMaxDimension = 32,
+                highPriority = false,
+                colorSpace = TextureColorSpace.LINEAR,
+                allowCompactRgb565 = false,
+            )
+            pool.enqueueReadyForGpuIfPooled(idFirst, PriorityTextureLoadQueue.TIER_SELF_AVATAR, 1f, highPriority = true)
+            pool.enqueueReadyForGpuIfPooled(idRestricted, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 4f, highPriority = false)
+
+            // Frame 1: idFirst uploads full-res and is pruned; idRestricted is deferred by budget and keeps its hint.
+            coordinator.beginFrameBudget()
+            assertEquals(setOf(idFirst), coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 8))
+            assertFalse(coordinator.hasQueuedHints(idFirst))
+            assertTrue("Deferred upload must retain queuedHints", coordinator.hasQueuedHints(idRestricted))
+
+            // Frame 2: idRestricted uploads preview mip with allowCompactRgb565=false; hint must stay until full-res promotion.
+            coordinator.beginFrameBudget()
+            assertEquals(setOf(idRestricted), coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 8))
+            assertTrue("Preview mip awaiting promotion must retain queuedHints", coordinator.hasQueuedHints(idRestricted))
+            assertFalse(coordinator.isResidentFull(idRestricted, TextureColorSpace.LINEAR))
+            assertEquals(false, recordedAllowRgb565.last { it.first == idRestricted }.second)
+
+            // Frame 3: full-res texture arrives; promotion must still receive allowCompactRgb565=false and then prune hints.
+            pool.putTexture(idRestricted, sampleTexture(32, isPreviewMip = false))
+            pool.enqueueReadyForGpuIfPooled(idRestricted, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 4f, highPriority = false)
+            coordinator.beginFrameBudget()
+            assertEquals(setOf(idRestricted), coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 8))
+            assertTrue(coordinator.isResidentFull(idRestricted, TextureColorSpace.LINEAR))
+            assertEquals(false, recordedAllowRgb565.last { it.first == idRestricted }.second)
+            assertFalse("Full-res promotion must prune queuedHints", coordinator.hasQueuedHints(idRestricted))
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `queuedHints removed on eviction only when no resident variant remains`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
+                )
+
+            val previewData = sampleTexture(16, isPreviewMip = true)
+            val fullData = sampleTexture(16, isPreviewMip = false)
+            val oneTexBytes = TextureEviction.gpuBytes(previewData)
+            coordinator.budgetBytes = oneTexBytes * 2L
+
+            val idTarget = UUID.randomUUID()
+            val idEvictor1 = UUID.randomUUID()
+            val idEvictor2 = UUID.randomUUID()
+            pool.putTexture(idTarget, previewData)
+            pool.putTexture(idEvictor1, fullData)
+            pool.putTexture(idEvictor2, fullData)
+
+            // Queue hints for both SRGB and LINEAR variants on idTarget and upload preview mips in separate frames.
+            coordinator.enqueuePriorityLocal(
+                id = idTarget,
+                priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                distanceSq = 1f,
+                targetMaxDimension = 16,
+                highPriority = false,
+                colorSpace = TextureColorSpace.SRGB,
+                allowCompactRgb565 = false,
+            )
+            coordinator.enqueuePriorityLocal(
+                id = idTarget,
+                priorityTier = PriorityTextureLoadQueue.TIER_WORLD_NEAR,
+                distanceSq = 1f,
+                targetMaxDimension = 16,
+                highPriority = false,
+                colorSpace = TextureColorSpace.LINEAR,
+                allowCompactRgb565 = false,
+            )
+
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(idTarget, colorSpace = TextureColorSpace.SRGB, allowCompactRgb565 = false))
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(idTarget, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false))
+            assertTrue(coordinator.hasQueuedHints(idTarget))
+
+            // Frame 3: evict SRGB variant while LINEAR remains resident -> queuedHints must stay.
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(idEvictor1))
+            assertNull(coordinator.peekResident(idTarget, TextureColorSpace.SRGB))
+            assertNotNull(coordinator.peekResident(idTarget, TextureColorSpace.LINEAR))
+            assertTrue("queuedHints must remain while another variant is still resident", coordinator.hasQueuedHints(idTarget))
+
+            // Frame 4: evict LINEAR variant -> no resident variant remains, so queuedHints must be removed.
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(idEvictor2))
+            assertNull(coordinator.peekResident(idTarget, TextureColorSpace.LINEAR))
+            assertFalse("Evicting the last resident variant must remove queuedHints", coordinator.hasQueuedHints(idTarget))
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun `trimMemory evicts GPU textures to tiered budget fractions and prunes stale media`() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val pool = SharedRenderResourcePool()
