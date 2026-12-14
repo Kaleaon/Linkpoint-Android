@@ -319,7 +319,6 @@
     <string name="social_info_wear_on_top_of_layers">기존 %1$s 레이어의 상단에 착용</string>
     <string name="social_info_remove_from_layer">%1$s에서 제거</string>
     <string name="social_info_protected_system_folders">보호된 시스템 폴더는 이름, 이동, 또는 삭제할 수 없습니다.</string>
-    <string name="social_info_from_sender">%1$s에서</string>
     <string name="social_info_by_sender">%1$s에 의하여</string>
     <string name="social_info_has_attachment_suffix">\" · 첨부 파일이 있습니다\"</string>
     <string name="social_info_group_notices_count">그룹 공지 (%1$d)</string>

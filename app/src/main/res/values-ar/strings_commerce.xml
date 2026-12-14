@@ -152,4 +152,8 @@
     <string name="commerce_linden_payment_biometric_required_notice">سيُطلب التأكيد بالقياسات الحيوية أو بيانات اعتماد الجهاز قبل إرسال L$ %1$d.</string>
     <string name="commerce_linden_payment_biometric_cancelled">تم إلغاء التأكيد بالقياسات الحيوية. لم يتم إرسال الدفع.</string>
     <string name="commerce_linden_payment_biometric_failed">فشل التأكيد بالقياسات الحيوية: %1$s</string>
+    <string name="commerce_notecard_discard_title">تجاهل التغييرات غير المحفوظة؟</string>
+    <string name="commerce_notecard_discard_body">لم يتم حفظ تعديلاتك على \"%1$s\" بعد. سيؤدي الإغلاق الآن إلى تجاهلها.</string>
+    <string name="commerce_inventory_properties_discard_title">تجاهل التغييرات غير المحفوظة؟</string>
+    <string name="commerce_inventory_properties_discard_body">لم يتم حفظ تغييرات الخصائص للعنصر \"%1$s\" بعد. سيؤدي الإغلاق الآن إلى تجاهلها.</string>
 </resources>

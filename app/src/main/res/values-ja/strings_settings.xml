@@ -444,4 +444,13 @@
     <string name="settings_security_biometric_account_title">保存済みアカウントの生体認証ロック解除</string>
     <string name="settings_security_biometric_account_summary_on">有効 — 保存済みアカウントの自動入力やサインイン前に指紋・顔認証・端末認証が必要です</string>
     <string name="settings_security_biometric_account_summary_off">オフ — 保存済みアカウントは生体認証なしで自動入力・切替されます</string>
+    <string name="settings_mcp_control_center_approval_timeout_title">承認プロンプトのタイムアウト</string>
+    <string name="settings_mcp_control_center_approval_timeout_summary">エージェント操作プロンプトが安全にタイムアウトするまで開いたままになる既定の時間です。アクティブなプロンプトは最大10回まで45秒ずつ延長できます。</string>
+    <string name="settings_mcp_hud_extend">延長 +45秒</string>
+    <string name="settings_outfits_revert_shape_undo">ボディシェイプを編集前の状態に戻しました</string>
+    <string name="settings_outfits_restored_shape_edits">以前のシェイプ編集を復元しました</string>
+    <string name="settings_outfits_discard_slot_undo">%1$sの未保存の変更を破棄しました</string>
+    <string name="settings_outfits_restored_slot_edits">%1$sの編集を復元しました</string>
+    <string name="settings_outfits_shape_discard_title">未保存のシェイプ変更を破棄しますか？</string>
+    <string name="settings_outfits_shape_discard_body">未保存のボディシェイプ編集はまだグリッドに同期されていません。今閉じるとプレビューが元に戻り、変更は破棄されます。</string>
 </resources>

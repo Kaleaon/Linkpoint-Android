@@ -474,4 +474,13 @@
     <string name="settings_security_biometric_account_title">فتح الحسابات المحفوظة بالقياسات الحيوية</string>
     <string name="settings_security_biometric_account_summary_on">مفعّل — يلزم التأكيد بالبصمة أو الوجه أو بيانات اعتماد الجهاز قبل الملء التلقائي أو تسجيل الدخول إلى الحسابات المحفوظة</string>
     <string name="settings_security_biometric_account_summary_off">متوقف — يتم ملء الحسابات المحفوظة والتبديل بينها دون تأكيد بالقياسات الحيوية</string>
+    <string name="settings_mcp_control_center_approval_timeout_title">مهلة مطالبة الموافقة</string>
+    <string name="settings_mcp_control_center_approval_timeout_summary">المدة الافتراضية لبقاء مطالبة إجراء الوكيل مفتوحة قبل انتهاء مهلتها بأمان. يمكن أيضًا تمديد المطالبات النشطة بمقدار 45 ثانية حتى 10 مرات.</string>
+    <string name="settings_mcp_hud_extend">تمديد +45 ثانية</string>
+    <string name="settings_outfits_revert_shape_undo">تمت إعادة شكل الجسم إلى حالته قبل التعديل</string>
+    <string name="settings_outfits_restored_shape_edits">تمت استعادة تعديلات الشكل السابقة</string>
+    <string name="settings_outfits_discard_slot_undo">تم تجاهل تغييرات %1$s غير المحفوظة</string>
+    <string name="settings_outfits_restored_slot_edits">تمت استعادة تعديلات %1$s</string>
+    <string name="settings_outfits_shape_discard_title">تجاهل تغييرات الشكل غير المحفوظة؟</string>
+    <string name="settings_outfits_shape_discard_body">لم تتم مزامنة تعديلات شكل الجسم غير المحفوظة مع الشبكة بعد. سيؤدي الإغلاق الآن إلى التراجع عن المعاينة وتجاهلها.</string>
 </resources>

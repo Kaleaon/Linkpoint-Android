@@ -333,7 +333,6 @@
     <string name="social_info_wear_on_top_of_layers">Porter sur les couches %1$s existantes</string>
     <string name="social_info_remove_from_layer">Supprimer de %1$s</string>
     <string name="social_info_protected_system_folders">Les dossiers système protégés ne peuvent pas être renommés, déplacés ou supprimés.</string>
-    <string name="social_info_from_sender">À partir de %1$s</string>
     <string name="social_info_by_sender">Par %1$s</string>
     <string name="social_info_has_attachment_suffix">« · A joint »</string>
     <string name="social_info_group_notices_count">Avis de groupe (%1$d)</string>

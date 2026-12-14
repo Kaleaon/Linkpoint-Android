@@ -149,4 +149,8 @@
     <string name="commerce_linden_payment_biometric_required_notice">Será solicitada confirmação biométrica ou credencial do dispositivo antes de enviar L$ %1$d.</string>
     <string name="commerce_linden_payment_biometric_cancelled">Confirmação biométrica cancelada. O pagamento não foi enviado.</string>
     <string name="commerce_linden_payment_biometric_failed">Falha na confirmação biométrica: %1$s</string>
+    <string name="commerce_notecard_discard_title">Descartar alterações não salvas?</string>
+    <string name="commerce_notecard_discard_body">Suas edições em \"%1$s\" ainda não foram salvas. Fechar agora irá descartá-las.</string>
+    <string name="commerce_inventory_properties_discard_title">Descartar alterações não salvas?</string>
+    <string name="commerce_inventory_properties_discard_body">Suas alterações de propriedades para \"%1$s\" ainda não foram salvas. Fechar agora irá descartá-las.</string>
 </resources>

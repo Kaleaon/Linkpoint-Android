@@ -456,4 +456,13 @@
     <string name="settings_security_biometric_account_title">Desbloqueio biométrico de contas salvas</string>
     <string name="settings_security_biometric_account_summary_on">Ativo — exige confirmação por digital, rosto ou credencial do dispositivo antes de preencher ou entrar em contas salvas</string>
     <string name="settings_security_biometric_account_summary_off">Desativado — contas salvas são preenchidas e alternadas sem confirmação biométrica</string>
+    <string name="settings_mcp_control_center_approval_timeout_title">Tempo limite da solicitação de aprovação</string>
+    <string name="settings_mcp_control_center_approval_timeout_summary">Tempo padrão em que uma solicitação de ação do agente permanece aberta antes de expirar com segurança. Solicitações ativas também podem ser estendidas em 45 s até 10 vezes.</string>
+    <string name="settings_mcp_hud_extend">Estender +45 s</string>
+    <string name="settings_outfits_revert_shape_undo">Forma corporal revertida ao estado anterior à edição</string>
+    <string name="settings_outfits_restored_shape_edits">Edições anteriores de forma restauradas</string>
+    <string name="settings_outfits_discard_slot_undo">Alterações não salvas de %1$s descartadas</string>
+    <string name="settings_outfits_restored_slot_edits">Edições de %1$s restauradas</string>
+    <string name="settings_outfits_shape_discard_title">Descartar alterações de forma não salvas?</string>
+    <string name="settings_outfits_shape_discard_body">Suas edições de forma corporal não salvas ainda não foram sincronizadas com o grid. Fechar agora reverterá sua prévia e as descartará.</string>
 </resources>

@@ -319,7 +319,6 @@
     <string name="social_info_wear_on_top_of_layers">在现有 %1$s 层上穿戴</string>
     <string name="social_info_remove_from_layer">从 %1$s 删除</string>
     <string name="social_info_protected_system_folders">被保护的系统文件夹不能被重新命名,移动,或被删除.</string>
-    <string name="social_info_from_sender">从 %1$s</string>
     <string name="social_info_by_sender">由%1$s编辑</string>
     <string name="social_info_has_attachment_suffix">\" • 有附件 \"</string>
     <string name="social_info_group_notices_count">集体通知(%1$d)</string>

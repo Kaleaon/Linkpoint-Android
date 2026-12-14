@@ -147,4 +147,8 @@
     <string name="commerce_linden_payment_biometric_required_notice">L$ %1$d を送金する前に生体認証または端末認証の確認が求められます。</string>
     <string name="commerce_linden_payment_biometric_cancelled">生体認証による確認がキャンセルされました。支払いは送信されませんでした。</string>
     <string name="commerce_linden_payment_biometric_failed">生体認証による確認に失敗しました: %1$s</string>
+    <string name="commerce_notecard_discard_title">未保存の変更を破棄しますか？</string>
+    <string name="commerce_notecard_discard_body">「%1$s」への編集はまだ保存されていません。今閉じると破棄されます。</string>
+    <string name="commerce_inventory_properties_discard_title">未保存の変更を破棄しますか？</string>
+    <string name="commerce_inventory_properties_discard_body">「%1$s」のプロパティ変更はまだ保存されていません。今閉じると破棄されます。</string>
 </resources>

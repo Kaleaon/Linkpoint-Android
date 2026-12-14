@@ -148,4 +148,8 @@
     <string name="commerce_linden_payment_biometric_required_notice">Vor dem Senden von L$ %1$d wird eine biometrische oder Geräte-Bestätigung angefordert.</string>
     <string name="commerce_linden_payment_biometric_cancelled">Biometrische Bestätigung abgebrochen. Zahlung wurde nicht gesendet.</string>
     <string name="commerce_linden_payment_biometric_failed">Biometrische Bestätigung fehlgeschlagen: %1$s</string>
+    <string name="commerce_notecard_discard_title">Ungespeicherte Änderungen verwerfen?</string>
+    <string name="commerce_notecard_discard_body">Deine Bearbeitungen an \"%1$s\" wurden noch nicht gespeichert. Durch das Schließen werden sie verworfen.</string>
+    <string name="commerce_inventory_properties_discard_title">Ungespeicherte Änderungen verwerfen?</string>
+    <string name="commerce_inventory_properties_discard_body">Deine Eigenschaftsänderungen für \"%1$s\" wurden noch nicht gespeichert. Durch das Schließen werden sie verworfen.</string>
 </resources>

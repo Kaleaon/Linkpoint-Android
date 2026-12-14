@@ -444,4 +444,13 @@
     <string name="settings_security_biometric_account_title">生物识别解锁已保存账号</string>
     <string name="settings_security_biometric_account_summary_on">已开启 — 自动填充或登录已保存账号前需要指纹、面容或设备凭据确认</string>
     <string name="settings_security_biometric_account_summary_off">已关闭 — 已保存账号无需生物识别确认即可自动填充和切换</string>
+    <string name="settings_mcp_control_center_approval_timeout_title">审批提示超时时间</string>
+    <string name="settings_mcp_control_center_approval_timeout_summary">代理操作提示在安全超时前保持打开的默认时长。活动提示最多还可延长 10 次，每次 45 秒。</string>
+    <string name="settings_mcp_hud_extend">延长 +45 秒</string>
+    <string name="settings_outfits_revert_shape_undo">已将体型恢复至编辑前状态</string>
+    <string name="settings_outfits_restored_shape_edits">已恢复先前的体型编辑</string>
+    <string name="settings_outfits_discard_slot_undo">已放弃未保存的%1$s更改</string>
+    <string name="settings_outfits_restored_slot_edits">已恢复%1$s的编辑</string>
+    <string name="settings_outfits_shape_discard_title">放弃未保存的体型更改？</string>
+    <string name="settings_outfits_shape_discard_body">您未保存的体型编辑尚未同步到网格。现在关闭将恢复预览并放弃这些更改。</string>
 </resources>

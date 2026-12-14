@@ -444,4 +444,13 @@
     <string name="settings_security_biometric_account_title">저장된 계정 생체 인식 잠금 해제</string>
     <string name="settings_security_biometric_account_summary_on">사용 — 저장된 계정 자동 입력 또는 로그인 전에 지문, 얼굴 인식 또는 기기 인증이 필요합니다</string>
     <string name="settings_security_biometric_account_summary_off">끔 — 생체 인식 확인 없이 저장된 계정이 자동 입력되고 전환됩니다</string>
+    <string name="settings_mcp_control_center_approval_timeout_title">승인 프롬프트 제한 시간</string>
+    <string name="settings_mcp_control_center_approval_timeout_summary">에이전트 작업 프롬프트가 안전하게 시간 초과되기 전까지 열려 있는 기본 시간입니다. 활성 프롬프트는 최대 10회까지 45초씩 연장할 수 있습니다.</string>
+    <string name="settings_mcp_hud_extend">+45초 연장</string>
+    <string name="settings_outfits_revert_shape_undo">체형을 편집 이전 상태로 되돌렸습니다</string>
+    <string name="settings_outfits_restored_shape_edits">이전 체형 편집을 복원했습니다</string>
+    <string name="settings_outfits_discard_slot_undo">저장되지 않은 %1$s 변경 사항을 취소했습니다</string>
+    <string name="settings_outfits_restored_slot_edits">%1$s 편집을 복원했습니다</string>
+    <string name="settings_outfits_shape_discard_title">저장되지 않은 체형 변경 사항을 버릴까요?</string>
+    <string name="settings_outfits_shape_discard_body">저장되지 않은 체형 편집 내용이 아직 그리드에 동기화되지 않았습니다. 지금 닫으면 미리 보기가 되돌아가고 변경 사항이 삭제됩니다.</string>
 </resources>

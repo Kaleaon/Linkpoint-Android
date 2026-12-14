@@ -456,4 +456,13 @@
     <string name="settings_security_biometric_account_title">Desbloqueo biométrico de cuentas guardadas</string>
     <string name="settings_security_biometric_account_summary_on">Activo — se requiere huella, rostro o credencial del dispositivo antes de autocompletar o iniciar sesión en cuentas guardadas</string>
     <string name="settings_security_biometric_account_summary_off">Desactivado — las cuentas guardadas se autocompletan y cambian sin confirmación biométrica</string>
+    <string name="settings_mcp_control_center_approval_timeout_title">Tiempo de espera de aprobación</string>
+    <string name="settings_mcp_control_center_approval_timeout_summary">Tiempo predeterminado que una solicitud de acción del agente permanece abierta antes de expirar de forma segura. Las solicitudes activas también pueden extenderse 45 s hasta 10 veces.</string>
+    <string name="settings_mcp_hud_extend">Extender +45 s</string>
+    <string name="settings_outfits_revert_shape_undo">Se revirtió la forma corporal al estado previo a la edición</string>
+    <string name="settings_outfits_restored_shape_edits">Se restauraron las ediciones de forma anteriores</string>
+    <string name="settings_outfits_discard_slot_undo">Se descartaron los cambios sin guardar de %1$s</string>
+    <string name="settings_outfits_restored_slot_edits">Se restauraron las ediciones de %1$s</string>
+    <string name="settings_outfits_shape_discard_title">¿Descartar los cambios de forma sin guardar?</string>
+    <string name="settings_outfits_shape_discard_body">Tus ediciones de forma corporal sin guardar aún no se sincronizaron con el grid. Si cierras ahora, se revertirá la vista previa y se descartarán.</string>
 </resources>

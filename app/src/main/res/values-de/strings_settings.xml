@@ -450,4 +450,13 @@
     <string name="settings_security_biometric_account_title">Biometrische Entsperrung gespeicherter Konten</string>
     <string name="settings_security_biometric_account_summary_on">Aktiv — Fingerabdruck, Gesicht oder Geräte-PIN erforderlich vor dem Ausfüllen oder Anmelden gespeicherter Konten</string>
     <string name="settings_security_biometric_account_summary_off">Aus — gespeicherte Konten werden ohne biometrische Bestätigung ausgefüllt und gewechselt</string>
+    <string name="settings_mcp_control_center_approval_timeout_title">Zeitlimit für Genehmigungsabfragen</string>
+    <string name="settings_mcp_control_center_approval_timeout_summary">Standarddauer, die eine Agenten-Aktionsabfrage geöffnet bleibt, bevor sie sicher abläuft. Aktive Abfragen können bis zu 10-mal um 45 s verlängert werden.</string>
+    <string name="settings_mcp_hud_extend">Verlängern +45 s</string>
+    <string name="settings_outfits_revert_shape_undo">Körperform auf den Zustand vor der Bearbeitung zurückgesetzt</string>
+    <string name="settings_outfits_restored_shape_edits">Vorherige Formbearbeitungen wiederhergestellt</string>
+    <string name="settings_outfits_discard_slot_undo">Ungespeicherte Änderungen für %1$s verworfen</string>
+    <string name="settings_outfits_restored_slot_edits">Bearbeitungen für %1$s wiederhergestellt</string>
+    <string name="settings_outfits_shape_discard_title">Ungespeicherte Formänderungen verwerfen?</string>
+    <string name="settings_outfits_shape_discard_body">Deine ungespeicherten Körperform-Bearbeitungen wurden noch nicht mit dem Grid synchronisiert. Durch das Schließen wird die Vorschau zurückgesetzt und die Änderungen werden verworfen.</string>
 </resources>
