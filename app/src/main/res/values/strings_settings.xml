@@ -401,6 +401,10 @@
         <item quantity="one">Permanently removes %1$d recorded MCP tool-call audit entry.</item>
         <item quantity="other">Permanently removes all %1$d recorded MCP tool-call audit entries.</item>
     </plurals>
+    <string name="settings_notification_channel_shortcut">Android channel settings (%1$s)</string>
+    <string name="settings_notify_incoming_voice_calls_title">Incoming Voice Call Alerts</string>
+    <string name="settings_notify_incoming_voice_calls_summary_on">Active — plays looping ringtone in-app and via CallStyle when backgrounded unless Do Not Disturb is on</string>
+    <string name="settings_notify_incoming_voice_calls_summary_off">Off — incoming voice calls stay silent and only appear inside the app</string>
     <string name="settings_notify_chat_bubbles_title">Floating chat bubbles</string>
     <string name="settings_notify_chat_bubbles_summary_on">Active — pop out Private IM and Group Chat threads as floating bubbles on Android 11+</string>
     <string name="settings_notify_chat_bubbles_summary_off">Off — Private IM and Group Chat notifications stay in the notification shade</string>

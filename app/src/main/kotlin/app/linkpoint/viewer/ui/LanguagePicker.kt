@@ -25,7 +25,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -47,10 +46,11 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.locale.AppLanguages
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedTextField
 
 /**
- * Reusable searchable language picker rendered inside a [ModalBottomSheet], shared between
+ * Reusable searchable language picker rendered inside a [ThemedBottomSheet], shared between
  * the `LoginScreen` top-bar globe pill and the `SettingsScreen` Language panel.
  *
  * Every supported language row renders its native autonym regardless of the active UI locale
@@ -76,12 +76,15 @@ fun LanguagePickerSheet(
         )
     }
 
-    ModalBottomSheet(
+    val sheetTitle = SettingsThemeStyle.formatTitle(
+        stringResource(R.string.settings_language_title),
+        activeLayout,
+    )
+
+    ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = cs.surface,
-        contentColor = cs.onSurface,
-        shape = MaterialTheme.shapes.large,
+        paneTitleText = sheetTitle,
     ) {
         Column(
             modifier = Modifier
@@ -98,10 +101,7 @@ fun LanguagePickerSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = SettingsThemeStyle.formatTitle(
-                        stringResource(R.string.settings_language_title),
-                        activeLayout,
-                    ),
+                    text = sheetTitle,
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.weight(1f),
                     maxLines = 1,

@@ -388,7 +388,7 @@ internal fun panelChromeStyle(
 }
 
 @Composable
-private fun ToolPanelCloseButton(
+internal fun ToolPanelCloseButton(
     onClose: () -> Unit,
     contentDescription: String,
     closeStyle: PanelCloseStyle,
@@ -442,7 +442,7 @@ private fun ToolPanelCloseButton(
 }
 
 @Composable
-private fun PanelSpineDecoration(
+internal fun PanelSpineDecoration(
     spine: PanelSpineStyle,
     accentColor: Color,
 ) {
@@ -489,7 +489,7 @@ private fun PanelSpineDecoration(
 }
 
 @Composable
-private fun PanelLeadingDecoration(
+internal fun PanelLeadingDecoration(
     badge: PanelLeadingBadge,
     accentColor: Color,
     onClose: (() -> Unit)?,
@@ -544,7 +544,7 @@ private fun PanelLeadingDecoration(
 }
 
 @Composable
-private fun PanelDividerRule(style: PanelChromeStyle) {
+internal fun PanelDividerRule(style: PanelChromeStyle) {
     val cs = MaterialTheme.colorScheme
     when (style.divider) {
         PanelDividerStyle.NONE -> Unit

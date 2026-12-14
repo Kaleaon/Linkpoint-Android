@@ -435,6 +435,10 @@
     <string name="settings_parcel_admin_landing_apply">تطبيق الهبوط</string>
     <string name="settings_parcel_admin_landing_confirmed">تم تحديث نقطة الهبوط وتوجيه الانتقال للقطعة (بتأكيد المحاكي).</string>
     <string name="settings_parcel_admin_landing_position_unavailable">موقع الصورة الرمزية غير متوفر بعد.</string>
+    <string name="settings_notification_channel_shortcut">إعدادات قناة Android (%1$s)</string>
+    <string name="settings_notify_incoming_voice_calls_title">تنبيهات المكالمات الصوتية الواردة</string>
+    <string name="settings_notify_incoming_voice_calls_summary_on">نشط — يشغّل نغمة رنين متكررة داخل التطبيق وعبر CallStyle في الخلفية ما لم يكن وضع عدم الإزعاج مفعّلاً</string>
+    <string name="settings_notify_incoming_voice_calls_summary_off">متوقف — تبقى المكالمات الصوتية الواردة صامتة وتظهر داخل التطبيق فقط</string>
     <string name="settings_notify_chat_bubbles_title">فقاعات الدردشة العائمة</string>
     <string name="settings_notify_chat_bubbles_summary_on">مفعّل — عرض محادثات الرسائل الخاصة ودردشة المجموعة كفقاعات عائمة على Android 11+</string>
     <string name="settings_notify_chat_bubbles_summary_off">متوقف — تبقى إشعارات الرسائل الخاصة ودردشة المجموعة في لوحة الإشعارات</string>

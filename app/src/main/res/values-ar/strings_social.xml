@@ -323,8 +323,10 @@
     <string name="social_voice_incoming_call_title">نداء الصوت القادم</string>
     <string name="social_voice_incoming_group_call_title">نداء الصوت في الفريق القادم</string>
     <string name="social_voice_incoming_call_from">من %1$s</string>
+    <string name="social_voice_incoming_ringing_status">يرن عبر نغمة رنين الجهاز</string>
     <string name="social_voice_call_accept">قبول</string>
     <string name="social_voice_call_decline">كانون الأول/ديسمبر</string>
+    <string name="social_voice_call_silence">كتم الرنين</string>
     <string name="social_info_detach">Detach</string>
     <string name="social_info_add_layer">يضاف لاير</string>
     <string name="social_info_copy_to_folder">(عُلم إلى (فولدر</string>

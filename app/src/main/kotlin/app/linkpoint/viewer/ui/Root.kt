@@ -73,7 +73,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
@@ -155,6 +154,7 @@ import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -1892,13 +1892,10 @@ internal fun HeaderActionIcons(
 
     if (showAccountHub) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val layout = LocalLinkpointLayout.current
-        ModalBottomSheet(
+        ThemedBottomSheet(
             onDismissRequest = { showAccountHub = false },
             sheetState = sheetState,
-            shape = RoundedCornerShape(topStart = layout.cornerLarge, topEnd = layout.cornerLarge),
-            containerColor = cs.surfaceContainerLow,
-            contentColor = cs.onSurface,
+            paneTitleText = host?.activeAccountLabel() ?: "Resident",
             modifier = Modifier.testTag("account_hub_sheet"),
         ) {
             Column(
@@ -2070,7 +2067,7 @@ internal fun HeaderActionIcons(
                     Surface(
                         shape = MaterialTheme.shapes.medium,
                         color = cs.surfaceContainerHigh.copy(alpha = 0.65f),
-                        border = BorderStroke(layout.borderWidth, cs.outlineVariant.copy(alpha = 0.5f)),
+                        border = BorderStroke(LocalLinkpointLayout.current.borderWidth, cs.outlineVariant.copy(alpha = 0.5f)),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -2161,13 +2158,9 @@ internal fun HeaderActionIcons(
     }
     if (host != null && showVoiceControls) {
         val voiceSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val layout = LocalLinkpointLayout.current
-        ModalBottomSheet(
+        ThemedBottomSheet(
             onDismissRequest = { showVoiceControls = false },
             sheetState = voiceSheetState,
-            shape = RoundedCornerShape(topStart = layout.cornerLarge, topEnd = layout.cornerLarge),
-            containerColor = cs.surfaceContainerLow,
-            contentColor = cs.onSurface,
             modifier = Modifier.testTag("topbar_voice_controls_sheet"),
         ) {
             Box(

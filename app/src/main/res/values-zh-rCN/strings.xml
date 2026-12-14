@@ -4,8 +4,6 @@
     <string name="service_title">Linkpoint 已连接</string>
     <string name="voice_incoming_channel">传来的声音呼叫</string>
     <string name="voice_active_channel">活动语音呼叫</string>
-    <string name="voice_action_accept">接受</string>
-    <string name="voice_action_reject">拒绝</string>
     <string name="voice_action_mute">静音</string>
     <string name="voice_action_unmute">取消静音</string>
     <string name="voice_action_hang_up">挂断</string>

@@ -151,11 +151,11 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SliderValueUnit
-import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
@@ -2954,238 +2954,9 @@ private fun AddBlockDialog(
             }
         }
 
-    ThemedAlertDialog(
+    ThemedDialog(
+        title = stringResource(R.string.shell_more_add_to_block_list),
         onDismissRequest = onDismiss,
-        shape = LocalLinkpointLook.current.panelShape,
-        title = { Text(stringResource(R.string.shell_more_add_to_block_list)) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(
-                    modifier = Modifier.selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    for (t in listOf(MuteType.AGENT, MuteType.OBJECT, MuteType.BY_NAME)) {
-                        ThemedChip(
-                            selected = selectedType == t,
-                            onClick = {
-                                selectedType = t
-                                selectedResident = null
-                                selectedObject = null
-                                nameError = null
-                                uuidError = null
-                            },
-                            label = { Text(t.label) },
-                            modifier = Modifier.testTag("block_type_${t.name.lowercase()}"),
-                        )
-                    }
-                }
-                ThemedTextField(
-                    value = query,
-                    onValueChange = {
-                        query = it
-                        nameError = null
-                        val trimmed = it.trim()
-                        if (selectedResident != null && !selectedResident!!.name.contains(trimmed, ignoreCase = true)) {
-                            selectedResident = null
-                        }
-                        if (selectedObject != null && !selectedObject!!.name.contains(trimmed, ignoreCase = true)) {
-                            selectedObject = null
-                        }
-                    },
-                    label = {
-                        Text(
-                            stringResource(
-                                when (selectedType) {
-                                    MuteType.AGENT -> R.string.shell_more_block_search_residents
-                                    MuteType.OBJECT -> R.string.shell_more_block_search_objects
-                                    else -> R.string.shell_more_block_exact_name
-                                },
-                            ),
-                        )
-                    },
-                    leadingIcon = if (selectedType != MuteType.BY_NAME) {
-                        {
-                            Icon(
-                                imageVector = Icons.Filled.Search,
-                                contentDescription = null,
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                    isError = nameError != null,
-                    supportingText = nameError?.let { err -> { Text(err) } },
-                    singleLine = true,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .linkpointFieldError(nameError)
-                        .testTag("block_name_input"),
-                )
-                if (selectedType == MuteType.AGENT) {
-                    if (residentSuggestions.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.shell_more_block_no_residents),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.linkpointPoliteStatus(),
-                        )
-                    } else {
-                        Surface(
-                            shape = MaterialTheme.shapes.medium,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(Modifier.fillMaxWidth()) {
-                                residentSuggestions.forEachIndexed { index, suggestion ->
-                                    val isSelected = selectedResident?.agentId == suggestion.agentId
-                                    SafeListItem(
-                                        headlineContent = {
-                                            Text(suggestion.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        },
-                                        supportingContent = {
-                                            Text(suggestion.source, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        },
-                                        trailingContent = if (isSelected) {
-                                            {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Check,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                )
-                                            }
-                                        } else {
-                                            null
-                                        },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .background(
-                                                if (isSelected) {
-                                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                                } else {
-                                                    Color.Transparent
-                                                },
-                                            )
-                                            .clickable(role = Role.Button) {
-                                                selectedResident = suggestion
-                                                uuidInput = ""
-                                                nameError = null
-                                                uuidError = null
-                                            }
-                                            .testTag("block_resident_suggestion_${suggestion.agentId}"),
-                                    )
-                                    if (index < residentSuggestions.lastIndex) {
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else if (selectedType == MuteType.OBJECT) {
-                    if (objectSuggestions.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.shell_more_block_no_objects),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.linkpointPoliteStatus(),
-                        )
-                    } else {
-                        Surface(
-                            shape = MaterialTheme.shapes.medium,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(Modifier.fillMaxWidth()) {
-                                objectSuggestions.forEachIndexed { index, obj ->
-                                    val objId = obj.fullId ?: return@forEachIndexed
-                                    val isSelected = selectedObject?.fullId == objId
-                                    val subtitle = buildString {
-                                        append("${obj.distanceMeters.roundToInt()} m")
-                                        obj.ownerName?.takeIf { it.isNotBlank() }?.let {
-                                            append(" · ")
-                                            append(it)
-                                        }
-                                    }
-                                    SafeListItem(
-                                        headlineContent = {
-                                            Text(obj.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        },
-                                        supportingContent = {
-                                            Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        },
-                                        trailingContent = if (isSelected) {
-                                            {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Check,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.primary,
-                                                )
-                                            }
-                                        } else {
-                                            null
-                                        },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .background(
-                                                if (isSelected) {
-                                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                                } else {
-                                                    Color.Transparent
-                                                },
-                                            )
-                                            .clickable(role = Role.Button) {
-                                                selectedObject = obj
-                                                uuidInput = ""
-                                                nameError = null
-                                                uuidError = null
-                                            }
-                                            .testTag("block_object_suggestion_$objId"),
-                                    )
-                                    if (index < objectSuggestions.lastIndex) {
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                if (selectedType != MuteType.BY_NAME) {
-                    MuteFlagChipsRow(
-                        flags = flags,
-                        tagPrefix = "block_dialog_flag",
-                        onToggleFlag = { flag -> flags = toggleMutePropertyFlag(flags, flag) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    ThemedTextField(
-                        value = uuidInput,
-                        onValueChange = {
-                            uuidInput = it
-                            uuidError = null
-                            if (it.isNotBlank()) {
-                                selectedResident = null
-                                selectedObject = null
-                            }
-                        },
-                        label = { Text(stringResource(R.string.shell_more_block_uuid_optional)) },
-                        isError = uuidError != null,
-                        supportingText = uuidError?.let { err -> { Text(err) } },
-                        singleLine = true,
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .linkpointFieldError(uuidError)
-                            .testTag("block_uuid_input"),
-                    )
-                }
-            }
-        },
         confirmButton = {
             ThemedButton(
                 onClick = {
@@ -3217,5 +2988,227 @@ private fun AddBlockDialog(
                 Text(stringResource(R.string.shell_login_cancel))
             }
         },
-    )
+    ) {
+        Row(
+            modifier = Modifier.selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            for (t in listOf(MuteType.AGENT, MuteType.OBJECT, MuteType.BY_NAME)) {
+                ThemedChip(
+                    selected = selectedType == t,
+                    onClick = {
+                        selectedType = t
+                        selectedResident = null
+                        selectedObject = null
+                        nameError = null
+                        uuidError = null
+                    },
+                    label = { Text(t.label) },
+                    modifier = Modifier.testTag("block_type_${t.name.lowercase()}"),
+                )
+            }
+        }
+        ThemedTextField(
+            value = query,
+            onValueChange = {
+                query = it
+                nameError = null
+                val trimmed = it.trim()
+                if (selectedResident != null && !selectedResident!!.name.contains(trimmed, ignoreCase = true)) {
+                    selectedResident = null
+                }
+                if (selectedObject != null && !selectedObject!!.name.contains(trimmed, ignoreCase = true)) {
+                    selectedObject = null
+                }
+            },
+            label = {
+                Text(
+                    stringResource(
+                        when (selectedType) {
+                            MuteType.AGENT -> R.string.shell_more_block_search_residents
+                            MuteType.OBJECT -> R.string.shell_more_block_search_objects
+                            else -> R.string.shell_more_block_exact_name
+                        },
+                    ),
+                )
+            },
+            leadingIcon = if (selectedType != MuteType.BY_NAME) {
+                {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = null,
+                    )
+                }
+            } else {
+                null
+            },
+            isError = nameError != null,
+            supportingText = nameError?.let { err -> { Text(err) } },
+            singleLine = true,
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .linkpointFieldError(nameError)
+                .testTag("block_name_input"),
+        )
+        if (selectedType == MuteType.AGENT) {
+            if (residentSuggestions.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.shell_more_block_no_residents),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.linkpointPoliteStatus(),
+                )
+            } else {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        residentSuggestions.forEachIndexed { index, suggestion ->
+                            val isSelected = selectedResident?.agentId == suggestion.agentId
+                            SafeListItem(
+                                headlineContent = {
+                                    Text(suggestion.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
+                                supportingContent = {
+                                    Text(suggestion.source, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
+                                trailingContent = if (isSelected) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .background(
+                                        if (isSelected) {
+                                            MaterialTheme.colorScheme.surfaceContainerHigh
+                                        } else {
+                                            Color.Transparent
+                                        },
+                                    )
+                                    .clickable(role = Role.Button) {
+                                        selectedResident = suggestion
+                                        uuidInput = ""
+                                        nameError = null
+                                        uuidError = null
+                                    }
+                                    .testTag("block_resident_suggestion_${suggestion.agentId}"),
+                            )
+                            if (index < residentSuggestions.lastIndex) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (selectedType == MuteType.OBJECT) {
+            if (objectSuggestions.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.shell_more_block_no_objects),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.linkpointPoliteStatus(),
+                )
+            } else {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        objectSuggestions.forEachIndexed { index, obj ->
+                            val objId = obj.fullId ?: return@forEachIndexed
+                            val isSelected = selectedObject?.fullId == objId
+                            val subtitle = buildString {
+                                append("${obj.distanceMeters.roundToInt()} m")
+                                obj.ownerName?.takeIf { it.isNotBlank() }?.let {
+                                    append(" · ")
+                                    append(it)
+                                }
+                            }
+                            SafeListItem(
+                                headlineContent = {
+                                    Text(obj.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
+                                supportingContent = {
+                                    Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                },
+                                trailingContent = if (isSelected) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .background(
+                                        if (isSelected) {
+                                            MaterialTheme.colorScheme.surfaceContainerHigh
+                                        } else {
+                                            Color.Transparent
+                                        },
+                                    )
+                                    .clickable(role = Role.Button) {
+                                        selectedObject = obj
+                                        uuidInput = ""
+                                        nameError = null
+                                        uuidError = null
+                                    }
+                                    .testTag("block_object_suggestion_$objId"),
+                            )
+                            if (index < objectSuggestions.lastIndex) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (selectedType != MuteType.BY_NAME) {
+            MuteFlagChipsRow(
+                flags = flags,
+                tagPrefix = "block_dialog_flag",
+                onToggleFlag = { flag -> flags = toggleMutePropertyFlag(flags, flag) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            ThemedTextField(
+                value = uuidInput,
+                onValueChange = {
+                    uuidInput = it
+                    uuidError = null
+                    if (it.isNotBlank()) {
+                        selectedResident = null
+                        selectedObject = null
+                    }
+                },
+                label = { Text(stringResource(R.string.shell_more_block_uuid_optional)) },
+                isError = uuidError != null,
+                supportingText = uuidError?.let { err -> { Text(err) } },
+                singleLine = true,
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .linkpointFieldError(uuidError)
+                    .testTag("block_uuid_input"),
+            )
+        }
+    }
 }

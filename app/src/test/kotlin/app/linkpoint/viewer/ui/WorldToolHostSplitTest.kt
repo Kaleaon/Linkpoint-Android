@@ -151,7 +151,7 @@ class WorldToolHostSplitTest {
         assertFalse("BodyShapeStudioSheet must not duplicate outer Surface", sheetFn.contains("Surface("))
 
         val sharedMediaSrc = readAppSource("app/linkpoint/viewer/ui/SharedMediaSheet.kt")
-        val mediaModal = sharedMediaSrc.substringAfter("ModalBottomSheet(").substringBefore("// Multi-face selector")
+        val mediaModal = sharedMediaSrc.substringAfter("ThemedBottomSheet(").substringBefore("// Multi-face selector")
         assertTrue("SharedMediaSheet must apply navigationBarsPadding()", mediaModal.contains(".navigationBarsPadding()"))
         assertTrue("SharedMediaSheet must apply imePadding()", mediaModal.contains(".imePadding()"))
         assertTrue("SharedMediaSheet must align header with ThemedToolPanel", mediaModal.contains("ThemedToolPanel("))

@@ -411,6 +411,10 @@
     <string name="settings_parcel_admin_landing_apply">Landepunkt anwenden</string>
     <string name="settings_parcel_admin_landing_confirmed">Landepunkt und Teleport-Routing aktualisiert (vom Simulator bestätigt).</string>
     <string name="settings_parcel_admin_landing_position_unavailable">Avatar-Position ist noch nicht verfügbar.</string>
+    <string name="settings_notification_channel_shortcut">Android-Kanaleinstellungen (%1$s)</string>
+    <string name="settings_notify_incoming_voice_calls_title">Hinweise für eingehende Sprachanrufe</string>
+    <string name="settings_notify_incoming_voice_calls_summary_on">Aktiv — spielt in der App einen wiederholten Klingelton ab und nutzt im Hintergrund CallStyle, sofern „Nicht stören“ aus ist</string>
+    <string name="settings_notify_incoming_voice_calls_summary_off">Aus — eingehende Sprachanrufe bleiben stumm und erscheinen nur in der App</string>
     <string name="settings_notify_chat_bubbles_title">Schwebende Chat-Blasen</string>
     <string name="settings_notify_chat_bubbles_summary_on">Aktiv — Private IM- und Gruppenchat-Threads als schwebende Blasen unter Android 11+ anzeigen</string>
     <string name="settings_notify_chat_bubbles_summary_off">Aus — Benachrichtigungen für Private IM und Gruppenchat bleiben in der Benachrichtigungsleiste</string>

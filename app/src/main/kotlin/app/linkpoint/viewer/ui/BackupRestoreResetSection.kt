@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
@@ -25,7 +24,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -54,6 +52,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -79,10 +78,6 @@ internal fun BackupRestoreResetSection(
     val cs = MaterialTheme.colorScheme
     val activeLayout = LocalLinkpointLayout.current
     val buttonShape = SettingsThemeStyle.buttonShape(activeLayout)
-    val sheetShape = RoundedCornerShape(
-        topStart = activeLayout.cornerLarge,
-        topEnd = activeLayout.cornerLarge,
-    )
     val scope = rememberCoroutineScope()
     val hostSnack = LocalSnackbarHostState.current
     val fallbackSnack = remember { SnackbarHostState() }
@@ -263,12 +258,10 @@ internal fun BackupRestoreResetSection(
             host.prefs.captureSettingsSnapshot().mapValues { it.value.size }
         }
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
+        ThemedBottomSheet(
             onDismissRequest = { showExportSheet = false },
             sheetState = sheetState,
-            shape = sheetShape,
-            containerColor = cs.surfaceContainer,
-            contentColor = cs.onSurface,
+            paneTitleText = stringResource(R.string.settings_backup_export_sheet_title),
             modifier = Modifier.testTag("settings_backup_export_sheet"),
         ) {
             Column(
@@ -354,12 +347,10 @@ internal fun BackupRestoreResetSection(
 
     pendingRestoreDoc?.let { doc ->
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
+        ThemedBottomSheet(
             onDismissRequest = { pendingRestoreDoc = null },
             sheetState = sheetState,
-            shape = sheetShape,
-            containerColor = cs.surfaceContainer,
-            contentColor = cs.onSurface,
+            paneTitleText = stringResource(R.string.settings_backup_restore_sheet_title),
             modifier = Modifier.testTag("settings_backup_restore_preview_sheet"),
         ) {
             Column(
@@ -475,12 +466,10 @@ internal fun BackupRestoreResetSection(
     if (showResetSheet) {
         val allSelected = resetSelectedCategories.size == SettingsCategory.entries.size
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
+        ThemedBottomSheet(
             onDismissRequest = { showResetSheet = false },
             sheetState = sheetState,
-            shape = sheetShape,
-            containerColor = cs.surfaceContainer,
-            contentColor = cs.onSurface,
+            paneTitleText = stringResource(R.string.settings_backup_reset_sheet_title),
             modifier = Modifier.testTag("settings_backup_reset_sheet"),
         ) {
             Column(

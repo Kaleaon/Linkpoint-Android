@@ -405,6 +405,10 @@
     <string name="settings_parcel_admin_landing_apply">应用着陆设置</string>
     <string name="settings_parcel_admin_landing_confirmed">已更新地块着陆点和传送路由（模拟器已确认）。</string>
     <string name="settings_parcel_admin_landing_position_unavailable">化身位置尚不可用。</string>
+    <string name="settings_notification_channel_shortcut">Android 通知渠道设置（%1$s）</string>
+    <string name="settings_notify_incoming_voice_calls_title">语音来电提醒</string>
+    <string name="settings_notify_incoming_voice_calls_summary_on">已开启 — 未开启勿扰模式时，应用内循环播放铃声，后台通过 CallStyle 提醒</string>
+    <string name="settings_notify_incoming_voice_calls_summary_off">已关闭 — 语音来电保持静音，仅在应用内显示</string>
     <string name="settings_notify_chat_bubbles_title">悬浮聊天气泡</string>
     <string name="settings_notify_chat_bubbles_summary_on">已开启 — 在 Android 11+ 上以悬浮气泡弹出私聊和群聊会话</string>
     <string name="settings_notify_chat_bubbles_summary_off">已关闭 — 私聊和群聊通知保留在通知栏中</string>
