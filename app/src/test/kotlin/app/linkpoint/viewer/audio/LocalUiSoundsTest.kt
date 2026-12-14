@@ -2,9 +2,12 @@ package app.linkpoint.viewer.audio
 
 import android.app.NotificationManager
 import android.media.AudioManager
+import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.viewer.AlertEventClassifier
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.toNotificationChannel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -25,6 +28,7 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
+import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -636,8 +640,23 @@ class LocalUiSoundsTest {
             viewerHostSrc.contains("notificationToneProvider = { channel -> notificationToneUris.value[channel] }"),
         )
         assertTrue(
-            "ViewerHost must separate group chat alerts onto BackgroundNotificationChannel.GROUP_CHAT",
-            viewerHostSrc.contains("channel = BackgroundNotificationChannel.GROUP_CHAT"),
+            "ViewerHost must forward AlertBackgroundChannel to playUiSound for custom/silent per-channel tones",
+            viewerHostSrc.contains("channel = channel?.toNotificationChannel()"),
+        )
+        val groupChatClassification = AlertEventClassifier.classifyGroupChat(
+            GroupChatEntry(
+                id = 1L,
+                groupId = UUID.randomUUID(),
+                fromId = UUID.randomUUID(),
+                fromName = "Member",
+                text = "Hello group",
+                outgoing = false,
+                timestampMs = 1_000L,
+            ),
+        )
+        assertEquals(
+            BackgroundNotificationChannel.GROUP_CHAT,
+            groupChatClassification?.backgroundChannel?.toNotificationChannel(),
         )
     }
 

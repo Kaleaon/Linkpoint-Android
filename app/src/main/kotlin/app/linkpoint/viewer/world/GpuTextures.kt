@@ -8,6 +8,7 @@ import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
+import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
@@ -114,6 +115,7 @@ class GpuTextures(
             data = data,
             useCompactRgb565 = shouldUseCompactRgb565(
                 data = data,
+                colorSpace = colorSpace,
                 preferCompactOpaqueRgb565 = preferCompactOpaqueRgb565,
                 allowCompactRgb565 = allowCompactRgb565,
                 supportsRgb565 = supportsRgb565,
@@ -210,6 +212,14 @@ class GpuTextures(
 
     /** Exact GPU bytes currently held by media textures (no mip chains). */
     val mediaTextureBytesUsed: Long get() = coordinator.mediaTextureBytesUsed
+
+    /** Evict GPU textures according to [tier] via [SharedTextureCacheCoordinator.trimMemory]. */
+    fun trimMemory(
+        tier: MemoryTrimTier,
+        protectActiveFrame: Boolean = true,
+    ) {
+        coordinator.trimMemory(tier, protectActiveFrame = protectActiveFrame)
+    }
 
     /** Total textures promoted in-place from a predictive preview mipmap to full resolution on the GPU. */
     val upgradedOnGpuCount: Int get() = coordinator.upgradedOnGpuCount
@@ -404,6 +414,7 @@ class GpuTextures(
                     }
                 val useRgb565 = shouldUseCompactRgb565(
                     data = d,
+                    colorSpace = colorSpace,
                     preferCompactOpaqueRgb565 = preferCompactOpaqueRgb565,
                     allowCompactRgb565 = allowCompactRgb565,
                     supportsRgb565 = supportsRgb565,
@@ -473,15 +484,20 @@ class GpuTextures(
 
         /**
          * Whether an uncompressed texture is eligible for adaptive 16-bit `RGB565` compaction
-         * (2 bytes/pixel, half `RGBA8` VRAM). Normal and metallic-roughness data maps pass
-         * [allowCompactRgb565] = false so 5-6-5 quantization never corrupts shading data.
+         * (2 bytes/pixel, half `RGBA8` VRAM). Only [TextureColorSpace.LINEAR] uploads are eligible:
+         * [TextureColorSpace.SRGB] textures never compact to linear `RGB565` because hardware sRGB
+         * decoding and linear-space mipmap filtering require `SRGB8_A8` (and Filament lit PBR
+         * shaders do not software-linearize texture samples). Normal and metallic-roughness data
+         * maps pass [allowCompactRgb565] = false so 5-6-5 quantization never corrupts shading data.
          */
         internal fun shouldUseCompactRgb565(
             data: TextureData,
+            colorSpace: TextureColorSpace,
             preferCompactOpaqueRgb565: Boolean,
             allowCompactRgb565: Boolean,
             supportsRgb565: Boolean,
-        ): Boolean = preferCompactOpaqueRgb565 &&
+        ): Boolean = colorSpace == TextureColorSpace.LINEAR &&
+            preferCompactOpaqueRgb565 &&
             allowCompactRgb565 &&
             supportsRgb565 &&
             !data.hasAlpha &&
@@ -495,8 +511,9 @@ class GpuTextures(
 
         /**
          * Resolve the Filament uncompressed [Texture.InternalFormat] for an upload:
-         * 1. `RGB565` when adaptive compaction is active and eligible.
-         * 2. `SRGB8_A8` when [colorSpace] is [TextureColorSpace.SRGB] and supported by the GPU.
+         * 1. `SRGB8_A8` when [colorSpace] is [TextureColorSpace.SRGB] and supported by the GPU
+         *    (sRGB uploads never compact to linear `RGB565`).
+         * 2. `RGB565` when adaptive compaction is active and eligible for linear uploads.
          * 3. `RGBA8` fallback.
          */
         internal fun resolveUncompressedInternalFormat(
@@ -504,8 +521,8 @@ class GpuTextures(
             useCompactRgb565: Boolean,
             supportsSrgb8A8: Boolean,
         ): Texture.InternalFormat = when {
-            useCompactRgb565 -> Texture.InternalFormat.RGB565
             colorSpace == TextureColorSpace.SRGB && supportsSrgb8A8 -> Texture.InternalFormat.SRGB8_A8
+            useCompactRgb565 -> Texture.InternalFormat.RGB565
             else -> Texture.InternalFormat.RGBA8
         }
 
