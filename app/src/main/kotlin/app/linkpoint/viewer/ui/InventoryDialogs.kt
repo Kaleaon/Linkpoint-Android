@@ -33,9 +33,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -64,6 +62,7 @@ import app.linkpoint.core.model.InventorySaleType
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -77,6 +76,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -269,53 +269,43 @@ internal fun ResidentPickerDialog(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            SecondaryTabRow(selectedTabIndex = selectedTab) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    modifier =
-                    Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("inventory_share_tab_friends"),
-                    text = {
-                        Text(
-                            text = stringResource(R.string.inventory_share_tab_friends),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    modifier =
-                    Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("inventory_share_tab_nearby"),
-                    text = {
-                        Text(
-                            text = stringResource(R.string.inventory_share_tab_nearby),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                )
-                Tab(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    modifier =
-                    Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("inventory_share_tab_search"),
-                    text = {
-                        Text(
-                            text = stringResource(R.string.inventory_share_tab_search),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
+            val shareTabs = remember {
+                listOf(
+                    SubViewEntry("friends", "Friends"),
+                    SubViewEntry("nearby", "Nearby"),
+                    SubViewEntry("search", "Search"),
                 )
             }
+            ThemedSegmentedSubViewBar(
+                entries = shareTabs,
+                selectedId = when (selectedTab) {
+                    0 -> "friends"
+                    1 -> "nearby"
+                    else -> "search"
+                },
+                onSelect = { id ->
+                    selectedTab = when (id) {
+                        "friends" -> 0
+                        "nearby" -> 1
+                        else -> 2
+                    }
+                },
+                hideOnLcars = false,
+                labelProvider = { entry ->
+                    when (entry.id) {
+                        "friends" -> stringResource(R.string.inventory_share_tab_friends)
+                        "nearby" -> stringResource(R.string.inventory_share_tab_nearby)
+                        else -> stringResource(R.string.inventory_share_tab_search)
+                    }
+                },
+                testTagProvider = { entry ->
+                    when (entry.id) {
+                        "friends" -> "inventory_share_tab_friends"
+                        "nearby" -> "inventory_share_tab_nearby"
+                        else -> "inventory_share_tab_search"
+                    }
+                },
+            )
             ThemedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },

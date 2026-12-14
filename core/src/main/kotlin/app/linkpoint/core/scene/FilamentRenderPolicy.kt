@@ -495,6 +495,73 @@ object FilamentRenderPolicy {
         return framesSinceLastRedraw >= cadence
     }
 
+    /** Minimum projector origin translation (meters) before triggering a projector shadow redraw. */
+    const val PROJECTOR_SHADOW_POS_EPSILON_METERS: Float = 0.01f
+
+    /** Minimum projector axis/up direction delta (`1 - dot`) before triggering a projector shadow redraw. */
+    const val PROJECTOR_SHADOW_DIR_EPSILON: Float = 0.0001f
+
+    /** Minimum projector frustum scalar delta (`tanHalfFov`, `aspect`, `near`, `far`) before triggering a shadow redraw. */
+    const val PROJECTOR_SHADOW_FRUSTUM_EPSILON: Float = 1e-4f
+
+    /** Maximum frames to hold a cached projector shadow map before refreshing for subtle dynamic content. */
+    const val PROJECTOR_SHADOW_MAX_STALE_FRAMES: Int = 30
+
+    /**
+     * Test whether [current] differs from [previous] in any field that alters the projector's
+     * light-space depth frustum (`localId`, `origin`, `axis`, `up`, `tanHalfFov`, `aspect`, `near`,
+     * or `far`). Pure photometric changes (color, focus, ambiance, falloff) do not alter depth.
+     */
+    fun hasProjectorShadowPoseChanged(previous: SpotProjector, current: SpotProjector): Boolean {
+        if (previous.localId != current.localId) return true
+        val dx = current.origin.x - previous.origin.x
+        val dy = current.origin.y - previous.origin.y
+        val dz = current.origin.z - previous.origin.z
+        val posDeltaSq = dx * dx + dy * dy + dz * dz
+        if (posDeltaSq >= PROJECTOR_SHADOW_POS_EPSILON_METERS * PROJECTOR_SHADOW_POS_EPSILON_METERS) {
+            return true
+        }
+        val axisDelta = 1f - previous.axis.normalized().dot(current.axis.normalized()).coerceIn(-1f, 1f)
+        if (axisDelta >= PROJECTOR_SHADOW_DIR_EPSILON) return true
+        val upDelta = 1f - previous.up.normalized().dot(current.up.normalized()).coerceIn(-1f, 1f)
+        if (upDelta >= PROJECTOR_SHADOW_DIR_EPSILON) return true
+        return kotlin.math.abs(previous.tanHalfFov - current.tanHalfFov) >= PROJECTOR_SHADOW_FRUSTUM_EPSILON ||
+            kotlin.math.abs(previous.aspect - current.aspect) >= PROJECTOR_SHADOW_FRUSTUM_EPSILON ||
+            kotlin.math.abs(previous.near - current.near) >= PROJECTOR_SHADOW_FRUSTUM_EPSILON ||
+            kotlin.math.abs(previous.far - current.far) >= PROJECTOR_SHADOW_FRUSTUM_EPSILON
+    }
+
+    /**
+     * Decide whether to re-render the offscreen `ProjectorShadowPass` on the current frame when
+     * projector shadows are active, or reuse the previously rendered 512x512 depth map.
+     *
+     * Camera motion alone does not alter light-space occlusion, so stationary scenes skip
+     * offscreen shadow renders until the projector pose/frustum changes, scene geometry or
+     * avatars move, or [framesSinceLastRedraw] reaches [maxStaleFrames].
+     */
+    fun shouldRedrawProjectorShadowPass(
+        hasValidTarget: Boolean,
+        wasActivePreviousFrame: Boolean,
+        framesSinceLastRedraw: Int,
+        previousProjector: SpotProjector?,
+        currentProjector: SpotProjector,
+        structuralVersionChanged: Boolean,
+        hasSceneMotion: Boolean,
+        avatarMoved: Boolean,
+        maxStaleFrames: Int = PROJECTOR_SHADOW_MAX_STALE_FRAMES,
+    ): Boolean {
+        if (!hasValidTarget || !wasActivePreviousFrame || previousProjector == null) {
+            return true
+        }
+        if (structuralVersionChanged || hasSceneMotion || avatarMoved) {
+            return true
+        }
+        if (hasProjectorShadowPoseChanged(previousProjector, currentProjector)) {
+            return true
+        }
+        return framesSinceLastRedraw >= maxStaleFrames
+    }
+
     /** Half-thickness (meters) of the region-water slab tested against the camera frustum. */
     const val REGION_WATER_SLAB_HALF_Z_METERS: Float = 0.5f
 
