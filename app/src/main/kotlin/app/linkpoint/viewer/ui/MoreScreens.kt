@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccountBalanceWallet
@@ -369,6 +370,12 @@ private enum class MoreScreen(
         labelRes = R.string.more_diagnostics_label,
         subtitleRes = R.string.more_diagnostics_subtitle,
         icon = Icons.Filled.BugReport,
+        section = MoreSection.VIEWER_SYSTEM,
+    ),
+    HELP_GRID_STATUS(
+        labelRes = R.string.more_help_grid_status_label,
+        subtitleRes = R.string.more_help_grid_status_subtitle,
+        icon = Icons.AutoMirrored.Filled.HelpOutline,
         section = MoreSection.VIEWER_SYSTEM,
     ),
     REPORT_ABUSE(
@@ -1004,6 +1011,11 @@ fun MoreScreen(
                 MoreScreen.MCP_AGENT -> McpControlCenterScreen(host)
 
                 MoreScreen.DIAGNOSTICS -> DiagnosticsScreen(host)
+
+                MoreScreen.HELP_GRID_STATUS -> HelpAndGridStatusScreen(
+                    host = host,
+                    onOpenDiagnostics = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
+                )
 
                 MoreScreen.REPORT_ABUSE -> {
                     Column(

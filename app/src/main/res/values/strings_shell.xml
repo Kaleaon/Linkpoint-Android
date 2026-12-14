@@ -604,4 +604,22 @@
     <string name="shell_root_teleport_saved_recent">Saved</string>
     <string name="shell_root_teleport_blocked_disconnected">Teleport unavailable while disconnected or reconnecting.</string>
     <string name="shell_root_teleport_blocked_rlva">Teleport blocked by active RLVa location restrictions.</string>
+    <string name="more_help_grid_status_label">Help &amp; grid status</string>
+    <string name="more_help_grid_status_subtitle">Live grid status, support links &amp; system info</string>
+    <string name="shell_help_live_grid_status_title">Live Grid Status</string>
+    <string name="shell_help_active_incidents_title">Active Grid Notices &amp; Incidents</string>
+    <string name="shell_help_support_links_title">Support &amp; Grid Links</string>
+    <string name="shell_help_link_status_page">Grid Status Page</string>
+    <string name="shell_help_link_terms">Terms of Service</string>
+    <string name="shell_help_link_splash">Splash Page</string>
+    <string name="shell_help_link_destinations">Destinations Guide</string>
+    <string name="shell_help_no_support_links">This grid does not publish external support links.</string>
+    <string name="shell_help_about_system_info_title">About &amp; System Info</string>
+    <string name="shell_help_no_region">No region</string>
+    <string name="shell_help_grid_label">Grid: %1$s</string>
+    <string name="shell_help_android_os">Android: %1$s (API %2$d)</string>
+    <string name="shell_help_copy_system_info">Copy System Info</string>
+    <string name="shell_help_system_info_copied">System info copied to clipboard.</string>
+    <string name="shell_help_open_diagnostics">Open Diagnostics &amp; Bug Reports</string>
+    <string name="shell_help_capabilities_count">Capabilities loaded: %1$d</string>
 </resources>
