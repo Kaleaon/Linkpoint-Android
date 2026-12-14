@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
 import android.os.Handler
@@ -1833,6 +1834,7 @@ class WorldRenderer(
         lastAcceptedFrameNanos = 0L
     }
 
+    @SuppressLint("UseKtx")
     override fun doFrame(frameTimeNanos: Long) {
         if (!started || destroyed) return
         Choreographer.getInstance().postFrameCallback(this)
