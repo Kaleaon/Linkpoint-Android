@@ -174,6 +174,22 @@ class MaterialWriterTest {
         assertTrue(http.posts.isEmpty())
     }
 
+    @Test fun clearEmptiesPendingQueueWithoutSendingHttpRequest() = runBlocking {
+        val http = RecordingHttp(successReply())
+        val w = writer(http)
+        assertTrue(w.queueModify(objectId, 0, """{"materials":[{}]}"""))
+        assertTrue(w.queueApply(objectId, 1, assetId))
+        assertEquals(2, w.pendingCount)
+
+        w.clear()
+
+        assertEquals(0, w.pendingCount)
+        assertFalse(w.flushNeeded)
+        assertTrue(http.posts.isEmpty())
+        assertTrue(w.flush())
+        assertTrue(http.posts.isEmpty())
+    }
+
     @Test fun flushNeededAt255() {
         var calls = 0
         val w = MaterialWriter(RecordingHttp(successReply()), { capUrl }) { calls++ }
