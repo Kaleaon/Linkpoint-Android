@@ -488,4 +488,14 @@
     <string name="sound_ui_preview_payment">付款</string>
     <string name="sound_ui_preview_teleport">传送</string>
     <string name="sound_ui_preview_shutter">快门</string>
+    <string name="settings_outfits_appearance_layers_header">图层</string>
+    <string name="settings_outfits_appearance_layers_active_count">%1$d 个启用</string>
+    <string name="settings_notifications_panel_subtitle_blocked">已在 Android 设置中屏蔽</string>
+    <string name="settings_notifications_blocked_title">Android 通知已关闭</string>
+    <string name="settings_notifications_blocked_body">在为 Linkpoint 启用通知之前，后台私信、世界提醒和语音来电将无法显示。</string>
+    <string name="settings_notifications_allow_button">允许通知</string>
+    <string name="settings_notifications_open_settings_button">打开 Android 设置</string>
+    <string name="settings_auto_send_dictated_chat_title">自动发送语音听写消息</string>
+    <string name="settings_auto_send_dictated_chat_summary_on">开启 — 3D 聊天栏中的语音听写在识别完成后立即发送</string>
+    <string name="settings_auto_send_dictated_chat_summary_off">关闭 — 听写文本会保留在聊天栏中，便于发送前检查</string>
 </resources>
