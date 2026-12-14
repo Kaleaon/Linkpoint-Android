@@ -1,8 +1,11 @@
 package app.linkpoint.viewer.world
 
+import android.os.Handler
+import app.linkpoint.viewer.MemoryTrimTier
 import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.IdentityHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
@@ -10,14 +13,23 @@ import java.util.concurrent.atomic.AtomicReference
  * Thread-safe coalescing signal for `onTrimMemory` requests arriving from Android's UI/system
  * thread so GPU buffer and material destruction always executes on the owning render or GL thread.
  *
- * State transitions: `0 (NONE) -> 1 (NORMAL) -> 2 (AGGRESSIVE)`. A pending aggressive trim is
- * never downgraded by a subsequent non-aggressive trim before the render thread consumes it.
+ * State transitions: `0 (NONE) -> 1 (MODERATE) -> 2 (NORMAL) -> 3 (AGGRESSIVE)`. A pending
+ * higher-severity trim is never downgraded by a subsequent lower-severity trim before the render
+ * thread consumes it.
  */
 internal class PendingTrimSignal {
     private val state = AtomicInteger(NONE)
 
     fun request(aggressive: Boolean) {
-        val target = if (aggressive) AGGRESSIVE else NORMAL
+        request(if (aggressive) MemoryTrimTier.AGGRESSIVE else MemoryTrimTier.NORMAL)
+    }
+
+    fun request(tier: MemoryTrimTier) {
+        val target = when (tier) {
+            MemoryTrimTier.MODERATE -> MODERATE
+            MemoryTrimTier.NORMAL -> NORMAL
+            MemoryTrimTier.AGGRESSIVE -> AGGRESSIVE
+        }
         while (true) {
             val current = state.get()
             if (current >= target) return
@@ -26,21 +38,101 @@ internal class PendingTrimSignal {
     }
 
     /**
-     * Atomically consumes and clears the pending trim request.
-     * Returns `null` if no trim is pending, `false` for normal trim, or `true` for aggressive trim.
+     * Atomically consumes and clears the pending trim request as a [MemoryTrimTier].
+     * Returns `null` if no trim is pending.
      */
-    fun consume(): Boolean? = when (state.getAndSet(NONE)) {
-        AGGRESSIVE -> true
-        NORMAL -> false
+    fun consumeTier(): MemoryTrimTier? = when (state.getAndSet(NONE)) {
+        AGGRESSIVE -> MemoryTrimTier.AGGRESSIVE
+        NORMAL -> MemoryTrimTier.NORMAL
+        MODERATE -> MemoryTrimTier.MODERATE
         else -> null
     }
+
+    /**
+     * Atomically consumes and clears the pending trim request.
+     * Returns `null` if no trim is pending, `false` for moderate/normal trim, or `true` for aggressive trim.
+     */
+    fun consume(): Boolean? = consumeTier()?.isAggressive
 
     val isPending: Boolean get() = state.get() != NONE
 
     private companion object {
         const val NONE = 0
-        const val NORMAL = 1
-        const val AGGRESSIVE = 2
+        const val MODERATE = 1
+        const val NORMAL = 2
+        const val AGGRESSIVE = 3
+    }
+}
+
+/**
+ * Coalesces memory trim dispatches onto the owning main thread when the renderer's `Choreographer`
+ * frame loop is stopped (`!isStarted()`), while ensuring no callback runs after `destroy()`.
+ */
+internal class RenderThreadTrimDispatcher(
+    private val pendingTrim: PendingTrimSignal,
+    private val postToMain: (Runnable) -> Unit,
+    private val removeFromMain: (Runnable) -> Unit,
+    private val isStarted: () -> Boolean,
+    private val isDestroyed: () -> Boolean,
+    private val onDrainStopped: () -> Unit,
+) {
+    constructor(
+        pendingTrim: PendingTrimSignal,
+        mainHandler: Handler,
+        isStarted: () -> Boolean,
+        isDestroyed: () -> Boolean,
+        onDrainStopped: () -> Unit,
+    ) : this(
+        pendingTrim = pendingTrim,
+        postToMain = { runnable -> val _ = mainHandler.post(runnable) },
+        removeFromMain = { runnable -> mainHandler.removeCallbacks(runnable) },
+        isStarted = isStarted,
+        isDestroyed = isDestroyed,
+        onDrainStopped = onDrainStopped,
+    )
+
+    private val drainScheduled = AtomicBoolean(false)
+
+    private val drainRunnable = Runnable {
+        drainScheduled.set(false)
+        if (!isDestroyed() && !isStarted() && pendingTrim.isPending) {
+            onDrainStopped()
+        }
+    }
+
+    fun requestTrim(tier: MemoryTrimTier) {
+        if (isDestroyed()) return
+        pendingTrim.request(tier)
+        if (!isStarted()) {
+            scheduleStoppedDrain()
+        }
+    }
+
+    fun requestTrim(aggressive: Boolean) {
+        requestTrim(if (aggressive) MemoryTrimTier.AGGRESSIVE else MemoryTrimTier.NORMAL)
+    }
+
+    /**
+     * Called when the renderer stops its `Choreographer` loop so any trim requested just before
+     * `stop()` still drains on the main thread without waiting for the next foreground resume.
+     */
+    fun onStopped() {
+        if (!isDestroyed() && !isStarted() && pendingTrim.isPending) {
+            scheduleStoppedDrain()
+        }
+    }
+
+    /** Cancel any pending main-thread trim callback during renderer teardown. */
+    fun cancel() {
+        removeFromMain(drainRunnable)
+        drainScheduled.set(false)
+        val _ = pendingTrim.consumeTier()
+    }
+
+    private fun scheduleStoppedDrain() {
+        if (drainScheduled.compareAndSet(false, true)) {
+            postToMain(drainRunnable)
+        }
     }
 }
 
@@ -128,9 +220,11 @@ internal class ActiveRenderEngineRegistry {
         return held
     }
 
-    fun dispatchTrimMemory(aggressive: Boolean): Boolean {
+    fun dispatchTrimMemory(aggressive: Boolean): Boolean = dispatchTrimMemory(if (aggressive) MemoryTrimTier.AGGRESSIVE else MemoryTrimTier.NORMAL)
+
+    fun dispatchTrimMemory(tier: MemoryTrimTier): Boolean {
         val engine = current() ?: return false
-        engine.trimMemory(aggressive)
+        engine.trimMemory(tier)
         return true
     }
 
