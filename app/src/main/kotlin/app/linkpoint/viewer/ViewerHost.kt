@@ -34,6 +34,7 @@ import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TextureMemoryTier
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridInfoClient
@@ -821,7 +822,9 @@ class ViewerHost(
         }
         return current
     }
-    val textures = TextureFetcher(
+    val textureMemoryTier: TextureMemoryTier = RenderBackendProbe.detectTextureMemoryTier(app)
+    val textures = TextureFetcher.forMemoryTier(
+        tier = textureMemoryTier,
         http = http,
         scope = scope,
         capability = { session.capabilities.value["GetTexture"] },
