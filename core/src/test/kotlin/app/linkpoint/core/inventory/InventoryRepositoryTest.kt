@@ -1132,4 +1132,135 @@ class InventoryRepositoryTest {
         assertEquals(serverCopyUuid, aisRepo.copyItem(itemUuid, folderUuid))
         assertEquals(0, aisCalls)
     }
+
+    @Test
+    fun testExhausted429And408FallBackToUdpWithoutTrippingUnsupportedOperations() = runBlocking {
+        for (status in listOf(429, 408)) {
+            var nowMs = 1_000L
+            var shouldFail = true
+            var aisCalls = 0
+            val localUdp = UdpInventoryDataSource()
+            val ais = object : AisOperations {
+                override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
+                override suspend fun moveCategory(folderId: String, targetFolderId: String): String = folderId
+                override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = parentId
+                override suspend fun deleteFolder(folderId: String): Boolean = true
+                override suspend fun deleteItem(itemId: String): Boolean = deleteItemWithVersions(itemId).value
+                override suspend fun deleteItemWithVersions(itemId: String): AisMutationResult<Boolean> {
+                    aisCalls++
+                    if (shouldFail) throw AisHttpException(status, "HTTP $status")
+                    return AisMutationResult(value = true, categoryVersions = mapOf("cof-1" to 9), usedAis = true)
+                }
+                override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
+            }
+
+            val repo = InventoryRepository(
+                aisClient = ais,
+                udpDataSource = localUdp,
+                failureThreshold = 3,
+                cooldownMs = 10_000L,
+                clockMs = { nowMs },
+            )
+
+            // Exhausted 429/408 falls back to UDP instead of failing as fatal PROPAGATE
+            val fallbackRes = repo.deleteItemWithVersions("item-1", parentFolderId = "cof-1")
+            assertTrue("HTTP $status should fall back to UDP", fallbackRes.value)
+            assertFalse(fallbackRes.usedAis)
+            assertEquals(1, localUdp.operationLog.size)
+            assertFalse("Single HTTP $status must not disable AIS", repo.isAisDisabled)
+
+            // Subsequent call still tries AIS (not permanently marked unsupported)
+            shouldFail = false
+            val recoveredRes = repo.deleteItemWithVersions("item-2", parentFolderId = "cof-1")
+            assertTrue(recoveredRes.value)
+            assertTrue("DELETE_ITEM must remain enabled on AIS after HTTP $status", recoveredRes.usedAis)
+            assertEquals(mapOf("cof-1" to 9), recoveredRes.categoryVersions)
+            assertEquals(2, aisCalls)
+        }
+    }
+
+    @Test
+    fun testDeleteItemsWithVersionsPreservesPartialSuccessesAndCategoryVersionsOnError() = runBlocking {
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = parentId
+            override suspend fun deleteFolder(folderId: String): Boolean = true
+            override suspend fun deleteItem(itemId: String): Boolean = deleteItemWithVersions(itemId).value
+            override suspend fun deleteItemWithVersions(itemId: String): AisMutationResult<Boolean> = when (itemId) {
+                "item-1" -> AisMutationResult(true, mapOf("cof" to 11), usedAis = true)
+                "item-2" -> throw AisHttpException(403, "Forbidden")
+                "item-3" -> AisMutationResult(true, mapOf("cof" to 12, "extra" to 5), usedAis = true)
+                else -> AisMutationResult(true, emptyMap(), usedAis = true)
+            }
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
+        }
+
+        val repo = InventoryRepository(ais, udpDataSource)
+        try {
+            val _ = repo.deleteItemsWithVersions(
+                itemIds = listOf("item-1", "item-2", "item-3"),
+                maxConcurrency = 3,
+                parentFolderId = "cof",
+            )
+            fail("Expected PartialBatchDeleteException when item-2 fails with 403")
+        } catch (e: PartialBatchDeleteException) {
+            assertEquals(listOf(true, false, true), e.partialResult.value)
+            assertEquals(mapOf("cof" to 12, "extra" to 5), e.partialResult.updatedCategoryVersions)
+            assertEquals(setOf(1), e.failedIndices)
+            assertTrue(e.firstError is AisHttpException)
+            assertEquals(403, (e.firstError as AisHttpException).statusCode)
+        }
+        assertTrue("HTTP 403 must not fall back to UDP", udpDataSource.operationLog.isEmpty())
+    }
+
+    @Test
+    fun testCreateLinksWithVersionsPreservesEarlierChunkResultsOnLaterChunkFailure() = runBlocking {
+        var chunkIndex = 0
+        val aisClient = AisClient(
+            transport = OkHttpAisTransport { _, _, _, _ ->
+                chunkIndex++
+                if (chunkIndex == 1) {
+                    AisHttpResponse(
+                        201,
+                        """
+                        {
+                          "_embedded": {
+                            "links": [
+                              {"item_id": "link-1", "target_id": "target-1"},
+                              {"item_id": "link-2", "target_id": "target-2"}
+                            ]
+                          },
+                          "_updated_category_versions": {"cof-1": 20}
+                        }
+                        """.trimIndent(),
+                    )
+                } else {
+                    AisHttpResponse(403, "Forbidden")
+                }
+            },
+            capabilityUrl = "http://grid.example/ais",
+            maxLinksPerBatch = 2,
+        )
+
+        val repo = InventoryRepository(aisClient, udpDataSource)
+        val requests = listOf(
+            AisLinkRequest("target-1", name = "Item 1"),
+            AisLinkRequest("target-2", name = "Item 2"),
+            AisLinkRequest("target-3", name = "Item 3"),
+            AisLinkRequest("target-4", name = "Item 4"),
+        )
+
+        try {
+            val _ = repo.createLinksWithVersions("cof-1", requests)
+            fail("Expected PartialBatchCreateLinksException when chunk 2 fails with 403")
+        } catch (e: PartialBatchCreateLinksException) {
+            assertEquals(listOf("link-1", "link-2"), e.partialResult.value)
+            assertEquals(mapOf("cof-1" to 20), e.partialResult.updatedCategoryVersions)
+            assertEquals(setOf(2, 3), e.failedIndices)
+            assertTrue(e.firstError is AisHttpException)
+            assertEquals(403, (e.firstError as AisHttpException).statusCode)
+        }
+        assertTrue(udpDataSource.operationLog.isEmpty())
+    }
 }
