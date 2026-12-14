@@ -14,13 +14,23 @@ import app.linkpoint.core.tools.Contacts
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.security.BiometricGatePolicy
+import app.linkpoint.viewer.theme.DeviceHardwareTier
+import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.SsaoQuality
 import java.util.UUID
 
 /** Small on-device settings store. Saved passwords & MFA device hashes are encrypted via Android Keystore AES-GCM. */
-class Prefs(private val sp: SharedPreferences) {
-    constructor(context: Context) : this(context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE))
+class Prefs(
+    private val sp: SharedPreferences,
+    val hardwareTier: DeviceHardwareTier = DeviceHardwareTier.STANDARD,
+) {
+    constructor(context: Context) : this(
+        sp = context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE),
+        hardwareTier = UiEffectsPolicy.detectHardwareTier(context),
+    )
+
+    private val defaultUiEffectsEnabled: Boolean = UiEffectsPolicy.defaultEffectsEnabled(hardwareTier)
 
     var paletteKey: String
         get() = sp.getString("palette", "ink") ?: "ink"
@@ -41,12 +51,12 @@ class Prefs(private val sp: SharedPreferences) {
 
     /** Optional CRT scanline & subtle phosphor vignette overlay when Pip-Boy layout is active. */
     var crtEffectsEnabled: Boolean
-        get() = sp.getBoolean("crt_effects_enabled", true)
+        get() = sp.getBoolean("crt_effects_enabled", defaultUiEffectsEnabled)
         set(v) = sp.edit { putBoolean("crt_effects_enabled", v) }
 
     /** Optional Liquid Glass AGSL refractive shader, frosted blur, and wave atmosphere effects. */
     var glassEffectsEnabled: Boolean
-        get() = sp.getBoolean("glass_effects_enabled", true)
+        get() = sp.getBoolean("glass_effects_enabled", defaultUiEffectsEnabled)
         set(v) = sp.edit { putBoolean("glass_effects_enabled", v) }
     var gridKey: String
         get() {

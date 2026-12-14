@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import kotlin.math.PI
@@ -507,10 +508,12 @@ fun XmbSilkWaveBackdrop(
 ) {
     val cs = MaterialTheme.colorScheme
     val reducedMotion = rememberReducedMotionEnabled()
+    val decorativeMotionAllowed = LocalDecorativeMotionAllowed.current
     val shouldAnimate =
         AccessibleControlsDefaults.shouldRunDecorativeAnimation(
             requested = animate,
             reducedMotion = reducedMotion,
+            decorativeMotionAllowed = decorativeMotionAllowed,
         )
     val phase = if (shouldAnimate) {
         val transition = rememberInfiniteTransition(label = "xmb_wave")
@@ -527,6 +530,24 @@ fun XmbSilkWaveBackdrop(
     } else {
         0.65f
     }
+    val backdropBrush = remember(cs.background, cs.surfaceContainerLow) {
+        Brush.verticalGradient(
+            listOf(
+                cs.background,
+                cs.surfaceContainerLow.copy(alpha = 0.82f),
+                cs.background,
+            ),
+        )
+    }
+    val ribbons = remember(cs.primary, cs.secondary, cs.tertiary) {
+        listOf(
+            Triple(0.32f, cs.primary.copy(alpha = 0.16f), 1.0f),
+            Triple(0.46f, cs.secondary.copy(alpha = 0.13f), 1.35f),
+            Triple(0.60f, cs.tertiary.copy(alpha = 0.10f), 0.78f),
+        )
+    }
+    val ribbonPaths = remember { List(3) { Path() } }
+    val crestPaths = remember { List(3) { Path() } }
 
     Canvas(
         modifier = modifier
@@ -538,24 +559,13 @@ fun XmbSilkWaveBackdrop(
         if (w <= 1f || h <= 1f) return@Canvas
 
         // Rich atmospheric vertical backdrop sheen
-        drawRect(
-            brush = Brush.verticalGradient(
-                listOf(
-                    cs.background,
-                    cs.surfaceContainerLow.copy(alpha = 0.82f),
-                    cs.background,
-                ),
-            ),
-        )
+        drawRect(brush = backdropBrush)
 
-        val ribbons = listOf(
-            Triple(0.32f, cs.primary.copy(alpha = 0.16f), 1.0f),
-            Triple(0.46f, cs.secondary.copy(alpha = 0.13f), 1.35f),
-            Triple(0.60f, cs.tertiary.copy(alpha = 0.10f), 0.78f),
-        )
         val steps = 36
+        val crestStroke = Stroke(width = 1.25.dp.toPx(), cap = StrokeCap.Round)
         ribbons.forEachIndexed { idx, (yCenterFrac, ribbonColor, freq) ->
-            val path = Path()
+            val path = ribbonPaths[idx]
+            path.rewind()
             val bandHeight = h * (0.09f + idx * 0.02f)
             val baseY = h * yCenterFrac
             for (i in 0..steps) {
@@ -576,7 +586,8 @@ fun XmbSilkWaveBackdrop(
             drawPath(path = path, color = ribbonColor)
 
             // Crisp luminous silk top crest hairline
-            val crest = Path()
+            val crest = crestPaths[idx]
+            crest.rewind()
             for (i in 0..steps) {
                 val t = i.toFloat() / steps
                 val x = t * w
@@ -587,7 +598,7 @@ fun XmbSilkWaveBackdrop(
             drawPath(
                 path = crest,
                 color = ribbonColor.copy(alpha = (ribbonColor.alpha * 2.4f).coerceAtMost(0.45f)),
-                style = Stroke(width = 1.25.dp.toPx(), cap = StrokeCap.Round),
+                style = crestStroke,
             )
         }
     }
@@ -608,10 +619,12 @@ fun WinampEqVisualizer(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val reducedMotion = rememberReducedMotionEnabled()
+    val decorativeMotionAllowed = LocalDecorativeMotionAllowed.current
     val shouldAnimate =
         AccessibleControlsDefaults.shouldRunDecorativeAnimation(
             requested = active,
             reducedMotion = reducedMotion,
+            decorativeMotionAllowed = decorativeMotionAllowed,
         )
     val tick = if (shouldAnimate) {
         val transition = rememberInfiniteTransition(label = "winamp_eq")

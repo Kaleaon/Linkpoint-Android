@@ -87,6 +87,7 @@ fun AppearanceBottomSheet(
     val layoutKey = activeLayout.key
     val crtEffectsEnabled by host.crtEffectsEnabled.collectAsState()
     val glassEffectsEnabled by host.glassEffectsEnabled.collectAsState()
+    val uiEffects by host.uiEffectsState.collectAsState()
     var family by remember { mutableStateOf(PaletteFamily.ALL) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val activePalette = Palettes.byKey(paletteKey)
@@ -150,6 +151,8 @@ fun AppearanceBottomSheet(
                     currentPaletteKey = paletteKey,
                     crtEffectsEnabled = crtEffectsEnabled,
                     glassEffectsEnabled = glassEffectsEnabled,
+                    crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
+                    glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
                     selectedFamily = family,
                     onSelectFamily = { family = it },
                     onSelectLayout = host::setLayout,
@@ -256,6 +259,8 @@ fun LazyListScope.appearanceSettingsItems(
     onToggleCrtEffects: ((Boolean) -> Unit)? = null,
     glassEffectsEnabled: Boolean = true,
     onToggleGlassEffects: ((Boolean) -> Unit)? = null,
+    crtPausedByPowerPolicy: Boolean = false,
+    glassPausedByPowerPolicy: Boolean = false,
 ) {
     item(key = "live_design_preview") {
         val activeLayout = LayoutPacks.byKey(currentLayoutKey)
@@ -264,8 +269,10 @@ fun LazyListScope.appearanceSettingsItems(
             LiveDesignPreviewCard(
                 activeLayout = activeLayout,
                 activePalette = activePalette,
-                crtEffectsEnabled = crtEffectsEnabled,
-                glassEffectsEnabled = glassEffectsEnabled,
+                crtEffectsEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy,
+                glassEffectsEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy,
+                crtPausedByPowerPolicy = crtPausedByPowerPolicy,
+                glassPausedByPowerPolicy = glassPausedByPowerPolicy,
             )
             FeaturedDesignCombosStrip(
                 currentLayoutKey = currentLayoutKey,
@@ -283,6 +290,8 @@ fun LazyListScope.appearanceSettingsItems(
             currentLayoutKey = currentLayoutKey,
             crtEffectsEnabled = crtEffectsEnabled,
             glassEffectsEnabled = glassEffectsEnabled,
+            crtPausedByPowerPolicy = crtPausedByPowerPolicy,
+            glassPausedByPowerPolicy = glassPausedByPowerPolicy,
             onSelectLayout = onSelectLayout,
             onToggleCrtEffects = onToggleCrtEffects,
             onToggleGlassEffects = onToggleGlassEffects,
@@ -323,13 +332,17 @@ fun AppearanceSettingsPanel(
     onToggleCrtEffects: ((Boolean) -> Unit)? = null,
     glassEffectsEnabled: Boolean = true,
     onToggleGlassEffects: ((Boolean) -> Unit)? = null,
+    crtPausedByPowerPolicy: Boolean = false,
+    glassPausedByPowerPolicy: Boolean = false,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         LiveDesignPreviewCard(
             activeLayout = LayoutPacks.byKey(currentLayoutKey),
             activePalette = Palettes.byKey(currentPaletteKey),
-            crtEffectsEnabled = crtEffectsEnabled,
-            glassEffectsEnabled = glassEffectsEnabled,
+            crtEffectsEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy,
+            glassEffectsEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy,
+            crtPausedByPowerPolicy = crtPausedByPowerPolicy,
+            glassPausedByPowerPolicy = glassPausedByPowerPolicy,
         )
         FeaturedDesignCombosStrip(
             currentLayoutKey = currentLayoutKey,
@@ -343,6 +356,8 @@ fun AppearanceSettingsPanel(
             currentLayoutKey = currentLayoutKey,
             crtEffectsEnabled = crtEffectsEnabled,
             glassEffectsEnabled = glassEffectsEnabled,
+            crtPausedByPowerPolicy = crtPausedByPowerPolicy,
+            glassPausedByPowerPolicy = glassPausedByPowerPolicy,
             onSelectLayout = onSelectLayout,
             onToggleCrtEffects = onToggleCrtEffects,
             onToggleGlassEffects = onToggleGlassEffects,
@@ -367,6 +382,8 @@ private fun LiveDesignPreviewCard(
     activePalette: PaletteDef,
     crtEffectsEnabled: Boolean,
     glassEffectsEnabled: Boolean,
+    crtPausedByPowerPolicy: Boolean = false,
+    glassPausedByPowerPolicy: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -514,13 +531,29 @@ private fun LiveDesignPreviewCard(
                         }
                         when {
                             isPipBoy -> SettingsAccentBadge(
-                                text = if (crtEffectsEnabled) "CRT ON" else "CRT OFF",
-                                accent = if (crtEffectsEnabled) lp.ok else cs.onSurfaceVariant,
+                                text = when {
+                                    crtPausedByPowerPolicy -> "CRT PAUSED"
+                                    crtEffectsEnabled -> "CRT ON"
+                                    else -> "CRT OFF"
+                                },
+                                accent = when {
+                                    crtPausedByPowerPolicy -> lp.warn
+                                    crtEffectsEnabled -> lp.ok
+                                    else -> cs.onSurfaceVariant
+                                },
                             )
 
                             supportsGlass -> SettingsAccentBadge(
-                                text = if (glassEffectsEnabled) "GLASS ON" else "GLASS OFF",
-                                accent = if (glassEffectsEnabled) lp.info else cs.onSurfaceVariant,
+                                text = when {
+                                    glassPausedByPowerPolicy -> "GLASS PAUSED"
+                                    glassEffectsEnabled -> "GLASS ON"
+                                    else -> "GLASS OFF"
+                                },
+                                accent = when {
+                                    glassPausedByPowerPolicy -> lp.warn
+                                    glassEffectsEnabled -> lp.info
+                                    else -> cs.onSurfaceVariant
+                                },
                             )
 
                             else -> SettingsAccentBadge(
@@ -619,6 +652,8 @@ private fun AppearanceLayoutPackSection(
     onSelectLayout: (String) -> Unit,
     onToggleCrtEffects: ((Boolean) -> Unit)? = null,
     onToggleGlassEffects: ((Boolean) -> Unit)? = null,
+    crtPausedByPowerPolicy: Boolean = false,
+    glassPausedByPowerPolicy: Boolean = false,
 ) {
     val performHaptic = rememberHapticPerformer()
     val activeChrome = LayoutPacks.byKey(currentLayoutKey).navChrome
@@ -644,18 +679,30 @@ private fun AppearanceLayoutPackSection(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    ThemedSwitchRow(
-                        title = "CRT scanlines & phosphor vignette",
-                        summary = "Subtle retro CRT texture over Pip-Boy chrome",
-                        checked = crtEffectsEnabled,
-                        onCheckedChange = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            onToggleCrtEffects(it)
-                        },
-                        modifier = Modifier
-                            .padding(horizontal = 8.dp)
-                            .testTag("appearance_crt_scanlines_switch"),
-                    )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        ThemedSwitchRow(
+                            title = "CRT scanlines & phosphor vignette",
+                            summary = "Subtle retro CRT texture over Pip-Boy chrome",
+                            checked = crtEffectsEnabled,
+                            onCheckedChange = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                onToggleCrtEffects(it)
+                            },
+                            modifier = Modifier
+                                .padding(horizontal = 8.dp)
+                                .testTag("appearance_crt_scanlines_switch"),
+                        )
+                        if (crtPausedByPowerPolicy) {
+                            Text(
+                                text = "Paused while Battery Saver or thermal protection is active",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
+                                    .testTag("appearance_crt_paused_note"),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -671,18 +718,30 @@ private fun AppearanceLayoutPackSection(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    ThemedSwitchRow(
-                        title = "Refractive glass & specular blur",
-                        summary = "AGSL fluid refraction on Android 13+ with crisp specular glass fallback",
-                        checked = glassEffectsEnabled,
-                        onCheckedChange = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            onToggleGlassEffects(it)
-                        },
-                        modifier = Modifier
-                            .padding(horizontal = 8.dp)
-                            .testTag("appearance_glass_effects_switch"),
-                    )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        ThemedSwitchRow(
+                            title = "Refractive glass & specular blur",
+                            summary = "AGSL fluid refraction on Android 13+ with crisp specular glass fallback",
+                            checked = glassEffectsEnabled,
+                            onCheckedChange = {
+                                performHaptic(HapticEffect.CHIP_TAP)
+                                onToggleGlassEffects(it)
+                            },
+                            modifier = Modifier
+                                .padding(horizontal = 8.dp)
+                                .testTag("appearance_glass_effects_switch"),
+                        )
+                        if (glassPausedByPowerPolicy) {
+                            Text(
+                                text = "Paused while Battery Saver or thermal protection is active",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
+                                    .testTag("appearance_glass_paused_note"),
+                            )
+                        }
+                    }
                 }
             }
         }

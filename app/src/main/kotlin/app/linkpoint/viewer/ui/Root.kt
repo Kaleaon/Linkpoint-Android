@@ -142,6 +142,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointBadge
@@ -196,6 +197,22 @@ fun LinkpointApp(host: ViewerHost) {
     val reduceMotionEnabled by host.reduceMotionEnabled.collectAsState()
     val crtEffectsEnabled by host.crtEffectsEnabled.collectAsState()
     val glassEffectsEnabled by host.glassEffectsEnabled.collectAsState()
+    val displayTelemetry by host.displayPowerMonitor.telemetry.collectAsState()
+    val uiEffects = remember(
+        crtEffectsEnabled,
+        glassEffectsEnabled,
+        host.prefs.hardwareTier,
+        displayTelemetry.powerState,
+        reduceMotionEnabled,
+    ) {
+        UiEffectsPolicy.resolve(
+            crtPreference = crtEffectsEnabled,
+            glassPreference = glassEffectsEnabled,
+            hardwareTier = host.prefs.hardwareTier,
+            powerState = displayTelemetry.powerState,
+            reducedMotion = reduceMotionEnabled,
+        )
+    }
     val appLanguageTag by host.appLanguageTag.collectAsState()
     val systemLayoutDirection = LocalLayoutDirection.current
     val resolvedLayoutDirection = remember(appLanguageTag, systemLayoutDirection) {
@@ -224,8 +241,9 @@ fun LinkpointApp(host: ViewerHost) {
         LinkpointTheme(
             palette = Palettes.byKey(paletteKey),
             layout = activePack,
-            crtEffectsEnabled = crtEffectsEnabled,
-            glassEffectsEnabled = glassEffectsEnabled,
+            crtEffectsEnabled = uiEffects.crtEffectsEnabled,
+            glassEffectsEnabled = uiEffects.glassEffectsEnabled,
+            decorativeMotionAllowed = uiEffects.decorativeAnimationsEnabled,
         ) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val state by host.session.state.collectAsState()

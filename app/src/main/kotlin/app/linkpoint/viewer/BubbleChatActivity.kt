@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +39,7 @@ import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.UiEffectsPolicy
 import app.linkpoint.viewer.ui.BubbleChatPanel
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
@@ -107,10 +109,22 @@ class BubbleChatActivity : ComponentActivity() {
                 }
             }
             if (host == null) {
+                val fallbackUiEffects = remember {
+                    UiEffectsPolicy.resolve(
+                        crtPreference = null,
+                        glassPreference = null,
+                        hardwareTier = UiEffectsPolicy.detectHardwareTier(this@BubbleChatActivity),
+                    )
+                }
                 CompositionLocalProvider(
                     LocalLayoutDirection provides resolvedLayoutDirection,
                 ) {
-                    LinkpointTheme(palette = Palettes.byKey("")) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey(""),
+                        crtEffectsEnabled = fallbackUiEffects.crtEffectsEnabled,
+                        glassEffectsEnabled = fallbackUiEffects.glassEffectsEnabled,
+                        decorativeMotionAllowed = fallbackUiEffects.decorativeAnimationsEnabled,
+                    ) {
                         Surface(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -138,12 +152,31 @@ class BubbleChatActivity : ComponentActivity() {
                     }
                 }
             } else {
+                LaunchedEffect(host) {
+                    host.displayPowerMonitor.refresh()
+                }
                 val paletteKey by host.palette.collectAsState()
                 val layoutKey by host.layout.collectAsState()
                 val hapticsEnabled by host.hapticFeedbackEnabled.collectAsState()
                 val reduceMotionEnabled by host.reduceMotionEnabled.collectAsState()
                 val crtEffectsEnabled by host.crtEffectsEnabled.collectAsState()
                 val glassEffectsEnabled by host.glassEffectsEnabled.collectAsState()
+                val displayTelemetry by host.displayPowerMonitor.telemetry.collectAsState()
+                val uiEffects = remember(
+                    crtEffectsEnabled,
+                    glassEffectsEnabled,
+                    host.prefs.hardwareTier,
+                    displayTelemetry.powerState,
+                    reduceMotionEnabled,
+                ) {
+                    UiEffectsPolicy.resolve(
+                        crtPreference = crtEffectsEnabled,
+                        glassPreference = glassEffectsEnabled,
+                        hardwareTier = host.prefs.hardwareTier,
+                        powerState = displayTelemetry.powerState,
+                        reducedMotion = reduceMotionEnabled,
+                    )
+                }
 
                 CompositionLocalProvider(
                     LocalHapticsEnabled provides hapticsEnabled,
@@ -153,8 +186,9 @@ class BubbleChatActivity : ComponentActivity() {
                     LinkpointTheme(
                         palette = Palettes.byKey(paletteKey),
                         layout = LayoutPacks.byKey(layoutKey),
-                        crtEffectsEnabled = crtEffectsEnabled,
-                        glassEffectsEnabled = glassEffectsEnabled,
+                        crtEffectsEnabled = uiEffects.crtEffectsEnabled,
+                        glassEffectsEnabled = uiEffects.glassEffectsEnabled,
+                        decorativeMotionAllowed = uiEffects.decorativeAnimationsEnabled,
                     ) {
                         Surface(
                             modifier = Modifier

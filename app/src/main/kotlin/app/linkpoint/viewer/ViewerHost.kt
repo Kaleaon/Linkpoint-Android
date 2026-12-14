@@ -166,6 +166,8 @@ import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.UiEffectsPolicy
+import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.ui.AppearanceDraftController
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -176,6 +178,7 @@ import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.CapturedSnapshot
+import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
@@ -202,6 +205,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
@@ -1206,6 +1210,11 @@ class ViewerHost(
     /** Manages scoped Wi-Fi and bounded-timeout partial wake locks for session resilience. */
     val powerAndWifiLocks: PowerAndWifiLockManager = PowerAndWifiLockManager.create(app)
 
+    /** Shared host-managed monitor for display refresh rate, OS Battery Saver, and thermal throttling. */
+    val displayPowerMonitor: DevicePowerDisplayMonitor = DevicePowerDisplayMonitor(app).apply {
+        updateAppBatterySaver(prefs.batterySaverEnabled)
+    }
+
     /** Counted UI Activity tracker decoupling session persistence from Activity lifecycles. */
     val lifecycleTracker: SessionLifecycleTracker = SessionLifecycleTracker(
         onTransition = { visible -> onAppForegroundChanged(visible) },
@@ -1251,6 +1260,7 @@ class ViewerHost(
             )
         }
         lifecycleTracker.setPictureInPicture(inPip)
+        displayPowerMonitor.updatePictureInPictureMode(inPip)
     }
 
     private fun syncPowerWifiLock(
@@ -1275,8 +1285,10 @@ class ViewerHost(
         syncPowerWifiLock()
         if (!inForeground) {
             uiSounds.onAppBackgrounded()
+            displayPowerMonitor.stop()
         }
         if (inForeground) {
+            displayPowerMonitor.start()
             backgroundNotifications.onAppForegrounded()
             if (session.state.value != ConnectionState.DISCONNECTED) {
                 connectivityObserver.refreshNow()
@@ -1528,6 +1540,35 @@ class ViewerHost(
 
     /** Optional Liquid Glass AGSL refractive shaders, frosted backdrop blur, and silk wave atmosphere. */
     val glassEffectsEnabled = MutableStateFlow(prefs.glassEffectsEnabled)
+
+    /**
+     * Live effective UI effects policy combining user preferences, startup hardware tier,
+     * live power/thermal telemetry from [displayPowerMonitor], and reduced-motion preference.
+     */
+    val uiEffectsState: StateFlow<UiEffectsState> = combine(
+        crtEffectsEnabled,
+        glassEffectsEnabled,
+        displayPowerMonitor.telemetry,
+        reduceMotionEnabled,
+    ) { crtPref, glassPref, telemetry, reduceMotion ->
+        UiEffectsPolicy.resolve(
+            crtPreference = crtPref,
+            glassPreference = glassPref,
+            hardwareTier = prefs.hardwareTier,
+            powerState = telemetry.powerState,
+            reducedMotion = reduceMotion,
+        )
+    }.stateIn(
+        scope = scope,
+        started = SharingStarted.Eagerly,
+        initialValue = UiEffectsPolicy.resolve(
+            crtPreference = prefs.crtEffectsEnabled,
+            glassPreference = prefs.glassEffectsEnabled,
+            hardwareTier = prefs.hardwareTier,
+            powerState = displayPowerMonitor.telemetry.value.powerState,
+            reducedMotion = prefs.reduceMotionEnabled,
+        ),
+    )
 
     /** Debug builds only: a tab to switch to (set by an intent extra). */
     val debugTab = MutableStateFlow<String?>(null)
@@ -4162,6 +4203,7 @@ class ViewerHost(
     fun setBatterySaverEnabled(on: Boolean) {
         prefs.batterySaverEnabled = on
         batterySaverEnabled.value = on
+        displayPowerMonitor.updateAppBatterySaver(on)
     }
 
     fun setVSyncMode(mode: VSyncMode) {
@@ -5115,6 +5157,7 @@ class ViewerHost(
         lodFactor.value = prefs.lodFactor
         dynamicResolutionEnabled.value = prefs.dynamicResolutionEnabled
         batterySaverEnabled.value = prefs.batterySaverEnabled
+        displayPowerMonitor.updateAppBatterySaver(prefs.batterySaverEnabled)
         vsyncMode.value = VSyncMode.byKey(prefs.vsyncModeKey)
         predictiveTexturePreloading.value = prefs.predictiveTexturePreloading
         predictivePreloader.enabled = prefs.predictiveTexturePreloading
