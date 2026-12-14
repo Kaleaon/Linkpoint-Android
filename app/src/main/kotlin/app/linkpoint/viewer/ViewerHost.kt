@@ -18,6 +18,7 @@ import app.linkpoint.core.cache.CacheOverview
 import app.linkpoint.core.cache.CachingHttp
 import app.linkpoint.core.cache.DiskSpacePolicy
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.DrawnFaceDiagnostics
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
@@ -655,6 +656,7 @@ class ViewerHost(
     }
 
     private var streamingCacheRef: StreamingCacheController? = null
+    private var parcelAudioRef: ParcelAudioPlayer? = null
 
     val caches: AssetCacheManager = AssetCacheManager(
         initialRootDir = resolveCacheRoot(prefs.cacheLocationExternal),
@@ -682,6 +684,18 @@ class ViewerHost(
                     CacheBucket.STREAMING -> sc.clearStreamingCache()
                     CacheBucket.DOWNLOADS -> sc.clearDownloadsExtraCache()
                     else -> Unit
+                }
+            }
+        },
+        externalReclaimer = { bucket, bytesToFree ->
+            val sc = streamingCacheRef
+            if (sc == null || bytesToFree <= 0L) {
+                PurgeResult()
+            } else {
+                when (bucket) {
+                    CacheBucket.DOWNLOADS -> sc.reclaimDownloadsExtraBytes(bytesToFree)
+                    CacheBucket.STREAMING -> sc.reclaimStreamingBytes(bytesToFree)
+                    else -> PurgeResult()
                 }
             }
         },
@@ -718,6 +732,7 @@ class ViewerHost(
         initialDownloadsLimitBytes = caches.bucketLimitBytes(CacheBucket.DOWNLOADS),
         initialStreamingEnabled = prefs.isCacheBucketEnabled(CacheBucket.STREAMING),
         initialDownloadsEnabled = prefs.isCacheBucketEnabled(CacheBucket.DOWNLOADS),
+        isMediaSessionActive = { parcelAudioRef?.state?.value?.isAnyStreamActive == true },
     ).also { streamingCacheRef = it }
 
     /** Cached HTTP GET client for general asset/tile/download traffic. */
@@ -890,7 +905,7 @@ class ViewerHost(
         settings = audioSettings,
         cacheController = streamingCache,
         audioFocusCoordinator = audioFocusCoordinator,
-    )
+    ).also { parcelAudioRef = it }
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
     val uiSounds = LocalUiSounds(
@@ -2981,6 +2996,7 @@ class ViewerHost(
             )
             activeGridCacheKey.value = targetKey
             cacheOverview.value = caches.overview()
+            backgroundCache.requestSweep(force = false)
         }
     }
 
