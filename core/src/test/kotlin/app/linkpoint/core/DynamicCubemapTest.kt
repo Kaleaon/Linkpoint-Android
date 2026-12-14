@@ -169,27 +169,91 @@ class DynamicCubemapTest {
         }
     }
 
-    @Test fun mipChainAveragesParent() {
-        // Level 1 is the 2x2 box average of level 0, in linear space: each level-1 texel
-        // must match its parent block's mean within packing tolerance.
-        val sample = noonSample()
-        val cube = DynamicCubemap.generate(sample.sky, sample.state, 4)
-        for (face in 0 until DynamicCubemap.FACE_COUNT) {
-            for (y in 0 until 2) {
-                for (x in 0 until 2) {
-                    val expected = DoubleArray(3)
-                    for (dy in 0 until 2) {
-                        for (dx in 0 until 2) {
-                            val t = cube.unpackTexel(0, face, 2 * x + dx, 2 * y + dy)
-                            for (c in 0 until 3) expected[c] += t[c] / 4.0
-                        }
-                    }
-                    val actual = cube.unpackTexel(1, face, x, y)
-                    for (c in 0 until 3) {
-                        val tol = maxOf(expected[c] * 0.03, 0.004)
-                        assertEquals("face $face mip ($x,$y) ch $c", expected[c], actual[c].toDouble(), tol)
+    @Test fun ggxPrefilteredMipsMonotonicallyBlurAndConserveEnergy() {
+        // Controlled sky with a bright near-overhead sun: GGX importance-sampled roughness
+        // prefiltering across mip levels 1..6 must produce monotonically smoother radiance
+        // (decreasing peak luminance and spatial variance) while conserving mean energy.
+        val sky = Env.DEFAULT_SKY
+        val sun = doubleArrayOf(0.2, 0.1, 0.97)
+        val state = Env.skyState(sky, sun, doubleArrayOf(-sun[0], -sun[1], -sun[2]))
+        val cube = DynamicCubemap.generate(sky, state, DynamicCubemap.BASE_SIZE)
+        assertEquals(7, cube.levels)
+
+        val levelMeans = DoubleArray(cube.levels)
+        val levelPeaks = DoubleArray(cube.levels)
+        val levelVars = DoubleArray(cube.levels)
+
+        for (level in 0 until cube.levels) {
+            val s = cube.levelSize(level)
+            val count = DynamicCubemap.FACE_COUNT * s * s
+            var sumLum = 0.0
+            var peakLum = 0.0
+            val lums = DoubleArray(count)
+            var idx = 0
+            for (face in 0 until DynamicCubemap.FACE_COUNT) {
+                for (y in 0 until s) {
+                    for (x in 0 until s) {
+                        val t = cube.unpackTexel(level, face, x, y)
+                        val lum = 0.2126 * t[0] + 0.7152 * t[1] + 0.0722 * t[2]
+                        lums[idx++] = lum
+                        sumLum += lum
+                        if (lum > peakLum) peakLum = lum
                     }
                 }
+            }
+            val mean = sumLum / count
+            var varSum = 0.0
+            for (l in lums) {
+                val d = l - mean
+                varSum += d * d
+            }
+            levelMeans[level] = mean
+            levelPeaks[level] = peakLum
+            levelVars[level] = varSum / count
+        }
+
+        // Peak luminance and spatial variance must decrease monotonically as roughness grows.
+        for (level in 1 until cube.levels) {
+            assertTrue(
+                "Peak luminance must not increase at mip $level: prev=${levelPeaks[level - 1]}, cur=${levelPeaks[level]}",
+                levelPeaks[level] <= levelPeaks[level - 1] * 1.02,
+            )
+            assertTrue(
+                "Spatial variance must not increase at mip $level: prev=${levelVars[level - 1]}, cur=${levelVars[level]}",
+                levelVars[level] <= levelVars[level - 1] * 1.02 + 1e-6,
+            )
+        }
+        assertTrue(
+            "Highest roughness mip 6 must be substantially smoother than mip 0: var0=${levelVars[0]}, var6=${levelVars[6]}",
+            levelVars[6] < levelVars[0] * 0.5,
+        )
+        assertTrue(
+            "Highest roughness mip 6 must blur down the sun peak: peak0=${levelPeaks[0]}, peak6=${levelPeaks[6]}",
+            levelPeaks[6] < levelPeaks[0] * 0.7,
+        )
+
+        // Energy conservation: mean luminance across all 6 faces stays close to level 0.
+        val baseMean = levelMeans[0]
+        assertTrue("baseMean must be positive, got $baseMean", baseMean > 0.0)
+        for (level in 1 until cube.levels) {
+            val ratio = levelMeans[level] / baseMean
+            assertTrue(
+                "Mean energy at mip $level diverged from level 0: ratio=$ratio (mean=${levelMeans[level]}, base=$baseMean)",
+                ratio in 0.75..1.25,
+            )
+        }
+    }
+
+    @Test fun packFaceIntoMatchesFaceBuffer() {
+        val cube = DynamicCubemap.generate(noonSample().sky, noonSample().state, 16)
+        val scratch = java.nio.ByteBuffer.allocateDirect(cube.faceBytes(0)).order(ByteOrder.nativeOrder())
+        for (level in 0 until cube.levels) {
+            for (face in 0 until DynamicCubemap.FACE_COUNT) {
+                val expected = cube.faceBuffer(level, face)
+                val packed = cube.packFaceInto(level, face, scratch)
+                assertSame("packFaceInto must reuse caller buffer", scratch, packed)
+                assertEquals(expected.remaining(), packed.remaining())
+                assertEquals(expected, packed)
             }
         }
     }
