@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
@@ -74,6 +75,7 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.net.AutoReconnectState
+import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.AppVersion
@@ -93,6 +95,7 @@ import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LoginHeaderStyle
@@ -123,6 +126,8 @@ import app.linkpoint.viewer.ui.components.themedLiquidGlass
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
+import app.linkpoint.viewer.ui.qr.ScannedLocalRegionConfirmDialog
+import app.linkpoint.viewer.ui.qr.rememberQrScannerLauncher
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -502,6 +507,8 @@ fun LoginScreen(host: ViewerHost) {
     var tosAccepted by rememberSaveable { mutableStateOf(prefs.tosAccepted(gridKey)) }
     var menu by remember { mutableStateOf(false) }
     var showAddGridDialog by rememberSaveable { mutableStateOf(false) }
+    var scannedCustomGridUri by rememberSaveable { mutableStateOf("") }
+    var scannedCustomGridLabel by rememberSaveable { mutableStateOf("") }
     var startMenu by remember { mutableStateOf(false) }
     var showAppearance by rememberSaveable { mutableStateOf(false) }
     var showLanguagePicker by rememberSaveable { mutableStateOf(false) }
@@ -2078,6 +2085,89 @@ fun LoginScreen(host: ViewerHost) {
                         )
                     }
                 }
+                var pendingScannedLocalRegion by remember { mutableStateOf<PairingPayload.LocalRegion?>(null) }
+                var qrScanNotice by remember { mutableStateOf<String?>(null) }
+
+                val launchLoginQrScanner = rememberQrScannerLauncher(
+                    onPayloadScanned = { payload ->
+                        qrScanNotice = null
+                        when (payload) {
+                            is PairingPayload.Slurl -> {
+                                val dest = payload.destination ?: SlurlParser.parseUrl(payload.rawUrl)
+                                customStartMode = true
+                                selectedFavoriteName = null
+                                customStartInput = dest?.toCoordinatePath() ?: payload.rawUrl
+                                selectedDest = dest
+                                if (dest != null) {
+                                    start = dest.toStartLocationUri()
+                                    SlurlParser.resolveGridKey(dest.gridHost, customGrids)?.let { gridKey = it }
+                                    qrScanNotice = "Destination set: ${dest.toDisplayLabel()}"
+                                }
+                            }
+
+                            is PairingPayload.LocalRegion -> {
+                                pendingScannedLocalRegion = payload
+                            }
+
+                            is PairingPayload.McpClient -> {
+                                qrScanNotice = "MCP QR codes are scanned by your external AI client."
+                            }
+                        }
+                    },
+                    onScanError = { message ->
+                        qrScanNotice = message
+                    },
+                )
+
+                if (pendingScannedLocalRegion != null) {
+                    val scanned = pendingScannedLocalRegion!!
+                    ScannedLocalRegionConfirmDialog(
+                        payload = scanned,
+                        onConfirm = {
+                            scannedCustomGridUri = scanned.loginUrl
+                            scannedCustomGridLabel = scanned.label ?: "Local Region"
+                            password = scanned.inviteCode
+                            passwordEditedManually = true
+                            pendingScannedLocalRegion = null
+                            showAddGridDialog = true
+                        },
+                        onDismiss = { pendingScannedLocalRegion = null },
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ThemedButton(
+                        onClick = launchLoginQrScanner,
+                        enabled = !working,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("login_scan_qr_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.QrCodeScanner,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.qr_action_scan))
+                    }
+                    qrScanNotice?.let { notice ->
+                        Text(
+                            text = notice,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.primary,
+                            modifier = Modifier
+                                .weight(1f)
+                                .linkpointPoliteStatus(notice)
+                                .testTag("login_qr_scan_notice"),
+                        )
+                    }
+                }
                 if (customStartMode) {
                     val customStartError = if (customStartInput.isNotBlank() && selectedDest == null) {
                         stringResource(R.string.shell_login_enter_a_valid_region_name)
@@ -2475,8 +2565,9 @@ fun LoginScreen(host: ViewerHost) {
         }
 
         val look = LocalLinkpointLook.current
-        when {
-            look.look.card == CardStyle.FLAT -> {
+        val glassEnabled = LocalGlassEffectsEnabled.current
+        when (look.look.card) {
+            CardStyle.FLAT -> {
                 Column(
                     modifier = containerMod.padding(vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -2484,7 +2575,7 @@ fun LoginScreen(host: ViewerHost) {
                 )
             }
 
-            look.look.card == CardStyle.RULE -> {
+            CardStyle.RULE -> {
                 Row(modifier = containerMod.height(IntrinsicSize.Min)) {
                     Box(
                         modifier = Modifier
@@ -2501,26 +2592,81 @@ fun LoginScreen(host: ViewerHost) {
                 }
             }
 
-            layout.navChrome == NavChrome.LIQUID_GLASS -> {
-                Box(
-                    modifier = containerMod.themedLiquidGlass(
-                        cornerRadius = 28.dp,
-                        alpha = 0.84f,
-                        refractionStrength = 1.0f,
-                    ),
+            CardStyle.FROSTED -> {
+                if (glassEnabled) {
+                    Box(
+                        modifier = containerMod.themedLiquidGlass(
+                            cornerRadius = 28.dp,
+                            alpha = 0.84f,
+                            refractionStrength = 1.0f,
+                        ),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(22.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            content = formContent,
+                        )
+                    }
+                } else {
+                    Surface(
+                        modifier = containerMod,
+                        shape = look.cardShape,
+                        color = look.cardSurface.copy(alpha = 1f),
+                        contentColor = look.cardContentColor,
+                        border = look.cardBorder,
+                        shadowElevation = look.cardElevation,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(22.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            content = formContent,
+                        )
+                    }
+                }
+            }
+
+            CardStyle.GLOSS -> {
+                val glossMod = if (glassEnabled) {
+                    containerMod.frutigerAeroGloss(cornerRadius = 16.dp, tint = cs.surfaceContainerHigh)
+                } else {
+                    containerMod
+                }
+                Surface(
+                    modifier = glossMod,
+                    shape = look.cardShape,
+                    color = if (glassEnabled) Color.Transparent else look.cardSurface,
+                    contentColor = look.cardContentColor,
+                    border = if (glassEnabled) null else look.cardBorder,
+                    shadowElevation = look.cardElevation,
                 ) {
                     Column(
-                        modifier = Modifier.padding(22.dp),
+                        modifier = Modifier.padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         content = formContent,
                     )
                 }
             }
 
-            else -> {
+            CardStyle.BEVEL -> {
+                Surface(
+                    modifier = containerMod,
+                    shape = look.cardShape,
+                    color = look.cardSurface,
+                    contentColor = look.cardContentColor,
+                    border = look.cardBorder,
+                    shadowElevation = look.cardElevation,
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        content = formContent,
+                    )
+                }
+            }
+
+            CardStyle.BOX, CardStyle.SOFT, CardStyle.QUIET, CardStyle.CAP, CardStyle.TONAL, CardStyle.CHAMFER -> {
                 val decoratedMod = when (layout.navChrome) {
                     NavChrome.WINAMP_CLASSIC, NavChrome.WIN95_CLASSIC -> containerMod.bevel3DFrame(raised = true, thickness = 2.dp)
-                    NavChrome.FRUTIGER_AERO -> containerMod.frutigerAeroGloss(cornerRadius = 16.dp, tint = cs.surfaceContainerHigh)
                     else -> containerMod
                 }
                 val isBeveled = layout.navChrome == NavChrome.WINAMP_CLASSIC || layout.navChrome == NavChrome.WIN95_CLASSIC
@@ -2857,13 +3003,25 @@ fun LoginScreen(host: ViewerHost) {
 
     if (showAddGridDialog) {
         AddCustomGridDialog(
-            onDismiss = { showAddGridDialog = false },
+            initialUri = scannedCustomGridUri,
+            initialLabel = scannedCustomGridLabel,
+            onApplyScannedInviteCode = { code ->
+                password = code
+                passwordEditedManually = true
+            },
+            onDismiss = {
+                showAddGridDialog = false
+                scannedCustomGridUri = ""
+                scannedCustomGridLabel = ""
+            },
             onAddGrid = { rawUri, nickname ->
                 val added = host.addCustomGrid(rawUri, nickname)
                 gridKey = added.key
                 selectedDest = null
                 if (start.startsWith("uri:")) start = "last"
                 showAddGridDialog = false
+                scannedCustomGridUri = ""
+                scannedCustomGridLabel = ""
             },
         )
     }
@@ -2873,14 +3031,50 @@ fun LoginScreen(host: ViewerHost) {
 private fun AddCustomGridDialog(
     onDismiss: () -> Unit,
     onAddGrid: suspend (rawUri: String, nickname: String) -> Unit,
+    initialUri: String = "",
+    initialLabel: String = "",
+    onApplyScannedInviteCode: (String) -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var uriText by rememberSaveable { mutableStateOf("") }
-    var nicknameText by rememberSaveable { mutableStateOf("") }
+    var uriText by rememberSaveable(initialUri) { mutableStateOf(initialUri) }
+    var nicknameText by rememberSaveable(initialLabel) { mutableStateOf(initialLabel) }
     var probing by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var pendingLocalRegionConfirm by remember { mutableStateOf<PairingPayload.LocalRegion?>(null) }
+
+    val launchGridQrScanner = rememberQrScannerLauncher(
+        onPayloadScanned = { payload ->
+            when (payload) {
+                is PairingPayload.LocalRegion -> {
+                    errorMessage = null
+                    pendingLocalRegionConfirm = payload
+                }
+
+                else -> {
+                    errorMessage = context.getString(R.string.qr_scan_error_unrecognized)
+                }
+            }
+        },
+        onScanError = { message ->
+            errorMessage = message
+        },
+    )
+
+    pendingLocalRegionConfirm?.let { scanned ->
+        ScannedLocalRegionConfirmDialog(
+            payload = scanned,
+            onConfirm = {
+                uriText = scanned.loginUrl
+                nicknameText = scanned.label ?: "Local Region"
+                onApplyScannedInviteCode(scanned.inviteCode)
+                errorMessage = null
+                pendingLocalRegionConfirm = null
+            },
+            onDismiss = { pendingLocalRegionConfirm = null },
+        )
+    }
 
     ThemedDialog(
         title = stringResource(R.string.shell_login_add_custom_grid_2),
@@ -2924,6 +3118,23 @@ private fun AddCustomGridDialog(
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
         )
+        ThemedButton(
+            onClick = launchGridQrScanner,
+            enabled = !probing,
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("custom_grid_scan_qr_button"),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.QrCodeScanner,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.qr_action_scan))
+        }
         ThemedTextField(
             value = uriText,
             onValueChange = {

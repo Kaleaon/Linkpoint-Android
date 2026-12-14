@@ -29,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -39,11 +40,17 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.worlds.MoveInput
 import app.linkpoint.core.worlds.WorldSession
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.input.InputAxesState
+import app.linkpoint.viewer.input.InputConfig
+import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -55,13 +62,17 @@ import app.linkpoint.viewer.world.FilamentRuntimeState
 import app.linkpoint.viewer.world.PlanetRenderer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicReference
 
 private const val HOLD_PAD_TAP_PULSE_MS = 180L
-private const val TURN_YAW_RATE_RAD_PER_SEC = 1.8
-private const val LOOK_PITCH_RATE_RAD_PER_SEC = 1.2
 private const val READOUT_POLL_MS = 250L
+
+internal const val PLANET_TOUCH_TURN_RATE_RAD_PER_SEC = 1.8
+internal const val PLANET_TOUCH_PITCH_RATE_RAD_PER_SEC = 1.2
+internal const val PLANET_LOOK_YAW_RATE_RAD_PER_SEC = 2.2
+internal const val PLANET_LOOK_PITCH_RATE_RAD_PER_SEC = 1.8
 
 private data class PlanetReadoutSnapshot(
     val x: Double,
@@ -71,10 +82,141 @@ private data class PlanetReadoutSnapshot(
 )
 
 /**
+ * Thread-safe merger for [PlanetScreen] touch [PlanetHoldAction] state, one-shot jump latch,
+ * and hardware [InputAxesState] from `host.worldInput`.
+ */
+internal class PlanetInputController(
+    val inputRef: AtomicReference<MoveInput> = AtomicReference(MoveInput.NONE),
+) {
+    private val lock = Any()
+    private var turnLeftHeld = false
+    private var turnRightHeld = false
+    private var lookUpHeld = false
+    private var lookDownHeld = false
+    private var strafeLeftHeld = false
+    private var strafeRightHeld = false
+    private var forwardHeld = false
+    private var backwardHeld = false
+    private var ascendHeld = false
+    private var descendHeld = false
+    private var pendingJump = false
+    private var flyEnabled = false
+    private var hardwareAxes = InputAxesState()
+    private var inputConfig = InputConfig.DEFAULT
+
+    fun setTurnLeft(held: Boolean) = updateLocked { turnLeftHeld = held }
+    fun setTurnRight(held: Boolean) = updateLocked { turnRightHeld = held }
+    fun setLookUp(held: Boolean) = updateLocked { lookUpHeld = held }
+    fun setLookDown(held: Boolean) = updateLocked { lookDownHeld = held }
+    fun setStrafeLeft(held: Boolean) = updateLocked { strafeLeftHeld = held }
+    fun setStrafeRight(held: Boolean) = updateLocked { strafeRightHeld = held }
+    fun setForward(held: Boolean) = updateLocked { forwardHeld = held }
+    fun setBackward(held: Boolean) = updateLocked { backwardHeld = held }
+    fun setAscend(held: Boolean) = updateLocked { ascendHeld = held }
+    fun setDescend(held: Boolean) = updateLocked { descendHeld = held }
+
+    fun setFly(enabled: Boolean) = updateLocked {
+        flyEnabled = enabled
+        if (!enabled) {
+            ascendHeld = false
+            descendHeld = false
+        }
+    }
+
+    /** Latch a single-tick jump impulse consumed by [consumeForTick] without spawning threads. */
+    fun triggerJump() = updateLocked {
+        pendingJump = true
+    }
+
+    fun updateHardwareInput(axes: InputAxesState, config: InputConfig) = updateLocked {
+        hardwareAxes = axes
+        inputConfig = config
+    }
+
+    /** Clears all held touch/hardware movement and pending jump on lifecycle pause or dispose. */
+    fun resetForPause() {
+        synchronized(lock) {
+            turnLeftHeld = false
+            turnRightHeld = false
+            lookUpHeld = false
+            lookDownHeld = false
+            strafeLeftHeld = false
+            strafeRightHeld = false
+            forwardHeld = false
+            backwardHeld = false
+            ascendHeld = false
+            descendHeld = false
+            pendingJump = false
+            hardwareAxes = InputAxesState()
+            inputRef.set(MoveInput.NONE)
+        }
+    }
+
+    /** Restores merged state (such as active fly toggle) when the screen resumes. */
+    fun syncOnResume(axes: InputAxesState, config: InputConfig) = updateLocked {
+        hardwareAxes = axes
+        inputConfig = config
+    }
+
+    /**
+     * Reads the merged [MoveInput] for the current renderer frame and atomically consumes
+     * any latched one-shot jump impulse so it fires for a single simulation tick.
+     */
+    fun consumeForTick(): MoveInput = synchronized(lock) {
+        val merged = buildMergedInputLocked(includeJumpLatch = true)
+        if (pendingJump) {
+            pendingJump = false
+            inputRef.set(buildMergedInputLocked(includeJumpLatch = false))
+        } else {
+            inputRef.set(merged)
+        }
+        merged
+    }
+
+    private fun updateLocked(block: () -> Unit) {
+        synchronized(lock) {
+            block()
+            inputRef.set(buildMergedInputLocked(includeJumpLatch = true))
+        }
+    }
+
+    private fun buildMergedInputLocked(includeJumpLatch: Boolean): MoveInput {
+        val touchForward = (if (forwardHeld) 1.0 else 0.0) - (if (backwardHeld) 1.0 else 0.0)
+        val touchStrafe = (if (strafeRightHeld) 1.0 else 0.0) - (if (strafeLeftHeld) 1.0 else 0.0)
+        val touchYawRate =
+            ((if (turnLeftHeld) 1.0 else 0.0) - (if (turnRightHeld) 1.0 else 0.0)) * PLANET_TOUCH_TURN_RATE_RAD_PER_SEC
+        val touchPitchRate =
+            ((if (lookUpHeld) 1.0 else 0.0) - (if (lookDownHeld) 1.0 else 0.0)) * PLANET_TOUCH_PITCH_RATE_RAD_PER_SEC
+
+        // WorldInput.moveStrafe uses +1 = left, -1 = right; MoveInput.strafe uses +1 = right.
+        val forward = (touchForward + hardwareAxes.moveForward.toDouble()).coerceIn(-1.0, 1.0)
+        val strafe = (touchStrafe - hardwareAxes.moveStrafe.toDouble()).coerceIn(-1.0, 1.0)
+        val yawRate = touchYawRate +
+            hardwareAxes.turnYaw.toDouble() * inputConfig.turnSpeedRadPerSec.toDouble() -
+            hardwareAxes.lookYaw.toDouble() * PLANET_LOOK_YAW_RATE_RAD_PER_SEC
+        val pitchRate = touchPitchRate +
+            hardwareAxes.lookPitch.toDouble() * PLANET_LOOK_PITCH_RATE_RAD_PER_SEC
+        val jump = (includeJumpLatch && pendingJump) || ascendHeld || hardwareAxes.moveUp > 0.5f
+        val descend = descendHeld || hardwareAxes.moveUp < -0.5f
+
+        return MoveInput(
+            strafe = strafe,
+            forward = forward,
+            yawRate = yawRate,
+            pitchRate = pitchRate,
+            jump = jump,
+            descend = descend,
+            fly = flyEnabled,
+        )
+    }
+}
+
+/**
  * B0 manifold planet screen. Controls are accessible press-and-hold / tap actions
  * arranged in a responsive two-tier dock that fits inside 360dp viewports at default
- * and 200% font scale. Movement intent is written into an [AtomicReference] the
- * renderer reads each frame; the session itself is f64 world space (see [WorldSession]).
+ * and 200% font scale. Movement intent is merged from touch controls and `host.worldInput`
+ * into an [AtomicReference] the renderer reads each frame; the session itself is f64
+ * world space (see [WorldSession]).
  */
 @Composable
 fun PlanetScreen(
@@ -84,8 +226,10 @@ fun PlanetScreen(
 ) {
     val performHaptic = rememberHapticPerformer()
     val look = LocalLinkpointLook.current
-    val inputRef = remember(session) { AtomicReference(MoveInput.NONE) }
+    val inputController = remember(session) { PlanetInputController() }
+    val lifecycleOwner = LocalLifecycleOwner.current
     var fly by rememberSaveable { mutableStateOf(false) }
+    var hudControlFocused by remember { mutableStateOf(false) }
     var readoutSnapshot by remember(session) {
         val initial = session.state
         mutableStateOf(
@@ -105,21 +249,75 @@ fun PlanetScreen(
         )
     }
 
-    fun update(transform: (MoveInput) -> MoveInput) {
-        val _ = inputRef.updateAndGet(transform)
-    }
-
     BackHandler {
         host.leaveWorld()
     }
 
     LaunchedEffect(session, fly) {
-        update { it.copy(fly = fly, descend = if (fly) it.descend else false) }
+        inputController.setFly(fly)
     }
 
-    DisposableEffect(session) {
+    LaunchedEffect(hudControlFocused) {
+        host.worldInput.viewportFocused = !hudControlFocused
+    }
+
+    DisposableEffect(lifecycleOwner, host.worldInput, inputController) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    host.worldInput.overlayOpen = false
+                    host.worldInput.viewportFocused = !hudControlFocused
+                    host.worldInput.worldActive = true
+                    inputController.syncOnResume(host.worldInput.axes.value, host.worldInput.config.value)
+                }
+
+                Lifecycle.Event.ON_PAUSE -> {
+                    host.worldInput.worldActive = false
+                    host.worldInput.clearHeld()
+                    inputController.resetForPause()
+                }
+
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            host.worldInput.overlayOpen = false
+            host.worldInput.viewportFocused = !hudControlFocused
+            host.worldInput.worldActive = true
+            inputController.syncOnResume(host.worldInput.axes.value, host.worldInput.config.value)
+        }
         onDispose {
-            inputRef.set(MoveInput.NONE)
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            host.worldInput.worldActive = false
+            host.worldInput.viewportFocused = true
+            host.worldInput.clearHeld()
+            inputController.resetForPause()
+        }
+    }
+
+    LaunchedEffect(host.worldInput, inputController) {
+        combine(host.worldInput.axes, host.worldInput.config) { axes, config -> axes to config }
+            .collect { (axes, config) ->
+                inputController.updateHardwareInput(axes, config)
+            }
+    }
+
+    LaunchedEffect(host.worldInput, inputController) {
+        host.worldInput.actions.collect { action ->
+            if (action == WorldAction.TOGGLE_FLY) {
+                val nextFly = !fly
+                fly = nextFly
+                inputController.setFly(nextFly)
+            }
+        }
+    }
+
+    LaunchedEffect(host.worldInput, inputController) {
+        host.worldInput.movementPulses.collect { action ->
+            if (action == WorldAction.JUMP_FLY_UP && !fly) {
+                inputController.triggerJump()
+            }
         }
     }
 
@@ -175,7 +373,7 @@ fun PlanetScreen(
                 factory = { ctx ->
                     SurfaceView(ctx).also { sv ->
                         try {
-                            val renderer = PlanetRenderer(ctx, session) { inputRef.get() }
+                            val renderer = PlanetRenderer(ctx, session) { inputController.consumeForTick() }
                             sv.holder.addCallback(renderer)
                             sv.tag = renderer
                         } catch (t: Throwable) {
@@ -206,7 +404,8 @@ fun PlanetScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .systemBarsPadding()
-                    .padding(12.dp),
+                    .padding(12.dp)
+                    .onFocusChanged { hudControlFocused = it.hasFocus },
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 ThemedHudSurface(modifier = Modifier.fillMaxWidth()) {
@@ -274,7 +473,7 @@ fun PlanetScreen(
                                 contentPadding = upperPillPadding,
                                 modifier = mod.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             ) { held ->
-                                update { it.copy(pitchRate = if (held) LOOK_PITCH_RATE_RAD_PER_SEC else 0.0) }
+                                inputController.setLookUp(held)
                             }
                         }
                         val lookDownControl: @Composable (Modifier) -> Unit = { mod ->
@@ -288,7 +487,7 @@ fun PlanetScreen(
                                 contentPadding = upperPillPadding,
                                 modifier = mod.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             ) { held ->
-                                update { it.copy(pitchRate = if (held) -LOOK_PITCH_RATE_RAD_PER_SEC else 0.0) }
+                                inputController.setLookDown(held)
                             }
                         }
                         val jumpControl: @Composable (Modifier) -> Unit = { mod ->
@@ -305,7 +504,14 @@ fun PlanetScreen(
                                 contentPadding = upperPillPadding,
                                 modifier = mod.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             ) { held ->
-                                update { it.copy(jump = held) }
+                                if (fly) {
+                                    inputController.setAscend(held)
+                                } else {
+                                    if (held) {
+                                        inputController.triggerJump()
+                                    }
+                                    inputController.setAscend(false)
+                                }
                             }
                         }
                         val descendControl: @Composable (Modifier) -> Unit = { mod ->
@@ -320,7 +526,7 @@ fun PlanetScreen(
                                 contentPadding = upperPillPadding,
                                 modifier = mod.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             ) { held ->
-                                update { it.copy(descend = held) }
+                                inputController.setDescend(held)
                             }
                         }
                         val flyControl: @Composable (Modifier) -> Unit = { mod ->
@@ -329,7 +535,7 @@ fun PlanetScreen(
                                     val nextFly = !fly
                                     performHaptic(if (nextFly) HapticEffect.TOGGLE_ON else HapticEffect.TOGGLE_OFF)
                                     fly = nextFly
-                                    update { it.copy(fly = nextFly, descend = if (nextFly) it.descend else false) }
+                                    inputController.setFly(nextFly)
                                 },
                                 variant = if (fly) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
                                 contentPadding = upperPillPadding,
@@ -399,7 +605,7 @@ fun PlanetScreen(
                                         border = pillBorder,
                                         modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 56.dp),
                                     ) { held ->
-                                        update { it.copy(yawRate = if (held) TURN_YAW_RATE_RAD_PER_SEC else 0.0) }
+                                        inputController.setTurnLeft(held)
                                     }
                                     PlanetHoldAction(
                                         label = "⟳",
@@ -409,7 +615,7 @@ fun PlanetScreen(
                                         border = pillBorder,
                                         modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 56.dp),
                                     ) { held ->
-                                        update { it.copy(yawRate = if (held) -TURN_YAW_RATE_RAD_PER_SEC else 0.0) }
+                                        inputController.setTurnRight(held)
                                     }
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -421,7 +627,7 @@ fun PlanetScreen(
                                         border = pillBorder,
                                         modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 56.dp),
                                     ) { held ->
-                                        update { it.copy(strafe = if (held) -1.0 else 0.0) }
+                                        inputController.setStrafeLeft(held)
                                     }
                                     PlanetHoldAction(
                                         label = "▶",
@@ -431,7 +637,7 @@ fun PlanetScreen(
                                         border = pillBorder,
                                         modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 56.dp),
                                     ) { held ->
-                                        update { it.copy(strafe = if (held) 1.0 else 0.0) }
+                                        inputController.setStrafeRight(held)
                                     }
                                 }
                             }
@@ -446,7 +652,7 @@ fun PlanetScreen(
                                     border = pillBorder,
                                     modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 56.dp),
                                 ) { held ->
-                                    update { it.copy(forward = if (held) 1.0 else 0.0) }
+                                    inputController.setForward(held)
                                 }
                                 PlanetHoldAction(
                                     label = "▼",
@@ -456,7 +662,7 @@ fun PlanetScreen(
                                     border = pillBorder,
                                     modifier = Modifier.defaultMinSize(minWidth = 56.dp, minHeight = 56.dp),
                                 ) { held ->
-                                    update { it.copy(forward = if (held) -1.0 else 0.0) }
+                                    inputController.setBackward(held)
                                 }
                             }
                         }

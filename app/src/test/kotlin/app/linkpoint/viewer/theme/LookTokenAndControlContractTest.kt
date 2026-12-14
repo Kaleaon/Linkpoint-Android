@@ -67,7 +67,7 @@ class LookTokenAndControlContractTest {
         assertFalse(LayoutPacks.BRUTALIST.look.chips)
         assertEquals(4.dp, LayoutPacks.BRUTALIST.look.gap)
 
-        assertEquals(CardStyle.SOFT, LayoutPacks.SKEUOMORPH.look.card)
+        assertEquals(CardStyle.BEVEL, LayoutPacks.SKEUOMORPH.look.card)
         assertEquals(HeadStyle.STACK, LayoutPacks.SKEUOMORPH.look.head)
         assertEquals(SegStyle.FILL, LayoutPacks.SKEUOMORPH.look.seg)
 
@@ -93,8 +93,8 @@ class LookTokenAndControlContractTest {
         assertFalse(LayoutPacks.PRESS.look.chips)
         assertNotNull("Press editorial layout must define reading measure", LayoutPacks.PRESS.look.measure)
 
-        assertEquals(CardStyle.SOFT, LayoutPacks.FRUTIGER_AERO.look.card)
-        assertEquals(CardStyle.SOFT, LayoutPacks.LIQUID_GLASS.look.card)
+        assertEquals(CardStyle.GLOSS, LayoutPacks.FRUTIGER_AERO.look.card)
+        assertEquals(CardStyle.FROSTED, LayoutPacks.LIQUID_GLASS.look.card)
         assertEquals(CardStyle.TONAL, LayoutPacks.M3_EXPRESSIVE.look.card)
         assertEquals(CardStyle.CHAMFER, LayoutPacks.STARGATE.look.card)
         assertEquals(CardStyle.CHAMFER, LayoutPacks.CYBERPUNK.look.card)
@@ -102,10 +102,12 @@ class LookTokenAndControlContractTest {
 
         // Canonical retro_os resolves cleanly alongside saved win95 keys
         assertEquals(LayoutPacks.WIN95, LayoutPacks.byKey("retro_os"))
+        assertEquals(LayoutPacks.WIN95, LayoutPacks.byKey("retro-os"))
         assertEquals(LayoutPacks.WIN95, LayoutPacks.byKey("win95"))
         assertTrue(LayoutPacks.isCanonical("retro_os"))
+        assertTrue(LayoutPacks.isCanonical("retro-os"))
         assertTrue(LayoutPacks.isCanonical("win95"))
-        assertEquals(HeadStyle.SWEEP, LayoutPacks.WIN95.look.head)
+        assertEquals(HeadStyle.STACK, LayoutPacks.WIN95.look.head)
         assertEquals(CardStyle.BOX, LayoutPacks.WIN95.look.card)
         assertEquals(SegStyle.FILL, LayoutPacks.WIN95.look.seg)
         assertFalse(LayoutPacks.WIN95.look.chips)
@@ -113,8 +115,8 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
-    fun lookResolverEnforcesWcagContrastAcrossAll56PalettesBy17LayoutPacks() {
-        assertEquals(62, Palettes.ALL.size)
+    fun lookResolverEnforcesWcagContrastAcrossAll64PalettesBy21LayoutPacks() {
+        assertEquals(64, Palettes.ALL.size)
         assertEquals(21, LayoutPacks.ALL.size)
         for (palette in Palettes.ALL) {
             for (layout in LayoutPacks.ALL) {
@@ -125,6 +127,13 @@ class LookTokenAndControlContractTest {
 
                 assertEquals(layout.look, resolved.look)
                 assertEquals(layout.key, resolved.layoutKey)
+                val expectedTreatment = when (layout.look.card) {
+                    CardStyle.BEVEL -> SurfaceTreatment.BEVEL
+                    CardStyle.GLOSS -> SurfaceTreatment.GLOSS
+                    CardStyle.FROSTED -> SurfaceTreatment.FROSTED
+                    else -> SurfaceTreatment.STANDARD
+                }
+                assertEquals("$tag surfaceTreatment must match CardStyle", expectedTreatment, resolved.surfaceTreatment)
                 assertNotNull("$tag controlTrackShape must be resolved", resolved.controlTrackShape)
                 assertNotNull("$tag progressTrackShape must be resolved", resolved.progressTrackShape)
                 assertTrue("$tag controlBorderWidth must be >= 1dp", resolved.controlBorderWidth >= 1.dp)
@@ -440,12 +449,16 @@ class LookTokenAndControlContractTest {
         assertEquals(LoginHeaderStyle.CYBERPUNK_HUD, cyberpunk.loginHeaderStyle)
         assertEquals(PreviewCardChrome.CYBERPUNK_CHAMFER, cyberpunk.previewCardChrome)
 
-        // Spot-check preserved existing packs
+        // Spot-check preserved existing packs & v3 surface treatments
         assertEquals(SliderTrackStyle.SEGMENTED_BLOCKS, resolvedByKey.getValue(LayoutPacks.PIP_BOY.key).sliderTrackStyle)
         assertEquals(SliderTrackStyle.SEGMENTED_PILLS, resolvedByKey.getValue(LayoutPacks.LCARS.key).sliderTrackStyle)
         assertEquals(LoginHeaderStyle.NONE, resolvedByKey.getValue(LayoutPacks.POLISHED.key).loginHeaderStyle)
         assertEquals(PreviewCardChrome.STANDARD, resolvedByKey.getValue(LayoutPacks.POLISHED.key).previewCardChrome)
         assertEquals(PreviewCardChrome.LIQUID_GLASS, resolvedByKey.getValue(LayoutPacks.LIQUID_GLASS.key).previewCardChrome)
+        assertEquals(SurfaceTreatment.BEVEL, resolvedByKey.getValue(LayoutPacks.SKEUOMORPH.key).surfaceTreatment)
+        assertEquals(SurfaceTreatment.GLOSS, resolvedByKey.getValue(LayoutPacks.FRUTIGER_AERO.key).surfaceTreatment)
+        assertEquals(SurfaceTreatment.FROSTED, resolvedByKey.getValue(LayoutPacks.LIQUID_GLASS.key).surfaceTreatment)
+        assertEquals(SurfaceTreatment.STANDARD, resolvedByKey.getValue(LayoutPacks.POLISHED.key).surfaceTreatment)
     }
 
     @Test

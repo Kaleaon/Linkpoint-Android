@@ -609,7 +609,8 @@
     <string name="world_confirm_derender_perm_message">Oculta \"%1$s\" permanentemente da sua visualização 3D e o adiciona à sua lista negra local de recursos até que você o remova.</string>
     <string name="world_confirm_derender_perm_action">Desrenderizar (Perm.)</string>
     <string name="world_quick_prefs_audio_section">Áudio e sinais</string>
-    <string name="world_quick_prefs_audio_master_mute">Silenciar tudo</string>
+    <string name="world_quick_prefs_audio_master_mute">Silenciar áudio do mundo</string>
+    <string name="world_quick_prefs_audio_ui_chimes">Sinos da interface</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>
     <string name="world_quick_prefs_audio_im_groups">MI e grupos</string>
     <string name="world_quick_prefs_audio_offers">Ofertas</string>
@@ -640,6 +641,15 @@
     <string name="world_tool_dock_detent_peek">Cabeçalho recolhido</string>
     <string name="world_tool_dock_detent_compact">Altura compacta</string>
     <string name="world_tool_dock_detent_expanded">Altura expandida</string>
+    <string name="teleport_failed_with_reason">Falha no teletransporte: %1$s</string>
+    <string name="teleport_error_no_host">Não foi possível localizar o destino do teletransporte. A região pode estar offline ou não existir mais.</string>
+    <string name="teleport_error_landmark_not_found">Não foi possível encontrar o destino do marco.</string>
+    <string name="teleport_error_region_full">A região de destino está cheia.</string>
+    <string name="teleport_error_access_denied">O acesso ao destino do teletransporte está restrito.</string>
+    <string name="teleport_error_maturity_restricted">As configurações de classificação etária da sua conta não permitem acesso a este destino.</string>
+    <string name="teleport_error_payment_info_required">O destino exige informações de pagamento cadastradas.</string>
+    <string name="teleport_error_in_progress">Outro teletransporte já está em andamento.</string>
+    <string name="teleport_error_cancelled">O teletransporte foi cancelado.</string>
 
     <string name="hud_layout_section_title">Sobreposições HUD e margens</string>
     <string name="hud_layout_panel_subtitle">Escala %1$d%% · Margem H %2$d%% · S %3$d%% · I %4$d%%</string>
