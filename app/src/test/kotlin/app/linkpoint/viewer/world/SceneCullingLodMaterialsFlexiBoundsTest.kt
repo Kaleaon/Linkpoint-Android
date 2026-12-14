@@ -173,12 +173,12 @@ class SceneCullingLodMaterialsFlexiBoundsTest {
         // Verify source wiring in WorldRenderer and HudRenderer.
         val worldRendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
         assertTrue(
-            "WorldRenderer.facesFor must accept optional preferredLod: String? = null",
-            worldRendererSrc.contains("internal fun facesFor(o: SimObject, distance: Float, preferredLod: String? = null)"),
+            "WorldRenderer.facesFor must accept optional lodOverride: String? = null",
+            worldRendererSrc.contains("internal fun facesFor(o: SimObject, distance: Float, lodOverride: String? = null)"),
         )
         assertTrue(
-            "WorldRenderer.syncObjects must pass preferredLod = meshLod into facesFor",
-            worldRendererSrc.contains("facesFor(o, dist, preferredLod = meshLod)"),
+            "WorldRenderer.syncObjects must pass lodOverride = meshLod into facesFor",
+            worldRendererSrc.contains("facesFor(o, dist, lodOverride = meshLod)"),
         )
         val hudRendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/HudRenderer.kt")
         assertTrue(
