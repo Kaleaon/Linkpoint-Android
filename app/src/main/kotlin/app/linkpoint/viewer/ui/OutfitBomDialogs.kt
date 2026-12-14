@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.RemoveCircleOutline
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +57,7 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -76,7 +76,7 @@ fun SaveOutfitDialog(
     onSave: (String) -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.settings_outfit_bom_dialogs_save_current_outfit)) },
         text = {
@@ -119,7 +119,7 @@ fun RenameOutfitDialog(
     onRename: (String) -> Unit,
 ) {
     var name by remember(initialName) { mutableStateOf(initialName) }
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.settings_outfit_bom_dialogs_rename_outfit)) },
         text = {
@@ -158,7 +158,7 @@ fun AttachmentPointPickerDialog(
     onSelect: (encodedAttachmentPt: Int, pointName: String, add: Boolean) -> Unit,
 ) {
     var addMode by remember { mutableStateOf(true) }
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.social_outfit_attach_item_title, itemName)) },
         text = {
@@ -231,7 +231,7 @@ fun SaveShapeAsDialog(
     onSave: (String) -> Unit,
 ) {
     var name by remember(initialName) { mutableStateOf(initialName.take(63)) }
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.settings_outfit_bom_dialogs_save_shape_title)) },
         text = {

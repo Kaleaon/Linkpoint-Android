@@ -16,7 +16,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /** Active region Server-Side Appearance (SSA) capability & SimulatorFeatures state. */
@@ -85,10 +84,10 @@ class AppearanceBakeCoordinator(
 
     private val regionGeneration = AtomicLong(0L)
     private val mutationMutex = Mutex()
-    private val pendingMutations = AtomicInteger(0)
     private val cofVersionStale = AtomicBoolean(false)
 
     private val scheduleLock = Any()
+    private var pendingMutations = 0
     private var bakeJob: Job? = null
     private var pendingRebake = false
     private var pendingSyncNeeded = false
@@ -210,9 +209,9 @@ class AppearanceBakeCoordinator(
             }
             return
         }
-        pendingMutations.incrementAndGet()
-        if (triggerSync) {
-            synchronized(scheduleLock) {
+        synchronized(scheduleLock) {
+            pendingMutations++
+            if (triggerSync) {
                 pendingSyncNeeded = true
                 bakeJob?.cancel()
                 bakeJob = null
@@ -224,10 +223,10 @@ class AppearanceBakeCoordinator(
                     runCatching { mutation() }
                 }
             } finally {
-                val remaining = pendingMutations.decrementAndGet()
                 val shouldSchedule =
                     synchronized(scheduleLock) {
-                        val needed = pendingSyncNeeded && remaining == 0
+                        pendingMutations--
+                        val needed = pendingSyncNeeded && pendingMutations == 0
                         if (needed) pendingSyncNeeded = false
                         needed
                     }
@@ -246,9 +245,9 @@ class AppearanceBakeCoordinator(
         triggerSync: Boolean = true,
         mutation: suspend () -> T,
     ): T {
-        pendingMutations.incrementAndGet()
-        if (triggerSync) {
-            synchronized(scheduleLock) {
+        synchronized(scheduleLock) {
+            pendingMutations++
+            if (triggerSync) {
                 pendingSyncNeeded = true
                 bakeJob?.cancel()
                 bakeJob = null
@@ -259,10 +258,10 @@ class AppearanceBakeCoordinator(
                 mutation()
             }
         } finally {
-            val remaining = pendingMutations.decrementAndGet()
             val shouldSchedule =
                 synchronized(scheduleLock) {
-                    val needed = pendingSyncNeeded && remaining == 0
+                    pendingMutations--
+                    val needed = pendingSyncNeeded && pendingMutations == 0
                     if (needed) pendingSyncNeeded = false
                     needed
                 }
@@ -286,13 +285,13 @@ class AppearanceBakeCoordinator(
         synchronized(scheduleLock) {
             bakeJob?.cancel()
             bakeJob = null
-            if (pendingMutations.get() == 0) {
+            if (pendingMutations == 0) {
                 pendingSyncNeeded = false
             }
         }
         return mutationMutex.withLock {
             synchronized(scheduleLock) {
-                if (pendingMutations.get() == 0) {
+                if (pendingMutations == 0) {
                     pendingSyncNeeded = false
                     bakeJob?.cancel()
                     bakeJob = null
@@ -313,17 +312,23 @@ class AppearanceBakeCoordinator(
         forcedRebakeIndices: Set<Int> = emptySet(),
     ) {
         if (!isConnected()) return
-        if (isSsaEnabled && pendingMutations.get() > 0) {
-            synchronized(scheduleLock) {
-                pendingSyncNeeded = true
-                if (isRebake) pendingRebake = true
-                pendingForcedRebakeIndices.addAll(forcedRebakeIndices)
-                bakeJob?.cancel()
-                bakeJob = null
-            }
-            return
-        }
-        if (immediate && !isSsaEnabled) {
+        val ssaEnabled = isSsaEnabled
+        if (ssaEnabled) {
+            val deferred =
+                synchronized(scheduleLock) {
+                    if (pendingMutations > 0) {
+                        pendingSyncNeeded = true
+                        if (isRebake) pendingRebake = true
+                        pendingForcedRebakeIndices.addAll(forcedRebakeIndices)
+                        bakeJob?.cancel()
+                        bakeJob = null
+                        true
+                    } else {
+                        false
+                    }
+                }
+            if (deferred) return
+        } else if (immediate) {
             val (effectiveRebake, combinedIndices) = synchronized(scheduleLock) {
                 bakeJob?.cancel()
                 bakeJob = null
@@ -396,19 +401,21 @@ class AppearanceBakeCoordinator(
                         delay(debounceMs)
                     }
                     if (!isActive || !isConnected() || regionGeneration.get() != generation) return@launch
-                    if (isSsaEnabled && pendingMutations.get() > 0) {
-                        synchronized(scheduleLock) { pendingSyncNeeded = true }
-                        return@launch
-                    }
+                    val ssaEnabled = isSsaEnabled
                     val (rebake, indices) =
                         synchronized(scheduleLock) {
-                            val r = pendingRebake
-                            val idx = pendingForcedRebakeIndices.toSet()
-                            pendingRebake = false
-                            pendingForcedRebakeIndices.clear()
-                            r to idx
-                        }
-                    if (!isSsaEnabled) {
+                            if (ssaEnabled && pendingMutations > 0) {
+                                pendingSyncNeeded = true
+                                null
+                            } else {
+                                val r = pendingRebake
+                                val idx = pendingForcedRebakeIndices.toSet()
+                                pendingRebake = false
+                                pendingForcedRebakeIndices.clear()
+                                r to idx
+                            }
+                        } ?: return@launch
+                    if (!ssaEnabled) {
                         dispatchLegacyAppearance(rebake, indices)
                         return@launch
                     }

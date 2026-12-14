@@ -36,7 +36,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -82,6 +82,7 @@ import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.LeftStickMode
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -1067,7 +1068,7 @@ fun AssignGamepadButtonDialog(
         }
     }
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1182,6 +1183,7 @@ fun VisualGamepadButtonPickerGrid(
     pressedButtons: Set<Int>,
     onPickButtonCode: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    onButtonFocusChanged: ((Int, Boolean) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val currentCode = config.gamepadBindings[action] ?: 0
@@ -1250,6 +1252,7 @@ fun VisualGamepadButtonPickerGrid(
                         modifier = Modifier
                             .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
+                            .onFocusChanged { onButtonFocusChanged?.invoke(code, it.isFocused) }
                             .semantics {
                                 contentDescription = ControllerMappingAccessibility.pickerChipContentDescription(spec, owner)
                             }
