@@ -33,7 +33,9 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.ResponseBody
+import java.net.URI
 import java.net.UnknownHostException
+import java.net.UnknownServiceException
 
 enum class StreamStatus { IDLE, PREPARING, PLAYING, PAUSED, ERROR }
 
@@ -221,6 +223,7 @@ internal class StreamPlayer(
         val visited = HashSet<String>()
         var lastHttpFailure: Int? = null
         var sawBlockedTarget = false
+        var sawCleartextBlocked = false
         var discoveredTitle = initialTitle
 
         while (queue.isNotEmpty()) {
@@ -297,14 +300,24 @@ internal class StreamPlayer(
                 Log.w(TAG, "Stream preflight error for $url: ${e.message}")
                 val blocked = e is BlockedMediaTargetException ||
                     (e is UnknownHostException && e.message?.startsWith("Blocked non-public media") == true)
-                if (blocked) {
-                    sawBlockedTarget = true
-                    null
-                } else if (queue.isEmpty() && lastHttpFailure == null && !sawBlockedTarget) {
-                    // Transient IO errors may still succeed via ExoPlayer or next candidate.
-                    ProbeOutcome.Playable(listOf(url), initialIsHls || StreamUrlResolver.isHlsUrl(url), discoveredTitle)
-                } else {
-                    null
+                when {
+                    blocked -> {
+                        sawBlockedTarget = true
+                        null
+                    }
+                    isCleartextBlocked(e) -> {
+                        sawCleartextBlocked = true
+                        val httpsCandidate = upgradeToHttpsIfHttp(url)
+                        if (httpsCandidate != null && httpsCandidate !in visited) {
+                            queue.addFirst(httpsCandidate)
+                        }
+                        null
+                    }
+                    queue.isEmpty() && lastHttpFailure == null && !sawBlockedTarget && !sawCleartextBlocked -> {
+                        // Transient IO errors may still succeed via ExoPlayer or next candidate.
+                        ProbeOutcome.Playable(listOf(url), initialIsHls || StreamUrlResolver.isHlsUrl(url), discoveredTitle)
+                    }
+                    else -> null
                 }
             }
 
@@ -314,7 +327,11 @@ internal class StreamPlayer(
         val errMsg = when (val code = lastHttpFailure) {
             404, 410 -> "Stream offline (HTTP $code)"
             401, 403 -> "Stream access denied (HTTP $code)"
-            null -> if (sawBlockedTarget) "Blocked non-public stream URL" else "No playable stream URL found"
+            null -> when {
+                sawBlockedTarget -> "Blocked non-public stream URL"
+                sawCleartextBlocked -> "Stream requires HTTPS (cleartext HTTP blocked)"
+                else -> "No playable stream URL found"
+            }
             else -> "Stream unavailable (HTTP $code)"
         }
         return ProbeOutcome.Failed(errMsg)
@@ -327,22 +344,29 @@ internal class StreamPlayer(
         }
         // Only pre-fetch body if the URL looks like a playlist (.pls / .m3u / .xspf) so we don't stall live audio streams.
         if (StreamUrlResolver.looksLikePlaylistUrl(rawUrl)) {
-            val bodyAndType = runCatching {
-                val req = Request.Builder()
-                    .url(rawUrl)
-                    .header("User-Agent", USER_AGENT)
-                    .build()
-                val playlistHttp = cacheController?.cachingOkHttpClient ?: okHttp
-                playlistHttp.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return@use null
-                    val ct = resp.header("Content-Type")
-                    val text = readBoundedPlaylistText(resp.body)
-                    text to ct
+            val playlistCandidates = listOfNotNull(rawUrl, upgradeToHttpsIfHttp(rawUrl)).distinct()
+            for (playlistUrl in playlistCandidates) {
+                var cleartextRejected = false
+                val bodyAndType = runCatching {
+                    val req = Request.Builder()
+                        .url(playlistUrl)
+                        .header("User-Agent", USER_AGENT)
+                        .build()
+                    val playlistHttp = cacheController?.cachingOkHttpClient ?: okHttp
+                    playlistHttp.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) return@use null
+                        val ct = resp.header("Content-Type")
+                        val text = readBoundedPlaylistText(resp.body)
+                        text to ct
+                    }
+                }.onFailure { err ->
+                    cleartextRejected = isCleartextBlocked(err)
+                }.getOrNull()
+                if (bodyAndType != null) {
+                    val parsed = StreamUrlResolver.parsePlaylistBody(bodyAndType.first, playlistUrl, bodyAndType.second)
+                    if (parsed != null) return parsed
                 }
-            }.getOrNull()
-            if (bodyAndType != null) {
-                val parsed = StreamUrlResolver.parsePlaylistBody(bodyAndType.first, rawUrl, bodyAndType.second)
-                if (parsed != null) return parsed
+                if (!cleartextRejected) break
             }
         }
         return StreamUrlResolver.buildCandidates(rawUrl)
@@ -449,7 +473,11 @@ internal class StreamPlayer(
                     openCurrentCandidate()
                     return
                 }
-                // 2. Never retry permanent HTTP errors (e.g. 404 Not Found / 410 Gone / 403 Forbidden).
+                // 2. Never retry permanent policy or HTTP errors (cleartext blocked, 404/410/403).
+                if (isCleartextBlocked(error)) {
+                    emit(StreamStatus.ERROR, "Stream requires HTTPS (cleartext HTTP blocked)", meta)
+                    return
+                }
                 if (httpCode != null && StreamUrlResolver.isPermanentHttpFailure(httpCode)) {
                     emit(StreamStatus.ERROR, "Stream offline (HTTP $httpCode)", meta)
                     return
@@ -498,6 +526,40 @@ internal class StreamPlayer(
         }
         return null
     }
+
+    private fun isCleartextBlocked(error: Throwable?): Boolean {
+        var cur: Throwable? = error
+        var depth = 0
+        while (cur != null && depth < 10) {
+            if (cur is UnknownServiceException) {
+                val msg = cur.message.orEmpty()
+                if (msg.contains("CLEARTEXT", ignoreCase = true) ||
+                    msg.contains("network security policy", ignoreCase = true)
+                ) {
+                    return true
+                }
+            }
+            cur = cur.cause
+            depth++
+        }
+        return false
+    }
+
+    private fun upgradeToHttpsIfHttp(url: String): String? = runCatching {
+        val uri = URI(url.trim())
+        if (!uri.scheme.equals("http", ignoreCase = true)) return@runCatching null
+        val port = if (uri.port == 80) -1 else uri.port
+        val upgraded = URI(
+            "https",
+            uri.userInfo,
+            uri.host,
+            port,
+            uri.path,
+            uri.query,
+            uri.fragment,
+        ).toString()
+        if (StreamUrlResolver.isPlayableHttpUrl(upgraded)) upgraded else null
+    }.getOrNull()
 
     private fun readBoundedPlaylistText(body: ResponseBody, maxBytes: Long = MAX_PLAYLIST_BYTES): String {
         val src = body.source()
