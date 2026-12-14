@@ -11279,11 +11279,21 @@ class ViewerSession(
         _appearanceEditingDirty.value = dirty
     }
 
+    private fun resolveWornWearable(wearableType: WearableType, itemId: UUID? = null): WornWearable? {
+        val layers = _wornWearables.value[wearableType].orEmpty()
+        return if (itemId != null) {
+            layers.firstOrNull { it.itemId == itemId }
+        } else {
+            layers.lastOrNull()
+        }
+    }
+
     private fun findLoadedWornItem(
         wearableType: WearableType,
+        itemId: UUID? = null,
         state: InventoryState = _inventory.value,
     ): InventoryItem? {
-        val worn = _wornWearables.value[wearableType]?.lastOrNull() ?: return null
+        val worn = resolveWornWearable(wearableType, itemId) ?: return null
         if (worn.itemId == Messages.NULL_UUID) return null
         val found = state.findItem(worn.itemId) ?: return null
         val resolved = state.resolveItem(found)
@@ -11312,12 +11322,15 @@ class ViewerSession(
         return resolved.takeUnless { it.assetType == AT_LINK }
     }
 
-    private suspend fun resolveAuthoritativeWornItem(wearableType: WearableType): InventoryItem? {
-        val worn = _wornWearables.value[wearableType]?.lastOrNull()
+    private suspend fun resolveAuthoritativeWornItem(
+        wearableType: WearableType,
+        itemId: UUID? = null,
+    ): InventoryItem? {
+        val worn = resolveWornWearable(wearableType, itemId)
         if (worn != null && worn.itemId != Messages.NULL_UUID) {
             return resolveAuthoritativeInventoryItem(worn.itemId)
         }
-        if (wearableType == WearableType.SHAPE) {
+        if (itemId == null && wearableType == WearableType.SHAPE) {
             val cofId = currentOutfitFolderId() ?: return null
             val cofItems = _inventory.value.items[cofId].orEmpty()
             for (entry in cofItems) {
@@ -12147,37 +12160,45 @@ class ViewerSession(
         return LLWearable.parse(bytes)
     }
 
-    /** Fetch the currently worn wearable asset for [wearableType], or null if nothing is worn in that slot. */
-    suspend fun fetchWornWearable(wearableType: WearableType): LLWearable? {
-        val worn = _wornWearables.value[wearableType]?.lastOrNull() ?: return null
-        val item = resolveAuthoritativeWornItem(wearableType)
+    /**
+     * Fetch the currently worn wearable asset for [wearableType] (or a specific stacked layer
+     * identified by [itemId]), or null if nothing matching is worn in that slot.
+     */
+    suspend fun fetchWornWearable(wearableType: WearableType, itemId: UUID? = null): LLWearable? {
+        val worn = resolveWornWearable(wearableType, itemId) ?: return null
+        val item = resolveAuthoritativeWornItem(wearableType, itemId)
         val assetId = worn.assetId.takeUnless { it == Messages.NULL_UUID } ?: item?.assetId
         if (assetId == null || assetId == Messages.NULL_UUID) return null
         return fetchWearableAsset(assetId, wearableType)
     }
 
-    /** True when the worn wearable in [wearableType] is loaded in inventory and has owner modify permission (`PERM_MODIFY`). */
-    fun canModifyWearable(wearableType: WearableType): Boolean {
-        val item = findLoadedWornItem(wearableType) ?: return false
+    /**
+     * True when the worn wearable in [wearableType] (or specific [itemId] layer) is loaded in
+     * inventory and has owner modify permission (`PERM_MODIFY`). Fails closed when inventory
+     * metadata has not been loaded yet.
+     */
+    fun canModifyWearable(wearableType: WearableType, itemId: UUID? = null): Boolean {
+        val item = findLoadedWornItem(wearableType, itemId) ?: return false
         return item.canModify
     }
 
     /**
-     * True when the worn wearable in [wearableType] can be updated in place:
-     * the session is connected, a wearable is worn in that slot, the resident has modify
-     * permission, and RLVa rules allow modifying that wearable slot.
+     * True when the worn wearable in [wearableType] (or specific [itemId] layer) can be updated
+     * in place: the session is connected, a matching wearable is worn in that slot, the resident
+     * has modify permission, and RLVa rules allow modifying that wearable slot.
      */
-    fun canSaveWearableInPlace(wearableType: WearableType): Boolean {
+    fun canSaveWearableInPlace(wearableType: WearableType, itemId: UUID? = null): Boolean {
         if (_state.value != ConnectionState.CONNECTED || circuit == null) return false
-        if (_wornWearables.value[wearableType].isNullOrEmpty()) return false
-        if (!canModifyWearable(wearableType)) return false
+        if (resolveWornWearable(wearableType, itemId) == null) return false
+        if (!canModifyWearable(wearableType, itemId)) return false
         val layerName = wearableType.rlvaName
         return rlva.canModifyOutfit() && rlva.canAddOutfit(layerName) && rlva.canRemoveOutfit(layerName)
     }
 
     /**
      * Save an edited [LLWearable] in place via standard UDP `AssetUploadRequest` (+ outbound Xfer
-     * for payloads >1000 bytes) and `UpdateInventoryItem`, preserving existing `My Outfits` links.
+     * for payloads >1000 bytes) and `UpdateInventoryItem`, preserving existing `My Outfits` links
+     * and any untouched sibling layers in multi-layer slots.
      * Updates disk cache, `_inventory`, `_wornWearables`, transmits `AgentIsNowWearing`, and sends
      * `AgentSetAppearance` (or triggers an SSA rebake) to update avatar appearance.
      */
@@ -12185,11 +12206,12 @@ class ViewerSession(
         wearableType: WearableType,
         wearable: LLWearable,
         visualParams: ByteArray? = null,
+        itemId: UUID? = null,
     ): UUID {
         requireConnected()
-        val worn = _wornWearables.value[wearableType]?.lastOrNull()
+        val worn = resolveWornWearable(wearableType, itemId)
             ?: throw java.io.IOException("No ${wearableType.label.lowercase()} wearable is currently worn.")
-        val invItem = resolveAuthoritativeWornItem(wearableType)
+        val invItem = resolveAuthoritativeWornItem(wearableType, itemId)
             ?: throw IllegalStateException(
                 "Could not load worn ${wearableType.label.lowercase()} inventory item. Use Save As Copy or retry after loading its folder.",
             )
@@ -12231,8 +12253,10 @@ class ViewerSession(
         val latestLayers = updatedWearables[wearableType].orEmpty()
         updatedWearables[wearableType] = if (latestLayers.any { it.itemId == worn.itemId }) {
             latestLayers.map { if (it.itemId == worn.itemId) updatedWorn else it }
-        } else {
+        } else if (!wearableType.allowsMultipleLayers) {
             listOf(updatedWorn)
+        } else {
+            latestLayers + updatedWorn
         }
         _wornWearables.value = updatedWearables
         transmitWornWearables(updatedWearables)
@@ -12254,8 +12278,9 @@ class ViewerSession(
 
     /**
      * Upload an edited [LLWearable] as a brand-new inventory item in Body Parts or Clothing via
-     * `NewFileAgentInventory`, swap the Current Outfit Folder link, wear the new item, and trigger
-     * a server-side rebake while leaving the original wearable item untouched.
+     * `NewFileAgentInventory`, swap only the targeted layer's Current Outfit Folder link, wear
+     * the new item in that layer's stack position, and trigger a server-side rebake while leaving
+     * the original wearable item and sibling layers untouched.
      *
      * Enforces RLVa `@addoutfit` / `@remoutfit` restrictions before uploading or swapping.
      */
@@ -12266,10 +12291,11 @@ class ViewerSession(
         visualParams: ByteArray? = null,
         targetFolderId: UUID? = null,
         nextOwnerMask: Int = 581632,
+        itemId: UUID? = null,
     ): WornWearable {
         requireConnected()
         val layerName = wearableType.rlvaName
-        val existingInSlot = _wornWearables.value[wearableType]?.lastOrNull()
+        val existingInSlot = resolveWornWearable(wearableType, itemId)
         if (!rlva.canAddOutfit(layerName) || (existingInSlot != null && !rlva.canRemoveOutfit(layerName))) {
             val msg = "Outfit changes are restricted by RLVa"
             _notices.tryEmit(ViewerNotice.Error(msg))

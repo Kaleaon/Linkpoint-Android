@@ -129,7 +129,13 @@ class OutfitsAppearanceErrorHandlingTest {
         )
         assertTrue(
             "OutfitsAppearanceScreen must delegate in-place save gating to canSaveWearableInPlace",
-            src.contains("host.session.canSaveWearableInPlace(selectedSlot)"),
+            src.contains("host.session.canSaveWearableInPlace(selectedSlot, wornItemId)"),
+        )
+        assertTrue(
+            "OutfitsAppearanceScreen must render inline layer chips with stable test tags using ThemedChip",
+            src.contains("testTag(\"appearance_layer_chips\")") &&
+                src.contains("testTag(\"appearance_layer_\${selectedSlot.name.lowercase()}_\$index\")") &&
+                src.contains("ThemedChip("),
         )
         assertTrue(
             "OutfitsAppearanceScreen must also enforce loaded wearable permissions.isModifiable",

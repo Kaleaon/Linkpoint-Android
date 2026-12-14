@@ -1002,10 +1002,13 @@ class InventoryMutationsSessionTest {
                         session.inventory.value.folders[serverFolderId]?.version,
                     )
                     assertEquals(2, chunkIndex)
-                    // Confirm no redundant version oscillations occurred after reaching merged version 9.
+                    // Wait for the asynchronous StateFlow collector to receive the final merged version 9.
+                    eventually { observedVersions.lastOrNull()?.takeIf { it == 9 } }
+                    // Confirm no redundant version oscillations occurred while reaching merged version 9.
                     assertTrue(
                         "Observed versions should end at merged version 9 without redundant state churn: $observedVersions",
-                        observedVersions.isEmpty() || observedVersions.last() == 9,
+                        observedVersions.lastOrNull() == 9 &&
+                            observedVersions.zipWithNext().all { (a, b) -> a < b },
                     )
                 } finally {
                     collectJob.cancel()
