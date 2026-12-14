@@ -2393,6 +2393,28 @@ class InventoryActionLogicTest {
 
     @Test
     fun inventoryScreenGatesToolbarAndOutfitBannerOnCurrentOutfitSubtree() {
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+        val cofSubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000146")
+        val base = sampleState()
+        val state = base.copy(
+            folders = base.folders + mapOf(
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1),
+                cofSubfolderId to InventoryFolder(cofSubfolderId, cofId, "Subfolder", -1, 1),
+            ),
+            loaded = base.loaded + setOf(cofId, cofSubfolderId),
+        )
+        val cofVisible = InventoryActionLogic.resolveVisibleEntries(state, cofId, "", InventoryFilterState(tab = InventoryTab.ALL))
+        val cofContext = InventoryActionLogic.resolveTabFolderContext(state, InventoryTab.ALL, cofId, cofVisible)
+        assertTrue("Current Outfit root must set isInCurrentOutfitSubtree", cofContext.isInCurrentOutfitSubtree)
+        assertFalse("Current Outfit root must disable canCreateInFolder", cofContext.canCreateInFolder)
+        assertFalse("Current Outfit root must disable canWearFolderOutfit", cofContext.canWearFolderOutfit)
+
+        val cofSubVisible = InventoryActionLogic.resolveVisibleEntries(state, cofSubfolderId, "", InventoryFilterState(tab = InventoryTab.ALL))
+        val cofSubContext = InventoryActionLogic.resolveTabFolderContext(state, InventoryTab.ALL, cofSubfolderId, cofSubVisible)
+        assertTrue("Current Outfit subfolder must set isInCurrentOutfitSubtree", cofSubContext.isInCurrentOutfitSubtree)
+        assertFalse("Current Outfit subfolder must disable canCreateInFolder", cofSubContext.canCreateInFolder)
+        assertFalse("Current Outfit subfolder must disable canWearFolderOutfit", cofSubContext.canWearFolderOutfit)
+
         val candidates = listOf(
             File("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
             File("app/src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt"),
@@ -2400,16 +2422,165 @@ class InventoryActionLogicTest {
         val infoSrc = candidates.firstOrNull { it.exists() }?.readText()
             ?: error("Could not locate InfoScreens.kt")
         assertTrue(
-            "InventoryScreen must compute isInCurrentOutfitSubtree",
-            infoSrc.contains("val isInCurrentOutfitSubtree = inv.isCurrentOutfitFolder(current)"),
+            "InventoryScreen must resolve tabContext via InventoryActionLogic.resolveTabFolderContext",
+            infoSrc.contains("InventoryActionLogic.resolveTabFolderContext("),
         )
         assertTrue(
-            "InventoryScreen toolbar creation buttons must be gated on !isInCurrentOutfitSubtree",
-            infoSrc.contains("else if (!visible.isGlobalSearch && !visible.isRecentView && !isInTrashSubtree && !isInCurrentOutfitSubtree)"),
+            "InventoryScreen toolbar creation buttons must be gated on tabContext.canCreateInFolder",
+            infoSrc.contains("else if (tabContext.canCreateInFolder)"),
         )
         assertTrue(
-            "InventoryScreen folder outfit banner must be gated on !isInCurrentOutfitSubtree",
-            infoSrc.contains("if (wearableCountInFolder > 0 && !isInTrashSubtree && !isInCurrentOutfitSubtree)"),
+            "InventoryScreen folder outfit banner must be gated on tabContext.canWearFolderOutfit",
+            infoSrc.contains("if (wearableCountInFolder > 0 && tabContext.canWearFolderOutfit && outfitFolderId != null)"),
         )
+    }
+
+    @Test
+    fun resolveTabFolderContextHandlesAllTabTrashSubtreeAndGlobalSearch() {
+        val base = sampleState()
+        val normalVisible = InventoryActionLogic.resolveVisibleEntries(base, customFolderId, "", InventoryFilterState(tab = InventoryTab.ALL))
+        val normalCtx = InventoryActionLogic.resolveTabFolderContext(base, InventoryTab.ALL, customFolderId, normalVisible)
+        assertEquals(customFolderId, normalCtx.actionFolderId)
+        assertEquals("Builds", normalCtx.actionFolder?.name)
+        assertFalse(normalCtx.isTrashRoot)
+        assertFalse(normalCtx.isInTrashSubtree)
+        assertFalse(normalCtx.isInCurrentOutfitSubtree)
+        assertFalse(normalCtx.canEmptyTrash)
+        assertTrue(normalCtx.canCreateInFolder)
+        assertTrue(normalCtx.canWearFolderOutfit)
+        assertEquals(customFolderId, normalCtx.manualRefreshFolderId)
+        // customFolderId is unloaded in sampleState()
+        assertEquals(customFolderId, normalCtx.unloadedRefreshFolderId)
+
+        val trashVisible = InventoryActionLogic.resolveVisibleEntries(base, trashId, "", InventoryFilterState(tab = InventoryTab.ALL))
+        val trashCtx = InventoryActionLogic.resolveTabFolderContext(base, InventoryTab.ALL, trashId, trashVisible)
+        assertEquals(trashId, trashCtx.actionFolderId)
+        assertTrue(trashCtx.isTrashRoot)
+        assertTrue(trashCtx.isInTrashSubtree)
+        assertTrue(trashCtx.canEmptyTrash)
+        assertFalse(trashCtx.canCreateInFolder)
+        assertFalse(trashCtx.canWearFolderOutfit)
+
+        val trashedSubVisible = InventoryActionLogic.resolveVisibleEntries(base, trashedSubfolderId, "", InventoryFilterState(tab = InventoryTab.ALL))
+        val trashedSubCtx = InventoryActionLogic.resolveTabFolderContext(base, InventoryTab.ALL, trashedSubfolderId, trashedSubVisible)
+        assertFalse(trashedSubCtx.isTrashRoot)
+        assertTrue(trashedSubCtx.isInTrashSubtree)
+        assertFalse(trashedSubCtx.canEmptyTrash)
+        assertFalse(trashedSubCtx.canCreateInFolder)
+        assertFalse(trashedSubCtx.canWearFolderOutfit)
+        // trashedSubfolderId is loaded; unloadedRefreshFolderId selects the first unloaded folder in state.folders.keys
+        assertEquals(texturesId, trashedSubCtx.unloadedRefreshFolderId)
+
+        val searchVisible = InventoryActionLogic.resolveVisibleEntries(base, trashId, "skybox", InventoryFilterState(tab = InventoryTab.ALL))
+        val searchCtx = InventoryActionLogic.resolveTabFolderContext(base, InventoryTab.ALL, trashId, searchVisible)
+        assertTrue(searchVisible.isGlobalSearch)
+        assertFalse(searchCtx.canEmptyTrash)
+        assertFalse(searchCtx.canCreateInFolder)
+        assertFalse(searchCtx.canWearFolderOutfit)
+    }
+
+    @Test
+    fun resolveTabFolderContextTargetsReceivedItemsOnInboxEvenWhenAllTabIsOnTrash() {
+        val inboxId = UUID.fromString("00000000-0000-4000-8000-000000000050")
+        val base = sampleState()
+        val stateWithInbox = base.copy(
+            folders = base.folders + (inboxId to InventoryFolder(inboxId, rootId, "Received Items", 50, 1)),
+        )
+        val inboxVisible = InventoryActionLogic.resolveVisibleEntries(
+            state = stateWithInbox,
+            currentFolderId = trashId,
+            query = "",
+            filter = InventoryFilterState(tab = InventoryTab.INBOX),
+        )
+        val ctx = InventoryActionLogic.resolveTabFolderContext(stateWithInbox, InventoryTab.INBOX, trashId, inboxVisible)
+        assertEquals(inboxId, ctx.actionFolderId)
+        assertEquals("Received Items", ctx.actionFolder?.name)
+        assertFalse("INBOX must not inherit Trash root guard from ALL tab", ctx.isTrashRoot)
+        assertFalse("INBOX must not inherit Trash subtree guard from ALL tab", ctx.isInTrashSubtree)
+        assertFalse("INBOX must hide Empty Trash", ctx.canEmptyTrash)
+        assertTrue("INBOX must allow creating items/folders in Received Items", ctx.canCreateInFolder)
+        assertTrue("INBOX must allow wearing outfit from Received Items", ctx.canWearFolderOutfit)
+        assertEquals(inboxId, ctx.manualRefreshFolderId)
+        assertEquals("Unloaded Received Items must be prioritized for unloadedRefreshFolderId", inboxId, ctx.unloadedRefreshFolderId)
+
+        // When Received Items is already loaded, unloadedRefreshFolderId advances to first unloaded folder.
+        val loadedInboxState = stateWithInbox.copy(loaded = stateWithInbox.loaded + inboxId)
+        val loadedCtx = InventoryActionLogic.resolveTabFolderContext(loadedInboxState, InventoryTab.INBOX, trashId, inboxVisible)
+        assertEquals(inboxId, loadedCtx.manualRefreshFolderId)
+        assertEquals(texturesId, loadedCtx.unloadedRefreshFolderId)
+
+        // When Received Items is missing, INBOX hides creation/outfit actions and never refreshes ALL tab folder.
+        val missingInboxVisible = InventoryActionLogic.resolveVisibleEntries(
+            state = base,
+            currentFolderId = trashId,
+            query = "",
+            filter = InventoryFilterState(tab = InventoryTab.INBOX),
+        )
+        val missingCtx = InventoryActionLogic.resolveTabFolderContext(base, InventoryTab.INBOX, trashId, missingInboxVisible)
+        assertNull(missingCtx.actionFolderId)
+        assertNull(missingCtx.actionFolder)
+        assertFalse(missingCtx.canEmptyTrash)
+        assertFalse(missingCtx.canCreateInFolder)
+        assertFalse(missingCtx.canWearFolderOutfit)
+        assertNull("Missing Received Items must not silently refresh ALL tab folder", missingCtx.manualRefreshFolderId)
+        assertEquals(texturesId, missingCtx.unloadedRefreshFolderId)
+    }
+
+    @Test
+    fun resolveTabFolderContextTargetsCurrentOutfitOnWornAndUnloadedOrRootOnRecent() {
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+        val base = sampleState()
+        val stateWithCof = base.copy(
+            folders = base.folders + (cofId to InventoryFolder(cofId, rootId, "Current Outfit", 46, 1)),
+        )
+
+        val wornVisible = InventoryActionLogic.resolveVisibleEntries(
+            state = stateWithCof,
+            currentFolderId = customFolderId,
+            query = "",
+            filter = InventoryFilterState(tab = InventoryTab.WORN),
+        )
+        val wornCtx = InventoryActionLogic.resolveTabFolderContext(stateWithCof, InventoryTab.WORN, customFolderId, wornVisible)
+        assertEquals(cofId, wornCtx.actionFolderId)
+        assertTrue(wornCtx.isInCurrentOutfitSubtree)
+        assertFalse(wornCtx.canEmptyTrash)
+        assertFalse(wornCtx.canCreateInFolder)
+        assertFalse(wornCtx.canWearFolderOutfit)
+        assertEquals(cofId, wornCtx.manualRefreshFolderId)
+        assertEquals(cofId, wornCtx.unloadedRefreshFolderId)
+
+        // Missing Current Outfit on WORN does not silently refresh ALL tab folder.
+        val missingWornVisible = InventoryActionLogic.resolveVisibleEntries(
+            state = base,
+            currentFolderId = customFolderId,
+            query = "",
+            filter = InventoryFilterState(tab = InventoryTab.WORN),
+        )
+        val missingWornCtx = InventoryActionLogic.resolveTabFolderContext(base, InventoryTab.WORN, customFolderId, missingWornVisible)
+        assertNull(missingWornCtx.actionFolderId)
+        assertFalse(missingWornCtx.canCreateInFolder)
+        assertFalse(missingWornCtx.canWearFolderOutfit)
+        assertNull(missingWornCtx.manualRefreshFolderId)
+        assertEquals(texturesId, missingWornCtx.unloadedRefreshFolderId)
+
+        // RECENT selects the first unloaded folder, or falls back to rootId when all folders are loaded.
+        val recentVisible = InventoryActionLogic.resolveVisibleEntries(
+            state = base,
+            currentFolderId = customFolderId,
+            query = "",
+            filter = InventoryFilterState(tab = InventoryTab.RECENT),
+        )
+        val recentUnloadedCtx = InventoryActionLogic.resolveTabFolderContext(base, InventoryTab.RECENT, customFolderId, recentVisible)
+        assertNull(recentUnloadedCtx.actionFolderId)
+        assertFalse(recentUnloadedCtx.canEmptyTrash)
+        assertFalse(recentUnloadedCtx.canCreateInFolder)
+        assertFalse(recentUnloadedCtx.canWearFolderOutfit)
+        assertEquals(texturesId, recentUnloadedCtx.manualRefreshFolderId)
+        assertEquals(texturesId, recentUnloadedCtx.unloadedRefreshFolderId)
+
+        val allLoadedState = base.copy(loaded = base.folders.keys)
+        val recentAllLoadedCtx = InventoryActionLogic.resolveTabFolderContext(allLoadedState, InventoryTab.RECENT, customFolderId, recentVisible)
+        assertEquals(rootId, recentAllLoadedCtx.manualRefreshFolderId)
+        assertEquals(rootId, recentAllLoadedCtx.unloadedRefreshFolderId)
     }
 }

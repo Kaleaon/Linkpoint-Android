@@ -17,6 +17,7 @@ import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.KeywordAlertConfig
 import app.linkpoint.viewer.KeywordHighlightStyle
+import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.SsaoQuality
@@ -30,7 +31,9 @@ class Prefs(
 ) {
     constructor(
         context: Context,
-        deviceTierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
+        deviceTierDefaults: DeviceTierDefaults =
+            ((context as? LinkpointApp) ?: (context.applicationContext as? LinkpointApp))?.deviceTierDefaults
+                ?: DeviceTierDefaults.STANDARD,
         defaultKeepWorldSceneInBackground: Boolean =
             deviceTierDefaults.keepWorldSceneInBackground && resolveDefaultKeepWorldSceneInBackground(context),
     ) : this(
@@ -75,6 +78,11 @@ class Prefs(
     var glassEffectsEnabled: Boolean
         get() = sp.getBoolean("glass_effects_enabled", deviceTierDefaults.glassEffectsEnabled)
         set(v) = sp.edit { putBoolean("glass_effects_enabled", v) }
+
+    /** Semantic Large Type typography scale (18sp body / 14sp small labels across all layout packs). */
+    var largeTypeEnabled: Boolean
+        get() = sp.getBoolean("large_type_enabled", false)
+        set(v) = sp.edit { putBoolean("large_type_enabled", v) }
     var gridKey: String
         get() {
             val stored = sp.getString("grid", "agni") ?: "agni"

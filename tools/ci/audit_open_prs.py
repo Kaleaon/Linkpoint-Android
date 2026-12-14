@@ -62,6 +62,7 @@ PROTECTED_PATH_GLOBS: tuple[str, ...] = (
 )
 
 DEFAULT_REQUIRED_CHECKS: tuple[str, ...] = (
+    "verify / Sensitive Path Gate",
     "verify / Verify Gate",
     "OpenSim Live Gate",
 )
