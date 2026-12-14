@@ -485,11 +485,22 @@
     <string name="sound_ui_category_camera_title">カメラとUI</string>
     <string name="sound_ui_category_camera_summary">2Dおよび360°スナップショットのシャッター音</string>
     <string name="sound_ui_preview_section">サウンドの試聴</string>
-    <string name="sound_ui_preview_stereo">ステレオ L→R テスト</string>
     <string name="sound_ui_preview_chat">ローカルチャット</string>
     <string name="sound_ui_preview_im">IMチャイム</string>
     <string name="sound_ui_preview_offer">提供</string>
     <string name="sound_ui_preview_payment">支払い</string>
     <string name="sound_ui_preview_teleport">テレポート</string>
     <string name="sound_ui_preview_shutter">シャッター</string>
+    <string name="settings_outfits_appearance_layers_header">レイヤー</string>
+    <plurals name="settings_outfits_appearance_layers_active_count">
+        <item quantity="other">%1$d件有効</item>
+    </plurals>
+    <string name="settings_notifications_panel_subtitle_blocked">Android設定でブロック中</string>
+    <string name="settings_notifications_blocked_title">Androidの通知がオフになっています</string>
+    <string name="settings_notifications_blocked_body">Linkpointの通知を有効にするまで、バックグラウンドIM、ワールドアラート、ボイス着信は表示されません。</string>
+    <string name="settings_notifications_allow_button">通知を許可</string>
+    <string name="settings_notifications_open_settings_button">Android設定を開く</string>
+    <string name="settings_auto_send_dictated_chat_title">音声入力メッセージを自動送信</string>
+    <string name="settings_auto_send_dictated_chat_summary_on">オン — 3Dチャットバーでの音声入力は認識終了後すぐに送信されます</string>
+    <string name="settings_auto_send_dictated_chat_summary_off">オフ — 音声入力したテキストは送信前に確認できるようチャットバーに残ります</string>
 </resources>

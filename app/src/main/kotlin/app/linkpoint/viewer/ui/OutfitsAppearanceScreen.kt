@@ -1489,9 +1489,9 @@ private fun AppearanceEditorTab(
                                 color = cs.onSurfaceVariant,
                             )
                             Text(
-                                text =
-                                stringResource(
-                                    R.string.settings_outfits_appearance_layers_active_count,
+                                text = pluralStringResource(
+                                    R.plurals.settings_outfits_appearance_layers_active_count,
+                                    slotLayers.size,
                                     slotLayers.size,
                                 ),
                                 style = MaterialTheme.typography.labelSmall,

@@ -491,11 +491,23 @@
     <string name="sound_ui_category_camera_title">Kamera &amp; UI</string>
     <string name="sound_ui_category_camera_summary">Auslösergeräusche für 2D- und 360°-Schnappschüsse</string>
     <string name="sound_ui_preview_section">Signale testen</string>
-    <string name="sound_ui_preview_stereo">Stereo-Test L→R</string>
     <string name="sound_ui_preview_chat">Lokaler Chat</string>
     <string name="sound_ui_preview_im">IM-Ton</string>
     <string name="sound_ui_preview_offer">Angebot</string>
     <string name="sound_ui_preview_payment">Zahlung</string>
     <string name="sound_ui_preview_teleport">Teleport</string>
     <string name="sound_ui_preview_shutter">Auslöser</string>
+    <string name="settings_outfits_appearance_layers_header">Ebenen</string>
+    <plurals name="settings_outfits_appearance_layers_active_count">
+        <item quantity="one">%1$d aktiv</item>
+        <item quantity="other">%1$d aktiv</item>
+    </plurals>
+    <string name="settings_notifications_panel_subtitle_blocked">In den Android-Einstellungen blockiert</string>
+    <string name="settings_notifications_blocked_title">Android-Benachrichtigungen sind deaktiviert</string>
+    <string name="settings_notifications_blocked_body">IMs im Hintergrund, Weltwarnungen und eingehende Sprachanrufe können erst erscheinen, wenn Benachrichtigungen für Linkpoint aktiviert sind.</string>
+    <string name="settings_notifications_allow_button">Benachrichtigungen erlauben</string>
+    <string name="settings_notifications_open_settings_button">Android-Einstellungen öffnen</string>
+    <string name="settings_auto_send_dictated_chat_title">Diktierte Nachrichten automatisch senden</string>
+    <string name="settings_auto_send_dictated_chat_summary_on">Ein — Sprachdiktat in der 3D-Chatleiste wird nach Abschluss der Erkennung sofort gesendet</string>
+    <string name="settings_auto_send_dictated_chat_summary_off">Aus — diktierter Text bleibt vor dem Senden zur Prüfung in der Chatleiste</string>
 </resources>
