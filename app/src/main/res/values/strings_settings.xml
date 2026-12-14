@@ -455,6 +455,9 @@
     <string name="settings_graphics_ssr_summary_needs_ibl">Enable Atmospheric / Dynamic Sky Lighting above to activate SSR</string>
     <string name="settings_graphics_ssr_summary_battery_saver">Paused while Battery Saver is active to protect frame pacing</string>
     <string name="settings_graphics_ssr_summary_gles">Screen-space reflections require the Filament PBR engine</string>
+    <string name="settings_auto_send_dictated_chat_title">Auto-send dictated messages</string>
+    <string name="settings_auto_send_dictated_chat_summary_on">Enabled — voice dictation in the 3D chat bar sends immediately when recognition finishes</string>
+    <string name="settings_auto_send_dictated_chat_summary_off">Off — dictated text stays in the chat bar so you can review before sending</string>
     <string name="sound_ui_panel_title">Local UI &amp; Feedback Sounds</string>
     <string name="sound_ui_panel_subtitle_on">On (%1$d%%)</string>
     <string name="sound_ui_panel_subtitle_off">Off</string>

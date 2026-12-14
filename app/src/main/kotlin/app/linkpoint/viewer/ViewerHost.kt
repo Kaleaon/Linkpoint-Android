@@ -1103,6 +1103,9 @@ class ViewerHost(
     val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
     val notifyChatBubbles = MutableStateFlow(prefs.notifyChatBubbles)
 
+    /** Optional auto-send after voice dictation completes in WorldChatBar (default off). */
+    val autoSendDictatedChat = MutableStateFlow(prefs.autoSendDictatedChat)
+
     val notificationToneUris = MutableStateFlow(
         BackgroundNotificationChannel.entries.associateWith { ch ->
             prefs.notificationToneUri(ch.channelId)
@@ -3962,6 +3965,10 @@ class ViewerHost(
         prefs.notifyChatBubbles = on
         notifyChatBubbles.value = on
     }
+    fun setAutoSendDictatedChat(on: Boolean) {
+        prefs.autoSendDictatedChat = on
+        autoSendDictatedChat.value = on
+    }
 
     /**
      * Persists [toneUri] for [channel], increments its Android notification channel revision
@@ -4815,6 +4822,7 @@ class ViewerHost(
         thumbstickPlacement.value = prefs.thumbstickPlacement
         quickTouchEnabled.value = prefs.quickTouchEnabled
         hapticFeedbackEnabled.value = prefs.hapticFeedbackEnabled
+        autoSendDictatedChat.value = prefs.autoSendDictatedChat
         hideSelfInMouselook.value = prefs.hideSelfInMouselook
         audioSettings.value = AudioSettings.load(prefs)
         session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())

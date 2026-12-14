@@ -370,6 +370,13 @@
     <string name="world_world_chat_bar_local_chat">Local Chat</string>
     <string name="world_world_chat_bar_full_chat">Full Chat</string>
     <string name="world_world_chat_bar_no_nearby_chat_yet">No nearby chat yet.</string>
+    <string name="world_world_chat_bar_dictate_start">Dictate local chat</string>
+    <string name="world_world_chat_bar_dictate_stop">Stop voice dictation</string>
+    <string name="world_world_chat_bar_dictate_state_listening">Listening</string>
+    <string name="world_world_chat_bar_dictate_state_idle">Idle</string>
+    <string name="world_world_chat_bar_dictate_listening">Listening for local chat…</string>
+    <string name="world_world_chat_bar_dictate_listening_voice_muted">Listening… Spatial voice temporarily muted</string>
+    <string name="world_world_chat_bar_dictate_permission_denied">Microphone permission is required for voice dictation.</string>
     <string name="world_chat_history_show_cd">Show recent local chat</string>
     <string name="world_chat_history_hide_cd">Hide recent local chat</string>
     <plurals name="world_chat_history_show_unread_cd">
