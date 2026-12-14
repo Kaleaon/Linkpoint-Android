@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import android.app.Activity
+import android.app.NotificationManager
 import android.content.Intent
 import android.os.PowerManager
 import android.provider.Settings
@@ -49,15 +50,16 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.voice.VoiceCallNotifications
 
 internal const val SETTINGS_NOTIFICATIONS_PANEL_KEY = "settings_notifications_panel"
 internal const val SETTINGS_CONNECTION_PANEL_KEY = "settings_connection_panel"
 
-private const val TOTAL_NOTIFICATION_CHANNELS = 4
+private const val TOTAL_NOTIFICATION_CHANNELS = 5
 
 /**
- * Top-level Notifications settings panel exposing background alert preferences and Android
- * notification channel shortcuts for Private IMs, Group Chat, Local Chat, and World Alerts.
+ * Top-level Notifications settings panel exposing alert preferences and Android notification
+ * channel shortcuts for Incoming Voice Calls, Private IMs, Group Chat, Local Chat, and World Alerts.
  */
 @Composable
 internal fun NotificationsSettingsPanel(
@@ -69,12 +71,14 @@ internal fun NotificationsSettingsPanel(
     val lp = LocalLinkpoint.current
     val ctx = LocalContext.current
 
+    val notifyIncomingVoiceCalls by host.notifyIncomingVoiceCalls.collectAsState()
     val notifyPrivateIm by host.notifyPrivateIm.collectAsState()
     val notifyGroupChat by host.notifyGroupChat.collectAsState()
     val notifyLocalChat by host.notifyLocalChat.collectAsState()
     val notifyWorldAlerts by host.notifyWorldAlerts.collectAsState()
 
     val activeChannels = listOf(
+        notifyIncomingVoiceCalls,
         notifyPrivateIm,
         notifyGroupChat,
         notifyLocalChat,
@@ -94,6 +98,20 @@ internal fun NotificationsSettingsPanel(
         }
     }
 
+    fun openIncomingVoiceCallChannelSettings() {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        if (nm != null) {
+            VoiceCallNotifications.ensureChannels(ctx, nm)
+        }
+        val _ = runCatching {
+            val intent = VoiceCallNotifications.buildIncomingChannelSettingsIntent(ctx.packageName)
+            if (ctx !is Activity) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            ctx.startActivity(intent)
+        }
+    }
+
     ThemedToolPanel(
         title = stringResource(R.string.settings_notifications_panel_title),
         subtitle = pluralStringResource(
@@ -105,6 +123,40 @@ internal fun NotificationsSettingsPanel(
         accentColor = panelAccent,
         modifier = modifier.testTag(SETTINGS_NOTIFICATIONS_PANEL_KEY),
     ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_notify_incoming_voice_calls_title),
+                summary = if (notifyIncomingVoiceCalls) {
+                    stringResource(R.string.settings_notify_incoming_voice_calls_summary_on)
+                } else {
+                    stringResource(R.string.settings_notify_incoming_voice_calls_summary_off)
+                },
+                checked = notifyIncomingVoiceCalls,
+                onCheckedChange = { host.setNotifyIncomingVoiceCalls(it) },
+                modifier = Modifier.testTag("settings_notify_incoming_voice_calls_toggle"),
+            )
+            ThemedButton(
+                onClick = ::openIncomingVoiceCallChannelSettings,
+                modifier = Modifier.testTag("settings_notify_incoming_voice_calls_channel_button"),
+                variant = ThemedButtonVariant.TEXT,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Notifications,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.size(6.dp))
+                Text(
+                    stringResource(
+                        R.string.settings_notification_channel_shortcut,
+                        stringResource(R.string.voice_incoming_channel),
+                    ),
+                )
+            }
+        }
         NotificationCategorySettingRow(
             title = stringResource(R.string.settings_notify_private_im_title),
             summary = if (notifyPrivateIm) {

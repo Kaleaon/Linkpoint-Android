@@ -181,11 +181,13 @@ fun ChatScreen(host: ViewerHost) {
             )
         }
         Column(Modifier.fillMaxSize()) {
+            val isIncomingCallRinging by host.isIncomingCallRinging.collectAsState()
             val pendingCall = incomingVoiceCall
             if (pendingCall != null) {
                 IncomingVoiceCallBanner(
                     call = pendingCall,
                     onAccept = {
+                        host.incomingCallRingtone.stop()
                         val acceptAction = {
                             scope.launch {
                                 try {
@@ -209,6 +211,7 @@ fun ChatScreen(host: ViewerHost) {
                         }
                     },
                     onDecline = {
+                        host.incomingCallRingtone.stop()
                         scope.launch {
                             try {
                                 host.session.declineVoiceCall(pendingCall)
@@ -217,6 +220,10 @@ fun ChatScreen(host: ViewerHost) {
                             } catch (_: Exception) {
                             }
                         }
+                    },
+                    isRinging = isIncomingCallRinging,
+                    onSilence = {
+                        host.silenceIncomingCallRingtone()
                     },
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                 )

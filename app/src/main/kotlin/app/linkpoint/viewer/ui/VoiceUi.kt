@@ -266,6 +266,8 @@ fun IncomingVoiceCallBanner(
     onAccept: () -> Unit,
     onDecline: () -> Unit,
     modifier: Modifier = Modifier,
+    isRinging: Boolean = false,
+    onSilence: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val title = if (call.isGroupCall) {
@@ -327,6 +329,14 @@ fun IncomingVoiceCallBanner(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                    } else if (isRinging) {
+                        Text(
+                            text = stringResource(R.string.social_voice_incoming_ringing_status),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
@@ -348,7 +358,7 @@ fun IncomingVoiceCallBanner(
                 ) {
                     Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.social_voice_call_accept))
+                    Text(stringResource(R.string.social_voice_call_accept), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 ThemedButton(
                     onClick = onDecline,
@@ -362,7 +372,29 @@ fun IncomingVoiceCallBanner(
                 ) {
                     Icon(Icons.Filled.CallEnd, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.social_voice_call_decline))
+                    Text(stringResource(R.string.social_voice_call_decline), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (isRinging && onSilence != null) {
+                    ThemedButton(
+                        onClick = onSilence,
+                        variant = ThemedButtonVariant.TONAL,
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("voice_incoming_silence_button"),
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.VolumeOff,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            stringResource(R.string.social_voice_call_silence),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -399,6 +431,7 @@ fun VoiceControlsSheet(
     val activeCallLabel by host.session.activeVoiceChannelLabel.collectAsState()
     val activeMultiagentCall by host.session.activeMultiagentCall.collectAsState()
     val incomingCall by host.session.incomingVoiceCall.collectAsState()
+    val isIncomingCallRinging by host.isIncomingCallRinging.collectAsState()
     val parcel by host.session.parcel.collectAsState()
     val region by host.session.region.collectAsState()
     val groups by host.session.groups.collectAsState()
@@ -524,6 +557,10 @@ fun VoiceControlsSheet(
                 },
                 onDecline = {
                     host.rejectIncomingVoiceCall(pendingIncoming.callId)
+                },
+                isRinging = isIncomingCallRinging,
+                onSilence = {
+                    host.silenceIncomingCallRingtone()
                 },
             )
         }

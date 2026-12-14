@@ -146,6 +146,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.update.UpdateController
 import app.linkpoint.viewer.voice.AndroidWebRtcVoiceEngine
+import app.linkpoint.viewer.voice.IncomingCallRingtoneController
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.AntiAliasingMode
@@ -984,6 +985,15 @@ class ViewerHost(
     val notifyGroupChat = MutableStateFlow(prefs.notifyGroupChat)
     val notifyLocalChat = MutableStateFlow(prefs.notifyLocalChat)
     val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
+    val notifyIncomingVoiceCalls = MutableStateFlow(prefs.notifyIncomingVoiceCalls)
+
+    /** Loops the user's device ringtone for foreground incoming voice calls while ducking parcel media. */
+    val incomingCallRingtone = IncomingCallRingtoneController(app, scope, audioFocusCoordinator)
+
+    /** True while the foreground incoming-call ringtone is actively playing. */
+    val isIncomingCallRinging: StateFlow<Boolean> = incomingCallRingtone.isRinging
+
+    private val silencedIncomingCallId = MutableStateFlow<String?>(null)
 
     /** Hold a Wi-Fi lock while connected (`keep_wifi_on`, default on). */
     val keepWifiOn = MutableStateFlow(prefs.keepWifiOn)
@@ -1945,14 +1955,57 @@ class ViewerHost(
                 }
             }
         }
-        // Post or dismiss high-priority incoming WebRTC voice call notifications (Accept / Reject).
+        // Route incoming WebRTC voice call alerts respecting Do Not Disturb, the Incoming Voice Calls
+        // toggle, foreground/background state, and foreground Silence actions.
         scope.launch {
-            session.voice.incomingCall.collect { incoming ->
+            kotlinx.coroutines.flow.combine(
+                session.voice.incomingCall,
+                session.doNotDisturb,
+                notifyIncomingVoiceCalls,
+                appInForeground,
+                silencedIncomingCallId,
+            ) { incoming, dnd, notifyCalls, inForeground, silencedId ->
+                IncomingCallAlertSnapshot(
+                    incoming = incoming,
+                    doNotDisturb = dnd,
+                    notifyIncomingVoiceCalls = notifyCalls,
+                    appInForeground = inForeground,
+                    silencedCallId = silencedId,
+                )
+            }.collect { snap ->
+                val incoming = snap.incoming
+                if (incoming == null || (snap.silencedCallId != null && snap.silencedCallId != incoming.callId)) {
+                    if (silencedIncomingCallId.value != null) {
+                        silencedIncomingCallId.value = null
+                    }
+                }
+                val mode = resolveIncomingCallAlertMode(
+                    incoming = incoming,
+                    doNotDisturb = snap.doNotDisturb,
+                    notifyIncomingVoiceCalls = snap.notifyIncomingVoiceCalls,
+                    appInForeground = snap.appInForeground,
+                    silencedCallId = snap.silencedCallId,
+                )
                 withContext(Dispatchers.Main) {
-                    if (incoming != null) {
-                        VoiceCallNotifications.showIncomingCall(app, incoming)
-                    } else {
-                        VoiceCallNotifications.dismissIncomingCall(app)
+                    when (mode) {
+                        IncomingCallAlertMode.FOREGROUND_RINGTONE -> {
+                            VoiceCallNotifications.dismissIncomingCall(app)
+                            if (incoming != null) {
+                                incomingCallRingtone.start(incoming.callId)
+                            }
+                        }
+
+                        IncomingCallAlertMode.BACKGROUND_NOTIFICATION -> {
+                            incomingCallRingtone.stop()
+                            if (incoming != null) {
+                                val _ = VoiceCallNotifications.showIncomingCall(app, incoming)
+                            }
+                        }
+
+                        IncomingCallAlertMode.NONE -> {
+                            incomingCallRingtone.stop()
+                            VoiceCallNotifications.dismissIncomingCall(app)
+                        }
                     }
                 }
             }
@@ -2024,7 +2077,25 @@ class ViewerHost(
         val masterMuted: Boolean,
     )
 
+    private data class IncomingCallAlertSnapshot(
+        val incoming: app.linkpoint.core.voice.IncomingVoiceCall?,
+        val doNotDisturb: Boolean,
+        val notifyIncomingVoiceCalls: Boolean,
+        val appInForeground: Boolean,
+        val silencedCallId: String?,
+    )
+
+    fun silenceIncomingCallRingtone() {
+        val currentCallId = session.voice.incomingCall.value?.callId
+        if (currentCallId != null) {
+            silencedIncomingCallId.value = currentCallId
+        }
+        incomingCallRingtone.stop()
+        VoiceCallNotifications.dismissIncomingCall(app)
+    }
+
     fun acceptIncomingVoiceCall(callId: String? = null) {
+        incomingCallRingtone.stop()
         VoiceCallNotifications.dismissIncomingCall(app)
         val pending = session.voice.incomingCall.value
         if (appInForeground.value && pending != null && (callId == null || pending.callId == callId)) {
@@ -2042,6 +2113,7 @@ class ViewerHost(
     }
 
     fun rejectIncomingVoiceCall(callId: String? = null) {
+        incomingCallRingtone.stop()
         VoiceCallNotifications.dismissIncomingCall(app)
         session.rejectIncomingVoiceCall(callId)
     }
@@ -2729,6 +2801,8 @@ class ViewerHost(
             assetBlacklistStore.clearTemporary()
             pendingMapRegionQuery.value = null
             notificationPresentation.reset()
+            silencedIncomingCallId.value = null
+            incomingCallRingtone.stop()
             VoiceCallNotifications.dismissIncomingCall(app)
             subViews.reset()
             session.logout()
@@ -3378,6 +3452,10 @@ class ViewerHost(
     fun setNotifyWorldAlerts(on: Boolean) {
         prefs.notifyWorldAlerts = on
         notifyWorldAlerts.value = on
+    }
+    fun setNotifyIncomingVoiceCalls(on: Boolean) {
+        prefs.notifyIncomingVoiceCalls = on
+        notifyIncomingVoiceCalls.value = on
     }
 
     fun setAuroraGodRaysEnabled(enabled: Boolean) {
@@ -5165,4 +5243,31 @@ internal suspend fun awaitReconnectAttempt(
     }
     onTimeoutCleanup()
     return ReconnectAttemptResult.RETRY
+}
+
+internal enum class IncomingCallAlertMode {
+    NONE,
+    FOREGROUND_RINGTONE,
+    BACKGROUND_NOTIFICATION,
+}
+
+/**
+ * Resolves how an incoming WebRTC voice call should alert the user based on in-app Do Not Disturb,
+ * the Incoming Voice Calls preference, foreground/background state, and foreground Silence state.
+ */
+internal fun resolveIncomingCallAlertMode(
+    incoming: app.linkpoint.core.voice.IncomingVoiceCall?,
+    doNotDisturb: Boolean,
+    notifyIncomingVoiceCalls: Boolean,
+    appInForeground: Boolean,
+    silencedCallId: String?,
+): IncomingCallAlertMode {
+    if (incoming == null) return IncomingCallAlertMode.NONE
+    if (doNotDisturb || !notifyIncomingVoiceCalls) return IncomingCallAlertMode.NONE
+    if (silencedCallId != null && silencedCallId == incoming.callId) return IncomingCallAlertMode.NONE
+    return if (appInForeground) {
+        IncomingCallAlertMode.FOREGROUND_RINGTONE
+    } else {
+        IncomingCallAlertMode.BACKGROUND_NOTIFICATION
+    }
 }

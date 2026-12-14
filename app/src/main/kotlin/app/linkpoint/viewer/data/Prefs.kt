@@ -282,6 +282,7 @@ class Prefs(private val sp: SharedPreferences) {
         internal const val KEY_NOTIFY_GROUP_CHAT = "notify_group_chat"
         internal const val KEY_NOTIFY_LOCAL_CHAT = "notify_local_chat"
         internal const val KEY_NOTIFY_WORLD_ALERTS = "notify_world_alerts"
+        internal const val KEY_NOTIFY_INCOMING_VOICE_CALLS = "notify_incoming_voice_calls"
     }
 
     fun loadCustomGrids(): List<Grid> = Grid.decodeCustomList(sp.getString("custom_grids", null))
@@ -796,6 +797,11 @@ class Prefs(private val sp: SharedPreferences) {
     var notifyWorldAlerts: Boolean
         get() = sp.getBoolean(KEY_NOTIFY_WORLD_ALERTS, true)
         set(v) = sp.edit { putBoolean(KEY_NOTIFY_WORLD_ALERTS, v) }
+
+    /** Play looping ringtone in-app and post CallStyle alerts when backgrounded for incoming voice calls. */
+    var notifyIncomingVoiceCalls: Boolean
+        get() = sp.getBoolean(KEY_NOTIFY_INCOMING_VOICE_CALLS, true)
+        set(v) = sp.edit { putBoolean(KEY_NOTIFY_INCOMING_VOICE_CALLS, v) }
 
     private fun migrateLegacyNotificationPrefsIfNeeded() {
         migrateLegacyNotificationPrefs(

@@ -298,8 +298,10 @@
     <string name="social_voice_incoming_call_title">Incoming Voice Call</string>
     <string name="social_voice_incoming_group_call_title">Incoming Group Voice Call</string>
     <string name="social_voice_incoming_call_from">From %1$s</string>
+    <string name="social_voice_incoming_ringing_status">Ringing via device ringtone</string>
     <string name="social_voice_call_accept">Accept</string>
     <string name="social_voice_call_decline">Decline</string>
+    <string name="social_voice_call_silence">Silence</string>
     <string name="social_info_detach">Detach</string>
     <string name="social_info_add_layer">Add Layer</string>
     <string name="social_info_copy_to_folder">Copy to Folder…</string>
