@@ -156,6 +156,29 @@ class BinauralHrtfMixerTest {
     }
 
     @Test
+    fun headTrackingPositiveYawInversePutsFrontSourceInRightEar() {
+        // Mirror cycle 574 (Apple 1eaece17): head quaternion
+        // q=(0,0,sqrt(1/2),sqrt(1/2)) is +90 deg about up (+Z) in
+        // listener space (+X right, +Y forward, +Z up). Applying the
+        // inverse/conjugate rotation to a world-front source (+Y in
+        // listener space) yields +X — the listener's RIGHT, not left.
+        val mixer = BinauralHrtfMixer()
+        mixer.setListenerPose(eastListener)
+        val frontPose = SpatialAudio.computeSourcePose(eastListener, Vec3(2f, 0f, 0f), gain = 1f)!!
+        val tone = sineWave(freqHz = 2_000f, frames = 2048)
+        val _ = mixer.startSource(1, tone, loop = true, fallbackLeft = 1f, fallbackRight = 1f, pose = frontPose)
+        val s = sqrt(0.5f)
+        mixer.setHeadTrackingRotation(0f, 0f, s, s)
+        val (turnedL, turnedR) = renderBlocks(mixer, blocks = 6)
+        val rmsTurnedL = rms(turnedL, 512)
+        val rmsTurnedR = rms(turnedR, 512)
+        assertTrue(
+            "Inverse of +90 deg head yaw should shift straight-ahead sound into right ear (L=$rmsTurnedL, R=$rmsTurnedR)",
+            rmsTurnedR > rmsTurnedL * 1.3f,
+        )
+    }
+
+    @Test
     fun oneShotCompletionNotifiesCallbackOutsideLockAndCanReenterMixer() {
         val finished = CopyOnWriteArrayList<Int>()
         lateinit var mixer: BinauralHrtfMixer

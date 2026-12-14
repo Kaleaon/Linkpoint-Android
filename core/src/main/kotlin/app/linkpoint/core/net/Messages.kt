@@ -673,6 +673,13 @@ object Messages {
 
     val DEFAULT_THROTTLE = listOf(150_000f, 170_000f, 34_000f, 34_000f, 446_000f, 446_000f, 220_000f)
 
+    /**
+     * Low-bandwidth background throttle (58,000 bits/s aggregate vs. 1,500,000 bits/s foreground)
+     * across resend, land, wind, cloud, task, texture, and asset channels. Preserves reliable
+     * control, chat, and IM delivery while sharply curbing background terrain/texture/asset traffic.
+     */
+    val BACKGROUND_THROTTLE = listOf(15_000f, 1_000f, 1_000f, 1_000f, 32_000f, 4_000f, 4_000f)
+
     /** An AgentUpdate carrying camera position, facing orientation, camera basis axes, and movement control flags. */
     fun agentUpdate(
         agentId: UUID,

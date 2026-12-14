@@ -827,8 +827,8 @@ data class InventoryState(
             }
 
             18 -> {
-                val wt = WearableType.fromCode(resolved.flags and 0xFF)
-                if (wt?.isBodyPart == true) 13 else 5
+                val code = resolved.flags and 0xFF
+                if (code in 1..16 && WearableType.fromCode(code)?.isBodyPart == true) 13 else 5
             }
 
             19 -> {
@@ -867,7 +867,7 @@ data class InventoryState(
 
             24 -> if (resolved.invType == 18) {
                 val code = resolved.flags and 0xFF
-                if (code in 0..16) WearableType.fromCode(code) else null
+                if (code in 1..16) WearableType.fromCode(code) else null
             } else {
                 null
             }
@@ -950,6 +950,15 @@ data class InventoryState(
         }
         return false
     }
+
+    /** True when [folderId] is the Current Outfit folder (`FT_CURRENT_OUTFIT = 46`) or lies inside its subtree. */
+    fun isCurrentOutfitFolder(folderId: UUID): Boolean {
+        val cofId = currentOutfitFolderId()
+        return isInCurrentOutfit(folderId) || (cofId != null && isInSubtree(folderId, cofId))
+    }
+
+    /** True when [item] resides directly in Current Outfit or inside a subfolder under Current Outfit. */
+    fun isItemInCurrentOutfit(item: InventoryItem): Boolean = isCurrentOutfitFolder(item.parentId)
 
     /**
      * Returns a user-facing error message when [destinationFolderId] is not a valid destination for

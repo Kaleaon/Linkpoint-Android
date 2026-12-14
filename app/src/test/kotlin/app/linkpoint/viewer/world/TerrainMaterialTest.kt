@@ -94,4 +94,110 @@ class TerrainMaterialTest {
         val worldRendererKt = worldFile("WorldRenderer.kt")
         assertFalse("WorldRenderer.kt must not call terrain.setLight", worldRendererKt.contains("terrain.setLight("))
     }
+
+    @Test
+    fun terrainMaterialDeclaresAndSamplesProjectorShadowMapUniforms() {
+        val src = terrainMat()
+        assertTrue("terrain.mat must declare uUseProjector", src.contains("{ type : float,  name : uUseProjector }"))
+        assertTrue("terrain.mat must declare uProjShadow", src.contains("{ type : float,  name : uProjShadow }"))
+        assertTrue("terrain.mat must declare uUseProjShadowMap", src.contains("{ type : float,  name : uUseProjShadowMap }"))
+        assertTrue(
+            "terrain.mat must declare uProjLightSpaceMatrix",
+            src.contains("{ type : mat4,   name : uProjLightSpaceMatrix }"),
+        )
+        assertTrue(
+            "terrain.mat must declare uProjShadowMap",
+            src.contains("{ type : sampler2d, name : uProjShadowMap }"),
+        )
+        assertTrue(
+            "terrain.mat must gate shadow-map sampling on uUseProjShadowMap",
+            src.contains("if (materialParams.uUseProjShadowMap > 0.5) {"),
+        )
+        assertTrue(
+            "terrain.mat must sample uProjShadowMap with 2x2 PCF",
+            src.contains("materialParams_uProjShadowMap") && src.contains("projShadow = projPcf * 0.25;"),
+        )
+    }
+
+    @Test
+    fun terrainMaterialUsesTransparentPostLightingBlendingPostAddAndInlineWaterFog() {
+        val src = terrainMat()
+        assertTrue(
+            "terrain.mat must declare postLightingBlending : transparent",
+            src.contains("postLightingBlending : transparent,"),
+        )
+        assertTrue("terrain.mat must initialize postAdd accumulator", src.contains("vec3 postAdd = vec3(0.0);"))
+        assertTrue("terrain.mat must accumulate projector term into postAdd", src.contains("postAdd += projDiffuse + projAmb;"))
+        assertTrue("terrain.mat must accumulate amblit term into postAdd", src.contains("postAdd += amblitTerm;"))
+        assertFalse(
+            "terrain.mat must never overwrite postLightingColor with alpha 1.0",
+            src.contains("material.postLightingColor = vec4(projDiffuse + projAmb, 1.0);"),
+        )
+        assertFalse(
+            "terrain.mat must not define dead void postLighting() stripped by matc",
+            src.contains("void postLighting("),
+        )
+        assertTrue(
+            "terrain.mat must write postAdd with alpha 0.0 above water",
+            src.contains("material.postLightingColor = vec4(postAdd, 0.0);"),
+        )
+        assertTrue(
+            "terrain.mat must blend underwater fog inline via postLightingColor",
+            src.contains("postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L,") &&
+                src.contains("clamp(1.0 - D, 0.0, 1.0)"),
+        )
+    }
+
+    @Test
+    fun registerTerrainInstanceInitializesProjectorShadowDefaultsBeforeCachedGlobals() {
+        val materialsKt = worldFile("Materials.kt")
+        val registerBody = materialsKt
+            .substringAfter("fun registerTerrainInstance(")
+            .substringBefore("fun unregisterTerrainInstance(")
+        val shadowInitIdx = registerBody.indexOf("applyProjectorShadowToInstance(mi, null, null)")
+        val cachedGlobalsIdx = registerBody.indexOf("applyCachedLitGlobals(mi, includeFog = true)")
+        assertTrue(
+            "registerTerrainInstance must initialize projector shadow defaults",
+            shadowInitIdx >= 0,
+        )
+        assertTrue(
+            "registerTerrainInstance must apply cached lit globals after shadow defaults",
+            cachedGlobalsIdx > shadowInitIdx,
+        )
+    }
+
+    @Test
+    fun compiledLitAndTerrainFilamatAssetsContainProjectorShadowMapUniforms() {
+        val assetDir = listOf(
+            File("src/main/assets/materials"),
+            File("app/src/main/assets/materials"),
+        ).firstOrNull { it.isDirectory }
+            ?: throw AssertionError("assets/materials dir not found")
+
+        val requiredUniforms = listOf("uUseProjShadowMap", "uProjLightSpaceMatrix", "uProjShadowMap", "uProjShadow")
+        for (bundleName in listOf("prim_lit.filamat", "prim_lit_mask.filamat", "prim_lit_blend.filamat", "terrain.filamat")) {
+            val bundle = File(assetDir, bundleName)
+            assertTrue("$bundleName missing under $assetDir", bundle.isFile)
+            val bytes = bundle.readBytes()
+            val latin1 = String(bytes, Charsets.ISO_8859_1)
+            for (uniform in requiredUniforms) {
+                assertTrue(
+                    "$bundleName is stale or missing required projector shadow uniform '$uniform'",
+                    latin1.contains(uniform),
+                )
+            }
+        }
+
+        val terrainFilamat = File(assetDir, "terrain.filamat").readBytes().toString(Charsets.ISO_8859_1)
+        for (fogUniform in listOf("uWaterFogColor", "uWaterFogDensity", "uWaterFogKS", "uWaterHeight")) {
+            assertTrue(
+                "terrain.filamat is stale or missing underwater fog uniform '$fogUniform'",
+                terrainFilamat.contains(fogUniform),
+            )
+        }
+        assertFalse(
+            "terrain.filamat must not contain dead postLighting( symbol",
+            terrainFilamat.contains("postLighting("),
+        )
+    }
 }

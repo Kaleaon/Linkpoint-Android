@@ -1294,6 +1294,121 @@ class CofCoordinatorAndAttachmentTrackerTest {
         assertEquals("Should emit only one onSyncFailure when both create and refresh fail", 1, failures3.size)
     }
 
+    @Test
+    fun syncAddItemsNeverCreatesSelfReferentialAtLinkFolderTargetingCof() = runBlocking {
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val cofId = UUID.fromString("00000000-0000-4000-8000-000000000046")
+        val existingBaseOutfitId = UUID.fromString("00000000-0000-4000-8000-000000000047")
+        val existingFolderLinkId = UUID.fromString("10000000-0000-4000-8000-000000000047")
+        val shirtItem = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000501"),
+            parentId = rootId,
+            name = "Blue Shirt",
+            assetType = 5,
+            invType = 18,
+            description = "",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000501"),
+            flags = WearableType.SHIRT.code,
+        )
+        val cofFolder = InventoryFolder(cofId, rootId, "Current Outfit", 46, 1)
+        val existingFolderLink = InventoryItem(
+            id = existingFolderLinkId,
+            parentId = cofId,
+            name = "Saved Base",
+            assetType = ViewerSession.AT_LINK_FOLDER,
+            invType = 8,
+            description = "",
+            assetId = existingBaseOutfitId,
+        )
+
+        val createdRequests = CopyOnWriteArrayList<Pair<Int, String>>()
+        val deletedIds = CopyOnWriteArrayList<String>()
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun renameFolder(folderId: String, newName: String): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = false
+            override suspend fun purgeFolder(folderId: String): Boolean = false
+            override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun renameItem(itemId: String, newName: String): String = error("unused")
+            override suspend fun deleteItem(itemId: String): Boolean {
+                deletedIds += itemId
+                return true
+            }
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            override suspend fun createLink(
+                folderId: String,
+                targetId: String,
+                assetType: Int,
+                invType: Int,
+                name: String,
+                description: String,
+            ): String {
+                createdRequests += assetType to targetId
+                return UUID.randomUUID().toString()
+            }
+            override suspend fun createLinks(
+                folderId: String,
+                links: List<app.linkpoint.core.inventory.AisLinkRequest>,
+            ): List<String?> = links.map { req ->
+                createLink(folderId, req.targetId, req.assetType, req.invType, req.name, req.description)
+            }
+        }
+        val repo = InventoryRepository(ais, UdpInventoryDataSource())
+        val invFlow = MutableStateFlow(
+            InventoryState(
+                rootId = rootId,
+                folders = mapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    cofId to cofFolder,
+                ),
+                items = mapOf(
+                    cofId to listOf(existingFolderLink),
+                    rootId to listOf(shirtItem),
+                ),
+                loaded = setOf(cofId, rootId),
+            ),
+        )
+        val coordinator = CofSyncCoordinator(
+            mutex = Mutex(),
+            currentCofId = { cofId },
+            inventoryFlow = invFlow,
+            fetchFolder = { error("COF already loaded") },
+            repositoryProvider = { repo },
+            onSyncFailure = { msg, cause -> error("Unexpected sync failure: $msg ($cause)") },
+        )
+
+        val ok = coordinator.syncAddItems(
+            itemsToLink = listOf(shirtItem),
+            baseOutfitFolder = cofFolder,
+        )
+        assertTrue(ok)
+        assertTrue(
+            "syncAddItems must never emit AT_LINK_FOLDER targeting cofId, got $createdRequests",
+            createdRequests.none { (assetType, targetId) ->
+                assetType == ViewerSession.AT_LINK_FOLDER && targetId == cofId.toString()
+            },
+        )
+        assertTrue(
+            "syncAddItems must still emit AT_LINK for normal items",
+            createdRequests.any { (assetType, targetId) ->
+                assetType == ViewerSession.AT_LINK && targetId == shirtItem.id.toString()
+            },
+        )
+        assertTrue(
+            "syncAddItems must not delete existing base outfit folder link when baseOutfitFolder is cofId",
+            deletedIds.isEmpty(),
+        )
+        assertTrue(
+            "Local COF must never contain an AT_LINK_FOLDER targeting cofId",
+            invFlow.value.items[cofId].orEmpty().none {
+                it.assetType == ViewerSession.AT_LINK_FOLDER && it.assetId == cofId
+            },
+        )
+    }
+
     private companion object {
         fun simAgentWearablesUpdate(
             agentId: UUID,
