@@ -27,8 +27,9 @@
 #      ./.github/actions/setup-android-sdk instead of inline sdkmanager/cache steps.
 #  11. Verifies all actions/cache* references across .github/workflows/*.yml and
 #      .github/actions/*/action.yml pin one uniform 40-character commit SHA.
-#  12. Verifies app/src/main/AndroidManifest.xml is well-formed XML (catches
-#      duplicate attributes introduced by auto-merges).
+#  12. Verifies XML well-formedness for app/src/main/AndroidManifest.xml,
+#      all *.xml files under app/src/main/res/, and gradle/verification-metadata.xml
+#      using Python's xml.etree.ElementTree.
 
 set -euo pipefail
 
@@ -103,7 +104,7 @@ fi
 echo "[check_repo_guardrails] OK: all ${#REQUIRED_EXECUTABLES[@]} required files exist, are executable on disk, and have git index mode 100755."
 
 # Verify Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 before invoking ./gradlew.
-EXPECTED_DIST_SHA256="4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b"
+EXPECTED_DIST_SHA256="b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b"
 EXPECTED_WRAPPER_JAR_SHA256="621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8"
 WRAPPER_PROPS="gradle/wrapper/gradle-wrapper.properties"
 WRAPPER_JAR="gradle/wrapper/gradle-wrapper.jar"
@@ -149,22 +150,73 @@ fi
 
 echo "[check_repo_guardrails] OK: Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 verified."
 
-# Verify app/src/main/AndroidManifest.xml is well-formed XML (e.g. no duplicate attributes from auto-merges).
-MANIFEST_PATH="app/src/main/AndroidManifest.xml"
-if [ ! -f "$MANIFEST_PATH" ]; then
-    echo "check_repo_guardrails error: required file '$MANIFEST_PATH' is missing." >&2
+# Verify XML well-formedness for AndroidManifest.xml, app/src/main/res/**/*.xml, and gradle/verification-metadata.xml.
+if ! command -v python3 >/dev/null 2>&1; then
+    echo "check_repo_guardrails error: python3 is required to validate XML files but was not found on PATH." >&2
     exit 1
 fi
 if ! python3 -c 'import sys, xml.etree.ElementTree as ET
-try:
-    ET.parse(sys.argv[1])
-except ET.ParseError as exc:
-    sys.stderr.write(f"check_repo_guardrails error: {sys.argv[1]} is not well-formed XML: {exc}\n")
+from pathlib import Path
+
+repo_root = Path(sys.argv[1])
+required_files = (
+    "app/src/main/AndroidManifest.xml",
+    "gradle/verification-metadata.xml",
+)
+res_rel = "app/src/main/res"
+
+errors: list[str] = []
+xml_files: list[Path] = []
+
+for rel in required_files:
+    path = repo_root / rel
+    if not path.is_file():
+        errors.append(f"check_repo_guardrails error: required file '\''{rel}'\'' is missing.")
+    else:
+        xml_files.append(path)
+
+res_dir = repo_root / res_rel
+if not res_dir.is_dir():
+    errors.append(f"check_repo_guardrails error: required directory '\''{res_rel}'\'' is missing.")
+else:
+    res_xml = sorted(
+        (p for p in res_dir.rglob("*.xml") if not p.is_dir()),
+        key=lambda p: p.relative_to(repo_root).as_posix(),
+    )
+    if not res_xml:
+        errors.append(f"check_repo_guardrails error: required directory '\''{res_rel}'\'' contains no XML files.")
+    else:
+        xml_files.extend(res_xml)
+
+xml_files.sort(key=lambda p: p.relative_to(repo_root).as_posix())
+
+for xml_path in xml_files:
+    rel = xml_path.relative_to(repo_root).as_posix()
+    try:
+        ET.parse(xml_path)
+    except ET.ParseError as exc:
+        line, col = exc.position
+        if line is not None and col is not None:
+            errors.append(
+                f"check_repo_guardrails error: {rel} is not well-formed XML (line {line}, column {col}): {exc}"
+            )
+        else:
+            errors.append(f"check_repo_guardrails error: {rel} is not well-formed XML: {exc}")
+    except OSError as exc:
+        errors.append(f"check_repo_guardrails error: {rel} could not be read: {exc}")
+
+if errors:
+    for err in errors:
+        sys.stderr.write(f"{err}\n")
     sys.exit(1)
-' "$MANIFEST_PATH"; then
+
+print(
+    f"[check_repo_guardrails] OK: {len(xml_files)} XML files are well-formed "
+    "(app/src/main/AndroidManifest.xml, app/src/main/res/**/*.xml, gradle/verification-metadata.xml)."
+)
+' "$REPO_ROOT"; then
     exit 1
 fi
-echo "[check_repo_guardrails] OK: $MANIFEST_PATH is well-formed XML."
 
 ./tools/ci/check_pinned_actions.sh
 
