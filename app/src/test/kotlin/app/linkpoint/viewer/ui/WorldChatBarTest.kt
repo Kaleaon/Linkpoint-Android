@@ -1,9 +1,13 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.sim.LocalGridServer
 import kotlinx.coroutines.CoroutineScope
@@ -13,11 +17,13 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
+import java.util.UUID
 
 class WorldChatBarTest {
 
@@ -375,5 +381,177 @@ class WorldChatBarTest {
         assertTrue("WorldChatBar must read host.autoSendDictatedChat", chatBar.contains("host.autoSendDictatedChat"))
         assertTrue("SettingsScreen must expose auto-send dictated chat toggle", settings.contains("settings_auto_send_dictated_chat_toggle"))
         assertTrue("AndroidManifest must declare RecognitionService query for Android 11+", manifest.contains("android.speech.RecognitionService"))
+    }
+
+    private fun testChatEntry(
+        id: Long,
+        kind: ChatKind = ChatKind.LOCAL,
+        fromId: UUID? = UUID.randomUUID(),
+        fromName: String = "Maya Lin",
+        text: String = "Hello nearby!",
+        outgoing: Boolean = false,
+    ): ChatEntry = ChatEntry(
+        id = id,
+        timestampMs = 1_000L + id,
+        kind = kind,
+        fromId = fromId,
+        fromName = fromName,
+        text = text,
+        outgoing = outgoing,
+    )
+
+    @Test
+    fun nearbyChatToastQueueSuppressesPreExistingScrollbackAndQueuesIncomingLocalLines() {
+        val queue = NearbyChatToastQueue()
+        val scrollback = listOf(
+            testChatEntry(id = 1L, fromName = "Old Speaker", text = "Earlier scrollback"),
+            testChatEntry(id = 2L, fromName = "Old Speaker 2", text = "More scrollback"),
+        )
+
+        // Initial ingest establishes high-water mark without showing toasts for scrollback.
+        val onMount = queue.ingest(scrollback, nowMs = 10_000L)
+        assertTrue("Pre-existing scrollback must never trigger toasts", onMount.isEmpty())
+
+        // Incoming LOCAL, OBJECT_IM, and SYSTEM messages queue up.
+        val localMsg = testChatEntry(id = 3L, kind = ChatKind.LOCAL, fromName = "Maya Lin", text = "Concert starts soon")
+        val objectMsg = testChatEntry(id = 4L, kind = ChatKind.OBJECT_IM, fromName = "Fountain Script", text = "Water chimes softly")
+        val systemMsg = testChatEntry(id = 5L, kind = ChatKind.SYSTEM, fromId = null, fromName = "System", text = "Region restarted")
+        val afterNew = queue.ingest(scrollback + listOf(localMsg, objectMsg, systemMsg), nowMs = 11_000L)
+
+        assertEquals(listOf(3L, 4L, 5L), afterNew.map { it.entry.id })
+        assertEquals(19_000L, afterNew.first().expiresAtMs)
+    }
+
+    @Test
+    fun nearbyChatToastQueueFiltersOutgoingImBlankAndMutedSenders() {
+        val queue = NearbyChatToastQueue()
+        val mutedSender = UUID.randomUUID()
+        val normalSender = UUID.randomUUID()
+        val mutedLaterSender = UUID.randomUUID()
+
+        assertTrue(queue.ingest(emptyList(), nowMs = 1_000L).isEmpty())
+
+        val entries = listOf(
+            testChatEntry(id = 1L, kind = ChatKind.LOCAL, fromId = normalSender, text = "Outgoing", outgoing = true),
+            testChatEntry(id = 2L, kind = ChatKind.IM, fromId = normalSender, text = "Private IM"),
+            testChatEntry(id = 3L, kind = ChatKind.LOCAL, fromId = mutedSender, text = "Muted message"),
+            testChatEntry(id = 4L, kind = ChatKind.LOCAL, fromId = normalSender, text = "   "),
+            testChatEntry(id = 5L, kind = ChatKind.LOCAL, fromId = normalSender, fromName = "Devon K", text = "Love the lighting!"),
+            testChatEntry(id = 6L, kind = ChatKind.LOCAL, fromId = mutedLaterSender, fromName = "Noisy Bot", text = "Buy now!"),
+        )
+        val queued = queue.ingest(entries, mutedIds = setOf(mutedSender), nowMs = 2_000L)
+        assertEquals(listOf(5L, 6L), queued.map { it.entry.id })
+
+        // Newly muting a sender immediately removes their already-queued toast.
+        val afterMute = queue.ingest(entries, mutedIds = setOf(mutedSender, mutedLaterSender), nowMs = 3_000L)
+        assertEquals(listOf(5L), afterMute.map { it.entry.id })
+    }
+
+    @Test
+    fun nearbyChatToastQueueCapsAtThreeMostRecentAndExpiresAfterEightSeconds() {
+        val queue = NearbyChatToastQueue()
+        assertTrue(queue.ingest(emptyList(), nowMs = 0L).isEmpty())
+
+        val m1 = testChatEntry(id = 1L, fromName = "A", text = "Line 1")
+        val m2 = testChatEntry(id = 2L, fromName = "B", text = "Line 2")
+        val m3 = testChatEntry(id = 3L, fromName = "C", text = "Line 3")
+        val m4 = testChatEntry(id = 4L, fromName = "D", text = "Line 4")
+
+        val after1 = queue.ingest(listOf(m1), nowMs = 1_000L)
+        assertEquals(listOf(1L), after1.map { it.entry.id })
+        val after2 = queue.ingest(listOf(m1, m2), nowMs = 2_000L)
+        assertEquals(listOf(1L, 2L), after2.map { it.entry.id })
+        val after3 = queue.ingest(listOf(m1, m2, m3), nowMs = 3_000L)
+        assertEquals(listOf(1L, 2L, 3L), after3.map { it.entry.id })
+        // 4th message within 8s evicts oldest so only the 3 most recent remain.
+        val after4 = queue.ingest(listOf(m1, m2, m3, m4), nowMs = 4_000L)
+        assertEquals(listOf(2L, 3L, 4L), after4.map { it.entry.id })
+
+        // Earliest remaining toast (m2, arrived at 2_000ms) expires at 10_000ms.
+        assertEquals(6_000L, queue.nextExpiryDelayMs(nowMs = 4_000L))
+        assertEquals(listOf(2L, 3L, 4L), queue.pruneExpired(nowMs = 9_999L).map { it.entry.id })
+        assertEquals(listOf(3L, 4L), queue.pruneExpired(nowMs = 10_000L).map { it.entry.id })
+        assertEquals(listOf(4L), queue.pruneExpired(nowMs = 11_000L).map { it.entry.id })
+        assertTrue(queue.pruneExpired(nowMs = 12_000L).isEmpty())
+        assertNull(queue.nextExpiryDelayMs(nowMs = 12_000L))
+    }
+
+    @Test
+    fun nearbyChatToastQueueSuppressesAndClearsWhenFeedOrChatScreenIsVisible() {
+        val queue = NearbyChatToastQueue()
+        assertTrue(queue.ingest(emptyList(), nowMs = 0L).isEmpty())
+
+        val m1 = testChatEntry(id = 1L, text = "Before open")
+        assertEquals(listOf(1L), queue.ingest(listOf(m1), nowMs = 1_000L).map { it.entry.id })
+
+        // Opening the feed or Chat tab clears active toasts and advances high-water mark.
+        val m2 = testChatEntry(id = 2L, text = "While feed open")
+        assertTrue(queue.ingest(listOf(m1, m2), nowMs = 2_000L, suppress = true).isEmpty())
+        assertTrue(queue.activeItems().isEmpty())
+
+        // Closing the feed must not replay messages that arrived while suppressed.
+        assertTrue(queue.ingest(listOf(m1, m2), nowMs = 3_000L, suppress = false).isEmpty())
+
+        // Subsequent new message after closing feed queues normally.
+        val m3 = testChatEntry(id = 3L, text = "After close")
+        assertEquals(listOf(3L), queue.ingest(listOf(m1, m2, m3), nowMs = 4_000L, suppress = false).map { it.entry.id })
+    }
+
+    @Test
+    fun unreadBadgeOverlayVisibilityAndReducedMotionBehaveAsSpecified() {
+        // Unread badge formatting and showFeed suppression
+        assertNull(worldChatUnreadBadgeLabel(localUnreadCount = 0, showFeed = false))
+        assertNull(worldChatUnreadBadgeLabel(localUnreadCount = -1, showFeed = false))
+        assertEquals("1", worldChatUnreadBadgeLabel(localUnreadCount = 1, showFeed = false))
+        assertEquals("3", worldChatUnreadBadgeLabel(localUnreadCount = 3, showFeed = false))
+        assertEquals("99", worldChatUnreadBadgeLabel(localUnreadCount = 99, showFeed = false))
+        assertEquals("99+", worldChatUnreadBadgeLabel(localUnreadCount = 100, showFeed = false))
+        assertNull(worldChatUnreadBadgeLabel(localUnreadCount = 5, showFeed = true))
+
+        // Overlay visibility gate
+        val sampleToast = listOf(NearbyChatToastItem(testChatEntry(id = 1L), expiresAtMs = 9_000L))
+        assertTrue(shouldShowNearbyChatOverlay(showFeed = false, commandError = null, activeToasts = sampleToast))
+        assertFalse(shouldShowNearbyChatOverlay(showFeed = true, commandError = null, activeToasts = sampleToast))
+        assertFalse(shouldShowNearbyChatOverlay(showFeed = false, commandError = "Unknown command", activeToasts = sampleToast))
+        assertFalse(shouldShowNearbyChatOverlay(showFeed = false, commandError = null, activeToasts = emptyList()))
+
+        // Reduced motion disables enter/exit animations
+        assertEquals(EnterTransition.None, resolveNearbyChatOverlayEnterTransition(reducedMotion = true))
+        assertEquals(ExitTransition.None, resolveNearbyChatOverlayExitTransition(reducedMotion = true))
+        assertNotEquals(EnterTransition.None, resolveNearbyChatOverlayEnterTransition(reducedMotion = false))
+        assertNotEquals(ExitTransition.None, resolveNearbyChatOverlayExitTransition(reducedMotion = false))
+    }
+
+    @Test
+    fun worldChatBarWiresUnreadBadgeOverlayStripReducedMotionAndTalkBackDeduplication() {
+        fun read(relPath: String): String {
+            val f = listOf(File(relPath), File("app", relPath)).first { it.exists() }
+            return f.readText()
+        }
+
+        val chatBar = read("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
+        val stringsWorld = read("src/main/res/values/strings_world.xml")
+
+        assertTrue("WorldChatBar must collect chatUnreadState", chatBar.contains("host.session.chatUnreadState.collectAsState()"))
+        assertTrue("WorldChatBar must call markLocalChatRead()", chatBar.contains("host.session.markLocalChatRead()"))
+        assertTrue("WorldChatBar must format unread badge with formatShellBadgeCount", chatBar.contains("formatShellBadgeCount("))
+        assertTrue("WorldChatBar must check rememberReducedMotionEnabled()", chatBar.contains("rememberReducedMotionEnabled()"))
+        assertTrue("WorldChatBar must expose world_chat_fading_overlay tag", chatBar.contains("testTag(\"world_chat_fading_overlay\")"))
+        assertTrue("WorldChatBar must expose world_chat_history_unread_badge tag", chatBar.contains("testTag(\"world_chat_history_unread_badge\")"))
+
+        // Verify TalkBack deduplication: NearbyChatOverlayStrip must never attach a live region.
+        val stripStart = chatBar.indexOf("private fun NearbyChatOverlayStrip(")
+        val miniFeedStart = chatBar.indexOf("private fun WorldChatMiniFeed(")
+        assertTrue("NearbyChatOverlayStrip must exist", stripStart >= 0 && miniFeedStart > stripStart)
+        val stripBody = chatBar.substring(stripStart, miniFeedStart)
+        assertFalse("NearbyChatOverlayStrip must not use linkpointPoliteStatus", stripBody.contains("linkpointPoliteStatus"))
+        assertFalse("NearbyChatOverlayStrip must not use linkpointAssertiveAlert", stripBody.contains("linkpointAssertiveAlert"))
+        assertFalse("NearbyChatOverlayStrip must not set liveRegion", stripBody.contains("liveRegion"))
+
+        // Verify localized accessibility strings in strings_world.xml
+        assertTrue(stringsWorld.contains("name=\"world_chat_history_show_cd\""))
+        assertTrue(stringsWorld.contains("name=\"world_chat_history_hide_cd\""))
+        assertTrue(stringsWorld.contains("name=\"world_chat_history_show_unread_cd\""))
+        assertTrue(stringsWorld.contains("name=\"world_chat_toast_open_history_action\""))
     }
 }

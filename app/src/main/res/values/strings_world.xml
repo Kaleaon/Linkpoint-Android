@@ -320,6 +320,13 @@
     <string name="world_world_chat_bar_dictate_listening">Listening for local chat…</string>
     <string name="world_world_chat_bar_dictate_listening_voice_muted">Listening… Spatial voice temporarily muted</string>
     <string name="world_world_chat_bar_dictate_permission_denied">Microphone permission is required for voice dictation.</string>
+    <string name="world_chat_history_show_cd">Show recent local chat</string>
+    <string name="world_chat_history_hide_cd">Hide recent local chat</string>
+    <plurals name="world_chat_history_show_unread_cd">
+        <item quantity="one">Show recent local chat, %1$d unread message</item>
+        <item quantity="other">Show recent local chat, %1$d unread messages</item>
+    </plurals>
+    <string name="world_chat_toast_open_history_action">Open recent local chat</string>
     <string name="world_world_diagnostics_inspect">Inspect</string>
     <string name="world_world_minimap_tap_walk_hold_tp">Tap: Walk · Hold: TP</string>
     <string name="world_world_performance_perf_fps">PERF [%1$s] · %2$s/%3$s FPS · %4$s</string>

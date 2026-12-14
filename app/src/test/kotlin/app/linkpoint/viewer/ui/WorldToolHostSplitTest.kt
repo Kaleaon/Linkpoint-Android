@@ -28,6 +28,8 @@ class WorldToolHostSplitTest {
     @Test
     fun activeWorldToolPresentationModeClassifiesAllToolsDeterministically() {
         val dockedTools = setOf(
+            ActiveWorldTool.QUICK_PREFS,
+            ActiveWorldTool.AO,
             ActiveWorldTool.BODY_SHAPE,
             ActiveWorldTool.PHOTOTOOLS,
             ActiveWorldTool.EEP_EDITOR,
@@ -36,8 +38,6 @@ class WorldToolHostSplitTest {
         )
         val modalTools = setOf(
             ActiveWorldTool.TOOLS_MENU,
-            ActiveWorldTool.QUICK_PREFS,
-            ActiveWorldTool.AO,
             ActiveWorldTool.VOICE_MIXER,
             ActiveWorldTool.RLVA_AUDIT,
             ActiveWorldTool.LOVENSE_CONTROL,
@@ -95,12 +95,17 @@ class WorldToolHostSplitTest {
             worldSrc.contains("testTag(\"world_docked_tool_host\")"),
         )
         val dockedBlock = worldSrc
-            .substringAfter("if (dockedToolActive) {")
+            .substringAfter("if (dockedViewportHostActive) {")
             .substringBefore("sharedMediaTarget?.let")
         assertTrue("Docked host must apply navigationBarsPadding()", dockedBlock.contains(".navigationBarsPadding()"))
         assertTrue("Docked host must apply imePadding()", dockedBlock.contains(".imePadding()"))
         assertFalse("Docked host must not wrap in ModalBottomSheet", dockedBlock.contains("ModalBottomSheet("))
-        for (tool in listOf("PHOTOTOOLS", "EEP_EDITOR", "POSER", "BODY_SHAPE", "BUILD_STUDIO")) {
+        assertTrue(
+            "Camera Controls must mount inside the non-modal docked host",
+            dockedBlock.contains("testTag(\"world_cam_bottom_sheet\")") &&
+                dockedBlock.contains("testTag(\"world_camera_controls_panel\")"),
+        )
+        for (tool in listOf("QUICK_PREFS", "AO", "PHOTOTOOLS", "EEP_EDITOR", "POSER", "BODY_SHAPE", "BUILD_STUDIO")) {
             assertTrue("Docked host must route ActiveWorldTool.$tool", dockedBlock.contains("ActiveWorldTool.$tool"))
         }
 
@@ -115,15 +120,23 @@ class WorldToolHostSplitTest {
             "TOOLS_MENU must use ThemedToolPanel with embeddedInSheet = true",
             modalBlock.contains("ThemedToolPanel(") && modalBlock.contains("embeddedInSheet = true"),
         )
-        for (tool in listOf("TOOLS_MENU", "QUICK_PREFS", "AO", "VOICE_MIXER", "RLVA_AUDIT", "LOVENSE_CONTROL")) {
+        for (tool in listOf("TOOLS_MENU", "VOICE_MIXER", "RLVA_AUDIT", "LOVENSE_CONTROL")) {
             assertTrue("Modal host must route ActiveWorldTool.$tool", modalBlock.contains("ActiveWorldTool.$tool"))
         }
+        for (dockedTool in listOf("QUICK_PREFS", "AO")) {
+            assertFalse(
+                "Modal host must not route docked ActiveWorldTool.$dockedTool",
+                modalBlock.contains("ActiveWorldTool.$dockedTool ->"),
+            )
+        }
 
-        val camBlock = worldSrc
-            .substringAfter("testTag(\"world_cam_bottom_sheet\")")
-            .substringBefore("testTag(\"world_cam_reset_default\")")
-        assertTrue("Camera Controls sheet must apply navigationBarsPadding()", camBlock.contains(".navigationBarsPadding()"))
-        assertTrue("Camera Controls sheet must apply imePadding()", camBlock.contains(".imePadding()"))
+        val chatBarGuard = worldSrc
+            .substringAfter("// Persistent 3D local chat bar")
+            .substringBefore("WorldChatBar(")
+        assertTrue(
+            "WorldChatBar must hide while docked Camera Controls is open",
+            chatBarGuard.contains("!camControlsExpanded"),
+        )
     }
 
     @Test
