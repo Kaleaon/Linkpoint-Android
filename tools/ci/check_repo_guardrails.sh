@@ -14,11 +14,16 @@
 #      its artifact name with github.run_attempt (directly or via a step output)
 #      or sets overwrite: true so workflow reruns do not fail with HTTP 409.
 #   7. Validates .githooks/pre-commit, AGENTS.md, and docs parity against
-#      .github/workflows/reusable-verify.yml (SDK package and key Gradle tasks).
+#      .github/actions/setup-android-sdk/action.yml (SDK package and v2 cache key) and
+#      .github/workflows/reusable-verify.yml (key Gradle tasks and unconditional
+#      tools/ci/check_repo_guardrails.sh execution in every job).
 #   8. Validates .github/workflows/publish.yml gates the build job behind
 #      needs: [verify], if: github.ref == 'refs/heads/main', and
 #      environment: production-release so unreviewed branches cannot access
 #      production signing secrets.
+#   9. Rejects any .github/workflows/*.yml declaring pull_request_target under on.
+#  10. Verifies every workflow installing or caching Android SDK packages uses
+#      ./.github/actions/setup-android-sdk instead of inline sdkmanager/cache steps.
 
 set -euo pipefail
 
@@ -287,7 +292,7 @@ if updates.is_a?(Array)
               hold_body.scan(/([a-zA-Z0-9_-]+)="([^"]*)"/) do |k, v|
                 fields[k] = v
               end
-              missing_fields = %w[dependency max sdk reason].select { |f| fields[f].nil? || fields[f].empty? }
+              missing_fields = %w[dependency max reason].select { |f| fields[f].nil? || fields[f].empty? }
               if !missing_fields.empty?
                 errors << "gradle/libs.versions.toml:#{line_no}: dependabot-hold on #{key.inspect} is missing required field(s): #{missing_fields.join(", ")}"
               else
@@ -345,7 +350,8 @@ if updates.is_a?(Array)
             ig["versions"].include?(expected_constraint)
         end
         if matching_ignore.nil?
-          errors << "dependabot.yml: missing gradle ignore rule for held dependency #{hold[:dependency].inspect} with version constraint #{expected_constraint.inspect} (held in gradle/libs.versions.toml:#{hold[:line]} key #{hold[:key].inspect} for #{hold[:sdk]}: #{hold[:reason]})"
+          sdk_clause = hold[:sdk] && !hold[:sdk].empty? ? " for #{hold[:sdk]}" : ""
+          errors << "dependabot.yml: missing gradle ignore rule for held dependency #{hold[:dependency].inspect} with version constraint #{expected_constraint.inspect} (held in gradle/libs.versions.toml:#{hold[:line]} key #{hold[:key].inspect}#{sdk_clause}: #{hold[:reason]})"
         end
       end
 
@@ -430,7 +436,8 @@ if rsc
   end
 end
 
-# 3. Validate every .github/workflows/*.yml actions/upload-artifact step is rerun-safe
+# 3. Validate every .github/workflows/*.yml triggers, Android SDK cache keys, and rerun-safe artifact uploads
+expected_sdk_cache_key = "android-sdk-linux-37.0-37.0.0-v2"
 workflow_paths = Dir.glob(File.join(repo_root, ".github", "workflows", "*.yml")).sort
 errors << "workflows: no .github/workflows/*.yml files found" if workflow_paths.empty?
 
@@ -459,6 +466,17 @@ workflow_paths.each do |wf_path|
   unless wf.is_a?(Hash)
     errors << "#{wf_name}: workflow YAML must parse to a mapping"
     next
+  end
+
+  triggers = wf.key?("on") ? wf["on"] : wf[true]
+  trigger_names = case triggers
+                  when Hash then triggers.keys.map(&:to_s)
+                  when Array then triggers.map(&:to_s)
+                  when String, Symbol then [triggers.to_s]
+                  else []
+                  end
+  if trigger_names.include?("pull_request_target")
+    errors << "#{wf_name}: must not use pull_request_target trigger (blocked on public repos by default; use issue_comment or workflow_dispatch)"
   end
 
   (wf["jobs"] || {}).each do |job_id, job|
@@ -492,29 +510,74 @@ workflow_paths.each do |wf_path|
   end
 end
 
-# 4. Validate .githooks/pre-commit, AGENTS.md, and docs parity against reusable-verify.yml
+# 4. Validate .githooks/pre-commit, AGENTS.md, and docs parity against setup-android-sdk/action.yml and reusable-verify.yml
 reusable_verify_path = File.join(repo_root, ".github", "workflows", "reusable-verify.yml")
 reusable_verify_text = File.read(reusable_verify_path, encoding: "UTF-8")
 reusable_verify = YAML.safe_load(reusable_verify_text, permitted_classes: [Symbol], aliases: true)
-ci_run_scripts = (reusable_verify["jobs"] || {}).values.flat_map do |job|
+reusable_jobs = reusable_verify.is_a?(Hash) && reusable_verify["jobs"].is_a?(Hash) ? reusable_verify["jobs"] : {}
+if reusable_jobs.empty?
+  errors << "reusable-verify.yml: must define at least one job"
+else
+  reusable_jobs.each do |job_id, job|
+    steps = job.is_a?(Hash) && job["steps"].is_a?(Array) ? job["steps"] : []
+    guardrail_steps = steps.each_with_index.select do |step, _idx|
+      step.is_a?(Hash) && step["run"].to_s.include?("tools/ci/check_repo_guardrails.sh")
+    end
+    if guardrail_steps.empty?
+      errors << "reusable-verify.yml (job #{job_id}): must include an unconditional step running tools/ci/check_repo_guardrails.sh"
+    else
+      guardrail_steps.each do |step, idx|
+        if step.key?("if")
+          step_label = step["name"] || "step ##{idx + 1}"
+          errors << "reusable-verify.yml (job #{job_id}, #{step_label.inspect}): step running tools/ci/check_repo_guardrails.sh must not set an \"if\" condition (got #{step["if"].inspect})"
+        end
+      end
+    end
+  end
+end
+
+ci_run_scripts = reusable_jobs.values.flat_map do |job|
   next [] unless job.is_a?(Hash) && job["steps"].is_a?(Array)
 
   job["steps"].map { |step| step.is_a?(Hash) ? step["run"].to_s : "" }
 end.join("\n")
 
-ci_sdk_packages = ci_run_scripts.scan(/platforms;android-[0-9.]+/).uniq
-if ci_sdk_packages.length != 1
-  errors << "reusable-verify.yml: expected exactly one Android SDK platform package token, found #{ci_sdk_packages.inspect}"
+sdk_action_path = File.join(repo_root, ".github", "actions", "setup-android-sdk", "action.yml")
+if !File.exist?(sdk_action_path)
+  errors << ".github/actions/setup-android-sdk/action.yml: missing shared Android SDK setup composite action"
 else
-  expected_sdk_pkg = ci_sdk_packages.first
-  [".githooks/pre-commit", "AGENTS.md", "docs/AUTO-PUBLISH.md", "docs/android-kotlin-README.md"].each do |rel_path|
-    file_text = File.read(File.join(repo_root, rel_path), encoding: "UTF-8")
-    unless file_text.include?(expected_sdk_pkg)
-      errors << "#{rel_path}: must reference active CI Android SDK package #{expected_sdk_pkg.inspect}"
+  sdk_action = YAML.safe_load(File.read(sdk_action_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  sdk_action_steps = sdk_action.is_a?(Hash) && sdk_action["runs"].is_a?(Hash) ? sdk_action["runs"]["steps"] : nil
+  sdk_cache_steps = (sdk_action_steps.is_a?(Array) ? sdk_action_steps : []).select do |s|
+    s.is_a?(Hash) && s["uses"].to_s.start_with?("actions/cache@")
+  end
+  if sdk_cache_steps.empty?
+    errors << ".github/actions/setup-android-sdk/action.yml: missing actions/cache step for Android SDK 37"
+  else
+    sdk_cache_steps.each_with_index do |step, idx|
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      cache_key = with_cfg["key"].to_s.strip
+      unless cache_key == expected_sdk_cache_key
+        step_label = step["name"] || "step ##{idx + 1}"
+        errors << ".github/actions/setup-android-sdk/action.yml (#{step_label.inspect}): Android SDK 37 cache key must be #{expected_sdk_cache_key.inspect} (got #{cache_key.inspect})"
+      end
     end
-    stale_pkgs = file_text.scan(/platforms;android-[0-9.]+/).uniq - [expected_sdk_pkg]
-    unless stale_pkgs.empty?
-      errors << "#{rel_path}: references stale Android SDK package(s) #{stale_pkgs.inspect} (expected #{expected_sdk_pkg.inspect})"
+  end
+  sdk_action_scripts = sdk_action_steps.is_a?(Array) ? sdk_action_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n") : ""
+  ci_sdk_packages = sdk_action_scripts.scan(/platforms;android-[0-9.]+/).uniq
+  if ci_sdk_packages.length != 1
+    errors << ".github/actions/setup-android-sdk/action.yml: expected exactly one Android SDK platform package token, found #{ci_sdk_packages.inspect}"
+  else
+    expected_sdk_pkg = ci_sdk_packages.first
+    [".githooks/pre-commit", "AGENTS.md", "docs/AUTO-PUBLISH.md", "docs/android-kotlin-README.md"].each do |rel_path|
+      file_text = File.read(File.join(repo_root, rel_path), encoding: "UTF-8")
+      unless file_text.include?(expected_sdk_pkg)
+        errors << "#{rel_path}: must reference active CI Android SDK package #{expected_sdk_pkg.inspect}"
+      end
+      stale_pkgs = file_text.scan(/platforms;android-[0-9.]+/).uniq - [expected_sdk_pkg]
+      unless stale_pkgs.empty?
+        errors << "#{rel_path}: references stale Android SDK package(s) #{stale_pkgs.inspect} (expected #{expected_sdk_pkg.inspect})"
+      end
     end
   end
 end
@@ -574,10 +637,60 @@ else
   end
 end
 
+# 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
+expected_sdk_action_jobs = {
+  "refresh-verification-metadata.yml" => ["refresh-verification"],
+  "reusable-verify.yml" => ["app-test-and-lint", "app-build"],
+  "publish.yml" => ["build"]
+}
+
+workflow_paths.each do |wf_path|
+  wf_name = File.basename(wf_path)
+  wf = YAML.safe_load(File.read(wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  next unless wf.is_a?(Hash)
+
+  jobs = wf["jobs"]
+  next unless jobs.is_a?(Hash)
+
+  jobs.each do |job_id, job|
+    next unless job.is_a?(Hash)
+
+    steps = job["steps"]
+    next unless steps.is_a?(Array)
+
+    uses_shared_sdk_action = false
+    steps.each_with_index do |step, idx|
+      next unless step.is_a?(Hash)
+
+      step_label = step["name"] || "step ##{idx + 1}"
+      uses = step["uses"].to_s.strip
+      uses_shared_sdk_action = true if uses == "./.github/actions/setup-android-sdk"
+
+      run_script = step["run"].to_s
+      if run_script.match?(/\bsdkmanager\b/)
+        errors << "#{wf_name} (job #{job_id}, #{step_label.inspect}): inline sdkmanager invocation is forbidden; use ./.github/actions/setup-android-sdk"
+      end
+
+      if uses.start_with?("actions/cache@")
+        with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+        cache_path = with_cfg["path"].to_s
+        cache_key = with_cfg["key"].to_s
+        if cache_path.match?(/(?:android-sdk|platforms\/android-|build-tools\/)/i) || cache_key.match?(/android-sdk/i)
+          errors << "#{wf_name} (job #{job_id}, #{step_label.inspect}): inline Android SDK caching is forbidden; use ./.github/actions/setup-android-sdk"
+        end
+      end
+    end
+
+    if (expected_sdk_action_jobs[wf_name] || []).include?(job_id.to_s) && !uses_shared_sdk_action
+      errors << "#{wf_name} (job #{job_id}): must use ./.github/actions/setup-android-sdk"
+    end
+  end
+end
+
 unless errors.empty?
   errors.each { |e| STDERR.puts "check_repo_guardrails error: #{e}" }
   exit 1
 end
 
-puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, workflow artifact rerun-safety, pre-push hook, pre-commit/docs CI parity, and publish.yml build gate verified."
+puts "[check_repo_guardrails] OK: Dependabot risk-tiered groups, main branch ruleset definition, workflow trigger/cache/artifact guardrails, pre-push hook, pre-commit/docs CI parity, publish.yml build gate, and shared Android SDK action verified."
 ' "$REPO_ROOT"
