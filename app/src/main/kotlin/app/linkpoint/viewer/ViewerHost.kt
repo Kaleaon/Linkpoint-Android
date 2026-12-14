@@ -139,6 +139,7 @@ import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
+import app.linkpoint.viewer.net.NetworkHandoverCoordinator
 import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -620,7 +621,7 @@ class ViewerHost(
 
     /** Cached HTTP GET client for general asset/tile/download traffic. */
     val cachingHttp: Http = CachingHttp(http, caches.downloads)
-    val cacheOverview = MutableStateFlow(caches.overview())
+    val cacheOverview = MutableStateFlow(caches.initialOverview())
     val cacheTotalLimitMb = MutableStateFlow(prefs.cacheTotalLimitMb)
     val cacheAutoPurgeEnabled = MutableStateFlow(prefs.cacheAutoPurgeEnabled)
     val cacheMinFreeDiskMb = MutableStateFlow(prefs.cacheMinFreeDiskMb)
@@ -762,7 +763,16 @@ class ViewerHost(
     )
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
-    val uiSounds = LocalUiSounds(scope, audioSettings)
+    val uiSounds = LocalUiSounds(
+        context = app,
+        scope = scope,
+        settings = audioSettings,
+        isAppInForeground = { appInForeground.value },
+        isVoiceActive = {
+            val vs = session.voice.state.value
+            vs == VoiceSessionState.CONNECTING || vs == VoiceSessionState.CONNECTED
+        },
+    )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
     val notificationPresentation = NotificationPresentationCoordinator(
@@ -1034,6 +1044,9 @@ class ViewerHost(
         session.setAppForeground(inForeground)
         bugReporter.recordBreadcrumb("lifecycle", if (inForeground) "App entered foreground" else "App moved to background")
         session.setForeground(inForeground)
+        if (!inForeground) {
+            uiSounds.onAppBackgrounded()
+        }
         if (inForeground) {
             backgroundNotifications.onAppForegrounded()
             if (session.state.value != ConnectionState.DISCONNECTED) {
@@ -1062,6 +1075,17 @@ class ViewerHost(
     ) {
         reconcileForegroundServiceOnForegroundReturn(
             connectionState = session.state.value,
+            serviceRunning = ViewerService.isRunning,
+            onStartService = if (foregroundEligible) {
+                { statusText ->
+                    syncForegroundService(
+                        statusOverride = statusText,
+                        foregroundEligible = true,
+                    )
+                }
+            } else {
+                null
+            },
             onSync = { statusText ->
                 val voiceActive = snapshot.voiceState == VoiceSessionState.CONNECTED ||
                     snapshot.voiceState == VoiceSessionState.CONNECTING
@@ -1085,7 +1109,10 @@ class ViewerHost(
 
     private fun activeGridLabel(): String = (retainedGrid ?: Grid.byKey(prefs.gridKey, customGrids.value)).label
 
-    private fun syncForegroundService(statusOverride: String? = null) {
+    private fun syncForegroundService(
+        statusOverride: String? = null,
+        foregroundEligible: Boolean = appInForeground.value,
+    ) {
         val st = session.state.value
         val vs = session.voice.state.value
         val pa = parcelAudio.state.value
@@ -1129,7 +1156,7 @@ class ViewerHost(
             .putExtra(ViewerService.EXTRA_VOICE_CALL_LABEL, session.voice.activeCallLabel.value)
             .putExtra(ViewerService.EXTRA_MEDIA_ACTIVE, mediaActive)
             .putExtra(ViewerService.EXTRA_NOW_PLAYING, pa.nowPlayingBanner)
-            .putExtra(ViewerService.EXTRA_FOREGROUND_ELIGIBLE, appInForeground.value)
+            .putExtra(ViewerService.EXTRA_FOREGROUND_ELIGIBLE, foregroundEligible)
             .putExtra(ViewerService.EXTRA_MASTER_MUTED, audioSettings.value.masterMuted)
             .apply {
                 if (resolvedStatus != null) {
@@ -1454,47 +1481,39 @@ class ViewerHost(
                 wasOnline = online
             }
         }
-        scope.launch {
-            var lastGeneration = networkMonitor.networkGeneration.value
-            networkMonitor.networkGeneration.collect { gen ->
-                if (gen > lastGeneration && networkMonitor.isOnline.value) {
-                    lastGeneration = gen
-                    val st = session.state.value
-                    if (st == ConnectionState.CONNECTED) {
-                        bugReporter.recordBreadcrumb(
-                            "network",
-                            "Network handover (gen=$gen); probing active transport, voice, and parcel audio",
-                        )
-                        scope.launch {
-                            powerAndWifiLocks.withWakeLock("network_handover") {
-                                session.probeOrReconnectAfterHandover()
-                            }
-                        }
-                        session.voice.onNetworkHandover()
-                        scope.launch {
-                            withContext(Dispatchers.Main) {
-                                parcelAudio.reconnectActiveStreams()
-                            }
-                        }
-                    } else if (st == ConnectionState.RECONNECTING) {
-                        bugReporter.recordBreadcrumb("network", "Network restored while reconnecting (gen=$gen); rebinding transport")
-                        scope.launch {
-                            powerAndWifiLocks.withWakeLock("network_rebind") {
-                                session.rebindActiveTransport()
-                            }
-                        }
-                        session.voice.onNetworkHandover()
-                        scope.launch {
-                            withContext(Dispatchers.Main) {
-                                parcelAudio.reconnectActiveStreams()
-                            }
-                        }
-                    }
-                } else {
-                    lastGeneration = gen
+        NetworkHandoverCoordinator(
+            scope = scope,
+            networkMonitor = networkMonitor,
+            connectionStateProvider = { session.state.value },
+            onHandoverBreadcrumb = { gen, st ->
+                if (st == ConnectionState.CONNECTED) {
+                    bugReporter.recordBreadcrumb(
+                        "network",
+                        "Network handover (gen=$gen); probing active transport, voice, and parcel audio",
+                    )
+                } else if (st == ConnectionState.RECONNECTING) {
+                    bugReporter.recordBreadcrumb(
+                        "network",
+                        "Network restored while reconnecting (gen=$gen); rebinding transport",
+                    )
                 }
-            }
-        }
+            },
+            withWakeLock = { reason, block ->
+                powerAndWifiLocks.withWakeLock(reason) {
+                    block()
+                }
+            },
+            probeOrReconnect = { session.probeOrReconnectAfterHandover() },
+            rebindTransport = {
+                val _ = session.rebindActiveTransport()
+            },
+            onVoiceHandover = { session.voice.onNetworkHandover() },
+            onParcelAudioReconnect = {
+                withContext(Dispatchers.Main) {
+                    parcelAudio.reconnectActiveStreams()
+                }
+            },
+        ).start()
         backgroundNotifications.start()
         startGroupNoticeChatLogging()
         bindForegroundLifecycle(scope, appInForeground, session)
@@ -5034,18 +5053,27 @@ internal fun bindForegroundLifecycle(
 }
 
 /**
- * Reconciles [ViewerService] foreground service types when returning to the foreground if the
- * session is [ConnectionState.CONNECTED] or [ConnectionState.RECONNECTING].
+ * Reconciles [ViewerService] on foreground return when the session is [ConnectionState.CONNECTING],
+ * [ConnectionState.RECONNECTING], or [ConnectionState.CONNECTED]. If [ViewerService] is not yet
+ * running, invokes [onStartService] before [onSync] so backgrounded sessions recover foreground
+ * service protection immediately on foreground return.
  * Extracted as an internal top-level helper so pure-JVM tests can verify the exact gating.
  */
 internal fun reconcileForegroundServiceOnForegroundReturn(
     connectionState: ConnectionState,
+    serviceRunning: Boolean = ViewerService.isRunning,
+    onStartService: ((statusText: String) -> Unit)? = null,
     onSync: (statusText: String) -> Unit,
 ): Boolean {
-    if (connectionState != ConnectionState.CONNECTED && connectionState != ConnectionState.RECONNECTING) {
-        return false
+    val statusText = when (connectionState) {
+        ConnectionState.CONNECTING -> "Connecting…"
+        ConnectionState.RECONNECTING -> "Reconnecting…"
+        ConnectionState.CONNECTED -> "Connected"
+        ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> return false
     }
-    val statusText = if (connectionState == ConnectionState.RECONNECTING) "Reconnecting…" else "Connected"
+    if (!serviceRunning) {
+        onStartService?.invoke(statusText)
+    }
     onSync(statusText)
     return true
 }
