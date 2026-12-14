@@ -5,8 +5,6 @@
     <string name="voice_incoming_channel">نداءات الصوت الواردة</string>
     <string name="voice_active_channel">أصوات نشطة</string>
     <string name="voice_missed_channel">المكالمات الصوتية الفائتة</string>
-    <string name="voice_action_accept">قبول</string>
-    <string name="voice_action_reject">رفض</string>
     <string name="voice_action_call_back">معاودة الاتصال</string>
     <string name="voice_action_mute">كتم الصوت</string>
     <string name="voice_action_unmute">إلغاء الكتم</string>

@@ -443,6 +443,62 @@
     <string name="shell_update_up_to_date">You\'re on the latest version — v%1$s</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecting to simulator. Simulator actions pause until connected.</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecting to simulator. Please wait until connected.</string>
+
+    <!-- LocalGridService foreground notification & errors -->
+    <string name="local_grid_notification_channel">Local region</string>
+    <string name="local_grid_notification_title">Linkpoint Local Region</string>
+    <string name="local_grid_status_starting">Starting your local region</string>
+    <string name="local_grid_status_stopping">Stopping local region</string>
+    <string name="local_grid_status_lan_visitors">LAN visitors can join at %1$s</string>
+    <string name="local_grid_status_device_only">Available on this device only</string>
+    <string name="local_grid_error_start_failed">Could not start the local region</string>
+    <string name="local_grid_error_no_network_interface">No network interface is available</string>
+    <string name="local_grid_error_no_lan_address">No private Wi-Fi/LAN address found. Connect to Wi-Fi or choose device-only mode.</string>
+
+    <!-- McpBridgeService foreground notification, scope labels & errors -->
+    <string name="mcp_bridge_notification_channel">MCP Agent Server</string>
+    <string name="mcp_bridge_notification_title">Linkpoint MCP Server</string>
+    <string name="mcp_bridge_action_kill_switch">Kill Switch</string>
+    <string name="mcp_bridge_status_kill_switch_engaged">Kill Switch engaged — agent actions halted</string>
+    <string name="mcp_bridge_error_session_not_initialized">Viewer session is not initialized yet.</string>
+    <string name="mcp_bridge_status_starting">Starting MCP server (%1$s)…</string>
+    <string name="mcp_bridge_status_stopping">Stopping MCP server…</string>
+    <string name="mcp_bridge_status_unavailable">MCP server unavailable</string>
+    <string name="mcp_bridge_status_internet_relay">Internet Relay · %1$s</string>
+    <string name="mcp_bridge_relay_off">Off (%1$s)</string>
+    <string name="mcp_bridge_mode_loopback">Device only · %1$s</string>
+    <string name="mcp_bridge_mode_lan">Wi-Fi / LAN TLS · %1$s</string>
+    <string name="mcp_bridge_mode_remote_public">Internet Tunnel · %1$s</string>
+    <string name="mcp_bridge_mode_internet_relay">Internet WSS Relay · %1$s</string>
+    <string name="mcp_bridge_status_connecting">Connecting</string>
+    <string name="mcp_bridge_error_start_failed">Could not start MCP server</string>
+    <string name="mcp_bridge_error_no_wifi_ipv4">No Wi-Fi IPv4 address found. Connect to Wi-Fi or use Device Only / WSS Relay mode.</string>
+    <string name="mcp_bridge_scope_loopback">Device Only (127.0.0.1)</string>
+    <string name="mcp_bridge_scope_lan">Private Wi-Fi / LAN</string>
+    <string name="mcp_bridge_scope_remote_public">Public / Tunnel Direct</string>
+    <string name="mcp_bridge_scope_internet_relay">Internet WSS Relay</string>
+
+    <!-- ViewerService & SessionServiceSupport connection status & audio controls -->
+    <string name="service_action_mute_audio">Mute world audio</string>
+    <string name="service_action_unmute_audio">Unmute world audio</string>
+    <string name="service_title_connected_grid">%1$s · %2$s</string>
+    <string name="service_title_connecting_grid">%1$s · Connecting to %2$s</string>
+    <string name="service_title_connecting">%1$s · Connecting</string>
+    <string name="service_title_reconnecting_grid">%1$s · Reconnecting (%2$s)</string>
+    <string name="service_title_reconnecting">%1$s · Reconnecting</string>
+    <string name="service_title_disconnecting">%1$s · Disconnecting</string>
+    <string name="service_status_region">Region: %1$s</string>
+    <string name="service_status_connected">Connected</string>
+    <string name="service_status_connecting_region">Connecting to %1$s…</string>
+    <string name="service_status_connecting_grid">Connecting to grid…</string>
+    <string name="service_status_reconnecting_region">Reconnecting to %1$s…</string>
+    <string name="service_status_reconnecting">Reconnecting…</string>
+    <string name="service_status_disconnecting">Disconnecting…</string>
+    <string name="service_status_disconnected">Disconnected</string>
+    <string name="service_status_audio_muted">World audio muted</string>
+    <string name="service_status_voice_active">Voice active</string>
+    <string name="service_status_music_playing">Music playing</string>
+
     <string name="shell_login_unlock_saved_password">Unlock Saved Password</string>
     <string name="shell_login_biometric_title">Unlock Saved Account</string>
     <string name="shell_login_biometric_subtitle">Verify your identity to fill the saved password for %1$s</string>

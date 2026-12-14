@@ -390,6 +390,10 @@
     <plurals name="settings_mcp_confirm_clear_audit_message">
         <item quantity="other">영구적으로 모든 %1$d 기록 MCP 도구 통화 감사 항목을 제거합니다.</item>
     </plurals>
+    <string name="settings_notification_channel_shortcut">Android 채널 설정 (%1$s)</string>
+    <string name="settings_notify_incoming_voice_calls_title">수신 음성 통화 알림</string>
+    <string name="settings_notify_incoming_voice_calls_summary_on">켜짐 — 방해 금지가 꺼져 있으면 앱 내에서 벨소리를 반복 재생하고 백그라운드에서는 CallStyle로 알립니다</string>
+    <string name="settings_notify_incoming_voice_calls_summary_off">꺼짐 — 수신 음성 통화가 무음으로 유지되며 앱 내에서만 표시됩니다</string>
     <string name="settings_notify_chat_bubbles_title">플로팅 채팅 버블</string>
     <string name="settings_notify_chat_bubbles_summary_on">사용 — Android 11 이상에서 개인 IM 및 그룹 채팅 스레드를 플로팅 버블로 표시</string>
     <string name="settings_notify_chat_bubbles_summary_off">끔 — 개인 IM 및 그룹 채팅 알림이 알림 창에 유지됨</string>

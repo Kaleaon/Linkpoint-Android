@@ -326,8 +326,10 @@
     <string name="social_voice_incoming_call_title">نداء الصوت القادم</string>
     <string name="social_voice_incoming_group_call_title">نداء الصوت في الفريق القادم</string>
     <string name="social_voice_incoming_call_from">من %1$s</string>
+    <string name="social_voice_incoming_ringing_status">يرن عبر نغمة رنين الجهاز</string>
     <string name="social_voice_call_accept">قبول</string>
     <string name="social_voice_call_decline">كانون الأول/ديسمبر</string>
+    <string name="social_voice_call_silence">كتم الرنين</string>
     <string name="social_info_detach">Detach</string>
     <string name="social_info_add_layer">يضاف لاير</string>
     <string name="social_info_copy_to_folder">(عُلم إلى (فولدر</string>
@@ -451,4 +453,76 @@
     <string name="social_alt_switch_biometric_subtitle">تحقق من هويتك لتسجيل الدخول باسم %1$s</string>
     <string name="social_alt_switch_biometric_cancelled">تم إلغاء الفتح بالقياسات الحيوية. تم إلغاء تبديل الحساب.</string>
     <string name="social_alt_switch_biometric_failed">فشل الفتح بالقياسات الحيوية: %1$s</string>
+    <string name="notif_channel_private_im_name">الرسائل الفورية الخاصة</string>
+    <string name="notif_channel_private_im_desc">الرسائل الفورية المباشرة ورسائل الكائنات المبرمجة أثناء عمل Linkpoint في الخلفية</string>
+    <string name="notif_channel_group_chat_name">دردشة المجموعة والإشعارات</string>
+    <string name="notif_channel_group_chat_desc">رسائل دردشة المجموعة الواردة وإشعارات المجموعة أثناء عمل Linkpoint في الخلفية</string>
+    <string name="notif_channel_local_chat_name">الدردشة المحلية</string>
+    <string name="notif_channel_local_chat_desc">رسائل الدردشة المحلية القريبة أثناء عمل Linkpoint في الخلفية</string>
+    <string name="notif_channel_inventory_offers_name">عروض المخزون</string>
+    <string name="notif_channel_inventory_offers_desc">عناصر المخزون والكائنات وعروض المعالم الواردة أثناء عمل Linkpoint في الخلفية</string>
+    <string name="notif_channel_world_alerts_name">تنبيهات العالم</string>
+    <string name="notif_channel_world_alerts_desc">دعوات الانتقال الفوري وطلبات الصداقة ودعوات المجموعات وحوارات البرامج النصية وتنبيهات المحاكي أثناء عمل Linkpoint في الخلفية</string>
+    <string name="notif_fallback_resident">مقيم</string>
+    <string name="notif_fallback_scripted_object">كائن مبرمج</string>
+    <string name="notif_fallback_nearby">قريب</string>
+    <string name="notif_fallback_group">مجموعة</string>
+    <string name="notif_fallback_member">عضو</string>
+    <string name="notif_fallback_conference">مؤتمر</string>
+    <string name="notif_group_notice_subject">[إشعار] %1$s</string>
+    <string name="notif_group_notice_empty">[إشعار مجموعة]</string>
+    <string name="notif_offer_lure_fallback">عرض انتقالًا فوريًا</string>
+    <string name="notif_offer_lure">دعوة انتقال فوري من %1$s: %2$s</string>
+    <string name="notif_offer_teleport_request_fallback">طلب انتقالًا فوريًا</string>
+    <string name="notif_offer_teleport_request">طلب انتقال فوري من %1$s: %2$s</string>
+    <string name="notif_offer_friend">طلب صداقة من %1$s</string>
+    <string name="notif_offer_inventory_item_fallback">عنصر</string>
+    <string name="notif_offer_inventory">%1$s من %2$s: %3$s</string>
+    <string name="notif_offer_group_invite">دعوة إلى مجموعة %1$s من %2$s</string>
+    <string name="notif_offer_conference_invite">دعوة إلى مؤتمر %1$s من %2$s</string>
+    <string name="notif_dialog_message_fallback">قائمة برنامج نصي بانتظار الرد</string>
+    <string name="notif_permission_fallback">إذن برنامج نصي</string>
+    <string name="notif_permission_debit">تحذير خصم L$ (%1$s): %2$s</string>
+    <string name="notif_permission_request">طلب إذن (%1$s): %2$s</string>
+    <string name="notif_world_alert_fallback">تنبيه العالم</string>
+    <plurals name="notif_unread_notifications_count">
+        <item quantity="zero">%1$d إشعار غير مقروء</item>
+        <item quantity="one">إشعار واحد غير مقروء (%1$d)</item>
+        <item quantity="two">إشعاران غير مقروءين (%1$d)</item>
+        <item quantity="few">%1$d إشعارات غير مقروءة</item>
+        <item quantity="many">%1$d إشعارًا غير مقروء</item>
+        <item quantity="other">%1$d إشعار غير مقروء</item>
+    </plurals>
+    <plurals name="notif_conversations_count">
+        <item quantity="zero">%1$d محادثة</item>
+        <item quantity="one">محادثة واحدة (%1$d)</item>
+        <item quantity="two">محادثتان (%1$d)</item>
+        <item quantity="few">%1$d محادثات</item>
+        <item quantity="many">%1$d محادثة</item>
+        <item quantity="other">%1$d محادثة</item>
+    </plurals>
+    <plurals name="notif_pending_alerts_count">
+        <item quantity="zero">%1$d تنبيه معلق</item>
+        <item quantity="one">تنبيه واحد معلق (%1$d)</item>
+        <item quantity="two">تنبيهان معلقان (%1$d)</item>
+        <item quantity="few">%1$d تنبيهات معلقة</item>
+        <item quantity="many">%1$d تنبيهًا معلقًا</item>
+        <item quantity="other">%1$d تنبيه معلق</item>
+    </plurals>
+    <plurals name="notif_pending_offers_count">
+        <item quantity="zero">%1$d عرض معلق</item>
+        <item quantity="one">عرض واحد معلق (%1$d)</item>
+        <item quantity="two">عرضان معلقان (%1$d)</item>
+        <item quantity="few">%1$d عروض معلقة</item>
+        <item quantity="many">%1$d عرضًا معلقًا</item>
+        <item quantity="other">%1$d عرض معلق</item>
+    </plurals>
+    <plurals name="notif_unread_messages_count">
+        <item quantity="zero">%1$d رسالة غير مقروءة</item>
+        <item quantity="one">رسالة واحدة غير مقروءة (%1$d)</item>
+        <item quantity="two">رسالتان غير مقروءتين (%1$d)</item>
+        <item quantity="few">%1$d رسائل غير مقروءة</item>
+        <item quantity="many">%1$d رسالة غير مقروءة</item>
+        <item quantity="other">%1$d رسالة غير مقروءة</item>
+    </plurals>
 </resources>

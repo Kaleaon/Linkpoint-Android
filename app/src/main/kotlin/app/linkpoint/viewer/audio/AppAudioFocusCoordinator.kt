@@ -45,6 +45,11 @@ class AppAudioFocusCoordinator internal constructor(
     private var voiceFocusActive: Boolean = false
     private var voiceFocusGeneration: Long = 0L
 
+    private var ringtoneFocusOwner: Any? = null
+    private var ringtoneFocusListener: ((Int) -> Unit)? = null
+    private var ringtoneFocusActive: Boolean = false
+    private var ringtoneFocusGeneration: Long = 0L
+
     private var mediaWanted: Boolean = false
     private var mediaFocusHeld: Boolean = false
     private var mediaLostPermanently: Boolean = false
@@ -57,6 +62,9 @@ class AppAudioFocusCoordinator internal constructor(
 
     val isVoiceFocusActive: Boolean
         get() = synchronized(lock) { voiceFocusActive }
+
+    val isRingtoneFocusActive: Boolean
+        get() = synchronized(lock) { ringtoneFocusActive }
 
     val isMediaFocusHeld: Boolean
         get() = synchronized(lock) { mediaFocusHeld }
@@ -148,11 +156,91 @@ class AppAudioFocusCoordinator internal constructor(
                 }
                 shouldRestoreMedia = false
             } else {
-                shouldRestoreMedia = mediaWanted && !mediaLostPermanently
+                shouldRestoreMedia = mediaWanted && !mediaLostPermanently && !ringtoneFocusActive
             }
         }
 
         val _ = runCatching { bridge.abandonVoiceFocus() }
+
+        if (shouldRestoreMedia) {
+            val _ = requestMediaFocusIfIdle()
+        }
+    }
+
+    /**
+     * Request transient ringtone focus (`USAGE_NOTIFICATION_RINGTONE`, `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK`)
+     * for foreground incoming call ringing. Abandons any held parcel media focus and ducks active
+     * parcel streams until [abandonRingtoneFocus] is called.
+     */
+    fun requestRingtoneFocus(
+        owner: Any,
+        onFocusChange: (Int) -> Unit = {},
+    ): Int {
+        val abandonMedia: Boolean
+        val abandonPreviousRingtone: Boolean
+        val gen: Long
+        synchronized(lock) {
+            abandonMedia = mediaFocusHeld
+            if (mediaFocusHeld) {
+                mediaFocusHeld = false
+                mediaFocusGeneration++
+            }
+            if (mediaWanted) {
+                _mediaFocusState.value = MediaFocusState.DUCKED
+            }
+            abandonPreviousRingtone = ringtoneFocusActive || ringtoneFocusOwner != null
+            ringtoneFocusActive = false
+            gen = ++ringtoneFocusGeneration
+            ringtoneFocusOwner = owner
+            ringtoneFocusListener = onFocusChange
+        }
+
+        if (abandonMedia) {
+            val _ = runCatching { bridge.abandonMediaFocus() }
+        }
+        if (abandonPreviousRingtone) {
+            val _ = runCatching { bridge.abandonRingtoneFocus() }
+        }
+
+        val result = runCatching {
+            bridge.requestRingtoneFocus { change -> onRingtoneFocusChange(gen, change) }
+        }.getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
+
+        synchronized(lock) {
+            if (ringtoneFocusGeneration == gen) {
+                if (result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                    ringtoneFocusActive = true
+                    if (mediaWanted) {
+                        _mediaFocusState.value = MediaFocusState.DUCKED
+                    }
+                } else {
+                    ringtoneFocusActive = false
+                    if (ringtoneFocusOwner === owner) {
+                        ringtoneFocusOwner = null
+                        ringtoneFocusListener = null
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    /**
+     * Abandon foreground ringtone focus for [owner] and restore parcel media focus when neither
+     * voice communication nor permanent external focus loss is active.
+     */
+    fun abandonRingtoneFocus(owner: Any) {
+        val shouldRestoreMedia: Boolean
+        synchronized(lock) {
+            if (ringtoneFocusOwner !== owner) return
+            ringtoneFocusOwner = null
+            ringtoneFocusListener = null
+            ringtoneFocusActive = false
+            ringtoneFocusGeneration++
+            shouldRestoreMedia = mediaWanted && !mediaLostPermanently && !voiceFocusActive
+        }
+
+        val _ = runCatching { bridge.abandonRingtoneFocus() }
 
         if (shouldRestoreMedia) {
             val _ = requestMediaFocusIfIdle()
@@ -181,7 +269,7 @@ class AppAudioFocusCoordinator internal constructor(
                 _mediaFocusState.value = MediaFocusState.GAINED
                 needRequest = false
                 currentState = MediaFocusState.GAINED
-            } else if (voiceFocusActive) {
+            } else if (voiceFocusActive || ringtoneFocusActive) {
                 mediaLostPermanently = false
                 abandonMedia = false
                 needRequest = false
@@ -228,7 +316,7 @@ class AppAudioFocusCoordinator internal constructor(
             if (!mediaWanted) {
                 shouldRequest = false
                 currentState = _mediaFocusState.value
-            } else if (voiceFocusActive) {
+            } else if (voiceFocusActive || ringtoneFocusActive) {
                 shouldRequest = false
                 _mediaFocusState.value = MediaFocusState.DUCKED
                 currentState = MediaFocusState.DUCKED
@@ -244,17 +332,23 @@ class AppAudioFocusCoordinator internal constructor(
         return if (shouldRequest) requestMediaFocusIfIdle() else currentState
     }
 
-    /** Abandon all held voice and media audio focus requests cleanly. Idempotent. */
+    /** Abandon all held voice, ringtone, and media audio focus requests cleanly. Idempotent. */
     fun release() {
         val abandonVoice: Boolean
+        val abandonRingtone: Boolean
         val abandonMedia: Boolean
         synchronized(lock) {
             abandonVoice = voiceFocusActive || voiceFocusOwner != null
+            abandonRingtone = ringtoneFocusActive || ringtoneFocusOwner != null
             abandonMedia = mediaFocusHeld
             voiceFocusOwner = null
             voiceFocusListener = null
             voiceFocusActive = false
             voiceFocusGeneration++
+            ringtoneFocusOwner = null
+            ringtoneFocusListener = null
+            ringtoneFocusActive = false
+            ringtoneFocusGeneration++
             mediaWanted = false
             mediaFocusHeld = false
             mediaLostPermanently = false
@@ -263,6 +357,9 @@ class AppAudioFocusCoordinator internal constructor(
         }
         if (abandonVoice) {
             val _ = runCatching { bridge.abandonVoiceFocus() }
+        }
+        if (abandonRingtone) {
+            val _ = runCatching { bridge.abandonRingtoneFocus() }
         }
         if (abandonMedia) {
             val _ = runCatching { bridge.abandonMediaFocus() }
@@ -273,7 +370,7 @@ class AppAudioFocusCoordinator internal constructor(
         val gen: Long
         synchronized(lock) {
             if (!mediaWanted) return MediaFocusState.GAINED
-            if (voiceFocusActive) {
+            if (voiceFocusActive || ringtoneFocusActive) {
                 _mediaFocusState.value = MediaFocusState.DUCKED
                 return MediaFocusState.DUCKED
             }
@@ -290,7 +387,7 @@ class AppAudioFocusCoordinator internal constructor(
             if (gen != mediaFocusGeneration) {
                 abandonBecauseSuperseded = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
                 _mediaFocusState.value
-            } else if (voiceFocusActive) {
+            } else if (voiceFocusActive || ringtoneFocusActive) {
                 abandonBecauseSuperseded = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
                 mediaFocusHeld = false
                 _mediaFocusState.value = MediaFocusState.DUCKED
@@ -347,13 +444,27 @@ class AppAudioFocusCoordinator internal constructor(
         listener?.invoke(focusChange)
     }
 
+    private fun onRingtoneFocusChange(
+        gen: Long,
+        focusChange: Int,
+    ) {
+        val listener = synchronized(lock) {
+            if (gen != ringtoneFocusGeneration || !ringtoneFocusActive) return
+            if (focusChange == AudioManager.AUDIOFOCUS_LOSS || focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                ringtoneFocusActive = false
+            }
+            ringtoneFocusListener
+        }
+        listener?.invoke(focusChange)
+    }
+
     private fun onMediaFocusChange(
         gen: Long,
         focusChange: Int,
     ) {
         var abandonMedia = false
         synchronized(lock) {
-            if (gen != mediaFocusGeneration || voiceFocusActive) return
+            if (gen != mediaFocusGeneration || voiceFocusActive || ringtoneFocusActive) return
             when (focusChange) {
                 AudioManager.AUDIOFOCUS_GAIN -> {
                     mediaFocusHeld = true
@@ -386,6 +497,8 @@ class AppAudioFocusCoordinator internal constructor(
     internal interface FocusBridge {
         fun requestVoiceFocus(onFocusChange: (Int) -> Unit): Int
         fun abandonVoiceFocus()
+        fun requestRingtoneFocus(onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        fun abandonRingtoneFocus() = Unit
         fun requestMediaFocus(onFocusChange: (Int) -> Unit): Int
         fun abandonMediaFocus()
     }
@@ -398,6 +511,7 @@ class AppAudioFocusCoordinator internal constructor(
 
         private val bridgeLock = Any()
         private var voiceRequest: AudioFocusRequest? = null
+        private var ringtoneRequest: AudioFocusRequest? = null
         private var mediaRequest: AudioFocusRequest? = null
 
         override fun requestVoiceFocus(onFocusChange: (Int) -> Unit): Int {
@@ -446,6 +560,57 @@ class AppAudioFocusCoordinator internal constructor(
             val req = synchronized(bridgeLock) {
                 val existing = voiceRequest
                 voiceRequest = null
+                existing
+            } ?: return
+            val _ = audioManager?.abandonAudioFocusRequest(req)
+        }
+
+        override fun requestRingtoneFocus(onFocusChange: (Int) -> Unit): Int {
+            val am = audioManager ?: return AudioManager.AUDIOFOCUS_REQUEST_FAILED
+            val previous = synchronized(bridgeLock) {
+                val existing = ringtoneRequest
+                ringtoneRequest = null
+                existing
+            }
+            if (previous != null) {
+                val _ = am.abandonAudioFocusRequest(previous)
+            }
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                .setAudioAttributes(attrs)
+                .setAcceptsDelayedFocusGain(false)
+                .setOnAudioFocusChangeListener { change -> onFocusChange(change) }
+                .build()
+            synchronized(bridgeLock) {
+                ringtoneRequest = req
+            }
+            val result = try {
+                am.requestAudioFocus(req)
+            } catch (t: Throwable) {
+                synchronized(bridgeLock) {
+                    if (ringtoneRequest === req) {
+                        ringtoneRequest = null
+                    }
+                }
+                throw t
+            }
+            if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                synchronized(bridgeLock) {
+                    if (ringtoneRequest === req) {
+                        ringtoneRequest = null
+                    }
+                }
+            }
+            return result
+        }
+
+        override fun abandonRingtoneFocus() {
+            val req = synchronized(bridgeLock) {
+                val existing = ringtoneRequest
+                ringtoneRequest = null
                 existing
             } ?: return
             val _ = audioManager?.abandonAudioFocusRequest(req)

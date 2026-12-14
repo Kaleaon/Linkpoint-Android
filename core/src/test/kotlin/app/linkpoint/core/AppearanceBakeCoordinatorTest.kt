@@ -150,6 +150,8 @@ class AppearanceBakeCoordinatorTest {
             .bool(true)
             .toByteArray()
         sim.inject(Outgoing(Msg.AssetUploadComplete, complete, true))
+        val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+        sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, derivedAssetId))
     }
 
     /**

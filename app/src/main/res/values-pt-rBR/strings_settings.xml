@@ -402,6 +402,10 @@
         <item quantity="many">Remove permanentemente todas as entradas de auditoria da %1$d gravadas da MCP.</item>
         <item quantity="other">Remove permanentemente todas as entradas de auditoria da %1$d gravadas da MCP.</item>
     </plurals>
+    <string name="settings_notification_channel_shortcut">Configurações do canal do Android (%1$s)</string>
+    <string name="settings_notify_incoming_voice_calls_title">Alertas de chamadas de voz recebidas</string>
+    <string name="settings_notify_incoming_voice_calls_summary_on">Ativo — toca toque em loop no aplicativo e via CallStyle em segundo plano, salvo se Não Perturbe estiver ativo</string>
+    <string name="settings_notify_incoming_voice_calls_summary_off">Desativado — chamadas de voz recebidas ficam silenciosas e aparecem apenas dentro do aplicativo</string>
     <string name="settings_notify_chat_bubbles_title">Balões de chat flutuantes</string>
     <string name="settings_notify_chat_bubbles_summary_on">Ativo — exibe conversas de MI privada e chat de grupo como balões flutuantes no Android 11+</string>
     <string name="settings_notify_chat_bubbles_summary_off">Desativado — notificações de MI privada e chat de grupo permanecem na barra de notificações</string>

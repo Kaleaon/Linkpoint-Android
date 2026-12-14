@@ -5,10 +5,12 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import app.linkpoint.core.sim.LocalGridAccountInfo
@@ -151,7 +153,7 @@ open class LocalGridService : Service() {
 
         val request = readStartRequest(intent)
         if (!request.enabled) {
-            tryPromoteForegroundForStop("Stopping local region")
+            tryPromoteForegroundForStop(localizedString(R.string.local_grid_status_stopping))
             shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = true, startId = startId)
             return START_NOT_STICKY
         }
@@ -159,11 +161,16 @@ open class LocalGridService : Service() {
         persistStartPrefs(request.shareable)
         cancelStartupAndStopServer()
         LocalGridRuntime.update(LocalGridStatus.Starting)
+        activeInstance = this
 
         try {
-            startForegroundNow("Starting your local region")
+            startForegroundNow(localizedString(R.string.local_grid_status_starting))
         } catch (e: Exception) {
-            LocalGridRuntime.update(LocalGridStatus.Failed(e.message ?: "Could not start the local region"))
+            LocalGridRuntime.update(
+                LocalGridStatus.Failed(
+                    e.message ?: localizedString(R.string.local_grid_error_start_failed),
+                ),
+            )
             shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = false, startId = startId)
             return START_NOT_STICKY
         }
@@ -203,16 +210,20 @@ open class LocalGridService : Service() {
                 )
                 updateNotification(
                     if (shareable) {
-                        "LAN visitors can join at ${grid.endpoint.loginUrl}"
+                        localizedString(R.string.local_grid_status_lan_visitors, grid.endpoint.loginUrl)
                     } else {
-                        "Available on this device only"
+                        localizedString(R.string.local_grid_status_device_only)
                     },
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (!isActive || isDestroyed || startupGeneration.get() != generation) return@launch
-                LocalGridRuntime.update(LocalGridStatus.Failed(e.message ?: "Could not start the local region"))
+                LocalGridRuntime.update(
+                    LocalGridStatus.Failed(
+                        e.message ?: localizedString(R.string.local_grid_error_start_failed),
+                    ),
+                )
                 shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = false, startId = startId)
             }
         }
@@ -237,6 +248,9 @@ open class LocalGridService : Service() {
     }
 
     override fun onDestroy() {
+        if (activeInstance === this) {
+            activeInstance = null
+        }
         isDestroyed = true
         cancelStartupAndStopServer()
         serviceJob.cancel()
@@ -255,6 +269,17 @@ open class LocalGridService : Service() {
             )
         }
         shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = true)
+    }
+
+    private fun localizedString(@StringRes resId: Int, vararg formatArgs: Any): String {
+        val localized = LocalizedContextProvider.wrap(this)
+        return runCatching {
+            if (formatArgs.isEmpty()) {
+                localized.getString(resId)
+            } else {
+                localized.getString(resId, *formatArgs)
+            }
+        }.getOrNull().orEmpty()
     }
 
     private fun shutdownAndStop(
@@ -336,7 +361,7 @@ open class LocalGridService : Service() {
 
     internal open fun lanAddress(): String {
         val interfaces = NetworkInterface.getNetworkInterfaces()
-            ?: throw IllegalStateException("No network interface is available")
+            ?: throw IllegalStateException(localizedString(R.string.local_grid_error_no_network_interface))
         val addresses = Collections.list(interfaces)
             .filter { it.isUp && !it.isLoopback && !it.isVirtual }
             .sortedBy { if (it.name.startsWith("wlan", true) || it.name.startsWith("wifi", true)) 0 else 1 }
@@ -346,7 +371,7 @@ open class LocalGridService : Service() {
             .filterNotNull()
             .filter(::isPrivateLanAddress)
         return addresses.firstOrNull()
-            ?: throw IllegalStateException("No private Wi-Fi/LAN address found. Connect to Wi-Fi or choose device-only mode.")
+            ?: throw IllegalStateException(localizedString(R.string.local_grid_error_no_lan_address))
     }
 
     private fun isPrivateLanAddress(host: String): Boolean {
@@ -358,10 +383,7 @@ open class LocalGridService : Service() {
     }
 
     internal open fun startForegroundNow(text: String) {
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "Local region", NotificationManager.IMPORTANCE_LOW),
-        )
+        ensureNotificationChannel(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ServiceCompat.startForeground(
                 this,
@@ -393,14 +415,15 @@ open class LocalGridService : Service() {
     }
 
     private fun notification(text: String): Notification {
+        val localized = LocalizedContextProvider.wrap(this)
         val openApp = PendingIntent.getActivity(
             this,
             1,
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Linkpoint Local Region")
+        return NotificationCompat.Builder(localized, CHANNEL_ID)
+            .setContentTitle(localized.getString(R.string.local_grid_notification_title))
             .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setContentIntent(openApp)
@@ -416,6 +439,40 @@ open class LocalGridService : Service() {
         private const val NOTIFICATION_ID = 2
         private const val LOCAL_SECRET_LENGTH = 16
         private const val LOCAL_SECRET_ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+
+        @Volatile
+        internal var activeInstance: LocalGridService? = null
+
+        fun ensureNotificationChannel(context: Context) {
+            val localized = LocalizedContextProvider.wrap(context)
+            val manager = localized.getSystemService(NotificationManager::class.java) ?: return
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    localized.getString(R.string.local_grid_notification_channel),
+                    NotificationManager.IMPORTANCE_LOW,
+                ),
+            )
+        }
+
+        fun refreshActiveNotification(context: Context) {
+            val instance = activeInstance ?: return
+            val localized = LocalizedContextProvider.wrap(context)
+            val text = when (val status = LocalGridRuntime.status.value) {
+                is LocalGridStatus.Hosting -> if (status.shareable) {
+                    localized.getString(R.string.local_grid_status_lan_visitors, status.loginUrl)
+                } else {
+                    localized.getString(R.string.local_grid_status_device_only)
+                }
+
+                LocalGridStatus.Starting -> localized.getString(R.string.local_grid_status_starting)
+
+                is LocalGridStatus.Failed -> status.message
+
+                LocalGridStatus.Stopped -> return
+            }
+            val _ = runCatching { instance.updateNotification(text) }
+        }
 
         internal fun generateLocalSecret(random: SecureRandom = SecureRandom()): String = buildString(LOCAL_SECRET_LENGTH) {
             repeat(LOCAL_SECRET_LENGTH) {

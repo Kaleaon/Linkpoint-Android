@@ -390,6 +390,10 @@
     <plurals name="settings_mcp_confirm_clear_audit_message">
         <item quantity="other">永久に%1$d録画MCPツールコール監査エントリをすべて削除します。</item>
     </plurals>
+    <string name="settings_notification_channel_shortcut">Android チャンネル設定 (%1$s)</string>
+    <string name="settings_notify_incoming_voice_calls_title">着信音声通話アラート</string>
+    <string name="settings_notify_incoming_voice_calls_summary_on">有効 — おやすみモードがオフのとき、アプリ内では着信音をループ再生し、バックグラウンドでは CallStyle で通知します</string>
+    <string name="settings_notify_incoming_voice_calls_summary_off">オフ — 着信音声通話は無音になり、アプリ内にのみ表示されます</string>
     <string name="settings_notify_chat_bubbles_title">フローティングチャットバブル</string>
     <string name="settings_notify_chat_bubbles_summary_on">有効 — Android 11 以降でプライベート IM とグループチャットをフローティングバブル表示します</string>
     <string name="settings_notify_chat_bubbles_summary_off">オフ — プライベート IM とグループチャットの通知は通知シェードに表示されます</string>

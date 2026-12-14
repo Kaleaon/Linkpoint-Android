@@ -75,10 +75,10 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.SkinSlider
-import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -611,78 +611,9 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         "or pick a button visually below."
                 }
             }
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.settings_controls_settings_rebind, actionLabel),
             onDismissRequest = { captureTarget = null },
-            title = { Text(stringResource(R.string.settings_controls_settings_rebind, actionLabel)) },
-            text = {
-                val dialogView = LocalView.current
-                val dialogWindow = remember(dialogView) { findDialogWindow(dialogView) }
-                DisposableEffect(dialogWindow, host.worldInput) {
-                    val baseCallback = dialogWindow?.callback
-                    if (dialogWindow == null || baseCallback == null) {
-                        onDispose { }
-                    } else {
-                        val wrappedCallback =
-                            wrapKeyInterceptingWindowCallback(
-                                baseCallback = baseCallback,
-                                onGenericMotionEvent = host.worldInput::onGenericMotionEvent,
-                                onKeyEvent = host.worldInput::onKeyEvent,
-                            )
-                        dialogWindow.callback = wrappedCallback
-                        onDispose {
-                            if (dialogWindow.callback === wrappedCallback) {
-                                dialogWindow.callback = baseCallback
-                            }
-                        }
-                    }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(prompt, style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        stringResource(R.string.settings_controls_settings_listening_for_hardware_input),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.primary,
-                    )
-                    if (activeCapture is CaptureTarget.KeyboardSlot) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ThemedButton(
-                                onClick = {
-                                    applyCapturedKeyboardChord(
-                                        activeCapture,
-                                        KeyChord(KeyEvent.KEYCODE_ESCAPE),
-                                    )
-                                },
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .onFocusChanged { trackButtonFocus("bind_esc", it.isFocused) }
-                                    .testTag("controls_capture_bind_esc"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) { Text(stringResource(R.string.settings_controls_settings_bind_esc)) }
-                            ThemedButton(
-                                onClick = { applyCapturedKeyboardChord(activeCapture, KeyChord(KeyEvent.KEYCODE_TAB)) },
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .onFocusChanged { trackButtonFocus("bind_tab", it.isFocused) }
-                                    .testTag("controls_capture_bind_tab"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) { Text(stringResource(R.string.settings_controls_settings_bind_tab)) }
-                        }
-                    } else if (activeCapture is CaptureTarget.GamepadSlot) {
-                        VisualGamepadButtonPickerGrid(
-                            action = activeCapture.action,
-                            config = config,
-                            pressedButtons = gamepadLive.pressedButtons,
-                            onPickButtonCode = { code -> applyCapturedGamepadButton(activeCapture, code) },
-                            onButtonFocusChanged = { code, focused -> trackButtonFocus("visual_pick_pad_$code", focused) },
-                        )
-                    }
-                }
-            },
             dismissButton = {
                 ThemedButton(
                     onClick = {
@@ -720,7 +651,75 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                     variant = ThemedButtonVariant.TEXT,
                 ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
             },
-        )
+        ) {
+            val dialogView = LocalView.current
+            val dialogWindow = remember(dialogView) { findDialogWindow(dialogView) }
+            DisposableEffect(dialogWindow, host.worldInput) {
+                val baseCallback = dialogWindow?.callback
+                if (dialogWindow == null || baseCallback == null) {
+                    onDispose { }
+                } else {
+                    val wrappedCallback =
+                        wrapKeyInterceptingWindowCallback(
+                            baseCallback = baseCallback,
+                            onGenericMotionEvent = host.worldInput::onGenericMotionEvent,
+                            onKeyEvent = host.worldInput::onKeyEvent,
+                        )
+                    dialogWindow.callback = wrappedCallback
+                    onDispose {
+                        if (dialogWindow.callback === wrappedCallback) {
+                            dialogWindow.callback = baseCallback
+                        }
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(prompt, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    stringResource(R.string.settings_controls_settings_listening_for_hardware_input),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.primary,
+                )
+                if (activeCapture is CaptureTarget.KeyboardSlot) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ThemedButton(
+                            onClick = {
+                                applyCapturedKeyboardChord(
+                                    activeCapture,
+                                    KeyChord(KeyEvent.KEYCODE_ESCAPE),
+                                )
+                            },
+                            modifier =
+                            Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .onFocusChanged { trackButtonFocus("bind_esc", it.isFocused) }
+                                .testTag("controls_capture_bind_esc"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) { Text(stringResource(R.string.settings_controls_settings_bind_esc)) }
+                        ThemedButton(
+                            onClick = { applyCapturedKeyboardChord(activeCapture, KeyChord(KeyEvent.KEYCODE_TAB)) },
+                            modifier =
+                            Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .onFocusChanged { trackButtonFocus("bind_tab", it.isFocused) }
+                                .testTag("controls_capture_bind_tab"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) { Text(stringResource(R.string.settings_controls_settings_bind_tab)) }
+                    }
+                } else if (activeCapture is CaptureTarget.GamepadSlot) {
+                    VisualGamepadButtonPickerGrid(
+                        action = activeCapture.action,
+                        config = config,
+                        pressedButtons = gamepadLive.pressedButtons,
+                        onPickButtonCode = { code -> applyCapturedGamepadButton(activeCapture, code) },
+                        onButtonFocusChanged = { code, focused -> trackButtonFocus("visual_pick_pad_$code", focused) },
+                    )
+                }
+            }
+        }
     }
 
     // Binding conflict resolution dialog (Overwrite / Cancel)
@@ -731,19 +730,9 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 is CapturedInput.Keyboard -> c.chord.displayLabel()
                 is CapturedInput.Gamepad -> KeyChord.gamepadButtonLabel(c.buttonCode)
             }
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.settings_controls_settings_binding_conflict),
             onDismissRequest = { conflict = null },
-            title = { Text(stringResource(R.string.settings_controls_settings_binding_conflict)) },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.settings_controls_settings_is_already_assigned_to_reassign,
-                        inputDesc,
-                        activeConflict.conflictingAction.label,
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            },
             dismissButton = {
                 ThemedButton(
                     onClick = { conflict = null },
@@ -775,7 +764,16 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         .testTag("controls_conflict_overwrite"),
                 ) { Text(stringResource(R.string.settings_controls_settings_overwrite)) }
             },
-        )
+        ) {
+            Text(
+                stringResource(
+                    R.string.settings_controls_settings_is_already_assigned_to_reassign,
+                    inputDesc,
+                    activeConflict.conflictingAction.label,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
     }
 }
 
