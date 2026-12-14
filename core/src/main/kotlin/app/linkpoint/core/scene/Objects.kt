@@ -42,6 +42,20 @@ object PCode {
     const val TREE = 255
 }
 
+/** Values of the `ClickAction` byte sent in `ObjectUpdate` and `ObjectUpdateCompressed`. */
+object ClickAction {
+    const val TOUCH = 0
+    const val SIT = 1
+    const val BUY = 2
+    const val PAY = 3
+    const val OPEN = 4
+    const val PLAY = 5
+    const val OPEN_MEDIA = 6
+    const val ZOOM = 7
+    const val DISABLED = 8
+    const val IGNORE = 9
+}
+
 /** Bits of the sound flags the simulator sends with an object's sound. */
 object SoundFlags {
     const val LOOP = 0x01
@@ -77,6 +91,7 @@ data class SimObject(
      */
     val attachItemId: UUID? = null,
     val pcode: Int = PCode.PRIM,
+    val clickAction: Int = ClickAction.TOUCH,
     val scale: Vec3 = Vec3(0.5f, 0.5f, 0.5f),
     /** Relative to the parent when [parentId] is non-zero, otherwise region-relative. */
     val position: Vec3 = Vec3.ZERO,

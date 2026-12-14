@@ -329,4 +329,166 @@ class PresenceAndAoTest {
         assertNotNull(moveMsg)
         assertTrue(moveMsg.body.isNotEmpty())
     }
+
+    @Test
+    fun `ClientAoController invalidateSimulatorState forces fresh start packet for same assetId without stop packet`() {
+        val stand = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Stand 1")
+        val set = AoSet(
+            id = "s1",
+            name = "Daily",
+            slots = mapOf(AoSlot.STAND to listOf(stand)),
+            standCycleSeconds = 30,
+        )
+        val profile = AoProfile(enabled = true, activeSetId = "s1", sets = listOf(set))
+        val controller = ClientAoController(random = Random(1))
+
+        // Initial evaluation starts stand on simulator A.
+        val (u1, r1) = controller.evaluate(profile, AoLocomotionState(), nowMs = 1_000L)
+        assertEquals(listOf(stand.assetId to true), u1)
+        assertEquals(stand.assetId, r1.playingAssetId)
+
+        // Same state before region change emits no packets.
+        val (uNoop, _) = controller.evaluate(profile, AoLocomotionState(), nowMs = 2_000L)
+        assertTrue(uNoop.isEmpty())
+
+        // After teleport or region crossing, invalidateSimulatorState clears local tracking
+        // without emitting a stop packet to the previous simulator, and the next evaluate
+        // immediately emits a fresh start packet for the same assetId on the destination simulator.
+        controller.invalidateSimulatorState()
+        assertNull(controller.currentPlayingAssetId())
+
+        val (u2, r2) = controller.evaluate(profile, AoLocomotionState(), nowMs = 3_000L)
+        assertEquals(listOf(stand.assetId to true), u2)
+        assertEquals(stand.assetId, r2.playingAssetId)
+    }
+
+    @Test
+    fun `AoCodec remains backward-compatible with legacy 6-field v=1 profiles and round-trips new ZHAO-II slots`() {
+        val legacyAnimId = UUID.randomUUID()
+        val legacyItemId = UUID.randomUUID()
+        val legacyEncoded =
+            """
+            v=1
+            enabled=true
+            active=legacy
+            set|legacy|Legacy Set|45|true|true
+            anim|legacy|STAND|$legacyItemId|$legacyAnimId|Legacy Stand
+            """.trimIndent()
+        val decodedLegacy = AoCodec.decode(legacyEncoded)
+        assertTrue(decodedLegacy.enabled)
+        assertEquals("legacy", decodedLegacy.activeSetId)
+        val legacySet = decodedLegacy.activeSet()
+        assertEquals(45, legacySet.standCycleSeconds)
+        assertTrue(legacySet.randomizeStands)
+        assertTrue(legacySet.overrideSits)
+        assertFalse(legacySet.yieldToHudAo)
+        assertEquals(listOf(AoAnimEntry(legacyItemId, legacyAnimId, "Legacy Stand")), legacySet.animationsFor(AoSlot.STAND))
+
+        val typing = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Type Fast")
+        val swim = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Swim Stroke")
+        val softLand = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Soft Touchdown")
+        val modernSet = AoSet(
+            id = "modern",
+            name = "Full ZHAO",
+            slots = mapOf(
+                AoSlot.TYPING to listOf(typing),
+                AoSlot.SWIM_FORWARD to listOf(swim),
+                AoSlot.SOFT_LAND to listOf(softLand),
+            ),
+            yieldToHudAo = true,
+        )
+        val encodedModern = AoCodec.encode(AoProfile(enabled = true, activeSetId = "modern", sets = listOf(modernSet)))
+        assertTrue(encodedModern.startsWith("v=1"))
+        val decodedModern = AoCodec.decode(encodedModern)
+        assertTrue(decodedModern.activeSet().yieldToHudAo)
+        assertEquals(listOf(typing), decodedModern.activeSet().animationsFor(AoSlot.TYPING))
+        assertEquals(listOf(swim), decodedModern.activeSet().animationsFor(AoSlot.SWIM_FORWARD))
+        assertEquals(listOf(softLand), decodedModern.activeSet().animationsFor(AoSlot.SOFT_LAND))
+    }
+
+    @Test
+    fun `SceneStore activeHudAnimationSources and ClientAoController flag worn HUD AO conflicts while ignoring furniture`() {
+        val store = app.linkpoint.core.scene.SceneStore()
+        val selfId = UUID.randomUUID()
+        val hudRootId = UUID.randomUUID()
+        val furnitureId = UUID.randomUUID()
+
+        // Avatar object (localId 10)
+        store.putForTest(
+            app.linkpoint.core.scene.SimObject(
+                localId = 10L,
+                fullId = selfId,
+                pcode = app.linkpoint.core.scene.PCode.AVATAR,
+            ),
+        )
+        // Worn HUD root parented to self avatar (attachmentPoint 31 = HUD Center 2)
+        store.putForTest(
+            app.linkpoint.core.scene.SimObject(
+                localId = 20L,
+                fullId = hudRootId,
+                parentId = 10L,
+                attachmentPoint = 31,
+            ),
+        )
+        // Non-HUD in-world furniture object (attachmentPoint 0, parentId 0)
+        store.putForTest(
+            app.linkpoint.core.scene.SimObject(
+                localId = 30L,
+                fullId = furnitureId,
+                parentId = 0L,
+                attachmentPoint = 0,
+            ),
+        )
+
+        val stand = AoAnimEntry(UUID.randomUUID(), UUID.randomUUID(), "Stand 1")
+        val setNoYield = AoSet(id = "s1", name = "Daily", slots = mapOf(AoSlot.STAND to listOf(stand)), yieldToHudAo = false)
+        val setYield = setNoYield.copy(yieldToHudAo = true)
+        val controller = ClientAoController(random = Random(3))
+
+        // 1. In-world furniture animation source must NOT trigger HUD AO conflict.
+        store.applyAvatarAnimation(selfId, listOf(UUID.randomUUID()), listOf(furnitureId))
+        val furnitureHudMatches = store.activeHudAnimationSources(selfId)
+        assertTrue("Non-HUD furniture must not be flagged as HUD AO conflict", furnitureHudMatches.isEmpty())
+        val (_, rtFurniture) = controller.evaluate(
+            profile = AoProfile(enabled = true, activeSetId = "s1", sets = listOf(setNoYield)),
+            locomotion = AoLocomotionState(),
+            nowMs = 1_000L,
+            hudAoConflictDetected = furnitureHudMatches.isNotEmpty(),
+            hudAoConflictSourceName = if (furnitureHudMatches.isNotEmpty()) "HUD AO" else null,
+        )
+        assertFalse(rtFurniture.hudAoConflictDetected)
+        assertFalse(rtFurniture.yieldedToHudAo)
+        assertEquals(stand.assetId, rtFurniture.playingAssetId)
+
+        // 2. Worn HUD root in AvatarAnimation.animationSources MUST flag HUD conflict in AoRuntimeState.
+        store.applyAvatarAnimation(selfId, listOf(UUID.randomUUID()), listOf(hudRootId))
+        val hudMatches = store.activeHudAnimationSources(selfId)
+        assertEquals(1, hudMatches.size)
+        assertEquals(hudRootId, hudMatches.first().fullId)
+
+        val (uFlagged, rtFlagged) = controller.evaluate(
+            profile = AoProfile(enabled = true, activeSetId = "s1", sets = listOf(setNoYield)),
+            locomotion = AoLocomotionState(),
+            nowMs = 2_000L,
+            hudAoConflictDetected = true,
+            hudAoConflictSourceName = "Firestorm HUD AO",
+        )
+        assertTrue(uFlagged.isEmpty())
+        assertTrue(rtFlagged.hudAoConflictDetected)
+        assertEquals("Firestorm HUD AO", rtFlagged.hudAoConflictSourceName)
+        assertFalse(rtFlagged.yieldedToHudAo)
+
+        // 3. When yieldToHudAo is enabled, ClientAoController stops its active override cleanly.
+        val (uYield, rtYield) = controller.evaluate(
+            profile = AoProfile(enabled = true, activeSetId = "s1", sets = listOf(setYield)),
+            locomotion = AoLocomotionState(),
+            nowMs = 3_000L,
+            hudAoConflictDetected = true,
+            hudAoConflictSourceName = "Firestorm HUD AO",
+        )
+        assertEquals(listOf(stand.assetId to false), uYield)
+        assertTrue(rtYield.hudAoConflictDetected)
+        assertTrue(rtYield.yieldedToHudAo)
+        assertNull(rtYield.playingAssetId)
+    }
 }

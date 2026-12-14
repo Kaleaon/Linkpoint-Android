@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Module-scoped changed-file detector for .github/workflows/reusable-verify.yml.
+"""Module-scoped changed-file detector for CI and OpenSim live workflows.
 
 On ``pull_request`` events, inspects ``git diff --name-only --no-renames HEAD^1 HEAD``
 (when ``HEAD^2`` is present) and emits boolean outputs to ``$GITHUB_OUTPUT`` so each
-job in ``reusable-verify.yml`` can skip unrelated SDK/Gradle work while preserving all
-required status check job names.
+job in ``reusable-verify.yml`` and ``opensim-live.yml`` can skip unrelated SDK/Gradle
+or simulator work while preserving all required status check job names.
 
 On ``merge_group`` events, inspects ``git diff --name-only --no-renames <base_sha> HEAD``
-using ``--merge-group-base-sha`` (or ``$MERGE_GROUP_BASE_SHA``) when ``base_sha`` is a
-valid reachable commit.
+using ``--merge-group-base-sha`` (or ``--base-sha`` / ``$MERGE_GROUP_BASE_SHA``) when
+``base_sha`` is a valid reachable commit.
 
 On other events (``push``, ``workflow_dispatch``) or whenever the PR/merge-group diff
 cannot be determined, fails open with all flags set to ``true``.
@@ -44,7 +44,7 @@ SHARED_BUILD_CI_RE = re.compile(
 
 SPOTLESS_RE = re.compile(r"(\.kts?$|^\.editorconfig$)")
 
-CORE_RE = re.compile(r"^(core/|test-vectors/protocol/)")
+CORE_RE = re.compile(r"^(core/|test-vectors/)")
 
 MOCKGRID_RE = re.compile(
     r"^("
@@ -107,6 +107,22 @@ APP_INSTRUMENTATION_RE = re.compile(
     r")"
 )
 
+OPENSIM_RE = re.compile(
+    r"^("
+    r"core/"
+    r"|mockgrid/"
+    r"|tools/opensim/"
+    r"|tools/ci/report_junit\.py$"
+    r"|tools/ci/detect_ci_changes\.py$"
+    r"|gradle/"
+    r"|gradlew$"
+    r"|build\.gradle(\.kts)?$"
+    r"|settings\.gradle(\.kts)?$"
+    r"|gradle\.properties$"
+    r"|\.github/workflows/opensim-live\.yml$"
+    r")"
+)
+
 ALL_TRUE_FLAGS: dict[str, bool] = {
     "code": True,
     "spotless": True,
@@ -118,6 +134,7 @@ ALL_TRUE_FLAGS: dict[str, bool] = {
     "filament_matc": True,
     "app_build": True,
     "app_instrumentation": True,
+    "opensim": True,
 }
 
 REQUIRED_SENSITIVE_CATEGORIES: tuple[str, ...] = (
@@ -413,6 +430,7 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
     filament_matc = any(FILAMENT_MATC_RE.search(path) for path in non_doc_files)
     app_build = shared_build or any(APP_BUILD_RE.search(path) for path in non_doc_files)
     app_instrumentation = shared_build or any(APP_INSTRUMENTATION_RE.search(path) for path in non_doc_files)
+    opensim = any(OPENSIM_RE.search(path) for path in non_doc_files)
 
     return {
         "code": True,
@@ -425,6 +443,7 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
         "filament_matc": filament_matc,
         "app_build": app_build,
         "app_instrumentation": app_instrumentation,
+        "opensim": opensim,
     }
 
 
@@ -487,10 +506,15 @@ def get_merge_group_changed_files(base_sha: str, repo_root: str = ".") -> list[s
     return files or None
 
 
+get_base_sha_changed_files = get_merge_group_changed_files
+
+
 def detect_flags(
     event_name: str,
     repo_root: str = ".",
     merge_group_base_sha: str = "",
+    *,
+    base_sha: str | None = None,
 ) -> tuple[dict[str, bool], str]:
     """Compute CI flags and a human-readable reason for the current event."""
     if event_name == "pull_request":
@@ -505,7 +529,8 @@ def detect_flags(
         return flags, f"Detected {len(changed_files)} changed file(s) in pull request."
 
     if event_name == "merge_group":
-        changed_files = get_merge_group_changed_files(merge_group_base_sha, repo_root)
+        effective_base_sha = merge_group_base_sha or (base_sha or "")
+        changed_files = get_merge_group_changed_files(effective_base_sha, repo_root)
         if changed_files is None:
             return dict(ALL_TRUE_FLAGS), "Could not determine merge_group diff; running full verification."
 
@@ -527,7 +552,7 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
         elif not flags["jvm_gradle"]:
             lines.append(
                 "No Kotlin/Gradle, core, or mockgrid changes detected; "
-                "skipping JDK/Gradle setup and JVM Gradle tasks (still running guardrails and tools/ci unit tests)."
+                "skipping JDK/Gradle setup and JVM Gradle tasks (still running guardrails and tools/ci + tools/opensim unit tests)."
             )
         else:
             enabled = [name for name in ("spotless", "core", "mockgrid") if flags[name]]
@@ -558,6 +583,11 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             )
         else:
             lines.append("Running Android SDK/GMD setup and Gradle Managed Device instrumentation tests.")
+    elif job == "opensim-live":
+        if not flags["opensim"]:
+            lines.append("No OpenSim-relevant paths changed; skipping simulator boot.")
+        else:
+            lines.append("OpenSim-relevant paths changed; enabling OpenSim live tests.")
     return "\n".join(lines)
 
 
@@ -765,7 +795,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--job",
-        choices=("core-and-mockgrid", "app-test-and-lint", "app-build", "app-instrumentation"),
+        choices=("core-and-mockgrid", "app-test-and-lint", "app-build", "app-instrumentation", "opensim-live"),
         default="",
         help="Optional job name for tailored skip/run log output.",
     )
@@ -781,6 +811,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--merge-group-base-sha",
+        "--base-sha",
+        dest="merge_group_base_sha",
         default=os.environ.get("MERGE_GROUP_BASE_SHA", ""),
         help="Base commit SHA for merge_group events (default: $MERGE_GROUP_BASE_SHA).",
     )

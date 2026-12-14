@@ -65,6 +65,10 @@ data class DeviceTierDefaults(
     val glassEffectsEnabled: Boolean,
     val cacheTotalLimitMb: Int,
     val recommendedGraphicsPresetKey: String,
+    val inventoryAutoCrawlAllFolders: Boolean,
+    val inventoryMaxLoadedItems: Int,
+    val inventoryMaxLoadedFolders: Int,
+    val inventoryMaxKnownIds: Int,
     val mapBlocksCacheCap: Int = DEFAULT_MAP_BLOCKS_CACHE_CAP,
     val mapItemsCacheCap: Int = DEFAULT_MAP_ITEMS_CACHE_CAP,
     val taskInventoryCacheCap: Int = DEFAULT_TASK_INVENTORY_CACHE_CAP,
@@ -88,6 +92,15 @@ data class DeviceTierDefaults(
         const val DEFAULT_AREA_SEARCH_PREFETCH_MAX_REQUESTS = 160
         const val DEFAULT_WORLD_MAP_TILE_BITMAP_CACHE_ENTRIES = 64
         const val DEFAULT_WORLD_MAP_RENDER_HALF_SPAN = 12
+        const val CONSTRAINED_INVENTORY_MAX_LOADED_ITEMS = 5_000
+        const val CONSTRAINED_INVENTORY_MAX_LOADED_FOLDERS = 128
+        const val CONSTRAINED_INVENTORY_MAX_KNOWN_IDS = 4_096
+        const val STANDARD_INVENTORY_MAX_LOADED_ITEMS = 75_000
+        const val STANDARD_INVENTORY_MAX_LOADED_FOLDERS = 10_000
+        const val STANDARD_INVENTORY_MAX_KNOWN_IDS = 32_768
+        const val HIGH_END_INVENTORY_MAX_LOADED_ITEMS = 200_000
+        const val HIGH_END_INVENTORY_MAX_LOADED_FOLDERS = 25_000
+        const val HIGH_END_INVENTORY_MAX_KNOWN_IDS = 65_536
 
         val CONSTRAINED: DeviceTierDefaults = DeviceTierDefaults(
             tier = DeviceTier.CONSTRAINED,
@@ -108,6 +121,10 @@ data class DeviceTierDefaults(
             glassEffectsEnabled = false,
             cacheTotalLimitMb = 512,
             recommendedGraphicsPresetKey = "low",
+            inventoryAutoCrawlAllFolders = false,
+            inventoryMaxLoadedItems = CONSTRAINED_INVENTORY_MAX_LOADED_ITEMS,
+            inventoryMaxLoadedFolders = CONSTRAINED_INVENTORY_MAX_LOADED_FOLDERS,
+            inventoryMaxKnownIds = CONSTRAINED_INVENTORY_MAX_KNOWN_IDS,
             mapBlocksCacheCap = 128,
             mapItemsCacheCap = 32,
             taskInventoryCacheCap = 16,
@@ -135,6 +152,10 @@ data class DeviceTierDefaults(
             glassEffectsEnabled = true,
             cacheTotalLimitMb = AssetCacheManager.DEFAULT_TOTAL_CACHE_MB,
             recommendedGraphicsPresetKey = "mid",
+            inventoryAutoCrawlAllFolders = true,
+            inventoryMaxLoadedItems = STANDARD_INVENTORY_MAX_LOADED_ITEMS,
+            inventoryMaxLoadedFolders = STANDARD_INVENTORY_MAX_LOADED_FOLDERS,
+            inventoryMaxKnownIds = STANDARD_INVENTORY_MAX_KNOWN_IDS,
             mapBlocksCacheCap = DEFAULT_MAP_BLOCKS_CACHE_CAP,
             mapItemsCacheCap = DEFAULT_MAP_ITEMS_CACHE_CAP,
             taskInventoryCacheCap = DEFAULT_TASK_INVENTORY_CACHE_CAP,
@@ -162,6 +183,10 @@ data class DeviceTierDefaults(
             glassEffectsEnabled = true,
             cacheTotalLimitMb = AssetCacheManager.DEFAULT_TOTAL_CACHE_MB,
             recommendedGraphicsPresetKey = "high",
+            inventoryAutoCrawlAllFolders = true,
+            inventoryMaxLoadedItems = HIGH_END_INVENTORY_MAX_LOADED_ITEMS,
+            inventoryMaxLoadedFolders = HIGH_END_INVENTORY_MAX_LOADED_FOLDERS,
+            inventoryMaxKnownIds = HIGH_END_INVENTORY_MAX_KNOWN_IDS,
             mapBlocksCacheCap = 1024,
             mapItemsCacheCap = 256,
             taskInventoryCacheCap = 128,

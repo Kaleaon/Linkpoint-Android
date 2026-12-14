@@ -361,6 +361,7 @@
     <string name="notif_direct_reply_you">나</string>
     <string name="notif_direct_reply_disconnected_text">대답은 전송되지 않습니다 - 분리. 다시 연결 탭.</string>
     <string name="notif_direct_reply_disconnected_action">연결하기</string>
+    <string name="notif_direct_reply_session_changed_text">답장이 전송되지 않았습니다 — 활성 그리드 또는 계정이 변경되었습니다.</string>
     <plurals name="radar_avatar_census">
         <item quantity="other">%1$d avatars · %2$d 채팅 범위</item>
     </plurals>

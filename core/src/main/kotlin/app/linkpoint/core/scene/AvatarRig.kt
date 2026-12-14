@@ -29,8 +29,9 @@ object AvatarRig {
     )
 
     data class AttachAnchor(
-        val bone: String,
+        val bone: String?,
         val offset: Vec3 = Vec3.ZERO,
+        val rotation: Quat = Quat.IDENTITY,
     )
 
     /**
@@ -277,51 +278,53 @@ object AvatarRig {
     private val SOLE_THICKNESS: Float = SOLE_TO_PELVIS - REST_PELVIS_TO_FOOT
 
     /**
-     * Exact parent bone + local offset for all 48 body attachment points (`AttachmentPoint` ids
-     * 1..30 and 39..55), matching Second Life's `avatar_lad.xml` attachment table.
+     * Exact parent bone + local offset + base rotation for all 48 body attachment points
+     * (`AttachmentPoint` ids 1..30 and 39..55), matching Second Life's `avatar_lad.xml`
+     * attachment table. Point 40 (`Avatar Center`) anchors to the avatar root (`bone = null`)
+     * so attachments remain level during pelvis animations.
      */
     val ATTACHMENT_ANCHORS: Map<Int, AttachAnchor> = mapOf(
         1 to AttachAnchor("mChest", Vec3(0.06f, 0f, 0.08f)), // Chest
         2 to AttachAnchor("mSkull", Vec3(0f, 0f, 0.04f)), // Skull
-        3 to AttachAnchor("mShoulderLeft", Vec3(0f, 0.02f, 0.04f)), // Left Shoulder
-        4 to AttachAnchor("mShoulderRight", Vec3(0f, -0.02f, 0.04f)), // Right Shoulder
-        5 to AttachAnchor("mWristLeft", Vec3(0f, 0.07f, 0f)), // Left Hand
-        6 to AttachAnchor("mWristRight", Vec3(0f, -0.07f, 0f)), // Right Hand
+        3 to AttachAnchor("mShoulderLeft", Vec3(0f, 0.02f, 0.04f), Quat.fromEulerDegrees(0f, 0f, 90f)), // Left Shoulder
+        4 to AttachAnchor("mShoulderRight", Vec3(0f, -0.02f, 0.04f), Quat.fromEulerDegrees(0f, 0f, -90f)), // Right Shoulder
+        5 to AttachAnchor("mWristLeft", Vec3(0f, 0.07f, 0f), Quat.fromEulerDegrees(0f, 0f, 90f)), // Left Hand
+        6 to AttachAnchor("mWristRight", Vec3(0f, -0.07f, 0f), Quat.fromEulerDegrees(0f, 0f, -90f)), // Right Hand
         7 to AttachAnchor("mFootLeft", Vec3(0f, 0f, 0f)), // Left Foot
         8 to AttachAnchor("mFootRight", Vec3(0f, 0f, 0f)), // Right Foot
-        9 to AttachAnchor("mChest", Vec3(-0.08f, 0f, 0.05f)), // Spine
+        9 to AttachAnchor("mChest", Vec3(-0.08f, 0f, 0.05f), Quat.fromEulerDegrees(0f, 0f, 180f)), // Spine
         10 to AttachAnchor("mPelvis", Vec3(0f, 0f, 0f)), // Pelvis
         11 to AttachAnchor("mHead", Vec3(0.10f, 0f, -0.01f)), // Mouth
         12 to AttachAnchor("mHead", Vec3(0.09f, 0f, -0.05f)), // Chin
-        13 to AttachAnchor("mHead", Vec3(0f, 0.08f, 0.05f)), // Left Ear
-        14 to AttachAnchor("mHead", Vec3(0f, -0.08f, 0.05f)), // Right Ear
+        13 to AttachAnchor("mHead", Vec3(0f, 0.08f, 0.05f), Quat.fromEulerDegrees(0f, 0f, 90f)), // Left Ear
+        14 to AttachAnchor("mHead", Vec3(0f, -0.08f, 0.05f), Quat.fromEulerDegrees(0f, 0f, -90f)), // Right Ear
         15 to AttachAnchor("mEyeLeft", Vec3(0f, 0f, 0f)), // Left Eyeball
         16 to AttachAnchor("mEyeRight", Vec3(0f, 0f, 0f)), // Right Eyeball
         17 to AttachAnchor("mHead", Vec3(0.11f, 0f, 0.04f)), // Nose
-        18 to AttachAnchor("mShoulderRight", Vec3(0f, -0.12f, 0f)), // R Upper Arm
-        19 to AttachAnchor("mElbowRight", Vec3(0f, -0.10f, 0f)), // R Forearm
-        20 to AttachAnchor("mShoulderLeft", Vec3(0f, 0.12f, 0f)), // L Upper Arm
-        21 to AttachAnchor("mElbowLeft", Vec3(0f, 0.10f, 0f)), // L Forearm
-        22 to AttachAnchor("mHipRight", Vec3(0f, -0.06f, 0.02f)), // Right Hip
-        23 to AttachAnchor("mHipRight", Vec3(0f, 0f, -0.22f)), // R Upper Leg
-        24 to AttachAnchor("mKneeRight", Vec3(0f, 0f, -0.22f)), // R Lower Leg
-        25 to AttachAnchor("mHipLeft", Vec3(0f, 0.06f, 0.02f)), // Left Hip
-        26 to AttachAnchor("mHipLeft", Vec3(0f, 0f, -0.22f)), // L Upper Leg
-        27 to AttachAnchor("mKneeLeft", Vec3(0f, 0f, -0.22f)), // L Lower Leg
+        18 to AttachAnchor("mShoulderRight", Vec3(0f, -0.12f, 0f), Quat.fromEulerDegrees(0f, 0f, -90f)), // R Upper Arm
+        19 to AttachAnchor("mElbowRight", Vec3(0f, -0.10f, 0f), Quat.fromEulerDegrees(0f, 0f, -90f)), // R Forearm
+        20 to AttachAnchor("mShoulderLeft", Vec3(0f, 0.12f, 0f), Quat.fromEulerDegrees(0f, 0f, 90f)), // L Upper Arm
+        21 to AttachAnchor("mElbowLeft", Vec3(0f, 0.10f, 0f), Quat.fromEulerDegrees(0f, 0f, 90f)), // L Forearm
+        22 to AttachAnchor("mHipRight", Vec3(0f, -0.06f, 0.02f), Quat.fromEulerDegrees(0f, 0f, -90f)), // Right Hip
+        23 to AttachAnchor("mHipRight", Vec3(0f, 0f, -0.22f), Quat.fromEulerDegrees(0f, 0f, -90f)), // R Upper Leg
+        24 to AttachAnchor("mKneeRight", Vec3(0f, 0f, -0.22f), Quat.fromEulerDegrees(0f, 0f, -90f)), // R Lower Leg
+        25 to AttachAnchor("mHipLeft", Vec3(0f, 0.06f, 0.02f), Quat.fromEulerDegrees(0f, 0f, 90f)), // Left Hip
+        26 to AttachAnchor("mHipLeft", Vec3(0f, 0f, -0.22f), Quat.fromEulerDegrees(0f, 0f, 90f)), // L Upper Leg
+        27 to AttachAnchor("mKneeLeft", Vec3(0f, 0f, -0.22f), Quat.fromEulerDegrees(0f, 0f, 90f)), // L Lower Leg
         28 to AttachAnchor("mTorso", Vec3(0.08f, 0f, 0.04f)), // Stomach
         29 to AttachAnchor("mChest", Vec3(0.08f, 0.08f, 0.04f)), // Left Pec
         30 to AttachAnchor("mChest", Vec3(0.08f, -0.08f, 0.04f)), // Right Pec
         39 to AttachAnchor("mNeck", Vec3(0f, 0f, 0.04f)), // Neck
-        40 to AttachAnchor("mPelvis", Vec3(0f, 0f, 0f)), // Avatar Center
-        41 to AttachAnchor("mHandRing1Left", Vec3(0f, 0.02f, 0f)), // Left Ring Finger
-        42 to AttachAnchor("mHandRing1Right", Vec3(0f, -0.02f, 0f)), // Right Ring Finger
-        43 to AttachAnchor("mTail1", Vec3(0f, 0f, 0f)), // Tail Base
-        44 to AttachAnchor("mTail6", Vec3(0f, 0f, 0f)), // Tail Tip
-        45 to AttachAnchor("mWing1Left", Vec3(0f, 0f, 0f)), // Left Wing
-        46 to AttachAnchor("mWing1Right", Vec3(0f, 0f, 0f)), // Right Wing
+        40 to AttachAnchor(null, Vec3.ZERO, Quat.IDENTITY), // Avatar Center (avatar root)
+        41 to AttachAnchor("mHandRing1Left", Vec3(0f, 0.02f, 0f), Quat.fromEulerDegrees(0f, 0f, 90f)), // Left Ring Finger
+        42 to AttachAnchor("mHandRing1Right", Vec3(0f, -0.02f, 0f), Quat.fromEulerDegrees(0f, 0f, -90f)), // Right Ring Finger
+        43 to AttachAnchor("mTail1", Vec3(0f, 0f, 0f), Quat.fromEulerDegrees(0f, 0f, 180f)), // Tail Base
+        44 to AttachAnchor("mTail6", Vec3(0f, 0f, 0f), Quat.fromEulerDegrees(0f, 0f, 180f)), // Tail Tip
+        45 to AttachAnchor("mWing1Left", Vec3(0f, 0f, 0f), Quat.fromEulerDegrees(0f, 0f, 90f)), // Left Wing
+        46 to AttachAnchor("mWing1Right", Vec3(0f, 0f, 0f), Quat.fromEulerDegrees(0f, 0f, -90f)), // Right Wing
         47 to AttachAnchor("mFaceJaw", Vec3(0f, 0f, 0f)), // Jaw
-        48 to AttachAnchor("mFaceEar1Left", Vec3(0f, 0f, 0f)), // Alt Left Ear
-        49 to AttachAnchor("mFaceEar1Right", Vec3(0f, 0f, 0f)), // Alt Right Ear
+        48 to AttachAnchor("mFaceEar1Left", Vec3(0f, 0f, 0f), Quat.fromEulerDegrees(0f, 0f, 90f)), // Alt Left Ear
+        49 to AttachAnchor("mFaceEar1Right", Vec3(0f, 0f, 0f), Quat.fromEulerDegrees(0f, 0f, -90f)), // Alt Right Ear
         50 to AttachAnchor("mFaceEyeAltLeft", Vec3(0f, 0f, 0f)), // Alt Left Eye
         51 to AttachAnchor("mFaceEyeAltRight", Vec3(0f, 0f, 0f)), // Alt Right Eye
         52 to AttachAnchor("mFaceTongueTip", Vec3(0f, 0f, 0f)), // Tongue
@@ -544,6 +547,29 @@ object AvatarRig {
         return pelvisBaseZ + staticPostureOffsetZ + PELVIS_TO_EYE * hScale
     }
 
+    /**
+     * Reset `workspace.localRot` to identity `(0, 0, 0, 1)` for all joints, clear animation
+     * workspace outputs, and write procedural locomotion rotations directly into
+     * `workspace.localRot` without allocating a map or [Quat]s.
+     */
+    fun writeProceduralLocalRotationsInto(
+        workspace: AvatarPoseWorkspace,
+        motion: AvatarMotionPose,
+        phaseSeconds: Float,
+    ) {
+        val localRot = workspace.localRot
+        val count = JOINTS.size
+        for (i in 0 until count) {
+            val i4 = i * 4
+            localRot[i4] = 0f
+            localRot[i4 + 1] = 0f
+            localRot[i4 + 2] = 0f
+            localRot[i4 + 3] = 1f
+        }
+        workspace.clearAnimWorkspace()
+        writeProceduralLocalRotations(motion, phaseSeconds, localRot)
+    }
+
     /** Write procedural local rotations directly into a flat quaternion buffer (`JOINTS.size * 4`). */
     private fun writeProceduralLocalRotations(motion: AvatarMotionPose, phaseSeconds: Float, outLocalRot: FloatArray) {
         when (motion) {
@@ -737,6 +763,7 @@ object AvatarRig {
         workspace.hasExtraPos = false
         workspace.overridePresent.fill(false)
         workspace.overridePos.fill(0f)
+        workspace.clearAnimWorkspace()
         workspace.constraintStateCount = 0
         return computePoseInto(
             workspace = workspace,
@@ -776,6 +803,7 @@ object AvatarRig {
         avatarWorldPos: Vec3? = null,
         proceduralRotations: Map<String, Quat>? = null,
         indexedJointPosOverrides: IndexedJointPosOverrides? = null,
+        useWorkspaceAnim: Boolean = false,
     ): AvatarPose {
         val baseH = if (avatarScaleZ.isFinite() && avatarScaleZ > 0.2f) avatarScaleZ.coerceIn(0.6f, 4.0f) else REST_HEIGHT
         val visualParamsDriveHeight = shapeMorph?.hasVisualParams == true
@@ -912,7 +940,30 @@ object AvatarRig {
 
         // Now add `.anim` position tracks sparsely on top of the static local offsets.
         var animControlsPelvisPos = false
-        if (blendedPose != null && blendedPose.positions.isNotEmpty()) {
+        if (useWorkspaceAnim) {
+            val animPosCount = workspace.animPosCount
+            if (animPosCount > 0) {
+                val animPosJointIndices = workspace.animPosJointIndices
+                val animPos = workspace.animPos
+                for (k in 0 until animPosCount) {
+                    val idx = animPosJointIndices[k]
+                    if (idx == IDX_PELVIS) animControlsPelvisPos = true
+                    val i3 = idx * 3
+                    val k3 = k * 3
+                    val pIdx = parentIndex[idx]
+                    if (pIdx < 0) {
+                        localOffsets[i3] += animPos[k3]
+                        localOffsets[i3 + 1] += animPos[k3 + 1]
+                        localOffsets[i3 + 2] += animPos[k3 + 2]
+                    } else {
+                        val p3 = pIdx * 3
+                        localOffsets[i3] += animPos[k3] * worldScale[p3]
+                        localOffsets[i3 + 1] += animPos[k3 + 1] * worldScale[p3 + 1]
+                        localOffsets[i3 + 2] += animPos[k3 + 2] * worldScale[p3 + 2]
+                    }
+                }
+            }
+        } else if (blendedPose != null && blendedPose.positions.isNotEmpty()) {
             for ((name, animOff) in blendedPose.positions) {
                 val idx = JOINT_INDEX[name] ?: continue
                 if (idx == IDX_PELVIS) animControlsPelvisPos = true
@@ -952,45 +1003,49 @@ object AvatarRig {
         val effectivePelvisOffsetZ = if (animControlsPelvisPos) 0f else pelvisOffsetZ
         val pelvisZ = pelvisBaseZ + effectivePelvisOffsetZ
 
-        // Reset local rotations to identity (0, 0, 0, 1) and apply procedural rotations.
+        // Reset local rotations to identity (0, 0, 0, 1) and apply procedural rotations,
+        // unless `useWorkspaceAnim` is set (in which case `workspace.localRot` already holds
+        // procedural rotations blended with normalized `.anim` rotations).
         val localRot = workspace.localRot
-        for (i in 0 until count) {
-            val i4 = i * 4
-            localRot[i4] = 0f
-            localRot[i4 + 1] = 0f
-            localRot[i4 + 2] = 0f
-            localRot[i4 + 3] = 1f
-        }
-        if (proceduralRotations != null) {
-            for ((jointName, q) in proceduralRotations) {
-                val idx = JOINT_INDEX[jointName] ?: continue
-                val i4 = idx * 4
-                localRot[i4] = q.x
-                localRot[i4 + 1] = q.y
-                localRot[i4 + 2] = q.z
-                localRot[i4 + 3] = q.w
+        if (!useWorkspaceAnim) {
+            for (i in 0 until count) {
+                val i4 = i * 4
+                localRot[i4] = 0f
+                localRot[i4 + 1] = 0f
+                localRot[i4 + 2] = 0f
+                localRot[i4 + 3] = 1f
             }
-        } else {
-            writeProceduralLocalRotations(motion, phaseSeconds, localRot)
-        }
+            if (proceduralRotations != null) {
+                for ((jointName, q) in proceduralRotations) {
+                    val idx = JOINT_INDEX[jointName] ?: continue
+                    val i4 = idx * 4
+                    localRot[i4] = q.x
+                    localRot[i4 + 1] = q.y
+                    localRot[i4 + 2] = q.z
+                    localRot[i4 + 3] = q.w
+                }
+            } else {
+                writeProceduralLocalRotations(motion, phaseSeconds, localRot)
+            }
 
-        // Layer real decoded `.anim` keyframe rotations on top of procedural locomotion.
-        if (blendedPose != null && blendedPose.rotations.isNotEmpty()) {
-            for ((jointName, q) in blendedPose.rotations) {
-                val idx = JOINT_INDEX[jointName] ?: continue
-                val i4 = idx * 4
-                val len = sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w)
-                if (len > 1e-6f) {
-                    val inv = 1f / len
-                    localRot[i4] = q.x * inv
-                    localRot[i4 + 1] = q.y * inv
-                    localRot[i4 + 2] = q.z * inv
-                    localRot[i4 + 3] = q.w * inv
-                } else {
-                    localRot[i4] = 0f
-                    localRot[i4 + 1] = 0f
-                    localRot[i4 + 2] = 0f
-                    localRot[i4 + 3] = 1f
+            // Layer real decoded `.anim` keyframe rotations on top of procedural locomotion.
+            if (blendedPose != null && blendedPose.rotations.isNotEmpty()) {
+                for ((jointName, q) in blendedPose.rotations) {
+                    val idx = JOINT_INDEX[jointName] ?: continue
+                    val i4 = idx * 4
+                    val len = sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w)
+                    if (len > 1e-6f) {
+                        val inv = 1f / len
+                        localRot[i4] = q.x * inv
+                        localRot[i4 + 1] = q.y * inv
+                        localRot[i4 + 2] = q.z * inv
+                        localRot[i4 + 3] = q.w * inv
+                    } else {
+                        localRot[i4] = 0f
+                        localRot[i4 + 1] = 0f
+                        localRot[i4 + 2] = 0f
+                        localRot[i4 + 3] = 1f
+                    }
                 }
             }
         }
@@ -1033,7 +1088,20 @@ object AvatarRig {
 
         // `.anim` joint constraints solve in-place AFTER the keyframed pose is known,
         // updating world positions and rotations without composing intermediate TRS matrices.
-        if (blendedPose != null && blendedPose.constraints.isNotEmpty()) {
+        if (useWorkspaceAnim) {
+            if (workspace.animConstraints.isNotEmpty()) {
+                AnimConstraints.applyInPlace(
+                    workspace = workspace,
+                    pelvisZ = pelvisZ,
+                    constraints = workspace.animConstraints,
+                    sampleTimesSec = workspace.animConstraintSampleTimes,
+                    collisionPlane = collisionPlane,
+                    avatarWorldPos = avatarWorldPos,
+                )
+            } else {
+                workspace.constraintStateCount = 0
+            }
+        } else if (blendedPose != null && blendedPose.constraints.isNotEmpty()) {
             AnimConstraints.applyInPlace(
                 workspace = workspace,
                 pelvisZ = pelvisZ,
@@ -1232,12 +1300,37 @@ class AvatarPoseWorkspace {
     internal val solvePos = FloatArray((AnimConstraints.MAX_APPLIED_CHAIN_LENGTH + 1) * 3)
     internal val solveVel = FloatArray(AnimConstraints.MAX_APPLIED_CHAIN_LENGTH * 3)
 
+    // Flat animation position and constraint scratch buffers populated by AnimationPlayer.evaluateInto.
+    internal val animPosJointIndices = IntArray(jointCount)
+    internal var animPosCount: Int = 0
+    internal val animPos = FloatArray(jointCount * 3)
+    internal val animConstraints = ArrayList<KeyframeAnim.AnimConstraint>(INITIAL_ANIM_CONSTRAINT_CAPACITY)
+    internal var animConstraintSampleTimes = FloatArray(INITIAL_ANIM_CONSTRAINT_CAPACITY)
+
     // Preallocated per-constraint smoothed reachability state (zero per-frame allocations).
     internal val constraintKeys = LongArray(AnimConstraints.MAX_TRACKED_CONSTRAINTS)
     internal val constraintReachWeights = FloatArray(AnimConstraints.MAX_TRACKED_CONSTRAINTS)
     internal val constraintLastFrame = IntArray(AnimConstraints.MAX_TRACKED_CONSTRAINTS)
     internal var constraintStateCount: Int = 0
     internal var constraintFrameStamp: Int = 0
+
+    internal fun clearAnimWorkspace() {
+        animPosCount = 0
+        animConstraints.clear()
+    }
+
+    internal fun appendAnimConstraint(constraint: KeyframeAnim.AnimConstraint, sampleTimeSec: Float) {
+        val idx = animConstraints.size
+        if (idx >= animConstraintSampleTimes.size) {
+            animConstraintSampleTimes = animConstraintSampleTimes.copyOf(maxOf(animConstraintSampleTimes.size * 2, idx + 1))
+        }
+        animConstraints.add(constraint)
+        animConstraintSampleTimes[idx] = sampleTimeSec
+    }
+
+    private companion object {
+        private const val INITIAL_ANIM_CONSTRAINT_CAPACITY = 8
+    }
 
     /** Reusable [AvatarPose] backed directly by this workspace's flat primitive buffers. */
     val pose: AvatarPose = AvatarPose(
@@ -1288,11 +1381,12 @@ class AvatarPose internal constructor(
 
     /**
      * Local (avatar-root space) position and rotation of a body attachment point
-     * ([AttachmentPoint] ids 1..30, 39..55). Unknown ids fall back to Avatar Center (`mPelvis`).
+     * ([AttachmentPoint] ids 1..30, 39..55). Unknown ids fall back to Avatar Center (avatar root).
      */
     fun attachmentTransform(pointId: Int): Pair<Vec3, Quat> {
         val anchor = AvatarRig.ATTACHMENT_ANCHORS[pointId] ?: AvatarRig.ATTACHMENT_ANCHORS.getValue(40)
-        val idx = AvatarRig.JOINT_INDEX[anchor.bone] ?: 0
+        val boneName = anchor.bone ?: return anchor.offset to anchor.rotation
+        val idx = AvatarRig.JOINT_INDEX[boneName] ?: 0
         val i3 = idx * 3
         val i4 = idx * 4
         val bonePos = Vec3(worldPos[i3], worldPos[i3 + 1], worldPos[i3 + 2])
@@ -1302,7 +1396,7 @@ class AvatarPose internal constructor(
             anchor.offset.y * worldScale[i3 + 1],
             anchor.offset.z * worldScale[i3 + 2],
         )
-        return (bonePos + boneRot.rotate(scaledOff)) to boneRot
+        return (bonePos + boneRot.rotate(scaledOff)) to (boneRot * anchor.rotation)
     }
 }
 
