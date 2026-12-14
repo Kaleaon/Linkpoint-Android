@@ -541,7 +541,7 @@
     <string name="settings_keyword_alerts_enable_title">Включить уведомления по ключевым словам</string>
     <string name="settings_keyword_alerts_enable_summary">Уведомлять при появлении заданных слов в чате</string>
     <string name="settings_keyword_alerts_input_label">Ключевые слова</string>
-    <string name="settings_keyword_alerts_input_placeholder">Kalea, music, event, teleport</string>
+    <string name="settings_keyword_alerts_input_placeholder">Kalea, музыка, событие, телепорт</string>
     <string name="settings_keyword_alerts_input_hint">Разделяйте ключевые слова запятыми или переносами строк</string>
     <string name="settings_keyword_alerts_include_avatar_title">Включать имя моего аватара</string>
     <string name="settings_keyword_alerts_whole_words_title">Только целые слова</string>
@@ -553,5 +553,5 @@
     <string name="settings_keyword_highlight_alert">Тревожный</string>
     <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>
-    <string name="settings_keyword_alerts_preview_body">Hey Kalea, the live music event starts at the plaza in five minutes!</string>
+    <string name="settings_keyword_alerts_preview_body">Привет, Kalea! Живой концерт на площади начнётся через пять минут!</string>
 </resources>
