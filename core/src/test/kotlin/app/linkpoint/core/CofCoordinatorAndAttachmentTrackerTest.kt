@@ -1420,6 +1420,159 @@ class CofCoordinatorAndAttachmentTrackerTest {
     }
 
     @Test
+    fun concurrentCofLinkAdditionBeforeRunCofMutationAndSyncIsIncludedInStaleLinkIdsAndRemovedOnReplace(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val newOutfitId = UUID.randomUUID()
+
+        val shapeId = UUID.randomUUID()
+        val concurrentShirtId = UUID.randomUUID()
+        val concurrentShirtLinkId = UUID.randomUUID()
+        val concurrentAttachId = UUID.randomUUID()
+        val concurrentAttachLinkId = UUID.randomUUID()
+        val incomingJacketId = UUID.randomUUID()
+        val incomingRingId = UUID.randomUUID()
+
+        val cofShapeLink = InventoryItem(UUID.randomUUID(), cofId, "Shape", ViewerSession.AT_LINK, 18, "", shapeId, flags = 0)
+        val cofIncomingRingLink = InventoryItem(UUID.randomUUID(), cofId, "Carried Ring", ViewerSession.AT_LINK, 6, "", incomingRingId)
+        val concurrentShirt = InventoryItem(concurrentShirtId, rootId, "Concurrent Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+        val concurrentAttach = InventoryItem(concurrentAttachId, rootId, "Concurrent Hat", 6, 6, "", UUID.randomUUID())
+        val incomingJacket = InventoryItem(incomingJacketId, newOutfitId, "New Jacket", 5, 18, "", UUID.randomUUID(), flags = WearableType.JACKET.code)
+        val incomingRing = InventoryItem(incomingRingId, newOutfitId, "Carried Ring", 6, 6, "", UUID.randomUUID())
+
+        val concurrentMutationEntered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val releaseConcurrentMutation = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val deletedIds = CopyOnWriteArrayList<String>()
+
+        FakeGridSim().use { sim ->
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                override suspend fun request(
+                    method: String,
+                    url: String,
+                    body: ByteArray?,
+                    contentType: String?,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when {
+                    url == "http://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "FetchInventoryDescendents2" to "http://sim.test/fetch",
+                                "InventoryAPIv3" to "http://sim.test/ais",
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+
+                    url == "http://sim.test/fetch" -> {
+                        val req = body?.toString(Charsets.UTF_8).orEmpty()
+                        if (req.contains(cofId.toString())) {
+                            HttpResponse(200, llsdFolderResponse(cofId, listOf(cofShapeLink, cofIncomingRingLink)))
+                        } else {
+                            HttpResponse(200, llsdFolderResponse(newOutfitId, listOf(incomingJacket, incomingRing)))
+                        }
+                    }
+
+                    method == "POST" && url.startsWith("http://sim.test/ais/category/") -> {
+                        val payload = body?.toString(Charsets.UTF_8).orEmpty()
+                        when {
+                            payload.contains(concurrentShirtId.toString()) -> {
+                                // Hold mutationMutex while wearOutfitFolderResult reaches runCofMutationAndSync.
+                                concurrentMutationEntered.complete(Unit)
+                                releaseConcurrentMutation.await()
+                                HttpResponse(200, """{"item_id":"$concurrentShirtLinkId"}""".toByteArray(Charsets.UTF_8))
+                            }
+
+                            payload.contains(concurrentAttachId.toString()) ->
+                                HttpResponse(200, """{"item_id":"$concurrentAttachLinkId"}""".toByteArray(Charsets.UTF_8))
+
+                            else ->
+                                HttpResponse(200, """{"item_id":"${UUID.randomUUID()}"}""".toByteArray(Charsets.UTF_8))
+                        }
+                    }
+
+                    method == "DELETE" && url.startsWith("http://sim.test/ais/item/") -> {
+                        deletedIds += url.substringAfterLast('/')
+                        HttpResponse(200, ByteArray(0))
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, newOutfitId))
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+                session.fetchInventoryFolder(cofId)
+                session.fetchInventoryFolder(newOutfitId)
+
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        agentId = sim.agent,
+                        sessionId = UUID.randomUUID(),
+                        serialNum = 2L,
+                        wearables = listOf(WornWearable(WearableType.SHAPE, shapeId, UUID.randomUUID())),
+                    ),
+                )
+                val _ = session.wornWearables.awaitState(what = "worn shape") { WearableType.SHAPE in it }
+
+                // Queue a concurrent wearItem (which holds mutationMutex until released) and attachInventoryItem.
+                assertTrue(session.wearItem(concurrentShirt))
+                kotlinx.coroutines.withTimeout(5_000) { concurrentMutationEntered.await() }
+                assertTrue(session.attachInventoryItem(concurrentAttach))
+
+                // Start outfit replacement while the concurrent COF links have NOT yet committed to _inventory.
+                val replaceJob = scope.launch {
+                    val res = session.wearOutfitFolderResult(newOutfitId, replace = true)
+                    assertTrue("Expected outfit replacement to succeed, got $res", res.isSuccess)
+                }
+
+                // Wait until wearOutfitFolderResult has detached concurrentAttach (so it is past pre-lock snapshot).
+                sim.activitySignal.awaitCondition(what = "concurrentAttach detached by outfit replace") {
+                    concurrentAttachId in sim.detachedAttachments
+                }
+
+                // Release the concurrent COF mutations so they commit right before wearOutfitFolderResult enters runCofMutationAndSync.
+                releaseConcurrentMutation.complete(Unit)
+                kotlinx.coroutines.withTimeout(5_000) { replaceJob.join() }
+
+                assertTrue(
+                    "Concurrently added shirt COF link must be removed on replace, deletedIds=$deletedIds",
+                    concurrentShirtLinkId.toString() in deletedIds,
+                )
+                assertTrue(
+                    "Concurrently added attachment COF link must be removed on replace, deletedIds=$deletedIds",
+                    concurrentAttachLinkId.toString() in deletedIds,
+                )
+                assertFalse(
+                    "Carried-over incoming ring COF link must be preserved, deletedIds=$deletedIds",
+                    cofIncomingRingLink.id.toString() in deletedIds,
+                )
+                assertFalse(
+                    "Mandatory zero-flag SHAPE COF link must be preserved, deletedIds=$deletedIds",
+                    cofShapeLink.id.toString() in deletedIds,
+                )
+                val remainingCofIds = session.inventory.value.items[cofId].orEmpty().map { it.id }.toSet()
+                assertFalse(concurrentShirtLinkId in remainingCofIds)
+                assertFalse(concurrentAttachLinkId in remainingCofIds)
+                assertTrue(cofShapeLink.id in remainingCofIds)
+                assertTrue(cofIncomingRingLink.id in remainingCofIds)
+            } finally {
+                releaseConcurrentMutation.complete(Unit)
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun udpOnlyGridRefreshesCofOverUdpAfterLinkCreationWithoutSyncFailure(): Unit = runBlocking {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
@@ -1671,7 +1824,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
 
         var chunkCalls = 0
         val aisClient = app.linkpoint.core.inventory.AisClient(
-            transport = app.linkpoint.core.inventory.OkHttpAisTransport { _, _, _, _ ->
+            transport = app.linkpoint.core.inventory.FakeAisTransport { _, _, _, _ ->
                 chunkCalls++
                 if (chunkCalls == 1) {
                     app.linkpoint.core.inventory.AisHttpResponse(

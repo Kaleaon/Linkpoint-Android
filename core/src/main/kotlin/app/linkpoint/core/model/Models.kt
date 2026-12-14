@@ -6,6 +6,49 @@ import app.linkpoint.core.tools.MapTiles
 import java.util.UUID
 import kotlin.math.floor
 
+/**
+ * Second Life / OpenSimulator account maturity preference (`agent_access` / `agent_access_max`
+ * and `access_prefs.max` wire codes: `PG`, `M`, `A`).
+ */
+enum class MaturityRating(
+    val code: String,
+    val label: String,
+    val level: Int,
+) {
+    GENERAL("PG", "General", 0),
+    MODERATE("M", "Moderate", 1),
+    ADULT("A", "Adult", 2),
+    ;
+
+    fun allows(other: MaturityRating): Boolean = level >= other.level
+
+    companion object {
+        fun fromWire(raw: String?): MaturityRating? {
+            val normalized = raw?.trim()?.uppercase().orEmpty()
+            return when (normalized) {
+                "PG", "G", "GENERAL" -> GENERAL
+                "M", "MATURE", "MODERATE" -> MODERATE
+                "A", "ADULT" -> ADULT
+                else -> null
+            }
+        }
+    }
+}
+
+/** Server-synced account maturity state initialized from login and updated via capabilities. */
+data class AccountMaturityState(
+    val current: MaturityRating? = null,
+    val maxAllowed: MaturityRating? = null,
+    val serverBacked: Boolean = false,
+    val canUpdate: Boolean = false,
+    val updating: Boolean = false,
+    val lastError: String? = null,
+    val lastConfirmedAtMs: Long = 0L,
+) {
+    val canRaise: Boolean
+        get() = canUpdate && current != null && maxAllowed != null && maxAllowed.level > current.level
+}
+
 enum class ChatKind { LOCAL, IM, OBJECT_IM, SYSTEM }
 
 /** One line of conversation. Everything here came from the grid or the resident; nothing is invented. */
@@ -869,6 +912,16 @@ data class InventoryState(
                 resolved.assetType
             }
         }
+    }
+
+    /**
+     * True when [item] resolves to an unloaded wearable link (`assetType == 24`, `invType == 18`)
+     * with `(flags and 0xFF) == 0`, whose underlying target could be either a mandatory `SHAPE`
+     * body part or an AISv3 zero-flag clothing wearable.
+     */
+    fun isUnresolvedAmbiguousWearableLink(item: InventoryItem): Boolean {
+        val resolved = resolveItem(item)
+        return resolved.assetType == 24 && resolved.invType == 18 && (resolved.flags and 0xFF) == 0
     }
 
     /** Resolve the [WearableType] for [item], inspecting loaded link targets when available. */
