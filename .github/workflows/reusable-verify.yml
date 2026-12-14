@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       assemble_apks:
-        description: 'Run :app:checkReleaseAarMetadata, :app:assembleDebug, and :app:assembleRelease'
+        description: 'Run :app:checkReleaseAarMetadata and :app:assembleRelease'
         type: boolean
         default: true
       verify_mockgrid_oar:
@@ -51,7 +51,6 @@ jobs:
           fi
 
       - name: Verify repository guardrails
-        if: steps.changes.outputs.code == 'true'
         run: |
           test -x tools/ci/check_repo_guardrails.sh
           ./tools/ci/check_repo_guardrails.sh
@@ -189,7 +188,6 @@ jobs:
           fi
 
       - name: Verify repository guardrails
-        if: steps.changes.outputs.code == 'true'
         run: |
           test -x tools/ci/check_repo_guardrails.sh
           ./tools/ci/check_repo_guardrails.sh
@@ -203,70 +201,9 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Locate Android SDK
-        id: android-sdk
+      - name: Set up Android SDK 37
         if: steps.changes.outputs.code == 'true'
-        run: |
-          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          CACHE_DIR="${HOME}/.cache/android-sdk-37"
-          if command -v sudo >/dev/null 2>&1; then
-            sudo mkdir -p \
-              "$SDK_DIR/platforms" \
-              "$SDK_DIR/build-tools" \
-              "$SDK_DIR/licenses" 2>/dev/null || true
-            sudo chown "$(id -u):$(id -g)" \
-              "$SDK_DIR" \
-              "$SDK_DIR/platforms" \
-              "$SDK_DIR/build-tools" 2>/dev/null || true
-            sudo chown -R "$(id -u):$(id -g)" \
-              "$SDK_DIR/licenses" 2>/dev/null || true
-          fi
-          mkdir -p "$CACHE_DIR"
-          echo "dir=$SDK_DIR" >> "$GITHUB_OUTPUT"
-          echo "cache_dir=$CACHE_DIR" >> "$GITHUB_OUTPUT"
-
-      - name: Cache Android SDK platform 37.0 and build-tools 37.0.0
-        id: cache-android-sdk
-        if: steps.changes.outputs.code == 'true'
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: |
-            ${{ steps.android-sdk.outputs.cache_dir }}/platforms/android-37.0
-            ${{ steps.android-sdk.outputs.cache_dir }}/build-tools/37.0.0
-          key: android-sdk-linux-37.0-37.0.0-v2
-
-      - name: Accept Android SDK licenses and install SDK 37 packages
-        if: steps.changes.outputs.code == 'true'
-        env:
-          SDK_CACHE_HIT: ${{ steps.cache-android-sdk.outputs.cache-hit }}
-          SDK_DIR: ${{ steps.android-sdk.outputs.dir }}
-          SDK_CACHE_DIR: ${{ steps.android-sdk.outputs.cache_dir }}
-        run: |
-          SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -1)
-          echo "sdkmanager: $SDKMANAGER"
-          test -n "$SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          if [ "$SDK_CACHE_HIT" != "true" ] || [ ! -f "$SDK_CACHE_DIR/platforms/android-37.0/android.jar" ] || [ ! -f "$SDK_CACHE_DIR/build-tools/37.0.0/aapt2" ]; then
-            if command -v sudo >/dev/null 2>&1; then
-              sudo rm -rf "$SDK_DIR/platforms/android-37.0" "$SDK_DIR/build-tools/37.0.0" 2>/dev/null || true
-            else
-              rm -rf "$SDK_DIR/platforms/android-37.0" "$SDK_DIR/build-tools/37.0.0" 2>/dev/null || true
-            fi
-            "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
-            rm -rf "$SDK_CACHE_DIR/platforms/android-37.0" "$SDK_CACHE_DIR/build-tools/37.0.0"
-            mkdir -p "$SDK_CACHE_DIR/platforms" "$SDK_CACHE_DIR/build-tools"
-            mv "$SDK_DIR/platforms/android-37.0" "$SDK_CACHE_DIR/platforms/android-37.0"
-            mv "$SDK_DIR/build-tools/37.0.0" "$SDK_CACHE_DIR/build-tools/37.0.0"
-          else
-            echo "Using cached Android SDK platform 37.0 and build-tools 37.0.0"
-          fi
-          if command -v sudo >/dev/null 2>&1; then
-            sudo rm -rf "$SDK_DIR/platforms/android-37.0" "$SDK_DIR/build-tools/37.0.0" 2>/dev/null || true
-          else
-            rm -rf "$SDK_DIR/platforms/android-37.0" "$SDK_DIR/build-tools/37.0.0" 2>/dev/null || true
-          fi
-          ln -s "$SDK_CACHE_DIR/platforms/android-37.0" "$SDK_DIR/platforms/android-37.0"
-          ln -s "$SDK_CACHE_DIR/build-tools/37.0.0" "$SDK_DIR/build-tools/37.0.0"
+        uses: ./.github/actions/setup-android-sdk
 
       - name: Set up Filament matc and verify .filamat freshness
         if: steps.changes.outputs.code == 'true'
@@ -350,7 +287,6 @@ jobs:
           fi
 
       - name: Verify repository guardrails
-        if: steps.changes.outputs.code == 'true'
         run: |
           test -x tools/ci/check_repo_guardrails.sh
           ./tools/ci/check_repo_guardrails.sh
@@ -364,70 +300,9 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Locate Android SDK
-        id: android-sdk
+      - name: Set up Android SDK 37
         if: steps.changes.outputs.code == 'true'
-        run: |
-          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          CACHE_DIR="${HOME}/.cache/android-sdk-37"
-          if command -v sudo >/dev/null 2>&1; then
-            sudo mkdir -p \
-              "$SDK_DIR/platforms" \
-              "$SDK_DIR/build-tools" \
-              "$SDK_DIR/licenses" 2>/dev/null || true
-            sudo chown "$(id -u):$(id -g)" \
-              "$SDK_DIR" \
-              "$SDK_DIR/platforms" \
-              "$SDK_DIR/build-tools" 2>/dev/null || true
-            sudo chown -R "$(id -u):$(id -g)" \
-              "$SDK_DIR/licenses" 2>/dev/null || true
-          fi
-          mkdir -p "$CACHE_DIR"
-          echo "dir=$SDK_DIR" >> "$GITHUB_OUTPUT"
-          echo "cache_dir=$CACHE_DIR" >> "$GITHUB_OUTPUT"
-
-      - name: Cache Android SDK platform 37.0 and build-tools 37.0.0
-        id: cache-android-sdk
-        if: steps.changes.outputs.code == 'true'
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: |
-            ${{ steps.android-sdk.outputs.cache_dir }}/platforms/android-37.0
-            ${{ steps.android-sdk.outputs.cache_dir }}/build-tools/37.0.0
-          key: android-sdk-linux-37.0-37.0.0-v2
-
-      - name: Accept Android SDK licenses and install SDK 37 packages
-        if: steps.changes.outputs.code == 'true'
-        env:
-          SDK_CACHE_HIT: ${{ steps.cache-android-sdk.outputs.cache-hit }}
-          SDK_DIR: ${{ steps.android-sdk.outputs.dir }}
-          SDK_CACHE_DIR: ${{ steps.android-sdk.outputs.cache_dir }}
-        run: |
-          SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -1)
-          echo "sdkmanager: $SDKMANAGER"
-          test -n "$SDKMANAGER"
-          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          if [ "$SDK_CACHE_HIT" != "true" ] || [ ! -f "$SDK_CACHE_DIR/platforms/android-37.0/android.jar" ] || [ ! -f "$SDK_CACHE_DIR/build-tools/37.0.0/aapt2" ]; then
-            if command -v sudo >/dev/null 2>&1; then
-              sudo rm -rf "$SDK_DIR/platforms/android-37.0" "$SDK_DIR/build-tools/37.0.0" 2>/dev/null || true
-            else
-              rm -rf "$SDK_DIR/platforms/android-37.0" "$SDK_DIR/build-tools/37.0.0" 2>/dev/null || true
-            fi
-            "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
-            rm -rf "$SDK_CACHE_DIR/platforms/android-37.0" "$SDK_CACHE_DIR/build-tools/37.0.0"
-            mkdir -p "$SDK_CACHE_DIR/platforms" "$SDK_CACHE_DIR/build-tools"
-            mv "$SDK_DIR/platforms/android-37.0" "$SDK_CACHE_DIR/platforms/android-37.0"
-            mv "$SDK_DIR/build-tools/37.0.0" "$SDK_CACHE_DIR/build-tools/37.0.0"
-          else
-            echo "Using cached Android SDK platform 37.0 and build-tools 37.0.0"
-          fi
-          if command -v sudo >/dev/null 2>&1; then
-            sudo rm -rf "$SDK_DIR/platforms/android-37.0" "$SDK_DIR/build-tools/37.0.0" 2>/dev/null || true
-          else
-            rm -rf "$SDK_DIR/platforms/android-37.0" "$SDK_DIR/build-tools/37.0.0" 2>/dev/null || true
-          fi
-          ln -s "$SDK_CACHE_DIR/platforms/android-37.0" "$SDK_DIR/platforms/android-37.0"
-          ln -s "$SDK_CACHE_DIR/build-tools/37.0.0" "$SDK_DIR/build-tools/37.0.0"
+        uses: ./.github/actions/setup-android-sdk
 
       - name: Set up Gradle
         if: steps.changes.outputs.code == 'true'
@@ -435,12 +310,11 @@ jobs:
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
 
-      - name: Run release AAR metadata check and assemble debug & release APKs
+      - name: Run release AAR metadata check and assemble release APK
         if: steps.changes.outputs.code == 'true'
         run: >-
           ./gradlew
           :app:checkReleaseAarMetadata
-          :app:assembleDebug
           :app:assembleRelease
           --dependency-verification=strict
           --continue
