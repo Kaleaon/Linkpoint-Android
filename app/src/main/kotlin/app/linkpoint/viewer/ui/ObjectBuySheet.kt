@@ -62,6 +62,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -71,7 +72,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.text.NumberFormat
 import java.util.Locale
 
 /** Pure logic helpers for [ObjectBuySheet] affordability, permissions, and delivery copy. */
@@ -83,7 +83,10 @@ object ObjectBuySheetLogic {
     private const val PERM_MODIFY = 0x00004000L
     private const val PERM_COPY = 0x00008000L
 
-    fun formatLinden(amount: Int): String = NumberFormat.getIntegerInstance(Locale.US).format(amount)
+    fun formatLinden(
+        amount: Int,
+        locale: Locale = Locale.getDefault(),
+    ): String = LocaleFormatters.formatInteger(amount, locale)
 
     fun remainingBalance(balance: Int?, price: Int): Int? = balance?.let { it - price }
 

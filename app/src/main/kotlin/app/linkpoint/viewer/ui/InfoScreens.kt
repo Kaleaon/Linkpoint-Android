@@ -120,6 +120,7 @@ import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.tools.Ics
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -198,11 +199,8 @@ fun InventoryScreen(host: ViewerHost) {
     var renamingTarget by remember { mutableStateOf<InventoryTarget?>(null) }
     var renameText by remember { mutableStateOf("") }
     var movingTarget by remember { mutableStateOf<InventoryTarget?>(null) }
-    var moveSearchQuery by remember { mutableStateOf("") }
     var copyingTarget by remember { mutableStateOf<InventoryItem?>(null) }
-    var copySearchQuery by remember { mutableStateOf("") }
     var linkingTarget by remember { mutableStateOf<InventoryItem?>(null) }
-    var linkSearchQuery by remember { mutableStateOf("") }
     var confirmPermanentDelete by remember { mutableStateOf<InventoryTarget?>(null) }
     var confirmEmptyTrash by remember { mutableStateOf(false) }
     // Primary tap modals: Landmark teleport confirmation & Notecard UTF-8 reader
@@ -231,7 +229,6 @@ fun InventoryScreen(host: ViewerHost) {
     var bulkActionVerb by remember { mutableStateOf<String?>(null) }
     var confirmBulkDelete by remember { mutableStateOf(false) }
     var showBulkMovePicker by remember { mutableStateOf(false) }
-    var bulkMoveSearchQuery by remember { mutableStateOf("") }
     var showBulkSharePicker by remember { mutableStateOf(false) }
     val root = inv.rootId
     val hasActiveSearch = filterQuery.isNotBlank() || selectedAssetTypes.isNotEmpty() || filterState.hasActiveItemFilter || filterState.includeTrash
@@ -537,13 +534,9 @@ fun InventoryScreen(host: ViewerHost) {
     }
 
     // Eagerly load Inbox (typeDefault == 50) or Current Outfit (typeDefault == 46) when those tabs are opened or invalidated.
-    val tabTargetFolderId = when (filterState.tab) {
-        InventoryTab.INBOX -> inv.receivedItemsFolderId()
-        InventoryTab.WORN -> inv.currentOutfitFolderId()
-        else -> null
-    }
-    LaunchedEffect(filterState.tab, inv.folders, tabTargetFolderId != null && tabTargetFolderId in inv.loaded) {
-        val targetFolderId = tabTargetFolderId ?: return@LaunchedEffect
+    val eagerTabTargetFolderId = InventoryActionLogic.eagerLoadTargetFolderId(inv, filterState.tab)
+    LaunchedEffect(filterState.tab, eagerTabTargetFolderId, eagerTabTargetFolderId != null && eagerTabTargetFolderId in inv.loaded) {
+        val targetFolderId = eagerTabTargetFolderId ?: return@LaunchedEffect
         if (targetFolderId in inv.loaded) return@LaunchedEffect
         loading = true
         error = null
@@ -1324,7 +1317,6 @@ fun InventoryScreen(host: ViewerHost) {
                     progress = bulkProgress,
                     progressVerb = bulkActionVerb,
                     onMove = {
-                        bulkMoveSearchQuery = ""
                         showBulkMovePicker = true
                     },
                     onDeleteToTrash = { confirmBulkDelete = true },
@@ -1436,12 +1428,10 @@ fun InventoryScreen(host: ViewerHost) {
             },
             onMove = { t ->
                 activeSheetTarget = null
-                moveSearchQuery = ""
                 movingTarget = t
             },
             onCopy = { item ->
                 activeSheetTarget = null
-                copySearchQuery = ""
                 copyingTarget = item
             },
             onShare = { t ->
@@ -1454,7 +1444,6 @@ fun InventoryScreen(host: ViewerHost) {
             },
             onCreateLink = { item ->
                 activeSheetTarget = null
-                linkSearchQuery = ""
                 linkingTarget = item
             },
             onRestoreFromTrash = { t ->
@@ -1647,246 +1636,76 @@ fun InventoryScreen(host: ViewerHost) {
             is InventoryTarget.Folder -> target.folder.parentId
             is InventoryTarget.Item -> target.item.parentId
         }
-        val destinations = remember(inv, movingFolderId, moveSearchQuery) {
-            val q = moveSearchQuery.trim()
-            inv.eligibleMoveTargets(movingFolderId).filter { dest ->
-                q.isEmpty() ||
-                    dest.name.contains(q, ignoreCase = true) ||
-                    inv.folderBreadcrumb(dest.id).contains(q, ignoreCase = true)
-            }
+        val candidateFolders = remember(inv, movingFolderId) {
+            inv.eligibleMoveTargets(movingFolderId)
         }
-        ThemedDialog(
+        InventoryDestinationFolderPickerDialog(
             title = stringResource(R.string.social_info_move_named, target.name),
-            onDismissRequest = { movingTarget = null },
-            scrollableBody = false,
-            dismissButton = {
-                ThemedButton(onClick = { movingTarget = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
-            },
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ThemedTextField(
-                    value = moveSearchQuery,
-                    onValueChange = { moveSearchQuery = it },
-                    label = { Text(stringResource(R.string.social_info_filter_destination_folders)) },
-                    placeholder = { Text(stringResource(R.string.social_info_filter_destination_folders_2)) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput),
-                )
-                if (destinations.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.social_info_no_matching_destination_folders),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.linkpointPoliteStatus(),
-                    )
-                } else {
-                    LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                        items(destinations, key = { it.id }) { dest ->
-                            val isCurrentParent = dest.id == currentParentId
-                            SafeListItem(
-                                headlineContent = {
-                                    Text(
-                                        text = dest.name.ifBlank { "My Inventory" },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                supportingContent = {
-                                    Text(
-                                        text = if (isCurrentParent) {
-                                            "${inv.folderBreadcrumb(dest.id)} · Current folder"
-                                        } else {
-                                            inv.folderBreadcrumb(dest.id)
-                                        },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder") },
-                                modifier = if (isCurrentParent) {
-                                    Modifier.fillMaxWidth()
-                                } else {
-                                    Modifier.fillMaxWidth().clickable(role = Role.Button) {
-                                        movingTarget = null
-                                        runMutation("move") {
-                                            when (target) {
-                                                is InventoryTarget.Folder -> host.session.moveInventoryFolderAsync(target.folder.id, dest.id)
-                                                is InventoryTarget.Item -> host.session.moveInventoryItemAsync(target.item.id, dest.id)
-                                            }
-                                        }
-                                    }
-                                },
-                            )
-                        }
+            inv = inv,
+            worldInput = host.worldInput,
+            candidateFolders = candidateFolders,
+            currentParentId = currentParentId,
+            disableCurrentParent = true,
+            filterTestTag = "inventory_move_folder_filter",
+            onSelectFolder = { dest ->
+                movingTarget = null
+                runMutation("move") {
+                    when (target) {
+                        is InventoryTarget.Folder -> host.session.moveInventoryFolderAsync(target.folder.id, dest.id)
+                        is InventoryTarget.Item -> host.session.moveInventoryItemAsync(target.item.id, dest.id)
                     }
                 }
-            }
-        }
+            },
+            onDismiss = { movingTarget = null },
+        )
     }
 
     // Copy Item Destination Picker Dialog (reuses folder picker pattern)
     copyingTarget?.let { item ->
-        val destinations = remember(inv, copySearchQuery) {
-            val q = copySearchQuery.trim()
-            inv.eligibleMoveTargets(movingFolderId = null).filter { dest ->
-                q.isEmpty() ||
-                    dest.name.contains(q, ignoreCase = true) ||
-                    inv.folderBreadcrumb(dest.id).contains(q, ignoreCase = true)
-            }
+        val candidateFolders = remember(inv) {
+            inv.eligibleMoveTargets(movingFolderId = null)
         }
-        ThemedDialog(
+        InventoryDestinationFolderPickerDialog(
             title = stringResource(R.string.social_info_copy_named, item.name),
-            onDismissRequest = { copyingTarget = null },
-            scrollableBody = false,
-            dismissButton = {
-                ThemedButton(onClick = { copyingTarget = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
-            },
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ThemedTextField(
-                    value = copySearchQuery,
-                    onValueChange = { copySearchQuery = it },
-                    label = { Text(stringResource(R.string.social_info_filter_destination_folders)) },
-                    placeholder = { Text(stringResource(R.string.social_info_filter_destination_folders_2)) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("inventory_copy_folder_filter"),
-                )
-                if (destinations.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.social_info_no_matching_destination_folders),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.linkpointPoliteStatus(),
-                    )
-                } else {
-                    LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                        items(destinations, key = { it.id }) { dest ->
-                            val isCurrentParent = dest.id == item.parentId
-                            SafeListItem(
-                                headlineContent = {
-                                    Text(
-                                        text = dest.name.ifBlank { "My Inventory" },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                supportingContent = {
-                                    Text(
-                                        text = if (isCurrentParent) {
-                                            "${inv.folderBreadcrumb(dest.id)} · Current folder"
-                                        } else {
-                                            inv.folderBreadcrumb(dest.id)
-                                        },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder") },
-                                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) {
-                                    copyingTarget = null
-                                    val destLabel = dest.name.ifBlank { "My Inventory" }
-                                    runMutation("copy") {
-                                        host.session.copyInventoryItemAsync(item.id, dest.id)
-                                        outfitNotice = "Copied \"${item.name}\" to $destLabel."
-                                    }
-                                },
-                            )
-                        }
-                    }
+            inv = inv,
+            worldInput = host.worldInput,
+            candidateFolders = candidateFolders,
+            currentParentId = item.parentId,
+            filterTestTag = "inventory_copy_folder_filter",
+            onSelectFolder = { dest ->
+                copyingTarget = null
+                val destLabel = dest.name.ifBlank { "My Inventory" }
+                runMutation("copy") {
+                    host.session.copyInventoryItemAsync(item.id, dest.id)
+                    outfitNotice = "Copied \"${item.name}\" to $destLabel."
                 }
-            }
-        }
+            },
+            onDismiss = { copyingTarget = null },
+        )
     }
 
     // Create Link Destination Picker Dialog
     linkingTarget?.let { item ->
-        val destinations = remember(inv, linkSearchQuery) {
-            val q = linkSearchQuery.trim()
-            inv.eligibleMoveTargets(movingFolderId = null).filter { dest ->
-                q.isEmpty() ||
-                    dest.name.contains(q, ignoreCase = true) ||
-                    inv.folderBreadcrumb(dest.id).contains(q, ignoreCase = true)
-            }
+        val candidateFolders = remember(inv) {
+            inv.eligibleMoveTargets(movingFolderId = null)
         }
-        ThemedDialog(
+        InventoryDestinationFolderPickerDialog(
             title = stringResource(R.string.social_info_create_link_for, item.name),
-            onDismissRequest = { linkingTarget = null },
-            scrollableBody = false,
-            dismissButton = {
-                ThemedButton(onClick = { linkingTarget = null }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.action_cancel)) }
-            },
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ThemedTextField(
-                    value = linkSearchQuery,
-                    onValueChange = { linkSearchQuery = it },
-                    label = { Text(stringResource(R.string.social_info_filter_destination_folders)) },
-                    placeholder = { Text(stringResource(R.string.social_info_filter_destination_folders_2)) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("inventory_link_folder_filter"),
-                )
-                if (destinations.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.social_info_no_matching_destination_folders),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.linkpointPoliteStatus(),
-                    )
-                } else {
-                    LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                        items(destinations, key = { it.id }) { dest ->
-                            val isCurrentParent = dest.id == item.parentId
-                            SafeListItem(
-                                headlineContent = {
-                                    Text(
-                                        text = dest.name.ifBlank { "My Inventory" },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                supportingContent = {
-                                    Text(
-                                        text = if (isCurrentParent) {
-                                            "${inv.folderBreadcrumb(dest.id)} · Current folder"
-                                        } else {
-                                            inv.folderBreadcrumb(dest.id)
-                                        },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder") },
-                                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) {
-                                    linkingTarget = null
-                                    val destLabel = dest.name.ifBlank { "My Inventory" }
-                                    runMutation("create link") {
-                                        host.session.createInventoryLinkAsync(item.id, dest.id)
-                                        outfitNotice = "Created link to \"${item.name}\" in $destLabel."
-                                    }
-                                },
-                            )
-                        }
-                    }
+            inv = inv,
+            worldInput = host.worldInput,
+            candidateFolders = candidateFolders,
+            currentParentId = item.parentId,
+            filterTestTag = "inventory_link_folder_filter",
+            onSelectFolder = { dest ->
+                linkingTarget = null
+                val destLabel = dest.name.ifBlank { "My Inventory" }
+                runMutation("create link") {
+                    host.session.createInventoryLinkAsync(item.id, dest.id)
+                    outfitNotice = "Created link to \"${item.name}\" in $destLabel."
                 }
-            }
-        }
+            },
+            onDismiss = { linkingTarget = null },
+        )
     }
 
     // Permanent Deletion Confirmation Dialog
@@ -2280,86 +2099,32 @@ fun InventoryScreen(host: ViewerHost) {
     // Bulk Move Destination Picker Dialog
     if (showBulkMovePicker && selectedTargets.isNotEmpty() && bulkCaps.canMove) {
         val count = selectedTargets.size
-        val destinations = remember(inv, selectedTargets, bulkMoveSearchQuery) {
-            val q = bulkMoveSearchQuery.trim()
-            InventoryActionLogic.eligibleBulkMoveTargets(inv, selectedTargets).filter { dest ->
-                q.isEmpty() ||
-                    dest.name.contains(q, ignoreCase = true) ||
-                    inv.folderBreadcrumb(dest.id).contains(q, ignoreCase = true)
-            }
+        val candidateFolders = remember(inv, selectedTargets) {
+            InventoryActionLogic.eligibleBulkMoveTargets(inv, selectedTargets)
         }
-        ThemedDialog(
+        InventoryDestinationFolderPickerDialog(
             title = pluralStringResource(R.plurals.inventory_bulk_move_title, count, count),
-            onDismissRequest = { showBulkMovePicker = false },
-            modifier = Modifier.testTag("inventory_bulk_move_dialog"),
-            scrollableBody = false,
-            dismissButton = {
-                ThemedButton(
-                    onClick = { showBulkMovePicker = false },
-                    variant = ThemedButtonVariant.TEXT,
-                ) { Text(stringResource(R.string.action_cancel)) }
-            },
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ThemedTextField(
-                    value = bulkMoveSearchQuery,
-                    onValueChange = { bulkMoveSearchQuery = it },
-                    label = { Text(stringResource(R.string.social_info_filter_destination_folders)) },
-                    placeholder = { Text(stringResource(R.string.social_info_filter_destination_folders_2)) },
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("inventory_bulk_move_filter"),
-                )
-                if (destinations.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.social_info_no_matching_destination_folders),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.linkpointPoliteStatus(),
+            inv = inv,
+            worldInput = host.worldInput,
+            candidateFolders = candidateFolders,
+            currentParentId = null,
+            filterTestTag = "inventory_bulk_move_filter",
+            dialogTestTag = "inventory_bulk_move_dialog",
+            onSelectFolder = { dest ->
+                showBulkMovePicker = false
+                val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
+                val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
+                runBulkOperation(bulkVerbMoving, bulkPastMoved) { onProgress ->
+                    host.session.moveInventoryTargetsBulkAsync(
+                        folderIds = folderIds,
+                        itemIds = itemIds,
+                        destinationFolderId = dest.id,
+                        onProgress = onProgress,
                     )
-                } else {
-                    LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                        items(destinations, key = { it.id }) { dest ->
-                            SafeListItem(
-                                headlineContent = {
-                                    Text(
-                                        text = dest.name.ifBlank { "My Inventory" },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                supportingContent = {
-                                    Text(
-                                        text = inv.folderBreadcrumb(dest.id),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder") },
-                                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) {
-                                    showBulkMovePicker = false
-                                    val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
-                                    val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
-                                    runBulkOperation(bulkVerbMoving, bulkPastMoved) { onProgress ->
-                                        host.session.moveInventoryTargetsBulkAsync(
-                                            folderIds = folderIds,
-                                            itemIds = itemIds,
-                                            destinationFolderId = dest.id,
-                                            onProgress = onProgress,
-                                        )
-                                    }
-                                },
-                            )
-                        }
-                    }
                 }
-            }
-        }
+            },
+            onDismiss = { showBulkMovePicker = false },
+        )
     }
 
     // Bulk Share Resident Picker Dialog
@@ -3657,6 +3422,101 @@ private fun InventoryActionBottomSheet(
 }
 
 @Composable
+private fun InventoryDestinationFolderPickerDialog(
+    title: String,
+    inv: InventoryState,
+    worldInput: WorldInputController,
+    candidateFolders: List<InventoryFolder>,
+    currentParentId: UUID? = null,
+    disableCurrentParent: Boolean = false,
+    filterTestTag: String,
+    dialogTestTag: String? = null,
+    onSelectFolder: (InventoryFolder) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    val destinations = remember(inv, candidateFolders, searchQuery) {
+        val q = searchQuery.trim()
+        candidateFolders.filter { dest ->
+            q.isEmpty() ||
+                dest.name.contains(q, ignoreCase = true) ||
+                inv.folderBreadcrumb(dest.id).contains(q, ignoreCase = true)
+        }
+    }
+    ThemedDialog(
+        title = title,
+        onDismissRequest = onDismiss,
+        modifier = if (dialogTestTag != null) Modifier.testTag(dialogTestTag) else Modifier,
+        scrollableBody = false,
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+            ) { Text(stringResource(R.string.action_cancel)) }
+        },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ThemedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = { Text(stringResource(R.string.social_info_filter_destination_folders)) },
+                placeholder = { Text(stringResource(R.string.social_info_filter_destination_folders_2)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(worldInput)
+                    .testTag(filterTestTag),
+            )
+            if (destinations.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.social_info_no_matching_destination_folders),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.linkpointPoliteStatus(),
+                )
+            } else {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                    items(destinations, key = { it.id }) { dest ->
+                        val isCurrentParent = currentParentId != null && dest.id == currentParentId
+                        SafeListItem(
+                            headlineContent = {
+                                Text(
+                                    text = dest.name.ifBlank { "My Inventory" },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            supportingContent = {
+                                Text(
+                                    text = if (isCurrentParent) {
+                                        "${inv.folderBreadcrumb(dest.id)} · Current folder"
+                                    } else {
+                                        inv.folderBreadcrumb(dest.id)
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            leadingContent = { Icon(Icons.Filled.Folder, contentDescription = "Folder") },
+                            modifier = if (isCurrentParent && disableCurrentParent) {
+                                Modifier.fillMaxWidth()
+                            } else {
+                                Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                                    onSelectFolder(dest)
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ItemPropertiesDialog(
     item: InventoryItem,
     inv: InventoryState,
@@ -3977,7 +3837,6 @@ fun GroupsScreen(host: ViewerHost) {
     val banListsMap by host.session.groupBanLists.collectAsState()
     val knownNames by host.session.knownNames.collectAsState()
     val noticesMap by host.session.groupNoticeSummaries.collectAsState()
-    val receivedNotices by host.session.receivedGroupNotices.collectAsState()
     var selectedGroup by remember { mutableStateOf<GroupInfo?>(null) }
     var selectedGroupFilter by remember { mutableStateOf<UUID?>(null) }
     var confirmLeave by remember { mutableStateOf<GroupInfo?>(null) }
@@ -4034,7 +3893,6 @@ fun GroupsScreen(host: ViewerHost) {
         val membersState = membersMap[current.id] ?: GroupMembersState(groupId = current.id)
         val archivedNotices = noticesMap[current.id].orEmpty()
         val groupLiveNotices = liveNotices.filter { it.groupId == current.id }
-        val liveBodies = receivedNotices.filter { it.groupId == current.id }
         val isActive = current.id == activeGroupId
         val effectivePowers = current.groupPowers or (profile?.powersMask ?: 0L)
         val canSendNotices = GroupPowers.hasPower(effectivePowers, GroupPowers.NOTICES_SEND)
@@ -4356,28 +4214,6 @@ fun GroupsScreen(host: ViewerHost) {
                             }
                             items(groupLiveNotices, key = { "detail_notice_${it.id}" }) { notice ->
                                 GroupNoticeCard(notice = notice, host = host, showGroupName = false)
-                            }
-                        }
-
-                        if (liveBodies.isNotEmpty()) {
-                            item(key = "grp_opened_notices") {
-                                ThemedSectionTitle("Opened & Live Notices")
-                            }
-                            items(liveBodies.take(10), key = { "${it.receivedAt}_${it.subject}" }) { msg ->
-                                Surface(
-                                    shape = MaterialTheme.shapes.small,
-                                    color = cs.secondaryContainer.copy(alpha = 0.45f),
-                                    border = BorderStroke(1.dp, cs.outlineVariant),
-                                ) {
-                                    Column(
-                                        modifier = Modifier.fillMaxWidth().padding(10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        Text(msg.subject, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                        Text(stringResource(R.string.social_info_from_sender, msg.fromName), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-                                        Text(msg.message, style = MaterialTheme.typography.bodySmall)
-                                    }
-                                }
                             }
                         }
 
