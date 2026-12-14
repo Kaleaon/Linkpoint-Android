@@ -110,6 +110,19 @@ class HudRenderer(
         }
     }
 
+    /** Record all texture UUIDs currently bound to displayed HUD prim faces. */
+    fun collectActiveTextures(out: MutableSet<java.util.UUID>) {
+        if (destroyed) return
+        for (slot in slots.values) {
+            for (d in slot.members.values) {
+                for (id in d.applied) if (id != null) out += id
+                for (id in d.appliedNormal) if (id != null) out += id
+                for (id in d.appliedMr) if (id != null) out += id
+                for (id in d.appliedEmissive) if (id != null) out += id
+            }
+        }
+    }
+
     /** Record all live [MaterialInstance] native handles held by displayed HUD prims. */
     fun collectActiveMaterialInstances(out: MutableSet<Long>, rm: RenderableManager) {
         if (destroyed) return

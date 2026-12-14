@@ -708,6 +708,169 @@ fun computeOutfitLinkDiff(
     )
 }
 
+/**
+ * Immutable incremental index of landmark (`assetType == 3`) and link (`assetType == 24`) items
+ * per folder, plus an ID lookup table of tracked items for `AT_LINK` resolution without building
+ * [InventoryState.itemById] over all loaded inventory items.
+ */
+internal class InventoryLandmarkIndex private constructor(
+    val candidatesByFolder: Map<UUID, List<InventoryItem>>,
+    val targetById: Map<UUID, InventoryItem>,
+) {
+    /**
+     * Resolve `AT_LINK` (`assetType == 24`) chains against [targetById] without triggering a full
+     * [InventoryState.itemById] map build.
+     */
+    fun resolveItem(item: InventoryItem): InventoryItem {
+        if (item.assetType != 24) return item
+        val firstTargetId = item.assetId ?: return item
+        if (firstTargetId == item.id) return item
+        val firstTarget = targetById[firstTargetId] ?: return item
+        if (firstTarget.assetType != 24) return firstTarget
+        var cur = firstTarget
+        val visited = HashSet<UUID>(4)
+        visited += item.id
+        while (cur.assetType == 24 && visited.add(cur.id)) {
+            val targetId = cur.assetId ?: break
+            cur = targetById[targetId] ?: break
+        }
+        return cur
+    }
+
+    /**
+     * Incrementally update this index in `O(k)` where `k` is the item count in [updatedFolders].
+     * Returns `this` without allocating when neither removed nor updated folders affect tracked
+     * landmark or link items.
+     */
+    fun applyFolderDelta(
+        removedFolderIds: Collection<UUID> = emptyList(),
+        updatedFolders: Map<UUID, List<InventoryItem>> = emptyMap(),
+    ): InventoryLandmarkIndex {
+        if (removedFolderIds.isEmpty() && updatedFolders.isEmpty()) return this
+
+        var anyOldAffected = false
+        for (fid in removedFolderIds) {
+            if (fid in candidatesByFolder) {
+                anyOldAffected = true
+                break
+            }
+        }
+        if (!anyOldAffected) {
+            for (fid in updatedFolders.keys) {
+                if (fid in candidatesByFolder) {
+                    anyOldAffected = true
+                    break
+                }
+            }
+        }
+
+        var newCandidatesByFolder: LinkedHashMap<UUID, List<InventoryItem>>? = null
+        for ((fid, folderItems) in updatedFolders) {
+            var filtered: ArrayList<InventoryItem>? = null
+            for (item in folderItems) {
+                if (isTracked(item)) {
+                    if (filtered == null) filtered = ArrayList()
+                    filtered += item
+                }
+            }
+            if (filtered != null) {
+                if (newCandidatesByFolder == null) newCandidatesByFolder = LinkedHashMap()
+                newCandidatesByFolder[fid] = filtered
+            }
+        }
+
+        if (!anyOldAffected && newCandidatesByFolder == null) {
+            return this
+        }
+
+        val nextCandidates = LinkedHashMap<UUID, List<InventoryItem>>(candidatesByFolder)
+        val nextTargets = HashMap<UUID, InventoryItem>(targetById)
+        val removedIds = HashSet<UUID>()
+
+        for (fid in removedFolderIds) {
+            val oldList = nextCandidates.remove(fid) ?: continue
+            for (oldItem in oldList) {
+                val _ = nextTargets.remove(oldItem.id)
+                removedIds += oldItem.id
+            }
+        }
+        for (fid in updatedFolders.keys) {
+            val oldList = nextCandidates.remove(fid) ?: continue
+            for (oldItem in oldList) {
+                val _ = nextTargets.remove(oldItem.id)
+                removedIds += oldItem.id
+            }
+        }
+        if (newCandidatesByFolder != null) {
+            for ((fid, newList) in newCandidatesByFolder) {
+                nextCandidates[fid] = newList
+                for (item in newList) {
+                    nextTargets[item.id] = item
+                    removedIds -= item.id
+                }
+            }
+        }
+        if (removedIds.isNotEmpty() && nextCandidates.isNotEmpty()) {
+            for (list in nextCandidates.values) {
+                for (item in list) {
+                    if (item.id in removedIds) {
+                        val _ = nextTargets.putIfAbsent(item.id, item)
+                        removedIds -= item.id
+                        if (removedIds.isEmpty()) break
+                    }
+                }
+                if (removedIds.isEmpty()) break
+            }
+        }
+
+        if (nextCandidates.isEmpty()) return EMPTY
+        return InventoryLandmarkIndex(
+            candidatesByFolder = nextCandidates,
+            targetById = nextTargets,
+        )
+    }
+
+    fun applySingleFolderDelta(
+        folderId: UUID,
+        folderItems: List<InventoryItem>,
+    ): InventoryLandmarkIndex = applyFolderDelta(updatedFolders = mapOf(folderId to folderItems))
+
+    companion object {
+        val EMPTY: InventoryLandmarkIndex = InventoryLandmarkIndex(
+            candidatesByFolder = emptyMap(),
+            targetById = emptyMap(),
+        )
+
+        fun isTracked(item: InventoryItem): Boolean = item.assetType == 3 || item.assetType == 24
+
+        fun fromItems(items: Map<UUID, List<InventoryItem>>): InventoryLandmarkIndex {
+            if (items.isEmpty()) return EMPTY
+            var candidatesByFolder: LinkedHashMap<UUID, List<InventoryItem>>? = null
+            var targetById: HashMap<UUID, InventoryItem>? = null
+            for ((folderId, folderItems) in items) {
+                var folderCandidates: ArrayList<InventoryItem>? = null
+                for (item in folderItems) {
+                    if (isTracked(item)) {
+                        if (folderCandidates == null) folderCandidates = ArrayList()
+                        folderCandidates += item
+                        if (targetById == null) targetById = HashMap()
+                        val _ = targetById.putIfAbsent(item.id, item)
+                    }
+                }
+                if (folderCandidates != null) {
+                    if (candidatesByFolder == null) candidatesByFolder = LinkedHashMap()
+                    candidatesByFolder[folderId] = folderCandidates
+                }
+            }
+            if (candidatesByFolder == null) return EMPTY
+            return InventoryLandmarkIndex(
+                candidatesByFolder = candidatesByFolder,
+                targetById = targetById ?: emptyMap(),
+            )
+        }
+    }
+}
+
 /** The resident's inventory as far as it has been fetched: the folder tree from login plus folder contents on demand. */
 data class InventoryState(
     val rootId: UUID? = null,
@@ -716,7 +879,7 @@ data class InventoryState(
     /** Folders whose contents have been fetched. */
     val loaded: Set<UUID> = emptySet(),
 ) {
-    private val itemById: Map<UUID, InventoryItem> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    private val itemByIdLazy: Lazy<Map<UUID, InventoryItem>> = lazy(LazyThreadSafetyMode.PUBLICATION) {
         if (items.isEmpty()) return@lazy emptyMap()
         var total = 0
         for (list in items.values) {
@@ -726,10 +889,71 @@ data class InventoryState(
         val index = HashMap<UUID, InventoryItem>((total * 4) / 3 + 1)
         for (list in items.values) {
             for (item in list) {
-                index.putIfAbsent(item.id, item)
+                val _ = index.putIfAbsent(item.id, item)
             }
         }
         index
+    }
+
+    private val itemById: Map<UUID, InventoryItem>
+        get() = itemByIdLazy.value
+
+    internal fun isItemByIdInitialized(): Boolean = itemByIdLazy.isInitialized()
+
+    @Volatile
+    private var precomputedLandmarkIndex: InventoryLandmarkIndex? = null
+
+    private val landmarkIndexLazy: Lazy<InventoryLandmarkIndex> = lazy(LazyThreadSafetyMode.PUBLICATION) {
+        precomputedLandmarkIndex ?: InventoryLandmarkIndex.fromItems(items)
+    }
+
+    internal val landmarkIndex: InventoryLandmarkIndex
+        get() = precomputedLandmarkIndex ?: if (items.isEmpty()) InventoryLandmarkIndex.EMPTY else landmarkIndexLazy.value
+
+    internal fun landmarkIndexIfInitialized(): InventoryLandmarkIndex? = precomputedLandmarkIndex
+        ?: if (items.isEmpty()) {
+            InventoryLandmarkIndex.EMPTY
+        } else if (landmarkIndexLazy.isInitialized()) {
+            landmarkIndexLazy.value
+        } else {
+            null
+        }
+
+    internal fun withLandmarkIndex(index: InventoryLandmarkIndex): InventoryState = apply {
+        precomputedLandmarkIndex = index
+    }
+
+    internal fun copyWithFolderItemsDelta(
+        folders: Map<UUID, InventoryFolder> = this.folders,
+        items: Map<UUID, List<InventoryItem>> = this.items,
+        loaded: Set<UUID> = this.loaded,
+        removedFolderIds: Collection<UUID> = emptyList(),
+        updatedFolders: Map<UUID, List<InventoryItem>> = emptyMap(),
+    ): InventoryState {
+        val nextIndex = landmarkIndex.applyFolderDelta(
+            removedFolderIds = removedFolderIds,
+            updatedFolders = updatedFolders,
+        )
+        return copy(
+            folders = folders,
+            items = items,
+            loaded = loaded,
+        ).withLandmarkIndex(nextIndex)
+    }
+
+    internal fun copyWithSingleFolderItems(
+        folderId: UUID,
+        folderItems: List<InventoryItem>,
+        folders: Map<UUID, InventoryFolder> = this.folders,
+        items: Map<UUID, List<InventoryItem>> = this.items + (folderId to folderItems),
+        loaded: Set<UUID> = this.loaded,
+    ): InventoryState {
+        val nextIndex = landmarkIndex.applySingleFolderDelta(folderId, folderItems)
+        return copy(
+            folders = folders,
+            items = items,
+            loaded = loaded,
+        ).withLandmarkIndex(nextIndex)
     }
 
     private val childrenByParent: Map<UUID, List<InventoryFolder>> by lazy(LazyThreadSafetyMode.PUBLICATION) {
@@ -749,6 +973,10 @@ data class InventoryState(
 
     private val trashFolderIdCached: UUID? by lazy(LazyThreadSafetyMode.PUBLICATION) {
         folders.values.firstOrNull { it.typeDefault == 14 }?.id
+    }
+
+    private val favoritesFolderIdCached: UUID? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        folders.values.firstOrNull { it.typeDefault == 23 }?.id
     }
 
     private val trashSubtreeIds: Set<UUID> by lazy(LazyThreadSafetyMode.PUBLICATION) {
@@ -945,6 +1173,73 @@ data class InventoryState(
 
     /** Returns the Trash system folder (`FT_TRASH = 14`), if present in the folder skeleton. */
     fun trashFolderId(): UUID? = trashFolderIdCached
+
+    /** Returns the Favorites system folder (`FT_FAVORITES = 23`), if present in the folder skeleton. */
+    fun favoritesFolderId(): UUID? = favoritesFolderIdCached
+
+    /**
+     * Extract landmark items from the `Favorites` system folder (`typeDefault == 23`),
+     * resolving `AT_LINK` items through [landmarkIndex] without building [itemById].
+     */
+    fun extractFavoriteLandmarks(): List<InventoryItem> {
+        val favFolderId = favoritesFolderId() ?: return emptyList()
+        val index = landmarkIndex
+        val candidates = index.candidatesByFolder[favFolderId] ?: return emptyList()
+        val result = ArrayList<InventoryItem>(candidates.size)
+        for (item in candidates) {
+            if (effectiveAssetTypeForResolved(index.resolveItem(item)) == 3) {
+                result += item
+            }
+        }
+        if (result.size > 1) {
+            result.sortBy { it.name.lowercase() }
+        }
+        return result
+    }
+
+    /**
+     * Extract all non-Trash landmarks across loaded inventory folders, preferring entries
+     * outside `Favorites` (`typeDefault == 23`) to avoid duplicating pinned copies while
+     * still including landmarks that only live inside `Favorites`, without building [itemById].
+     */
+    fun extractAllLandmarks(): List<InventoryItem> {
+        val index = landmarkIndex
+        if (index.candidatesByFolder.isEmpty()) return emptyList()
+        val trashId = trashFolderId()
+        val favId = favoritesFolderId()
+        val primary = ArrayList<InventoryItem>()
+        val seenAssetIds = HashSet<UUID>()
+        val seenNameDesc = HashSet<Pair<String, String>>()
+        for ((folderId, candidates) in index.candidatesByFolder) {
+            if (folderId == trashId || folderId == favId) continue
+            for (item in candidates) {
+                val resolved = index.resolveItem(item)
+                if (effectiveAssetTypeForResolved(resolved) != 3) continue
+                primary += item
+                resolved.assetId?.let { seenAssetIds += it }
+                seenNameDesc += item.name.lowercase() to item.description.lowercase()
+            }
+        }
+        if (favId != null) {
+            val favCandidates = index.candidatesByFolder[favId]
+            if (favCandidates != null) {
+                for (item in favCandidates) {
+                    val resolved = index.resolveItem(item)
+                    if (effectiveAssetTypeForResolved(resolved) != 3) continue
+                    val resolvedAsset = resolved.assetId
+                    val alreadyPresent = (resolvedAsset != null && resolvedAsset in seenAssetIds) ||
+                        (item.name.lowercase() to item.description.lowercase()) in seenNameDesc
+                    if (!alreadyPresent) {
+                        primary += item
+                    }
+                }
+            }
+        }
+        if (primary.size > 1) {
+            primary.sortBy { it.name.lowercase() }
+        }
+        return primary
+    }
 
     /** Returns the Received Items / Marketplace inbox folder (`FT_INBOX = 50`), if present. */
     fun receivedItemsFolderId(): UUID? = folders.values.firstOrNull { it.typeDefault == 50 }?.id
@@ -2411,7 +2706,7 @@ data class ScriptPermissionPrompt(
 }
 
 /**
- * Active script control capture state updated from simulator `ScriptControlChange` (Low 193) packets.
+ * Active script control capture state updated from simulator `ScriptControlChange` (Low 189) packets.
  *
  * [capturedMask] records all `AgentControl` bit flags currently held by scripts. [passOnMask] is the
  * subset of [capturedMask] where `PassToAgent` is true (normal avatar movement still applies alongside
@@ -2448,6 +2743,87 @@ data class ScriptControlState(
         /** Bitmask covering `LBUTTON_DOWN`, `LBUTTON_UP`, `ML_LBUTTON_DOWN`, and `ML_LBUTTON_UP` (bits 28–31). */
         const val BUTTON_CAPTURE_MASK: Long =
             0x10000000L or 0x20000000L or 0x40000000L or 0x80000000L
+    }
+}
+
+/**
+ * Per-bit reference counter for active script control holds across all 32 unsigned `AgentControl`
+ * bits (`0..31`).
+ *
+ * `ScriptControlChange` (Low 193) packets carry no script ID, so overlapping scripts holding the
+ * same control bits must be reference-counted per bit:
+ * - A bit is present in [ScriptControlState.capturedMask] whenever its taken count is greater than `0`.
+ * - A bit is present in [ScriptControlState.passOnMask] only when every holder of that bit passed
+ *   controls through to the agent (`passedOnCount[bit] == takenCount[bit]`).
+ *
+ * Not thread-safe on its own; callers must synchronize access externally.
+ */
+class ScriptControlTracker {
+    private val takenCount = IntArray(CONTROL_BIT_COUNT)
+    private val passedOnCount = IntArray(CONTROL_BIT_COUNT)
+
+    /** Apply one `ScriptControlChange` entry, updating per-bit take and pass-on counts. */
+    fun apply(takeControls: Boolean, controls: Long, passToAgent: Boolean) {
+        if (controls == 0L) return
+        for (bit in 0 until CONTROL_BIT_COUNT) {
+            val flag = 1L shl bit
+            if ((controls and flag) == 0L) continue
+            if (takeControls) {
+                if (takenCount[bit] < Int.MAX_VALUE) {
+                    takenCount[bit]++
+                }
+                if (passToAgent && passedOnCount[bit] < takenCount[bit]) {
+                    passedOnCount[bit]++
+                }
+            } else {
+                if (takenCount[bit] > 0) {
+                    takenCount[bit]--
+                }
+                if (passToAgent && passedOnCount[bit] > 0) {
+                    passedOnCount[bit]--
+                }
+                if (passedOnCount[bit] > takenCount[bit]) {
+                    passedOnCount[bit] = takenCount[bit]
+                }
+            }
+        }
+    }
+
+    /** Derive the current [ScriptControlState] bitmasks from the per-bit reference counts. */
+    fun toState(): ScriptControlState {
+        var captured = 0L
+        var passOn = 0L
+        for (bit in 0 until CONTROL_BIT_COUNT) {
+            val taken = takenCount[bit]
+            if (taken > 0) {
+                val flag = 1L shl bit
+                captured = captured or flag
+                if (passedOnCount[bit] == taken) {
+                    passOn = passOn or flag
+                }
+            }
+        }
+        return if (captured == 0L) {
+            ScriptControlState.NONE
+        } else {
+            ScriptControlState(capturedMask = captured, passOnMask = passOn)
+        }
+    }
+
+    /** Reset all per-bit take and pass-on counts to zero. */
+    fun reset() {
+        takenCount.fill(0)
+        passedOnCount.fill(0)
+    }
+
+    /** Current total holder count for [bit] (`0..31`), or `0` if out of range. */
+    fun takenCountForBit(bit: Int): Int = if (bit in 0 until CONTROL_BIT_COUNT) takenCount[bit] else 0
+
+    /** Current pass-on holder count for [bit] (`0..31`), or `0` if out of range. */
+    fun passedOnCountForBit(bit: Int): Int = if (bit in 0 until CONTROL_BIT_COUNT) passedOnCount[bit] else 0
+
+    companion object {
+        const val CONTROL_BIT_COUNT: Int = 32
     }
 }
 
