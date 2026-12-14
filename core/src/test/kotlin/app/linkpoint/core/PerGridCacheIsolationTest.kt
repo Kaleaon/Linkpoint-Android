@@ -13,12 +13,6 @@ import app.linkpoint.core.scene.AnimDecoder
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.KeyframeAnim
 import app.linkpoint.core.scene.MaterialFetcher
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.nio.file.Files
-import java.util.UUID
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,6 +30,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.file.Files
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class PerGridCacheIsolationTest {
     private lateinit var tempRoot: File
@@ -190,8 +190,7 @@ class PerGridCacheIsolationTest {
                 return HttpResponse(200, activeResponse.get())
             }
 
-            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
         }
         val cachingHttp = CachingHttp(http, manager.downloads)
         val tileUrl = "http://tiles.example/map-1-1000-1000-objects.jpg"
@@ -249,8 +248,7 @@ class PerGridCacheIsolationTest {
                 return HttpResponse(200, bytes)
             }
 
-            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse =
-                HttpResponse(404, ByteArray(0))
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
         }
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -431,6 +429,45 @@ class PerGridCacheIsolationTest {
         assertEquals(1, manager.textures.entryCount())
         assertEquals(agniPayload.size.toLong(), manager.textures.bytesUsed())
         assertArrayEquals(agniPayload, manager.textures.get("shared-key"))
+    }
+
+    @Test
+    fun switchingFromCustomGridToAgniBeforeClearGridDeletesCustomDirectoryRecursively() {
+        val baseDir = File(tempRoot, "delete-custom-grid")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val customKey = GridCacheKey.fromIdentity("custom-opensim", "http://custom-delete.example:8002/")
+        val agniPayload = ByteArray(2048) { 0x33 }
+        val customPayload = ByteArray(4096) { 0x44 }
+
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 64L * AssetCacheManager.BYTES_PER_MIB,
+            initialGridKey = agniKey,
+        )
+        manager.textures.putImmediate("agni-tex", agniPayload)
+
+        assertTrue(manager.switchGrid(customKey))
+        manager.textures.putImmediate("custom-tex", customPayload)
+        manager.sounds.putImmediate("custom-snd", customPayload)
+        val customDir = File(File(baseDir, AssetCacheManager.GRIDS_DIR_NAME), customKey)
+        assertTrue("Custom grid directory must exist while active", customDir.isDirectory)
+
+        // Calling clearGrid while custom grid is still active empties buckets but leaves the directory.
+        manager.clearGrid(customKey)
+        assertTrue("Active grid directory remains on disk when cleared while active", customDir.isDirectory)
+        manager.textures.putImmediate("custom-tex", customPayload)
+
+        // Switching to Agni first allows clearGrid(customKey) to take the inactive branch and remove the directory.
+        assertTrue(manager.switchGrid(agniKey))
+        manager.clearGrid(customKey)
+        assertFalse("Removed custom grid directory must be recursively deleted once inactive", customDir.exists())
+
+        val overview = manager.overview()
+        assertEquals(agniKey, overview.activeGridKey)
+        assertEquals(1, overview.cachedGridCount)
+        assertEquals(agniPayload.size.toLong(), overview.totalBytesUsed)
+        assertEquals(agniPayload.size.toLong(), overview.allGridsBytesUsed)
+        assertArrayEquals("Agni cached data must remain intact", agniPayload, manager.textures.get("agni-tex"))
     }
 
     private fun encodeAnim(duration: Float): ByteArray = AnimDecoder.encode(

@@ -215,6 +215,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
@@ -706,6 +708,9 @@ class ViewerHost(
     /** Display label of the grid whose cache namespace is currently active. */
     val activeGridDisplayLabel = MutableStateFlow(initialGrid.label)
 
+    /** Serializes per-grid cache switches, custom-grid deletions, and world-entry cache transitions. */
+    private val gridCacheMutex = Mutex()
+
     val streamingCache: StreamingCacheController = StreamingCacheController(
         context = app,
         initialRootDir = caches.rootDirectory(),
@@ -1054,6 +1059,9 @@ class ViewerHost(
             params = PlanetParams(seed = grid.worldSeed, name = grid.label.substringBefore(" (")),
             displayName = displayName.trim().ifEmpty { "Traveller" },
         )
+        scope.launch {
+            switchActiveGridCache(grid, updateLindenSession = false)
+        }
     }
 
     fun leaveWorld() {
@@ -3035,11 +3043,25 @@ class ViewerHost(
      * Switch all disk and in-memory caches to [grid]'s isolated namespace before connecting to a
      * session on that grid, preventing cross-grid asset/UUID collisions and data leakage.
      */
-    private suspend fun switchActiveGridCache(grid: Grid) {
+    private suspend fun switchActiveGridCache(
+        grid: Grid,
+        updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD,
+    ) {
+        gridCacheMutex.withLock {
+            switchActiveGridCacheLocked(grid, updateLindenSession = updateLindenSession)
+        }
+    }
+
+    private suspend fun switchActiveGridCacheLocked(
+        grid: Grid,
+        updateLindenSession: Boolean = grid.kind != DestinationKind.LINKPOINT_WORLD,
+    ) {
         val targetKey = GridCacheKey.fromGrid(grid)
         prefs.activeGridCacheKey = targetKey
         activeGridDisplayLabel.value = grid.label
-        session.setActiveGrid(grid)
+        if (updateLindenSession) {
+            session.setActiveGrid(grid)
+        }
         if (targetKey == caches.activeGridKey()) {
             activeGridCacheKey.value = targetKey
             return
@@ -4999,8 +5021,16 @@ class ViewerHost(
         savedPasswordCount.value = prefs.savedPasswordCount()
         val removedCacheKey = if (removed != null) GridCacheKey.fromGrid(removed) else GridCacheKey.fromIdentity(key)
         scope.launch(Dispatchers.IO) {
-            caches.clearGrid(removedCacheKey)
-            cacheOverview.value = caches.overview()
+            gridCacheMutex.withLock {
+                val isActiveCache = removedCacheKey == caches.activeGridKey() ||
+                    removedCacheKey == activeGridCacheKey.value ||
+                    removedCacheKey == prefs.activeGridCacheKey
+                if (isActiveCache) {
+                    switchActiveGridCacheLocked(Grid.AGNI)
+                }
+                caches.clearGrid(removedCacheKey)
+                cacheOverview.value = caches.overview()
+            }
         }
     }
 
