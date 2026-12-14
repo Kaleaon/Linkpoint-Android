@@ -758,7 +758,13 @@ class CrashCaptureAndLoginPopupTest {
             "LoginScreen must expose login_send_bug_report_button",
             loginSrc.contains("login_send_bug_report_button"),
         )
-        assertTrue("LoginScreen must expose Send bug report label", loginSrc.contains("Send bug report"))
+        val stringsShell = resolveAppFile("src/main/res/values/strings_shell.xml").readText()
+        assertTrue(
+            "LoginScreen must expose Send bug report label",
+            loginSrc.contains("R.plurals.shell_login_send_bug_report_saved") &&
+                stringsShell.contains("name=\"shell_login_send_bug_report_saved\"") &&
+                stringsShell.contains("Send bug report"),
+        )
         assertTrue(
             "Root must avoid duplicate CrashDetectedDialog when DISCONNECTED",
             rootSrc.contains("state != ConnectionState.DISCONNECTED"),

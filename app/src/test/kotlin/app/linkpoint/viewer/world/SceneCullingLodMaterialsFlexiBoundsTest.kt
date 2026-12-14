@@ -219,23 +219,11 @@ class SceneCullingLodMaterialsFlexiBoundsTest {
         val litBlendAnim = LitMaterialKey.ofBlend(app, 100L, pbr, xform, 0L, xform, 0L, xform, 0L, xform, isolationKey = 42L)
         assertNotEquals(litBlendStatic, litBlendAnim)
 
-        // LitSkinnedMaterialKey (opaque, masked, blend)
-        val skinnedStatic = LitSkinnedMaterialKey.of(app, 100L, pbr, 0L, 0L, 0L)
-        val skinnedAnim = LitSkinnedMaterialKey.of(app, 100L, pbr, 0L, 0L, 0L, isolationKey = 42L)
-        assertNotEquals(skinnedStatic, skinnedAnim)
-
-        val skinnedMaskStatic = LitSkinnedMaterialKey.ofMasked(app, 100L, pbr, 0L, 0L, 0L, cutoff = 0.5f)
-        val skinnedMaskAnim = LitSkinnedMaterialKey.ofMasked(app, 100L, pbr, 0L, 0L, 0L, cutoff = 0.5f, isolationKey = 42L)
-        assertNotEquals(skinnedMaskStatic, skinnedMaskAnim)
-
-        val skinnedBlendStatic = LitSkinnedMaterialKey.ofBlend(app, 100L, pbr, 0L, 0L, 0L)
-        val skinnedBlendAnim = LitSkinnedMaterialKey.ofBlend(app, 100L, pbr, 0L, 0L, 0L, isolationKey = 42L)
-        assertNotEquals(skinnedBlendStatic, skinnedBlendAnim)
-
-        // UnlitSkinnedMaterialKey
-        val unlitSkinnedStatic = UnlitSkinnedMaterialKey.of(app, 100L, doubleSided = false)
-        val unlitSkinnedAnim = UnlitSkinnedMaterialKey.of(app, 100L, doubleSided = false, isolationKey = 42L)
-        assertNotEquals(unlitSkinnedStatic, unlitSkinnedAnim)
+        // UnlitMaterialKey doubleSided + isolationKey
+        val unlitDoubleSidedStatic = UnlitMaterialKey.of(app, 100L, blend = false, doubleSided = true)
+        val unlitDoubleSidedAnim = UnlitMaterialKey.of(app, 100L, blend = false, doubleSided = true, isolationKey = 42L)
+        assertNotEquals(unlitStaticA, unlitDoubleSidedStatic)
+        assertNotEquals(unlitDoubleSidedStatic, unlitDoubleSidedAnim)
 
         // WorldRenderer.materialIsolationKey: isolates only affected faces on non-HUD prims.
         val face0Anim = TextureAnimParams(

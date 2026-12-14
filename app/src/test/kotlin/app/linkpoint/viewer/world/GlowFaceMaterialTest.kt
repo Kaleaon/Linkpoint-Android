@@ -1,21 +1,17 @@
 package app.linkpoint.viewer.world
 
-import org.junit.Assert.assertFalse
+import app.linkpoint.core.scene.MatFileParser
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
 /**
- * TE glow as an emissive additive in the lit material (design §6, E-5
- * emissive-alpha + PASS_GLOW; session 258). The viewer's both-passes shape
- * (llvovolume.cpp:6940–6950): a glowing opaque face renders in the normal
- * pool AND the glow pass, so lit shading is preserved and the glow only
- * adds. The trunk's forward analogue is `emissive += c.rgb * uGlow` in
- * `prim_lit.mat` — the unlit `prim.mat:54` shape moved into
- * `material.emissive`, so the fragment exceeds 1.0 and the Filament bloom
- * threshold fires. The masked sibling declares no `uGlow`: glowing masks
- * never reach it (litVariant routes them UNLIT — canRenderAsMask fails on
- * glow, llface.cpp:1192–1194).
+ * TE glow as an emissive additive in the lit materials (design §6, E-5
+ * emissive-alpha + PASS_GLOW; session 258). All three unified lit materials
+ * (`prim_lit.mat`, `prim_lit_mask.mat`, and `prim_lit_blend.mat`) declare
+ * `uGlow` and add `c.rgb * materialParams.uGlow` into `material.emissive` so
+ * glowing opaque, masked, and blended faces preserve lit PBR shading while
+ * triggering Filament bloom.
  *
  * The materials dir is passed as `-Dlinkpoint.materials.dir=<repo>/materials`
  * by the sandbox verify script; Gradle runs resolve it relative to the module
@@ -35,32 +31,42 @@ class GlowFaceMaterialTest {
     }
 
     private fun mat(name: String): String {
-        val f = File(materialsDir(), name)
-        assertTrue("$name missing under ${materialsDir()}", f.isFile)
-        return f.readText()
+        val dir = materialsDir()
+        val f = File(dir, name)
+        assertTrue("$name missing under $dir", f.isFile)
+        return MatFileParser.expandIncludes(f.readText()) { includePath ->
+            File(File(dir, "include"), includePath).takeIf { it.isFile }?.readText()
+                ?: File(dir, includePath).takeIf { it.isFile }?.readText()
+        }
     }
 
-    private val lit get() = mat("prim_lit.mat")
-    private val masked get() = mat("prim_lit_mask.mat")
+    private val litMaterials
+        get() = listOf(
+            "prim_lit.mat" to mat("prim_lit.mat"),
+            "prim_lit_mask.mat" to mat("prim_lit_mask.mat"),
+            "prim_lit_blend.mat" to mat("prim_lit_blend.mat"),
+        )
 
-    @Test fun glowParameterDeclaredInLitMaterial() {
-        assertTrue("uGlow parameter", lit.contains("{ type : float,  name : uGlow }"))
+    @Test fun glowParameterDeclaredInAllLitMaterials() {
+        for ((name, src) in litMaterials) {
+            assertTrue("$name: uGlow parameter", src.contains("{ type : float,  name : uGlow }"))
+        }
     }
 
-    @Test fun glowAdditiveFeedsEmissive() {
+    @Test fun glowAdditiveFeedsEmissiveInAllLitMaterials() {
         // The face colour times the TE glow, added to the resolved emissive
         // (factor × map) before it is assigned to material.emissive.
-        assertTrue("glow additive", lit.contains("emissive += c.rgb * materialParams.uGlow;"))
-        val additive = lit.indexOf("emissive += c.rgb * materialParams.uGlow;")
-        val assignment = lit.indexOf("material.emissive = vec4(emissive, 0.0);")
-        assertTrue("additive precedes the emissive assignment", additive in 0 until assignment)
-    }
-
-    @Test fun maskedSiblingHasNoGlowParameter() {
-        // Glowing masks route UNLIT (litVariant) and never reach the masked
-        // variant, so it declares no uGlow — a setParameter call for it
-        // would have nowhere to land.
-        assertFalse("masked material must not declare uGlow", masked.contains("name : uGlow"))
-        assertFalse("masked material must not add a glow term", masked.contains("materialParams.uGlow"))
+        // prim_lit_blend premultiplies RGB by alpha for Filament transparent blending.
+        for ((name, src) in litMaterials) {
+            val expectedLine = if (name == "prim_lit_blend.mat") {
+                "emissive += c.rgb * c.a * materialParams.uGlow;"
+            } else {
+                "emissive += c.rgb * materialParams.uGlow;"
+            }
+            assertTrue("$name: glow additive", src.contains(expectedLine))
+            val additive = src.indexOf(expectedLine)
+            val assignment = src.indexOf("material.emissive = vec4(emissive, 0.0);")
+            assertTrue("$name: additive precedes the emissive assignment", additive in 0 until assignment)
+        }
     }
 }

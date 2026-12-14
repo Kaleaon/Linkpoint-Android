@@ -56,6 +56,8 @@ import app.linkpoint.core.model.AvatarProfile
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.AsyncLoadState
+import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -68,6 +70,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -106,9 +109,14 @@ fun ProfileExtrasDialog(
     val isOwnProfile = id == host.session.selfId
     var tab by remember(id) { mutableStateOf(ProfileTab.ABOUT) }
 
+    val profileLoadFailedMsg = stringResource(R.string.profile_load_failed)
+    val picksLoadFailedMsg = stringResource(R.string.profile_picks_load_failed)
+    val classifiedsLoadFailedMsg = stringResource(R.string.profile_classifieds_load_failed)
+    val notesLoadFailedMsg = stringResource(R.string.profile_notes_load_failed)
+
     var profile by remember(id) { mutableStateOf<AvatarProfile?>(null) }
-    var profileLoading by remember(id) { mutableStateOf(true) }
-    var profileFailed by remember(id) { mutableStateOf(false) }
+    var profileState by remember(id) { mutableStateOf<AsyncLoadState<AvatarProfile>>(AsyncLoadState.Loading()) }
+    var profileLoadAttempt by remember(id) { mutableIntStateOf(0) }
 
     var editingBio by remember(id) { mutableStateOf(false) }
     var editAbout by remember(id) { mutableStateOf("") }
@@ -124,8 +132,8 @@ fun ProfileExtrasDialog(
     var inspectedGroup by remember(id) { mutableStateOf<AvatarGroupEntry?>(null) }
 
     var picks by remember(id) { mutableStateOf<List<AvatarPickSummary>>(emptyList()) }
-    var picksLoaded by remember(id) { mutableStateOf(false) }
-    var picksLoading by remember(id) { mutableStateOf(false) }
+    var picksState by remember(id) { mutableStateOf<AsyncLoadState<List<AvatarPickSummary>>>(AsyncLoadState.Idle) }
+    var picksLoadAttempt by remember(id) { mutableIntStateOf(0) }
     var selectedPick by remember(id) { mutableStateOf<AvatarPickDetail?>(null) }
     var pickDetailLoading by remember(id) { mutableStateOf(false) }
     var showPickForm by remember(id) { mutableStateOf(false) }
@@ -135,8 +143,10 @@ fun ProfileExtrasDialog(
     var pickUseCurrentLoc by remember(id) { mutableStateOf(true) }
 
     var classifieds by remember(id) { mutableStateOf<List<AvatarClassifiedSummary>>(emptyList()) }
-    var classifiedsLoaded by remember(id) { mutableStateOf(false) }
-    var classifiedsLoading by remember(id) { mutableStateOf(false) }
+    var classifiedsState by remember(id) {
+        mutableStateOf<AsyncLoadState<List<AvatarClassifiedSummary>>>(AsyncLoadState.Idle)
+    }
+    var classifiedsLoadAttempt by remember(id) { mutableIntStateOf(0) }
     var selectedClassified by remember(id) { mutableStateOf<AvatarClassifiedDetail?>(null) }
     var classifiedDetailLoading by remember(id) { mutableStateOf(false) }
     var showAdForm by remember(id) { mutableStateOf(false) }
@@ -154,8 +164,8 @@ fun ProfileExtrasDialog(
 
     var notes by remember(id) { mutableStateOf("") }
     var savedNotes by remember(id) { mutableStateOf("") }
-    var notesLoaded by remember(id) { mutableStateOf(false) }
-    var notesLoading by remember(id) { mutableStateOf(false) }
+    var notesState by remember(id) { mutableStateOf<AsyncLoadState<String>>(AsyncLoadState.Idle) }
+    var notesLoadAttempt by remember(id) { mutableIntStateOf(0) }
 
     var statusText by remember(id) { mutableStateOf<String?>(null) }
     var statusIsError by remember(id) { mutableStateOf(false) }
@@ -176,52 +186,82 @@ fun ProfileExtrasDialog(
         statusText = message
     }
 
-    LaunchedEffect(id) {
-        profileLoading = true
-        profileFailed = false
-        val loaded = runCatching { host.session.requestProfile(id) }.getOrNull()
-        profile = loaded
-        if (loaded != null) {
-            editAbout = loaded.about
-            editFlAbout = loaded.flAbout
-            editUrl = loaded.profileUrl
-            editImageId = loaded.imageId?.toString().orEmpty()
-            editFlImageId = loaded.flImageId?.toString().orEmpty()
-            editAllowPublish = (loaded.flags and ProfileFlagBits.ALLOW_PUBLISH) != 0L
-            editMaturePublish = (loaded.flags and ProfileFlagBits.MATURE_PUBLISH) != 0L
-            loaded.partnerId?.let { pid -> host.session.requestAgentName(pid) }
-        } else {
-            profileFailed = true
+    LaunchedEffect(id, profileLoadAttempt) {
+        profileState = AsyncLoadState.Loading(loadingLabel)
+        try {
+            val loaded = host.session.requestProfile(id)
+            profile = loaded
+            if (loaded != null) {
+                editAbout = loaded.about
+                editFlAbout = loaded.flAbout
+                editUrl = loaded.profileUrl
+                editImageId = loaded.imageId?.toString().orEmpty()
+                editFlImageId = loaded.flImageId?.toString().orEmpty()
+                editAllowPublish = (loaded.flags and ProfileFlagBits.ALLOW_PUBLISH) != 0L
+                editMaturePublish = (loaded.flags and ProfileFlagBits.MATURE_PUBLISH) != 0L
+                loaded.partnerId?.let { pid -> host.session.requestAgentName(pid) }
+                profileState = AsyncLoadState.Loaded(loaded)
+            } else {
+                profileState = AsyncLoadState.Error(profileLoadFailedMsg)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            profile = null
+            profileState = AsyncLoadState.Error(profileLoadFailedMsg)
         }
-        profileLoading = false
     }
 
-    LaunchedEffect(id, tab) {
-        when (tab) {
-            ProfileTab.PICKS -> if (!picksLoaded) {
-                picksLoading = true
-                picks = runCatching { host.session.requestAvatarPicks(id) }.getOrDefault(emptyList())
-                picksLoaded = true
-                picksLoading = false
+    LaunchedEffect(id, tab, picksLoadAttempt) {
+        if (tab == ProfileTab.PICKS && (picksState is AsyncLoadState.Idle || picksState is AsyncLoadState.Error)) {
+            picksState = AsyncLoadState.Loading()
+            try {
+                val loaded = host.session.requestAvatarPicks(id)
+                picks = loaded
+                picksState = if (loaded.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(loaded)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                picksState = AsyncLoadState.Error(picksLoadFailedMsg)
             }
+        }
+    }
 
-            ProfileTab.CLASSIFIEDS -> if (!classifiedsLoaded) {
-                classifiedsLoading = true
-                classifieds = runCatching { host.session.requestAvatarClassifieds(id) }.getOrDefault(emptyList())
-                classifiedsLoaded = true
-                classifiedsLoading = false
+    LaunchedEffect(id, tab, classifiedsLoadAttempt) {
+        if (
+            tab == ProfileTab.CLASSIFIEDS &&
+            (classifiedsState is AsyncLoadState.Idle || classifiedsState is AsyncLoadState.Error)
+        ) {
+            classifiedsState = AsyncLoadState.Loading()
+            try {
+                val loaded = host.session.requestAvatarClassifieds(id)
+                classifieds = loaded
+                classifiedsState = if (loaded.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(loaded)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                classifiedsState = AsyncLoadState.Error(classifiedsLoadFailedMsg)
             }
+        }
+    }
 
-            ProfileTab.NOTES -> if (!notesLoaded) {
-                notesLoading = true
-                val loadedNotes = runCatching { host.session.requestAvatarNotes(id) }.getOrNull().orEmpty()
-                notes = loadedNotes
-                savedNotes = loadedNotes
-                notesLoaded = true
-                notesLoading = false
+    LaunchedEffect(id, tab, notesLoadAttempt) {
+        if (tab == ProfileTab.NOTES && (notesState is AsyncLoadState.Idle || notesState is AsyncLoadState.Error)) {
+            notesState = AsyncLoadState.Loading()
+            try {
+                val loadedNotes = host.session.requestAvatarNotes(id)
+                if (loadedNotes != null) {
+                    notes = loadedNotes
+                    savedNotes = loadedNotes
+                    notesState = AsyncLoadState.Loaded(loadedNotes)
+                } else {
+                    notesState = AsyncLoadState.Error(notesLoadFailedMsg)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                notesState = AsyncLoadState.Error(notesLoadFailedMsg)
             }
-
-            ProfileTab.ABOUT, ProfileTab.GROUPS -> Unit
         }
     }
 
@@ -375,20 +415,20 @@ fun ProfileExtrasDialog(
                 ) {
                     when (tab) {
                         ProfileTab.ABOUT -> {
-                            val p = profile
-                            when {
-                                profileLoading -> LinkpointLoadingState(
+                            LinkpointAsyncStateContainer(
+                                state = profileState,
+                                modifier = Modifier.fillMaxWidth(),
+                                loadingLabel = loadingLabel,
+                                loadingLayout = LinkpointLoadingLayout.Block,
+                                errorMessage = profileLoadFailedMsg,
+                                onRetry = { profileLoadAttempt++ },
+                                testTagPrefix = "profile_about",
+                            ) { loadedProfile ->
+                                val p: AvatarProfile? = loadedProfile
+                                Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    layout = LinkpointLoadingLayout.Block,
-                                    label = loadingLabel,
-                                )
-
-                                profileFailed && !isOwnProfile -> Text(
-                                    text = stringResource(R.string.profile_load_failed),
-                                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                                )
-
-                                else -> {
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
                                     // Portrait & metadata header
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
@@ -780,7 +820,7 @@ fun ProfileExtrasDialog(
                                                         val updatedFlags = ((p?.flags ?: 0L) and (ProfileFlagBits.ALLOW_PUBLISH or ProfileFlagBits.MATURE_PUBLISH).inv()) or
                                                             (if (editAllowPublish) ProfileFlagBits.ALLOW_PUBLISH else 0L) or
                                                             (if (editMaturePublish) ProfileFlagBits.MATURE_PUBLISH else 0L)
-                                                        profile = (p ?: AvatarProfile(id, "", "", null, "", 0L)).copy(
+                                                        val updatedProfile = (p ?: AvatarProfile(id, "", "", null, "", 0L)).copy(
                                                             about = editAbout,
                                                             flAbout = editFlAbout,
                                                             profileUrl = editUrl,
@@ -788,6 +828,8 @@ fun ProfileExtrasDialog(
                                                             flImageId = parsedFlImg,
                                                             flags = updatedFlags,
                                                         )
+                                                        profile = updatedProfile
+                                                        profileState = AsyncLoadState.Loaded(updatedProfile)
                                                         editingBio = false
                                                         setStatus("Profile saved to grid.")
                                                     } else {
@@ -816,7 +858,7 @@ fun ProfileExtrasDialog(
                         ProfileTab.GROUPS -> {
                             ThemedSectionTitle(stringResource(R.string.social_profile_groups_header, publicGroups.size))
                             when {
-                                profileLoading && publicGroups.isEmpty() -> LinkpointLoadingState(
+                                profileState is AsyncLoadState.Loading && publicGroups.isEmpty() -> LinkpointLoadingState(
                                     modifier = Modifier.fillMaxWidth(),
                                     layout = LinkpointLoadingLayout.Block,
                                     label = loadingLabel,
@@ -975,6 +1017,7 @@ fun ProfileExtrasDialog(
                                                     } else {
                                                         picks + AvatarPickSummary(savedId, title)
                                                     }
+                                                    picksState = if (picks.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(picks)
                                                     if (existing != null) {
                                                         selectedPick = existing.copy(
                                                             name = title,
@@ -1007,21 +1050,21 @@ fun ProfileExtrasDialog(
                                 }
                             }
 
-                            when {
-                                picksLoading -> LinkpointLoadingState(
+                            LinkpointAsyncStateContainer(
+                                state = picksState,
+                                modifier = Modifier.fillMaxWidth(),
+                                loadingLabel = "Loading picks…",
+                                loadingLayout = LinkpointLoadingLayout.Block,
+                                emptyMessage = stringResource(R.string.social_profile_extras_no_picks_listed),
+                                errorMessage = picksLoadFailedMsg,
+                                onRetry = { picksLoadAttempt++ },
+                                testTagPrefix = "profile_picks",
+                            ) { loadedPicks ->
+                                Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    layout = LinkpointLoadingLayout.Block,
-                                    label = "Loading picks…",
-                                )
-
-                                picks.isEmpty() -> Text(
-                                    stringResource(R.string.social_profile_extras_no_picks_listed),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
-                                )
-
-                                else -> {
-                                    for (pk in picks) {
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    for (pk in loadedPicks) {
                                         Surface(
                                             shape = MaterialTheme.shapes.small,
                                             color = if (selectedPick?.pickId == pk.pickId) {
@@ -1062,6 +1105,7 @@ fun ProfileExtrasDialog(
                                                             val del = runCatching { host.session.deletePick(pk.pickId) }
                                                             if (del.isSuccess) {
                                                                 picks = picks.filterNot { it.pickId == pk.pickId }
+                                                                picksState = if (picks.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(picks)
                                                                 if (selectedPick?.pickId == pk.pickId) selectedPick = null
                                                                 setStatus("Deleted pick.")
                                                             } else {
@@ -1301,6 +1345,7 @@ fun ProfileExtrasDialog(
                                                     } else {
                                                         classifieds + AvatarClassifiedSummary(cid, title)
                                                     }
+                                                    classifiedsState = if (classifieds.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(classifieds)
                                                     if (existing != null) {
                                                         selectedClassified = existing.copy(
                                                             name = title,
@@ -1336,21 +1381,21 @@ fun ProfileExtrasDialog(
                                 }
                             }
 
-                            when {
-                                classifiedsLoading -> LinkpointLoadingState(
+                            LinkpointAsyncStateContainer(
+                                state = classifiedsState,
+                                modifier = Modifier.fillMaxWidth(),
+                                loadingLabel = "Loading classifieds…",
+                                loadingLayout = LinkpointLoadingLayout.Block,
+                                emptyMessage = stringResource(R.string.social_profile_extras_no_classifieds_listed),
+                                errorMessage = classifiedsLoadFailedMsg,
+                                onRetry = { classifiedsLoadAttempt++ },
+                                testTagPrefix = "profile_classifieds",
+                            ) { loadedClassifieds ->
+                                Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    layout = LinkpointLoadingLayout.Block,
-                                    label = "Loading classifieds…",
-                                )
-
-                                classifieds.isEmpty() -> Text(
-                                    stringResource(R.string.social_profile_extras_no_classifieds_listed),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
-                                )
-
-                                else -> {
-                                    for (ad in classifieds) {
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    for (ad in loadedClassifieds) {
                                         Surface(
                                             shape = MaterialTheme.shapes.small,
                                             color = if (selectedClassified?.classifiedId == ad.classifiedId) {
@@ -1393,6 +1438,7 @@ fun ProfileExtrasDialog(
                                                             val del = runCatching { host.session.deleteClassified(ad.classifiedId) }
                                                             if (del.isSuccess) {
                                                                 classifieds = classifieds.filterNot { it.classifiedId == ad.classifiedId }
+                                                                classifiedsState = if (classifieds.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(classifieds)
                                                                 if (selectedClassified?.classifiedId == ad.classifiedId) selectedClassified = null
                                                                 setStatus("Deleted classified.")
                                                             } else {
@@ -1498,48 +1544,56 @@ fun ProfileExtrasDialog(
                         }
 
                         ProfileTab.NOTES -> {
-                            if (notesLoading) {
-                                LinkpointLoadingState(
+                            LinkpointAsyncStateContainer(
+                                state = notesState,
+                                modifier = Modifier.fillMaxWidth(),
+                                loadingLabel = "Loading notes…",
+                                loadingLayout = LinkpointLoadingLayout.Block,
+                                errorMessage = notesLoadFailedMsg,
+                                onRetry = { notesLoadAttempt++ },
+                                testTagPrefix = "profile_notes",
+                            ) { _ ->
+                                Column(
                                     modifier = Modifier.fillMaxWidth(),
-                                    layout = LinkpointLoadingLayout.Block,
-                                    label = "Loading notes…",
-                                )
-                            } else {
-                                val notesDirty = notes != savedNotes
-                                ThemedTextField(
-                                    value = notes,
-                                    onValueChange = { notes = it.take(1023) },
-                                    label = { Text(stringResource(R.string.social_profile_extras_private_grid_notes_1023, notes.length)) },
-                                    supportingText = {
-                                        Text(
-                                            if (notesDirty) {
-                                                "Unsaved changes · visible only to you"
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    val notesDirty = notes != savedNotes
+                                    ThemedTextField(
+                                        value = notes,
+                                        onValueChange = { notes = it.take(1023) },
+                                        label = { Text(stringResource(R.string.social_profile_extras_private_grid_notes_1023, notes.length)) },
+                                        supportingText = {
+                                            Text(
+                                                if (notesDirty) {
+                                                    "Unsaved changes · visible only to you"
+                                                } else {
+                                                    "Private notes stored on the grid (visible only to you)"
+                                                },
+                                            )
+                                        },
+                                        minLines = 4,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .worldTextInputFocus(host.worldInput)
+                                            .testTag("profile_notes_input"),
+                                    )
+                                    ThemedButton(
+                                        onClick = {
+                                            val result = runCatching { host.session.updateAvatarNotes(id, notes) }
+                                            if (result.isSuccess) {
+                                                savedNotes = notes
+                                                notesState = AsyncLoadState.Loaded(notes)
+                                                setStatus("Saved notes to grid.")
                                             } else {
-                                                "Private notes stored on the grid (visible only to you)"
-                                            },
-                                        )
-                                    },
-                                    minLines = 4,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .worldTextInputFocus(host.worldInput)
-                                        .testTag("profile_notes_input"),
-                                )
-                                ThemedButton(
-                                    onClick = {
-                                        val result = runCatching { host.session.updateAvatarNotes(id, notes) }
-                                        if (result.isSuccess) {
-                                            savedNotes = notes
-                                            setStatus("Saved notes to grid.")
-                                        } else {
-                                            setStatus(result.exceptionOrNull()?.message ?: "Could not save notes.", isError = true)
-                                        }
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("profile_save_notes_btn"),
-                                ) { Text(stringResource(R.string.social_profile_extras_save_notes)) }
+                                                setStatus(result.exceptionOrNull()?.message ?: "Could not save notes.", isError = true)
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("profile_save_notes_btn"),
+                                    ) { Text(stringResource(R.string.social_profile_extras_save_notes)) }
+                                }
                             }
                         }
                     }

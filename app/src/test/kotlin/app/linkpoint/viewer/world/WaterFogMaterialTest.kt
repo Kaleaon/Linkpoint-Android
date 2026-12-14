@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.scene.MatFileParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -37,9 +38,13 @@ class WaterFogMaterialTest {
     }
 
     private fun mat(name: String): String {
-        val f = File(materialsDir(), name)
-        assertTrue("$name missing under ${materialsDir()}", f.isFile)
-        return f.readText()
+        val dir = materialsDir()
+        val f = File(dir, name)
+        assertTrue("$name missing under $dir", f.isFile)
+        return MatFileParser.expandIncludes(f.readText()) { includePath ->
+            File(File(dir, "include"), includePath).takeIf { it.isFile }?.readText()
+                ?: File(dir, includePath).takeIf { it.isFile }?.readText()
+        }
     }
 
     private val blend get() = mat("prim_blend.mat")

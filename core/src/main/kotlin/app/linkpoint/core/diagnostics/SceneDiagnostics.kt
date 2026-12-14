@@ -481,7 +481,7 @@ object SceneDiagnosticsAnalyzer {
             if (f.pbrAlphaMode != null) labels += SceneDiagnosticLabel.PBR_MATERIAL
             if (f.isInvisibleTexUuid) labels += SceneDiagnosticLabel.INVISIBLE_TEX_UUID
             if (isDrawnFace &&
-                (f.shaderPath == "prim" || f.shaderPath == "prim_blend" || f.shaderPath == "prim_lit") &&
+                (f.shaderPath == "prim" || f.shaderPath == "prim_blend" || f.shaderPath == "prim_lit" || f.shaderPath == "prim_lit_blend") &&
                 f.textureId == null &&
                 f.colorR > 0.90f && f.colorG > 0.90f && f.colorB > 0.90f && f.alpha > 0.25f
             ) {

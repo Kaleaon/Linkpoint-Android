@@ -31,12 +31,15 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.widgets.PresenceWidgetDeepLink
 import app.linkpoint.viewer.widgets.PresenceWidgetDestination
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import app.linkpoint.viewer.ui.LinkpointApp as Root
@@ -54,7 +57,13 @@ class MainActivity :
     private var inputManager: InputManager? = null
 
     override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(LocalizedContextProvider.wrap(newBase))
+        val languageTag = Prefs.readAppLanguageTag(newBase)
+        val wrapped = if (languageTag.isNotEmpty()) {
+            AppLocaleController.wrapContext(newBase, languageTag)
+        } else {
+            LocalizedContextProvider.wrap(newBase)
+        }
+        super.attachBaseContext(wrapped)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -88,7 +97,17 @@ class MainActivity :
         updateWindowColorMode(host.batterySaverEnabled.value)
         observePictureInPictureState()
         observeWindowColorMode()
+        observeAppLanguageChanges()
         setContent { Root(host) }
+    }
+
+    private fun observeAppLanguageChanges() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return
+        lifecycleScope.launch {
+            host.appLanguageTag.drop(1).collect {
+                recreate()
+            }
+        }
     }
 
     override fun onStart() {

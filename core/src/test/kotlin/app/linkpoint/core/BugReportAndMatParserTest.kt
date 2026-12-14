@@ -606,4 +606,42 @@ class BugReportAndMatParserTest {
         assertNotNull(parsed.vertexCode)
         assertTrue(parsed.fragmentCode.contains("c.rgb * c.a"))
     }
+
+    @Test
+    fun matFileParserExpandsIncludeDirectivesAndRejectsMissingIncludes() {
+        val root = """
+            material {
+                name : test_inc,
+                parameters : [
+                    //!include "include/params.glsl"
+                ]
+            }
+            fragment {
+                //!include "include/helpers.glsl"
+                void material(inout MaterialInputs material) {
+                    prepareMaterial(material);
+                    material.baseColor = helperColor();
+                }
+            }
+        """.trimIndent()
+        val includes = mapOf(
+            "include/params.glsl" to "{ type : float4, name : uColor }",
+            "include/helpers.glsl" to "vec4 helperColor() { return materialParams.uColor; }",
+        )
+        val expanded = MatFileParser.expandIncludes(root) { includes[it] }
+        assertTrue(expanded.contains("{ type : float4, name : uColor }"))
+        assertTrue(expanded.contains("vec4 helperColor()"))
+        val parsed = MatFileParser.parse(expanded)
+        assertEquals("test_inc", parsed.name)
+        assertEquals(1, parsed.parameters.size)
+        assertEquals("uColor", parsed.parameters[0].name)
+
+        var threw = false
+        try {
+            val _ = MatFileParser.expandIncludes("//!include \"include/missing.glsl\"") { null }
+        } catch (_: IllegalArgumentException) {
+            threw = true
+        }
+        assertTrue("Missing include must throw IllegalArgumentException", threw)
+    }
 }

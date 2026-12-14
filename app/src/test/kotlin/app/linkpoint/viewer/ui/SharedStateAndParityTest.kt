@@ -111,7 +111,7 @@ class SharedStateAndParityTest {
                 file.readLines().forEachIndexed { idx, line ->
                     val trimmed = line.trim()
                     if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
-                    if (emptyRegex.containsMatchIn(line)) {
+                    if (emptyRegex.containsMatchIn(line) && !trimmed.startsWith("data class Empty(")) {
                         bareEmptyHits += "${file.name}:${idx + 1}: $trimmed"
                     }
                     if (line.contains("LinearProgressIndicator(")) {

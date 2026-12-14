@@ -239,6 +239,9 @@ class InventoryPermissionsAndPropertiesTest {
     fun viewerSessionSharesTransferableItemAndBlocksNonTransferableAndProtectedFolders() = runBlocking {
         val sim = FakeSim()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val trashFolderId = UUID.fromString("00000000-0000-4000-8000-000000000099")
+        val noCopyItemId = UUID.fromString("00000000-0000-4000-8000-0000000000a1")
+        val trashedItemId = UUID.fromString("00000000-0000-4000-8000-0000000000a2")
         try {
             val http = object : Http {
                 override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
@@ -292,6 +295,38 @@ class InventoryPermissionsAndPropertiesTest {
                                                 "next_owner_mask" to 0L,
                                             ),
                                         ),
+                                        mapOf(
+                                            "item_id" to noCopyItemId,
+                                            "parent_id" to userFolderId,
+                                            "name" to "Rare Token",
+                                            "type" to 6,
+                                            "inv_type" to 6,
+                                            "desc" to "No copy",
+                                            "permissions" to mapOf(
+                                                "base_mask" to InventoryPermissions.PERM_TRANSFER,
+                                                "owner_mask" to InventoryPermissions.PERM_TRANSFER,
+                                                "next_owner_mask" to InventoryPermissions.PERM_TRANSFER,
+                                            ),
+                                        ),
+                                    ),
+                                ),
+                                mapOf(
+                                    "folder_id" to trashFolderId,
+                                    "categories" to emptyList<Any>(),
+                                    "items" to listOf(
+                                        mapOf(
+                                            "item_id" to trashedItemId,
+                                            "parent_id" to trashFolderId,
+                                            "name" to "Trashed Gift",
+                                            "type" to 3,
+                                            "inv_type" to 3,
+                                            "desc" to "In trash",
+                                            "permissions" to mapOf(
+                                                "base_mask" to InventoryPermissions.PERM_ALL,
+                                                "owner_mask" to (InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER),
+                                                "next_owner_mask" to InventoryPermissions.PERM_TRANSFER,
+                                            ),
+                                        ),
                                     ),
                                 ),
                             ),
@@ -307,6 +342,7 @@ class InventoryPermissionsAndPropertiesTest {
                 InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1),
                 InventoryFolder(inboxId, rootId, "Received Items", 50, 1),
                 InventoryFolder(userFolderId, rootId, "Gifts", -1, 1),
+                InventoryFolder(trashFolderId, rootId, "Trash", 14, 1),
             )
             val login = LoginResult(
                 agentId = sim.agent.toString(),
@@ -340,7 +376,8 @@ class InventoryPermissionsAndPropertiesTest {
             session.fetchInventoryFolder(userFolderId)
 
             // Share transferable item
-            session.shareInventoryItem(itemId, recipientId, "Bob Resident")
+            val offerSessionId = session.shareInventoryItem(itemId, recipientId, "Bob Resident")
+            assertTrue("Offer session ID must be a fresh UUID", offerSessionId != itemId && offerSessionId != Messages.NULL_UUID)
             val offerBody = sim.awaitState(what = "ImprovedInstantMessage inventory offer") {
                 sim.packets.firstOrNull { (msgId, pktBody) ->
                     if (msgId != Msg.ImprovedInstantMessage) return@firstOrNull false
@@ -354,7 +391,8 @@ class InventoryPermissionsAndPropertiesTest {
                     r.vec3()
                     r.u8()
                     val dialog = r.u8()
-                    toId == recipientId && dialog == ImDialog.INVENTORY_OFFERED
+                    val imSession = r.uuid()
+                    toId == recipientId && dialog == ImDialog.INVENTORY_OFFERED && imSession == offerSessionId
                 }?.second
             }
             val r = WireReader(offerBody)
@@ -367,18 +405,40 @@ class InventoryPermissionsAndPropertiesTest {
             r.vec3()
             r.u8()
             r.u8()
-            r.uuid()
+            assertEquals(offerSessionId, r.uuid())
             r.u32()
             r.str1() // fromName
             assertEquals("Gift Landmark", r.str2())
             val parsedBucket = Messages.parseInventoryOfferBucket(r.bin2())
             assertEquals(3, parsedBucket.assetType)
             assertEquals(itemId, parsedBucket.objectId)
+            assertTrue("Copyable item stays in local inventory", session.inventory.value.findItem(itemId) != null)
+
+            // No-copy transferable item is removed locally after sending
+            val noCopyOfferId = session.shareInventoryItem(noCopyItemId, recipientId, "Bob Resident")
+            assertTrue("No-copy offer must use a distinct transaction UUID", noCopyOfferId != offerSessionId && noCopyOfferId != noCopyItemId)
+            assertTrue("No-copy item must be removed locally", session.inventory.value.findItem(noCopyItemId) == null)
 
             // Non-transferable item must be blocked
             try {
                 session.shareInventoryItem(noTransferItemId, recipientId, "Bob Resident")
                 fail("Non-transferable item should not be shareable")
+            } catch (_: IllegalArgumentException) {
+                // Expected
+            }
+
+            // Trashed item must be blocked
+            try {
+                session.shareInventoryItem(trashedItemId, recipientId, "Bob Resident")
+                fail("Trashed item should not be shareable")
+            } catch (_: IllegalArgumentException) {
+                // Expected
+            }
+
+            // Self recipient must be blocked
+            try {
+                session.shareInventoryItem(itemId, sim.agent, "Alice Tester")
+                fail("Self recipient should not be shareable")
             } catch (_: IllegalArgumentException) {
                 // Expected
             }

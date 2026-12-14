@@ -80,16 +80,19 @@ class AttachmentUiControlsTest {
     @Test
     fun uiScreensWireResolvedLabelsAddWearAndWorldAttachDetachActions() {
         val outfitsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt")
+        val outfitDialogsSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt")
         val infoSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt")
         val pickerSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/OutfitBomDialogs.kt")
         val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldActionSheet.kt")
 
         assertTrue(outfitsSrc.contains("resolveWornAttachmentLabel("))
 
+        assertTrue(infoSrc.contains("inventory_sheet_attach_slot"))
         assertTrue(infoSrc.contains("inventory_sheet_add_attachment"))
         assertTrue(infoSrc.contains("inventory_sheet_wear_attachment"))
-        assertTrue(infoSrc.contains("inventory_sheet_attach_slot"))
         assertTrue(infoSrc.contains("AttachmentPointPickerDialog("))
+        assertFalse(infoSrc.contains("attach_picker_mode_add"))
+        assertFalse(infoSrc.contains("attach_picker_mode_wear"))
         assertTrue(pickerSrc.contains("attach_picker_mode_add"))
         assertTrue(pickerSrc.contains("attach_picker_mode_replace"))
         assertTrue(infoSrc.contains("attachInventoryItemResult(item, attachmentPt = 0, add = true)"))

@@ -154,6 +154,8 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
+import app.linkpoint.viewer.locale.AppLanguages
+import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.NetworkHandoverCoordinator
 import app.linkpoint.viewer.net.OkHttpViewerHttp
@@ -1004,6 +1006,9 @@ class ViewerHost(
     val unpackProgress = MutableStateFlow<UnpackProgressState>(UnpackProgressState.Idle)
     val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
     val layout: MutableStateFlow<String> = MutableStateFlow(LayoutPacks.byKey(prefs.layoutKey).key)
+    val appLanguageTag: MutableStateFlow<String> = MutableStateFlow(
+        AppLocaleController.readInitialTag(app, prefs.appLanguageTag.ifBlank { prefs.appLocaleTags }),
+    )
 
     /** Layout pack switcher backed by persisted per-pack panel/slot overrides in [Prefs]. */
     val layoutPackSwitcher: LpLayoutPackSwitcher = LpLayoutPackSwitcher
@@ -3857,6 +3862,15 @@ class ViewerHost(
         glassEffectsEnabled.value = enabled
     }
 
+    fun setAppLanguage(tag: String) {
+        val normalized = AppLanguages.normalizeTag(tag)
+        prefs.appLanguageTag = normalized
+        prefs.appLocaleTags = normalized
+        appLanguageTag.value = normalized
+        AppLocaleController.applyAppLocale(app, normalized)
+        LocaleRefreshCoordinator.refresh(app)
+    }
+
     fun setDynamicSkyIbl(on: Boolean) {
         prefs.dynamicSkyIbl = on
         dynamicSkyIbl.value = on
@@ -6116,32 +6130,67 @@ class ViewerHost(
                     "Copying ${contents.size} item${if (contents.size == 1) "" else "s"} to Inventory…",
                 )
                 val parentId = session.receivedItemsOrObjectsFolderId()
-                val destFolderId = runCatching {
+                val destFolderId = try {
                     session.createInventoryFolderAsync(parentId, boxName)
-                }.getOrElse { err ->
-                    if (err is kotlinx.coroutines.CancellationException) throw err
-                    parentId
+                } catch (err: kotlinx.coroutines.CancellationException) {
+                    throw err
+                } catch (_: Exception) {
+                    unpackProgress.value = UnpackProgressState.Error(
+                        boxName,
+                        app.getString(R.string.world_build_studio_copy_folder_create_failed, boxName),
+                    )
+                    return@launch
                 }
                 for (entry in contents) {
                     session.copyTaskInventoryToFolder(obj.localId, destFolderId, entry.itemId)
                     delay(60L)
                 }
+                var folderFetchFailed = false
                 for (attempt in 0 until 4) {
                     delay(400L)
-                    runCatching { session.fetchInventoryFolder(destFolderId) }.onFailure { err ->
-                        if (err is kotlinx.coroutines.CancellationException) throw err
+                    try {
+                        session.fetchInventoryFolder(destFolderId)
+                        folderFetchFailed = false
+                    } catch (err: kotlinx.coroutines.CancellationException) {
+                        throw err
+                    } catch (_: Exception) {
+                        folderFetchFailed = true
                     }
                     if (session.inventory.value.items[destFolderId].orEmpty().isNotEmpty()) break
                 }
-                if (alsoWear) {
-                    runCatching { session.wearFolderOutfitItems(destFolderId) }.onFailure { err ->
-                        if (err is kotlinx.coroutines.CancellationException) throw err
-                    }
+                if (folderFetchFailed && session.inventory.value.items[destFolderId].orEmpty().isEmpty()) {
+                    unpackProgress.value = UnpackProgressState.Error(
+                        boxName,
+                        app.getString(R.string.world_build_studio_copy_folder_refresh_failed, boxName),
+                    )
+                    return@launch
                 }
-                unpackProgress.value = UnpackProgressState.Done(
-                    boxName,
-                    "Copied ${contents.size} item${if (contents.size == 1) "" else "s"} into \"$boxName\".",
-                )
+                if (alsoWear) {
+                    val worn = try {
+                        session.wearFolderOutfitItems(destFolderId)
+                    } catch (err: kotlinx.coroutines.CancellationException) {
+                        throw err
+                    } catch (_: Exception) {
+                        unpackProgress.value = UnpackProgressState.Error(
+                            boxName,
+                            app.getString(R.string.world_build_studio_copy_wear_failed, boxName),
+                        )
+                        return@launch
+                    }
+                    unpackProgress.value = UnpackProgressState.Done(
+                        boxName,
+                        if (worn > 0) {
+                            "Copied to \"$boxName\" and wearing $worn item${if (worn == 1) "" else "s"}."
+                        } else {
+                            "Copied ${contents.size} item${if (contents.size == 1) "" else "s"} into \"$boxName\"."
+                        },
+                    )
+                } else {
+                    unpackProgress.value = UnpackProgressState.Done(
+                        boxName,
+                        "Copied ${contents.size} item${if (contents.size == 1) "" else "s"} into \"$boxName\".",
+                    )
+                }
                 playUiSound(UiSoundEffect.INVENTORY_UNPACKED, respectDoNotDisturb = false)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e

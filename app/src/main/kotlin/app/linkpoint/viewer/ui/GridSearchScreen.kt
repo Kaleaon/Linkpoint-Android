@@ -50,6 +50,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
+import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -59,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.resolveGridSearchLoadState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -111,6 +114,8 @@ fun GridSearchScreen(host: ViewerHost) {
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var statusIsError by remember { mutableStateOf(true) }
     val scope = rememberCoroutineScope()
+    val timedOutMsg = stringResource(R.string.grid_search_timed_out)
+    val searchFailedMsg = stringResource(R.string.grid_search_failed)
 
     val currentFilter = remember(
         includeGeneral,
@@ -183,7 +188,7 @@ fun GridSearchScreen(host: ViewerHost) {
             } catch (err: IllegalStateException) {
                 throw err
             } catch (err: Exception) {
-                statusMessage = err.message ?: "Search failed"
+                statusMessage = err.message ?: searchFailedMsg
             }
         }
     }
@@ -220,7 +225,6 @@ fun GridSearchScreen(host: ViewerHost) {
         GridSearchTab.PEOPLE -> searchState.people.isNotEmpty()
         GridSearchTab.CLASSIFIEDS -> searchState.classifieds.isNotEmpty()
     }
-    val hasCompletedCurrentTab = searchState.hasSearched && searchState.tab == tab && !searchState.searching
     val showPaginationBar = searchState.tab == tab && (currentTabHasResults || searchState.queryStart > 0)
     Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.TopCenter) {
         ThemedToolPanel(
@@ -669,273 +673,344 @@ fun GridSearchScreen(host: ViewerHost) {
                 )
             }
 
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                when (tab) {
-                    GridSearchTab.PLACES -> {
-                        if (searchState.places.isEmpty() && !searchState.searching) {
-                            item {
-                                if (hasCompletedCurrentTab) {
-                                    ZeroResultsHint(
-                                        text = stringResource(R.string.commerce_grid_search_no_places),
-                                        onClear = ::clearSearch,
-                                    )
-                                } else {
-                                    EmptySearchHint("Enter a keyword and tap Find to search grid places.")
-                                }
-                            }
-                        }
-                        items(searchState.places, key = { it.parcelId }) { p ->
-                            val openPlaceInspector: () -> Unit = {
-                                scope.launch {
-                                    loadingLabel = "Loading parcel details…"
-                                    statusMessage = null
-                                    statusIsError = true
-                                    var info: ParcelDirectoryInfo? = null
-                                    val dispatched = runConnectedSessionAction(
-                                        session = host.session,
-                                        disconnectedMessage = disconnectedMsg,
-                                        onDisconnected = { statusMessage = it },
-                                    ) {
-                                        info = host.session.requestParcelInfo(p.parcelId)
-                                    }
-                                    if (dispatched) {
-                                        if (info != null) {
-                                            selectedPlace = info
-                                        } else {
-                                            statusMessage = "Parcel details unavailable for ${p.name}"
-                                        }
-                                    }
-                                    loadingLabel = null
-                                }
-                            }
-                            SearchResultCard(
-                                title = p.name,
-                                subtitle = buildString {
-                                    append("Traffic: %.0f".format(p.dwell))
-                                    if (p.forSale) append(" · For Sale")
-                                    if (p.auction) append(" · Auction")
-                                },
-                                actionLabel = "Inspect",
-                                onAction = openPlaceInspector,
-                            )
-                        }
-                    }
+            val emptyClearAction: @Composable () -> Unit = {
+                ThemedButton(
+                    onClick = ::clearSearch,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("grid_search_empty_clear"),
+                ) {
+                    Text(stringResource(R.string.commerce_grid_search_clear_action))
+                }
+            }
 
-                    GridSearchTab.LAND_SALES -> {
-                        if (searchState.landSales.isEmpty() && !searchState.searching) {
-                            item {
-                                EmptySearchHint(
-                                    "Tap Find to browse parcels for sale, or open Filters to narrow by type, price, and area.",
-                                )
-                            }
-                        }
-                        items(searchState.landSales, key = { it.parcelId }) { parcel ->
-                            val openLandInspector: () -> Unit = {
-                                scope.launch {
-                                    loadingLabel = "Loading parcel details…"
-                                    statusMessage = null
-                                    statusIsError = true
-                                    var info: ParcelDirectoryInfo? = null
-                                    val dispatched = runConnectedSessionAction(
-                                        session = host.session,
-                                        disconnectedMessage = disconnectedMsg,
-                                        onDisconnected = { statusMessage = it },
-                                    ) {
-                                        info = host.session.requestParcelInfo(parcel.parcelId)
-                                    }
-                                    if (dispatched) {
-                                        if (info != null) {
-                                            selectedPlace = info
-                                        } else {
-                                            statusMessage = "Parcel details unavailable for ${parcel.name}"
-                                        }
-                                    }
-                                    loadingLabel = null
-                                }
-                            }
-                            val listingKind = when {
-                                parcel.auction -> "Auction"
-                                searchState.filter.landType == GridSearchLandType.MAINLAND -> "Mainland"
-                                searchState.filter.landType == GridSearchLandType.ESTATE -> "Estate"
-                                parcel.forSale -> "For Sale"
-                                else -> "Parcel"
-                            }
-                            SearchResultCard(
-                                title = parcel.name,
-                                subtitle = "${LocaleFormatters.formatLinden(parcel.salePrice, template = "L$%s")} · " +
-                                    "${LocaleFormatters.formatInteger(parcel.actualArea)} m² · $listingKind",
-                                actionLabel = "Inspect",
-                                onAction = openLandInspector,
-                            )
-                        }
-                    }
-
-                    GridSearchTab.PEOPLE -> {
-                        if (searchState.people.isEmpty() && !searchState.searching) {
-                            item {
-                                if (hasCompletedCurrentTab) {
-                                    ZeroResultsHint(
-                                        text = stringResource(R.string.commerce_grid_search_no_people),
-                                        onClear = ::clearSearch,
-                                    )
-                                } else {
-                                    EmptySearchHint("Search residents by name to inspect profiles or send IMs.")
-                                }
-                            }
-                        }
-                        items(searchState.people, key = { it.agentId }) { person ->
-                            SearchResultCard(
-                                title = person.fullName,
-                                subtitle = if (person.online) "Online" else "Offline / Hidden",
-                                actionLabel = "Profile",
-                                onAction = { profileTarget = person.agentId to person.fullName },
-                            )
-                        }
-                    }
-
-                    GridSearchTab.EVENTS -> {
-                        if (searchState.events.isEmpty() && !searchState.searching) {
-                            item {
-                                if (hasCompletedCurrentTab) {
-                                    ZeroResultsHint(
-                                        text = stringResource(R.string.commerce_grid_search_no_events),
-                                        onClear = ::clearSearch,
-                                    )
-                                } else {
-                                    EmptySearchHint("Search live & upcoming grid events.")
-                                }
-                            }
-                        }
-                        items(searchState.events, key = { it.eventId }) { ev ->
-                            val openEventInspector: () -> Unit = {
-                                scope.launch {
-                                    loadingLabel = "Loading event details…"
-                                    statusMessage = null
-                                    statusIsError = true
-                                    var info: EventDirectoryInfo? = null
-                                    val dispatched = runConnectedSessionAction(
-                                        session = host.session,
-                                        disconnectedMessage = disconnectedMsg,
-                                        onDisconnected = { statusMessage = it },
-                                    ) {
-                                        info = host.session.requestEventInfo(ev.eventId)
-                                    }
-                                    if (dispatched) {
-                                        val resolved = info
-                                        if (resolved != null) {
-                                            selectedEvent = resolved to ev.ownerId
-                                        } else {
-                                            statusMessage = "Event details unavailable for ${ev.name}"
-                                        }
-                                    }
-                                    loadingLabel = null
-                                }
-                            }
-                            SearchResultCard(
-                                title = ev.name,
-                                subtitle = ev.date.ifBlank { "Scheduled event #${ev.eventId}" },
-                                actionLabel = "Details",
-                                onAction = openEventInspector,
-                            )
-                        }
-                    }
-
-                    GridSearchTab.GROUPS -> {
-                        if (searchState.groups.isEmpty() && !searchState.searching) {
-                            item {
-                                if (hasCompletedCurrentTab) {
-                                    ZeroResultsHint(
-                                        text = stringResource(R.string.commerce_grid_search_no_groups),
-                                        onClear = ::clearSearch,
-                                    )
-                                } else {
-                                    EmptySearchHint("Search communities and groups across the grid.")
-                                }
-                            }
-                        }
-                        items(searchState.groups, key = { it.groupId }) { g ->
-                            val isMember = myGroups.any { it.id == g.groupId }
-                            val openGroupInspector: () -> Unit = {
-                                scope.launch {
-                                    loadingLabel = "Loading group profile…"
-                                    statusMessage = null
-                                    statusIsError = true
-                                    confirmJoinFeeGroupId = null
-                                    var profile: GroupProfile? = null
-                                    val dispatched = runConnectedSessionAction(
-                                        session = host.session,
-                                        disconnectedMessage = disconnectedMsg,
-                                        onDisconnected = { statusMessage = it },
-                                    ) {
-                                        profile = host.session.requestGroupProfileAsync(g.groupId)
-                                    }
-                                    if (dispatched) {
-                                        if (profile != null) {
-                                            selectedGroup = profile
-                                        } else {
-                                            statusMessage = "Group profile unavailable for ${g.groupName}"
-                                        }
-                                    }
-                                    loadingLabel = null
-                                }
-                            }
-                            SearchResultCard(
-                                title = g.groupName,
-                                subtitle = buildString {
-                                    append("${g.members} members")
-                                    if (isMember) append(" · Member")
-                                },
-                                actionLabel = "Details",
-                                onAction = openGroupInspector,
-                            )
-                        }
-                    }
-
-                    GridSearchTab.CLASSIFIEDS -> {
-                        if (searchState.classifieds.isEmpty() && !searchState.searching) {
-                            item {
-                                if (hasCompletedCurrentTab) {
-                                    ZeroResultsHint(
-                                        text = stringResource(R.string.commerce_grid_search_no_classifieds),
-                                        onClear = ::clearSearch,
-                                    )
-                                } else {
-                                    EmptySearchHint("Search grid classifieds.")
-                                }
-                            }
-                        }
-                        items(searchState.classifieds, key = { it.classifiedId }) { c ->
-                            SearchResultCard(
-                                title = c.name,
-                                subtitle = "Listing fee: L$${c.priceForListing}",
-                                actionLabel = "Details",
-                                onAction = {
+            when (tab) {
+                GridSearchTab.PLACES -> {
+                    val placesState = resolveGridSearchLoadState(searchState, GridSearchTab.PLACES, searchState.places)
+                    LinkpointAsyncStateContainer(
+                        state = placesState,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        loadingLabel = "Searching ${tab.label.lowercase()}…",
+                        loadingLayout = LinkpointLoadingLayout.Block,
+                        idleContent = { EmptySearchHint("Enter a keyword and tap Find to search grid places.") },
+                        emptyMessage = stringResource(R.string.commerce_grid_search_no_places),
+                        emptyAction = emptyClearAction,
+                        timeoutMessage = timedOutMsg,
+                        onRetry = { submitSearch(targetTab = GridSearchTab.PLACES, targetQueryStart = searchState.queryStart) },
+                        testTagPrefix = "grid_search_places",
+                    ) { results ->
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            items(results, key = { it.parcelId }) { p ->
+                                val openPlaceInspector: () -> Unit = {
                                     scope.launch {
-                                        loadingLabel = "Loading classified details…"
+                                        loadingLabel = "Loading parcel details…"
                                         statusMessage = null
                                         statusIsError = true
-                                        var detail: AvatarClassifiedDetail? = null
+                                        var info: ParcelDirectoryInfo? = null
                                         val dispatched = runConnectedSessionAction(
                                             session = host.session,
                                             disconnectedMessage = disconnectedMsg,
                                             onDisconnected = { statusMessage = it },
                                         ) {
-                                            detail = host.session.requestClassifiedDetail(c.classifiedId)
+                                            info = host.session.requestParcelInfo(p.parcelId)
                                         }
                                         if (dispatched) {
-                                            if (detail != null) {
-                                                selectedClassified = detail
+                                            if (info != null) {
+                                                selectedPlace = info
                                             } else {
-                                                statusMessage = "Classified details unavailable"
+                                                statusMessage = "Parcel details unavailable for ${p.name}"
                                             }
                                         }
                                         loadingLabel = null
                                     }
-                                },
+                                }
+                                SearchResultCard(
+                                    title = p.name,
+                                    subtitle = buildString {
+                                        append("Traffic: %.0f".format(p.dwell))
+                                        if (p.forSale) append(" · For Sale")
+                                        if (p.auction) append(" · Auction")
+                                    },
+                                    actionLabel = "Inspect",
+                                    onAction = openPlaceInspector,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                GridSearchTab.LAND_SALES -> {
+                    val landSalesState = resolveGridSearchLoadState(
+                        searchState,
+                        GridSearchTab.LAND_SALES,
+                        searchState.landSales,
+                    )
+                    LinkpointAsyncStateContainer(
+                        state = landSalesState,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        loadingLabel = "Searching ${tab.label.lowercase()}…",
+                        loadingLayout = LinkpointLoadingLayout.Block,
+                        idleContent = {
+                            EmptySearchHint(
+                                "Tap Find to browse parcels for sale, or open Filters to narrow by type, price, and area.",
                             )
+                        },
+                        emptyMessage = stringResource(R.string.commerce_grid_search_no_places),
+                        emptyAction = emptyClearAction,
+                        timeoutMessage = timedOutMsg,
+                        onRetry = {
+                            submitSearch(
+                                targetTab = GridSearchTab.LAND_SALES,
+                                targetQueryStart = searchState.queryStart,
+                            )
+                        },
+                        testTagPrefix = "grid_search_land_sales",
+                    ) { results ->
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            items(results, key = { it.parcelId }) { parcel ->
+                                val openLandInspector: () -> Unit = {
+                                    scope.launch {
+                                        loadingLabel = "Loading parcel details…"
+                                        statusMessage = null
+                                        statusIsError = true
+                                        var info: ParcelDirectoryInfo? = null
+                                        val dispatched = runConnectedSessionAction(
+                                            session = host.session,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onDisconnected = { statusMessage = it },
+                                        ) {
+                                            info = host.session.requestParcelInfo(parcel.parcelId)
+                                        }
+                                        if (dispatched) {
+                                            if (info != null) {
+                                                selectedPlace = info
+                                            } else {
+                                                statusMessage = "Parcel details unavailable for ${parcel.name}"
+                                            }
+                                        }
+                                        loadingLabel = null
+                                    }
+                                }
+                                val listingKind = when {
+                                    parcel.auction -> "Auction"
+                                    searchState.filter.landType == GridSearchLandType.MAINLAND -> "Mainland"
+                                    searchState.filter.landType == GridSearchLandType.ESTATE -> "Estate"
+                                    parcel.forSale -> "For Sale"
+                                    else -> "Parcel"
+                                }
+                                SearchResultCard(
+                                    title = parcel.name,
+                                    subtitle = "${LocaleFormatters.formatLinden(parcel.salePrice, template = "L$%s")} · " +
+                                        "${LocaleFormatters.formatInteger(parcel.actualArea)} m² · $listingKind",
+                                    actionLabel = "Inspect",
+                                    onAction = openLandInspector,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                GridSearchTab.PEOPLE -> {
+                    val peopleState = resolveGridSearchLoadState(searchState, GridSearchTab.PEOPLE, searchState.people)
+                    LinkpointAsyncStateContainer(
+                        state = peopleState,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        loadingLabel = "Searching ${tab.label.lowercase()}…",
+                        loadingLayout = LinkpointLoadingLayout.Block,
+                        idleContent = { EmptySearchHint("Search residents by name to inspect profiles or send IMs.") },
+                        emptyMessage = stringResource(R.string.commerce_grid_search_no_people),
+                        emptyAction = emptyClearAction,
+                        timeoutMessage = timedOutMsg,
+                        onRetry = { submitSearch(targetTab = GridSearchTab.PEOPLE, targetQueryStart = searchState.queryStart) },
+                        testTagPrefix = "grid_search_people",
+                    ) { results ->
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            items(results, key = { it.agentId }) { person ->
+                                SearchResultCard(
+                                    title = person.fullName,
+                                    subtitle = if (person.online) "Online" else "Offline / Hidden",
+                                    actionLabel = "Profile",
+                                    onAction = { profileTarget = person.agentId to person.fullName },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                GridSearchTab.EVENTS -> {
+                    val eventsState = resolveGridSearchLoadState(searchState, GridSearchTab.EVENTS, searchState.events)
+                    LinkpointAsyncStateContainer(
+                        state = eventsState,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        loadingLabel = "Searching ${tab.label.lowercase()}…",
+                        loadingLayout = LinkpointLoadingLayout.Block,
+                        idleContent = { EmptySearchHint("Search live & upcoming grid events.") },
+                        emptyMessage = stringResource(R.string.commerce_grid_search_no_events),
+                        emptyAction = emptyClearAction,
+                        timeoutMessage = timedOutMsg,
+                        onRetry = { submitSearch(targetTab = GridSearchTab.EVENTS, targetQueryStart = searchState.queryStart) },
+                        testTagPrefix = "grid_search_events",
+                    ) { results ->
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            items(results, key = { it.eventId }) { ev ->
+                                val openEventInspector: () -> Unit = {
+                                    scope.launch {
+                                        loadingLabel = "Loading event details…"
+                                        statusMessage = null
+                                        statusIsError = true
+                                        var info: EventDirectoryInfo? = null
+                                        val dispatched = runConnectedSessionAction(
+                                            session = host.session,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onDisconnected = { statusMessage = it },
+                                        ) {
+                                            info = host.session.requestEventInfo(ev.eventId)
+                                        }
+                                        if (dispatched) {
+                                            val resolved = info
+                                            if (resolved != null) {
+                                                selectedEvent = resolved to ev.ownerId
+                                            } else {
+                                                statusMessage = "Event details unavailable for ${ev.name}"
+                                            }
+                                        }
+                                        loadingLabel = null
+                                    }
+                                }
+                                SearchResultCard(
+                                    title = ev.name,
+                                    subtitle = ev.date.ifBlank { "Scheduled event #${ev.eventId}" },
+                                    actionLabel = "Details",
+                                    onAction = openEventInspector,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                GridSearchTab.GROUPS -> {
+                    val groupsState = resolveGridSearchLoadState(searchState, GridSearchTab.GROUPS, searchState.groups)
+                    LinkpointAsyncStateContainer(
+                        state = groupsState,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        loadingLabel = "Searching ${tab.label.lowercase()}…",
+                        loadingLayout = LinkpointLoadingLayout.Block,
+                        idleContent = { EmptySearchHint("Search communities and groups across the grid.") },
+                        emptyMessage = stringResource(R.string.commerce_grid_search_no_groups),
+                        emptyAction = emptyClearAction,
+                        timeoutMessage = timedOutMsg,
+                        onRetry = { submitSearch(targetTab = GridSearchTab.GROUPS, targetQueryStart = searchState.queryStart) },
+                        testTagPrefix = "grid_search_groups",
+                    ) { results ->
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            items(results, key = { it.groupId }) { g ->
+                                val isMember = myGroups.any { it.id == g.groupId }
+                                val openGroupInspector: () -> Unit = {
+                                    scope.launch {
+                                        loadingLabel = "Loading group profile…"
+                                        statusMessage = null
+                                        statusIsError = true
+                                        confirmJoinFeeGroupId = null
+                                        var profile: GroupProfile? = null
+                                        val dispatched = runConnectedSessionAction(
+                                            session = host.session,
+                                            disconnectedMessage = disconnectedMsg,
+                                            onDisconnected = { statusMessage = it },
+                                        ) {
+                                            profile = host.session.requestGroupProfileAsync(g.groupId)
+                                        }
+                                        if (dispatched) {
+                                            if (profile != null) {
+                                                selectedGroup = profile
+                                            } else {
+                                                statusMessage = "Group profile unavailable for ${g.groupName}"
+                                            }
+                                        }
+                                        loadingLabel = null
+                                    }
+                                }
+                                SearchResultCard(
+                                    title = g.groupName,
+                                    subtitle = buildString {
+                                        append("${g.members} members")
+                                        if (isMember) append(" · Member")
+                                    },
+                                    actionLabel = "Details",
+                                    onAction = openGroupInspector,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                GridSearchTab.CLASSIFIEDS -> {
+                    val classifiedsState = resolveGridSearchLoadState(
+                        searchState,
+                        GridSearchTab.CLASSIFIEDS,
+                        searchState.classifieds,
+                    )
+                    LinkpointAsyncStateContainer(
+                        state = classifiedsState,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        loadingLabel = "Searching ${tab.label.lowercase()}…",
+                        loadingLayout = LinkpointLoadingLayout.Block,
+                        idleContent = { EmptySearchHint("Search grid classifieds.") },
+                        emptyMessage = stringResource(R.string.commerce_grid_search_no_classifieds),
+                        emptyAction = emptyClearAction,
+                        timeoutMessage = timedOutMsg,
+                        onRetry = { submitSearch(targetTab = GridSearchTab.CLASSIFIEDS, targetQueryStart = searchState.queryStart) },
+                        testTagPrefix = "grid_search_classifieds",
+                    ) { results ->
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            items(results, key = { it.classifiedId }) { c ->
+                                SearchResultCard(
+                                    title = c.name,
+                                    subtitle = "Listing fee: L$${c.priceForListing}",
+                                    actionLabel = "Details",
+                                    onAction = {
+                                        scope.launch {
+                                            loadingLabel = "Loading classified details…"
+                                            statusMessage = null
+                                            statusIsError = true
+                                            var detail: AvatarClassifiedDetail? = null
+                                            val dispatched = runConnectedSessionAction(
+                                                session = host.session,
+                                                disconnectedMessage = disconnectedMsg,
+                                                onDisconnected = { statusMessage = it },
+                                            ) {
+                                                detail = host.session.requestClassifiedDetail(c.classifiedId)
+                                            }
+                                            if (dispatched) {
+                                                if (detail != null) {
+                                                    selectedClassified = detail
+                                                } else {
+                                                    statusMessage = "Classified details unavailable"
+                                                }
+                                            }
+                                            loadingLabel = null
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -1744,34 +1819,4 @@ private fun EmptySearchHint(text: String) {
             .padding(vertical = 12.dp)
             .linkpointPoliteStatus(),
     )
-}
-
-@Composable
-private fun ZeroResultsHint(
-    text: String,
-    onClear: () -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 12.dp)
-            .testTag("grid_search_zero_results"),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.linkpointPoliteStatus(),
-        )
-        ThemedButton(
-            onClick = onClear,
-            variant = ThemedButtonVariant.OUTLINED,
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("grid_search_empty_clear"),
-        ) {
-            Text(stringResource(R.string.commerce_grid_search_clear_action))
-        }
-    }
 }
