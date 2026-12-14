@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
@@ -126,6 +127,7 @@ fun AdaptiveSplitCockpitPane(
     val cs = MaterialTheme.colorScheme
     val headerBg = look.headerBackground
     val tabBadges = LocalTabBadges.current
+    val windowPosture = LocalWindowPosture.current
     val activePeopleHubTab by host.activePeopleHubTab.collectAsState()
     val cockpitSubViewKey = resolveSplitCockpitSubViewKey(
         pane = selected,
@@ -207,7 +209,16 @@ fun AdaptiveSplitCockpitPane(
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("split_cockpit_collapse"),
             ) {
-                Icon(Icons.Filled.Close, contentDescription = "Collapse side cockpit")
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = stringResource(
+                        if (windowPosture.isTabletop) {
+                            R.string.shell_root_collapse_bottom_cockpit
+                        } else {
+                            R.string.shell_root_collapse_side_cockpit
+                        },
+                    ),
+                )
             }
         }
         HorizontalDivider(color = cs.outlineVariant)

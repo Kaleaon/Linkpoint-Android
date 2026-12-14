@@ -4,6 +4,7 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -282,6 +283,62 @@ class ReconnectingSimulatorGateTest {
     }
 
     @Test
+    fun runConnectedSessionActionGuardsChatSearchTeleportAndPeopleActionsWhenDisconnected() = runBlocking {
+        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val session = ViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            assertFalse(session.isConnected())
+
+            val reported = mutableListOf<String>()
+            val msg = "Reconnecting to simulator. Please wait until connected."
+            var draft = "unsent message"
+            var drawerDismissed = false
+
+            val imSent = runConnectedSessionAction(session, msg, reported::add) {
+                session.sendInstantMessage(UUID.randomUUID(), draft)
+            }
+            if (imSent) draft = ""
+
+            val groupSent = runConnectedSessionAction(session, msg, reported::add) {
+                session.sendGroupChat(UUID.randomUUID(), draft)
+            }
+            if (groupSent) draft = ""
+
+            val searchSent = runConnectedSessionAction(session, msg, reported::add) {
+                session.searchDirectory(GridSearchTab.PLACES, "sandboxes")
+            }
+            val teleportSent = runConnectedSessionAction(session, msg, reported::add) {
+                session.teleport("Sandbox", 128f, 128f, 25f)
+            }
+            val landmarkSent = runConnectedSessionAction(session, msg, reported::add) {
+                session.teleportToLandmark(UUID.randomUUID(), "Home")
+            }
+            if (landmarkSent) drawerDismissed = true
+
+            val friendOfferSent = runConnectedSessionAction(session, msg, reported::add) {
+                session.offerTeleport(UUID.randomUUID(), "Come visit!")
+            }
+
+            assertFalse(imSent)
+            assertFalse(groupSent)
+            assertFalse(searchSent)
+            assertFalse(teleportSent)
+            assertFalse(landmarkSent)
+            assertFalse(friendOfferSent)
+            assertEquals("unsent message", draft)
+            assertFalse("PlacesDrawer must not dismiss when teleportToLandmark fails", drawerDismissed)
+            assertEquals(List(6) { msg }, reported)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun worldActionSheetGuardsMutatingActionsAndShowsReconnectingBanner() {
         val worldAction = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
 
@@ -317,6 +374,206 @@ class ReconnectingSimulatorGateTest {
                 prefix.contains("runConnectedSessionAction("),
             )
         }
+    }
+
+    @Test
+    fun chatScreenGatesActionsShowsBannerAndPreservesDraftsWhenDisconnected() {
+        val chat = readAppSource("app/linkpoint/viewer/ui/ChatScreen.kt")
+
+        assertTrue(
+            "ChatScreen must collect host.session.state",
+            chat.contains("val sessionState by host.session.state.collectAsState()"),
+        )
+        assertTrue(
+            "ChatScreen must derive isConnected",
+            chat.contains("val isConnected = sessionState == ConnectionState.CONNECTED"),
+        )
+        assertTrue(
+            "ChatScreen must render SimulatorReconnectingBanner with chat_reconnecting_banner tag",
+            chat.contains("testTag = \"chat_reconnecting_banner\""),
+        )
+        assertTrue(
+            "ChatScreen must surface localized shell_reconnecting_action_unavailable message",
+            chat.contains("stringResource(R.string.shell_reconnecting_action_unavailable)"),
+        )
+        assertTrue(
+            "ChatScreen IM composer must preserve draft unless runConnectedSessionAction succeeds",
+            chat.contains("host.session.sendInstantMessage(id, text, peerName = openName)") &&
+                chat.contains("imError = null\n                text = \"\""),
+        )
+        assertTrue(
+            "ChatScreen Group composer must preserve draft unless runConnectedSessionAction succeeds",
+            chat.contains("host.session.sendGroupChat(gid, text)") &&
+                chat.contains("groupError = null\n                    text = \"\""),
+        )
+        assertTrue(
+            "ChatScreen must gate group session startup on isConnected",
+            chat.contains("LaunchedEffect(gid, isConnected)"),
+        )
+        assertTrue(
+            "ChatScreen must route simulator actions through runConnectedSessionAction",
+            chat.contains("runConnectedSessionAction("),
+        )
+    }
+
+    @Test
+    fun destinationScreensGateTransactionsRefreshAndTeleportActions() {
+        val destinations = readAppSource("app/linkpoint/viewer/ui/DestinationScreens.kt")
+
+        assertTrue(
+            "TransactionsScreen must collect session.state",
+            destinations.contains("val sessionState by session.state.collectAsState()"),
+        )
+        assertTrue(
+            "TeleportScreen must collect host.session.state",
+            destinations.contains("val sessionState by host.session.state.collectAsState()"),
+        )
+        assertTrue(
+            "DestinationScreens must render transactions_reconnecting_banner",
+            destinations.contains("SimulatorReconnectingBanner(testTag = \"transactions_reconnecting_banner\")"),
+        )
+        assertTrue(
+            "DestinationScreens must render teleport_reconnecting_banner",
+            destinations.contains("SimulatorReconnectingBanner(testTag = \"teleport_reconnecting_banner\")"),
+        )
+        assertTrue(
+            "TransactionsScreen must key LaunchedEffect(isConnected) to auto-refresh balance on reconnect",
+            destinations.contains("LaunchedEffect(isConnected) {\n        if (isConnected) {\n            val _ = runConnectedSessionAction(session) {\n                session.refreshBalance()"),
+        )
+        assertTrue(
+            "DestinationScreens must gate Go button on isConnected",
+            destinations.contains("enabled = isConnected && slurlInput.isNotBlank()"),
+        )
+        assertTrue(
+            "DestinationScreens must route simulator actions through runConnectedSessionAction",
+            destinations.contains("runConnectedSessionAction("),
+        )
+    }
+
+    @Test
+    fun gridSearchScreenGatesTabSwitchSubmitAndInspectorActions() {
+        val gridSearch = readAppSource("app/linkpoint/viewer/ui/GridSearchScreen.kt")
+
+        assertTrue(
+            "GridSearchScreen must collect host.session.state",
+            gridSearch.contains("val sessionState by host.session.state.collectAsState()"),
+        )
+        assertTrue(
+            "GridSearchScreen must derive isConnected",
+            gridSearch.contains("val isConnected = sessionState == ConnectionState.CONNECTED"),
+        )
+        assertTrue(
+            "GridSearchScreen must render grid_search_reconnecting_banner",
+            gridSearch.contains("SimulatorReconnectingBanner(testTag = \"grid_search_reconnecting_banner\")"),
+        )
+        assertTrue(
+            "GridSearchScreen must surface shell_reconnecting_action_unavailable",
+            gridSearch.contains("stringResource(R.string.shell_reconnecting_action_unavailable)"),
+        )
+        assertTrue(
+            "GridSearchScreen must route directory search through runConnectedSessionAction",
+            gridSearch.contains("host.session.searchDirectory(") &&
+                gridSearch.contains("disconnectedMessage = disconnectedMsg,"),
+        )
+        assertTrue(
+            "GridSearchScreen must route tab-switch and submit actions through submitSearch",
+            gridSearch.contains("submitSearch(targetTab = tab, targetQueryStart = 0)") &&
+                gridSearch.contains("submitSearch(targetQueryStart = 0)"),
+        )
+        assertTrue(
+            "GridSearchScreen must gate Search and pagination buttons on isConnected",
+            gridSearch.contains("enabled = isConnected && !searchState.searching") &&
+                gridSearch.contains("enabled = isConnected && !searchState.searching && searchState.queryStart > 0") &&
+                gridSearch.contains("enabled = isConnected && !searchState.searching && searchState.hasMore"),
+        )
+    }
+
+    @Test
+    fun peopleScreensGateFriendsAndRadarMutatingControls() {
+        val people = readAppSource("app/linkpoint/viewer/ui/PeopleScreens.kt")
+
+        assertTrue(
+            "PeopleScreens must collect host.session.state",
+            people.contains("val sessionState by host.session.state.collectAsState()"),
+        )
+        assertTrue(
+            "PeopleScreens must derive isConnected",
+            people.contains("val isConnected = sessionState == ConnectionState.CONNECTED"),
+        )
+        assertTrue(
+            "FriendsScreen must render people_friends_reconnecting_banner",
+            people.contains("testTag = \"people_friends_reconnecting_banner\""),
+        )
+        assertTrue(
+            "RadarScreen must render people_radar_reconnecting_banner",
+            people.contains("testTag = \"people_radar_reconnecting_banner\""),
+        )
+        assertTrue(
+            "PeopleScreens must disable simulator-mutating switches and actions when disconnected",
+            people.contains("enabled = isConnected,"),
+        )
+        assertTrue(
+            "PeopleScreens must route friend and radar actions through runConnectedSessionAction",
+            people.contains("runConnectedSessionAction(host.session)"),
+        )
+    }
+
+    @Test
+    fun mapScreenGatesSimulatorActionsWhileKeepingLocalControlsInteractive() {
+        val map = readAppSource("app/linkpoint/viewer/ui/MapScreen.kt")
+
+        assertTrue(
+            "MapScreen must collect host.session.state",
+            map.contains("val sessionState by host.session.state.collectAsState()"),
+        )
+        assertTrue(
+            "MapScreen must derive isConnected",
+            map.contains("val isConnected = sessionState == ConnectionState.CONNECTED"),
+        )
+        assertTrue(
+            "MapScreen must render map_reconnecting_banner",
+            map.contains("SimulatorReconnectingBanner(testTag = \"map_reconnecting_banner\")"),
+        )
+        assertTrue(
+            "MapScreen must surface shell_reconnecting_action_unavailable",
+            map.contains("stringResource(R.string.shell_reconnecting_action_unavailable)"),
+        )
+        assertTrue(
+            "MapScreen must gate teleport and history buttons on isConnected",
+            map.contains("enabled = isConnected && destination.isNotBlank()") &&
+                map.contains("enabled = isConnected && teleportHistory.canGoBack"),
+        )
+        assertTrue(
+            "MapScreen must route simulator actions through runConnectedSessionAction",
+            map.contains("runConnectedSessionAction("),
+        )
+    }
+
+    @Test
+    fun placesDrawerGatesLandmarkTeleportAndPreservesDrawerOnFailure() {
+        val places = readAppSource("app/linkpoint/viewer/ui/PlacesDrawer.kt")
+
+        assertTrue(
+            "PlacesDrawer must collect host.session.state",
+            places.contains("val sessionState by host.session.state.collectAsState()"),
+        )
+        assertTrue(
+            "PlacesDrawer must derive isConnected",
+            places.contains("val isConnected = sessionState == ConnectionState.CONNECTED"),
+        )
+        assertTrue(
+            "PlacesDrawer must render places_reconnecting_banner",
+            places.contains("SimulatorReconnectingBanner(testTag = \"places_reconnecting_banner\")"),
+        )
+        assertTrue(
+            "PlacesDrawer must key loadPlacesFolders on LaunchedEffect(isConnected)",
+            places.contains("LaunchedEffect(isConnected)"),
+        )
+        assertTrue(
+            "PlacesDrawer must only dismiss after runConnectedSessionAction succeeds for teleportToLandmark",
+            places.contains("host.session.teleportToLandmark(assetId, item.name)") &&
+                places.contains(") {\n                                                    onDismiss()"),
+        )
     }
 
     @Test

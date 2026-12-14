@@ -894,6 +894,7 @@ fun MoreScreen(
                 onOpenControls = { openRoute(MoreScreen.CONTROLS, pushCurrent = true) },
                 onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
                 onOpenDeveloperSettings = { openRoute(MoreScreen.DEVELOPER_SETTINGS, pushCurrent = true) },
+                onOpenSoundNotifications = { openRoute(MoreScreen.SOUND, pushCurrent = true) },
             )
 
             MoreScreen.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
@@ -1304,6 +1305,7 @@ internal fun SettingsScreen(
     onOpenControls: () -> Unit = {},
     onOpenBugReports: () -> Unit = {},
     onOpenDeveloperSettings: () -> Unit = {},
+    onOpenSoundNotifications: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -1514,6 +1516,7 @@ internal fun SettingsScreen(
                     NotificationsSettingsPanel(
                         host = host,
                         presetGroup = activeGroup,
+                        onOpenSoundNotifications = onOpenSoundNotifications,
                     )
                 }
                 item(key = SETTINGS_CONNECTION_PANEL_KEY) {
@@ -2380,8 +2383,7 @@ internal fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.
                 .putExtra(LocalGridService.EXTRA_SHAREABLE, lan)
         if (run) {
             try {
-                androidx.core.content.ContextCompat
-                    .startForegroundService(context, intent)
+                context.startForegroundService(intent)
             } catch (e: Exception) {
                 enabled = false
                 prefs.localGridEnabled = false
