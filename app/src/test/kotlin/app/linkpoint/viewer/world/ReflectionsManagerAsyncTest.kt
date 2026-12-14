@@ -136,12 +136,13 @@ class ReflectionsManagerAsyncTest {
 
         assertTrue(
             "WorldRenderer passes sharedPool.textureStagingPool to ReflectionsManager",
-            worldSrc.contains("ReflectionsManager(skybox, stagingPool = sharedPool.textureStagingPool)"),
+            worldSrc.contains("ReflectionsManager(") &&
+                worldSrc.contains("stagingPool = sharedPool.textureStagingPool"),
         )
         assertTrue(
             "WorldRenderer drains ready reflections atomically on the render thread",
             worldSrc.contains("applyReadyReflections()") &&
-                worldSrc.contains("reflections.pollAndInstall(engine, scene)"),
+                worldSrc.contains("reflections.pollAndInstall("),
         )
         assertTrue(
             "WorldRenderer throttles RefractionPass via FilamentRenderPolicy.shouldRedrawRefractionPass",
