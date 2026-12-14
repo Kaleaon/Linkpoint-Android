@@ -782,7 +782,16 @@ class ViewerHost(
     )
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
-    val uiSounds = LocalUiSounds(scope, audioSettings)
+    val uiSounds = LocalUiSounds(
+        context = app,
+        scope = scope,
+        settings = audioSettings,
+        isAppInForeground = { appInForeground.value },
+        isVoiceActive = {
+            val vs = session.voice.state.value
+            vs == VoiceSessionState.CONNECTING || vs == VoiceSessionState.CONNECTED
+        },
+    )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
     val notificationPresentation = NotificationPresentationCoordinator(
@@ -1054,6 +1063,9 @@ class ViewerHost(
         session.setAppForeground(inForeground)
         bugReporter.recordBreadcrumb("lifecycle", if (inForeground) "App entered foreground" else "App moved to background")
         session.setForeground(inForeground)
+        if (!inForeground) {
+            uiSounds.onAppBackgrounded()
+        }
         if (inForeground) {
             backgroundNotifications.onAppForegrounded()
             if (session.state.value != ConnectionState.DISCONNECTED) {
