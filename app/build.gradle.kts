@@ -38,6 +38,7 @@ class RobolectricOfflineArgProvider(
 android {
     namespace = "app.linkpoint.viewer"
     compileSdk = 37
+    ndkVersion = "28.2.13676358"
 
     fun readDotEnvValue(
         dotEnvText: String?,
@@ -343,6 +344,8 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.okhttp)
+    implementation(libs.zxing.core)
+    implementation(libs.play.services.code.scanner)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(testFixtures(project(":core")))
