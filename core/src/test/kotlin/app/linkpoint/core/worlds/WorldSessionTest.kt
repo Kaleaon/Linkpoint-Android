@@ -2,10 +2,10 @@ package app.linkpoint.core.worlds
 
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
-import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
 class WorldSessionTest {
 
@@ -65,6 +65,60 @@ class WorldSessionTest {
         assertTrue(s.state.grounded)
     }
 
+    @Test fun angularRatesAreFrameRateIndependentAcross60HzAnd120Hz() {
+        val session60 = session()
+        val session120 = session()
+        val input = MoveInput(yawRate = 1.8, pitchRate = 1.0)
+
+        repeat(60) { session60.tick(input, 1.0 / 60.0) }
+        repeat(120) { session120.tick(input, 1.0 / 120.0) }
+
+        assertEquals(1.0, session60.state.camPitch, 1e-9)
+        assertEquals(session60.state.camPitch, session120.state.camPitch, 1e-9)
+
+        val headingDiff = kotlin.math.acos(
+            session60.state.forward.dot(session120.state.forward).coerceIn(-1.0, 1.0),
+        )
+        assertEquals(0.0, headingDiff, 1e-6)
+        // Verify turning actually occurred (1.8 rad around +Y from -Z).
+        val spawnForward = session().state.forward
+        val turnedAngle = kotlin.math.acos(
+            session60.state.forward.dot(spawnForward).coerceIn(-1.0, 1.0),
+        )
+        assertEquals(1.8, turnedAngle, 1e-6)
+    }
+
+    @Test fun flyingAscendHoverAndDescend() {
+        val s = session()
+        val dt = 1.0 / 60.0
+        val startRadius = s.state.position.length()
+
+        // Ascend while flying.
+        repeat(30) { s.tick(MoveInput(fly = true, jump = true), dt) }
+        val peakRadius = s.state.position.length()
+        assertTrue("expected flying ascend to increase altitude", peakRadius > startRadius + 2.0)
+
+        // Hover with neither jump nor descend.
+        repeat(15) { s.tick(MoveInput(fly = true), dt) }
+        assertEquals(peakRadius, s.state.position.length(), 1e-9)
+
+        // Simultaneous jump + descend cancels out (hovers).
+        repeat(15) { s.tick(MoveInput(fly = true, jump = true, descend = true), dt) }
+        assertEquals(peakRadius, s.state.position.length(), 1e-9)
+
+        // Descend halfway back down.
+        repeat(15) { s.tick(MoveInput(fly = true, descend = true), dt) }
+        val midRadius = s.state.position.length()
+        assertTrue("expected flying descend to lower altitude", midRadius < peakRadius - 1.0)
+        assertTrue("expected avatar still above ground", midRadius > startRadius + 0.5)
+
+        // Continue descending into ground: must clamp to surface without sinking underground.
+        repeat(60) { s.tick(MoveInput(fly = true, descend = true), dt) }
+        val groundR = s.params.radius + s.heightAt(s.state.position.normalized(Vec3d.Y))
+        assertEquals(groundR, s.state.position.length(), 1e-9)
+        assertTrue(s.state.grounded)
+    }
+
     @Test fun cameraPoseIsBehindAndAbove() {
         val s = session()
         val (camPos, _) = s.cameraPose()
@@ -97,7 +151,9 @@ class WorldSessionTest {
                 mesh.positions[i * 3 + 1].toDouble(),
                 mesh.positions[i * 3 + 2].toDouble(),
             )
-            val a = vert(i0); val b = vert(i1); val c = vert(i2)
+            val a = vert(i0)
+            val b = vert(i1)
+            val c = vert(i2)
             val n = b.minus(a).cross(c.minus(a))
             val centroid = a.plus(b).plus(c)
             assertTrue("face $f winds inward", n.dot(centroid) > 0.0)
@@ -118,8 +174,12 @@ class WorldSessionTest {
 
     @Test fun storedWorldDestinationDecodesAndRoundTrips() {
         val world = Grid(
-            key = "world:home", label = "Home Planet", loginUrl = "",
-            kind = DestinationKind.LINKPOINT_WORLD, worldTicket = "ticket-abc", worldSeed = 7L,
+            key = "world:home",
+            label = "Home Planet",
+            loginUrl = "",
+            kind = DestinationKind.LINKPOINT_WORLD,
+            worldTicket = "ticket-abc",
+            worldSeed = 7L,
         )
         val encoded = Grid.encodeCustomList(listOf(world, Grid.AGNI))
         val decoded = Grid.decodeCustomList(encoded)
