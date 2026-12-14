@@ -35,6 +35,7 @@ private class DirectReplyRecordingPoster : BackgroundNotificationPoster {
     var latestSummary: UnreadSummarySnapshot? = null
     var summaryPostCount = 0
     val sentUpdates = mutableListOf<Triple<DirectReplyRequest, String, Long>>()
+    val queuedUpdates = mutableListOf<Triple<DirectReplyRequest, String, Long>>()
     val disconnectedFailures = mutableListOf<DirectReplyRequest>()
     val cancelled = mutableListOf<Int>()
 
@@ -61,6 +62,10 @@ private class DirectReplyRecordingPoster : BackgroundNotificationPoster {
 
     override fun postDirectReplySent(request: DirectReplyRequest, senderName: String, timestampMs: Long) {
         sentUpdates += Triple(request, senderName, timestampMs)
+    }
+
+    override fun postDirectReplyQueued(request: DirectReplyRequest, senderName: String, timestampMs: Long) {
+        queuedUpdates += Triple(request, senderName, timestampMs)
     }
 
     override fun postDirectReplyDisconnected(request: DirectReplyRequest) {
@@ -550,6 +555,97 @@ class ChatDirectReplyTest {
         assertTrue(managerSource.contains("reconnect = true"))
         assertTrue(managerSource.contains("RECONNECT_REQUEST_CODE_OFFSET = 300_000"))
         assertTrue(managerSource.contains(".setOnlyAlertOnce(onlyAlertOnce)"))
+    }
+
+    // --- 6. Reconnect Outbound Queueing for Notification Direct Replies ---
+
+    @Test
+    fun dispatcherQueuesPrivateImAndGroupRepliesWhileReconnectingAndPostsQueuedConfirmation() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val session = ViewerSession(UrlConnectionHttp(), scope)
+        val poster = DirectReplyRecordingPoster()
+        val manager = BackgroundNotificationManager(
+            session = session,
+            scope = scope,
+            appInForeground = MutableStateFlow(false),
+            notifyPrivateIm = MutableStateFlow(true),
+            notifyGroupChat = MutableStateFlow(true),
+            notifyLocalChat = MutableStateFlow(false),
+            notifyWorldAlerts = MutableStateFlow(true),
+            poster = poster,
+            clock = { 5_000L },
+        )
+        val queue = app.linkpoint.core.OutboundChatQueue(maxItems = 2, clock = { 5_000L })
+
+        val peerId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val groupId = UUID.randomUUID()
+        val markedImReads = mutableListOf<Pair<UUID, UUID?>>()
+        val markedGroupReads = mutableListOf<UUID>()
+        val disconnected = mutableListOf<DirectReplyRequest>()
+
+        manager.onIncomingChatEntry(
+            entry = ChatEntry(1L, ChatKind.IM, peerId, "Alice", "Walking out of Wi-Fi?", 1, sessionId, false, 1000L),
+        )
+        val aliceNotifId = poster.postedConversations.values.first { it.title == "Alice" }.notificationId
+
+        val dispatcher = ChatDirectReplyDispatcher(
+            isConnected = { false },
+            resolvePeerIdForSession = { sid -> if (sid == sessionId) peerId else null },
+            sendPrivateIm = { _, _, _ -> throw AssertionError("Must not send directly while reconnecting") },
+            sendGroupChat = { _, _ -> throw AssertionError("Must not send directly while reconnecting") },
+            onReplySent = { throw AssertionError("Must not mark sent while reconnecting") },
+            onReplyDisconnected = { disconnected += it },
+            markImRead = { pid, sid -> markedImReads += pid to sid },
+            markGroupRead = { gid -> markedGroupReads += gid },
+            canQueueWhileReconnecting = { true },
+            enqueuePrivateIm = { pid, text, name, sid ->
+                queue.enqueue(app.linkpoint.core.OutboundChatTarget.PrivateIm(pid, name, sid), text)?.clientId
+            },
+            enqueueGroupChat = { gid, text, name ->
+                queue.enqueue(app.linkpoint.core.OutboundChatTarget.GroupChat(gid, name), text)?.clientId
+            },
+            onReplyQueued = { req, _ ->
+                manager.onDirectReplyQueued(req, senderName = "You", timestampMs = 5_000L)
+            },
+        )
+
+        val imRequest = DirectReplyRequest(
+            target = DirectReplyTarget.PrivateIm(peerId = peerId, sessionId = sessionId, peerName = "Alice"),
+            replyText = "On 5G in a sec!",
+            notificationId = aliceNotifId,
+            channelId = BackgroundNotificationChannel.PRIVATE_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+        val imOutcome = dispatcher.dispatch(imRequest)
+        assertTrue(imOutcome is DirectReplyOutcome.Queued)
+        assertEquals(listOf(peerId to sessionId), markedImReads)
+        assertEquals(1, poster.queuedUpdates.size)
+        assertEquals(imRequest, poster.queuedUpdates[0].first)
+        assertNull(poster.latestSummary)
+
+        val groupRequest = DirectReplyRequest(
+            target = DirectReplyTarget.GroupChat(groupId = groupId, groupName = "Builders"),
+            replyText = "Still here!",
+            notificationId = 4500,
+            channelId = BackgroundNotificationChannel.GROUP_CHAT.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+        val groupOutcome = dispatcher.dispatch(groupRequest)
+        assertTrue(groupOutcome is DirectReplyOutcome.Queued)
+        assertEquals(listOf(groupId), markedGroupReads)
+        assertEquals(2, queue.pendingMessages.value.size)
+
+        // Third reply exceeds maxItems=2 -> falls back to Disconnected cleanly.
+        val overflowRequest = DirectReplyRequest(
+            target = DirectReplyTarget.GroupChat(groupId = groupId, groupName = "Builders"),
+            replyText = "Overflow message",
+            notificationId = 4501,
+            channelId = BackgroundNotificationChannel.GROUP_CHAT.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+        assertEquals(DirectReplyOutcome.Disconnected(overflowRequest), dispatcher.dispatch(overflowRequest))
+        assertEquals(listOf(overflowRequest), disconnected)
     }
 
     @Test

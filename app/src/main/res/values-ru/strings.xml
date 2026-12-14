@@ -440,6 +440,16 @@
     <string name="snapshot_preview_fee_free">Стоимость: Бесплатно</string>
     <string name="snapshot_preview_fee_paid">Оплачено: L$%1$d</string>
     <string name="snapshot_preview_save_device">Сохранить на устройство</string>
+    <string name="snapshot_preview_share">Поделиться</string>
+    <string name="snapshot_preview_sharing">Отправка…</string>
+    <string name="snapshot_preview_share_chooser_title">Поделиться снимком</string>
+    <string name="snapshot_preview_share_failed">Не удалось подготовить снимок к отправке.</string>
+    <string name="snapshot_preview_postcard_label">Рамка открытки</string>
+    <string name="snapshot_preview_postcard_summary">Добавить аккуратную подпись с регионом, участком и SLURL на фото</string>
+    <string name="snapshot_preview_include_location_label">Включить местоположение и SLURL</string>
+    <string name="snapshot_preview_include_location_summary">Добавить регион, участок и SLURL в метаданные фото и текст публикации</string>
+    <string name="snapshot_preview_include_photographer_label">Включить имя фотографа</string>
+    <string name="snapshot_preview_include_photographer_summary">Добавить имя вашего аватара в метаданные фото и рамку открытки</string>
     <string name="snapshot_preview_upload_sl">Загрузить в SL</string>
     <string name="snapshot_preview_quoting">Расчёт стоимости…</string>
     <string name="snapshot_preview_confirm_upload_fee">Подтвердить загрузку (L$%1$d)</string>
@@ -725,4 +735,6 @@
     <string name="frame_rate_cap_30">30 FPS</string>
     <string name="frame_rate_cap_45">45 FPS</string>
     <string name="frame_rate_cap_60">60 FPS</string>
+    <string name="diagnostics_copy_system_info">Копировать сведения о системе</string>
+    <string name="diagnostics_system_info_copied">Сведения о системе скопированы в буфер обмена.</string>
 </resources>
