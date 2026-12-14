@@ -2358,6 +2358,11 @@ class WorldRenderer(
             readyAttachmentsVersion = readyAttachmentsVersion,
             materialVersion = materialVersionBeforeSync,
             baseColorResolver = ::resolveBaseColorNoFetch,
+            triangleLookup = attachmentTriangleLookup,
+            meshDecodeVersion = meshes.decodeCompletionVersion,
+            frustumCuller = frustumCuller,
+            batterySaverEnabled = batterySaverEnabled,
+            governorTier = budget.tier,
         )
         val keep = HashSet<Long>()
         var pending = 0
@@ -3093,6 +3098,11 @@ class WorldRenderer(
                 readyAttachmentsVersion = readyAttachmentsVersion,
                 materialVersion = materialFetcher.completionVersion,
                 baseColorResolver = ::resolveBaseColorNoFetch,
+                triangleLookup = attachmentTriangleLookup,
+                meshDecodeVersion = meshes.decodeCompletionVersion,
+                frustumCuller = frustumCuller,
+                batterySaverEnabled = batterySaverEnabled,
+                governorTier = currentBudget.tier,
             )
         }
         val maxSkinD2 = AVATAR_SKIN_DISTANCE * AVATAR_SKIN_DISTANCE
@@ -3898,6 +3908,15 @@ class WorldRenderer(
         val override = session.scene.overridesFor(o.localId)?.get(faceIndex)
         if (id == null && override == null) return null
         return ResolvedPbr.resolve(id?.let { materialFetcher.peek(it) }, override)
+    }
+
+    private val attachmentTriangleLookup: (SimObject) -> Int = { obj ->
+        val sculpt = obj.sculpt
+        if (sculpt != null && sculpt.kind == SculptKind.MESH) {
+            meshes.peekTriangleCount(sculpt.assetId) ?: AvatarComplexity.defaultTriangleEstimate(obj)
+        } else {
+            AvatarComplexity.defaultTriangleEstimate(obj)
+        }
     }
 
     private fun resolveBaseColorNoFetch(o: SimObject, faceIndex: Int): UUID? {
