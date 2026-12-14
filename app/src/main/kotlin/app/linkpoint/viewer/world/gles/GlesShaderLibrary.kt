@@ -106,15 +106,15 @@ object GlesShaderCatalog {
         """
             layout(std140) uniform FrameUniforms {
                 highp mat4 uViewProj;
-                vec4 uFogColorWater;
-                vec4 uFogParams;
-                vec4 uFogInscatterPad;
+                highp vec4 uFogColorWater;
+                highp vec4 uFogParams;
+                highp vec4 uFogInscatterPad;
                 highp vec4 uCameraPosCount;
-                vec4 uLightDirPad;
-                vec4 uLightColorPad;
-                vec4 uAmbientColorPad;
+                highp vec4 uLightDirPad;
+                highp vec4 uLightColorPad;
+                highp vec4 uAmbientColorPad;
                 highp vec4 uLightPosRange[$MAX_POINT_LIGHTS];
-                vec4 uLightColorInt[$MAX_POINT_LIGHTS];
+                highp vec4 uLightColorInt[$MAX_POINT_LIGHTS];
             };
             #define uFogColor uFogColorWater.xyz
             #define uWaterHeight uFogColorWater.w
@@ -930,7 +930,7 @@ object GlesShaderCatalog {
                     """
                     ${frameUniformsBlock("                    ")}
                     layout(std140) uniform BoneUniforms {
-                        mat4 uBones[$maxBones];
+                        highp mat4 uBones[$maxBones];
                     };
                     """,
                     "                ",
@@ -1189,7 +1189,7 @@ object GlesShaderCatalog {
         val maxBones = if (isEs3) MAX_GPU_BONES_ES3 else MAX_GPU_BONES_ES2
         val boneDecl =
             if (isEs3) {
-                "layout(std140) uniform BoneUniforms { mat4 uBones[$maxBones]; };"
+                "layout(std140) uniform BoneUniforms { highp mat4 uBones[$maxBones]; };"
             } else {
                 "uniform mat4 uBones[$maxBones];"
             }

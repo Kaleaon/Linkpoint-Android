@@ -175,7 +175,9 @@ class AnimationPlayer {
         val finalPos = HashMap<String, Vec3>(posContribs.size)
         for ((joint, list) in posContribs) {
             list.sortByDescending { it.priority }
-            var rx = 0f; var ry = 0f; var rz = 0f
+            var rx = 0f
+            var ry = 0f
+            var rz = 0f
             var remaining = 1f
             var totalApplied = 0f
             for (c in list) {
