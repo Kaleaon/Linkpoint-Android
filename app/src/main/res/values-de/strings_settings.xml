@@ -500,10 +500,10 @@
     </plurals>
     <string name="settings_notifications_panel_subtitle_blocked">In den Android-Einstellungen blockiert</string>
     <string name="settings_notifications_blocked_title">Android-Benachrichtigungen sind deaktiviert</string>
-    <string name="settings_notifications_blocked_body">Hintergrund-IMs, Welt-Warnungen und eingehende Sprachanrufe können erst angezeigt werden, wenn Benachrichtigungen für Linkpoint aktiviert sind.</string>
-    <string name="settings_notifications_allow_button">Benachrichtigungen erlauben</string>
+    <string name="settings_notifications_blocked_body">IMs im Hintergrund, Weltwarnungen und eingehende Sprachanrufe können erst angezeigt werden, wenn Benachrichtigungen für Linkpoint aktiviert sind.</string>
+    <string name="settings_notifications_allow_button">Benachrichtigungen zulassen</string>
     <string name="settings_notifications_open_settings_button">Android-Einstellungen öffnen</string>
     <string name="settings_auto_send_dictated_chat_title">Diktierte Nachrichten automatisch senden</string>
-    <string name="settings_auto_send_dictated_chat_summary_on">Aktiviert — Sprachdiktat in der 3D-Chatleiste wird sofort nach Abschluss der Erkennung gesendet</string>
-    <string name="settings_auto_send_dictated_chat_summary_off">Aus — diktierter Text bleibt in der Chatleiste, damit du ihn vor dem Senden prüfen kannst</string>
+    <string name="settings_auto_send_dictated_chat_summary_on">Aktiviert — Sprachdiktat in der 3D-Chatleiste wird sofort nach Ende der Erkennung gesendet</string>
+    <string name="settings_auto_send_dictated_chat_summary_off">Aus — diktierter Text bleibt vor dem Senden zur Prüfung in der Chatleiste</string>
 </resources>

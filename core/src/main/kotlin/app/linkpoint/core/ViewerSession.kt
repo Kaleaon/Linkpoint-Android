@@ -3052,8 +3052,10 @@ class ViewerSession(
         capsJob?.cancel()
     }
 
-    internal fun cancelRegionCrossingForTesting() {
-        regionCrossingJob?.cancel()
+    internal suspend fun cancelRegionCrossingForTesting() {
+        val job = regionCrossingJob
+        job?.cancel()
+        job?.join()
     }
 
     private fun startCaps(seed: String, preserveEnvironment: Boolean = false, reuseExistingCaps: Boolean = false) {

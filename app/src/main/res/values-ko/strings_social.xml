@@ -385,12 +385,12 @@
     <string name="chat_conference_leave">나가기</string>
     <string name="chat_conference_roster">참가자</string>
     <string name="chat_conference_roster_title">회의 참가자</string>
-    <string name="chat_conference_roster_empty">아직 표시된 참가자가 없습니다.</string>
+    <string name="chat_conference_roster_empty">아직 나열된 참가자가 없습니다.</string>
     <string name="chat_conference_empty_transcript">이 회의에 아직 메시지가 없습니다.</string>
     <string name="chat_conference_tap_to_open">탭하여 회의 열기</string>
     <string name="social_conference_select">회의</string>
     <string name="social_conference_cancel">취소</string>
-    <string name="social_conference_selected_hint">2명 이상의 주민 선택</string>
+    <string name="social_conference_selected_hint">2명 이상의 주민을 선택하세요</string>
     <string name="social_conference_start">회의 시작</string>
     <string name="social_conference_start_count">회의 시작 (%1$d)</string>
     <plurals name="chat_conference_participant_count">

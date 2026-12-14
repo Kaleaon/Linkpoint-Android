@@ -894,10 +894,8 @@ class ShapeSaveAndBakeStatusTest {
             val uploadResponder = scope.launch {
                 var nextXferId = 7001L
                 while (true) {
-                    val req = sim.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(handledUploads)
-                    if (req == null) {
-                        delay(15)
-                        continue
+                    val req = sim.awaitState(what = "AssetUploadRequest #$handledUploads") { s ->
+                        s.packets.filter { it.first == Msg.AssetUploadRequest }.getOrNull(handledUploads)
                     }
                     handledUploads++
                     val r = WireReader(req.second)
@@ -926,8 +924,8 @@ class ShapeSaveAndBakeStatusTest {
                         val out = java.io.ByteArrayOutputStream()
                         var nextPkt = 0
                         while (true) {
-                            val pkt = sim.awaitState(what = "SendXferPacket $nextPkt") { f ->
-                                f.packets.asSequence()
+                            val pkt = sim.awaitState(what = "SendXferPacket $xferId#$nextPkt") { s ->
+                                s.packets.asSequence()
                                     .filter { it.first == Msg.SendXferPacket }
                                     .map { Messages.parse(Msg.SendXferPacket, it.second) as app.linkpoint.core.net.Incoming.SendXferPacket }
                                     .firstOrNull { it.xferId == xferId && it.packetNum == nextPkt }
@@ -947,10 +945,8 @@ class ShapeSaveAndBakeStatusTest {
             var handledCreates = 0
             val createResponder = scope.launch {
                 while (true) {
-                    val pkt = sim.packets.filter { it.first == Msg.CreateInventoryItem }.getOrNull(handledCreates)
-                    if (pkt == null) {
-                        delay(15)
-                        continue
+                    val pkt = sim.awaitState(what = "CreateInventoryItem #$handledCreates") { s ->
+                        s.packets.filter { it.first == Msg.CreateInventoryItem }.getOrNull(handledCreates)
                     }
                     handledCreates++
                     val created = parseCreateInventoryItem(pkt.second)
@@ -981,10 +977,8 @@ class ShapeSaveAndBakeStatusTest {
             var handledUpdates = 0
             val updateResponder = scope.launch {
                 while (true) {
-                    val pkt = sim.packets.filter { it.first == Msg.UpdateInventoryItem }.getOrNull(handledUpdates)
-                    if (pkt == null) {
-                        delay(15)
-                        continue
+                    val pkt = sim.awaitState(what = "UpdateInventoryItem #$handledUpdates") { s ->
+                        s.packets.filter { it.first == Msg.UpdateInventoryItem }.getOrNull(handledUpdates)
                     }
                     handledUpdates++
                     val upd = parseUpdateInventoryItem(pkt.second)
@@ -1015,15 +1009,13 @@ class ShapeSaveAndBakeStatusTest {
             }
             try {
                 session.connect(buildLogin(sim, rootId, cofId, bodyPartsId).copy(secureSessionId = secureId.toString()))
-                val _ = session.capabilities.awaitState(what = "UpdateAvatarAppearance capability") {
-                    it["UpdateAvatarAppearance"] != null
-                }
+                val _ = session.capabilities.awaitStateValue(what = "UpdateAvatarAppearance cap") { it["UpdateAvatarAppearance"] }
                 syncInitialWearables(sim, session)
                 session.fetchInventoryFolder(bodyPartsId)
                 assertTrue(session.wearItem(session.inventory.value.findItem(shapeItemId)!!))
                 assertTrue(session.wearItem(session.inventory.value.findItem(skinItemId)!!))
-                val _ = session.wornWearables.awaitState(what = "worn skin") {
-                    it[WearableType.SKIN]?.any { w -> w.itemId == skinItemId } == true
+                val _ = session.wornWearables.awaitStateValue(what = "worn skin") {
+                    it[WearableType.SKIN]?.firstOrNull { w -> w.itemId == skinItemId }
                 }
 
                 val params = VisualParams.defaultParams()
