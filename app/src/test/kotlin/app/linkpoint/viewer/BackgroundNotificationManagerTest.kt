@@ -16,6 +16,7 @@ import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.migrateLegacyNotificationPrefs
+import app.linkpoint.viewer.notifications.DirectReplyTarget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,6 +37,7 @@ class BackgroundNotificationManagerTest {
         var channelsRegisteredCount = 0
         val postedConversations = LinkedHashMap<Int, UnreadConversationSnapshot>()
         val conversationPostHistory = ArrayList<UnreadConversationSnapshot>()
+        val conversationSilentFlags = ArrayList<Boolean>()
         var latestSummary: UnreadSummarySnapshot? = null
         val cancelledIds = ArrayList<Int>()
 
@@ -43,9 +45,10 @@ class BackgroundNotificationManagerTest {
             channelsRegisteredCount++
         }
 
-        override fun postConversation(snapshot: UnreadConversationSnapshot) {
+        override fun postConversation(snapshot: UnreadConversationSnapshot, silent: Boolean) {
             postedConversations[snapshot.notificationId] = snapshot
             conversationPostHistory += snapshot
+            conversationSilentFlags += silent
         }
 
         override fun postSummary(snapshot: UnreadSummarySnapshot) {
@@ -693,7 +696,10 @@ class BackgroundNotificationManagerTest {
                 chatTabTarget.value = (++navSeq) to 0
                 openedTabs += "CHAT"
             },
-            openChatTab = { openedTabs += "CHAT" },
+            openChatTab = { mode ->
+                chatTabTarget.value = (++navSeq) to mode
+                openedTabs += "CHAT"
+            },
             openWorldAlerts = { worldAlertsOpened = true },
         )
         assertEquals(groupId, groupNoticeTarget.value)
@@ -720,7 +726,10 @@ class BackgroundNotificationManagerTest {
                 chatTabTarget.value = (++navSeq) to 0
                 openedTabs += "CHAT"
             },
-            openChatTab = { openedTabs += "CHAT" },
+            openChatTab = { mode ->
+                chatTabTarget.value = (++navSeq) to mode
+                openedTabs += "CHAT"
+            },
             openWorldAlerts = { worldAlertsOpened = true },
         )
         assertNull(groupNoticeTarget.value)
@@ -743,12 +752,65 @@ class BackgroundNotificationManagerTest {
                 chatTabTarget.value = (++navSeq) to 0
                 openedTabs += "CHAT"
             },
-            openChatTab = { openedTabs += "CHAT" },
+            openChatTab = { mode ->
+                chatTabTarget.value = (++navSeq) to mode
+                openedTabs += "CHAT"
+            },
             openWorldAlerts = { worldAlertsOpened = true },
         )
         assertEquals(1L to 0, chatTabTarget.value)
         assertEquals(listOf("CHAT"), openedTabs)
         assertFalse(worldAlertsOpened)
+
+        // 4. PRIVATE_IM summary deep link (null targetId) routes to chatTabTarget mode 1 (im)
+        applyNotificationDeepLink(
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.PRIVATE_IM,
+                targetId = null,
+            ),
+            knownName = { null },
+            knownGroupName = { null },
+            openPrivateIm = { id, label -> imTarget.value = id to label },
+            openGroupChat = { gid, label, showNotices ->
+                if (showNotices) groupNoticeTarget.value = gid
+                groupTarget.value = gid to label
+            },
+            openLocalChat = {
+                chatTabTarget.value = (++navSeq) to 0
+                openedTabs += "CHAT"
+            },
+            openChatTab = { mode ->
+                chatTabTarget.value = (++navSeq) to mode
+                openedTabs += "CHAT"
+            },
+            openWorldAlerts = { worldAlertsOpened = true },
+        )
+        assertEquals(2L to 1, chatTabTarget.value)
+
+        // 5. GROUP_CHAT summary deep link (null targetId) routes to chatTabTarget mode 2 (group)
+        applyNotificationDeepLink(
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.GROUP_CHAT,
+                targetId = null,
+            ),
+            knownName = { null },
+            knownGroupName = { null },
+            openPrivateIm = { id, label -> imTarget.value = id to label },
+            openGroupChat = { gid, label, showNotices ->
+                if (showNotices) groupNoticeTarget.value = gid
+                groupTarget.value = gid to label
+            },
+            openLocalChat = {
+                chatTabTarget.value = (++navSeq) to 0
+                openedTabs += "CHAT"
+            },
+            openChatTab = { mode ->
+                chatTabTarget.value = (++navSeq) to mode
+                openedTabs += "CHAT"
+            },
+            openWorldAlerts = { worldAlertsOpened = true },
+        )
+        assertEquals(3L to 2, chatTabTarget.value)
     }
 
     @Test
@@ -1079,5 +1141,137 @@ class BackgroundNotificationManagerTest {
         assertTrue(viewerHost.contains("backgroundNotifications.onIncomingGroupNotice(notice)"))
         assertTrue(viewerHost.contains("backgroundNotifications.cancelAllBackgroundNotifications()"))
         assertFalse(viewerHost.contains("viewer.notifications"))
+    }
+
+    @Test
+    fun `incoming group message stores raw text for MessagingStyle while keeping sender prefix in inboxLines and latestLine`() {
+        val (manager, poster, _) = createTestFixture()
+        val groupId = UUID.randomUUID()
+
+        manager.onIncomingGroupMessage(
+            groupId = groupId,
+            groupName = "Builders Guild",
+            entry = GroupChatEntry(
+                id = 1L,
+                groupId = groupId,
+                fromId = UUID.randomUUID(),
+                fromName = "Alice",
+                text = "Welcome to the build!",
+                outgoing = false,
+                timestampMs = 5_000L,
+            ),
+        )
+
+        val card = poster.postedConversations.values.single()
+        assertEquals(1, card.messages.size)
+        assertEquals("Welcome to the build!", card.messages.single().text)
+        assertEquals("Alice", card.messages.single().senderName)
+        assertEquals(listOf("Alice: Welcome to the build!"), card.inboxLines)
+        assertEquals("Alice: Welcome to the build!", card.latestLine)
+        assertEquals(listOf(false), poster.conversationSilentFlags)
+    }
+
+    @Test
+    fun `multi-conversation summary routes to highest-priority unread channel with null targetId`() {
+        val (manager, poster, _) = createTestFixture(notifyLocalChat = MutableStateFlow(true))
+        val residentA = UUID.randomUUID()
+        val residentB = UUID.randomUUID()
+        val groupA = UUID.randomUUID()
+        val groupB = UUID.randomUUID()
+
+        // Two unread group chats -> summary routes to GROUP_CHAT (targetId = null) -> tab mode 2
+        manager.onIncomingGroupMessage(
+            groupId = groupA,
+            groupName = "Builders",
+            entry = GroupChatEntry(1L, groupA, UUID.randomUUID(), "Alice", "Hello A", false, 1000L),
+        )
+        manager.onIncomingGroupMessage(
+            groupId = groupB,
+            groupName = "Scripters",
+            entry = GroupChatEntry(2L, groupB, UUID.randomUUID(), "Bob", "Hello B", false, 2000L),
+        )
+        val groupSummary = poster.latestSummary!!
+        assertEquals(NotificationDeepLink(NotificationDestination.GROUP_CHAT, targetId = null), groupSummary.deepLink)
+        var routedTabMode: Int? = null
+        applyNotificationDeepLink(
+            deepLink = groupSummary.deepLink,
+            knownName = { null },
+            knownGroupName = { null },
+            openPrivateIm = { _, _ -> throw AssertionError("Should open group tab, not specific IM") },
+            openGroupChat = { _, _, _ -> throw AssertionError("Should open group tab, not specific group") },
+            openLocalChat = { throw AssertionError("Should open group tab, not local chat") },
+            openChatTab = { mode -> routedTabMode = mode },
+            openWorldAlerts = { throw AssertionError("Should open group tab, not world alerts") },
+        )
+        assertEquals(2, routedTabMode)
+
+        // Two unread private IMs (higher priority than group chat) -> summary routes to PRIVATE_IM (targetId = null) -> tab mode 1
+        manager.onIncomingChatEntry(
+            ChatEntry(10L, ChatKind.IM, residentA, "Alice", "Ping 1", sessionId = residentA, timestampMs = 3000L),
+        )
+        manager.onIncomingChatEntry(
+            ChatEntry(11L, ChatKind.IM, residentB, "Bob", "Ping 2", sessionId = residentB, timestampMs = 4000L),
+        )
+        val imSummary = poster.latestSummary!!
+        assertEquals(NotificationDeepLink(NotificationDestination.PRIVATE_IM, targetId = null), imSummary.deepLink)
+        routedTabMode = null
+        applyNotificationDeepLink(
+            deepLink = imSummary.deepLink,
+            knownName = { null },
+            knownGroupName = { null },
+            openPrivateIm = { _, _ -> throw AssertionError("Should open IM tab, not specific IM") },
+            openGroupChat = { _, _, _ -> throw AssertionError("Should open IM tab, not specific group") },
+            openLocalChat = { throw AssertionError("Should open IM tab, not local chat") },
+            openChatTab = { mode -> routedTabMode = mode },
+            openWorldAlerts = { throw AssertionError("Should open IM tab, not world alerts") },
+        )
+        assertEquals(1, routedTabMode)
+
+        // Adding a world alert promotes summary deep link to WORLD_ALERTS
+        manager.onNewWorldAlert("offer:summary-test", "Teleport lure from Carol", 5000L)
+        assertEquals(
+            NotificationDeepLink(NotificationDestination.WORLD_ALERTS, targetId = null),
+            poster.latestSummary!!.deepLink,
+        )
+    }
+
+    @Test
+    fun `disconnected reply reconnect request code uses dedicated offset outside dynamic ID range`() {
+        val id2100 = NotificationIdAllocator.DYNAMIC_START_ID
+        val id2101 = id2100 + 1
+        val reconnectCode = AndroidBackgroundNotificationPoster.reconnectRequestCodeFor(id2100)
+
+        assertEquals(AndroidBackgroundNotificationPoster.RECONNECT_REQUEST_CODE_OFFSET + id2100, reconnectCode)
+        assertEquals(300_000, AndroidBackgroundNotificationPoster.RECONNECT_REQUEST_CODE_OFFSET)
+        assertNotEquals(id2101, reconnectCode)
+        assertTrue(reconnectCode >= AndroidBackgroundNotificationPoster.RECONNECT_REQUEST_CODE_OFFSET)
+    }
+
+    @Test
+    fun `incoming private IM with null fromId preserves null replyPeerId and non-null replySessionId for direct reply`() {
+        val (manager, poster, _) = createTestFixture()
+        val sessionId = UUID.randomUUID()
+
+        manager.onIncomingChatEntry(
+            ChatEntry(
+                id = 1L,
+                kind = ChatKind.IM,
+                fromId = null,
+                fromName = "Alice",
+                text = "Can you reply?",
+                sessionId = sessionId,
+                timestampMs = 1_000L,
+            ),
+        )
+
+        val snapshot = poster.postedConversations.values.single()
+        assertNull(snapshot.replyPeerId)
+        assertEquals(sessionId, snapshot.replySessionId)
+
+        val replyTarget = AndroidBackgroundNotificationPoster.resolveDirectReplyTarget(snapshot)
+        assertEquals(
+            DirectReplyTarget.PrivateIm(peerId = null, sessionId = sessionId, peerName = "Alice"),
+            replyTarget,
+        )
     }
 }
