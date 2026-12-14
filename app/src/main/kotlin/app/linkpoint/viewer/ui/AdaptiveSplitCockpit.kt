@@ -58,6 +58,8 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 
 internal val SPLIT_COCKPIT_MIN_WIDTH_DP: Dp = 840.dp
 internal val SPLIT_COCKPIT_WIDE_WIDTH_DP: Dp = 960.dp
@@ -246,6 +248,7 @@ fun AdaptiveSplitCockpitPane(
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val windowPosture = LocalWindowPosture.current
+    val performUiAudio = rememberUiAudioPerformer()
     val activePeopleHubTab by host.activePeopleHubTab.collectAsState()
     val cockpitSubViewKey = resolveSplitCockpitSubViewKey(
         pane = selected,
@@ -256,7 +259,11 @@ fun AdaptiveSplitCockpitPane(
     ThemedToolPanel(
         title = selected.label,
         accentColor = cs.primary,
-        onClose = onCollapse,
+        onClose = {
+            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+            onCollapse()
+        },
+        playCloseSound = false,
         closeTestTag = "split_cockpit_collapse",
         closeContentDescription = stringResource(
             if (windowPosture.isTabletop) {
@@ -284,7 +291,10 @@ fun AdaptiveSplitCockpitPane(
                         .clip(look.chipShape)
                         .clickable(
                             role = Role.Button,
-                            onClick = { toolsMenuExpanded = true },
+                            onClick = {
+                                performUiAudio(UiInteractionSound.BUTTON_TAP)
+                                toolsMenuExpanded = true
+                            },
                         )
                         .semantics(mergeDescendants = true) {
                             contentDescription = toolsCd
@@ -346,6 +356,9 @@ fun AdaptiveSplitCockpitPane(
                             },
                             onClick = {
                                 toolsMenuExpanded = false
+                                if (!isSelected) {
+                                    performUiAudio(UiInteractionSound.TAB_SWITCH)
+                                }
                                 onSelect(pane)
                             },
                             modifier = Modifier
@@ -357,7 +370,10 @@ fun AdaptiveSplitCockpitPane(
             }
             if (onExpandFullScreen != null) {
                 IconButton(
-                    onClick = onExpandFullScreen,
+                    onClick = {
+                        performUiAudio(UiInteractionSound.TAB_SWITCH)
+                        onExpandFullScreen()
+                    },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .minimumInteractiveComponentSize()

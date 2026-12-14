@@ -60,6 +60,7 @@ import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Search
@@ -83,6 +84,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
@@ -120,7 +122,6 @@ import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.scene.AreaSearchEngine
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AreaSearchQuery
-import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.Contacts
 import app.linkpoint.core.tools.Ics
@@ -129,6 +130,7 @@ import app.linkpoint.core.tools.LinkResult
 import app.linkpoint.core.tools.LinkService
 import app.linkpoint.core.tools.LovenseConfig
 import app.linkpoint.core.tools.LovenseLocalTlsPolicy
+import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.BuildConfig
@@ -182,12 +184,16 @@ import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
+import app.linkpoint.viewer.ui.qr.QrPairingSheet
+import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.Instant
 import java.time.LocalDateTime
@@ -2603,6 +2609,10 @@ internal fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.
                 )
             }
             if (shareable && inviteCode != null) {
+                var showLocalRegionQr by rememberSaveable { mutableStateOf(false) }
+                val localRegionQrPayload = remember(loginUrl, inviteCode) {
+                    PairingPayloadCodec.encodeLocalRegion(loginUrl = loginUrl, inviteCode = inviteCode)
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         stringResource(R.string.shell_more_invite_code, inviteCode),
@@ -2622,6 +2632,45 @@ internal fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.
                             }
                         },
                     )
+                }
+                if (localRegionQrPayload != null) {
+                    ThemedButton(
+                        onClick = { showLocalRegionQr = true },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("settings_local_region_show_qr"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.QrCode2,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.qr_action_show))
+                    }
+                    if (showLocalRegionQr) {
+                        QrPairingSheet(
+                            title = stringResource(R.string.qr_sheet_title_local_region),
+                            qrPayload = localRegionQrPayload,
+                            summaryRows = listOf(
+                                QrSummaryRow(stringResource(R.string.qr_summary_login_url), loginUrl),
+                                QrSummaryRow(stringResource(R.string.qr_summary_invite_code), inviteCode),
+                            ),
+                            isSensitive = true,
+                            copyActionLabel = stringResource(R.string.qr_copy_invite),
+                            onCopyClick = {
+                                scope.launch {
+                                    clipboard.setClipEntry(
+                                        ClipData.newPlainText("Local region invite", localRegionQrPayload).toClipEntry(),
+                                    )
+                                    clipboardNotice = "Copied local region pairing URI to clipboard"
+                                }
+                            },
+                            onDismiss = { showLocalRegionQr = false },
+                        )
+                    }
                 }
                 Text(
                     stringResource(R.string.shell_more_add_this_login_url_as),
@@ -2968,7 +3017,6 @@ private fun AddBlockDialog(
     val friends by host.session.friends.collectAsState()
     val knownNames by host.session.knownNames.collectAsState()
     val gridSearch by host.session.gridSearch.collectAsState()
-    val selfAgentPos by host.session.agentPosition.collectAsState()
 
     var selectedType by remember { mutableStateOf(MuteType.AGENT) }
     var query by remember { mutableStateOf("") }
@@ -3005,26 +3053,31 @@ private fun AddBlockDialog(
             }
         }
 
-    val refPos = selfAgentPos ?: Vec3(128f, 128f, 30f)
-    val objectSuggestions =
-        remember(selectedType, query, knownNames, refPos) {
-            if (selectedType != MuteType.OBJECT) {
-                emptyList()
-            } else {
+    val refPos by rememberQuantizedAgentPosition(host.session.agentPosition)
+    val debouncedObjectQuery by rememberDebouncedValue(query, AREA_SEARCH_DEBOUNCE_MS)
+    val debouncedKnownNames by rememberDebouncedValue(knownNames, AREA_SEARCH_DEBOUNCE_MS)
+    val objectSuggestions by produceState<List<AreaSearchItem>>(
+        initialValue = emptyList(),
+        keys = arrayOf(selectedType, debouncedObjectQuery, debouncedKnownNames, refPos),
+    ) {
+        value = if (selectedType != MuteType.OBJECT) {
+            emptyList()
+        } else {
+            withContext(Dispatchers.Default) {
                 AreaSearchEngine.search(
                     scene = host.session.scene,
                     referencePos = refPos,
                     query = AreaSearchQuery(
-                        text = query,
+                        text = debouncedObjectQuery,
                         includeObjects = true,
                         includeAvatars = false,
                     ),
                     nameLookup = { host.session.knownName(it) },
                 ).filter { it.fullId != null && it.fullId != MuteListCodec.NULL_UUID }
-                    .sortedBy { it.distanceMeters }
                     .take(8)
             }
         }
+    }
 
     ThemedDialog(
         title = stringResource(R.string.shell_more_add_to_block_list),
