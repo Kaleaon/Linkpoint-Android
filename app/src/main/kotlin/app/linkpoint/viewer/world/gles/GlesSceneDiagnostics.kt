@@ -2,7 +2,6 @@ package app.linkpoint.viewer.world.gles
 
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.MaterialCompileRecord
-import app.linkpoint.core.diagnostics.RayTestableEntity
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.image.TextureFetcher
@@ -12,6 +11,7 @@ import app.linkpoint.viewer.world.shared.DiagnosticDrawnRecord
 import app.linkpoint.viewer.world.shared.DiagnosticFaceSnapshot
 import app.linkpoint.viewer.world.shared.DiagnosticTextureInfo
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
+import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
 import java.util.UUID
 
@@ -63,13 +63,6 @@ internal class GlesDrawnObject(
         }
     }
 }
-
-/** Diagnostic ray-target bundle snapshotted on the main thread before background picking. */
-internal data class GlesPendingRayTarget(
-    val entity: RayTestableEntity,
-    val obj: SimObject?,
-    val distMeters: Float,
-)
 
 /**
  * Thin OpenGL ES adapter over [SharedSceneDiagnostics], guaranteeing 100% parity with Filament's
@@ -132,7 +125,7 @@ internal object GlesSceneDiagnostics {
         waterHiddenLocalIds: Set<Long>,
         meshes: MeshFetcher,
         sculpts: SculptFetcher,
-    ): List<GlesPendingRayTarget> = SharedSceneDiagnostics.buildDiagnosticRayTargets(
+    ): List<SharedPendingRayTarget> = SharedSceneDiagnostics.buildDiagnosticRayTargets(
         session = session,
         drawn = toDiagnosticRecords(drawn),
         pose = pose,
@@ -147,7 +140,7 @@ internal object GlesSceneDiagnostics {
         textureFetcher = textureFetcher,
         meshes = meshes,
         sculpts = sculpts,
-    ).map { GlesPendingRayTarget(it.entity, it.simObject, it.distanceMeters) }
+    )
 
     fun captureSnapshot(
         session: ViewerSession,

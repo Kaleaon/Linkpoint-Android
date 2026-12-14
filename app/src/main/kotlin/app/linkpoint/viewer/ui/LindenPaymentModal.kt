@@ -47,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -68,6 +69,10 @@ import app.linkpoint.core.model.PaymentValidationResult
 import app.linkpoint.core.model.PaymentValidator
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.security.BiometricAuthResult
+import app.linkpoint.viewer.security.BiometricGate
+import app.linkpoint.viewer.security.BiometricGatePolicy
+import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -256,6 +261,7 @@ fun LindenPaymentModal(
     onDismiss: () -> Unit,
 ) {
     val session = host.session
+    val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
 
@@ -264,6 +270,8 @@ fun LindenPaymentModal(
     val objectOwners by session.objectOwners.collectAsState()
     val groupOwnedObjects by session.groupOwnedObjects.collectAsState()
     val groups by session.groups.collectAsState()
+    val biometricPaymentEnabled by host.biometricPaymentConfirmEnabled.collectAsState()
+    val biometricPaymentThreshold by host.biometricPaymentThresholdLinden.collectAsState()
 
     var step by remember(target) {
         mutableStateOf(
@@ -280,6 +288,7 @@ fun LindenPaymentModal(
     var customInput by remember(target) { mutableStateOf("") }
     var paymentNote by remember(target) { mutableStateOf("") }
     var submitError by remember(target) { mutableStateOf<String?>(null) }
+    var authenticatingBiometric by remember(target) { mutableStateOf(false) }
 
     val handleDismiss: () -> Unit = {
         if (!uploadConfirmed && target is PaymentTarget.AssetUploadFee) {
@@ -775,6 +784,34 @@ fun LindenPaymentModal(
                             }
 
                             val confirmIssue = submitError ?: validationText
+                            val paymentGateDecision = remember(
+                                biometricPaymentEnabled,
+                                confirmedAmount,
+                                biometricPaymentThreshold,
+                                target,
+                            ) {
+                                if (target is PaymentTarget.AssetUploadFee) {
+                                    GateDecision.AllowDirectly
+                                } else {
+                                    BiometricGatePolicy.evaluatePaymentGate(
+                                        enabled = biometricPaymentEnabled,
+                                        amountLinden = confirmedAmount,
+                                        thresholdLinden = biometricPaymentThreshold,
+                                        capability = BiometricGate.capability(context),
+                                    )
+                                }
+                            }
+                            if (paymentGateDecision is GateDecision.RequirePrompt) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.commerce_linden_payment_biometric_required_notice,
+                                        confirmedAmount,
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.testTag("payment_biometric_required_notice"),
+                                )
+                            }
                             if (confirmIssue != null) {
                                 Text(
                                     text = confirmIssue,
@@ -786,7 +823,44 @@ fun LindenPaymentModal(
                                 )
                             }
 
-                            val canConfirmSend = LindenPaymentModalDefaults.canTransmitMoneyTransfer(step, evaluation.validation)
+                            val canConfirmSend =
+                                LindenPaymentModalDefaults.canTransmitMoneyTransfer(step, evaluation.validation) &&
+                                    !authenticatingBiometric
+                            val biometricPromptTitle = stringResource(
+                                R.string.commerce_linden_payment_biometric_title,
+                                confirmedAmount,
+                            )
+                            val biometricPromptSubtitle = stringResource(
+                                R.string.commerce_linden_payment_biometric_subtitle,
+                                confirmedAmount,
+                                recipientName,
+                            )
+                            val biometricCancelledMsg = stringResource(
+                                R.string.commerce_linden_payment_biometric_cancelled,
+                            )
+                            val transmitConfirmedPayment: () -> Unit = {
+                                val result = session.submitConfirmedPayment(
+                                    targetId = target.targetId,
+                                    targetName = recipientName,
+                                    amount = confirmedAmount,
+                                    isResident = target.isResident,
+                                    ownerName = ownerDisplayName?.takeIf { it != "—" },
+                                    description = cleanNote,
+                                    usingCustomInput = evaluation.usingCustomInput,
+                                )
+                                when (result) {
+                                    is PaymentSubmissionResult.Sent -> onDismiss()
+
+                                    is PaymentSubmissionResult.Rejected -> {
+                                        submitError = LindenPaymentModalDefaults.validationMessage(result.reason)
+                                            ?: "Payment rejected locally."
+                                    }
+
+                                    PaymentSubmissionResult.Disconnected -> {
+                                        submitError = "Disconnected from simulator. Payment was not sent."
+                                    }
+                                }
+                            }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.End,
@@ -825,25 +899,43 @@ fun LindenPaymentModal(
                                             onDismiss()
                                             target.onConfirmUpload()
                                         } else {
-                                            val result = session.submitConfirmedPayment(
-                                                targetId = target.targetId,
-                                                targetName = recipientName,
-                                                amount = confirmedAmount,
-                                                isResident = target.isResident,
-                                                ownerName = ownerDisplayName?.takeIf { it != "—" },
-                                                description = cleanNote,
-                                                usingCustomInput = evaluation.usingCustomInput,
+                                            val gateDecision = BiometricGatePolicy.evaluatePaymentGate(
+                                                enabled = biometricPaymentEnabled,
+                                                amountLinden = confirmedAmount,
+                                                thresholdLinden = biometricPaymentThreshold,
+                                                capability = BiometricGate.capability(context),
                                             )
-                                            when (result) {
-                                                is PaymentSubmissionResult.Sent -> onDismiss()
+                                            when (gateDecision) {
+                                                GateDecision.AllowDirectly,
+                                                is GateDecision.FallbackUnavailable,
+                                                -> transmitConfirmedPayment()
 
-                                                is PaymentSubmissionResult.Rejected -> {
-                                                    submitError = LindenPaymentModalDefaults.validationMessage(result.reason)
-                                                        ?: "Payment rejected locally."
-                                                }
+                                                GateDecision.RequirePrompt -> {
+                                                    submitError = null
+                                                    authenticatingBiometric = true
+                                                    BiometricGate.authenticate(
+                                                        context = context,
+                                                        title = biometricPromptTitle,
+                                                        subtitle = biometricPromptSubtitle,
+                                                    ) { authResult ->
+                                                        authenticatingBiometric = false
+                                                        when (authResult) {
+                                                            BiometricAuthResult.Succeeded,
+                                                            is BiometricAuthResult.NotAvailable,
+                                                            -> transmitConfirmedPayment()
 
-                                                PaymentSubmissionResult.Disconnected -> {
-                                                    submitError = "Disconnected from simulator. Payment was not sent."
+                                                            BiometricAuthResult.Cancelled -> {
+                                                                submitError = biometricCancelledMsg
+                                                            }
+
+                                                            is BiometricAuthResult.Failed -> {
+                                                                submitError = context.getString(
+                                                                    R.string.commerce_linden_payment_biometric_failed,
+                                                                    authResult.message,
+                                                                )
+                                                            }
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }

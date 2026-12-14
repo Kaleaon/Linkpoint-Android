@@ -114,6 +114,11 @@ class OutfitsAppearanceErrorHandlingTest {
             "OutfitsAppearanceScreen must batch COF and My Outfits via fetchInventoryFolders",
             src.contains("fetchOutfitScreenFolders(") && src.contains("host.session::fetchInventoryFolders"),
         )
+        assertTrue(
+            "OutfitsAppearanceScreen LaunchedEffect must key on cofId and myOutfitsId inv.loaded membership",
+            src.contains("cofId != null && cofId in inv.loaded") &&
+                src.contains("myOutfitsId != null && myOutfitsId in inv.loaded"),
+        )
         assertFalse(
             "OutfitsAppearanceScreen must not gate in-place saving on nonexistent UpdateWearableAgentInventory",
             src.contains("UpdateWearableAgentInventory"),
@@ -125,6 +130,67 @@ class OutfitsAppearanceErrorHandlingTest {
         assertTrue(
             "OutfitsAppearanceScreen must delegate in-place save gating to canSaveWearableInPlace",
             src.contains("host.session.canSaveWearableInPlace(selectedSlot)"),
+        )
+        assertTrue(
+            "OutfitsAppearanceScreen must also enforce loaded wearable permissions.isModifiable",
+            src.contains("activeWearable?.permissions?.isModifiable != false"),
+        )
+    }
+
+    @Test
+    fun appearanceEditorInPlaceSaveFollowsFetchedWearablePermissions() {
+        val loadedModifiable = WearableLoadState.Loaded(
+            app.linkpoint.core.scene.LLWearable.createDefault(
+                app.linkpoint.core.model.WearableType.SHAPE,
+                "Modifiable Shape",
+            ),
+        )
+        val loadedNoModify = WearableLoadState.Loaded(
+            app.linkpoint.core.scene.LLWearable(
+                version = 22,
+                name = "Locked Shape",
+                typeCode = app.linkpoint.core.model.WearableType.SHAPE.code,
+                permissions = app.linkpoint.core.scene.WearablePermissions(
+                    baseMask = app.linkpoint.core.scene.WearablePermissions.PERM_COPY,
+                    ownerMask = app.linkpoint.core.scene.WearablePermissions.PERM_COPY,
+                ),
+            ),
+        )
+
+        // Before fetchWornWearable completes (unloaded -> fail closed): disabled.
+        assertFalse(
+            BodyShapeEditorLogic.canSaveWearableInPlace(
+                loadState = WearableLoadState.Loading,
+                isSlotDirty = true,
+                canModify = false,
+                hasRequiredCap = false,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+
+        // After fetchWornWearable completes for a modifiable wearable: enabled.
+        assertTrue(
+            BodyShapeEditorLogic.canSaveWearableInPlace(
+                loadState = loadedModifiable,
+                isSlotDirty = true,
+                canModify = loadedModifiable.wearable.permissions.isModifiable,
+                hasRequiredCap = true,
+                saving = false,
+                syncActive = false,
+            ),
+        )
+
+        // After fetchWornWearable completes for a no-modify wearable: stays disabled.
+        assertFalse(
+            BodyShapeEditorLogic.canSaveWearableInPlace(
+                loadState = loadedNoModify,
+                isSlotDirty = true,
+                canModify = loadedNoModify.wearable.permissions.isModifiable,
+                hasRequiredCap = false,
+                saving = false,
+                syncActive = false,
+            ),
         )
     }
 
