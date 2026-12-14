@@ -235,6 +235,14 @@
     <string name="group_pref_show_in_profile_desc">List this group publicly on your resident profile</string>
     <string name="group_role_title_section">Active Role Title</string>
     <string name="group_role_title_loading">Loading available role titles…</string>
+    <string name="group_roles_empty_hint">Join a group to inspect active group roles and titles.</string>
+    <string name="group_roles_loading_hint">No roles loaded yet for %1$s.</string>
+    <string name="group_roles_this_group">this group</string>
+    <plurals name="group_role_member_count">
+        <item quantity="one">%1$d member</item>
+        <item quantity="other">%1$d members</item>
+    </plurals>
+    <string name="group_role_title_prefix">Title: %1$s</string>
     <string name="group_charter_section">Charter</string>
     <string name="group_action_post_notice">Post Notice</string>
     <string name="group_action_invite_member">Invite Member</string>
