@@ -2,6 +2,8 @@ package app.linkpoint.viewer.audio
 
 import android.app.NotificationManager
 import android.media.AudioManager
+import app.linkpoint.viewer.BackgroundNotificationChannel
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.CoroutineScope
@@ -11,9 +13,12 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -87,6 +92,75 @@ class LocalUiSoundsTest {
 
         override fun release() {
             val _ = releaseCount.incrementAndGet()
+        }
+    }
+
+    private class FakeUiCustomTonePlayer(
+        private val throwOnPrepare: Exception? = null,
+    ) : UiCustomTonePlayer {
+        var preparedUri: String? = null
+        var leftVolume: Float = -1f
+        var rightVolume: Float = -1f
+        var stopCount: Int = 0
+        var releaseCount: Int = 0
+        private var completionListener: (() -> Unit)? = null
+        private var errorListener: ((what: Int, extra: Int) -> Boolean)? = null
+
+        override fun setVolume(leftVolume: Float, rightVolume: Float) {
+            this.leftVolume = leftVolume
+            this.rightVolume = rightVolume
+        }
+
+        override fun setOnCompletionListener(listener: () -> Unit) {
+            completionListener = listener
+        }
+
+        override fun setOnErrorListener(listener: (what: Int, extra: Int) -> Boolean) {
+            errorListener = listener
+        }
+
+        override fun prepareAndStart(uri: String) {
+            throwOnPrepare?.let { throw it }
+            preparedUri = uri
+        }
+
+        override fun stop() {
+            stopCount++
+        }
+
+        override fun release() {
+            releaseCount++
+        }
+
+        fun simulateCompletion() {
+            completionListener?.invoke()
+        }
+
+        fun simulateError(what: Int = 1, extra: Int = -1004) {
+            val _ = errorListener?.invoke(what, extra)
+        }
+    }
+
+    private class FakeSystemAudioBridge(
+        var interruptionFilter: Int = NotificationManager.INTERRUPTION_FILTER_ALL,
+        var currentRingerMode: Int = AudioManager.RINGER_MODE_NORMAL,
+        var currentAudioMode: Int = AudioManager.MODE_NORMAL,
+        var soundEffectsOn: Boolean = true,
+    ) : UiAudioPolicyCoordinator.SystemAudioBridge {
+        var focusRequestCount = 0
+        var focusAbandonCount = 0
+
+        override fun getAudioMode(): Int = currentAudioMode
+        override fun getRingerMode(): Int = currentRingerMode
+        override fun getCurrentInterruptionFilter(): Int = interruptionFilter
+        override fun isSoundEffectsEnabled(): Boolean = soundEffectsOn
+        override fun requestTransientFocus(): Int {
+            focusRequestCount++
+            return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        }
+
+        override fun abandonTransientFocus() {
+            focusAbandonCount++
         }
     }
 
@@ -799,5 +873,310 @@ class LocalUiSoundsTest {
             "ViewerHost must release uiSounds on scope completion",
             viewerHostSrc.contains("uiSounds.release()"),
         )
+        assertTrue(
+            "ViewerHost must wire notificationToneProvider into LocalUiSounds",
+            viewerHostSrc.contains("notificationToneProvider = { channel -> notificationToneUris.value[channel] }"),
+        )
+        assertTrue(
+            "ViewerHost must separate group chat alerts onto BackgroundNotificationChannel.GROUP_CHAT",
+            viewerHostSrc.contains("channel = BackgroundNotificationChannel.GROUP_CHAT"),
+        )
+    }
+
+    @Test
+    fun `notificationChannelFor maps all notification effects and leaves non-notification effects procedural`() {
+        assertEquals(BackgroundNotificationChannel.PRIVATE_IM, LocalUiSounds.notificationChannelFor(UiSoundEffect.IM_RECEIVED))
+        assertEquals(BackgroundNotificationChannel.GROUP_CHAT, LocalUiSounds.notificationChannelFor(UiSoundEffect.GROUP_NOTICE))
+        assertEquals(BackgroundNotificationChannel.LOCAL_CHAT, LocalUiSounds.notificationChannelFor(UiSoundEffect.CHAT_MESSAGE))
+        assertEquals(BackgroundNotificationChannel.INVENTORY_OFFERS, LocalUiSounds.notificationChannelFor(UiSoundEffect.OFFER_RECEIVED))
+        assertEquals(BackgroundNotificationChannel.WORLD_ALERTS, LocalUiSounds.notificationChannelFor(UiSoundEffect.FRIEND_ONLINE))
+        assertEquals(BackgroundNotificationChannel.WORLD_ALERTS, LocalUiSounds.notificationChannelFor(UiSoundEffect.ALERT))
+        assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.PAYMENT))
+        assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.INVENTORY_UNPACKED))
+        assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.TELEPORT))
+        assertNull(LocalUiSounds.notificationChannelFor(UiSoundEffect.SNAPSHOT_SHUTTER))
+    }
+
+    @Test
+    fun `custom tones play via MediaPlayer adapter with category volume, focus lease, DND gate, and channel override`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.65f))
+        val bridge = FakeSystemAudioBridge()
+        val coordinator = UiAudioPolicyCoordinator(
+            bridge = bridge,
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock(1_000L)
+        val createdPlayers = CopyOnWriteArrayList<FakeUiCustomTonePlayer>()
+        val tones = mutableMapOf<BackgroundNotificationChannel, String?>(
+            BackgroundNotificationChannel.PRIVATE_IM to "content://media/internal/audio/media/10",
+            BackgroundNotificationChannel.GROUP_CHAT to "content://media/internal/audio/media/20",
+            BackgroundNotificationChannel.LOCAL_CHAT to "content://media/internal/audio/media/30",
+            BackgroundNotificationChannel.INVENTORY_OFFERS to "content://media/internal/audio/media/40",
+            BackgroundNotificationChannel.WORLD_ALERTS to "content://media/internal/audio/media/50",
+        )
+
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            policyCoordinator = coordinator,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            notificationToneProvider = { ch -> tones[ch] },
+            customTonePlayerFactory = { FakeUiCustomTonePlayer().also { createdPlayers += it } },
+        )
+
+        // Private IM uses PRIVATE_IM custom URI and acquires focus.
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+        testScope.runCurrent()
+        assertEquals(1, createdPlayers.size)
+        assertEquals("content://media/internal/audio/media/10", createdPlayers[0].preparedUri)
+        assertEquals(0.65f, createdPlayers[0].leftVolume, 0.001f)
+        assertEquals(0.65f, createdPlayers[0].rightVolume, 0.001f)
+        assertTrue(coordinator.isFocusHeld)
+        assertEquals(0, pool.playCalls.size)
+
+        // Completion releases player and abandons focus.
+        createdPlayers[0].simulateCompletion()
+        assertEquals(1, createdPlayers[0].releaseCount)
+        assertFalse(coordinator.isFocusHeld)
+
+        // Group chat message overrides IM_RECEIVED onto GROUP_CHAT custom URI.
+        clock.advance(500L)
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED, channel = BackgroundNotificationChannel.GROUP_CHAT))
+        testScope.runCurrent()
+        assertEquals(2, createdPlayers.size)
+        assertEquals("content://media/internal/audio/media/20", createdPlayers[1].preparedUri)
+        createdPlayers[1].simulateCompletion()
+
+        // Remaining categories play their configured custom URIs.
+        clock.advance(500L)
+        assertTrue(sounds.play(UiSoundEffect.CHAT_MESSAGE))
+        testScope.runCurrent()
+        assertEquals("content://media/internal/audio/media/30", createdPlayers.last().preparedUri)
+        createdPlayers.last().simulateCompletion()
+
+        clock.advance(500L)
+        assertTrue(sounds.play(UiSoundEffect.OFFER_RECEIVED))
+        testScope.runCurrent()
+        assertEquals("content://media/internal/audio/media/40", createdPlayers.last().preparedUri)
+        createdPlayers.last().simulateCompletion()
+
+        clock.advance(500L)
+        assertTrue(sounds.play(UiSoundEffect.ALERT))
+        testScope.runCurrent()
+        assertEquals("content://media/internal/audio/media/50", createdPlayers.last().preparedUri)
+        createdPlayers.last().simulateCompletion()
+
+        // OS DND suppresses custom tone without creating a player or acquiring focus.
+        clock.advance(500L)
+        val playersBeforeDnd = createdPlayers.size
+        val focusBeforeDnd = bridge.focusRequestCount
+        bridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_NONE
+        assertFalse(sounds.play(UiSoundEffect.IM_RECEIVED))
+        testScope.runCurrent()
+        assertEquals(playersBeforeDnd, createdPlayers.size)
+        assertEquals(focusBeforeDnd, bridge.focusRequestCount)
+
+        // Non-notification effects stay on procedural SoundPool even when all 5 channels have custom URIs.
+        bridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_ALL
+        clock.advance(500L)
+        assertTrue(sounds.play(UiSoundEffect.PAYMENT))
+        assertTrue(sounds.play(UiSoundEffect.TELEPORT))
+        assertTrue(sounds.play(UiSoundEffect.SNAPSHOT_SHUTTER))
+        testScope.advanceUntilIdle()
+        assertEquals(playersBeforeDnd, createdPlayers.size)
+        assertEquals(3, pool.playCalls.size)
+        sounds.release()
+    }
+
+    @Test
+    fun `silent channel suppresses foreground playback without acquiring audio focus or touching players`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.8f))
+        val bridge = FakeSystemAudioBridge()
+        val coordinator = UiAudioPolicyCoordinator(
+            bridge = bridge,
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val createdPlayers = CopyOnWriteArrayList<FakeUiCustomTonePlayer>()
+
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            policyCoordinator = coordinator,
+            poolFactory = { pool },
+            clockMs = { 1_000L },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            notificationToneProvider = { ch ->
+                if (ch == BackgroundNotificationChannel.LOCAL_CHAT) Prefs.NOTIFICATION_TONE_SILENT else null
+            },
+            customTonePlayerFactory = { FakeUiCustomTonePlayer().also { createdPlayers += it } },
+        )
+
+        assertFalse(sounds.play(UiSoundEffect.CHAT_MESSAGE))
+        testScope.advanceUntilIdle()
+
+        assertEquals(0, bridge.focusRequestCount)
+        assertFalse(coordinator.isFocusHeld)
+        assertEquals(0, createdPlayers.size)
+        assertEquals(0, pool.playCalls.size)
+
+        // Default channel (PRIVATE_IM -> null) still plays procedural SoundPool chime.
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+        testScope.advanceUntilIdle()
+        assertEquals(1, pool.playCalls.size)
+        assertEquals(0, createdPlayers.size)
+        sounds.release()
+    }
+
+    @Test
+    fun `custom tone caps concurrency to one, enforces 4s timeout, and releases on background or release`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.7f))
+        val bridge = FakeSystemAudioBridge()
+        val coordinator = UiAudioPolicyCoordinator(
+            bridge = bridge,
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock(1_000L)
+        val createdPlayers = CopyOnWriteArrayList<FakeUiCustomTonePlayer>()
+
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            policyCoordinator = coordinator,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            notificationToneProvider = { "content://media/internal/audio/media/99" },
+            customTonePlayerFactory = { FakeUiCustomTonePlayer().also { createdPlayers += it } },
+        )
+
+        // 1) Concurrency cap: second alert stops and releases first player before starting.
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+        testScope.runCurrent()
+        assertEquals(1, createdPlayers.size)
+        assertEquals(0, createdPlayers[0].releaseCount)
+
+        clock.advance(500L)
+        assertTrue(sounds.play(UiSoundEffect.ALERT))
+        testScope.runCurrent()
+        assertEquals(2, createdPlayers.size)
+        assertEquals(1, createdPlayers[0].stopCount)
+        assertEquals(1, createdPlayers[0].releaseCount)
+        assertEquals(0, createdPlayers[1].releaseCount)
+        assertTrue(coordinator.isFocusHeld)
+
+        // 2) 4-second timeout stops and releases long custom tone and abandons focus.
+        testScope.advanceTimeBy(LocalUiSounds.MAX_CUSTOM_TONE_DURATION_MS - 1L)
+        testScope.runCurrent()
+        assertEquals(0, createdPlayers[1].releaseCount)
+        assertTrue(coordinator.isFocusHeld)
+
+        testScope.advanceTimeBy(1L)
+        testScope.runCurrent()
+        assertEquals(1, createdPlayers[1].stopCount)
+        assertEquals(1, createdPlayers[1].releaseCount)
+        assertFalse(coordinator.isFocusHeld)
+
+        // 3) onAppBackgrounded stops and releases active custom player immediately.
+        clock.advance(500L)
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+        testScope.runCurrent()
+        assertEquals(3, createdPlayers.size)
+        assertTrue(coordinator.isFocusHeld)
+
+        sounds.onAppBackgrounded()
+        assertEquals(1, createdPlayers[2].stopCount)
+        assertEquals(1, createdPlayers[2].releaseCount)
+        assertFalse(coordinator.isFocusHeld)
+
+        // 4) release() stops and releases active custom player immediately.
+        clock.advance(500L)
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+        testScope.runCurrent()
+        assertEquals(4, createdPlayers.size)
+        sounds.release()
+        assertEquals(1, createdPlayers[3].stopCount)
+        assertEquals(1, createdPlayers[3].releaseCount)
+        assertFalse(coordinator.isFocusHeld)
+    }
+
+    @Test
+    fun `custom tone load or playback failure releases player and focus lease and falls back to procedural chime`() = withTempDir { dir ->
+        val dispatcher = StandardTestDispatcher()
+        val testScope = TestScope(dispatcher)
+        val settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.75f))
+        val bridge = FakeSystemAudioBridge()
+        val coordinator = UiAudioPolicyCoordinator(
+            bridge = bridge,
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+        val pool = FakeUiSoundPoolHandle(autoCompleteOnLoad = true)
+        val clock = FakeClock(1_000L)
+        val createdPlayers = CopyOnWriteArrayList<FakeUiCustomTonePlayer>()
+        var failPrepare = true
+
+        val sounds = LocalUiSounds(
+            scope = testScope,
+            settings = settings,
+            cacheDir = dir,
+            policyCoordinator = coordinator,
+            poolFactory = { pool },
+            clockMs = { clock.nowMs },
+            ioDispatcher = dispatcher,
+            synthesizer = LocalUiSounds::synthesize,
+            notificationToneProvider = { "content://media/external/deleted_ringtone" },
+            customTonePlayerFactory = {
+                val player = FakeUiCustomTonePlayer(
+                    throwOnPrepare = if (failPrepare) IllegalStateException("File missing") else null,
+                )
+                createdPlayers += player
+                player
+            },
+        )
+
+        // 1) Prepare failure releases player + focus lease and falls back to SoundPool chime.
+        assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+        testScope.advanceUntilIdle()
+        assertEquals(1, createdPlayers.size)
+        assertEquals(1, createdPlayers[0].releaseCount)
+        assertEquals(1, pool.playCalls.size)
+        assertFalse(coordinator.isFocusHeld)
+        assertEquals(0, coordinator.activeLeases)
+
+        // 2) Asynchronous MediaPlayer error releases player + focus lease and falls back to SoundPool chime.
+        failPrepare = false
+        clock.advance(500L)
+        assertTrue(sounds.play(UiSoundEffect.ALERT))
+        testScope.runCurrent()
+        assertEquals(2, createdPlayers.size)
+        assertTrue(coordinator.isFocusHeld)
+
+        createdPlayers[1].simulateError()
+        testScope.advanceUntilIdle()
+        assertEquals(1, createdPlayers[1].releaseCount)
+        assertEquals(2, pool.playCalls.size)
+        assertFalse(coordinator.isFocusHeld)
+        assertEquals(0, coordinator.activeLeases)
+        sounds.release()
     }
 }

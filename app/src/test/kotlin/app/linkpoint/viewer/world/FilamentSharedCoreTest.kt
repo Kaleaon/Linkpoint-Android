@@ -174,7 +174,11 @@ class FilamentSharedCoreTest {
 
         assertEquals(unlitA, unlitB)
         val unlitDoubleSided = UnlitMaterialKey.of(faceA, textureNative = 42L, blend = false, doubleSided = true)
+        val unlitLinear = UnlitMaterialKey.of(faceA, textureNative = 42L, blend = false, outputLinear = true)
+        val unlitHud = UnlitMaterialKey.of(faceA, textureNative = 42L, blend = false, outputLinear = false)
         assertEquals(unlitA.hashCode(), unlitB.hashCode())
+        assertEquals(unlitA, unlitLinear)
+        assertNotEquals(unlitLinear, unlitHud)
         assertNotEquals(unlitA, unlitBlend)
         assertNotEquals(unlitA, unlitGlow)
         assertNotEquals(unlitA, unlitDoubleSided)

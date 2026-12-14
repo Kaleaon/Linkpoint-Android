@@ -7,6 +7,10 @@
         // additive on lit faces, so the fragment exceeds 1.0 and the Filament
         // bloom threshold fires. Zero on non-glowing faces.
         { type : float,  name : uGlow },
+        // Legacy RenderMaterials PRIM_ALPHA_MODE_EMISSIVE: when > 0.5, the diffuse
+        // texture alpha channel drives an emissive additive (`c.rgb * tex.a`) while
+        // the face remains opaque.
+        { type : float,  name : uEmissiveMask },
         { type : float,  name : uUseTexture },
         { type : float4, name : uUvXform },
         { type : float,  name : uRotation },

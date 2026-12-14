@@ -949,6 +949,15 @@ data class InventoryState(
         return false
     }
 
+    /** True when [folderId] is the Current Outfit folder (`FT_CURRENT_OUTFIT = 46`) or lies inside its subtree. */
+    fun isCurrentOutfitFolder(folderId: UUID): Boolean {
+        val cofId = currentOutfitFolderId()
+        return isInCurrentOutfit(folderId) || (cofId != null && isInSubtree(folderId, cofId))
+    }
+
+    /** True when [item] resides directly in Current Outfit or inside a subfolder under Current Outfit. */
+    fun isItemInCurrentOutfit(item: InventoryItem): Boolean = isCurrentOutfitFolder(item.parentId)
+
     /**
      * Returns a user-facing error message when [destinationFolderId] is not a valid destination for
      * a move, copy, or link operation, or `null` when the destination is allowed.

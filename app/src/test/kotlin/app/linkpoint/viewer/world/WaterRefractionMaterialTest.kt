@@ -174,7 +174,7 @@ class WaterRefractionMaterialTest {
         // The block runs after the analytic refracted colour is defined
         // (it replaces it) and before the caustics modulation (which
         // still applies to the sampled colour).
-        val refractedAt = src.indexOf("vec3 refracted = pow(clamp(materialParams.uFogColor")
+        val refractedAt = src.indexOf("vec3 refracted = clamp(fogLinear")
         val blockAt = src.indexOf("if (materialParams.uUseRefraction > 0.5) {")
         val causticAt = src.indexOf("refracted *= 1.0 + materialParams.uCaustics * 0.1 * caustic;")
         assertTrue("refracted colour present", refractedAt >= 0)
@@ -271,6 +271,12 @@ class WaterRefractionMaterialTest {
         assertTrue(
             "refraction View disables post-processing",
             r.contains("view.isPostProcessingEnabled = false"),
+        )
+        assertTrue(
+            "RefractionPass allocates R11F_G11F_B10F when supported with RGBA8 fallback",
+            r.contains("Texture.isTextureFormatSupported(engine, Texture.InternalFormat.R11F_G11F_B10F)") &&
+                r.contains("Texture.InternalFormat.R11F_G11F_B10F") &&
+                r.contains("Texture.InternalFormat.RGBA8"),
         )
     }
 
