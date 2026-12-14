@@ -109,6 +109,43 @@ data class InventoryFilterState(
     val hasActiveItemFilter: Boolean
         get() = assetFilter != InventoryAssetFilter.ALL || permissionFilters.isNotEmpty()
 }
+
+/**
+ * Pure immutable transition state for the competing category (`assetFilter`) and extra asset-type
+ * (`selectedAssetTypes`) filter chip groups in `InventoryScreen`.
+ */
+data class InventoryChipFilterSelection(
+    val filterState: InventoryFilterState = InventoryFilterState(),
+    val selectedAssetTypes: Set<Int> = emptySet(),
+) {
+    /** Selects a category chip and clears any active extra asset-type chips. */
+    fun selectAssetFilter(assetFilter: InventoryAssetFilter): InventoryChipFilterSelection = copy(
+        filterState = filterState.copy(assetFilter = assetFilter),
+        selectedAssetTypes = emptySet(),
+    )
+
+    /**
+     * Toggles an extra asset-type chip (e.g. Gesture, Script, Sound) and resets `assetFilter`
+     * to [InventoryAssetFilter.ALL] when activating it.
+     */
+    fun toggleExtraAssetType(assetType: Int): InventoryChipFilterSelection {
+        val activating = assetType !in selectedAssetTypes
+        val nextAssetTypes = if (activating) {
+            selectedAssetTypes + assetType
+        } else {
+            selectedAssetTypes - assetType
+        }
+        val nextFilterState = if (activating) {
+            filterState.copy(assetFilter = InventoryAssetFilter.ALL)
+        } else {
+            filterState
+        }
+        return copy(
+            filterState = nextFilterState,
+            selectedAssetTypes = nextAssetTypes,
+        )
+    }
+}
 data class InventoryActionCapabilities(
     val isProtectedSystemFolder: Boolean,
     val isTrashRootFolder: Boolean,

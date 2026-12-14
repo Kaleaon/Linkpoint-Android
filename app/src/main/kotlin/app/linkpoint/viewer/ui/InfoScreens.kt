@@ -1102,10 +1102,10 @@ fun InventoryScreen(host: ViewerHost) {
                             enabled = !mutationBusy,
                             onClick = {
                                 clearActiveSelection()
-                                baseFilterState = baseFilterState.copy(assetFilter = assetFilter)
-                                if (assetFilter == InventoryAssetFilter.ALL) {
-                                    selectedAssetTypes = emptySet()
-                                }
+                                val next = InventoryChipFilterSelection(baseFilterState, selectedAssetTypes)
+                                    .selectAssetFilter(assetFilter)
+                                baseFilterState = next.filterState
+                                selectedAssetTypes = next.selectedAssetTypes
                             },
                             label = { Text(stringResource(labelRes)) },
                             leadingIcon = if (selected && assetFilter != InventoryAssetFilter.ALL) {
@@ -1130,11 +1130,10 @@ fun InventoryScreen(host: ViewerHost) {
                             enabled = !mutationBusy,
                             onClick = {
                                 clearActiveSelection()
-                                selectedAssetTypes = if (selected) {
-                                    selectedAssetTypes - chip.assetType
-                                } else {
-                                    selectedAssetTypes + chip.assetType
-                                }
+                                val next = InventoryChipFilterSelection(baseFilterState, selectedAssetTypes)
+                                    .toggleExtraAssetType(chip.assetType)
+                                baseFilterState = next.filterState
+                                selectedAssetTypes = next.selectedAssetTypes
                             },
                             label = { Text(chip.label, maxLines = 1) },
                             leadingIcon = if (selected) {
