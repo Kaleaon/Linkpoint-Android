@@ -27,19 +27,27 @@ class IncomingCallRingtoneAndRoutingTest {
         var playCalls = 0
         var stopCalls = 0
         var currentlyPlaying = false
+        val activeTokens = LinkedHashSet<Long>()
+        val stoppedTokens = mutableListOf<Long>()
+        var onPlay: ((Long) -> Unit)? = null
 
-        override fun play(): Boolean {
+        override fun play(token: Long): Boolean {
             playCalls++
+            onPlay?.invoke(token)
+            val _ = activeTokens.add(token)
             currentlyPlaying = true
             return true
         }
 
-        override fun stop() {
-            stopCalls++
-            currentlyPlaying = false
+        override fun stop(token: Long) {
+            stoppedTokens += token
+            if (activeTokens.remove(token)) {
+                stopCalls++
+                currentlyPlaying = activeTokens.isNotEmpty()
+            }
         }
 
-        override fun isPlaying(): Boolean = currentlyPlaying
+        override fun isPlaying(token: Long): Boolean = currentlyPlaying && token in activeTokens
     }
 
     private class FakeFocusBridge : AppAudioFocusCoordinator.FocusBridge {
@@ -49,39 +57,57 @@ class IncomingCallRingtoneAndRoutingTest {
         var ringtoneAbandonCount = 0
         var mediaRequestCount = 0
         var mediaAbandonCount = 0
-        private var ringtoneListener: ((Int) -> Unit)? = null
+        private val activeVoiceTokens = LinkedHashSet<Long>()
+        private val activeRingtoneListeners = LinkedHashMap<Long, (Int) -> Unit>()
+        private val activeMediaTokens = LinkedHashSet<Long>()
 
-        override fun requestVoiceFocus(onFocusChange: (Int) -> Unit): Int {
+        override fun requestVoiceFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int {
             voiceRequestCount++
+            val _ = activeVoiceTokens.add(token)
             return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         }
 
-        override fun abandonVoiceFocus() {
-            voiceAbandonCount++
+        override fun abandonVoiceFocus(token: Long) {
+            if (activeVoiceTokens.remove(token)) {
+                voiceAbandonCount++
+            }
         }
 
-        override fun requestRingtoneFocus(onFocusChange: (Int) -> Unit): Int {
+        override fun requestRingtoneFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int {
             ringtoneRequestCount++
-            ringtoneListener = onFocusChange
+            val _ = activeRingtoneListeners.put(token, onFocusChange)
             return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         }
 
-        override fun abandonRingtoneFocus() {
-            ringtoneAbandonCount++
-            ringtoneListener = null
+        override fun abandonRingtoneFocus(token: Long) {
+            if (activeRingtoneListeners.remove(token) != null) {
+                ringtoneAbandonCount++
+            }
         }
 
-        override fun requestMediaFocus(onFocusChange: (Int) -> Unit): Int {
+        override fun requestMediaFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int {
             mediaRequestCount++
+            val _ = activeMediaTokens.add(token)
             return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         }
 
-        override fun abandonMediaFocus() {
-            mediaAbandonCount++
+        override fun abandonMediaFocus(token: Long) {
+            if (activeMediaTokens.remove(token)) {
+                mediaAbandonCount++
+            }
         }
 
         fun dispatchRingtoneFocusLoss(change: Int) {
-            ringtoneListener?.invoke(change)
+            activeRingtoneListeners.values.lastOrNull()?.invoke(change)
         }
     }
 
@@ -383,5 +409,71 @@ class IncomingCallRingtoneAndRoutingTest {
         assertEquals(0, ringtoneBridge.playCalls)
         assertEquals(0, focusBridge.ringtoneRequestCount)
         assertTrue(coordinator.isVoiceFocusActive)
+    }
+
+    @Test
+    fun `external permanent focus loss stops foreground ringtone and keeps parcel media paused until recovery`() = runTest {
+        val focusBridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(focusBridge)
+        val ringtoneBridge = FakeRingtoneBridge(isNativeLoopingSupported = true)
+        val controller = IncomingCallRingtoneController(
+            scope = this,
+            audioFocusCoordinator = coordinator,
+            bridge = ringtoneBridge,
+        )
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertEquals(1, focusBridge.mediaRequestCount)
+
+        controller.start("call-perm-loss")
+        assertTrue(controller.isRinging.value)
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+
+        // External app triggers AUDIOFOCUS_LOSS -> ringtone stops and parcel media stays PAUSED.
+        focusBridge.dispatchRingtoneFocusLoss(AudioManager.AUDIOFOCUS_LOSS)
+        assertFalse(controller.isRinging.value)
+        assertFalse(coordinator.isRingtoneFocusActive)
+        assertFalse(coordinator.isMediaFocusHeld)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertEquals(1, focusBridge.mediaRequestCount)
+        assertEquals(1, ringtoneBridge.stopCalls)
+
+        // Explicit user recovery restores parcel media focus.
+        assertEquals(MediaFocusState.GAINED, coordinator.requestMediaFocusRecovery())
+        assertEquals(2, focusBridge.mediaRequestCount)
+        assertTrue(coordinator.isMediaFocusHeld)
+    }
+
+    @Test
+    fun `superseded ringtone start orphan cleanup preserves newer ringtone playback and focus`() = runTest {
+        val focusBridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(focusBridge)
+        val ringtoneBridge = FakeRingtoneBridge(isNativeLoopingSupported = true)
+        val controller = IncomingCallRingtoneController(
+            scope = this,
+            audioFocusCoordinator = coordinator,
+            bridge = ringtoneBridge,
+        )
+
+        var firstToken = -1L
+        ringtoneBridge.onPlay = { token ->
+            if (firstToken == -1L) {
+                firstToken = token
+                // Simulate a second incoming call interleaving while the first call is in bridge.play().
+                controller.start("call-second")
+            }
+        }
+
+        controller.start("call-first")
+
+        assertTrue(controller.isRinging.value)
+        assertTrue(coordinator.isRingtoneFocusActive)
+        assertFalse(firstToken in ringtoneBridge.activeTokens)
+        assertEquals(1, ringtoneBridge.activeTokens.size)
+
+        controller.stop()
+        assertFalse(controller.isRinging.value)
+        assertFalse(coordinator.isRingtoneFocusActive)
+        assertTrue(ringtoneBridge.activeTokens.isEmpty())
     }
 }

@@ -154,24 +154,37 @@ class LocalUiSoundsTest {
         AppAudioFocusCoordinator.FocusBridge {
         var focusRequestCount = 0
         var focusAbandonCount = 0
+        private val activeUiChimeTokens = LinkedHashSet<Long>()
 
         override fun getAudioMode(): Int = currentAudioMode
         override fun getRingerMode(): Int = currentRingerMode
         override fun getCurrentInterruptionFilter(): Int = interruptionFilter
         override fun isSoundEffectsEnabled(): Boolean = soundEffectsOn
-        override fun requestVoiceFocus(onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        override fun abandonVoiceFocus() = Unit
-        override fun requestRingtoneFocus(onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        override fun abandonRingtoneFocus() = Unit
-        override fun requestMediaFocus(onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        override fun abandonMediaFocus() = Unit
-        override fun requestUiChimeFocus(): Int {
+        override fun requestVoiceFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        override fun abandonVoiceFocus(token: Long) = Unit
+        override fun requestRingtoneFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        override fun abandonRingtoneFocus(token: Long) = Unit
+        override fun requestMediaFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        override fun abandonMediaFocus(token: Long) = Unit
+        override fun requestUiChimeFocus(token: Long): Int {
             focusRequestCount++
+            val _ = activeUiChimeTokens.add(token)
             return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         }
 
-        override fun abandonUiChimeFocus() {
-            focusAbandonCount++
+        override fun abandonUiChimeFocus(token: Long) {
+            if (activeUiChimeTokens.remove(token)) {
+                focusAbandonCount++
+            }
         }
     }
 

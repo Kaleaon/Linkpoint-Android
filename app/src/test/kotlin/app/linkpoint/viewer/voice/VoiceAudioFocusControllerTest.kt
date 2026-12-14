@@ -586,24 +586,39 @@ class VoiceAudioFocusControllerTest {
         val focusCallLog = mutableListOf<String>()
         var voiceListener: ((Int) -> Unit)? = null
         val coordinatorBridge = object : AppAudioFocusCoordinator.FocusBridge {
-            override fun requestVoiceFocus(onFocusChange: (Int) -> Unit): Int {
+            private val activeVoiceListeners = LinkedHashMap<Long, (Int) -> Unit>()
+            private val activeMediaTokens = LinkedHashSet<Long>()
+
+            override fun requestVoiceFocus(
+                token: Long,
+                onFocusChange: (Int) -> Unit,
+            ): Int {
                 focusCallLog += "requestVoice"
+                val _ = activeVoiceListeners.put(token, onFocusChange)
                 voiceListener = onFocusChange
                 return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
             }
 
-            override fun abandonVoiceFocus() {
-                focusCallLog += "abandonVoice"
-                voiceListener = null
+            override fun abandonVoiceFocus(token: Long) {
+                if (activeVoiceListeners.remove(token) != null) {
+                    focusCallLog += "abandonVoice"
+                    voiceListener = activeVoiceListeners.values.lastOrNull()
+                }
             }
 
-            override fun requestMediaFocus(onFocusChange: (Int) -> Unit): Int {
+            override fun requestMediaFocus(
+                token: Long,
+                onFocusChange: (Int) -> Unit,
+            ): Int {
                 focusCallLog += "requestMedia"
+                val _ = activeMediaTokens.add(token)
                 return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
             }
 
-            override fun abandonMediaFocus() {
-                focusCallLog += "abandonMedia"
+            override fun abandonMediaFocus(token: Long) {
+                if (activeMediaTokens.remove(token)) {
+                    focusCallLog += "abandonMedia"
+                }
             }
         }
         val coordinator = AppAudioFocusCoordinator(coordinatorBridge)

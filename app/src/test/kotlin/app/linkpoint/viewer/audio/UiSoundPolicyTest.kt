@@ -35,10 +35,19 @@ class UiSoundPolicyTest {
                 ),
                 audioFocusCoordinator = AppAudioFocusCoordinator(
                     object : AppAudioFocusCoordinator.FocusBridge {
-                        override fun requestVoiceFocus(onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-                        override fun abandonVoiceFocus() = Unit
-                        override fun requestMediaFocus(onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-                        override fun abandonMediaFocus() = Unit
+                        override fun requestVoiceFocus(
+                            token: Long,
+                            onFocusChange: (Int) -> Unit,
+                        ): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+
+                        override fun abandonVoiceFocus(token: Long) = Unit
+
+                        override fun requestMediaFocus(
+                            token: Long,
+                            onFocusChange: (Int) -> Unit,
+                        ): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+
+                        override fun abandonMediaFocus(token: Long) = Unit
                     },
                 ),
                 isAppInForeground = { true },

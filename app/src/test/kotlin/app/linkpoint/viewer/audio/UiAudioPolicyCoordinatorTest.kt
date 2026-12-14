@@ -68,28 +68,45 @@ class UiAudioPolicyCoordinatorTest {
             return soundEffectsEnabled
         }
 
-        override fun requestVoiceFocus(onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        private val activeUiChimeTokens = LinkedHashSet<Long>()
+        private val activeMediaTokens = LinkedHashSet<Long>()
 
-        override fun abandonVoiceFocus() = Unit
+        override fun requestVoiceFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
 
-        override fun requestMediaFocus(onFocusChange: (Int) -> Unit): Int {
+        override fun abandonVoiceFocus(token: Long) = Unit
+
+        override fun requestMediaFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int {
             mediaRequestCount++
+            val _ = activeMediaTokens.add(token)
             return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         }
 
-        override fun abandonMediaFocus() {
-            mediaAbandonCount++
+        override fun abandonMediaFocus(token: Long) {
+            if (activeMediaTokens.remove(token)) {
+                mediaAbandonCount++
+            }
         }
 
-        override fun requestUiChimeFocus(): Int {
+        override fun requestUiChimeFocus(token: Long): Int {
             focusRequestCount++
             if (throwOnRequestFocus) error("requestAudioFocus failed")
+            if (nextFocusResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                val _ = activeUiChimeTokens.add(token)
+            }
             return nextFocusResult
         }
 
-        override fun abandonUiChimeFocus() {
-            focusAbandonCount++
-            if (throwOnAbandonFocus) error("abandonAudioFocusRequest failed")
+        override fun abandonUiChimeFocus(token: Long) {
+            if (activeUiChimeTokens.remove(token)) {
+                focusAbandonCount++
+                if (throwOnAbandonFocus) error("abandonAudioFocusRequest failed")
+            }
         }
 
         override fun invalidateCachedState() {
