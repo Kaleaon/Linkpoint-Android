@@ -452,4 +452,6 @@
     <string name="chat_queue_full_error">送信トレイがいっぱいです。再接続を待つか送信待ちのメッセージをキャンセルしてください。</string>
     <string name="notif_direct_reply_queued_status">送信待ち · 再接続後に送信されます</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
+    <string name="notif_channel_keyword_alerts_name">キーワード通知</string>
+    <string name="notif_channel_keyword_alerts_desc">Linkpoint がバックグラウンドのとき、監視中のチャットに指定キーワードが現れると高優先度で通知します</string>
 </resources>

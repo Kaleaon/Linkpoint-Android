@@ -63,6 +63,8 @@ import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.tools.SlurlDestination
+import app.linkpoint.viewer.KeywordAlertMatcher
+import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.R
@@ -445,6 +447,11 @@ private fun LocalChat(
     val localQueued = remember(queuedMessages) {
         queuedMessages.filter { it.target is OutboundChatTarget.LocalChat }
     }
+    val keywordAlertConfig by host.keywordAlertConfig.collectAsState()
+    val keywordMatcher = remember(keywordAlertConfig, host.session.selfName) {
+        KeywordAlertMatcher.compile(keywordAlertConfig, host.session.selfName)
+    }
+    val keywordHighlightColor = resolveKeywordHighlightColor(keywordAlertConfig.highlightStyle)
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val queueFullMsg = stringResource(R.string.chat_queue_full_error)
     val scope = rememberCoroutineScope()
@@ -526,6 +533,9 @@ private fun LocalChat(
             onOpenFullLog = onOpenFullLog,
             queuedMessages = localQueued,
             onCancelQueued = { val _ = host.cancelQueuedChatMessage(it) },
+            keywordMatcher = keywordMatcher,
+            keywordScope = KeywordAlertScope.LOCAL_CHAT,
+            keywordHighlightColor = keywordHighlightColor,
         )
         val cs = MaterialTheme.colorScheme
         val layout = LocalLinkpointLayout.current
@@ -1158,6 +1168,11 @@ private fun Messages(
                 val peerQueued = remember(queuedMessages, id) {
                     queuedMessages.filter { (it.target as? OutboundChatTarget.PrivateIm)?.peerId == id }
                 }
+                val keywordAlertConfig by host.keywordAlertConfig.collectAsState()
+                val keywordMatcher = remember(keywordAlertConfig, host.session.selfName) {
+                    KeywordAlertMatcher.compile(keywordAlertConfig, host.session.selfName)
+                }
+                val keywordHighlightColor = resolveKeywordHighlightColor(keywordAlertConfig.highlightStyle)
                 val transcriptMessages = remember(lines) { lines.map(ChatEntry::toTranscriptMessage) }
                 TranscriptList(
                     messages = transcriptMessages,
@@ -1170,6 +1185,9 @@ private fun Messages(
                     pendingLures = peerLures,
                     queuedMessages = peerQueued,
                     onCancelQueued = { val _ = host.cancelQueuedChatMessage(it) },
+                    keywordMatcher = keywordMatcher,
+                    keywordScope = KeywordAlertScope.PRIVATE_IM,
+                    keywordHighlightColor = keywordHighlightColor,
                     onAcceptLure = { lure ->
                         val _ = runConnectedSessionAction(
                             session = host.session,
@@ -1326,6 +1344,11 @@ private fun ConferenceConversationView(
 ) {
     var text by remember(conference.sessionId) { mutableStateOf("") }
     var showRoster by rememberSaveable(conference.sessionId) { mutableStateOf(false) }
+    val keywordAlertConfig by host.keywordAlertConfig.collectAsState()
+    val keywordMatcher = remember(keywordAlertConfig, host.session.selfName) {
+        KeywordAlertMatcher.compile(keywordAlertConfig, host.session.selfName)
+    }
+    val keywordHighlightColor = resolveKeywordHighlightColor(keywordAlertConfig.highlightStyle)
     val visibleEntries = remember(entries, mutedIds) {
         entries.filter { e -> e.fromId == null || e.fromId !in mutedIds }
     }
@@ -1413,13 +1436,17 @@ private fun ConferenceConversationView(
                     val ts = remember(line.timestampMs) {
                         chatTimeFmt.format(Instant.ofEpochMilli(line.timestampMs).atZone(ZoneId.systemDefault()))
                     }
+                    val isKeywordMatch = remember(line.id, line.text, line.outgoing, keywordMatcher) {
+                        !line.outgoing && keywordMatcher.matches(line.text, KeywordAlertScope.PRIVATE_IM)
+                    }
                     ThemedCard(
                         modifier = Modifier.fillMaxWidth(),
-                        containerColor = if (line.outgoing) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
-                        } else {
-                            null
+                        containerColor = when {
+                            isKeywordMatch -> keywordHighlightColor.copy(alpha = 0.14f)
+                            line.outgoing -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+                            else -> null
                         },
+                        border = if (isKeywordMatch) BorderStroke(1.dp, keywordHighlightColor.copy(alpha = 0.85f)) else null,
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1447,9 +1474,17 @@ private fun ConferenceConversationView(
                                     softWrap = false,
                                 )
                             }
-                            Text(
-                                text = line.text,
+                            LinkifiedMessageText(
+                                messageId = line.id,
+                                rawText = line.text,
+                                onLinkClick = { uri -> host.handleViewerUri(uri, sourceLabel = line.fromName) },
                                 style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                resolveAgentName = { host.session.knownName(it) },
+                                resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
+                                keywordMatcher = if (!line.outgoing) keywordMatcher else null,
+                                keywordScope = KeywordAlertScope.PRIVATE_IM,
+                                keywordHighlightColor = keywordHighlightColor,
                             )
                         }
                     }
@@ -2046,6 +2081,11 @@ private fun GroupsChat(
                     val groupQueued = remember(queuedMessages, gid) {
                         queuedMessages.filter { (it.target as? OutboundChatTarget.GroupChat)?.groupId == gid }
                     }
+                    val keywordAlertConfig by host.keywordAlertConfig.collectAsState()
+                    val keywordMatcher = remember(keywordAlertConfig, host.session.selfName) {
+                        KeywordAlertMatcher.compile(keywordAlertConfig, host.session.selfName)
+                    }
+                    val keywordHighlightColor = resolveKeywordHighlightColor(keywordAlertConfig.highlightStyle)
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                         val isWide = maxWidth >= 600.dp
                         val transcriptMessages = remember(lines) { lines.map(GroupChatEntry::toTranscriptMessage) }
@@ -2060,6 +2100,9 @@ private fun GroupsChat(
                                 mutedIds = mutedIds,
                                 queuedMessages = groupQueued,
                                 onCancelQueued = { val _ = host.cancelQueuedChatMessage(it) },
+                                keywordMatcher = keywordMatcher,
+                                keywordScope = KeywordAlertScope.GROUP_CHAT,
+                                keywordHighlightColor = keywordHighlightColor,
                                 onOpenProfile = { senderId, senderName -> host.openProfile(senderId, senderName) },
                                 onToggleBlock = { senderId, senderName, _, currentlyMuted ->
                                     val _ = runConnectedSessionAction(
@@ -2242,6 +2285,9 @@ private fun TranscriptList(
     onOpenFullLog: (() -> Unit)? = null,
     queuedMessages: List<QueuedChatMessage> = emptyList(),
     onCancelQueued: ((clientId: String) -> Unit)? = null,
+    keywordMatcher: KeywordAlertMatcher? = null,
+    keywordScope: KeywordAlertScope? = null,
+    keywordHighlightColor: Color = MaterialTheme.colorScheme.secondary,
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -2302,13 +2348,29 @@ private fun TranscriptList(
                     isMuted = isMuted,
                 )
             }
+            val isKeywordMatch = remember(
+                msg.id,
+                msg.bodyText,
+                msg.outgoing,
+                isMuted,
+                keywordMatcher,
+                keywordScope,
+            ) {
+                !msg.outgoing &&
+                    !isMuted &&
+                    keywordMatcher != null &&
+                    keywordScope != null &&
+                    keywordMatcher.matches(msg.bodyText, keywordScope)
+            }
             val bubbleBg = when {
+                isKeywordMatch -> keywordHighlightColor.copy(alpha = if (msg.isHistorical) 0.08f else 0.14f)
                 msg.isHistorical && msg.outgoing -> cs.primaryContainer.copy(alpha = 0.12f)
                 msg.isHistorical -> cs.surfaceContainerLow
                 msg.outgoing -> cs.primaryContainer.copy(alpha = 0.22f)
                 else -> cs.surfaceContainer
             }
             val bubbleBorder = when {
+                isKeywordMatch -> keywordHighlightColor.copy(alpha = if (msg.isHistorical) 0.55f else 0.85f)
                 msg.isHistorical && msg.outgoing -> cs.primary.copy(alpha = 0.24f)
                 msg.isHistorical -> cs.outlineVariant.copy(alpha = 0.40f)
                 msg.outgoing -> cs.primary.copy(alpha = 0.35f)
@@ -2378,6 +2440,9 @@ private fun TranscriptList(
                             color = bodyColor,
                             resolveAgentName = resolveAgentName,
                             resolveGroupName = resolveGroupName,
+                            keywordMatcher = if (!msg.outgoing && !isMuted) keywordMatcher else null,
+                            keywordScope = keywordScope,
+                            keywordHighlightColor = keywordHighlightColor,
                         )
                         for (dest in landmarks) {
                             LandmarkCard(

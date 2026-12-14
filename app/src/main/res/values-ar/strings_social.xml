@@ -532,4 +532,6 @@
     <string name="chat_queue_full_error">صندوق الصادر ممتلئ. انتظر إعادة الاتصال أو ألغِ رسالة في قائمة الانتظار.</string>
     <string name="notif_direct_reply_queued_status">في قائمة الانتظار · سيتم الإرسال عند إعادة الاتصال</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
+    <string name="notif_channel_keyword_alerts_name">تنبيهات الكلمات المفتاحية</string>
+    <string name="notif_channel_keyword_alerts_desc">تنبيهات عالية الأولوية عند ظهور الكلمات المفتاحية المخصصة في قنوات الدردشة المراقبة أثناء عمل Linkpoint في الخلفية</string>
 </resources>

@@ -484,4 +484,6 @@
     <string name="chat_queue_full_error">La bandeja de salida está llena. Espera a reconectar o cancela un mensaje en cola.</string>
     <string name="notif_direct_reply_queued_status">En cola · se enviará al reconectar</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
+    <string name="notif_channel_keyword_alerts_name">Alertas de palabras clave</string>
+    <string name="notif_channel_keyword_alerts_desc">Alertas de alta prioridad cuando aparecen palabras clave personalizadas en canales de chat supervisados en segundo plano</string>
 </resources>

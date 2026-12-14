@@ -648,4 +648,28 @@
     <string name="world_planet_leave">나가기</string>
     <string name="world_planet_leave_confirm_title">월드를 나가시겠습니까?</string>
     <string name="world_planet_leave_confirm_message">%1$s에서 나가고 로그인 화면으로 돌아가시겠습니까?</string>
+
+    <!-- Offline PlanetScreen HUD & movement controls -->
+    <string name="planet_readout_grounded">지상</string>
+    <string name="planet_readout_airborne">공중</string>
+    <string name="planet_readout_position">%1$.1f, %2$.1f, %3$.1f m · %4$s</string>
+    <string name="planet_status_subtitle">%1$s · 시드 %2$d · %3$s</string>
+    <string name="planet_action_leave">나가기</string>
+    <string name="planet_action_look_up">시선 ↑</string>
+    <string name="planet_action_look_up_cd">위 보기</string>
+    <string name="planet_action_look_down">시선 ↓</string>
+    <string name="planet_action_look_down_cd">아래 보기</string>
+    <string name="planet_action_turn_left_cd">왼쪽으로 회전</string>
+    <string name="planet_action_turn_right_cd">오른쪽으로 회전</string>
+    <string name="planet_action_strafe_left_cd">왼쪽으로 이동</string>
+    <string name="planet_action_strafe_right_cd">오른쪽으로 이동</string>
+    <string name="planet_action_forward_cd">앞으로 이동</string>
+    <string name="planet_action_backward_cd">뒤로 이동</string>
+    <string name="planet_action_jump">점프</string>
+    <string name="planet_action_fly">비행</string>
+    <string name="planet_action_fly_active">비행 ✓</string>
+    <string name="planet_fly_state_on">비행 중</string>
+    <string name="planet_fly_state_off">걷는 중</string>
+    <string name="planet_hold_state_held">누름</string>
+    <string name="planet_hold_state_released">해제됨</string>
 </resources>
