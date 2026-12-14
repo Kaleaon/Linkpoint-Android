@@ -11,6 +11,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
@@ -20,6 +23,7 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.IconCompat
+import androidx.core.net.toUri
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -63,7 +67,7 @@ enum class BackgroundNotificationChannel(
     ),
     GROUP_CHAT(
         channelId = "group_chat",
-        displayName = "Group Chat",
+        displayName = "Group Chat & Notices",
         description = "Incoming group chat messages and group notices while Linkpoint is in the background",
         importance = NotificationManager.IMPORTANCE_DEFAULT,
     ),
@@ -73,12 +77,30 @@ enum class BackgroundNotificationChannel(
         description = "Nearby local chat messages while Linkpoint is in the background",
         importance = NotificationManager.IMPORTANCE_DEFAULT,
     ),
+    INVENTORY_OFFERS(
+        channelId = "inventory_offers",
+        displayName = "Inventory Offers",
+        description = "Incoming inventory items, objects, and landmark offers while Linkpoint is in the background",
+        importance = NotificationManager.IMPORTANCE_HIGH,
+    ),
     WORLD_ALERTS(
         channelId = "world_alerts",
         displayName = "World Alerts",
-        description = "Teleport lures, friend requests, inventory offers, group invites, script dialogs, and simulator alerts",
+        description = "Teleport lures, friend requests, group invites, script dialogs, and simulator alerts while Linkpoint is in the background",
         importance = NotificationManager.IMPORTANCE_HIGH,
     ),
+    ;
+
+    /** Versioned Android NotificationChannel ID (e.g. `private_im_v1`) supporting API 26+ sound rotation. */
+    fun versionedChannelId(revision: Int): String = "${channelId}_v${revision.coerceAtLeast(1)}"
+}
+
+/** Per-category Android notification channel revision and custom tone URI configuration. */
+data class BackgroundNotificationChannelConfig(
+    val revision: Int = 1,
+    val toneUri: String? = null,
+) {
+    val normalizedRevision: Int get() = revision.coerceAtLeast(1)
 }
 
 /** Deep-link target destinations encoded into background notification [PendingIntent]s. */
@@ -189,6 +211,7 @@ internal class NotificationIdAllocator {
         KEY_SUMMARY -> SUMMARY_NOTIFICATION_ID
         KEY_LOCAL_CHAT -> LOCAL_CHAT_NOTIFICATION_ID
         KEY_WORLD_ALERTS -> WORLD_ALERTS_NOTIFICATION_ID
+        KEY_INVENTORY_OFFERS -> INVENTORY_OFFERS_NOTIFICATION_ID
         else -> dynamicIds.getOrPut(conversationKey) { nextDynamicId++ }
     }
 
@@ -197,6 +220,7 @@ internal class NotificationIdAllocator {
         add(SUMMARY_NOTIFICATION_ID)
         add(LOCAL_CHAT_NOTIFICATION_ID)
         add(WORLD_ALERTS_NOTIFICATION_ID)
+        add(INVENTORY_OFFERS_NOTIFICATION_ID)
         addAll(dynamicIds.values)
     }
 
@@ -206,11 +230,13 @@ internal class NotificationIdAllocator {
         const val SUMMARY_NOTIFICATION_ID = 2000
         const val LOCAL_CHAT_NOTIFICATION_ID = 2001
         const val WORLD_ALERTS_NOTIFICATION_ID = 2002
+        const val INVENTORY_OFFERS_NOTIFICATION_ID = 2003
         const val DYNAMIC_START_ID = 2100
 
         const val KEY_SUMMARY = "__summary__"
         const val KEY_LOCAL_CHAT = "local_chat"
         const val KEY_WORLD_ALERTS = "world_alerts"
+        const val KEY_INVENTORY_OFFERS = "inventory_offers"
     }
 }
 
@@ -414,9 +440,14 @@ internal class UnreadNotificationStore(
             snapshots.first().deepLink
         } else {
             val destination = when (highestChannel) {
-                BackgroundNotificationChannel.WORLD_ALERTS -> NotificationDestination.WORLD_ALERTS
+                BackgroundNotificationChannel.WORLD_ALERTS,
+                BackgroundNotificationChannel.INVENTORY_OFFERS,
+                -> NotificationDestination.WORLD_ALERTS
+
                 BackgroundNotificationChannel.PRIVATE_IM -> NotificationDestination.PRIVATE_IM
+
                 BackgroundNotificationChannel.GROUP_CHAT -> NotificationDestination.GROUP_CHAT
+
                 BackgroundNotificationChannel.LOCAL_CHAT -> NotificationDestination.LOCAL_CHAT
             }
             NotificationDeepLink(destination = destination, targetId = null)
@@ -465,7 +496,8 @@ internal class UnreadNotificationStore(
     }
 
     private fun channelPriority(channel: BackgroundNotificationChannel): Int = when (channel) {
-        BackgroundNotificationChannel.WORLD_ALERTS -> 4
+        BackgroundNotificationChannel.WORLD_ALERTS -> 5
+        BackgroundNotificationChannel.INVENTORY_OFFERS -> 4
         BackgroundNotificationChannel.PRIVATE_IM -> 3
         BackgroundNotificationChannel.GROUP_CHAT -> 2
         BackgroundNotificationChannel.LOCAL_CHAT -> 1
@@ -578,6 +610,12 @@ internal object ConversationBubblePolicy {
 /** Platform abstraction for registering channels and posting/cancelling notifications (testable on JVM). */
 internal interface BackgroundNotificationPoster {
     fun ensureChannelsRegistered()
+    fun rotateChannel(
+        channel: BackgroundNotificationChannel,
+        previousRevision: Int,
+        newRevision: Int,
+        toneUri: String?,
+    ) = Unit
     fun postConversation(snapshot: UnreadConversationSnapshot, silent: Boolean = false)
     fun postSummary(snapshot: UnreadSummarySnapshot)
     fun cancel(notificationId: Int)
@@ -588,6 +626,9 @@ internal interface BackgroundNotificationPoster {
 /** Android implementation using [NotificationManager], `MessagingStyle` for replyable chats, and `InboxStyle`. */
 internal class AndroidBackgroundNotificationPoster(
     private val context: Context,
+    private val channelConfigProvider: (BackgroundNotificationChannel) -> BackgroundNotificationChannelConfig = {
+        BackgroundNotificationChannelConfig()
+    },
     private val isChatBubblesEnabled: () -> Boolean = { true },
     private val sdkIntProvider: () -> Int = { Build.VERSION.SDK_INT },
 ) : BackgroundNotificationPoster {
@@ -595,22 +636,71 @@ internal class AndroidBackgroundNotificationPoster(
     @Volatile
     private var channelsRegistered = false
 
+    private fun activeChannelId(channel: BackgroundNotificationChannel): String = channel.versionedChannelId(channelConfigProvider(channel).normalizedRevision)
+
+    private fun notificationAudioAttributes(): AudioAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+        .build()
+
+    private fun resolveSoundUri(toneUri: String?): Uri? {
+        val defaultUri = runCatching {
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        }.getOrNull()
+        val parsed = toneUri?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+            runCatching { raw.toUri() }.getOrNull()
+        } ?: return defaultUri
+        val playable = runCatching { RingtoneManager.getRingtone(context, parsed) != null }.getOrDefault(false)
+        return if (playable) parsed else defaultUri
+    }
+
+    private fun createVersionedChannel(
+        nm: NotificationManager,
+        channel: BackgroundNotificationChannel,
+        versionedId: String,
+        toneUri: String?,
+    ) {
+        val androidChannel = NotificationChannel(versionedId, channel.displayName, channel.importance).apply {
+            description = channel.description
+            setShowBadge(channel.showBadge)
+            setSound(resolveSoundUri(toneUri), notificationAudioAttributes())
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                (channel == BackgroundNotificationChannel.PRIVATE_IM || channel == BackgroundNotificationChannel.GROUP_CHAT)
+            ) {
+                setAllowBubbles(true)
+            }
+        }
+        nm.createNotificationChannel(androidChannel)
+    }
+
     override fun ensureChannelsRegistered() {
         if (channelsRegistered) return
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         registerChannelsAndDeleteLegacy(
             deleteChannel = { legacyId -> nm.deleteNotificationChannel(legacyId) },
-            createChannel = { ch ->
-                val channel = NotificationChannel(ch.channelId, ch.displayName, ch.importance).apply {
-                    description = ch.description
-                    setShowBadge(ch.showBadge)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-                        (ch == BackgroundNotificationChannel.PRIVATE_IM || ch == BackgroundNotificationChannel.GROUP_CHAT)
-                    ) {
-                        setAllowBubbles(true)
-                    }
-                }
-                nm.createNotificationChannel(channel)
+            createChannel = { ch, versionedId, toneUri ->
+                createVersionedChannel(nm, ch, versionedId, toneUri)
+            },
+            configProvider = channelConfigProvider,
+        )
+        channelsRegistered = true
+    }
+
+    override fun rotateChannel(
+        channel: BackgroundNotificationChannel,
+        previousRevision: Int,
+        newRevision: Int,
+        toneUri: String?,
+    ) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        val _ = rotateVersionedChannel(
+            channel = channel,
+            previousRevision = previousRevision,
+            nextRevision = newRevision,
+            toneUri = toneUri,
+            deleteChannel = { oldId -> nm.deleteNotificationChannel(oldId) },
+            createChannel = { ch, versionedId, uri ->
+                createVersionedChannel(nm, ch, versionedId, uri)
             },
         )
         channelsRegistered = true
@@ -667,15 +757,22 @@ internal class AndroidBackgroundNotificationPoster(
         }
 
         val icon = when (snapshot.channel) {
-            BackgroundNotificationChannel.WORLD_ALERTS -> android.R.drawable.ic_dialog_info
+            BackgroundNotificationChannel.WORLD_ALERTS,
+            BackgroundNotificationChannel.INVENTORY_OFFERS,
+            -> android.R.drawable.ic_dialog_info
+
             else -> android.R.drawable.stat_notify_chat
         }
         val category = when (snapshot.channel) {
-            BackgroundNotificationChannel.WORLD_ALERTS -> NotificationCompat.CATEGORY_EVENT
+            BackgroundNotificationChannel.WORLD_ALERTS,
+            BackgroundNotificationChannel.INVENTORY_OFFERS,
+            -> NotificationCompat.CATEGORY_EVENT
+
             else -> NotificationCompat.CATEGORY_MESSAGE
         }
 
-        val builder = NotificationCompat.Builder(context, snapshot.channel.channelId)
+        val activeChannelId = activeChannelId(snapshot.channel)
+        val builder = NotificationCompat.Builder(context, activeChannelId)
             .setSmallIcon(icon)
             .setContentTitle(snapshot.title)
             .setContentText(snapshot.latestLine)
@@ -709,7 +806,7 @@ internal class AndroidBackgroundNotificationPoster(
                 context = context,
                 target = replyTarget,
                 notificationId = snapshot.notificationId,
-                channelId = snapshot.channel.channelId,
+                channelId = activeChannelId,
                 groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
             )?.let { builder.addAction(it) }
         }
@@ -950,7 +1047,7 @@ internal class AndroidBackgroundNotificationPoster(
             style.addLine(line)
         }
 
-        val notification = NotificationCompat.Builder(context, snapshot.channel.channelId)
+        val notification = NotificationCompat.Builder(context, activeChannelId(snapshot.channel))
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(summaryTitle)
             .setContentText(snapshot.inboxLines.firstOrNull() ?: summaryTitle)
@@ -1013,6 +1110,9 @@ internal class AndroidBackgroundNotificationPoster(
         BackgroundNotificationChannel.WORLD_ALERTS ->
             if (count == 1) "1 pending alert" else "$count pending alerts"
 
+        BackgroundNotificationChannel.INVENTORY_OFFERS ->
+            if (count == 1) "1 pending offer" else "$count pending offers"
+
         else ->
             if (count == 1) "1 unread message" else "$count unread messages"
     }
@@ -1068,6 +1168,8 @@ class BackgroundNotificationManager internal constructor(
     private val groupChatFlow: StateFlow<Map<UUID, List<GroupChatEntry>>> = session.groupChat,
     private val groupNoticesFlow: StateFlow<List<GroupNotice>> = session.groupNotices,
     private val conferenceChatFlow: StateFlow<Map<UUID, List<ConferenceChatEntry>>> = session.conferenceChat,
+    private val notifyInventoryOffers: StateFlow<Boolean> = MutableStateFlow(true),
+    private val offersFlow: StateFlow<List<PendingOffer>> = session.offers,
     private val notifyChatBubbles: StateFlow<Boolean> = MutableStateFlow(true),
 ) {
     constructor(
@@ -1078,7 +1180,11 @@ class BackgroundNotificationManager internal constructor(
         notifyPrivateIm: StateFlow<Boolean>,
         notifyGroupChat: StateFlow<Boolean>,
         notifyLocalChat: StateFlow<Boolean>,
+        notifyInventoryOffers: StateFlow<Boolean>,
         notifyWorldAlerts: StateFlow<Boolean>,
+        channelConfigProvider: (BackgroundNotificationChannel) -> BackgroundNotificationChannelConfig = {
+            BackgroundNotificationChannelConfig()
+        },
         notifyChatBubbles: StateFlow<Boolean> = MutableStateFlow(true),
     ) : this(
         session = session,
@@ -1090,8 +1196,10 @@ class BackgroundNotificationManager internal constructor(
         notifyWorldAlerts = notifyWorldAlerts,
         poster = AndroidBackgroundNotificationPoster(
             context = context.applicationContext,
+            channelConfigProvider = channelConfigProvider,
             isChatBubblesEnabled = { notifyChatBubbles.value },
         ),
+        notifyInventoryOffers = notifyInventoryOffers,
         notifyChatBubbles = notifyChatBubbles,
     )
 
@@ -1102,6 +1210,24 @@ class BackgroundNotificationManager internal constructor(
 
     fun ensureChannelsRegistered() {
         poster.ensureChannelsRegistered()
+    }
+
+    /**
+     * Rotates the Android `NotificationChannel` for [channel] from [previousRevision] to
+     * [newRevision] with [toneUri] so API 26+ devices immediately adopt the new custom tone.
+     */
+    fun rotateChannelTone(
+        channel: BackgroundNotificationChannel,
+        previousRevision: Int,
+        newRevision: Int,
+        toneUri: String?,
+    ) {
+        poster.rotateChannel(
+            channel = channel,
+            previousRevision = previousRevision,
+            newRevision = newRevision,
+            toneUri = toneUri,
+        )
     }
 
     internal fun isChatBubblesEnabled(): Boolean = notifyChatBubbles.value
@@ -1156,6 +1282,10 @@ class BackgroundNotificationManager internal constructor(
 
     fun clearWorldAlerts() {
         clearConversation(NotificationIdAllocator.KEY_WORLD_ALERTS)
+    }
+
+    fun clearInventoryOffers() {
+        clearConversation(NotificationIdAllocator.KEY_INVENTORY_OFFERS)
     }
 
     internal fun clearConversation(conversationKey: String) {
@@ -1330,6 +1460,26 @@ class BackgroundNotificationManager internal constructor(
         syncSummary()
     }
 
+    internal fun onNewInventoryOffer(alertKey: String, summaryLine: String, timestampMs: Long = clock()) {
+        val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
+        if (!newlySeen) return
+        if (appInForeground.value || session.doNotDisturb.value || !notifyInventoryOffers.value) return
+        val snapshot = store.appendMessage(
+            conversationKey = NotificationIdAllocator.KEY_INVENTORY_OFFERS,
+            channel = BackgroundNotificationChannel.INVENTORY_OFFERS,
+            title = "Inventory Offers",
+            lineText = summaryLine,
+            timestampMs = timestampMs.takeIf { it > 0L } ?: clock(),
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.WORLD_ALERTS,
+                displayName = "Inventory Offers",
+            ),
+            entryKey = alertKey,
+        ) ?: return
+        poster.postConversation(snapshot)
+        syncSummary()
+    }
+
     internal fun onNewWorldAlert(alertKey: String, summaryLine: String, timestampMs: Long = clock()) {
         val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
         if (!newlySeen) return
@@ -1351,18 +1501,28 @@ class BackgroundNotificationManager internal constructor(
     }
 
     internal fun onWorldAlertResolved(alertKey: String) {
-        synchronized(seenWorldAlertKeys) {
+        val _ = synchronized(seenWorldAlertKeys) {
             seenWorldAlertKeys.remove(alertKey)
         }
-        val (cancelledId, updatedSnapshot) = store.removeEntry(
-            conversationKey = NotificationIdAllocator.KEY_WORLD_ALERTS,
-            entryKey = alertKey,
+        val keysToCheck = listOf(
+            NotificationIdAllocator.KEY_WORLD_ALERTS,
+            NotificationIdAllocator.KEY_INVENTORY_OFFERS,
         )
-        if (cancelledId != null) {
-            poster.cancel(cancelledId)
-            syncSummary()
-        } else if (updatedSnapshot != null) {
-            poster.postConversation(updatedSnapshot)
+        var changed = false
+        for (conversationKey in keysToCheck) {
+            val (cancelledId, updatedSnapshot) = store.removeEntry(
+                conversationKey = conversationKey,
+                entryKey = alertKey,
+            )
+            if (cancelledId != null) {
+                poster.cancel(cancelledId)
+                changed = true
+            } else if (updatedSnapshot != null) {
+                poster.postConversation(updatedSnapshot)
+                changed = true
+            }
+        }
+        if (changed) {
             syncSummary()
         }
     }
@@ -1502,12 +1662,12 @@ class BackgroundNotificationManager internal constructor(
         scope.launch {
             var activeKeys = emptySet<String>()
             var firstEmission = true
-            session.offers.collect { offers ->
+            offersFlow.collect { offers ->
                 val currentByKey = offers.associateBy { offerAlertKey(it) }
                 if (firstEmission) {
                     firstEmission = false
                     activeKeys = currentByKey.keys
-                    synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.addAll(activeKeys) }
+                    val _ = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.addAll(activeKeys) }
                     return@collect
                 }
                 val removed = activeKeys - currentByKey.keys
@@ -1515,7 +1675,12 @@ class BackgroundNotificationManager internal constructor(
                 val added = currentByKey.keys - activeKeys
                 for (key in added) {
                     val offer = currentByKey[key] ?: continue
-                    onNewWorldAlert(key, formatOfferLine(offer))
+                    val line = formatOfferLine(offer)
+                    if (offer is PendingOffer.InventoryOffer) {
+                        onNewInventoryOffer(key, line)
+                    } else {
+                        onNewWorldAlert(key, line)
+                    }
                 }
                 activeKeys = currentByKey.keys
             }
@@ -1576,7 +1741,7 @@ class BackgroundNotificationManager internal constructor(
             var firstEmission = true
             session.notifications.collect { records ->
                 val unreadByKey = records
-                    .filter { it.status == NotificationStatus.UNREAD }
+                    .filter { it.status == NotificationStatus.UNREAD && it.kind != NotificationKind.GROUP_NOTICE }
                     .associateBy { recordAlertKey(it) }
                 if (firstEmission) {
                     firstEmission = false
@@ -1598,14 +1763,25 @@ class BackgroundNotificationManager internal constructor(
 
     companion object {
         const val GROUP_KEY_MESSAGES = "linkpoint_messages"
-        val LEGACY_CHANNEL_IDS: List<String> = listOf("localChat", "groupChat", "privateIM")
 
-        /** Legacy channel IDs from the retired parallel chat notification manager, deleted on registration. */
+        /** Legacy camelCase channel IDs from the retired parallel chat notification manager. */
         val RETIRED_LEGACY_CHANNEL_IDS: List<String> = listOf(
             "localChat",
             "groupChat",
             "privateIM",
         )
+
+        /** Legacy unversioned snake_case channel IDs replaced by versioned `*_vN` channels. */
+        val LEGACY_UNVERSIONED_CHANNEL_IDS: List<String> = listOf(
+            "private_im",
+            "group_chat",
+            "local_chat",
+            "inventory_offers",
+            "world_alerts",
+        )
+
+        /** All retired legacy channel IDs deleted once on startup so Android Settings shows only 5 channels. */
+        val LEGACY_CHANNEL_IDS: List<String> = RETIRED_LEGACY_CHANNEL_IDS + LEGACY_UNVERSIONED_CHANNEL_IDS
 
         fun privateImKey(targetId: UUID): String = "im:$targetId"
         fun conferenceChatKey(sessionId: UUID): String = "conference:$sessionId"
@@ -1635,6 +1811,8 @@ class BackgroundNotificationManager internal constructor(
             NotificationKind.SCRIPT_DIALOG -> record.referenceId ?: "notif:${record.id}"
 
             NotificationKind.SCRIPT_PERMISSION -> record.referenceId ?: "notif:${record.id}"
+
+            NotificationKind.GROUP_NOTICE -> "notice:${record.referenceId ?: record.id}"
 
             NotificationKind.SIMULATOR_ALERT,
             NotificationKind.WEB_LINK,
@@ -1688,16 +1866,20 @@ class BackgroundNotificationManager internal constructor(
             }
         }
 
-        /** Builds an Android intent that opens system notification settings for [channel]. */
-        fun buildChannelSettingsIntent(packageName: String, channel: BackgroundNotificationChannel): Intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
+        /** Builds an Android intent that opens system notification settings for [channel] at [revision]. */
+        fun buildChannelSettingsIntent(
+            packageName: String,
+            channel: BackgroundNotificationChannel,
+            revision: Int = 1,
+        ): Intent = Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
             putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
-            putExtra(Settings.EXTRA_CHANNEL_ID, channel.channelId)
+            putExtra(Settings.EXTRA_CHANNEL_ID, channel.versionedChannelId(revision))
         }
     }
 }
 
 /**
- * Registers the four canonical [BackgroundNotificationChannel] entries and deletes retired
+ * Registers the five canonical [BackgroundNotificationChannel] entries and deletes retired
  * legacy channel IDs (`localChat`, `groupChat`, `privateIM`) so Android system settings show
  * only the consolidated channels.
  */
@@ -1715,7 +1897,10 @@ internal fun registerBackgroundChannels(
 
 internal fun registerChannelsAndDeleteLegacy(
     deleteChannel: (String) -> Unit,
-    createChannel: (BackgroundNotificationChannel) -> Unit,
+    createChannel: (BackgroundNotificationChannel, String, String?) -> Unit,
+    configProvider: (BackgroundNotificationChannel) -> BackgroundNotificationChannelConfig = {
+        BackgroundNotificationChannelConfig()
+    },
 ) {
     for (legacyId in BackgroundNotificationManager.LEGACY_CHANNEL_IDS) {
         try {
@@ -1725,6 +1910,33 @@ internal fun registerChannelsAndDeleteLegacy(
         }
     }
     for (ch in BackgroundNotificationChannel.entries) {
-        createChannel(ch)
+        val cfg = configProvider(ch)
+        createChannel(ch, ch.versionedChannelId(cfg.normalizedRevision), cfg.toneUri)
     }
+}
+
+/**
+ * Rotates a category's Android `NotificationChannel` to [nextRevision] with [toneUri], deleting
+ * the prior versioned channel ID first so API 26+ devices pick up the updated custom sound.
+ * Returns the newly registered versioned channel ID.
+ */
+internal fun rotateVersionedChannel(
+    channel: BackgroundNotificationChannel,
+    previousRevision: Int,
+    nextRevision: Int,
+    toneUri: String?,
+    deleteChannel: (String) -> Unit,
+    createChannel: (BackgroundNotificationChannel, String, String?) -> Unit,
+): String {
+    val priorId = channel.versionedChannelId(previousRevision)
+    val nextId = channel.versionedChannelId(nextRevision)
+    if (priorId != nextId) {
+        try {
+            deleteChannel(priorId)
+        } catch (_: Exception) {
+            // Ignore OEM NotificationManager failures when deleting prior channel revision.
+        }
+    }
+    createChannel(channel, nextId, toneUri)
+    return nextId
 }

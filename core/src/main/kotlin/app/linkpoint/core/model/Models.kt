@@ -1946,6 +1946,28 @@ data class ScriptPermissionPrompt(
 
         /** Caution bitmask: financial debit (`0x0002`) and elevated transfer (`0x80000`). */
         const val CAUTION_PERMISSIONS = PERM_DEBIT or PERM_PRIVILEGED_DEBIT
+
+        /** Combined bitmask of all revocable LSL runtime permissions for `RevokePermissions`. */
+        const val ALL_REVOCABLE_PERMISSIONS =
+            PERM_DEBIT or
+                PERM_TAKE_CONTROLS or
+                PERM_REMAP_CONTROLS or
+                PERM_TRIGGER_ANIMATION or
+                PERM_ATTACH or
+                PERM_RELEASE_OWNERSHIP or
+                PERM_CHANGE_LINKS or
+                PERM_CHANGE_JOINTS or
+                PERM_CHANGE_PERMISSIONS or
+                PERM_TRACK_CAMERA or
+                PERM_CONTROL_CAMERA or
+                PERM_TELEPORT or
+                PERM_EXPERIENCE or
+                PERM_SILENT_ESTATE_MANAGEMENT or
+                PERM_OVERRIDE_ANIMATIONS or
+                PERM_RETURN_OBJECTS or
+                PERM_FORCE_SIT_AVATAR or
+                PERM_CHANGE_ENV or
+                PERM_PRIVILEGED_DEBIT
     }
 }
 

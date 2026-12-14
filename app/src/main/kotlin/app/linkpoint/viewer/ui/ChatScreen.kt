@@ -97,6 +97,8 @@ private val chatTimeFmt: DateTimeFormatter =
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChatScreen(host: ViewerHost) {
+    val sessionState by host.session.state.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
     val chat by host.session.chat.collectAsState()
     val chatUnread by host.session.chatUnreadState.collectAsState()
     val mutedIds by host.session.mutedIds.collectAsState()
@@ -195,6 +197,12 @@ fun ChatScreen(host: ViewerHost) {
             )
         }
         Column(Modifier.fillMaxSize()) {
+            if (!isConnected) {
+                SimulatorReconnectingBanner(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    testTag = "chat_reconnecting_banner",
+                )
+            }
             val pendingCall = incomingVoiceCall
             if (pendingCall != null) {
                 IncomingVoiceCallBanner(
@@ -264,6 +272,7 @@ fun ChatScreen(host: ViewerHost) {
                 "local" -> LocalChat(
                     host = host,
                     lines = chat.filter { it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM || it.kind == ChatKind.SYSTEM },
+                    isConnected = isConnected,
                     onOpenFullLog = { showLogsSheet = true },
                 )
 
@@ -271,6 +280,7 @@ fun ChatScreen(host: ViewerHost) {
                     host = host,
                     ims = chat.filter { it.kind == ChatKind.IM },
                     target = target,
+                    isConnected = isConnected,
                     conferenceTarget = conferenceTarget,
                     onOpenFullLog = { showLogsSheet = true },
                 )
@@ -278,6 +288,7 @@ fun ChatScreen(host: ViewerHost) {
                 else -> GroupsChat(
                     host = host,
                     groupTarget = groupTarget,
+                    isConnected = isConnected,
                     onOpenFullLog = { showLogsSheet = true },
                 )
             }
@@ -326,6 +337,7 @@ internal fun BubbleChatPanel(
 ) {
     val chat by host.session.chat.collectAsState()
     val connectionState by host.session.state.collectAsState()
+    val isConnected = connectionState == ConnectionState.CONNECTED
     val isGroup = deepLink?.destination == NotificationDestination.GROUP_CHAT
     val targetPair = remember(deepLink) {
         val targetId = deepLink?.targetId ?: return@remember null
@@ -388,6 +400,7 @@ internal fun BubbleChatPanel(
                 GroupsChat(
                     host = host,
                     groupTarget = targetPair,
+                    isConnected = isConnected,
                     clearNotificationOnOpen = false,
                 )
             } else {
@@ -395,6 +408,7 @@ internal fun BubbleChatPanel(
                     host = host,
                     ims = chat.filter { it.kind == ChatKind.IM },
                     target = targetPair,
+                    isConnected = isConnected,
                     clearNotificationOnOpen = false,
                 )
             }
@@ -406,9 +420,11 @@ internal fun BubbleChatPanel(
 private fun LocalChat(
     host: ViewerHost,
     lines: List<ChatEntry>,
+    isConnected: Boolean,
     onOpenFullLog: () -> Unit,
 ) {
     val mutedIds by host.session.mutedIds.collectAsState()
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
     var range by rememberSaveable { mutableStateOf(LocalChatRange.SAY) }
@@ -416,6 +432,11 @@ private fun LocalChat(
     var slashStatusAnnouncement by remember { mutableStateOf("") }
     var slashErrorAnnouncement by remember { mutableStateOf("") }
     var commandError by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(isConnected) {
+        if (isConnected && commandError == disconnectedMsg) {
+            commandError = null
+        }
+    }
 
     LaunchedEffect(text, inputFocused) {
         val shouldType = inputFocused && text.isNotBlank() && !text.trimStart().startsWith("/")
@@ -459,10 +480,16 @@ private fun LocalChat(
             selfId = host.session.selfId,
             mutedIds = mutedIds,
             onToggleBlock = { id, name, isObject, currentlyMuted ->
-                if (currentlyMuted) {
-                    host.session.unmuteEntity(id, name)
-                } else {
-                    host.session.muteEntity(id, name, isObject = isObject)
+                val _ = runConnectedSessionAction(
+                    session = host.session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = { commandError = it },
+                ) {
+                    if (currentlyMuted) {
+                        host.session.unmuteEntity(id, name)
+                    } else {
+                        host.session.muteEntity(id, name, isObject = isObject)
+                    }
                 }
             },
             onOpenProfile = { id, name -> host.openProfile(id, name) },
@@ -586,11 +613,13 @@ private fun Messages(
     host: ViewerHost,
     ims: List<ChatEntry>,
     target: Pair<UUID, String>?,
+    isConnected: Boolean,
     conferenceTarget: Pair<UUID, String>? = null,
     clearNotificationOnOpen: Boolean = true,
     onOpenFullLog: (() -> Unit)? = null,
 ) {
     val mutedIds by host.session.mutedIds.collectAsState()
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val offers by host.session.offers.collectAsState()
     val conferenceSessions by host.session.conferenceSessions.collectAsState()
     val conferenceChat by host.session.conferenceChat.collectAsState()
@@ -895,6 +924,12 @@ private fun Messages(
         val peerIsTyping = id in typingPeers
         val blocked = id in mutedIds
         var text by remember(id) { mutableStateOf("") }
+        var imError by remember(id) { mutableStateOf<String?>(null) }
+        LaunchedEffect(isConnected) {
+            if (isConnected && imError == disconnectedMsg) {
+                imError = null
+            }
+        }
         var inputFocused by remember(id) { mutableStateOf(false) }
         LaunchedEffect(id, text, inputFocused) {
             if (inputFocused && text.isNotBlank()) {
@@ -992,11 +1027,18 @@ private fun Messages(
             }
             if (id != me) {
                 ThemedButton(
+                    enabled = isConnected,
                     onClick = {
-                        if (blocked) {
-                            host.session.unmuteEntity(id, openName)
-                        } else {
-                            host.session.muteEntity(id, openName, isObject = false)
+                        val _ = runConnectedSessionAction(
+                            session = host.session,
+                            disconnectedMessage = disconnectedMsg,
+                            onDisconnected = { imError = it },
+                        ) {
+                            if (blocked) {
+                                host.session.unmuteEntity(id, openName)
+                            } else {
+                                host.session.muteEntity(id, openName, isObject = false)
+                            }
                         }
                     },
                     variant = ThemedButtonVariant.TEXT,
@@ -1018,13 +1060,35 @@ private fun Messages(
             selfId = me,
             mutedIds = mutedIds,
             pendingLures = peerLures,
-            onAcceptLure = { lure -> host.session.acceptOffer(lure) },
-            onDeclineLure = { lure -> host.session.declineOffer(lure) },
+            onAcceptLure = { lure ->
+                val _ = runConnectedSessionAction(
+                    session = host.session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = { imError = it },
+                ) {
+                    host.session.acceptOffer(lure)
+                }
+            },
+            onDeclineLure = { lure ->
+                val _ = runConnectedSessionAction(
+                    session = host.session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = { imError = it },
+                ) {
+                    host.session.declineOffer(lure)
+                }
+            },
             onToggleBlock = { senderId, senderName, isObject, currentlyMuted ->
-                if (currentlyMuted) {
-                    host.session.unmuteEntity(senderId, senderName)
-                } else {
-                    host.session.muteEntity(senderId, senderName, isObject = isObject)
+                val _ = runConnectedSessionAction(
+                    session = host.session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = { imError = it },
+                ) {
+                    if (currentlyMuted) {
+                        host.session.unmuteEntity(senderId, senderName)
+                    } else {
+                        host.session.muteEntity(senderId, senderName, isObject = isObject)
+                    }
                 }
             },
             onOpenProfile = { senderId, senderName -> host.openProfile(senderId, senderName) },
@@ -1050,16 +1114,29 @@ private fun Messages(
         }
         Composer(
             text = text,
-            onText = { text = it },
+            onText = {
+                text = it
+                imError = null
+            },
             hint = stringResource(R.string.chat_message_hint, openName),
+            errorMessage = imError,
             onFocusChange = { focused ->
                 inputFocused = focused
                 host.worldInput.textInputFocused = focused
             },
         ) {
             host.session.setImTyping(id, false)
-            host.session.sendInstantMessage(id, text, peerName = openName)
-            text = ""
+            if (runConnectedSessionAction(
+                    session = host.session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = { imError = it },
+                ) {
+                    host.session.sendInstantMessage(id, text, peerName = openName)
+                }
+            ) {
+                imError = null
+                text = ""
+            }
         }
     }
 }
@@ -1357,9 +1434,11 @@ private fun ConferenceConversationView(
 private fun GroupsChat(
     host: ViewerHost,
     groupTarget: Pair<UUID, String>?,
+    isConnected: Boolean,
     clearNotificationOnOpen: Boolean = true,
     onOpenFullLog: (() -> Unit)? = null,
 ) {
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val groups by host.session.groups.collectAsState()
     val groupChat by host.session.groupChat.collectAsState()
     val activeSessions by host.session.activeGroupSessions.collectAsState()
@@ -1594,7 +1673,13 @@ private fun GroupsChat(
         val currentGroupUnread = unreadGroups[gid] ?: 0
         LaunchedEffect(gid) {
             host.session.markGroupChatRead(gid)
-            host.session.startGroupSession(gid)
+        }
+        LaunchedEffect(gid, isConnected) {
+            if (isConnected) {
+                val _ = runConnectedSessionAction(host.session) {
+                    host.session.startGroupSession(gid)
+                }
+            }
         }
         LaunchedEffect(gid, currentGroupUnread) {
             if (currentGroupUnread > 0) {
@@ -1637,6 +1722,12 @@ private fun GroupsChat(
         }
 
         var text by remember(gid) { mutableStateOf("") }
+        var groupError by remember(gid) { mutableStateOf<String?>(null) }
+        LaunchedEffect(isConnected) {
+            if (isConnected && groupError == disconnectedMsg) {
+                groupError = null
+            }
+        }
         val groupCtx = LocalContext.current
         val groupScope = rememberCoroutineScope()
         val groupMicPermLauncher = rememberLauncherForActivityResult(
@@ -1740,9 +1831,18 @@ private fun GroupsChat(
                 }
                 if (gid in activeSessions) {
                     ThemedButton(
+                        enabled = isConnected,
                         onClick = {
-                            host.session.leaveGroupSession(gid)
-                            openGroupId = null
+                            if (runConnectedSessionAction(
+                                    session = host.session,
+                                    disconnectedMessage = disconnectedMsg,
+                                    onDisconnected = { groupError = it },
+                                ) {
+                                    host.session.leaveGroupSession(gid)
+                                }
+                            ) {
+                                openGroupId = null
+                            }
                         },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -1797,10 +1897,16 @@ private fun GroupsChat(
                         mutedIds = mutedIds,
                         onOpenProfile = { senderId, senderName -> host.openProfile(senderId, senderName) },
                         onToggleBlock = { senderId, senderName, _, currentlyMuted ->
-                            if (currentlyMuted) {
-                                host.session.unmuteEntity(senderId, senderName)
-                            } else {
-                                host.session.muteEntity(senderId, senderName, isObject = false)
+                            val _ = runConnectedSessionAction(
+                                session = host.session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { groupError = it },
+                            ) {
+                                if (currentlyMuted) {
+                                    host.session.unmuteEntity(senderId, senderName)
+                                } else {
+                                    host.session.muteEntity(senderId, senderName, isObject = false)
+                                }
                             }
                         },
                         onTeleportLandmark = { dest ->
@@ -1831,10 +1937,16 @@ private fun GroupsChat(
                                 onClose = { showRoster = false },
                                 onOpenProfile = { pid, pname -> host.openProfile(pid, pname) },
                                 onToggleBlock = { pid, pname, isBlocked ->
-                                    if (isBlocked) {
-                                        host.session.unmuteEntity(pid, pname)
-                                    } else {
-                                        host.session.muteEntity(pid, pname, isObject = false)
+                                    val _ = runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { groupError = it },
+                                    ) {
+                                        if (isBlocked) {
+                                            host.session.unmuteEntity(pid, pname)
+                                        } else {
+                                            host.session.muteEntity(pid, pname, isObject = false)
+                                        }
                                     }
                                 },
                             )
@@ -1859,10 +1971,16 @@ private fun GroupsChat(
                                     host.openProfile(pid, pname)
                                 },
                                 onToggleBlock = { pid, pname, isBlocked ->
-                                    if (isBlocked) {
-                                        host.session.unmuteEntity(pid, pname)
-                                    } else {
-                                        host.session.muteEntity(pid, pname, isObject = false)
+                                    val _ = runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { groupError = it },
+                                    ) {
+                                        if (isBlocked) {
+                                            host.session.unmuteEntity(pid, pname)
+                                        } else {
+                                            host.session.muteEntity(pid, pname, isObject = false)
+                                        }
                                     }
                                 },
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1874,12 +1992,25 @@ private fun GroupsChat(
 
             Composer(
                 text = text,
-                onText = { text = it },
+                onText = {
+                    text = it
+                    groupError = null
+                },
                 hint = stringResource(R.string.chat_message_hint, resolvedGroupName),
+                errorMessage = groupError,
                 onFocusChange = { host.worldInput.textInputFocused = it },
             ) {
-                host.session.sendGroupChat(gid, text)
-                text = ""
+                if (runConnectedSessionAction(
+                        session = host.session,
+                        disconnectedMessage = disconnectedMsg,
+                        onDisconnected = { groupError = it },
+                    ) {
+                        host.session.sendGroupChat(gid, text)
+                    }
+                ) {
+                    groupError = null
+                    text = ""
+                }
             }
         }
     }

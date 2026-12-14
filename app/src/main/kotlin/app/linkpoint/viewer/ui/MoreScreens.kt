@@ -893,6 +893,7 @@ fun MoreScreen(
                 onOpenControls = { openRoute(MoreScreen.CONTROLS, pushCurrent = true) },
                 onOpenBugReports = { openRoute(MoreScreen.DIAGNOSTICS, pushCurrent = true) },
                 onOpenDeveloperSettings = { openRoute(MoreScreen.DEVELOPER_SETTINGS, pushCurrent = true) },
+                onOpenSoundNotifications = { openRoute(MoreScreen.SOUND, pushCurrent = true) },
             )
 
             MoreScreen.DEVELOPER_SETTINGS -> DeveloperSettingsScreen(
@@ -1303,6 +1304,7 @@ internal fun SettingsScreen(
     onOpenControls: () -> Unit = {},
     onOpenBugReports: () -> Unit = {},
     onOpenDeveloperSettings: () -> Unit = {},
+    onOpenSoundNotifications: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -1320,6 +1322,8 @@ internal fun SettingsScreen(
     val antiAliasingMode by host.antiAliasingMode.collectAsState()
     val ssaoQuality by host.ssaoQuality.collectAsState()
     val ssrEnabled by host.ssrEnabled.collectAsState()
+    val bounceLightLevel by host.bounceLightLevel.collectAsState()
+    val adaptiveExposure by host.adaptiveExposure.collectAsState()
     val drawDistanceMeters by host.drawDistanceMeters.collectAsState()
     val maxDrawnObjects by host.maxDrawnObjects.collectAsState()
     val lodFactor by host.lodFactor.collectAsState()
@@ -1365,6 +1369,8 @@ internal fun SettingsScreen(
             shadowDetail,
             shadowScale,
             glowOn,
+            bounceLightLevel,
+            adaptiveExposure,
             skyIbl,
             gpuSkinning,
             vramBudgetMb,
@@ -1383,6 +1389,8 @@ internal fun SettingsScreen(
                     shadowDetail = shadowDetail,
                     shadowResolutionScale = shadowScale,
                     glowOn = glowOn,
+                    bounceLightLevel = bounceLightLevel,
+                    adaptiveExposure = adaptiveExposure,
                     dynamicSkyIbl = skyIbl,
                     gpuSkinningEnabled = gpuSkinning,
                     vramBudgetMb = vramBudgetMb,
@@ -1498,6 +1506,7 @@ internal fun SettingsScreen(
                 NotificationsSettingsPanel(
                     host = host,
                     presetGroup = activeGroup,
+                    onOpenSoundNotifications = onOpenSoundNotifications,
                 )
             }
             item(key = SETTINGS_CONNECTION_PANEL_KEY) {
@@ -2109,6 +2118,12 @@ internal fun SettingsScreen(
                 )
             }
             storageAndCacheSettingsItems(host)
+            item(key = "settings_backup_restore_reset_panel") {
+                BackupRestoreResetSection(
+                    host = host,
+                    accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.STORAGE, activeGroup, cs, lp),
+                )
+            }
             item(key = "settings_diagnostics_panel") {
                 ThemedToolPanel(
                     title = "Developer Settings, Diagnostics & Bug Reporting",
@@ -2357,8 +2372,15 @@ internal fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.
                 .putExtra(LocalGridService.EXTRA_ENABLED, run)
                 .putExtra(LocalGridService.EXTRA_SHAREABLE, lan)
         if (run) {
-            androidx.core.content.ContextCompat
-                .startForegroundService(context, intent)
+            try {
+                context.startForegroundService(intent)
+            } catch (e: Exception) {
+                enabled = false
+                prefs.localGridEnabled = false
+                LocalGridRuntime.update(
+                    LocalGridStatus.Failed(e.message ?: "Could not start Local Region foreground service"),
+                )
+            }
         } else {
             context.stopService(intent)
             LocalGridRuntime.update(LocalGridStatus.Stopped)

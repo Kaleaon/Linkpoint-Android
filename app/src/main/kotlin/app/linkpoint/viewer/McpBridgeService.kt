@@ -18,9 +18,18 @@ import app.linkpoint.core.mcp.McpRelayProtocol
 import app.linkpoint.core.mcp.McpSessionBridge
 import app.linkpoint.core.mcp.McpUrlValidation
 import app.linkpoint.viewer.data.Prefs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.Collections
@@ -28,6 +37,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 /** Live runtime status of Linkpoint's embedded MCP Server. */
 sealed interface McpRuntimeStatus {
@@ -58,7 +68,9 @@ object McpRuntime {
     val relayState: StateFlow<McpRelayConnectionState> = _relayState.asStateFlow()
 
     @Volatile var policyController: McpPolicyController? = null
+
     @Volatile var sessionBridge: McpSessionBridge? = null
+
     @Volatile var isSessionConnected: () -> Boolean = { false }
 
     internal fun updateStatus(next: McpRuntimeStatus) {
@@ -82,9 +94,36 @@ object McpRuntime {
  * [onTimeout] so it never crashes on foreground service timeout.
  */
 open class McpBridgeService : Service() {
+    internal data class StartRequest(
+        val action: String?,
+        val enabled: Boolean,
+        val accessScope: McpAccessScope,
+        val port: Int,
+        val rawPublicUrl: String,
+        val hasPublicUrlExtra: Boolean,
+        val rawRelayUrl: String,
+        val hasRelayUrlExtra: Boolean,
+        val bearerToken: String,
+        val relayToken: String,
+    )
+
+    internal open val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+
+    private val serviceJob = SupervisorJob()
+    private val serviceScope by lazy { CoroutineScope(serviceJob + ioDispatcher) }
+    private val serverLock = Any()
+    private val startupGeneration = AtomicLong(0L)
+
     @Volatile internal var server: McpLocalServer? = null
+
     @Volatile internal var relayClient: McpOkHttpRelayClient? = null
+
+    @Volatile private var startupJob: Job? = null
+
+    @Volatile private var isDestroyed = false
+
     @Volatile private var idleWatchdogExecutor: ScheduledExecutorService? = null
+
     @Volatile private var idleWatchdogFuture: ScheduledFuture<*>? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -96,7 +135,8 @@ open class McpBridgeService : Service() {
             return START_NOT_STICKY
         }
 
-        if (intent.action == ACTION_KILL_SWITCH) {
+        val request = readStartRequest(intent)
+        if (request.action == ACTION_KILL_SWITCH) {
             val bridge = McpRuntime.sessionBridge
             McpRuntime.policyController?.triggerKillSwitch("Notification") {
                 bridge?.onKillSwitchTriggered()
@@ -105,9 +145,8 @@ open class McpBridgeService : Service() {
             return START_NOT_STICKY
         }
 
-        val prefs = Prefs(this)
-        val enabled = intent.getBooleanExtra(EXTRA_ENABLED, prefs.mcpEnabled)
-        if (!enabled) {
+        if (!request.enabled) {
+            tryPromoteForegroundForStop("Stopping MCP server...")
             shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = true, startId = startId)
             return START_NOT_STICKY
         }
@@ -115,123 +154,143 @@ open class McpBridgeService : Service() {
         val policy = McpRuntime.policyController
         val bridge = McpRuntime.sessionBridge
         if (policy == null || bridge == null) {
+            tryPromoteForegroundForStop("MCP server unavailable")
             McpRuntime.updateStatus(McpRuntimeStatus.Failed("Viewer session is not initialized yet."))
-            stopForegroundNotification()
-            requestStopSelf(startId)
+            shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = false, startId = startId)
             return START_NOT_STICKY
         }
 
-        val scopeArg = intent.getStringExtra(EXTRA_SCOPE)?.let { raw ->
-            runCatching { McpAccessScope.valueOf(raw) }.getOrNull()
-        }
-        val accessScope = scopeArg ?: if (intent.hasExtra(EXTRA_LAN_ENABLED)) {
-            if (intent.getBooleanExtra(EXTRA_LAN_ENABLED, prefs.mcpLanEnabled)) {
-                McpAccessScope.LAN
-            } else {
-                McpAccessScope.LOOPBACK
-            }
-        } else {
-            prefs.mcpAccessScope
-        }
-        val port = intent.getIntExtra(EXTRA_PORT, prefs.mcpPort)
-        val rawPublicUrl = intent.getStringExtra(EXTRA_PUBLIC_URL) ?: prefs.mcpPublicEndpointUrl
-        val rawRelayUrl = intent.getStringExtra(EXTRA_RELAY_URL) ?: prefs.mcpRelayUrl
-
-        prefs.mcpAccessScope = accessScope
-        prefs.mcpPort = port
-        if (intent.hasExtra(EXTRA_PUBLIC_URL)) prefs.mcpPublicEndpointUrl = rawPublicUrl
-        if (intent.hasExtra(EXTRA_RELAY_URL)) prefs.mcpRelayUrl = rawRelayUrl
-        prefs.mcpEnabled = true
-
+        persistStartPrefs(request)
         cancelIdleWatchdog()
-        stopServerAndRelay()
+        cancelStartupAndStopServerAndRelay()
         McpRuntime.updateStatus(McpRuntimeStatus.Starting)
 
         try {
-            startForegroundNow("Starting MCP server (${accessScope.label})...")
-
-            val token = prefs.mcpBearerToken
-            var validatedPublicUrl: String? = null
-            var publicHosts = emptySet<String>()
-            if (accessScope == McpAccessScope.REMOTE_PUBLIC && rawPublicUrl.isNotBlank()) {
-                when (val check = McpRelayProtocol.validatePublicEndpointUrl(rawPublicUrl)) {
-                    is McpUrlValidation.Invalid -> throw IllegalArgumentException(check.reason)
-                    is McpUrlValidation.Valid -> {
-                        validatedPublicUrl = check.normalizedUrl
-                        publicHosts = setOf(check.host)
-                    }
-                }
-            }
-
-            val (advertisedHost, bindAddress) = resolveBindAndAdvertisedHost(accessScope) {
-                resolveWifiIpv4Address()
-            }
-
-            val instance = McpLocalServer(
-                policy = policy,
-                bridge = bridge,
-                bearerToken = token,
-                advertisedHost = advertisedHost,
-                bindAddress = bindAddress,
-                port = port,
-                accessScope = accessScope,
-                allowedPublicHosts = publicHosts,
-                publicEndpointUrl = validatedPublicUrl,
-            ).start()
-            server = instance
-            val ep = instance.endpoint
-
-            var activeRelayUrl: String? = null
-            if (accessScope == McpAccessScope.INTERNET_RELAY) {
-                val relayToken = prefs.mcpRelayToken
-                val relay = McpOkHttpRelayClient(
-                    rawRelayUrl = rawRelayUrl,
-                    relayRegistrationToken = relayToken,
-                    mcpServer = instance,
-                    onStateChanged = { st ->
-                        McpRuntime.updateRelayState(st)
-                        if (server != null) {
-                            updateNotification("Internet Relay · ${st.statusText}")
-                        }
-                    },
-                )
-                relay.start()
-                relayClient = relay
-                activeRelayUrl = rawRelayUrl.trim()
-            } else {
-                McpRuntime.updateRelayState(McpRelayConnectionState(statusText = "Off (${accessScope.label})"))
-            }
-
-            val lanFlag = accessScope == McpAccessScope.LAN || accessScope == McpAccessScope.REMOTE_PUBLIC
-            val localUrl = if (accessScope == McpAccessScope.REMOTE_PUBLIC) {
-                "http://${ep.bindAddress}:${ep.port}/mcp"
-            } else {
-                ep.mcpUrl
-            }
-            McpRuntime.updateStatus(
-                McpRuntimeStatus.Running(
-                    endpointUrl = ep.mcpUrl,
-                    lanEnabled = lanFlag,
-                    port = ep.port,
-                    scope = accessScope,
-                    localLoopbackUrl = localUrl,
-                    publicEndpointUrl = validatedPublicUrl,
-                    relayUrl = activeRelayUrl,
-                    tlsEnabled = ep.tlsEnabled,
-                    tlsCertFingerprintSha256 = ep.tlsCertSha256Fingerprint,
-                ),
-            )
-            val modeLabel = when (accessScope) {
-                McpAccessScope.LOOPBACK -> "Device only · ${ep.mcpUrl}"
-                McpAccessScope.LAN -> "Wi-Fi / LAN TLS · ${ep.mcpUrl}"
-                McpAccessScope.REMOTE_PUBLIC -> "Internet Tunnel · ${ep.mcpUrl}"
-                McpAccessScope.INTERNET_RELAY -> "Internet WSS Relay · ${activeRelayUrl ?: "Connecting"}"
-            }
-            updateNotification(modeLabel)
-            startIdleWatchdog()
+            startForegroundNow("Starting MCP server (${request.accessScope.label})...")
         } catch (e: Exception) {
             McpRuntime.updateStatus(McpRuntimeStatus.Failed(e.message ?: "Could not start MCP server"))
             shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = false, startId = startId)
+            return START_NOT_STICKY
+        }
+
+        val accessScope = request.accessScope
+        val port = request.port
+        val rawPublicUrl = request.rawPublicUrl
+        val rawRelayUrl = request.rawRelayUrl
+        val token = request.bearerToken
+        val relayToken = request.relayToken
+        val generation = startupGeneration.incrementAndGet()
+
+        startupJob = serviceScope.launch {
+            try {
+                var validatedPublicUrl: String? = null
+                var publicHosts = emptySet<String>()
+                if (accessScope == McpAccessScope.REMOTE_PUBLIC && rawPublicUrl.isNotBlank()) {
+                    when (val check = McpRelayProtocol.validatePublicEndpointUrl(rawPublicUrl)) {
+                        is McpUrlValidation.Invalid -> throw IllegalArgumentException(check.reason)
+
+                        is McpUrlValidation.Valid -> {
+                            validatedPublicUrl = check.normalizedUrl
+                            publicHosts = setOf(check.host)
+                        }
+                    }
+                }
+
+                val (advertisedHost, bindAddress) = resolveBindAndAdvertisedHost(accessScope) {
+                    resolveWifiIpv4Address()
+                }
+                ensureActive()
+
+                val instance = createAndStartServer(
+                    policy = policy,
+                    bridge = bridge,
+                    bearerToken = token,
+                    advertisedHost = advertisedHost,
+                    bindAddress = bindAddress,
+                    port = port,
+                    accessScope = accessScope,
+                    allowedPublicHosts = publicHosts,
+                    publicEndpointUrl = validatedPublicUrl,
+                )
+                val installed = synchronized(serverLock) {
+                    if (!isActive || isDestroyed || startupGeneration.get() != generation) {
+                        false
+                    } else {
+                        server = instance
+                        true
+                    }
+                }
+                if (!installed) {
+                    val _ = runCatching { instance.close() }
+                    return@launch
+                }
+
+                val ep = instance.endpoint
+                var activeRelayUrl: String? = null
+                if (accessScope == McpAccessScope.INTERNET_RELAY) {
+                    val relay = McpOkHttpRelayClient(
+                        rawRelayUrl = rawRelayUrl,
+                        relayRegistrationToken = relayToken,
+                        mcpServer = instance,
+                        onStateChanged = { st ->
+                            McpRuntime.updateRelayState(st)
+                            if (server != null) {
+                                updateNotification("Internet Relay · ${st.statusText}")
+                            }
+                        },
+                    )
+                    relay.start()
+                    val relayInstalled = synchronized(serverLock) {
+                        if (!isActive || isDestroyed || startupGeneration.get() != generation) {
+                            false
+                        } else {
+                            relayClient = relay
+                            true
+                        }
+                    }
+                    if (!relayInstalled) {
+                        val _ = runCatching { relay.close() }
+                        return@launch
+                    }
+                    activeRelayUrl = rawRelayUrl.trim()
+                } else {
+                    McpRuntime.updateRelayState(McpRelayConnectionState(statusText = "Off (${accessScope.label})"))
+                }
+
+                val lanFlag = accessScope == McpAccessScope.LAN || accessScope == McpAccessScope.REMOTE_PUBLIC
+                val localUrl = if (accessScope == McpAccessScope.REMOTE_PUBLIC) {
+                    "http://${ep.bindAddress}:${ep.port}/mcp"
+                } else {
+                    ep.mcpUrl
+                }
+                McpRuntime.updateStatus(
+                    McpRuntimeStatus.Running(
+                        endpointUrl = ep.mcpUrl,
+                        lanEnabled = lanFlag,
+                        port = ep.port,
+                        scope = accessScope,
+                        localLoopbackUrl = localUrl,
+                        publicEndpointUrl = validatedPublicUrl,
+                        relayUrl = activeRelayUrl,
+                        tlsEnabled = ep.tlsEnabled,
+                        tlsCertFingerprintSha256 = ep.tlsCertSha256Fingerprint,
+                    ),
+                )
+                val modeLabel = when (accessScope) {
+                    McpAccessScope.LOOPBACK -> "Device only · ${ep.mcpUrl}"
+                    McpAccessScope.LAN -> "Wi-Fi / LAN TLS · ${ep.mcpUrl}"
+                    McpAccessScope.REMOTE_PUBLIC -> "Internet Tunnel · ${ep.mcpUrl}"
+                    McpAccessScope.INTERNET_RELAY -> "Internet WSS Relay · ${activeRelayUrl ?: "Connecting"}"
+                }
+                updateNotification(modeLabel)
+                startIdleWatchdog()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!isActive || isDestroyed || startupGeneration.get() != generation) return@launch
+                McpRuntime.updateStatus(McpRuntimeStatus.Failed(e.message ?: "Could not start MCP server"))
+                shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = false, startId = startId)
+            }
         }
         return START_NOT_STICKY
     }
@@ -258,8 +317,10 @@ open class McpBridgeService : Service() {
     }
 
     override fun onDestroy() {
+        isDestroyed = true
         cancelIdleWatchdog()
-        stopServerAndRelay()
+        cancelStartupAndStopServerAndRelay()
+        serviceJob.cancel()
         stopForegroundNotification()
         if (McpRuntime.status.value !is McpRuntimeStatus.Failed) {
             McpRuntime.updateStatus(McpRuntimeStatus.Stopped)
@@ -283,7 +344,7 @@ open class McpBridgeService : Service() {
         startId: Int? = null,
     ) {
         cancelIdleWatchdog()
-        stopServerAndRelay()
+        cancelStartupAndStopServerAndRelay()
         if (clearEnabledPref) {
             setMcpEnabledPref(false)
         }
@@ -297,6 +358,99 @@ open class McpBridgeService : Service() {
             requestStopSelf()
         }
     }
+
+    private fun cancelStartupAndStopServerAndRelay() {
+        val _ = startupGeneration.incrementAndGet()
+        startupJob?.cancel()
+        startupJob = null
+        stopServerAndRelay()
+    }
+
+    private fun tryPromoteForegroundForStop(text: String) {
+        val _ = runCatching { startForegroundNow(text) }
+    }
+
+    internal open fun readStartRequest(intent: Intent): StartRequest {
+        val action = intent.action
+        if (action == ACTION_KILL_SWITCH) {
+            return StartRequest(
+                action = action,
+                enabled = true,
+                accessScope = McpAccessScope.LOOPBACK,
+                port = 0,
+                rawPublicUrl = "",
+                hasPublicUrlExtra = false,
+                rawRelayUrl = "",
+                hasRelayUrlExtra = false,
+                bearerToken = "",
+                relayToken = "",
+            )
+        }
+        val prefs = Prefs(this)
+        val enabled = intent.getBooleanExtra(EXTRA_ENABLED, prefs.mcpEnabled)
+        val scopeArg = intent.getStringExtra(EXTRA_SCOPE)?.let { raw ->
+            runCatching { McpAccessScope.valueOf(raw) }.getOrNull()
+        }
+        val accessScope = scopeArg ?: if (intent.hasExtra(EXTRA_LAN_ENABLED)) {
+            if (intent.getBooleanExtra(EXTRA_LAN_ENABLED, prefs.mcpLanEnabled)) {
+                McpAccessScope.LAN
+            } else {
+                McpAccessScope.LOOPBACK
+            }
+        } else {
+            prefs.mcpAccessScope
+        }
+        val port = intent.getIntExtra(EXTRA_PORT, prefs.mcpPort)
+        val hasPublicUrlExtra = intent.hasExtra(EXTRA_PUBLIC_URL)
+        val rawPublicUrl = intent.getStringExtra(EXTRA_PUBLIC_URL) ?: prefs.mcpPublicEndpointUrl
+        val hasRelayUrlExtra = intent.hasExtra(EXTRA_RELAY_URL)
+        val rawRelayUrl = intent.getStringExtra(EXTRA_RELAY_URL) ?: prefs.mcpRelayUrl
+        return StartRequest(
+            action = action,
+            enabled = enabled,
+            accessScope = accessScope,
+            port = port,
+            rawPublicUrl = rawPublicUrl,
+            hasPublicUrlExtra = hasPublicUrlExtra,
+            rawRelayUrl = rawRelayUrl,
+            hasRelayUrlExtra = hasRelayUrlExtra,
+            bearerToken = prefs.mcpBearerToken,
+            relayToken = prefs.mcpRelayToken,
+        )
+    }
+
+    internal open fun persistStartPrefs(request: StartRequest) {
+        val _ = runCatching {
+            val prefs = Prefs(this)
+            prefs.mcpAccessScope = request.accessScope
+            prefs.mcpPort = request.port
+            if (request.hasPublicUrlExtra) prefs.mcpPublicEndpointUrl = request.rawPublicUrl
+            if (request.hasRelayUrlExtra) prefs.mcpRelayUrl = request.rawRelayUrl
+            prefs.mcpEnabled = true
+        }
+    }
+
+    internal open fun createAndStartServer(
+        policy: McpPolicyController,
+        bridge: McpSessionBridge,
+        bearerToken: String,
+        advertisedHost: String,
+        bindAddress: String,
+        port: Int,
+        accessScope: McpAccessScope,
+        allowedPublicHosts: Set<String>,
+        publicEndpointUrl: String?,
+    ): McpLocalServer = McpLocalServer(
+        policy = policy,
+        bridge = bridge,
+        bearerToken = bearerToken,
+        advertisedHost = advertisedHost,
+        bindAddress = bindAddress,
+        port = port,
+        accessScope = accessScope,
+        allowedPublicHosts = allowedPublicHosts,
+        publicEndpointUrl = publicEndpointUrl,
+    ).start()
 
     private fun startIdleWatchdog() {
         cancelIdleWatchdog()
@@ -343,7 +497,7 @@ open class McpBridgeService : Service() {
     }
 
     internal open fun stopForegroundNotification() {
-        val _ = runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
+        val _ = runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
     }
 
     internal open fun requestStopSelf() {
@@ -361,11 +515,16 @@ open class McpBridgeService : Service() {
     internal open fun nowMs(): Long = System.currentTimeMillis()
 
     private fun stopServerAndRelay() {
-        val _ = runCatching { relayClient?.close() }
-        relayClient = null
+        val (activeRelay, activeServer) = synchronized(serverLock) {
+            val r = relayClient
+            val s = server
+            relayClient = null
+            server = null
+            r to s
+        }
+        val _ = runCatching { activeRelay?.close() }
         McpRuntime.updateRelayState(McpRelayConnectionState())
-        val _ = runCatching { server?.close() }
-        server = null
+        val _ = runCatching { activeServer?.close() }
     }
 
     internal open fun resolveWifiIpv4Address(): String? {
@@ -380,7 +539,7 @@ open class McpBridgeService : Service() {
         return selectWifiIpv4Address(candidates)
     }
 
-    private fun startForegroundNow(text: String) {
+    internal open fun startForegroundNow(text: String) {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "MCP Agent Server", NotificationManager.IMPORTANCE_LOW),
@@ -449,6 +608,7 @@ open class McpBridgeService : Service() {
             McpAccessScope.REMOTE_PUBLIC,
             McpAccessScope.INTERNET_RELAY,
             -> McpLocalServer.DEFAULT_LOOPBACK_HOST to McpLocalServer.DEFAULT_LOOPBACK_HOST
+
             McpAccessScope.LAN -> {
                 val wifiIp = wifiIpv4Provider()?.takeIf { isPrivateLanAddress(it) }
                     ?: throw IllegalStateException(
@@ -458,15 +618,13 @@ open class McpBridgeService : Service() {
             }
         }
 
-        internal fun selectWifiIpv4Address(candidates: List<Pair<String, String>>): String? =
-            candidates
-                .firstOrNull { (ifaceName, host) ->
-                    isWifiInterfaceName(ifaceName) && isPrivateLanAddress(host)
-                }
-                ?.second
+        internal fun selectWifiIpv4Address(candidates: List<Pair<String, String>>): String? = candidates
+            .firstOrNull { (ifaceName, host) ->
+                isWifiInterfaceName(ifaceName) && isPrivateLanAddress(host)
+            }
+            ?.second
 
-        private fun isWifiInterfaceName(name: String): Boolean =
-            name.startsWith("wlan", ignoreCase = true) || name.startsWith("wifi", ignoreCase = true)
+        private fun isWifiInterfaceName(name: String): Boolean = name.startsWith("wlan", ignoreCase = true) || name.startsWith("wifi", ignoreCase = true)
 
         private fun isPrivateLanAddress(host: String): Boolean {
             val octets = host.split('.').mapNotNull(String::toIntOrNull)

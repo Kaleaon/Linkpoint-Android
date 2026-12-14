@@ -72,20 +72,36 @@ class LayoutPackStateController(
         updated
     }
 
-    fun setPanelVisible(panelId: String, visible: Boolean): LpLayoutState =
-        updateState { state ->
-            if (visible) LpLayoutModel.openPanel(state, panelId)
-            else LpLayoutModel.closePanel(state, panelId)
+    fun setPanelVisible(panelId: String, visible: Boolean): LpLayoutState = updateState { state ->
+        if (visible) {
+            LpLayoutModel.openPanel(state, panelId)
+        } else {
+            LpLayoutModel.closePanel(state, panelId)
         }
+    }
 
-    fun setZen(enabled: Boolean): LpLayoutState =
-        updateState { state -> LpLayoutModel.setZen(state, enabled) }
+    fun setZen(enabled: Boolean): LpLayoutState = updateState { state -> LpLayoutModel.setZen(state, enabled) }
 
-    fun updatePalette(paletteKey: String): LpLayoutState =
-        updateState { state ->
-            val resolved = LpLayoutModel.resolvedPaletteKey(paletteKey, state.paletteKey)
-            state.copy(paletteKey = resolved)
-        }
+    fun updatePalette(paletteKey: String): LpLayoutState = updateState { state ->
+        val resolved = LpLayoutModel.resolvedPaletteKey(paletteKey, state.paletteKey)
+        state.copy(paletteKey = resolved)
+    }
+
+    /**
+     * Discards in-memory layout state and reloads [packKey] and [paletteKey] directly from the
+     * persisted override store (used after settings backup restore or reset).
+     */
+    fun reloadFromStore(packKey: String, paletteKey: String): LpLayoutState = synchronized(lock) {
+        val current = _layoutState.value
+        val reloaded = switcher.loadForPack(
+            stored = loadOverrides(),
+            packKey = packKey,
+            viewport = current.viewport,
+            currentPaletteKey = paletteKey,
+        )
+        _layoutState.value = reloaded
+        reloaded
+    }
 
     companion object {
         /** Default portrait phone viewport in dp before runtime layout measurement. */

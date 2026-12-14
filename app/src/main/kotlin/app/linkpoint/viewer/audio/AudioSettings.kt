@@ -17,9 +17,15 @@ data class AudioSettings(
     val mediaVolume: Float = 0.75f,
     val uiSoundsOn: Boolean = true,
     val uiSoundsVolume: Float = 0.7f,
+    val chatSoundsOn: Boolean = true,
+    val imAndGroupSoundsOn: Boolean = true,
+    val inventoryAndCommerceSoundsOn: Boolean = true,
+    val worldEventSoundsOn: Boolean = true,
+    val cameraAndUiSoundsOn: Boolean = true,
     val uiInteractionSoundsOn: Boolean = true,
     val uiPackAudioThemeEnabled: Boolean = true,
     val earsAtCamera: Boolean = true,
+    val headTrackedSpatialAudio: Boolean = true,
 ) {
     val effectiveSoundOn: Boolean get() = !masterMuted && soundOn
     val effectiveSoundVolume: Float get() = if (effectiveSoundOn) (masterVolume * soundVolume).coerceIn(0f, 1f) else 0f
@@ -32,6 +38,24 @@ data class AudioSettings(
 
     val effectiveUiOn: Boolean get() = !masterMuted && uiSoundsOn
     val effectiveUiVolume: Float get() = if (effectiveUiOn) (masterVolume * uiSoundsVolume).coerceIn(0f, 1f) else 0f
+
+    fun isCategoryEnabled(category: UiSoundCategory): Boolean = when (category) {
+        UiSoundCategory.CHAT -> chatSoundsOn
+        UiSoundCategory.IM_AND_GROUPS -> imAndGroupSoundsOn
+        UiSoundCategory.INVENTORY_AND_COMMERCE -> inventoryAndCommerceSoundsOn
+        UiSoundCategory.WORLD_EVENTS -> worldEventSoundsOn
+        UiSoundCategory.CAMERA_AND_UI -> cameraAndUiSoundsOn
+    }
+
+    fun effectiveCategoryVolume(category: UiSoundCategory): Float = if (effectiveUiOn && isCategoryEnabled(category)) effectiveUiVolume else 0f
+
+    fun withCategoryEnabled(category: UiSoundCategory, enabled: Boolean): AudioSettings = when (category) {
+        UiSoundCategory.CHAT -> copy(chatSoundsOn = enabled)
+        UiSoundCategory.IM_AND_GROUPS -> copy(imAndGroupSoundsOn = enabled)
+        UiSoundCategory.INVENTORY_AND_COMMERCE -> copy(inventoryAndCommerceSoundsOn = enabled)
+        UiSoundCategory.WORLD_EVENTS -> copy(worldEventSoundsOn = enabled)
+        UiSoundCategory.CAMERA_AND_UI -> copy(cameraAndUiSoundsOn = enabled)
+    }
 
     val effectiveUiInteractionOn: Boolean get() = effectiveUiOn && uiInteractionSoundsOn
     val effectiveUiInteractionVolume: Float
@@ -49,9 +73,15 @@ data class AudioSettings(
             mediaVolume = p.mediaVolume,
             uiSoundsOn = p.uiSoundsOn,
             uiSoundsVolume = p.uiSoundsVolume,
+            chatSoundsOn = p.uiSoundsChatOn,
+            imAndGroupSoundsOn = p.uiSoundsImAndGroupsOn,
+            inventoryAndCommerceSoundsOn = p.uiSoundsInventoryAndCommerceOn,
+            worldEventSoundsOn = p.uiSoundsWorldEventsOn,
+            cameraAndUiSoundsOn = p.uiSoundsCameraAndUiOn,
             uiInteractionSoundsOn = p.uiInteractionSoundsOn,
             uiPackAudioThemeEnabled = p.uiPackAudioThemeEnabled,
             earsAtCamera = p.earsAtCamera,
+            headTrackedSpatialAudio = p.headTrackedSpatialAudio,
         )
     }
 }

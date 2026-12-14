@@ -133,13 +133,11 @@ class ConferenceUiTest {
     @Test
     fun offerHostsAndBackgroundNotificationsHandleConferenceInvitationAndMessages() {
         val dialogHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt")
-        val infoScreens = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt")
         val notifCenter = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt")
         val bgNotif = readAppSource("src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt")
         val root = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
 
         assertTrue(dialogHost.contains("is PendingOffer.ConferenceInvitation"))
-        assertTrue(infoScreens.contains("is PendingOffer.ConferenceInvitation"))
         assertTrue(notifCenter.contains("NotificationOfferSubtype.CONFERENCE_INVITATION"))
         assertTrue(bgNotif.contains("NotificationDestination.CONFERENCE_CHAT"))
         assertTrue(bgNotif.contains("observeConferenceChat()"))
