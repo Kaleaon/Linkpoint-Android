@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import android.app.Application
 import android.content.ComponentCallbacks2
+import android.content.res.Configuration
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
@@ -72,6 +73,9 @@ open class LinkpointApp : Application() {
         private set
 
     @Volatile
+    private var lastObservedLocaleTag: String? = null
+
+    @Volatile
     var isFilamentInitialized: Boolean = false
         private set
 
@@ -112,6 +116,7 @@ open class LinkpointApp : Application() {
                 title = "Coil image loader init failed",
             )
         }
+        lastObservedLocaleTag = LocalizedContextProvider.activeLocaleTag(this)
     }
 
     /**
@@ -147,6 +152,15 @@ open class LinkpointApp : Application() {
         )
         isFilamentInitialized = graphicsResult.filamentInitialized
         filamentInitError = graphicsResult.filamentInitError
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val currentTag = LocalizedContextProvider.activeLocaleTag(this)
+        if (currentTag != lastObservedLocaleTag) {
+            lastObservedLocaleTag = currentTag
+            LocaleRefreshCoordinator.refresh(this)
+        }
     }
 
     override fun onTrimMemory(level: Int) {
