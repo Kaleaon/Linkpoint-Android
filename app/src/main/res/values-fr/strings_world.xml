@@ -640,4 +640,13 @@
     <string name="world_tool_dock_detent_peek">Aperçu de l\'en-tête</string>
     <string name="world_tool_dock_detent_compact">Hauteur compacte</string>
     <string name="world_tool_dock_detent_expanded">Hauteur étendue</string>
+    <string name="teleport_failed_with_reason">Échec de la téléportation : %1$s</string>
+    <string name="teleport_error_no_host">Impossible de localiser la destination de téléportation. La région est peut-être hors ligne ou n\'existe plus.</string>
+    <string name="teleport_error_landmark_not_found">La destination du repère est introuvable.</string>
+    <string name="teleport_error_region_full">La région de destination est pleine.</string>
+    <string name="teleport_error_access_denied">L\'accès à la destination de téléportation est restreint.</string>
+    <string name="teleport_error_maturity_restricted">Les paramètres de maturité de votre compte n\'autorisent pas l\'accès à cette destination.</string>
+    <string name="teleport_error_payment_info_required">La destination nécessite des informations de paiement enregistrées.</string>
+    <string name="teleport_error_in_progress">Une autre téléportation est déjà en cours.</string>
+    <string name="teleport_error_cancelled">La téléportation a été annulée.</string>
 </resources>
