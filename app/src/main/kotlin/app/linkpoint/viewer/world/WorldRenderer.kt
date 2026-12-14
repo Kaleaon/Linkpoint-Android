@@ -14,6 +14,7 @@ import app.linkpoint.core.env.Amblit
 import app.linkpoint.core.env.AuroraAtmosphere
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.AuroraRenderSettings
+import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.PrecipitationKind
 import app.linkpoint.core.env.WeatherEngine
@@ -5236,10 +5237,14 @@ class WorldRenderer(
             attachToScene = !appliedStudioBackdrop.overridesWorldSky,
         ) ?: return
         bindWaterEnvironmentMap(reflections.reflections)
+        val bounceSh = DynamicSH.injectBounceTint(
+            installed.sample.shIrradiance,
+            bounceLight.currentTint(),
+        )
         val iblRebuilt = ibl.update(
             engine,
             scene,
-            installed.sample.shIrradiance,
+            bounceSh,
             installed.ambient,
             reflections.reflections,
             installed.sample.sky.reflectionProbeAmbiance,
@@ -5259,6 +5264,25 @@ class WorldRenderer(
         val water = session.region.value?.waterHeight ?: 20f
         val pixelAngle = (Math.toRadians(60.0) / viewportHeight.coerceAtLeast(1)).toFloat()
         environmentRenderer.update(sample, water, camPos, ((now - envStart) / 1e9).toFloat(), pixelAngle, lighting)
+        // Interior bounce tint (Afterlight study, core/scene/InteriorLight.kt): advance
+        // the bounce smoother BEFORE the IBL update below so its isolated RGB delta can
+        // be injected into the L0 SH band for all lit PBR surfaces, terrain, and avatars.
+        // Keep lighting.ambient at the raw EnvSample.ambientColor until after reflections
+        // and IBL update so ReflectionsManager stays keyed on raw sky ambient (no cubemap
+        // churn from smoothing) and IndirectLight intensity stays unchanged.
+        val interiorDt = if (lastInteriorSyncNanos == 0L) {
+            1f
+        } else {
+            ((now - lastInteriorSyncNanos) / 1e9).toFloat()
+        }
+        lastInteriorSyncNanos = now
+        val tintedAmbient = bounceLight.update(
+            level = bounceLightLevel,
+            ambient = lighting.ambient,
+            lightColor = lighting.lightColor,
+            skyColor = lighting.sky,
+            dtSeconds = interiorDt,
+        )
         // Dynamic-sky IBL flag (design §6; Lumiya P3 s31 splice, step 4): the whole IBL
         // path — reflections cubemap + skybox, IndirectLight — follows one switch.
         // Off tears the IBL down (IndirectLight removed, cubemap skybox replaced by a
@@ -5305,11 +5329,14 @@ class WorldRenderer(
             // way, no pop (see bindEnvironmentMap).
             bindWaterEnvironmentMap(reflections.reflections)
             // Dynamic-sky IBL (Lumiya P3 s31 splice, step 2): rebuild the scene's IndirectLight
-            // from the sample's SH only when the fingerprint moved; the intensity comes from the
-            // Lighting.ambient the EnvironmentRenderer just updated from the same sample, times
-            // the sample sky's probe weight (design §6, E-6 remainder, session 262 — s² in
-            // the normal range, 0 at s = 0, so the diffuse is pure amblit there).
-            if (ibl.update(engine, scene, sample.shIrradiance, lighting.ambient, reflections.reflections, sample.sky.reflectionProbeAmbiance)) stats = stats.copy(iblRebuilds = ibl.rebuilds)
+            // from the bounce-adjusted SH only when the fingerprint moved; the intensity comes
+            // from the raw Lighting.ambient the EnvironmentRenderer just updated from the same
+            // sample, times the sample sky's probe weight (design §6, E-6 remainder, session
+            // 262 — s² in the normal range, 0 at s = 0, so the diffuse is pure amblit there).
+            val bounceSh = DynamicSH.injectBounceTint(sample.shIrradiance, bounceLight.currentTint())
+            if (ibl.update(engine, scene, bounceSh, lighting.ambient, reflections.reflections, sample.sky.reflectionProbeAmbiance)) {
+                stats = stats.copy(iblRebuilds = ibl.rebuilds)
+            }
             reflections.destroyRetired(engine)
         }
         // Screen-space refraction (Killer Frost water prims, spec §3 R/D/P;
@@ -5326,26 +5353,10 @@ class WorldRenderer(
         val activeMonoRefraction = if (refractionPassActiveNow) refractionPass.texture else null
         bindWaterRefractionMap(activeMonoRefraction)
         stats = stats.copy(dynamicSkyIbl = dynamicSkyIbl)
-        // Interior bounce tint + adaptive exposure (Afterlight study,
-        // core/scene/InteriorLight.kt): advance both state machines on
-        // this ~1/s cadence. Bounce runs AFTER the IBL update above so
-        // the tint lifts only the analytic ambient the materials read,
-        // never the IndirectLight intensity. Exposure feeds syncGlow
-        // below; its EV is quantized in core so ColorGrading rebuilds
-        // only when the quantized value moves.
-        val interiorDt = if (lastInteriorSyncNanos == 0L) {
-            1f
-        } else {
-            ((now - lastInteriorSyncNanos) / 1e9).toFloat()
-        }
-        lastInteriorSyncNanos = now
-        lighting.ambient = bounceLight.update(
-            level = bounceLightLevel,
-            ambient = lighting.ambient,
-            lightColor = lighting.lightColor,
-            skyColor = lighting.sky,
-            dtSeconds = interiorDt,
-        )
+        // Apply tinted ambient for unlit materials (uAmbientColor) and adaptive
+        // exposure (its EV is quantized in core so ColorGrading rebuilds only
+        // when the quantized value moves).
+        lighting.ambient = tintedAmbient
         adaptiveExposureEv = if (adaptiveExposureEnabled) {
             adaptiveExposure.update(
                 exposureLuminanceProxy(lighting.ambient, lighting.lightColor),
