@@ -95,8 +95,13 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.resolveEditorState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -173,6 +178,8 @@ fun BuildStudioSheet(
     onClearMultiSelect: () -> Unit = {},
     onClose: () -> Unit,
     embeddedInSheet: Boolean = false,
+    collapsedOverride: Boolean? = null,
+    onToggleCollapsedOverride: (() -> Unit)? = null,
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
@@ -222,6 +229,18 @@ fun BuildStudioSheet(
         status = BuildStudioStatus(message = message, isError = isError)
     }
     var activeAssetPicker by remember { mutableStateOf<AssetPickerRequest?>(null) }
+    val unpackProgress by host.unpackProgress.collectAsState()
+    var localCopyWearError by remember(selectedObject?.localId) {
+        mutableStateOf<String?>(null)
+    }
+    val copyWearFeedback: AsyncActionFeedback = when (val progress = unpackProgress) {
+        is UnpackProgressState.Working -> AsyncActionFeedback.Running(progress.stepLabel)
+        is UnpackProgressState.Done -> AsyncActionFeedback.Success(progress.summary)
+        is UnpackProgressState.Unconfirmed -> AsyncActionFeedback.Error(progress.reason)
+        is UnpackProgressState.Error -> AsyncActionFeedback.Error(progress.reason)
+        UnpackProgressState.Idle -> localCopyWearError?.let { AsyncActionFeedback.Error(it) } ?: AsyncActionFeedback.Idle
+    }
+    val copyingContents = copyWearFeedback is AsyncActionFeedback.Running
     var pendingDeleteItem by remember { mutableStateOf<TaskInventoryItem?>(null) }
     var editingScript by remember { mutableStateOf<TaskInventoryItem?>(null) }
     var viewingNotecard by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -247,7 +266,15 @@ fun BuildStudioSheet(
     val canLink = effectiveSelectedIds.size >= 2
     val rootLocalId = effectiveSelectedIds.lastOrNull() ?: selectedObject?.localId
 
-    var collapsed by rememberSaveable { mutableStateOf(false) }
+    var localCollapsed by rememberSaveable { mutableStateOf(false) }
+    val collapsed = collapsedOverride ?: localCollapsed
+    val toggleCollapsed: () -> Unit = {
+        if (onToggleCollapsedOverride != null) {
+            onToggleCollapsedOverride()
+        } else {
+            localCollapsed = !localCollapsed
+        }
+    }
 
     ThemedToolPanel(
         title =
@@ -275,7 +302,7 @@ fun BuildStudioSheet(
         showBody = !collapsed,
         headerActions = {
             IconButton(
-                onClick = { collapsed = !collapsed },
+                onClick = toggleCollapsed,
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .testTag("build_studio_collapse_toggle"),
@@ -1685,18 +1712,23 @@ fun BuildStudioSheet(
                             }
                         }
                         if (!items.isNullOrEmpty()) {
+                            val copyingContentsLabel = stringResource(R.string.world_build_studio_copying_contents)
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 ThemedButton(
-                                    enabled = isConnected,
+                                    enabled = isConnected && !copyingContents,
                                     onClick = {
+                                        localCopyWearError = null
                                         if (runConnectedSessionAction(
                                                 session = session,
                                                 disconnectedMessage = disconnectedMsg,
-                                                onDisconnected = { setStatus(it, isError = true) },
+                                                onDisconnected = {
+                                                    localCopyWearError = it
+                                                    setStatus(it, isError = true)
+                                                },
                                             ) {
                                                 host.unpackRezzedObject(selectedObject, boxName, alsoWear = false)
                                             }
@@ -1715,12 +1747,16 @@ fun BuildStudioSheet(
                                     Text(stringResource(R.string.world_build_studio_copy_all_to_inventory))
                                 }
                                 ThemedButton(
-                                    enabled = isConnected,
+                                    enabled = isConnected && !copyingContents,
                                     onClick = {
+                                        localCopyWearError = null
                                         if (runConnectedSessionAction(
                                                 session = session,
                                                 disconnectedMessage = disconnectedMsg,
-                                                onDisconnected = { setStatus(it, isError = true) },
+                                                onDisconnected = {
+                                                    localCopyWearError = it
+                                                    setStatus(it, isError = true)
+                                                },
                                             ) {
                                                 host.unpackRezzedObject(selectedObject, boxName, alsoWear = true)
                                             }
@@ -1737,6 +1773,25 @@ fun BuildStudioSheet(
                                 ) {
                                     Text(stringResource(R.string.world_build_studio_copy_and_wear))
                                 }
+                            }
+                            if (copyWearFeedback is AsyncActionFeedback.Running) {
+                                val runningLabel = copyWearFeedback.label
+                                    ?.takeIf { it.isNotBlank() }
+                                    ?: copyingContentsLabel
+                                LinkpointLoadingState(
+                                    layout = LinkpointLoadingLayout.Inline,
+                                    label = runningLabel,
+                                    modifier = Modifier.testTag("contents_copying_indicator"),
+                                )
+                            } else {
+                                LinkpointInlineStatusBanner(
+                                    feedback = copyWearFeedback,
+                                    onDismiss = {
+                                        localCopyWearError = null
+                                        host.dismissUnpackProgress()
+                                    },
+                                    testTag = "contents_copy_wear_feedback",
+                                )
                             }
                         }
                         when {

@@ -600,4 +600,23 @@
         <item quantity="many">%1$d amis en ligne</item>
         <item quantity="other">%1$d amis en ligne</item>
     </plurals>
+    <string name="async_state_empty_default">Rien à afficher pour le moment.</string>
+    <string name="async_state_timeout_default">Cette requête a expiré. Veuillez réessayer.</string>
+    <string name="async_state_error_default">Une erreur s\'est produite. Veuillez réessayer.</string>
+    <string name="grid_search_timed_out">La recherche a expiré en attendant la grille. Réessayez.</string>
+    <string name="grid_search_failed">Impossible de lancer la recherche. Veuillez réessayer.</string>
+    <string name="profile_picks_load_failed">Impossible de charger les favoris depuis la grille.</string>
+    <string name="profile_classifieds_load_failed">Impossible de charger les petites annonces depuis la grille.</string>
+    <string name="profile_notes_load_failed">Impossible de charger les notes depuis la grille.</string>
+    <string name="voice_moderation_mute_all_failed">Impossible de couper le micro de tous les intervenants de ce canal.</string>
+    <string name="voice_moderation_unmute_all_failed">Impossible de réactiver le micro de tous les intervenants de ce canal.</string>
+    <string name="voice_call_start_failed">Impossible de démarrer l\'appel vocal. Veuillez réessayer.</string>
+    <string name="inventory_attach_failed">Impossible d\'attacher %1$s. Veuillez réessayer.</string>
+    <string name="inventory_takeoff_failed">Impossible de retirer %1$s. Veuillez réessayer.</string>
+    <string name="world_build_studio_copying_contents">Copie du contenu vers l\'inventaire…</string>
+    <string name="world_build_studio_copy_folder_create_failed">Impossible de créer un dossier dans l\'inventaire pour \"%1$s\".</string>
+    <string name="world_build_studio_copy_folder_refresh_failed">Contenu copié dans \"%1$s\", mais impossible d\'actualiser le dossier pour porter les objets.</string>
+    <string name="world_build_studio_copy_wear_failed">Contenu copié dans \"%1$s\", mais impossible de porter les éléments de la tenue.</string>
+    <string name="world_ao_load_animations_failed">Impossible de charger le dossier Animations depuis l\'inventaire.</string>
+    <string name="world_ao_load_notecards_failed">Impossible de charger le dossier Notes depuis l\'inventaire.</string>
 </resources>

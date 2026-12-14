@@ -2624,6 +2624,8 @@ data class GridSearchState(
     val queryStart: Int = 0,
     val hasMorePages: Boolean = false,
     val searching: Boolean = false,
+    val hasSearched: Boolean = false,
+    val timedOut: Boolean = false,
     val places: List<DirPlaceResult> = emptyList(),
     val landSales: List<DirLandResult> = emptyList(),
     val events: List<DirEventResult> = emptyList(),
@@ -2637,7 +2639,6 @@ data class GridSearchState(
     val classifiedCategory: Long = GridSearchDirectory.CLASSIFIED_CATEGORY_ANY,
     val regionFilter: String = "",
     val hasMore: Boolean = false,
-    val hasSearched: Boolean = false,
 )
 
 /**

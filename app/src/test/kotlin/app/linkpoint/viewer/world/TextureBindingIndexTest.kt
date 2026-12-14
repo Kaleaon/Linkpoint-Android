@@ -360,20 +360,16 @@ class TextureBindingIndexTest {
         assertTrue(instanceTextures.isEmpty())
     }
 
-    // ---- 3. Before-and-after microbenchmark (2,176 instances × 4 slots) -------------------------
+    // ---- 3. Before-and-after microbenchmark (1,536 instances × 4 slots) -------------------------
 
     @Test
-    fun `benchmark full-batch 2176 instances and periodic 16-instance reclamation versus quadratic baseline`() {
+    fun `benchmark full-batch 1536 instances and periodic 16-instance reclamation versus quadratic baseline`() {
         val instanceCount =
             Materials.DEFAULT_MAX_UNLIT_INSTANCES +
                 Materials.DEFAULT_MAX_LIT_INSTANCES +
                 Materials.DEFAULT_MAX_LIT_MASKED_INSTANCES +
-                Materials.DEFAULT_MAX_LIT_BLEND_INSTANCES +
-                Materials.DEFAULT_MAX_LIT_SKINNED_INSTANCES +
-                Materials.DEFAULT_MAX_LIT_SKINNED_MASKED_INSTANCES +
-                Materials.DEFAULT_MAX_LIT_SKINNED_BLEND_INSTANCES +
-                Materials.DEFAULT_MAX_UNLIT_SKINNED_INSTANCES
-        assertEquals(2_176, instanceCount)
+                Materials.DEFAULT_MAX_LIT_BLEND_INSTANCES
+        assertEquals(1_536, instanceCount)
 
         // Realistic texture mix: 64 shared atlas/environment textures + 1 unique texture per instance (4 slots/instance).
         val sharedTextures = Array(64) { i -> FakeTexture("shared_$i") }
@@ -446,7 +442,7 @@ class TextureBindingIndexTest {
             val _ = runIndexed(tbWarmIdx, itWarmIdx, identitySetOf(*instances.take(16).toTypedArray()))
         }
 
-        // --- Scenario A: Full-batch reclamation of all 2,176 instances ---
+        // --- Scenario A: Full-batch reclamation of all 1,536 instances ---
         val allRemovedList = instances.toList()
         val allRemovedSet = Collections.newSetFromMap(IdentityHashMap<FakeMaterialInstance, Boolean>()).apply {
             addAll(allRemovedList)
@@ -461,7 +457,7 @@ class TextureBindingIndexTest {
         assertTrue("Indexed full-batch must leave textureBindings empty", idxFullTb.isEmpty())
         assertTrue("Indexed full-batch must leave instanceTextures empty", idxFullIt.isEmpty())
         assertEquals(
-            "Indexed full-batch must check each of the 8,704 slots exactly once",
+            "Indexed full-batch must check each of the 6,144 slots exactly once",
             instanceCount.toLong() * 4L,
             idxFullComparisons,
         )

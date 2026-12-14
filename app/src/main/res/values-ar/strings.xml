@@ -648,4 +648,23 @@
         <item quantity="many">%1$d صديقاً متصلاً</item>
         <item quantity="other">%1$d صديق متصل</item>
     </plurals>
+    <string name="async_state_empty_default">لا يوجد شيء لعرضه بعد.</string>
+    <string name="async_state_timeout_default">انتهت مهلة هذا الطلب. يرجى المحاولة مرة أخرى.</string>
+    <string name="async_state_error_default">حدث خطأ ما. يرجى المحاولة مرة أخرى.</string>
+    <string name="grid_search_timed_out">انتهت مهلة البحث في انتظار الشبكة. حاول مرة أخرى.</string>
+    <string name="grid_search_failed">تعذر بدء البحث. يرجى المحاولة مرة أخرى.</string>
+    <string name="profile_picks_load_failed">تعذر تحميل المختارات من الشبكة.</string>
+    <string name="profile_classifieds_load_failed">تعذر تحميل الإعلانات المبوبة من الشبكة.</string>
+    <string name="profile_notes_load_failed">تعذر تحميل الملاحظات من الشبكة.</string>
+    <string name="voice_moderation_mute_all_failed">تعذر كتم صوت جميع المتحدثين في هذه القناة.</string>
+    <string name="voice_moderation_unmute_all_failed">تعذر إلغاء كتم صوت جميع المتحدثين في هذه القناة.</string>
+    <string name="voice_call_start_failed">تعذر بدء المكالمة الصوتية. يرجى المحاولة مرة أخرى.</string>
+    <string name="inventory_attach_failed">تعذر إرفاق %1$s. يرجى المحاولة مرة أخرى.</string>
+    <string name="inventory_takeoff_failed">تعذر خلع %1$s. يرجى المحاولة مرة أخرى.</string>
+    <string name="world_build_studio_copying_contents">جارٍ نسخ المحتويات إلى المخزون…</string>
+    <string name="world_build_studio_copy_folder_create_failed">تعذر إنشاء مجلد في المخزون لـ \"%1$s\".</string>
+    <string name="world_build_studio_copy_folder_refresh_failed">تم نسخ المحتويات إلى \"%1$s\"، ولكن تعذر تحديث المجلد لارتداء العناصر.</string>
+    <string name="world_build_studio_copy_wear_failed">تم نسخ المحتويات إلى \"%1$s\"، ولكن تعذر ارتداء عناصر الزي.</string>
+    <string name="world_ao_load_animations_failed">تعذر تحميل مجلد الحركات من المخزون.</string>
+    <string name="world_ao_load_notecards_failed">تعذر تحميل مجلد البطاقات النصية من المخزون.</string>
 </resources>

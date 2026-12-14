@@ -301,7 +301,7 @@ class TeleportEventQueueRecoveryTest {
                 try {
                     // 1) Initial session disconnects due to expired capabilities.
                     s.connect(login(clove, "http://caps.test/s1/seed"))
-                    val _ = notices.awaitStateValue(timeoutMs = 5_000, what = "expired disconnect notice") { list ->
+                    val _ = notices.awaitStateValue(timeoutMs = 5_000, what = "expired capability disconnect notice") { list ->
                         list.filterIsInstance<ViewerNotice.Disconnected>()
                             .firstOrNull { it.reason.contains("expired", ignoreCase = true) }
                     }

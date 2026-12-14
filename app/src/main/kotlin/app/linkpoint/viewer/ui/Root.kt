@@ -109,6 +109,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -121,6 +122,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -192,6 +194,17 @@ fun LinkpointApp(host: ViewerHost) {
     val reduceMotionEnabled by host.reduceMotionEnabled.collectAsState()
     val crtEffectsEnabled by host.crtEffectsEnabled.collectAsState()
     val glassEffectsEnabled by host.glassEffectsEnabled.collectAsState()
+    val appLanguageTag by host.appLanguageTag.collectAsState()
+    val systemLayoutDirection = LocalLayoutDirection.current
+    val resolvedLayoutDirection = remember(appLanguageTag, systemLayoutDirection) {
+        if (appLanguageTag.isBlank()) {
+            systemLayoutDirection
+        } else if (app.linkpoint.viewer.locale.AppLanguages.isRtl(appLanguageTag)) {
+            LayoutDirection.Rtl
+        } else {
+            LayoutDirection.Ltr
+        }
+    }
     val windowPosture = rememberWindowPosture()
     val activePack = LayoutPacks.byKey(layoutKey)
     val uiAudioFeedback = remember(host, activePack.navChrome) {
@@ -203,6 +216,7 @@ fun LinkpointApp(host: ViewerHost) {
         LocalHapticsEnabled provides hapticsEnabled,
         LocalUiAudioFeedback provides uiAudioFeedback,
         LocalReduceMotionPreference provides reduceMotionEnabled,
+        LocalLayoutDirection provides resolvedLayoutDirection,
         LocalWindowPosture provides windowPosture,
     ) {
         LinkpointTheme(

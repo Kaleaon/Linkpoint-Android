@@ -17,6 +17,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -30,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,7 +48,10 @@ import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.ZhaoAoImportResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.AsyncLoadState
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LinkpointAsyncStateContainer
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -58,7 +64,9 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.resolveInventoryPickerLoadState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
@@ -72,6 +80,8 @@ fun WorldAoDrawer(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     embeddedInSheet: Boolean = false,
+    collapsedOverride: Boolean? = null,
+    onToggleCollapsedOverride: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val profile by host.aoProfile.collectAsState()
@@ -86,13 +96,48 @@ fun WorldAoDrawer(
     var newSetName by remember { mutableStateOf("") }
     var showAnimPicker by remember { mutableStateOf(false) }
     var animSearch by remember { mutableStateOf("") }
-    var loadingAnimFolder by remember { mutableStateOf(false) }
+    var animFolderState by remember { mutableStateOf<AsyncLoadState<Unit>>(AsyncLoadState.Idle) }
     var showNotecardPicker by remember { mutableStateOf(false) }
     var notecardSearch by remember { mutableStateOf("") }
-    var loadingNotecardFolder by remember { mutableStateOf(false) }
+    var notecardFolderState by remember { mutableStateOf<AsyncLoadState<Unit>>(AsyncLoadState.Idle) }
     var importingNotecard by remember { mutableStateOf(false) }
     var importError by remember { mutableStateOf<String?>(null) }
     var importResult by remember { mutableStateOf<ZhaoAoImportResult?>(null) }
+
+    val loadingAnimsMsg = stringResource(R.string.world_world_ao_loading_animations_folder)
+    val loadAnimsFailedMsg = stringResource(R.string.world_ao_load_animations_failed)
+    val loadingNotecardsMsg = stringResource(R.string.world_world_ao_loading_notecards_folder)
+    val loadNotecardsFailedMsg = stringResource(R.string.world_ao_load_notecards_failed)
+
+    fun loadAnimFolder(folderId: java.util.UUID) {
+        scope.launch {
+            animFolderState = AsyncLoadState.Loading(loadingAnimsMsg)
+            try {
+                host.session.fetchInventoryFolder(folderId)
+                animFolderState = AsyncLoadState.Loaded(Unit)
+            } catch (e: CancellationException) {
+                animFolderState = AsyncLoadState.Idle
+                throw e
+            } catch (_: Exception) {
+                animFolderState = AsyncLoadState.Error(loadAnimsFailedMsg)
+            }
+        }
+    }
+
+    fun loadNotecardFolder(folderId: java.util.UUID) {
+        scope.launch {
+            notecardFolderState = AsyncLoadState.Loading(loadingNotecardsMsg)
+            try {
+                host.session.fetchInventoryFolder(folderId)
+                notecardFolderState = AsyncLoadState.Loaded(Unit)
+            } catch (e: CancellationException) {
+                notecardFolderState = AsyncLoadState.Idle
+                throw e
+            } catch (_: Exception) {
+                notecardFolderState = AsyncLoadState.Error(loadNotecardsFailedMsg)
+            }
+        }
+    }
 
     val loadedAnimations =
         remember(inv.items) {
@@ -119,11 +164,41 @@ fun WorldAoDrawer(
             else -> "Active · ${runtime.detectedSlot.shortLabel} (no override assigned)"
         }
 
+    var localCollapsed by rememberSaveable { mutableStateOf(false) }
+    val collapsed = collapsedOverride ?: localCollapsed
+    val toggleCollapsed: () -> Unit = {
+        if (onToggleCollapsedOverride != null) {
+            onToggleCollapsedOverride()
+        } else {
+            localCollapsed = !localCollapsed
+        }
+    }
+
     ThemedToolPanel(
         title = "Animation Overrider",
         subtitle = liveSubtitle,
         accentColor = cs.primary,
         onClose = onClose,
+        showBody = !collapsed,
+        headerActions = {
+            IconButton(
+                onClick = toggleCollapsed,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("ao_collapse_toggle"),
+            ) {
+                Icon(
+                    imageVector = if (collapsed) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = stringResource(
+                        if (collapsed) {
+                            R.string.world_tool_dock_expand
+                        } else {
+                            R.string.world_tool_dock_collapse
+                        },
+                    ),
+                )
+            }
+        },
         scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("world_ao_drawer"),
@@ -173,24 +248,14 @@ fun WorldAoDrawer(
                     onClick = {
                         notecardSearch = ""
                         importError = null
+                        notecardFolderState = AsyncLoadState.Idle
                         showNotecardPicker = true
                         val notecardFolder =
                             inv.folders.values.firstOrNull {
                                 it.typeDefault == InventoryActionLogic.ASSET_NOTECARD
                             }
                         if (notecardFolder != null && notecardFolder.id !in inv.loaded) {
-                            scope.launch {
-                                loadingNotecardFolder = true
-                                try {
-                                    host.session.fetchInventoryFolder(notecardFolder.id)
-                                } catch (e: kotlinx.coroutines.CancellationException) {
-                                    throw e
-                                } catch (_: Exception) {
-                                    // Best-effort folder load.
-                                } finally {
-                                    loadingNotecardFolder = false
-                                }
-                            }
+                            loadNotecardFolder(notecardFolder.id)
                         }
                     },
                     modifier = Modifier.testTag("ao_import_notecard_button"),
@@ -295,21 +360,11 @@ fun WorldAoDrawer(
                     active = true,
                     onClick = {
                         animSearch = ""
+                        animFolderState = AsyncLoadState.Idle
                         showAnimPicker = true
                         val animFolder = inv.folders.values.firstOrNull { it.typeDefault == 20 }
                         if (animFolder != null && animFolder.id !in inv.loaded) {
-                            scope.launch {
-                                loadingAnimFolder = true
-                                try {
-                                    host.session.fetchInventoryFolder(animFolder.id)
-                                } catch (e: kotlinx.coroutines.CancellationException) {
-                                    throw e
-                                } catch (_: Exception) {
-                                    // Best-effort folder load.
-                                } finally {
-                                    loadingAnimFolder = false
-                                }
-                            }
+                            loadAnimFolder(animFolder.id)
                         }
                     },
                     modifier = Modifier.testTag("ao_add_anim_button"),
@@ -482,45 +537,31 @@ fun WorldAoDrawer(
                         .worldTextInputFocus(host.worldInput)
                         .testTag("ao_anim_picker_search"),
                 )
-                if (loadingAnimFolder) {
-                    Text(
-                        text = stringResource(R.string.world_world_ao_loading_animations_folder),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.primary,
-                    )
-                }
-                if (filtered.isEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = stringResource(R.string.world_world_ao_no_loaded_animations_found_browse),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                        val animFolder = inv.folders.values.firstOrNull { it.typeDefault == 20 }
-                        if (animFolder != null) {
+                val animFolder = inv.folders.values.firstOrNull { it.typeDefault == 20 }
+                val animPickerState = resolveInventoryPickerLoadState(animFolderState, filtered)
+                LinkpointAsyncStateContainer(
+                    state = animPickerState,
+                    modifier = Modifier.fillMaxWidth(),
+                    loadingLabel = loadingAnimsMsg,
+                    loadingLayout = LinkpointLoadingLayout.Inline,
+                    emptyMessage = stringResource(R.string.world_world_ao_no_loaded_animations_found_browse),
+                    emptyAction = if (animFolder != null) {
+                        {
                             ThemedButton(
-                                onClick = {
-                                    scope.launch {
-                                        loadingAnimFolder = true
-                                        try {
-                                            host.session.fetchInventoryFolder(animFolder.id)
-                                        } catch (e: kotlinx.coroutines.CancellationException) {
-                                            throw e
-                                        } catch (_: Exception) {
-                                            // Best-effort folder load.
-                                        } finally {
-                                            loadingAnimFolder = false
-                                        }
-                                    }
-                                },
+                                onClick = { loadAnimFolder(animFolder.id) },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Text(stringResource(R.string.world_world_ao_load_animations_folder))
                             }
                         }
-                    }
-                } else {
+                    } else {
+                        null
+                    },
+                    errorMessage = loadAnimsFailedMsg,
+                    onRetry = animFolder?.let { folder -> { loadAnimFolder(folder.id) } },
+                    testTagPrefix = "ao_anim_picker",
+                ) { animItems ->
                     Column(
                         modifier =
                         Modifier
@@ -528,7 +569,7 @@ fun WorldAoDrawer(
                             .heightIn(max = 280.dp)
                             .verticalScroll(rememberScrollState()),
                     ) {
-                        for (item in filtered.take(80)) {
+                        for (item in animItems.take(80)) {
                             SafeListItem(
                                 headlineContent = {
                                     Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -593,13 +634,6 @@ fun WorldAoDrawer(
                         .worldTextInputFocus(host.worldInput)
                         .testTag("ao_notecard_picker_search"),
                 )
-                if (loadingNotecardFolder) {
-                    Text(
-                        text = stringResource(R.string.world_world_ao_loading_notecards_folder),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.primary,
-                    )
-                }
                 if (importingNotecard) {
                     Text(
                         text = stringResource(R.string.world_world_ao_importing_notecard),
@@ -614,42 +648,35 @@ fun WorldAoDrawer(
                         color = cs.error,
                     )
                 }
-                if (filteredNotecards.isEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(
-                            text = stringResource(R.string.world_world_ao_no_loaded_notecards_found),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                        val notecardFolder =
-                            inv.folders.values.firstOrNull {
-                                it.typeDefault == InventoryActionLogic.ASSET_NOTECARD
-                            }
-                        if (notecardFolder != null) {
+                val notecardFolder =
+                    inv.folders.values.firstOrNull {
+                        it.typeDefault == InventoryActionLogic.ASSET_NOTECARD
+                    }
+                val notecardPickerState = resolveInventoryPickerLoadState(notecardFolderState, filteredNotecards)
+                LinkpointAsyncStateContainer(
+                    state = notecardPickerState,
+                    modifier = Modifier.fillMaxWidth(),
+                    loadingLabel = loadingNotecardsMsg,
+                    loadingLayout = LinkpointLoadingLayout.Inline,
+                    emptyMessage = stringResource(R.string.world_world_ao_no_loaded_notecards_found),
+                    emptyAction = if (notecardFolder != null) {
+                        {
                             ThemedButton(
-                                onClick = {
-                                    scope.launch {
-                                        loadingNotecardFolder = true
-                                        try {
-                                            host.session.fetchInventoryFolder(notecardFolder.id)
-                                        } catch (e: kotlinx.coroutines.CancellationException) {
-                                            throw e
-                                        } catch (_: Exception) {
-                                            // Best-effort folder load.
-                                        } finally {
-                                            loadingNotecardFolder = false
-                                        }
-                                    }
-                                },
-                                enabled = !loadingNotecardFolder && !importingNotecard,
+                                onClick = { loadNotecardFolder(notecardFolder.id) },
+                                enabled = !importingNotecard,
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                 variant = ThemedButtonVariant.OUTLINED,
                             ) {
                                 Text(stringResource(R.string.world_world_ao_load_notecards_folder))
                             }
                         }
-                    }
-                } else {
+                    } else {
+                        null
+                    },
+                    errorMessage = loadNotecardsFailedMsg,
+                    onRetry = notecardFolder?.let { folder -> { loadNotecardFolder(folder.id) } },
+                    testTagPrefix = "ao_notecard_picker",
+                ) { notecardItems ->
                     Column(
                         modifier =
                         Modifier
@@ -657,7 +684,7 @@ fun WorldAoDrawer(
                             .heightIn(max = 280.dp)
                             .verticalScroll(rememberScrollState()),
                     ) {
-                        for (item in filteredNotecards.take(80)) {
+                        for (item in notecardItems.take(80)) {
                             val folderName = inv.folders[item.parentId]?.name?.takeIf { it.isNotBlank() }
                             SafeListItem(
                                 headlineContent = {
