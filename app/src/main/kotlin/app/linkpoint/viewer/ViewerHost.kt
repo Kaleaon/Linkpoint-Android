@@ -7,6 +7,10 @@ import android.os.StatFs
 import android.os.SystemClock
 import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.OutboundChatFlushReport
+import app.linkpoint.core.OutboundChatQueue
+import app.linkpoint.core.OutboundChatTarget
+import app.linkpoint.core.QueuedChatMessage
 import app.linkpoint.core.TransportRecoveryTrigger
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.SoundFetcher
@@ -652,6 +656,9 @@ class ViewerHost(
     val networkMonitor = BasicNetworkMonitor()
     private val connectivityObserver = AndroidConnectivityObserver(app, networkMonitor)
     val errorRecoveryManager = ErrorRecoveryManager(networkMonitor, scope)
+
+    /** Session-scoped, in-memory FIFO outbox for text chat and IMs composed while reconnecting. */
+    val outboundChatQueue = OutboundChatQueue()
 
     /** GitHub-release self-updater: launch popup + the Settings manual check. */
     val updates: UpdateController by lazy { UpdateController(app, prefs, scope) }
@@ -2093,6 +2100,7 @@ class ViewerHost(
                     evaluateAoNow()
                     syncForegroundService()
                     flushPendingInboundActionsOnConnect()
+                    val _ = flushOutboundChatQueueOnConnect()
                     chatHydrationJob?.cancel()
                     if (chatLogsEnabled.value && selfId != null) {
                         val accountKey = activeAccountKey()
@@ -2140,6 +2148,7 @@ class ViewerHost(
                             canAutoReconnect()
                     val willAutoReconnect = reconnectAlreadyScheduled || canStartAutoReconnect
                     if (!willAutoReconnect) {
+                        outboundChatQueue.clear()
                         stopViewerService()
                     } else if (SessionLifecycleTracker.shouldStopService(st, willAutoReconnect, explicitDisconnect = userInitiatedLogout)) {
                         stopSessionForegroundService()
@@ -2496,6 +2505,7 @@ class ViewerHost(
 
                     is AutoReconnectState.Exhausted -> {
                         if (session.state.value == ConnectionState.DISCONNECTED) {
+                            outboundChatQueue.clear()
                             stopSessionForegroundService()
                         }
                     }
@@ -3538,6 +3548,7 @@ class ViewerHost(
             lastDisconnectNotice.value = null
         }
         quickRoutineRunner.stop("Session ended")
+        outboundChatQueue.clear()
         activeBeacon.value = null
         paymentTarget.value = null
         profileTarget.value = null
@@ -3925,6 +3936,97 @@ class ViewerHost(
             is PendingShortcutAction.TeleportLandmark -> {
                 session.teleportToLandmark(shortcut.assetId, shortcut.landmarkName)
                 requestAppNavigation(tab = "WORLD")
+            }
+        }
+    }
+
+    /**
+     * Returns `true` when the session is actively reconnecting (transient UDP circuit recovery or
+     * auto-reconnect handover) so outbound text chat and IMs should be queued instead of rejected.
+     */
+    fun canQueueOutboundChat(): Boolean {
+        val state = session.state.value
+        if (state == ConnectionState.RECONNECTING) return true
+        return state != ConnectionState.CONNECTED &&
+            state != ConnectionState.LOGGING_OUT &&
+            isAutoReconnectActive()
+    }
+
+    /** Enqueues a 1:1 IM into [outboundChatQueue] while reconnecting. */
+    fun enqueuePrivateIm(
+        peerId: UUID,
+        text: String,
+        peerName: String? = null,
+        sessionId: UUID? = null,
+    ): QueuedChatMessage? = outboundChatQueue.enqueue(
+        target = OutboundChatTarget.PrivateIm(
+            peerId = peerId,
+            peerName = peerName?.takeIf { it.isNotBlank() },
+            sessionId = sessionId,
+        ),
+        text = text,
+    )
+
+    /** Enqueues a group chat message into [outboundChatQueue] while reconnecting. */
+    fun enqueueGroupChat(
+        groupId: UUID,
+        text: String,
+        groupName: String? = null,
+    ): QueuedChatMessage? = outboundChatQueue.enqueue(
+        target = OutboundChatTarget.GroupChat(
+            groupId = groupId,
+            groupName = groupName?.takeIf { it.isNotBlank() },
+        ),
+        text = text,
+    )
+
+    /** Enqueues a local chat message tagged with the current/last-known region name. */
+    fun enqueueLocalChat(
+        text: String,
+        chatType: Int = 1,
+        channel: Int = 0,
+    ): QueuedChatMessage? = outboundChatQueue.enqueue(
+        target = OutboundChatTarget.LocalChat(
+            chatType = chatType,
+            channel = channel,
+            regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName,
+        ),
+        text = text,
+    )
+
+    /** Cancels a pending or failed queued chat message by [clientId] before delivery. */
+    fun cancelQueuedChatMessage(clientId: String): Boolean = outboundChatQueue.cancel(clientId)
+
+    /** Flushes queued outbound chat and IM messages once in strict FIFO order on reconnect. */
+    internal fun flushOutboundChatQueueOnConnect(): OutboundChatFlushReport {
+        val currentRegionName = session.region.value?.name?.takeIf { it.isNotBlank() }
+        return outboundChatQueue.flush(
+            currentRegionName = currentRegionName,
+            isStillConnected = { session.state.value == ConnectionState.CONNECTED },
+        ) { queued ->
+            when (val target = queued.target) {
+                is OutboundChatTarget.PrivateIm -> {
+                    session.sendInstantMessage(
+                        toId = target.peerId,
+                        text = queued.text,
+                        peerName = target.peerName,
+                    )
+                }
+
+                is OutboundChatTarget.GroupChat -> {
+                    session.sendGroupChat(
+                        groupId = target.groupId,
+                        text = queued.text,
+                    )
+                }
+
+                is OutboundChatTarget.LocalChat -> {
+                    session.sendChat(
+                        text = queued.text,
+                        chatType = target.chatType,
+                        channel = target.channel,
+                    )
+                }
             }
         }
     }

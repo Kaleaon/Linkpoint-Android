@@ -1,0 +1,289 @@
+package app.linkpoint.core
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.UUID
+
+/** Typed destination for a queued outbound text chat or IM message. */
+sealed interface OutboundChatTarget {
+    data class PrivateIm(
+        val peerId: UUID,
+        val peerName: String? = null,
+        val sessionId: UUID? = null,
+    ) : OutboundChatTarget
+
+    data class GroupChat(
+        val groupId: UUID,
+        val groupName: String? = null,
+    ) : OutboundChatTarget
+
+    data class LocalChat(
+        val chatType: Int = 1,
+        val channel: Int = 0,
+        val regionName: String? = null,
+    ) : OutboundChatTarget
+}
+
+/** Delivery lifecycle state for an entry in [OutboundChatQueue]. */
+enum class QueuedChatStatus {
+    PENDING,
+    SENDING,
+    FAILED,
+}
+
+/** Single in-memory outbound chat entry awaiting reconnect auto-flush. */
+data class QueuedChatMessage(
+    val clientId: String,
+    val target: OutboundChatTarget,
+    val text: String,
+    val enqueuedAtMs: Long,
+    val status: QueuedChatStatus = QueuedChatStatus.PENDING,
+    val failureReason: String? = null,
+)
+
+/** Summary returned by [OutboundChatQueue.flush] for diagnostics and unit testing. */
+data class OutboundChatFlushReport(
+    val sentIds: List<String> = emptyList(),
+    val failedIds: List<String> = emptyList(),
+    val expiredIds: List<String> = emptyList(),
+    val discardedRegionMismatchIds: List<String> = emptyList(),
+    val deferredCount: Int = 0,
+)
+
+/**
+ * Bounded, session-scoped, in-memory FIFO queue for outbound text chat and IM messages composed
+ * while the viewer is reconnecting across transient network handoffs.
+ *
+ * Security & safety invariants:
+ * - Never persists plaintext chat to disk.
+ * - Restricted strictly to text chat and IMs ([OutboundChatTarget]); never queues payments or
+ *   inventory mutations.
+ * - Serializes [flush] calls so each queued entry is dispatched at most once in strict FIFO order.
+ */
+class OutboundChatQueue(
+    val maxItems: Int = DEFAULT_MAX_ITEMS,
+    val ttlMs: Long = DEFAULT_TTL_MS,
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val idGenerator: () -> String = { UUID.randomUUID().toString() },
+) {
+    init {
+        require(maxItems > 0) { "maxItems must be positive" }
+        require(ttlMs > 0L) { "ttlMs must be positive" }
+    }
+
+    private val lock = Any()
+    private val flushLock = Any()
+    private val entries = ArrayList<QueuedChatMessage>()
+    private val _pendingMessages = MutableStateFlow<List<QueuedChatMessage>>(emptyList())
+
+    /** Live FIFO snapshot of queued messages for UI rendering. */
+    val pendingMessages: StateFlow<List<QueuedChatMessage>> = _pendingMessages.asStateFlow()
+
+    /**
+     * Enqueues a trimmed, non-blank message. Prunes expired pending entries first and rejects
+     * (returns `null`) if [text] is blank or the queue is already at [maxItems].
+     */
+    fun enqueue(target: OutboundChatTarget, text: String): QueuedChatMessage? {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return null
+        val now = clock()
+        synchronized(lock) {
+            pruneExpiredLocked(now)
+            if (entries.size >= maxItems) return null
+            val entry = QueuedChatMessage(
+                clientId = idGenerator(),
+                target = target,
+                text = trimmed,
+                enqueuedAtMs = now,
+                status = QueuedChatStatus.PENDING,
+            )
+            entries.add(entry)
+            publishLocked()
+            return entry
+        }
+    }
+
+    /**
+     * Cancels a queued message by [clientId] before it starts sending (or dismisses a failed item).
+     * Returns `true` if the item was removed, or `false` if not found or currently [QueuedChatStatus.SENDING].
+     */
+    fun cancel(clientId: String): Boolean = synchronized(lock) {
+        val idx = entries.indexOfFirst { it.clientId == clientId }
+        if (idx < 0) return false
+        if (entries[idx].status == QueuedChatStatus.SENDING) return false
+        entries.removeAt(idx)
+        publishLocked()
+        true
+    }
+
+    /** Removes all [QueuedChatStatus.PENDING] entries older than [ttlMs] and returns them. */
+    fun pruneExpired(): List<QueuedChatMessage> = synchronized(lock) {
+        val expired = pruneExpiredLocked(clock())
+        if (expired.isNotEmpty()) {
+            publishLocked()
+        }
+        expired
+    }
+
+    /** Clears all queued entries on explicit logout or full session teardown. */
+    fun clear() {
+        synchronized(lock) {
+            if (entries.isEmpty()) return
+            entries.clear()
+            publishLocked()
+        }
+    }
+
+    /**
+     * Flushes all [QueuedChatStatus.PENDING] items in strict FIFO order without duplicate dispatch.
+     *
+     * - Expired items (age > [ttlMs]) are discarded and reported in [OutboundChatFlushReport.expiredIds].
+     * - Queued [OutboundChatTarget.LocalChat] items whose recorded `regionName` does not match
+     *   [currentRegionName] (case-insensitive) are discarded as stale and reported in
+     *   [OutboundChatFlushReport.discardedRegionMismatchIds].
+     * - If [isStillConnected] returns `false` or [dispatch] throws [IllegalStateException], the
+     *   item is reverted to [QueuedChatStatus.PENDING] and flushing stops until the next reconnect.
+     * - Other non-cancellation exceptions mark the item [QueuedChatStatus.FAILED] so subsequent
+     *   FIFO items can still proceed.
+     */
+    fun flush(
+        currentRegionName: String? = null,
+        isStillConnected: () -> Boolean = { true },
+        dispatch: (QueuedChatMessage) -> Unit,
+    ): OutboundChatFlushReport {
+        val normalizedRegion = currentRegionName?.trim()?.takeIf { it.isNotEmpty() }
+        val sentIds = mutableListOf<String>()
+        val failedIds = mutableListOf<String>()
+        val expiredIds = mutableListOf<String>()
+        val discardedRegionIds = mutableListOf<String>()
+
+        synchronized(flushLock) {
+            while (true) {
+                val nextItem: QueuedChatMessage? = synchronized(lock) {
+                    val now = clock()
+                    val expired = pruneExpiredLocked(now)
+                    if (expired.isNotEmpty()) {
+                        expiredIds += expired.map { it.clientId }
+                        publishLocked()
+                    }
+                    val idx = entries.indexOfFirst { it.status == QueuedChatStatus.PENDING }
+                    if (idx < 0) {
+                        null
+                    } else {
+                        val candidate = entries[idx]
+                        if (isStaleLocalChatForRegion(candidate.target, normalizedRegion)) {
+                            entries.removeAt(idx)
+                            discardedRegionIds += candidate.clientId
+                            publishLocked()
+                            SKIPPED_SENTINEL
+                        } else if (!isStillConnected()) {
+                            null
+                        } else {
+                            val sending = candidate.copy(status = QueuedChatStatus.SENDING, failureReason = null)
+                            entries[idx] = sending
+                            publishLocked()
+                            sending
+                        }
+                    }
+                }
+
+                if (nextItem === SKIPPED_SENTINEL) {
+                    continue
+                }
+                if (nextItem == null) {
+                    break
+                }
+
+                try {
+                    dispatch(nextItem)
+                    synchronized(lock) {
+                        entries.removeAll { it.clientId == nextItem.clientId }
+                        publishLocked()
+                    }
+                    sentIds += nextItem.clientId
+                } catch (cancelled: CancellationException) {
+                    synchronized(lock) {
+                        revertSendingToPendingLocked(nextItem.clientId)
+                    }
+                    throw cancelled
+                } catch (_: IllegalStateException) {
+                    // Connection dropped mid-flush; revert to PENDING and defer remaining items.
+                    synchronized(lock) {
+                        revertSendingToPendingLocked(nextItem.clientId)
+                    }
+                    break
+                } catch (err: Exception) {
+                    val reason = err.message?.takeIf { it.isNotBlank() } ?: err::class.simpleName
+                    synchronized(lock) {
+                        val idx = entries.indexOfFirst { it.clientId == nextItem.clientId }
+                        if (idx >= 0) {
+                            entries[idx] = entries[idx].copy(
+                                status = QueuedChatStatus.FAILED,
+                                failureReason = reason,
+                            )
+                            publishLocked()
+                        }
+                    }
+                    failedIds += nextItem.clientId
+                }
+            }
+
+            val remainingPending = synchronized(lock) {
+                entries.count { it.status == QueuedChatStatus.PENDING }
+            }
+            return OutboundChatFlushReport(
+                sentIds = sentIds,
+                failedIds = failedIds,
+                expiredIds = expiredIds,
+                discardedRegionMismatchIds = discardedRegionIds,
+                deferredCount = remainingPending,
+            )
+        }
+    }
+
+    private fun isStaleLocalChatForRegion(target: OutboundChatTarget, currentRegion: String?): Boolean {
+        if (target !is OutboundChatTarget.LocalChat) return false
+        val queuedRegion = target.regionName?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+        if (currentRegion == null) return false
+        return !queuedRegion.equals(currentRegion, ignoreCase = true)
+    }
+
+    private fun pruneExpiredLocked(nowMs: Long): List<QueuedChatMessage> {
+        val expired = mutableListOf<QueuedChatMessage>()
+        val iter = entries.iterator()
+        while (iter.hasNext()) {
+            val item = iter.next()
+            if (item.status == QueuedChatStatus.PENDING && nowMs - item.enqueuedAtMs > ttlMs) {
+                expired += item
+                iter.remove()
+            }
+        }
+        return expired
+    }
+
+    private fun revertSendingToPendingLocked(clientId: String) {
+        val idx = entries.indexOfFirst { it.clientId == clientId }
+        if (idx >= 0 && entries[idx].status == QueuedChatStatus.SENDING) {
+            entries[idx] = entries[idx].copy(status = QueuedChatStatus.PENDING)
+            publishLocked()
+        }
+    }
+
+    private fun publishLocked() {
+        _pendingMessages.value = entries.toList()
+    }
+
+    companion object {
+        const val DEFAULT_MAX_ITEMS = 50
+        const val DEFAULT_TTL_MS = 5 * 60_000L
+
+        private val SKIPPED_SENTINEL = QueuedChatMessage(
+            clientId = "",
+            target = OutboundChatTarget.LocalChat(),
+            text = "",
+            enqueuedAtMs = 0L,
+        )
+    }
+}

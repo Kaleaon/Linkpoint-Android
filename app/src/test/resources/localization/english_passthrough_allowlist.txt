@@ -22,6 +22,7 @@ string:frame_rate_cap_60
 string:group_meta_summary
 string:inventory_bulk_progress
 string:mcp_bridge_mode_lan
+string:notif_direct_reply_queued_message
 string:planet_readout_position
 string:presence_widget_quick_link_cd
 string:presence_widget_quick_link_with_badge
