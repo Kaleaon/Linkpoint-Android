@@ -942,7 +942,7 @@ class ViewerHost(
         if (effectiveChannel != null && Prefs.isSilentNotificationTone(notificationToneUris.value[effectiveChannel])) {
             return
         }
-        if (uiSoundPolicy.shouldPlay(
+        if (uiSoundPolicy.canPlay(
                 effect = effect,
                 settings = audioSettings.value,
                 doNotDisturb = session.doNotDisturb.value,
@@ -951,10 +951,13 @@ class ViewerHost(
                 mutedIds = session.mutedIds.value,
             )
         ) {
-            if (channel != null) {
+            val played = if (channel != null) {
                 uiSounds.play(effect, channel = channel)
             } else {
                 uiSounds.play(effect)
+            }
+            if (played) {
+                uiSoundPolicy.recordPlayed(effect.category)
             }
         }
     }

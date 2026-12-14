@@ -401,6 +401,7 @@ class AnimFetcher(
     capability: () -> String?,
     maxConcurrent: Int = 4,
     diskCache: DiskByteCache? = null,
+    maxCachedBytes: Long = DEFAULT_MAX_ANIM_CACHE_BYTES,
 ) {
     private val cache = CapabilityAssetCache(
         http = http,
@@ -413,6 +414,8 @@ class AnimFetcher(
         timeoutMs = 30_000,
         diskCache = diskCache,
         cacheKeyPrefix = "anim",
+        maxCachedBytes = maxCachedBytes,
+        sizeOf = ::estimateAnimBytes,
         decode = AnimDecoder::decode,
     )
 
@@ -428,5 +431,26 @@ class AnimFetcher(
 
     fun clear() {
         cache.clear()
+    }
+
+    companion object {
+        const val DEFAULT_MAX_ANIM_CACHE_BYTES: Long = 8L * 1024 * 1024
+
+        internal fun estimateAnimBytes(anim: KeyframeAnim): Long {
+            val baseOverhead = 128L + anim.emoteName.length * 2L
+            var jointBytes = 0L
+            for (joint in anim.joints) {
+                jointBytes += 64L + joint.name.length * 2L +
+                    joint.rotations.size * 48L +
+                    joint.positions.size * 48L
+            }
+            var constraintBytes = 0L
+            for (constraint in anim.constraints) {
+                constraintBytes += 128L +
+                    constraint.sourceVolume.length * 2L +
+                    constraint.targetVolume.length * 2L
+            }
+            return baseOverhead + jointBytes + constraintBytes
+        }
     }
 }
