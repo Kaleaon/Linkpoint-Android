@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
+import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ResolvedAlphaKind
@@ -470,9 +472,11 @@ object WorldRenderOptimization {
         osPowerSaveMode: Boolean = false,
         thermalThrottling: Boolean = false,
         thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): ColorGradingOutputProfile {
         val throttled =
-            batterySaverEnabled ||
+            deviceTier == DeviceTier.CONSTRAINED ||
+                batterySaverEnabled ||
                 osPowerSaveMode ||
                 thermalThrottling ||
                 thermalTier != ThermalHeadroomTier.NORMAL
@@ -535,6 +539,18 @@ object WorldRenderOptimization {
     const val IDLE_SYNC_INTERVAL_NS = 500_000_000L
     const val PRIORITY_AVATAR_RANGE_METERS = 32f
 
+    /** Default Filament FSR 1.0 RCAS sharpening strength (`[0, 1]`, 0 = off, 1 = sharpest). */
+    const val DEFAULT_FSR_SHARPNESS = 0.2f
+
+    /**
+     * Default Filament 1.81.1 `TemporalAntiAliasingOptions.upscaling` factor when TAA and
+     * dynamic resolution run together (`1.0f` = off, `> 1.0f` = active TAA upscaling; 1.25x = 80% scale).
+     */
+    const val DEFAULT_TAA_UPSCALING_FACTOR = 1.25f
+
+    /** Neutral `TemporalAntiAliasingOptions.upscaling` factor (TAA upscaling disabled). */
+    const val DISABLED_TAA_UPSCALING_FACTOR = 1.0f
+
     /** Resolved Filament dynamic-resolution scaling profile for the active graphics + power mode. */
     data class RenderResolutionProfile(
         val enabled: Boolean,
@@ -542,12 +558,14 @@ object WorldRenderOptimization {
         val maxScale: Float,
         val highQualityUpscaling: Boolean,
         val capOptionalPostFx: Boolean = false,
+        val upscalingQuality: FilamentQualityLevel = if (highQualityUpscaling) FilamentQualityLevel.ULTRA else FilamentQualityLevel.LOW,
+        val upscalingSharpness: Float = if (highQualityUpscaling) DEFAULT_FSR_SHARPNESS else 0f,
     )
 
     /**
-     * Resolved Filament 1.81.1 anti-aliasing, SSAO, and Screen-Space Reflections profile for
-     * [WorldRenderer.syncQualityPostOptions], gated by Battery Saver, thermal throttling,
-     * dynamic sky IBL, and post-processing state.
+     * Resolved Filament 1.81.1 anti-aliasing, TAA upscaling, SSAO, Screen-Space Reflections, and
+     * screen-space guard-band profile for [WorldRenderer.syncQualityPostOptions], gated by
+     * Battery Saver, thermal throttling, dynamic sky IBL, and post-processing state.
      */
     data class QualityPostOptionsProfile(
         val fxaaEnabled: Boolean,
@@ -565,15 +583,23 @@ object WorldRenderOptimization {
         val ssrMaxDistance: Float,
         val ssrStride: Float,
         val requiresPostProcessing: Boolean,
+        val taaUpscalingEnabled: Boolean = false,
+        val taaUpscalingFactor: Float = DISABLED_TAA_UPSCALING_FACTOR,
+        val guardBandEnabled: Boolean = false,
     )
 
     /**
-     * Resolve safe Filament 1.81.1 AA, SSAO, and SSR options for the active graphics settings and
-     * power/thermal envelope.
+     * Resolve safe Filament 1.81.1 AA, TAA upscaling, SSAO, SSR, and guard-band options for the
+     * active graphics settings and power/thermal envelope.
      *
-     * - Automatically disables SSAO, TAA, MSAA, and SSR when [batterySaverEnabled] or
-     *   [thermalThrottling] is active to protect mobile frame pacing.
+     * - Automatically disables SSAO, TAA, TAA upscaling, MSAA, SSR, and the screen-space guard
+     *   band when [batterySaverEnabled] or [thermalThrottling] is active to protect mobile frame
+     *   pacing.
      * - Enables SSR only when [dynamicSkyIbl] is also active so reflection rays have an IBL fallback.
+     * - Enables TAA upscaling ([DEFAULT_TAA_UPSCALING_FACTOR]) when both TAA and
+     *   [dynamicResolutionActive] are active.
+     * - Enables the screen-space guard band whenever Bloom, SSAO, or SSR is active (and not
+     *   throttled) to prevent dark SSAO edge halos, clipped SSR reflections, and bloom edge falloff.
      * - Sets [QualityPostOptionsProfile.requiresPostProcessing] whenever TAA or SSR is enabled so
      *   `WorldRenderer.syncGlow()` keeps `view.isPostProcessingEnabled = true` with a neutral
      *   `ToneMapper.Linear()`.
@@ -588,6 +614,8 @@ object WorldRenderOptimization {
         postProcessingActive: Boolean = true,
         batterySaverEnabled: Boolean = false,
         thermalThrottling: Boolean = false,
+        dynamicResolutionActive: Boolean = false,
+        bloomEnabled: Boolean = false,
     ): QualityPostOptionsProfile {
         val throttled = batterySaverEnabled || thermalThrottling
         val effectiveSsao = if (throttled) SsaoQuality.OFF else ssaoQuality
@@ -597,6 +625,12 @@ object WorldRenderOptimization {
         val requiresPost = wantTaa || effectiveSsr
 
         val taaEnabled = wantTaa && postProcessingActive
+        val taaUpscalingEnabled = taaEnabled && dynamicResolutionActive
+        val taaUpscalingFactor = if (taaUpscalingEnabled) {
+            DEFAULT_TAA_UPSCALING_FACTOR
+        } else {
+            DISABLED_TAA_UPSCALING_FACTOR
+        }
         val fxaaEnabled = when {
             antiAliasingMode == AntiAliasingMode.FXAA -> true
             else -> false
@@ -609,6 +643,7 @@ object WorldRenderOptimization {
         }
 
         val ssaoEnabled = effectiveSsao != SsaoQuality.OFF
+        val guardBandEnabled = !throttled && postProcessingActive && (bloomEnabled || ssaoEnabled || effectiveSsr)
         val ssaoResolution = when (effectiveSsao) {
             SsaoQuality.HIGH -> 1.0f
             SsaoQuality.OFF, SsaoQuality.LOW, SsaoQuality.MEDIUM -> 0.5f
@@ -646,6 +681,9 @@ object WorldRenderOptimization {
             ssrMaxDistance = 3.0f,
             ssrStride = 2.0f,
             requiresPostProcessing = requiresPost,
+            taaUpscalingEnabled = taaUpscalingEnabled,
+            taaUpscalingFactor = taaUpscalingFactor,
+            guardBandEnabled = guardBandEnabled,
         )
     }
 

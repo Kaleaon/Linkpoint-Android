@@ -18,29 +18,42 @@ import kotlin.math.abs
 class UiSoundPolicyTest {
 
     @Test
-    fun allTenUiSoundEffectsSynthesizeNonEmptyAudibleStereoPcm() {
+    fun allTenUiSoundEffectsSynthesizeNonEmptyAudibleMonoPcm() {
         assertEquals(10, UiSoundEffect.entries.size)
         assertEquals(5, UiSoundCategory.entries.size)
         val engine = LocalUiSounds(
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
             settings = MutableStateFlow(AudioSettings()),
             policyCoordinator = UiAudioPolicyCoordinator(
-                bridge = object : UiAudioPolicyCoordinator.SystemAudioBridge {
-                    override fun getAudioMode(): Int = AudioManager.MODE_NORMAL
-                    override fun getRingerMode(): Int = AudioManager.RINGER_MODE_NORMAL
-                    override fun getCurrentInterruptionFilter(): Int = NotificationManager.INTERRUPTION_FILTER_ALL
-                    override fun isSoundEffectsEnabled(): Boolean = true
-                    override fun requestTransientFocus(): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-                    override fun abandonTransientFocus() = Unit
-                },
+                policyGate = SystemAudioPolicyGate(
+                    object : SystemAudioPolicyGate.PolicyBridge {
+                        override fun getAudioMode(): Int = AudioManager.MODE_NORMAL
+                        override fun getRingerMode(): Int = AudioManager.RINGER_MODE_NORMAL
+                        override fun getCurrentInterruptionFilter(): Int = NotificationManager.INTERRUPTION_FILTER_ALL
+                        override fun isSoundEffectsEnabled(): Boolean = true
+                    },
+                ),
+                audioFocusCoordinator = AppAudioFocusCoordinator(
+                    object : AppAudioFocusCoordinator.FocusBridge {
+                        override fun requestVoiceFocus(onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+                        override fun abandonVoiceFocus() = Unit
+                        override fun requestMediaFocus(onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+                        override fun abandonMediaFocus() = Unit
+                    },
+                ),
                 isAppInForeground = { true },
                 isVoiceActive = { false },
             ),
         )
+        assertEquals(1, LocalUiSounds.CHANNELS)
         for (effect in UiSoundEffect.entries) {
             val pcm = engine.synthesize(effect, volume = 0.7f)
             assertTrue("$effect must synthesize non-empty PCM", pcm.isNotEmpty())
-            assertEquals("$effect PCM must be stereo (even sample count)", 0, pcm.size % 2)
+            val expectedFrames = (LocalUiSounds.SAMPLE_RATE * LocalUiSounds.durationMsFor(effect) / 1_000L).toInt()
+            assertTrue(
+                "$effect PCM should match mono frame count (expected ~$expectedFrames, got ${pcm.size})",
+                abs(pcm.size - expectedFrames) <= 10,
+            )
             val peak = pcm.maxOf { abs(it.toInt()) }
             assertTrue("$effect PCM must have audible non-zero peak (was $peak)", peak > 50)
         }
@@ -171,6 +184,36 @@ class UiSoundPolicyTest {
         policy.resetCooldowns()
         assertTrue(policy.shouldPlay(UiSoundEffect.CHAT_MESSAGE, settings))
         assertTrue(policy.shouldPlay(UiSoundEffect.IM_RECEIVED, settings))
+    }
+
+    @Test
+    fun canPlayIsNonMutatingAndCooldownCommitsOnlyAfterRecordPlayed() {
+        var now = 10_000L
+        val policy = UiSoundPolicy(clockMs = { now })
+        val settings = AudioSettings()
+
+        // Repeated canPlay calls do NOT consume cooldown if downstream playback rejects.
+        assertTrue(policy.canPlay(UiSoundEffect.IM_RECEIVED, settings))
+        assertTrue(policy.canPlay(UiSoundEffect.IM_RECEIVED, settings))
+
+        // Only once playback is accepted and recordPlayed is invoked does the cooldown start.
+        policy.recordPlayed(UiSoundEffect.IM_RECEIVED.category)
+        assertFalse(policy.canPlay(UiSoundEffect.IM_RECEIVED, settings))
+        assertFalse(policy.canPlay(UiSoundEffect.GROUP_NOTICE, settings))
+
+        // Cooldown expires after IM_AND_GROUPS_COOLDOWN_MS.
+        now += UiSoundPolicy.IM_AND_GROUPS_COOLDOWN_MS - 1L
+        assertFalse(policy.canPlay(UiSoundEffect.IM_RECEIVED, settings))
+        now += 1L
+        assertTrue(policy.canPlay(UiSoundEffect.IM_RECEIVED, settings))
+
+        // Default UiSoundPolicy uses monotonic System.nanoTime() rather than wall-clock currentTimeMillis().
+        val policySrc = listOf(
+            java.io.File("src/main/kotlin/app/linkpoint/viewer/audio/UiSoundPolicy.kt"),
+            java.io.File("app/src/main/kotlin/app/linkpoint/viewer/audio/UiSoundPolicy.kt"),
+        ).first { it.exists() }.readText()
+        assertTrue(policySrc.contains("System.nanoTime()"))
+        assertFalse(policySrc.contains("System.currentTimeMillis()"))
     }
 
     @Test

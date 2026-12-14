@@ -32,8 +32,10 @@ import app.linkpoint.core.scene.blurHappySize
 import app.linkpoint.core.scene.sunShadowsEnabled
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainComposition
+import app.linkpoint.core.terrain.TerrainRebuildThrottle
 import app.linkpoint.viewer.world.Geometry
 import app.linkpoint.viewer.world.Lighting
+import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.VirtualWorldNode
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
@@ -93,6 +95,85 @@ internal object GlesSkyColorPolicy {
 }
 
 /**
+ * Pure-Kotlin terrain vertex/index builder for OpenGL ES 3.0 (256x256, `step = 1`) and
+ * OpenGL ES 2.0 (128x128, `step = 2` so 16-bit index buffers remain valid).
+ */
+internal object GlesTerrainGrid {
+    val EMPTY_INDICES = IntArray(0)
+
+    fun gridStep(isEs3: Boolean): Int = if (isEs3) 1 else 2
+
+    fun gridCols(size: Int, isEs3: Boolean): Int = (size - 1) / gridStep(isEs3) + 1
+
+    fun gridColsForStep(size: Int, step: Int): Int = (size - 1 + step - 1) / step + 1
+
+    fun fillVertices(
+        heights: FloatArray,
+        size: Int,
+        step: Int,
+        cols: Int,
+        pos: FloatArray,
+        nrm: FloatArray,
+        uv: FloatArray,
+    ) {
+        val maxIdx = size - 1
+        val invMax = 1f / maxIdx.toFloat()
+        for (gj in 0 until cols) {
+            val j = (gj * step).coerceAtMost(maxIdx)
+            val jDown = maxOf(j - 1, 0)
+            val jUp = minOf(j + 1, maxIdx)
+            val dySpan = (jUp - jDown).coerceAtLeast(1)
+            val rowOffset = j * size
+            val downOffset = jDown * size
+            val upOffset = jUp * size
+            for (gi in 0 until cols) {
+                val i = (gi * step).coerceAtMost(maxIdx)
+                val k = gj * cols + gi
+                val k3 = k * 3
+                val k2 = k * 2
+                pos[k3] = i.toFloat()
+                pos[k3 + 1] = j.toFloat()
+                pos[k3 + 2] = heights[rowOffset + i]
+                val iLeft = maxOf(i - 1, 0)
+                val iRight = minOf(i + 1, maxIdx)
+                val hl = heights[rowOffset + iLeft]
+                val hr = heights[rowOffset + iRight]
+                val hd = heights[downOffset + i]
+                val hu = heights[upOffset + i]
+                val dx = (hr - hl) / (iRight - iLeft).coerceAtLeast(1)
+                val dy = (hu - hd) / dySpan
+                val len = sqrt(dx * dx + dy * dy + 1f)
+                nrm[k3] = -dx / len
+                nrm[k3 + 1] = -dy / len
+                nrm[k3 + 2] = 1f / len
+                uv[k2] = i * invMax
+                uv[k2 + 1] = j * invMax
+            }
+        }
+    }
+
+    fun buildIndices(cols: Int): IntArray {
+        val idx = IntArray((cols - 1) * (cols - 1) * 6)
+        var t = 0
+        for (j in 0 until cols - 1) {
+            for (i in 0 until cols - 1) {
+                val a = j * cols + i
+                val b = a + 1
+                val c = a + cols
+                val d = c + 1
+                idx[t++] = a
+                idx[t++] = b
+                idx[t++] = d
+                idx[t++] = a
+                idx[t++] = d
+                idx[t++] = c
+            }
+        }
+        return idx
+    }
+}
+
+/**
  * Sky dome, 256x256 terrain heightmap + 4-band splat composition, animated region/prim water,
  * camera-facing billboard particles + 3D sky beacon, and orthographic worn HUD pass for the
  * OpenGL ES 3.0/2.0 viewer engine.
@@ -116,18 +197,29 @@ internal class GlesEnvironmentPasses(
     private var cloudTint = floatArrayOf(0.95f, 0.96f, 0.98f, 0.45f)
     private var starIntensity = 0f
     private var waterNormalGlId = 0
+    private var waterNormalFlipY = false
     private var waterFresnel = floatArrayOf(0.4f, 0.25f)
     private var waterWaveDirs = floatArrayOf(1.0f, 0.3f, 0.4f, 0.75f)
 
     // ---- Terrain ----
     private var terrainMesh: GlesMeshBuffer? = null
     private var terrainCompTex = 0
-    private var terrainShownVersion = -1
-    private var terrainLastBuildNanos = 0L
+    private var terrainCompTexSize = 0
+    private var terrainCompValues: FloatArray? = null
+    private var terrainCompBytes: ByteArray? = null
+    private var terrainCompUploadBuffer: ByteBuffer? = null
+    private var terrainPosScratch: FloatArray? = null
+    private var terrainNrmScratch: FloatArray? = null
+    private var terrainUvScratch: FloatArray? = null
+    private var terrainScratchCols = 0
+    private val terrainThrottle = TerrainRebuildThrottle()
+    private var terrainAppliedStep = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM
+    private var terrainLastStrideRebuildNanos = 0L
     private val detailGlIds = IntArray(4)
     private val detailApplied = BooleanArray(4)
     private val detailIds = arrayOfNulls<UUID>(4)
     private val detailIsPreview = BooleanArray(4)
+    private val detailFlipY = BooleanArray(4)
 
     // ---- Water ----
     private var waterVbo = 0
@@ -217,7 +309,9 @@ internal class GlesEnvironmentPasses(
         waterWaveDirs[1] = w.wave1Direction[1].toFloat()
         waterWaveDirs[2] = w.wave2Direction[0].toFloat()
         waterWaveDirs[3] = w.wave2Direction[1].toFloat()
-        waterNormalGlId = textures.get(w.normalMap)?.glId ?: 0
+        val waterNormalTex = textures.get(w.normalMap)
+        waterNormalGlId = waterNormalTex?.glId ?: 0
+        waterNormalFlipY = waterNormalTex?.isTopDown == true
 
         lighting.lightDir =
             floatArrayOf(st.lightDirection[0].toFloat(), st.lightDirection[1].toFloat(), st.lightDirection[2].toFloat())
@@ -242,6 +336,7 @@ internal class GlesEnvironmentPasses(
         gridX: Int,
         gridY: Int,
         nowNanos: Long,
+        step: Int = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM,
     ) {
         if (info != null) {
             reconcileGlesTerrainDetailSlots(
@@ -251,79 +346,87 @@ internal class GlesEnvironmentPasses(
                 detailIds = detailIds,
                 detailIsPreview = detailIsPreview,
                 resolveTexture = { id -> textures.get(id)?.let { it.glId to it.isPreviewMip } },
+                detailFlipY = detailFlipY,
+                resolveTopDown = { id -> textures.peekResident(id)?.isTopDown == true },
             )
         }
-        if (h.version == terrainShownVersion || h.patchCount == 0) return
-        if (nowNanos - terrainLastBuildNanos < 1_000_000_000L && !h.isComplete) return
-        terrainShownVersion = h.version
-        terrainLastBuildNanos = nowNanos
+        if (h.patchCount == 0) return
+        // Subsample >= 2 on ES 2.0 to keep index buffer <= 65535 vertices (16-bit safe).
+        val minStep = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM
+        val effectiveStep = TerrainLodPolicy.sanitizeStep(maxOf(step, minStep))
+        val strideChanged = terrainMesh != null && effectiveStep != terrainAppliedStep
+        val versionRebuild = terrainThrottle.shouldRebuild(h, nowNanos)
+        if (!versionRebuild && !strideChanged) return
+        if (!versionRebuild && strideChanged &&
+            nowNanos - terrainLastStrideRebuildNanos < TerrainLodPolicy.MIN_STRIDE_REBUILD_INTERVAL_NANOS
+        ) {
+            return
+        }
 
         val n = Heightmap.SIZE
+        val sampleCount = n * n
         val heights = h.heights.copyOf()
-        val values =
-            if (info != null) {
-                TerrainComposition.compose(
-                    heights,
-                    n,
-                    TerrainComposition.Params(
-                        info.startHeights,
-                        info.heightRanges,
-                        gridX * 256.0,
-                        gridY * 256.0,
-                    ),
-                )
-            } else {
-                FloatArray(n * n) { 1.5f }
-            }
-        val bytes = TerrainComposition.toBytes(values)
-        uploadTerrainComposition(n, bytes)
+        if (versionRebuild) {
+            val valuesScratch =
+                terrainCompValues?.takeIf { it.size == sampleCount }
+                    ?: FloatArray(sampleCount).also { terrainCompValues = it }
+            val bytesScratch =
+                terrainCompBytes?.takeIf { it.size == sampleCount }
+                    ?: ByteArray(sampleCount).also { terrainCompBytes = it }
+            val values =
+                if (info != null) {
+                    TerrainComposition.compose(
+                        heights,
+                        n,
+                        TerrainComposition.Params(
+                            info.startHeights,
+                            info.heightRanges,
+                            gridX * 256.0,
+                            gridY * 256.0,
+                        ),
+                        valuesScratch,
+                    )
+                } else {
+                    valuesScratch.fill(1.5f)
+                    valuesScratch
+                }
+            val bytes = TerrainComposition.toBytes(values, bytesScratch)
+            uploadTerrainComposition(n, bytes)
+        }
+        if (terrainMesh == null || strideChanged) {
+            terrainLastStrideRebuildNanos = nowNanos
+        }
+        terrainAppliedStep = effectiveStep
 
-        // Subsample 256x256 -> 128x128 on ES 2.0 to keep index buffer <= 65535 vertices (16-bit safe).
-        val step = if (isEs3) 1 else 2
-        val cols = (n - 1) / step + 1
-        val pos = FloatArray(cols * cols * 3)
-        val nrm = FloatArray(cols * cols * 3)
-        val uv = FloatArray(cols * cols * 2)
-        for (gj in 0 until cols) {
-            val j = (gj * step).coerceAtMost(n - 1)
-            for (gi in 0 until cols) {
-                val i = (gi * step).coerceAtMost(n - 1)
-                val k = gj * cols + gi
-                val hk = j * n + i
-                pos[k * 3] = i.toFloat()
-                pos[k * 3 + 1] = j.toFloat()
-                pos[k * 3 + 2] = heights[hk]
-                val hl = heights[j * n + maxOf(i - 1, 0)]
-                val hr = heights[j * n + minOf(i + 1, n - 1)]
-                val hd = heights[maxOf(j - 1, 0) * n + i]
-                val hu = heights[minOf(j + 1, n - 1) * n + i]
-                val dx = (hr - hl) / (minOf(i + 1, n - 1) - maxOf(i - 1, 0)).coerceAtLeast(1)
-                val dy = (hu - hd) / (minOf(j + 1, n - 1) - maxOf(j - 1, 0)).coerceAtLeast(1)
-                val len = sqrt(dx * dx + dy * dy + 1f)
-                nrm[k * 3] = -dx / len
-                nrm[k * 3 + 1] = -dy / len
-                nrm[k * 3 + 2] = 1f / len
-                uv[k * 2] = i / (n - 1f)
-                uv[k * 2 + 1] = j / (n - 1f)
-            }
+        val cols = GlesTerrainGrid.gridColsForStep(n, effectiveStep)
+        val vertCount = cols * cols
+        if (terrainScratchCols != cols || terrainPosScratch == null || terrainNrmScratch == null || terrainUvScratch == null) {
+            terrainPosScratch = FloatArray(vertCount * 3)
+            terrainNrmScratch = FloatArray(vertCount * 3)
+            terrainUvScratch = FloatArray(vertCount * 2)
+            terrainScratchCols = cols
         }
-        val idx = IntArray((cols - 1) * (cols - 1) * 6)
-        var t = 0
-        for (j in 0 until cols - 1) {
-            for (i in 0 until cols - 1) {
-                val a = j * cols + i
-                val b = a + 1
-                val c = a + cols
-                val d = c + 1
-                idx[t++] = a
-                idx[t++] = b
-                idx[t++] = d
-                idx[t++] = a
-                idx[t++] = d
-                idx[t++] = c
-            }
+        val pos = terrainPosScratch ?: return
+        val nrm = terrainNrmScratch ?: return
+        val uv = terrainUvScratch ?: return
+        GlesTerrainGrid.fillVertices(heights, n, effectiveStep, cols, pos, nrm, uv)
+
+        val existingMesh = terrainMesh
+        if (existingMesh != null && existingMesh.vertexCount == vertCount) {
+            val updated =
+                GlesGeometryBuilder.updateStaticVertices(
+                    existingMesh,
+                    MeshFace(0, pos, nrm, uv, GlesTerrainGrid.EMPTY_INDICES),
+                )
+            if (updated) return
         }
-        val built = GlesGeometryBuilder.uploadStatic(MeshFace(0, pos, nrm, uv, idx), isEs3 = isEs3)
+        val idx = GlesTerrainGrid.buildIndices(cols)
+        val built =
+            GlesGeometryBuilder.uploadStatic(
+                MeshFace(0, pos, nrm, uv, idx),
+                dynamicUsage = true,
+                isEs3 = isEs3,
+            )
         if (built != null) {
             terrainMesh?.destroy()
             terrainMesh = built
@@ -416,6 +519,13 @@ internal class GlesEnvironmentPasses(
             if (detailApplied[1]) 1f else 0f,
             if (detailApplied[2]) 1f else 0f,
             if (detailApplied[3]) 1f else 0f,
+        )
+        GLES20.glUniform4f(
+            program.uniform("uDetailFlipY"),
+            if (detailApplied[0] && detailGlIds[0] != 0 && detailFlipY[0]) 1f else 0f,
+            if (detailApplied[1] && detailGlIds[1] != 0 && detailFlipY[1]) 1f else 0f,
+            if (detailApplied[2] && detailGlIds[2] != 0 && detailFlipY[2]) 1f else 0f,
+            if (detailApplied[3] && detailGlIds[3] != 0 && detailFlipY[3]) 1f else 0f,
         )
         if (isEs3) {
             val lvpLoc = program.uniform("uLightViewProj")
@@ -698,6 +808,7 @@ internal class GlesEnvironmentPasses(
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (hasNorm) waterNormalGlId else textures.whiteTextureId)
         GLES20.glUniform1i(program.uniform("uNormalMap"), 0)
         GLES20.glUniform1f(program.uniform("uUseNormalMap"), if (hasNorm) 1f else 0f)
+        GLES20.glUniform1f(program.uniform("uNormalMapFlipY"), if (hasNorm && waterNormalFlipY) 1f else 0f)
 
         // 1. Region water plane
         if (waterVbo != 0 && waterIbo != 0) {
@@ -875,13 +986,10 @@ internal class GlesEnvironmentPasses(
                     texId == FaceAppearance.NULL_ID ||
                         texId == FaceAppearance.BLANK_ID ||
                         AvatarTextureSlots.isInvisibleTexture(texId)
-                val glTex =
-                    if (useWhite) {
-                        textures.whiteTextureId
-                    } else {
-                        textures.peekResident(texId)?.glId ?: textures.whiteTextureId
-                    }
+                val particleTex = if (useWhite) null else textures.peekResident(texId)
+                val glTex = particleTex?.glId ?: textures.whiteTextureId
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, glTex)
+                GLES20.glUniform1f(program.uniform("uTexFlipY"), if (particleTex?.isTopDown == true) 1f else 0f)
                 GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, if (emissive) GLES20.GL_ONE else GLES20.GL_ONE_MINUS_SRC_ALPHA)
                 GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, particleData.remaining(), particleData)
                 GLES20.glDrawElements(GLES20.GL_TRIANGLES, batchCount * 6, GLES20.GL_UNSIGNED_SHORT, 0)
@@ -915,6 +1023,7 @@ internal class GlesEnvironmentPasses(
             )
             particleData.flip()
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures.whiteTextureId)
+            GLES20.glUniform1f(program.uniform("uTexFlipY"), 0f)
             GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
             GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, particleData.remaining(), particleData)
             GLES20.glDrawElements(GLES20.GL_TRIANGLES, 6, GLES20.GL_UNSIGNED_SHORT, 0)
@@ -998,35 +1107,54 @@ internal class GlesEnvironmentPasses(
         size: Int,
         bytes: ByteArray,
     ) {
-        if (terrainCompTex == 0) {
+        val created = terrainCompTex == 0
+        if (created) {
             val ids = IntArray(1)
             GLES20.glGenTextures(1, ids, 0)
             terrainCompTex = ids[0]
+            terrainCompTexSize = 0
         }
         if (terrainCompTex == 0) return
         val buf =
-            ByteBuffer
-                .allocateDirect(bytes.size)
-                .order(ByteOrder.nativeOrder())
-                .put(bytes)
-                .also { it.flip() }
+            terrainCompUploadBuffer?.takeIf { it.capacity() >= bytes.size }
+                ?: ByteBuffer.allocateDirect(bytes.size).order(ByteOrder.nativeOrder()).also {
+                    terrainCompUploadBuffer = it
+                }
+        buf.clear()
+        buf.put(bytes, 0, bytes.size)
+        buf.flip()
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, terrainCompTex)
         GLES20.glPixelStorei(GLES20.GL_UNPACK_ALIGNMENT, 1)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
-        GLES20.glTexImage2D(
-            GLES20.GL_TEXTURE_2D,
-            0,
-            GLES20.GL_LUMINANCE,
-            size,
-            size,
-            0,
-            GLES20.GL_LUMINANCE,
-            GLES20.GL_UNSIGNED_BYTE,
-            buf,
-        )
+        if (created || terrainCompTexSize != size) {
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexImage2D(
+                GLES20.GL_TEXTURE_2D,
+                0,
+                GLES20.GL_LUMINANCE,
+                size,
+                size,
+                0,
+                GLES20.GL_LUMINANCE,
+                GLES20.GL_UNSIGNED_BYTE,
+                buf,
+            )
+            terrainCompTexSize = size
+        } else {
+            GLES20.glTexSubImage2D(
+                GLES20.GL_TEXTURE_2D,
+                0,
+                0,
+                0,
+                size,
+                size,
+                GLES20.GL_LUMINANCE,
+                GLES20.GL_UNSIGNED_BYTE,
+                buf,
+            )
+        }
     }
 
     private fun buildSkyDome() {
@@ -1238,6 +1366,7 @@ internal class GlesEnvironmentPasses(
         oldGlId: Int,
         replacementGlId: Int?,
     ) {
+        val replacementFlipY = replacementGlId?.takeIf { it != 0 }?.let { textures.isTopDownGlId(it) } ?: false
         handleGlesTerrainDetailTextureDestroy(
             oldGlId = oldGlId,
             replacementGlId = replacementGlId,
@@ -1245,9 +1374,13 @@ internal class GlesEnvironmentPasses(
             detailApplied = detailApplied,
             detailIds = detailIds,
             detailIsPreview = detailIsPreview,
+            detailFlipY = detailFlipY,
+            replacementFlipY = replacementFlipY,
         )
         if (oldGlId != 0 && waterNormalGlId == oldGlId) {
-            waterNormalGlId = replacementGlId?.takeIf { it != 0 } ?: 0
+            val validReplacement = replacementGlId?.takeIf { it != 0 }
+            waterNormalGlId = validReplacement ?: 0
+            waterNormalFlipY = if (validReplacement != null) replacementFlipY else false
         }
     }
 
@@ -1255,17 +1388,30 @@ internal class GlesEnvironmentPasses(
         destroyShadowResources()
         terrainMesh?.destroy()
         terrainMesh = null
+        terrainAppliedStep = if (isEs3) TerrainLodPolicy.STEP_FULL else TerrainLodPolicy.STEP_MEDIUM
+        terrainLastStrideRebuildNanos = 0L
         if (terrainCompTex != 0) {
             GLES20.glDeleteTextures(1, intArrayOf(terrainCompTex), 0)
             terrainCompTex = 0
         }
+        terrainCompTexSize = 0
+        terrainCompValues = null
+        terrainCompBytes = null
+        terrainCompUploadBuffer = null
+        terrainPosScratch = null
+        terrainNrmScratch = null
+        terrainUvScratch = null
+        terrainScratchCols = 0
+        terrainThrottle.reset()
         for (i in 0..3) {
             detailGlIds[i] = 0
             detailApplied[i] = false
             detailIds[i] = null
             detailIsPreview[i] = false
+            detailFlipY[i] = false
         }
         waterNormalGlId = 0
+        waterNormalFlipY = false
         val bufs =
             intArrayOf(skyVbo, skyIbo, waterVbo, waterIbo, particleVbo, particleIbo, weatherVbo, weatherIbo)
                 .filter {
@@ -1626,6 +1772,7 @@ internal class GlesHudPass(
             onDrawCommand = { cmd ->
                 GLES20.glUniformMatrix4fv(program.uniform("uModel"), 1, false, cmd.modelMatrix, 0)
                 ops.bindTexture2d(cmd.glTextureId)
+                GLES20.glUniform1f(program.uniform("uTexFlipY"), if (cmd.textureFlipY) 1f else 0f)
                 GLES20.glUniform4f(program.uniform("uColor"), cmd.r, cmd.g, cmd.b, cmd.a)
                 GLES20.glUniform4f(
                     program.uniform("uUvTransform"),
@@ -1849,6 +1996,7 @@ internal data class GlesHudDrawCommand<T>(
     val offsetV: Float,
     val rotation: Float,
     val alphaCutoff: Float,
+    val textureFlipY: Boolean = false,
 )
 
 internal data class GlesHudDrawPlan<T>(
@@ -1930,6 +2078,7 @@ internal object GlesHudDrawPlanner {
                 offsetV = app?.offsetV ?: 0f,
                 rotation = app?.rotation ?: 0f,
                 alphaCutoff = if (resolvedAlpha.isBlended) 0.01f else 0f,
+                textureFlipY = tex?.isTopDown == true,
             )
             if (resolvedAlpha.isBlended) {
                 blended += cmd
@@ -1986,6 +2135,8 @@ internal fun reconcileGlesTerrainDetailSlots(
     detailIds: Array<UUID?>,
     detailIsPreview: BooleanArray,
     resolveTexture: (UUID) -> Pair<Int, Boolean>?,
+    detailFlipY: BooleanArray? = null,
+    resolveTopDown: ((UUID) -> Boolean)? = null,
 ) {
     for (i in 0..3) {
         val id = detailTextureIds.getOrNull(i) ?: FaceAppearance.NULL_ID
@@ -1994,6 +2145,7 @@ internal fun reconcileGlesTerrainDetailSlots(
             detailApplied[i] = false
             detailIds[i] = null
             detailIsPreview[i] = false
+            detailFlipY?.set(i, false)
             continue
         }
         if (detailIds[i] != id) {
@@ -2001,6 +2153,7 @@ internal fun reconcileGlesTerrainDetailSlots(
             detailApplied[i] = false
             detailIds[i] = id
             detailIsPreview[i] = false
+            detailFlipY?.set(i, false)
         }
         if (detailApplied[i] && detailGlIds[i] != 0 && !detailIsPreview[i]) continue
         val resolved = resolveTexture(id)
@@ -2008,6 +2161,7 @@ internal fun reconcileGlesTerrainDetailSlots(
             detailGlIds[i] = 0
             detailApplied[i] = false
             detailIsPreview[i] = false
+            detailFlipY?.set(i, false)
             continue
         }
         val (glId, isPreview) = resolved
@@ -2015,6 +2169,7 @@ internal fun reconcileGlesTerrainDetailSlots(
         detailApplied[i] = true
         detailIds[i] = id
         detailIsPreview[i] = isPreview
+        detailFlipY?.set(i, resolveTopDown?.invoke(id) == true)
     }
 }
 
@@ -2025,6 +2180,8 @@ internal fun handleGlesTerrainDetailTextureDestroy(
     detailApplied: BooleanArray,
     detailIds: Array<UUID?>,
     detailIsPreview: BooleanArray,
+    detailFlipY: BooleanArray? = null,
+    replacementFlipY: Boolean = false,
 ) {
     if (oldGlId == 0) return
     val validReplacement = replacementGlId?.takeIf { it != 0 }
@@ -2034,11 +2191,13 @@ internal fun handleGlesTerrainDetailTextureDestroy(
                 detailGlIds[i] = validReplacement
                 detailApplied[i] = true
                 detailIsPreview[i] = false
+                detailFlipY?.set(i, replacementFlipY)
             } else {
                 detailGlIds[i] = 0
                 detailApplied[i] = false
                 detailIds[i] = null
                 detailIsPreview[i] = false
+                detailFlipY?.set(i, false)
             }
         }
     }

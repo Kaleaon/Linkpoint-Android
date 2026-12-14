@@ -31,6 +31,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.voice.VoiceCallNotifications
@@ -194,6 +195,7 @@ class MainActivity :
             batterySaverEnabled = batterySaverEnabled,
             osPowerSaveMode = osPowerSaveMode,
             thermalThrottling = thermalThrottling,
+            deviceTier = if (::host.isInitialized) host.deviceTier else DeviceTier.STANDARD,
         )
         val desiredColorMode = if (profile.wideColorGamutEnabled) {
             ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
@@ -482,10 +484,7 @@ class MainActivity :
         val refPackage = referrer?.takeIf { it.scheme == "android-app" }?.host?.takeIf { it.isNotBlank() }
             ?: return null
         if (refPackage == packageName) return null
-        return runCatching {
-            val appInfo = packageManager.getApplicationInfo(refPackage, 0)
-            packageManager.getApplicationLabel(appInfo).toString().trim().takeIf { it.isNotEmpty() }
-        }.getOrNull()
+        return resolveApplicationLabel(packageManager, refPackage)
     }
 
     /**
@@ -514,6 +513,19 @@ class MainActivity :
         )
     }
 }
+
+internal fun resolveApplicationLabel(
+    packageManager: PackageManager,
+    packageName: String,
+): String? = runCatching {
+    val appInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        packageManager.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0))
+    } else {
+        @Suppress("DEPRECATION")
+        packageManager.getApplicationInfo(packageName, 0)
+    }
+    packageManager.getApplicationLabel(appInfo).toString().trim().takeIf { it.isNotEmpty() }
+}.getOrNull()
 
 internal fun shouldAutoRequestNotificationPermission(
     sdkInt: Int,

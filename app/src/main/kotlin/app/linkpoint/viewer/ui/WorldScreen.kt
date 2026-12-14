@@ -3,7 +3,7 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.view.View
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandVertically
@@ -219,11 +219,16 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.GyroCameraController
+import app.linkpoint.viewer.world.HudLayoutTransform
 import app.linkpoint.viewer.world.MobileMaterialCompiler
+import app.linkpoint.viewer.world.NativeGraphicsLoader
 import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderBackendStatus
 import app.linkpoint.viewer.world.RenderEngineBackend
@@ -239,10 +244,12 @@ import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
@@ -315,8 +322,14 @@ fun WorldScreen(
     var engineSelection by remember { mutableStateOf<Pair<WorldRenderEngine, RenderBackendStatus>?>(null) }
 
     LaunchedEffect(renderEngineBackend, filamentGraphicsApi) {
-        val (glesMajor, glesMinor) = RenderBackendProbe.detectDeviceGlEsVersion(ctx)
-        val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(ctx)
+        if (renderEngineBackend == RenderEngineBackend.FILAMENT) {
+            NativeGraphicsLoader.ensureInitialized(host.bugReporter)
+        }
+        val (glesMajor, glesMinor, vulkanCapability) = withContext(Dispatchers.Default) {
+            val (major, minor) = RenderBackendProbe.detectDeviceGlEsVersion(ctx)
+            val capability = RenderBackendProbe.detectDeviceVulkanCapability(ctx)
+            Triple(major, minor, capability)
+        }
         val preFlight = RenderBackendProbe.evaluatePreFlight(
             requested = renderEngineBackend,
             glesMajor = glesMajor,
@@ -346,6 +359,7 @@ fun WorldScreen(
                     preloadedCorePayloads = corePayloads,
                     deferOptionalMaterials = corePayloads != null,
                     filamentApiPreference = filamentGraphicsApi,
+                    deviceTier = host.deviceTier,
                 ).also { (engine, _) ->
                     engine.onSpatialPoseUpdated = { eye, center, avatarPos ->
                         host.soundController.updateCameraPose(eye, center, avatarPos)
@@ -360,11 +374,14 @@ fun WorldScreen(
                     )
                     if (previous != null) {
                         engine.cameraRig.copyFrom(previous.cameraRig)
+                        val activeRawTransform = previous.displayedHudId
+                            ?.let { previous.hudLayoutSnapshots()[it] }
+                            ?: HudLayoutTransform()
                         engine.restoreHudLayout(
                             displayedHudId = previous.displayedHudId,
-                            scaleFactor = previous.hudScaleFactor,
-                            offsetX = previous.hudOffsetX,
-                            offsetY = previous.hudOffsetY,
+                            scaleFactor = activeRawTransform.scaleFactor,
+                            offsetX = activeRawTransform.offsetX,
+                            offsetY = activeRawTransform.offsetY,
                             visibleHudIds = previous.visibleHudIds,
                             layouts = previous.hudLayoutSnapshots(),
                             knownWornHudIds = previous.wornHuds.map { it.localId },
@@ -504,6 +521,8 @@ fun WorldScreen(
     LaunchedEffect(renderer, isInPip) { renderer.pictureInPictureMode = isInPip }
     val vsyncMode by host.vsyncMode.collectAsState()
     LaunchedEffect(renderer, vsyncMode) { renderer.vsyncMode = vsyncMode }
+    val frameRateCap by host.frameRateCap.collectAsState()
+    LaunchedEffect(renderer, frameRateCap) { renderer.frameRateCap = frameRateCap }
     val predictivePreloading by host.predictiveTexturePreloading.collectAsState()
     LaunchedEffect(renderer, predictivePreloading) { renderer.predictiveTexturePreloadingEnabled = predictivePreloading }
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
@@ -1111,29 +1130,43 @@ fun WorldScreen(
         }
     }
 
+    val worldBackPreviewState = rememberPredictiveBackPreviewState()
+    val worldReducedMotion = rememberReducedMotionEnabled()
     // Back button closes diagnostic pick mode, HUD Adjust mode, snapshot preview, HUD menu, Cam sheet, shared media sheet, pick sheet, active bottom sheet, or expanded chat mini-feed first.
-    BackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || sharedMediaTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || chatMiniFeedExpanded)) {
-        when {
-            diagnosticPickMode -> diagnosticPickMode = false
-
-            hudEditLayoutMode -> hudEditLayoutMode = false
-
-            showSnapshotPreview -> {
-                showSnapshotPreview = false
-                snapshotPreviewBitmap = null
+    PredictiveBackHandler(enabled = isActive && (diagnosticPickMode || hudEditLayoutMode || showSnapshotPreview || hudMenuOpen || camControlsExpanded || sharedMediaTarget != null || selectedPick != null || activeTool != ActiveWorldTool.NONE || chatMiniFeedExpanded)) { progressFlow ->
+        try {
+            progressFlow.collect { event ->
+                worldBackPreviewState.onEvent(
+                    event = event,
+                    reducedMotion = worldReducedMotion,
+                )
             }
+            when {
+                diagnosticPickMode -> diagnosticPickMode = false
 
-            hudMenuOpen -> hudMenuOpen = false
+                hudEditLayoutMode -> hudEditLayoutMode = false
 
-            camControlsExpanded -> camControlsExpanded = false
+                showSnapshotPreview -> {
+                    showSnapshotPreview = false
+                    snapshotPreviewBitmap = null
+                }
 
-            sharedMediaTarget != null -> sharedMediaTarget = null
+                hudMenuOpen -> hudMenuOpen = false
 
-            selectedPick != null -> selectedPick = null
+                camControlsExpanded -> camControlsExpanded = false
 
-            activeTool != ActiveWorldTool.NONE -> activeTool = ActiveWorldTool.NONE
+                sharedMediaTarget != null -> sharedMediaTarget = null
 
-            else -> chatMiniFeedExpanded = false
+                selectedPick != null -> selectedPick = null
+
+                activeTool != ActiveWorldTool.NONE -> activeTool = ActiveWorldTool.NONE
+
+                else -> chatMiniFeedExpanded = false
+            }
+            worldBackPreviewState.onCompleted()
+        } catch (e: CancellationException) {
+            worldBackPreviewState.onCancelled(reducedMotion = worldReducedMotion)
+            throw e
         }
     }
 
@@ -1251,7 +1284,6 @@ fun WorldScreen(
                 isStarted = started,
                 isInPictureInPictureMode = inPip,
             )
-            val shouldWarmInBackground = !isActive && resumed && keepWorldInBackground && !batterySaver
             host.worldInput.worldActive = shouldRenderVisible && !inPip
             if (shouldRenderVisible) {
                 if (inPip) {
@@ -1265,13 +1297,9 @@ fun WorldScreen(
                 haltWorldInputs()
                 diagnosticPickMode = false
                 renderer.diagnosticPickMode = false
-                if (shouldWarmInBackground) {
-                    // Keep Choreographer ticking while SurfaceView is GONE so the 1x1 headless
-                    // SwapChain / EGL pbuffer warms pending uploads at ~2 Hz.
-                    renderer.start()
-                } else {
-                    renderer.stop()
-                }
+                // Pause Choreographer immediately whenever the World viewport is not visible
+                // while keeping the mounted WorldRenderEngine parked in memory if keepWorldReady.
+                renderer.stop()
             }
         }
     }
@@ -3779,6 +3807,10 @@ fun WorldScreen(
                                     .heightIn(max = effectiveDockMaxHeight)
                                     .navigationBarsPadding()
                                     .imePadding()
+                                    .predictiveBackSheetPreview(
+                                        progress = worldBackPreviewState.progress,
+                                        reducedMotion = worldReducedMotion,
+                                    )
                                     .testTag("world_docked_tool_host"),
                             ) {
                                 Column(
@@ -4458,7 +4490,11 @@ fun WorldScreen(
                                     .fillMaxWidth()
                                     .navigationBarsPadding()
                                     .imePadding()
-                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                                    .predictiveBackSheetPreview(
+                                        progress = worldBackPreviewState.progress,
+                                        reducedMotion = worldReducedMotion,
+                                    ),
                             ) {
                                 CompositionLocalProvider(LocalPanelHeaderFocusRequester provides activeDrawerFocusRequester) {
                                     when (activeTool) {
@@ -4900,6 +4936,16 @@ fun WorldScreen(
                                 bottom = 6.dp + extraHudPadBottom,
                             )
                             .widthIn(max = 680.dp)
+                            .then(
+                                if (chatMiniFeedExpanded) {
+                                    Modifier.predictiveBackSheetPreview(
+                                        progress = worldBackPreviewState.progress,
+                                        reducedMotion = worldReducedMotion,
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .alpha(if (hudEditLayoutMode) 0.45f else 1f),
                     )
                 }

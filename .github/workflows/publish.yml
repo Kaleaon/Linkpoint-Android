@@ -118,7 +118,6 @@ jobs:
     outputs:
       version_code: ${{ steps.version.outputs.code }}
       version_name: ${{ steps.version.outputs.name }}
-      artifact_name: ${{ steps.apk.outputs.artifact_name }}
       apk_filename: ${{ steps.apk.outputs.apk_filename }}
       sha256_filename: ${{ steps.apk.outputs.sha256_filename }}
       apk_sha256: ${{ steps.apk.outputs.sha256 }}
@@ -171,7 +170,7 @@ jobs:
           echo "Publishing Linkpoint ${NAME} (versionCode ${CODE}) from ${COMMIT_SHA::7}"
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           gradle-home-cache-excludes: caches/build-cache-1
 
@@ -252,8 +251,6 @@ jobs:
       - name: Verify release APK signature and prepare APK, symbol archives, and SHA-256 checksums
         id: apk
         env:
-          RUN_NUMBER: ${{ github.run_number }}
-          RUN_ATTEMPT: ${{ github.run_attempt }}
           VERSION_NAME: ${{ steps.version.outputs.name }}
           SDK_DIR: ${{ steps.android-sdk.outputs.dir }}
         run: |
@@ -327,7 +324,6 @@ jobs:
           fi
 
           {
-            echo "artifact_name=linkpoint-release-apk-${RUN_NUMBER}-${RUN_ATTEMPT}"
             echo "apk_filename=${APK_FILENAME}"
             echo "sha256_filename=${SHA256_FILENAME}"
             echo "sha256=${SHA256}"
@@ -344,10 +340,11 @@ jobs:
       - name: Upload release APK and symbol artifacts
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: ${{ steps.apk.outputs.artifact_name }}
+          name: linkpoint-release-apk-${{ github.run_number }}
           path: dist/*
           if-no-files-found: error
           retention-days: 7
+          overwrite: true
 
   release:
     name: Attest & Publish GitHub Release
@@ -413,7 +410,7 @@ jobs:
         if: steps.release-guard.outputs.should_publish == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ needs.build.outputs.artifact_name }}
+          name: linkpoint-release-apk-${{ github.run_number }}
           path: release-assets
 
       - name: Verify release asset checksums

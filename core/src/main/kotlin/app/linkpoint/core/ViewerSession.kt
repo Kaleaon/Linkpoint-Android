@@ -181,6 +181,86 @@ internal const val OBJECT_METADATA_FLUSH_WINDOW_MS = 75L
 /** Retry interval for re-sending `CompleteAgentMovement` while awaiting `AgentMovementComplete`. */
 internal const val DEFAULT_MOVEMENT_RETRY_INTERVAL_MS = 3_000L
 
+internal const val MAX_OBJECT_PROPERTIES_ENTRIES = 4_096
+internal const val MAX_OBJECT_OWNERS_ENTRIES = 4_096
+internal const val MAX_GROUP_OWNED_OBJECTS_ENTRIES = 4_096
+internal const val MAX_REQUESTED_OBJECT_PROPS_ENTRIES = 8_192
+internal const val MAX_LANDMARK_ASSET_CACHE_ENTRIES = 512
+internal const val MAX_KNOWN_NAMES_ENTRIES = 8_192
+internal const val MAX_REQUESTED_NAMES_ENTRIES = 8_192
+internal const val MAX_GROUP_NAMES_ENTRIES = 2_048
+internal const val MAX_REQUESTED_GROUP_NAMES_ENTRIES = 2_048
+
+/**
+ * Thread-safe access-ordered LRU map with synchronized snapshot export so simulator packet
+ * writers and UI readers never race on `LinkedHashMap` structural updates during `toMap()`.
+ */
+internal class SynchronizedLruMap<K, V>(
+    private val maxEntries: Int,
+) {
+    private val lock = Any()
+    private val map = object : LinkedHashMap<K, V>(minOf(64, maxEntries.coerceAtLeast(16)), 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean = size > maxEntries
+    }
+
+    val size: Int get() = synchronized(lock) { map.size }
+
+    operator fun get(key: K): V? = synchronized(lock) { map[key] }
+
+    operator fun set(key: K, value: V) {
+        synchronized(lock) {
+            val _ = map.put(key, value)
+        }
+    }
+
+    fun put(key: K, value: V): V? = synchronized(lock) { map.put(key, value) }
+
+    fun putAll(from: Map<out K, V>) {
+        synchronized(lock) { map.putAll(from) }
+    }
+
+    fun containsKey(key: K): Boolean = synchronized(lock) { map.containsKey(key) }
+
+    fun compute(key: K, remappingFunction: (K, V?) -> V?): V? = synchronized(lock) { map.compute(key, remappingFunction) }
+
+    fun computeIfPresent(key: K, remappingFunction: (K, V) -> V?): V? = synchronized(lock) { map.computeIfPresent(key, remappingFunction) }
+
+    fun remove(key: K): V? = synchronized(lock) { map.remove(key) }
+
+    fun clear() {
+        synchronized(lock) { map.clear() }
+    }
+
+    fun toMap(): Map<K, V> = synchronized(lock) { LinkedHashMap(map) }
+}
+
+/**
+ * Thread-safe access-ordered LRU set backed by a bounded [LinkedHashMap] with synchronized
+ * snapshot export via [toSet].
+ */
+internal class SynchronizedLruSet<E>(
+    private val maxEntries: Int,
+) {
+    private val lock = Any()
+    private val map = object : LinkedHashMap<E, Boolean>(minOf(64, maxEntries.coerceAtLeast(16)), 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<E, Boolean>?): Boolean = size > maxEntries
+    }
+
+    val size: Int get() = synchronized(lock) { map.size }
+
+    fun add(element: E): Boolean = synchronized(lock) { map.put(element, java.lang.Boolean.TRUE) == null }
+
+    fun remove(element: E): Boolean = synchronized(lock) { map.remove(element) != null }
+
+    operator fun contains(element: E): Boolean = synchronized(lock) { map.containsKey(element) }
+
+    fun clear() {
+        synchronized(lock) { map.clear() }
+    }
+
+    fun toSet(): Set<E> = synchronized(lock) { LinkedHashSet(map.keys) }
+}
+
 /**
  * The simulator's time, from SimulatorViewerTimeMessage (design §6). The space-time counter
  * is the message's only effective payload: the official viewer stores it
@@ -298,6 +378,9 @@ class ViewerSession(
     @Volatile private var currentSeedCapability: String = ""
 
     @Volatile private var seedCapabilityConsumed: Boolean = false
+
+    private val capsJobLock = Any()
+    private val capsGeneration = java.util.concurrent.atomic.AtomicLong(0L)
 
     /** Offline IMs are fetched once per login (not per region/teleport). */
     private val offlineMsgsFetched = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -489,7 +572,7 @@ class ViewerSession(
      * refreshed automatically when `Favorites` inventory or `ViewerAsset` capability updates.
      */
     val resolvedFavoriteLandmarks: StateFlow<ResolvedFavoritesSnapshot> = _resolvedFavoriteLandmarks
-    private val landmarkAssetCache = ConcurrentHashMap<UUID, ParsedLandmarkAsset>()
+    private val landmarkAssetCache = SynchronizedLruMap<UUID, ParsedLandmarkAsset>(MAX_LANDMARK_ASSET_CACHE_ENTRIES)
     private val landmarkHttpSemaphore = Semaphore(LANDMARK_FETCH_CONCURRENCY)
     private val inFlightLandmarkFetches = ConcurrentHashMap<UUID, CompletableDeferred<ByteArray>>()
     private var favoriteResolutionJob: Job? = null
@@ -654,7 +737,10 @@ class ViewerSession(
         debounceMs = appearanceBakeDebounceMs,
         retryBaseDelayMs = appearanceBakeRetryBaseDelayMs,
         onBakeEvent = { msg -> errorRecoveryManager?.logTelemetry("appearance", "SSA_BAKE", msg) },
-        fallbackSsaCapUrl = { _capabilities.value["UpdateAvatarAppearance"] },
+        fallbackSsaCapUrl = {
+            val centralBakeVersion = (_gridCapabilityProfile.value.simulatorFeatures["CentralBakeVersion"] as? Number)?.toInt()
+            if (centralBakeVersion == 0) null else _capabilities.value["UpdateAvatarAppearance"]
+        },
         onLegacyAppearanceWithIndices = { isRebake, forcedRebakeIndices ->
             scheduleLegacyBake(isRebake, forcedRebakeIndices)
         },
@@ -833,9 +919,9 @@ class ViewerSession(
 
     /** Simulator-reported object metadata (`ObjectProperties` / `ObjectPropertiesFamily`), keyed by full UUID. */
     val objectProperties: StateFlow<Map<UUID, ObjectPropertiesInfo>> = _objectProperties
-    private val objectPropertiesBacking = java.util.concurrent.ConcurrentHashMap<UUID, ObjectPropertiesInfo>()
-    private val objectOwnersBacking = java.util.concurrent.ConcurrentHashMap<UUID, UUID>()
-    private val groupOwnedObjectsBacking = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
+    private val objectPropertiesBacking = SynchronizedLruMap<UUID, ObjectPropertiesInfo>(MAX_OBJECT_PROPERTIES_ENTRIES)
+    private val objectOwnersBacking = SynchronizedLruMap<UUID, UUID>(MAX_OBJECT_OWNERS_ENTRIES)
+    private val groupOwnedObjectsBacking = SynchronizedLruSet<UUID>(MAX_GROUP_OWNED_OBJECTS_ENTRIES)
     private val pendingOwnerNameRequests = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val pendingGroupNameRequests = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val objectPropertiesDirty = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -845,7 +931,7 @@ class ViewerSession(
     private val objectMetadataFlushScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
     private val objectMetadataFlushLock = Any()
     private var objectMetadataFlushJob: Job? = null
-    private val requestedObjectProps = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+    private val requestedObjectProps = SynchronizedLruSet<Long>(MAX_REQUESTED_OBJECT_PROPS_ENTRIES)
 
     /** Opt-in RLVa (RestrainedLove Viewer API) engine — disabled by default in Settings. */
     val rlva: RlvaEngine = RlvaEngine(enabled = false)
@@ -1182,6 +1268,59 @@ class ViewerSession(
     /** Region generation for ExtEnvironment fetches; a fetch applies only to the region it was requested from. */
     private var environmentGeneration = 0
 
+    private fun resetEnvironmentState() {
+        environmentJob?.cancel()
+        environmentJob = null
+        environmentTracker.reset()
+        environmentGeneration++
+        environmentBaseUrl = null
+        localEnvironment = null
+        regionEnvironment = RegionEnvironment.FALLBACK
+        _environmentSelection.value = EnvironmentSelection.REGION
+        _fixedSkyAssetId.value = null
+        _environment.value = RegionEnvironment.FALLBACK
+    }
+
+    private fun cancelProfileWaits() {
+        profileWaits.values.forEach { it.cancel() }
+        profileWaits.clear()
+    }
+
+    private fun resetSessionState() {
+        resetEnvironmentState()
+        _viewerTime.value = null
+        cancelProfileWaits()
+        setDisplayNameWait?.cancel()
+        setDisplayNameWait = null
+        updateInventoryState { _, index ->
+            index.clear()
+            folderChildrenIndex.clear()
+            folderParentIndex.clear()
+            folderIndexDirty = true
+            InventoryState()
+        }
+        _friends.value = emptyList()
+        _groups.value = emptyList()
+        names.clear()
+        requestedNames.clear()
+        knownNamesDirty.set(false)
+        _knownNames.value = emptyMap()
+        _avatarNames.value = emptyMap()
+        _avatarGroups.value = emptyMap()
+        displayNameCache.clear()
+        _chat.value = emptyList()
+        resetUnreadCounts()
+        applyMuteEntries(emptyList(), persistToCache = false)
+        _region.value = null
+        _balance.value = null
+        _parcel.value = null
+        _offers.value = emptyList()
+        _dialogs.value = emptyList()
+        scene.clear()
+        heightmap.clear()
+        _terrainVersion.value = 0
+    }
+
     private suspend fun fetchEnvironmentOnce(base: String, parcelLocalId: Int?, generation: Int) {
         val r = http.get(ParcelEnvironment.environmentUrl(base, parcelLocalId), mapOf("Accept" to "application/llsd+xml"), 30_000)
         if (r.status == 404 || r.status == 410) throw CapabilityGoneException(r.status, "ExtEnvironment")
@@ -1468,10 +1607,16 @@ class ViewerSession(
      * capability URLs, seed URLs, `SimulatorFeatures`, and voice grid state from a prior grid.
      */
     fun setActiveGrid(grid: Grid) {
-        capsJob?.cancel()
+        cancelActiveCapsJob()
         currentSeedCapability = ""
         seedCapabilityConsumed = false
-        environmentBaseUrl = null
+        if (_state.value == ConnectionState.DISCONNECTED) {
+            resetSessionState()
+        } else {
+            resetEnvironmentState()
+            _viewerTime.value = null
+            cancelProfileWaits()
+        }
         val profile = capabilitySeparator.switchGrid(grid, resetTargetSessionCaps = true)
         _capabilities.value = emptyMap()
         _gridCapabilityProfile.value = profile
@@ -1935,12 +2080,36 @@ class ViewerSession(
     @Volatile private var circuit: Circuit? = null
     private var jobs = mutableListOf<Job>()
     private var circuitJobs = mutableListOf<Job>()
-    private val names: MutableMap<UUID, String> = java.util.concurrent.ConcurrentHashMap()
-    private val requestedNames: MutableSet<UUID> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-    private val groupNames = java.util.concurrent.ConcurrentHashMap<UUID, String>()
-    private val requestedGroupNames = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
+    private val names = SynchronizedLruMap<UUID, String>(MAX_KNOWN_NAMES_ENTRIES)
+    private val requestedNames = SynchronizedLruSet<UUID>(MAX_REQUESTED_NAMES_ENTRIES)
+    private val groupNames = SynchronizedLruMap<UUID, String>(MAX_GROUP_NAMES_ENTRIES)
+    private val requestedGroupNames = SynchronizedLruSet<UUID>(MAX_REQUESTED_GROUP_NAMES_ENTRIES)
     private val startedGroupSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val groupSessionOrder = LinkedHashSet<UUID>()
+    private val reconnectSnapshotLock = Any()
+
+    @Volatile private var currentGridKey: String = ""
+
+    @Volatile private var reconnectSnapshot: ReconnectSessionSnapshot? = null
+
+    @Volatile private var pendingGroupRejoinIds: List<UUID> = emptyList()
+
+    private fun normalizeGridKey(grid: Grid?): String = grid?.key?.trim()?.lowercase()?.ifEmpty { null }
+        ?: capabilitySeparator.activeGridKey().trim().lowercase()
+
+    /** Discards any buffered reconnect continuity snapshot and pending group rejoins. */
+    fun clearReconnectSnapshot() {
+        synchronized(reconnectSnapshotLock) {
+            reconnectSnapshot = null
+            pendingGroupRejoinIds = emptyList()
+        }
+    }
+
+    internal fun currentReconnectSnapshotForTesting(): ReconnectSessionSnapshot? = synchronized(reconnectSnapshotLock) { reconnectSnapshot }
+
+    internal suspend fun triggerTransientDisconnectForTesting() {
+        teardown(preserveVoiceIntent = true, preserveReconnectState = true)
+    }
 
     @Volatile private var movementDone: CompletableDeferred<Unit>? = null
     private var logoutDone: CompletableDeferred<Unit>? = null
@@ -1974,16 +2143,20 @@ class ViewerSession(
         _state.value = ConnectionState.CONNECTING
         lastAppliedSelfCofVersion.set(Int.MIN_VALUE)
         appearanceBakeCoordinator.onDisconnected()
-        capsJob?.cancel()
+        cancelActiveCapsJob()
         currentSeedCapability = ""
         seedCapabilityConsumed = false
-        environmentBaseUrl = null
+        resetEnvironmentState()
+        _viewerTime.value = null
+        cancelProfileWaits()
         val baselineProfile = if (grid != null) {
             resetVoiceForGrid(grid.key)
             capabilitySeparator.switchGrid(grid, resetTargetSessionCaps = true)
         } else {
             capabilitySeparator.clearActiveCapabilities()
         }
+        val targetGridKey = normalizeGridKey(grid)
+        currentGridKey = targetGridKey
         _capabilities.value = emptyMap()
         _gridCapabilityProfile.value = baselineProfile
         _chat.value = emptyList()
@@ -2165,6 +2338,25 @@ class ViewerSession(
             val cachedMutes = muteCacheStore.load(agentId)
             applyMuteEntries(cachedMutes?.entries.orEmpty(), persistToCache = false)
             restoreNotificationsForAgent(agentId)
+            val matchingSnapshot = synchronized(reconnectSnapshotLock) {
+                val existing = reconnectSnapshot
+                if (existing != null && existing.agentId == agentId && existing.gridKey == targetGridKey) {
+                    pendingGroupRejoinIds = existing.groupSessionOrder.takeLast(MAX_ACTIVE_GROUP_SESSIONS)
+                    existing
+                } else {
+                    reconnectSnapshot = null
+                    pendingGroupRejoinIds = emptyList()
+                    null
+                }
+            }
+            if (matchingSnapshot != null) {
+                _groupChat.value = matchingSnapshot.groupChat
+                synchronized(unreadCursorLock) {
+                    groupChatReadCursorIds.clear()
+                    groupChatReadCursorIds.putAll(matchingSnapshot.groupChatReadCursorIds)
+                }
+                recomputeChatUnreadState()
+            }
             _typingPeers.value = emptySet()
             resetOutgoingTypingState()
             val rootFolderId = result.inventoryRootId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
@@ -2191,6 +2383,13 @@ class ViewerSession(
             enterSimulator(result.simIp, result.simPort, result.seedCapability, startCapabilities = false)
             loginTimestampSecBacking = (clock() / 1000L).coerceAtLeast(0L)
             _state.value = ConnectionState.CONNECTED
+            if (matchingSnapshot != null) {
+                synchronized(reconnectSnapshotLock) {
+                    if (reconnectSnapshot === matchingSnapshot) {
+                        reconnectSnapshot = null
+                    }
+                }
+            }
             syncSimulatorAlwaysRun()
             resetAgentPauseState(rescheduleIfBackgrounded = true)
             val rlvCh = Channel<RlvaEffect>(Channel.UNLIMITED)
@@ -2218,6 +2417,7 @@ class ViewerSession(
             jobs += scope.launch { watchdog() }
             requestNames(_friends.value.map { it.id })
             circuit?.send(Messages.moneyBalanceRequest(agentId, sessionId))
+            replayPresenceAnimationsIfNeeded()
             // Start capabilities after CONNECTED and session jobs are registered so an immediate
             // permanent seed error cannot tear down the session before connect() finishes.
             startCaps(result.seedCapability)
@@ -2707,6 +2907,8 @@ class ViewerSession(
             scene.clear()
             resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
         }
+        resetObjectMetadataState(clearKnownNames = false)
+        requestedObjectProps.clear()
         heightmap.clear()
         _terrainVersion.value = heightmap.version
         _nearby.value = emptyList()
@@ -3156,10 +3358,18 @@ class ViewerSession(
         return TransportRecoveryCycleResult.DISCONNECTED
     }
 
-    private var capsJob: Job? = null
+    @Volatile private var capsJob: Job? = null
+
+    private fun cancelActiveCapsJob() {
+        synchronized(capsJobLock) {
+            val _ = capsGeneration.incrementAndGet()
+            capsJob?.cancel()
+            capsJob = null
+        }
+    }
 
     internal fun cancelCapsJobForTesting() {
-        capsJob?.cancel()
+        cancelActiveCapsJob()
     }
 
     internal suspend fun cancelRegionCrossingForTesting() {
@@ -3169,7 +3379,12 @@ class ViewerSession(
     }
 
     private fun startCaps(seed: String, preserveEnvironment: Boolean = false, reuseExistingCaps: Boolean = false) {
-        capsJob?.cancel()
+        val myCapsGen = synchronized(capsJobLock) {
+            val gen = capsGeneration.incrementAndGet()
+            capsJob?.cancel()
+            capsJob = null
+            gen
+        }
         eventQueueRecoveryPending.set(false)
         currentSeedCapability = seed
         if (!reuseExistingCaps) {
@@ -3193,22 +3408,28 @@ class ViewerSession(
         val initialCaps = if (reuseExistingCaps && _capabilities.value.isNotEmpty()) _capabilities.value else null
         if (seed.isBlank() && initialCaps == null) {
             requestOfflineMsgsUdpFallback()
+            replayPendingGroupSessions()
             return
         }
         val capGridKey = capabilitySeparator.activeGridKey()
         val capGen = capabilitySeparator.activeGeneration()
         val wantedCaps = Caps.wantedFor(capabilitySeparator.activeProfile().platform)
-        capsJob = scope.launch {
+        val launched = scope.launch {
             var goneRefreshes = 0
             var seedGoneProbes = 0
             var seedTransientFailures = 0
             var reusedCaps = initialCaps
-            while (isActive && _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
+            while (
+                isActive &&
+                capsGeneration.get() == myCapsGen &&
+                _state.value != ConnectionState.DISCONNECTED &&
+                _state.value != ConnectionState.LOGGING_OUT
+            ) {
                 if (reusedCaps == null) {
                     val onlineFlow = networkMonitor?.isOnline
                     if (onlineFlow != null && !onlineFlow.value) {
                         onlineFlow.first { it }
-                        if (!isActive || currentSeedCapability != seed ||
+                        if (!isActive || capsGeneration.get() != myCapsGen || currentSeedCapability != seed ||
                             _state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT
                         ) {
                             return@launch
@@ -3222,10 +3443,15 @@ class ViewerSession(
                         Caps.SeedResult(reusedCaps, null)
                     } else {
                         Caps.fetchWithFeatures(http, seed, wantedCaps, endpointPolicy = endpointPolicy).also {
-                            seedCapabilityConsumed = true
+                            if (currentSeedCapability == seed) {
+                                seedCapabilityConsumed = true
+                            }
                             seedGoneProbes = 0
                             seedTransientFailures = 0
                         }
+                    }
+                    if (!isActive || capsGeneration.get() != myCapsGen || currentSeedCapability != seed) {
+                        return@launch
                     }
                     val caps = seedResult.caps
                     reusedCaps = null
@@ -3238,9 +3464,10 @@ class ViewerSession(
                             simulatorFeatures = seedResult.simulatorFeatures,
                             loginRaw = login?.raw,
                         ) ?: return@launch
-                        configureRegionAppearanceSsa(updatedProfile.capabilities, seedResult.simulatorFeatures)
-                        _capabilities.value = updatedProfile.capabilities
-                        _gridCapabilityProfile.value = updatedProfile
+                        publishActiveCapabilities(updatedProfile, seedResult.simulatorFeatures)
+                        if (goneRefreshes == 0) {
+                            replayPendingGroupSessions()
+                        }
                         if (caps.containsKey("ObjectMedia")) {
                             scene.markAllMediaDirty()
                             checkObjectMedia()
@@ -3335,6 +3562,9 @@ class ViewerSession(
                     )
                     when (exit) {
                         EventQueueExit.GONE_404 -> {
+                            if (!isActive || capsGeneration.get() != myCapsGen || currentSeedCapability != seed) {
+                                return@launch
+                            }
                             goneRefreshes++
                             if (goneRefreshes >= MAX_CAP_REFRESHES || seed.isBlank()) {
                                 _capabilities.value = emptyMap()
@@ -3352,6 +3582,9 @@ class ViewerSession(
                         }
 
                         EventQueueExit.MAX_FAILURES -> {
+                            if (!isActive || capsGeneration.get() != myCapsGen || currentSeedCapability != seed) {
+                                return@launch
+                            }
                             eventQueueRecoveryAttempts++
                             errorRecoveryManager?.logTelemetry(
                                 "caps",
@@ -3380,30 +3613,55 @@ class ViewerSession(
                             eventQueueRecoveryPending.set(true)
                             val restartQueue: suspend () -> Unit = {
                                 try {
-                                    if (currentSeedCapability == seed && _state.value != ConnectionState.DISCONNECTED && _state.value != ConnectionState.LOGGING_OUT) {
-                                        if (seedCapabilityConsumed && _capabilities.value.containsKey("EventQueueGet")) {
-                                            startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
+                                    if (
+                                        capsGeneration.get() == myCapsGen &&
+                                        currentSeedCapability == seed &&
+                                        _state.value != ConnectionState.DISCONNECTED &&
+                                        _state.value != ConnectionState.LOGGING_OUT
+                                    ) {
+                                        if (seedCapabilityConsumed) {
+                                            if (_capabilities.value.containsKey("EventQueueGet")) {
+                                                startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
+                                            } else {
+                                                // Seed was already consumed and EventQueueGet cap is missing;
+                                                // never re-POST a consumed single-use seed. Disconnect cleanly
+                                                // so auto-relogin acquires a fresh seed.
+                                                _capabilities.value = emptyMap()
+                                                environmentBaseUrl = null
+                                                teardown(preserveVoiceIntent = true)
+                                                _notices.tryEmit(
+                                                    ViewerNotice.Disconnected(
+                                                        "The region's capabilities expired and could not be restored",
+                                                    ),
+                                                )
+                                            }
                                         } else {
                                             try {
-                                                val fetchedResult = Caps.fetchWithFeatures(http, seed, wantedCaps, endpointPolicy = endpointPolicy).also { seedCapabilityConsumed = true }
-                                                val updated = capabilitySeparator.updateActiveCapabilities(
-                                                    expectedGridKey = capGridKey,
-                                                    expectedGeneration = capGen,
-                                                    seedCapabilityUrl = seed,
-                                                    capabilities = fetchedResult.caps,
-                                                    simulatorFeatures = fetchedResult.simulatorFeatures,
-                                                    loginRaw = login?.raw,
-                                                )
-                                                if (updated != null) {
-                                                    configureRegionAppearanceSsa(updated.capabilities, fetchedResult.simulatorFeatures)
-                                                    _capabilities.value = updated.capabilities
-                                                    _gridCapabilityProfile.value = updated
-                                                    startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
+                                                val fetchedResult = Caps.fetchWithFeatures(http, seed, wantedCaps, endpointPolicy = endpointPolicy).also {
+                                                    if (currentSeedCapability == seed) {
+                                                        seedCapabilityConsumed = true
+                                                    }
+                                                }
+                                                if (capsGeneration.get() == myCapsGen && currentSeedCapability == seed) {
+                                                    val updated = capabilitySeparator.updateActiveCapabilities(
+                                                        expectedGridKey = capGridKey,
+                                                        expectedGeneration = capGen,
+                                                        seedCapabilityUrl = seed,
+                                                        capabilities = fetchedResult.caps,
+                                                        simulatorFeatures = fetchedResult.simulatorFeatures,
+                                                        loginRaw = login?.raw,
+                                                    )
+                                                    if (updated != null) {
+                                                        publishActiveCapabilities(updated, fetchedResult.simulatorFeatures)
+                                                        startCaps(seed, preserveEnvironment = true, reuseExistingCaps = true)
+                                                    }
                                                 }
                                             } catch (_: CapabilityGoneException) {
-                                                // Hand back to the caps supervisor below: it
-                                                // probes the seed, then disconnects for re-login.
-                                                startCaps(seed, preserveEnvironment = true)
+                                                if (capsGeneration.get() == myCapsGen && currentSeedCapability == seed) {
+                                                    // Hand back to the caps supervisor below: it
+                                                    // probes the unconsumed seed, then disconnects for re-login.
+                                                    startCaps(seed, preserveEnvironment = true)
+                                                }
                                             }
                                         }
                                     }
@@ -3433,21 +3691,22 @@ class ViewerSession(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: CapabilityGoneException) {
+                    if (!isActive || capsGeneration.get() != myCapsGen || currentSeedCapability != seed) return@launch
                     requestOfflineMsgsUdpFallback()
-                    if (currentSeedCapability != seed) return@launch
                     if (_state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT) return@launch
                     _capabilities.value = emptyMap()
                     environmentBaseUrl = null
-                    if (goneRefreshes > 0 && seedCapabilityConsumed) {
-                        // Both EventQueueGet and a previously consumed single-use seed returned
-                        // 404/410 (e.g. Second Life Agni): the simulator evicted this session's
-                        // capabilities. Disconnect cleanly so auto-relogin acquires a fresh seed.
+                    if (seedCapabilityConsumed) {
+                        // A previously consumed single-use seed returned 404/410 (e.g. Second Life
+                        // Agni): the simulator evicted this session's capabilities or the one-time
+                        // seed cannot be re-POSTed. Never re-probe a consumed seed; disconnect
+                        // cleanly so auto-relogin acquires a fresh seed.
                         errorRecoveryManager?.logTelemetry(
                             "caps",
                             "CAPS_FETCH_GONE",
                             "Region capabilities expired (${e.message}); disconnecting for re-login",
                         )
-                        if (errorRecoveryManager != null) {
+                        if (errorRecoveryManager != null || goneRefreshes == 0) {
                             teardown(preserveVoiceIntent = true)
                             _notices.tryEmit(
                                 ViewerNotice.Disconnected(
@@ -3459,9 +3718,9 @@ class ViewerSession(
                         }
                         return@launch
                     }
-                    // The seed capability itself is gone (404/410): the whole cap set
-                    // for this sim session was deleted server-side — region restart,
-                    // agent re-established elsewhere, or a duplicate login. The UDP
+                    // The unconsumed seed capability itself is gone (404/410): the whole cap set
+                    // for this sim session was deleted or is not ready yet server-side — region
+                    // restart, agent re-established elsewhere, or a duplicate login. The UDP
                     // circuit can stay up while every HTTP cap is dead, which left
                     // the viewer CONNECTED but cap-less (no event queue, inventory,
                     // or environment) with only a bug report to show for it. Drop the
@@ -3485,7 +3744,10 @@ class ViewerSession(
                     }
                     if (seedGoneProbes == 1) {
                         _notices.tryEmit(
-                            ViewerNotice.Error("The region's capabilities expired; trying to restore them…"),
+                            ViewerNotice.Error(
+                                text = "The region's capabilities expired; trying to restore them…",
+                                transientRecovery = true,
+                            ),
                         )
                     }
                     if (eventQueueBaseBackoffMs > 0L) {
@@ -3493,12 +3755,12 @@ class ViewerSession(
                     }
                     continue
                 } catch (e: Exception) {
-                    requestOfflineMsgsUdpFallback()
-                    if (currentSeedCapability != seed ||
+                    if (!isActive || capsGeneration.get() != myCapsGen || currentSeedCapability != seed ||
                         _state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT
                     ) {
                         return@launch
                     }
+                    requestOfflineMsgsUdpFallback()
                     if (ErrorRecoveryManager.isNonRetryable(e)) {
                         _capabilities.value = emptyMap()
                         environmentBaseUrl = null
@@ -3523,7 +3785,7 @@ class ViewerSession(
                             "Pausing seed capability retry while offline: ${e.message}",
                         )
                         onlineFlow.first { it }
-                        if (!isActive || currentSeedCapability != seed ||
+                        if (!isActive || capsGeneration.get() != myCapsGen || currentSeedCapability != seed ||
                             _state.value == ConnectionState.DISCONNECTED || _state.value == ConnectionState.LOGGING_OUT
                         ) {
                             return@launch
@@ -3573,6 +3835,13 @@ class ViewerSession(
                     _notices.tryEmit(ViewerNotice.Error("Could not reach the region's capabilities: ${e.message}"))
                     return@launch
                 }
+            }
+        }
+        synchronized(capsJobLock) {
+            if (capsGeneration.get() == myCapsGen) {
+                capsJob = launched
+            } else {
+                launched.cancel()
             }
         }
     }
@@ -4292,7 +4561,7 @@ class ViewerSession(
                 agentUpdateCoordinator.clearCameraPose()
                 seedCurrentRegionMapBlock()
                 sendAgentUpdate()
-                if (!wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
+                if (_state.value == ConnectionState.CONNECTED && !wearablesSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
                     circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
                 }
                 completeTeleportSession(_region.value?.name)
@@ -4590,7 +4859,7 @@ class ViewerSession(
                     ),
                 )
                 scope.launch {
-                    teardown(preserveVoiceIntent = true)
+                    teardown(preserveVoiceIntent = true, preserveReconnectState = false)
                 }
             }
 
@@ -10113,6 +10382,15 @@ class ViewerSession(
         }
     }
 
+    private fun publishActiveCapabilities(
+        profile: GridCapabilityProfile,
+        inlineFeatures: Map<String, Any?>?,
+    ) {
+        _gridCapabilityProfile.value = profile
+        _capabilities.value = profile.capabilities
+        configureRegionAppearanceSsa(profile.capabilities, inlineFeatures)
+    }
+
     private fun configureRegionAppearanceSsa(
         caps: Map<String, String>,
         inlineFeatures: Map<String, Any?>?,
@@ -11529,26 +11807,34 @@ class ViewerSession(
 
     /**
      * Reorder a stacked wearable layer identified by [itemId] within its [WearableType] slot by [delta]
-     * (negative moves toward skin/base, positive moves toward outer/top).
+     * (negative moves toward skin/base, positive moves toward outer/top), returning a typed [OutfitActionResult].
      */
-    fun moveWearableLayer(itemId: UUID, delta: Int): Boolean {
-        if (delta == 0) return false
+    fun moveWearableLayerResult(itemId: UUID, delta: Int): OutfitActionResult {
         if (!isConnectedForOutfitAction()) {
             _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life"))
-            return false
+            return OutfitActionResult.NotConnected
+        }
+        if (delta == 0) {
+            return OutfitActionResult.Failed("Layer order is unchanged.")
         }
         val current = _wornWearables.value
         val matched = current.entries.firstNotNullOfOrNull { (slot, layers) ->
             val idx = layers.indexOfFirst { it.itemId == itemId }
             if (idx >= 0) Triple(slot, layers, idx) else null
-        } ?: return false
+        } ?: return OutfitActionResult.NotWorn("Wearable layer is not currently worn.")
         val (slot, layers, index) = matched
-        if (!slot.allowsMultipleLayers || layers.size < 2) return false
+        if (!slot.allowsMultipleLayers || layers.size < 2) {
+            return OutfitActionResult.Failed("${slot.label} cannot be reordered without multiple worn layers.")
+        }
         val targetIndex = (index + delta).coerceIn(0, layers.lastIndex)
-        if (targetIndex == index) return false
+        if (targetIndex == index) {
+            val edge = if (delta > 0) "top" else "bottom"
+            return OutfitActionResult.Failed("Layer is already at the $edge of ${slot.label}.")
+        }
         if (!rlva.canModifyOutfit() || !rlva.canAddOutfit(slot.rlvaName) || !rlva.canRemoveOutfit(slot.rlvaName)) {
-            _notices.tryEmit(ViewerNotice.Error("Reordering ${slot.label} layers is restricted by RLVa"))
-            return false
+            val detail = "Reordering ${slot.label} layers is restricted by RLVa"
+            _notices.tryEmit(ViewerNotice.Error(detail))
+            return OutfitActionResult.BlockedByRlva(detail)
         }
         val reordered = layers.toMutableList()
         val moved = reordered.removeAt(index)
@@ -11558,8 +11844,14 @@ class ViewerSession(
         _wornWearables.value = updated
         transmitWornWearables(updated)
         appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {}
-        return true
+        return OutfitActionResult.Success(itemCount = 1, detail = "Updated layer order for ${slot.label}")
     }
+
+    /**
+     * Reorder a stacked wearable layer identified by [itemId] within its [WearableType] slot by [delta]
+     * (negative moves toward skin/base, positive moves toward outer/top).
+     */
+    fun moveWearableLayer(itemId: UUID, delta: Int): Boolean = moveWearableLayerResult(itemId, delta).isSuccess
 
     /**
      * Take off a wearable (`AgentWearablesUpdate` + `AgentIsNowWearing`) or detach an object/mesh
@@ -14723,6 +15015,17 @@ class ViewerSession(
             if (anims.isNotEmpty()) sendAnimations(anims)
             sendAgentUpdate()
         }
+    }
+
+    private fun replayPresenceAnimationsIfNeeded() {
+        if (_state.value != ConnectionState.CONNECTED) return
+        val animId = when (_presenceConfig.value.status) {
+            PresenceStatus.AWAY -> PresenceStatus.AWAY_ANIM_ID
+            PresenceStatus.BUSY -> PresenceStatus.BUSY_ANIM_ID
+            PresenceStatus.ONLINE -> return
+        }
+        sendAnimations(listOf(animId to true))
+        sendAgentUpdate()
     }
 
     /** Answer a ScriptQuestion runtime permission prompt (Grant or Deny) and log a nearby-chat audit entry. */
@@ -18498,6 +18801,19 @@ class ViewerSession(
         }
     }
 
+    private fun replayPendingGroupSessions() {
+        if (_state.value != ConnectionState.CONNECTED) return
+        val groupIds = synchronized(reconnectSnapshotLock) {
+            val pending = pendingGroupRejoinIds
+            pendingGroupRejoinIds = emptyList()
+            pending
+        }
+        for (groupId in groupIds.takeLast(MAX_ACTIVE_GROUP_SESSIONS)) {
+            if (_state.value != ConnectionState.CONNECTED) return
+            startGroupSession(groupId)
+        }
+    }
+
     /** Send a message to a group chat session (`IM_SESSION_SEND`, dialog = 17), starting the session lazily if needed. */
     fun sendGroupChat(groupId: UUID, text: String) {
         requireConnected()
@@ -21048,7 +21364,7 @@ class ViewerSession(
         }
     }
 
-    private fun resetObjectMetadataState() {
+    private fun resetObjectMetadataState(clearKnownNames: Boolean = true) {
         synchronized(objectMetadataFlushLock) {
             objectMetadataFlushScheduled.set(false)
             objectMetadataFlushJob?.cancel()
@@ -21066,7 +21382,9 @@ class ViewerSession(
         _objectProperties.value = emptyMap()
         _objectOwners.value = emptyMap()
         _groupOwnedObjects.value = emptySet()
-        _knownNames.value = emptyMap()
+        if (clearKnownNames) {
+            _knownNames.value = emptyMap()
+        }
     }
 
     fun refreshBalance() {
@@ -21600,14 +21918,15 @@ class ViewerSession(
     }
 
     /** Immediately aborts an in-flight connection or logout without waiting on simulator replies. */
-    suspend fun cancelConnection() {
+    suspend fun cancelConnection(preserveReconnectState: Boolean = false) {
         if (_state.value == ConnectionState.DISCONNECTED) {
             voice.onDisconnected(preserveIntent = false)
+            if (!preserveReconnectState) clearReconnectSnapshot()
             return
         }
         logoutDone?.cancel()
         logoutDone = null
-        teardown(preserveVoiceIntent = false)
+        teardown(preserveVoiceIntent = false, preserveReconnectState = preserveReconnectState)
     }
 
     suspend fun logout() {
@@ -21618,6 +21937,7 @@ class ViewerSession(
             pendingOutgoingVoiceCall = null
             _activeVoiceChannelLabel.value = null
             _activeMultiagentCall.value = null
+            clearReconnectSnapshot()
             return
         }
         _state.value = ConnectionState.LOGGING_OUT
@@ -21627,11 +21947,47 @@ class ViewerSession(
         if (logoutDone === done && _state.value == ConnectionState.LOGGING_OUT) {
             logoutDone = null
             circuit?.flushAcksNow()
-            teardown(preserveVoiceIntent = false)
+            teardown(preserveVoiceIntent = false, preserveReconnectState = false)
         }
     }
 
-    private suspend fun teardown(preserveVoiceIntent: Boolean = false) {
+    private suspend fun teardown(
+        preserveVoiceIntent: Boolean = false,
+        preserveReconnectState: Boolean = preserveVoiceIntent,
+    ) {
+        val wasEstablished = _state.value == ConnectionState.CONNECTED || _state.value == ConnectionState.RECONNECTING
+        if (preserveReconnectState) {
+            if (wasEstablished && ::agentId.isInitialized) {
+                val orderedGroups = synchronized(groupSessionOrder) {
+                    groupSessionOrder.toList().takeLast(MAX_ACTIVE_GROUP_SESSIONS)
+                }
+                val liveGroupChat = LinkedHashMap<UUID, List<GroupChatEntry>>()
+                for ((gid, entries) in _groupChat.value) {
+                    val live = entries.filterNot { it.isHistorical }
+                    if (live.isNotEmpty()) {
+                        liveGroupChat[gid] = live
+                    }
+                }
+                val cursors = synchronized(unreadCursorLock) {
+                    HashMap(groupChatReadCursorIds)
+                }
+                val snapshot = ReconnectSessionSnapshot(
+                    agentId = agentId,
+                    gridKey = currentGridKey,
+                    groupSessionOrder = orderedGroups,
+                    groupChat = liveGroupChat,
+                    groupChatReadCursorIds = cursors,
+                    unreadGroupCounts = HashMap(_unreadGroupCounts.value),
+                    presenceStatus = _presenceConfig.value.status,
+                )
+                synchronized(reconnectSnapshotLock) {
+                    reconnectSnapshot = snapshot
+                    pendingGroupRejoinIds = emptyList()
+                }
+            }
+        } else {
+            clearReconnectSnapshot()
+        }
         resetAgentPauseState(rescheduleIfBackgrounded = false)
         while (circuitTimeoutSignal.tryReceive().isSuccess) { /* drain stale signals */ }
         loginTimestampSecBacking = null
@@ -21679,28 +22035,25 @@ class ViewerSession(
         pendingUdpFolderFetches.values.forEach { it.deferred.cancel() }
         pendingUdpFolderFetches.clear()
         _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
-        environmentBaseUrl = null
         settingsAssets.clear()
         rlvaSharedEffectsChannel?.close()
         rlvaSharedEffectsChannel = null
         jobs.forEach { it.cancel() }
         jobs.clear()
-        capsJob?.cancel()
+        cancelActiveCapsJob()
         circuitJobs.forEach { it.cancel() }
         circuitJobs.clear()
         circuit?.close()
         circuit = null
         closeChildren()
+        resetSessionState()
         _nearby.value = emptyList()
         _agentPosition.value = null
         _payPrices.value = emptyMap()
         _paymentNotices.value = emptyList()
-        names.clear()
-        requestedNames.clear()
         resetObjectMetadataState()
         payPriceWaits.values.forEach { it.cancel() }
         payPriceWaits.clear()
-        _chat.update { list -> list.filterNot { it.isHistorical } }
         _groupChat.value = emptyMap()
         _activeGroupSessions.value = emptySet()
         _conferenceSessions.value = emptyMap()

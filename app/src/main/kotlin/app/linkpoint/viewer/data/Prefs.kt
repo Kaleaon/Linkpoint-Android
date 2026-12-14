@@ -1,8 +1,10 @@
 package app.linkpoint.viewer.data
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
@@ -13,14 +15,29 @@ import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.Contacts
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
+import app.linkpoint.viewer.KeywordAlertConfig
+import app.linkpoint.viewer.KeywordHighlightStyle
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.SsaoQuality
 import java.util.UUID
 
 /** Small on-device settings store. Saved passwords & MFA device hashes are encrypted via Android Keystore AES-GCM. */
-class Prefs(private val sp: SharedPreferences) {
-    constructor(context: Context) : this(context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE))
+class Prefs(
+    private val sp: SharedPreferences,
+    val deviceTierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
+    private val defaultKeepWorldSceneInBackground: Boolean = deviceTierDefaults.keepWorldSceneInBackground,
+) {
+    constructor(
+        context: Context,
+        deviceTierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
+        defaultKeepWorldSceneInBackground: Boolean =
+            deviceTierDefaults.keepWorldSceneInBackground && resolveDefaultKeepWorldSceneInBackground(context),
+    ) : this(
+        sp = context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE),
+        deviceTierDefaults = deviceTierDefaults,
+        defaultKeepWorldSceneInBackground = defaultKeepWorldSceneInBackground,
+    )
 
     var paletteKey: String
         get() = sp.getString("palette", "ink") ?: "ink"
@@ -39,14 +56,19 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getString(KEY_APP_LOCALE_TAGS, "") ?: ""
         set(v) = sp.edit { putString(KEY_APP_LOCALE_TAGS, v) }
 
+    /** Whether legacy Prefs locale selection has been migrated to Android 13+ platform LocaleManager. */
+    var appLocaleMigratedToPlatform: Boolean
+        get() = sp.getBoolean(KEY_APP_LOCALE_MIGRATED_TO_PLATFORM, false)
+        set(v) = sp.edit { putBoolean(KEY_APP_LOCALE_MIGRATED_TO_PLATFORM, v) }
+
     /** Optional CRT scanline & subtle phosphor vignette overlay when Pip-Boy layout is active. */
     var crtEffectsEnabled: Boolean
-        get() = sp.getBoolean("crt_effects_enabled", true)
+        get() = sp.getBoolean("crt_effects_enabled", deviceTierDefaults.crtEffectsEnabled)
         set(v) = sp.edit { putBoolean("crt_effects_enabled", v) }
 
     /** Optional Liquid Glass AGSL refractive shader, frosted blur, and wave atmosphere effects. */
     var glassEffectsEnabled: Boolean
-        get() = sp.getBoolean("glass_effects_enabled", true)
+        get() = sp.getBoolean("glass_effects_enabled", deviceTierDefaults.glassEffectsEnabled)
         set(v) = sp.edit { putBoolean("glass_effects_enabled", v) }
     var gridKey: String
         get() {
@@ -214,7 +236,7 @@ class Prefs(private val sp: SharedPreferences) {
     // reflections cubemap + skybox follow the resolved region sky. Default on; off
     // restores the flat-colour skybox and the legacy ambient/directional lighting.
     var dynamicSkyIbl: Boolean
-        get() = sp.getBoolean("dynamic_sky_ibl", true)
+        get() = sp.getBoolean("dynamic_sky_ibl", deviceTierDefaults.dynamicSkyIbl)
         set(v) = sp.edit { putBoolean("dynamic_sky_ibl", v) }
 
     // Shadow detail (design §6, E-3 spot shadows): the viewer's
@@ -222,7 +244,7 @@ class Prefs(private val sp: SharedPreferences) {
     // Default 2 (viewer default); spot shadows run iff >= 2. Level 1 is
     // currently a no-op in the trunk (sun shadows are a later gap).
     var shadowDetail: Int
-        get() = sp.getInt("shadow_detail", app.linkpoint.core.scene.SHADOW_DETAIL_DEFAULT)
+        get() = sp.getInt("shadow_detail", deviceTierDefaults.shadowDetail)
         set(v) = sp.edit { putInt("shadow_detail", v.coerceIn(0, 2)) }
 
     // Glow / bloom (design §6, E-5): the viewer's RenderGlow — the bloom
@@ -230,7 +252,7 @@ class Prefs(private val sp: SharedPreferences) {
     // the post-processing-off view (materials already output display-ready
     // colour, so nothing else changes).
     var glowOn: Boolean
-        get() = sp.getBoolean("glow_on", app.linkpoint.core.scene.GLOW_DEFAULT)
+        get() = sp.getBoolean("glow_on", deviceTierDefaults.glowOn)
         set(v) = sp.edit { putBoolean("glow_on", v) }
 
     /** Show projected in-world `llSetText` object hover text labels over the 3D viewport. */
@@ -248,7 +270,7 @@ class Prefs(private val sp: SharedPreferences) {
         set(v) = sp.edit { putString("anti_aliasing_mode", v.key) }
 
     var ssaoQuality: SsaoQuality
-        get() = SsaoQuality.byKey(sp.getString("ssao_quality", SsaoQuality.DEFAULT.key))
+        get() = SsaoQuality.byKey(sp.getString("ssao_quality", deviceTierDefaults.ssaoQualityKey))
         set(v) = sp.edit { putString("ssao_quality", v.key) }
 
     var ssrEnabled: Boolean
@@ -360,6 +382,7 @@ class Prefs(private val sp: SharedPreferences) {
         const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
         const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
         const val KEY_APP_LOCALE_TAGS = "app_locale_tags"
+        const val KEY_APP_LOCALE_MIGRATED_TO_PLATFORM = "app_locale_migrated_to_platform"
         const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"
         const val KEY_BIOMETRIC_PAYMENT_THRESHOLD = "biometric_payment_threshold_linden"
         const val KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK = "biometric_saved_account_unlock_enabled"
@@ -374,9 +397,41 @@ class Prefs(private val sp: SharedPreferences) {
         internal const val KEY_NOTIFY_TONE_PREFIX = "notify_tone_"
         internal const val KEY_NOTIFY_REVISION_PREFIX = "notify_channel_rev_"
         internal const val KEY_NOTIFY_CHAT_BUBBLES = "notify_chat_bubbles"
+        internal const val KEY_KEYWORD_ALERTS_ENABLED = "keyword_alerts_enabled"
+        internal const val KEY_KEYWORD_ALERTS_LIST = "keyword_alerts_list"
+        internal const val KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME = "keyword_alerts_include_avatar_name"
+        internal const val KEY_KEYWORD_ALERTS_WHOLE_WORDS = "keyword_alerts_whole_words"
+        internal const val KEY_KEYWORD_ALERTS_WATCH_LOCAL = "keyword_alerts_watch_local"
+        internal const val KEY_KEYWORD_ALERTS_WATCH_PRIVATE_IM = "keyword_alerts_watch_private_im"
+        internal const val KEY_KEYWORD_ALERTS_WATCH_GROUP = "keyword_alerts_watch_group"
+        internal const val KEY_KEYWORD_ALERTS_HIGHLIGHT_STYLE = "keyword_alerts_highlight_style"
+        internal const val KEY_CACHED_GPU_RENDERER = "cached_gpu_renderer"
+        internal const val KEY_CACHED_GPU_RENDERER_FINGERPRINT = "cached_gpu_renderer_fingerprint"
 
         /** Tri-state notification tone sentinel representing an explicitly silent channel. */
         const val NOTIFICATION_TONE_SILENT = "silent"
+
+        /** Total RAM threshold (4 GiB) below which background 3D world retention defaults to off. */
+        const val KEEP_WORLD_IN_BACKGROUND_MIN_RAM_BYTES: Long = 4L * 1024L * 1024L * 1024L
+
+        /**
+         * Pure-Kotlin memory-tier resolver for [keepWorldSceneInBackground].
+         * Returns `false` on low-RAM devices or devices with under 4 GiB total RAM, otherwise `true`.
+         */
+        fun resolveDefaultKeepWorldSceneInBackground(
+            isLowRamDevice: Boolean,
+            totalMemBytes: Long,
+        ): Boolean = !isLowRamDevice && (totalMemBytes <= 0L || totalMemBytes >= KEEP_WORLD_IN_BACKGROUND_MIN_RAM_BYTES)
+
+        fun resolveDefaultKeepWorldSceneInBackground(context: Context): Boolean {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return true
+            val memInfo = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(memInfo)
+            return resolveDefaultKeepWorldSceneInBackground(
+                isLowRamDevice = am.isLowRamDevice,
+                totalMemBytes = memInfo.totalMem,
+            )
+        }
 
         /** Returns `true` when [uri] represents the explicit silent notification tone sentinel. */
         fun isSilentNotificationTone(uri: String?): Boolean = uri?.trim().equals(NOTIFICATION_TONE_SILENT, ignoreCase = true)
@@ -543,7 +598,7 @@ class Prefs(private val sp: SharedPreferences) {
 
     /** Configurable GPU texture VRAM budget in megabytes (64..1024 MB, default 256 MB). */
     var vramBudgetMb: Int
-        get() = sp.getInt("vram_budget_mb", 256).coerceIn(64, 1024)
+        get() = sp.getInt("vram_budget_mb", deviceTierDefaults.vramBudgetMb).coerceIn(64, 1024)
         set(v) = sp.edit { putInt("vram_budget_mb", v.coerceIn(64, 1024)) }
 
     /** Max avatar render complexity (ARC) before JellyDoll fallback (20k..350k, default 120k). */
@@ -571,7 +626,7 @@ class Prefs(private val sp: SharedPreferences) {
     var drawDistanceMeters: Float
         get() = sp.getFloat(
             "draw_distance_meters",
-            app.linkpoint.viewer.world.WorldRenderOptimization.DEFAULT_DRAW_DISTANCE_METERS,
+            deviceTierDefaults.drawDistanceMeters,
         ).coerceIn(
             app.linkpoint.viewer.world.WorldRenderOptimization.MIN_DRAW_DISTANCE_METERS,
             app.linkpoint.viewer.world.WorldRenderOptimization.MAX_DRAW_DISTANCE_METERS,
@@ -587,7 +642,7 @@ class Prefs(private val sp: SharedPreferences) {
     var maxDrawnObjects: Int
         get() = sp.getInt(
             "max_drawn_objects",
-            app.linkpoint.viewer.world.WorldRenderOptimization.DEFAULT_DRAWN_OBJECTS,
+            deviceTierDefaults.maxDrawnObjects,
         ).coerceIn(
             app.linkpoint.viewer.world.WorldRenderOptimization.MIN_DRAWN_OBJECTS,
             app.linkpoint.viewer.world.WorldRenderOptimization.MAX_DRAWN_OBJECTS,
@@ -631,9 +686,15 @@ class Prefs(private val sp: SharedPreferences) {
             ?: app.linkpoint.viewer.world.VSyncMode.DEFAULT.key
         set(v) = sp.edit { putString("vsync_mode", app.linkpoint.viewer.world.VSyncMode.byKey(v).key) }
 
+    /** Decoupled user frame-rate cap (`auto`, `24`, `30`, `45`, `60`; default `auto`). */
+    var frameRateCapKey: String
+        get() = sp.getString("frame_rate_cap", app.linkpoint.viewer.world.FrameRateCap.DEFAULT.key)
+            ?: app.linkpoint.viewer.world.FrameRateCap.DEFAULT.key
+        set(v) = sp.edit { putString("frame_rate_cap", app.linkpoint.viewer.world.FrameRateCap.byKey(v).key) }
+
     /** Predictive frustum mipmap preloading: preloads low-res mipmaps before objects enter the viewport. */
     var predictiveTexturePreloading: Boolean
-        get() = sp.getBoolean("predictive_texture_preloading", true)
+        get() = sp.getBoolean("predictive_texture_preloading", deviceTierDefaults.predictiveTexturePreloading)
         set(v) = sp.edit { putBoolean("predictive_texture_preloading", v) }
 
     /** User-saved named Second Life–style graphics presets (JSON). */
@@ -857,7 +918,7 @@ class Prefs(private val sp: SharedPreferences) {
 
     /** Total disk cache cap across sounds, streaming, textures, meshes/assets, & downloads (256 MB .. 100 GB). */
     var cacheTotalLimitMb: Int
-        get() = sp.getInt("cache_total_limit_mb", AssetCacheManager.DEFAULT_TOTAL_CACHE_MB)
+        get() = sp.getInt("cache_total_limit_mb", deviceTierDefaults.cacheTotalLimitMb)
             .coerceIn(AssetCacheManager.MIN_TOTAL_CACHE_MB, AssetCacheManager.MAX_TOTAL_CACHE_MB)
         set(v) = sp.edit {
             putInt(
@@ -986,6 +1047,58 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean(KEY_NOTIFY_CHAT_BUBBLES, true)
         set(v) = sp.edit { putBoolean(KEY_NOTIFY_CHAT_BUBBLES, v) }
 
+    /** Master toggle for custom chat keyword highlighting, chimes, and background bypass alerts. */
+    var keywordAlertsEnabled: Boolean
+        get() = sp.getBoolean(KEY_KEYWORD_ALERTS_ENABLED, false)
+        set(v) = sp.edit { putBoolean(KEY_KEYWORD_ALERTS_ENABLED, v) }
+
+    /** Comma- or newline-separated custom chat alert keywords. */
+    var keywordAlertsList: String
+        get() = sp.getString(KEY_KEYWORD_ALERTS_LIST, "").orEmpty()
+        set(v) = sp.edit { putString(KEY_KEYWORD_ALERTS_LIST, v) }
+
+    /** Automatically match the signed-in resident's avatar name in watched chat channels. */
+    var keywordAlertsIncludeAvatarName: Boolean
+        get() = sp.getBoolean(KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME, true)
+        set(v) = sp.edit { putBoolean(KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME, v) }
+
+    /** Restrict keyword matching to whole-word boundaries (punctuation-safe). */
+    var keywordAlertsWholeWords: Boolean
+        get() = sp.getBoolean(KEY_KEYWORD_ALERTS_WHOLE_WORDS, true)
+        set(v) = sp.edit { putBoolean(KEY_KEYWORD_ALERTS_WHOLE_WORDS, v) }
+
+    /** Match keywords in Local Chat (including background bypass when notifyLocalChat is off). */
+    var keywordAlertsWatchLocal: Boolean
+        get() = sp.getBoolean(KEY_KEYWORD_ALERTS_WATCH_LOCAL, true)
+        set(v) = sp.edit { putBoolean(KEY_KEYWORD_ALERTS_WATCH_LOCAL, v) }
+
+    /** Match keywords in Private IMs, Object IMs, and Conference chats. */
+    var keywordAlertsWatchPrivateIm: Boolean
+        get() = sp.getBoolean(KEY_KEYWORD_ALERTS_WATCH_PRIVATE_IM, true)
+        set(v) = sp.edit { putBoolean(KEY_KEYWORD_ALERTS_WATCH_PRIVATE_IM, v) }
+
+    /** Match keywords in Group Chat messages. */
+    var keywordAlertsWatchGroup: Boolean
+        get() = sp.getBoolean(KEY_KEYWORD_ALERTS_WATCH_GROUP, true)
+        set(v) = sp.edit { putBoolean(KEY_KEYWORD_ALERTS_WATCH_GROUP, v) }
+
+    /** Themed highlight accent token used for matched chat bubbles and inline keyword spans. */
+    var keywordAlertsHighlightStyle: KeywordHighlightStyle
+        get() = KeywordHighlightStyle.fromKey(sp.getString(KEY_KEYWORD_ALERTS_HIGHLIGHT_STYLE, null))
+        set(v) = sp.edit { putString(KEY_KEYWORD_ALERTS_HIGHLIGHT_STYLE, v.key) }
+
+    /** Loads the complete [KeywordAlertConfig] snapshot from preferences. */
+    fun loadKeywordAlertConfig(): KeywordAlertConfig = KeywordAlertConfig(
+        enabled = keywordAlertsEnabled,
+        rawKeywords = keywordAlertsList,
+        includeAvatarName = keywordAlertsIncludeAvatarName,
+        wholeWordsOnly = keywordAlertsWholeWords,
+        watchLocalChat = keywordAlertsWatchLocal,
+        watchPrivateIm = keywordAlertsWatchPrivateIm,
+        watchGroupChat = keywordAlertsWatchGroup,
+        highlightStyle = keywordAlertsHighlightStyle,
+    )
+
     private fun migrateLegacyNotificationPrefsIfNeeded() {
         migrateLegacyNotificationPrefs(
             contains = { key -> sp.contains(key) },
@@ -1005,9 +1118,9 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean(KEY_KEEP_WIFI_ON, true)
         set(v) = sp.edit { putBoolean(KEY_KEEP_WIFI_ON, v) }
 
-    /** Keep the 3D Filament scene warm in the background when switching to Chat, Map, or other tabs. */
+    /** Keep the 3D Filament scene parked in memory when switching to Chat, Map, or other tabs. */
     var keepWorldSceneInBackground: Boolean
-        get() = sp.getBoolean("keep_world_scene_in_background", true)
+        get() = sp.getBoolean("keep_world_scene_in_background", defaultKeepWorldSceneInBackground)
         set(v) = sp.edit { putBoolean("keep_world_scene_in_background", v) }
 
     /** Opt-in Android Picture-in-Picture mode when leaving the live 3D World viewport (default off). */
@@ -1035,6 +1148,16 @@ class Prefs(private val sp: SharedPreferences) {
         set(v) = sp.edit {
             putString("filament_graphics_api", app.linkpoint.viewer.world.FilamentGraphicsApi.byKey(v).key)
         }
+
+    /** Cached EGL `GL_RENDERER` string probed on this device, invalidated when `Build.FINGERPRINT` changes. */
+    var cachedGpuRenderer: String
+        get() = sp.getString(KEY_CACHED_GPU_RENDERER, "") ?: ""
+        set(v) = sp.edit { putString(KEY_CACHED_GPU_RENDERER, v) }
+
+    /** `Build.FINGERPRINT` associated with [cachedGpuRenderer]. */
+    var cachedGpuRendererFingerprint: String
+        get() = sp.getString(KEY_CACHED_GPU_RENDERER_FINGERPRINT, "") ?: ""
+        set(v) = sp.edit { putString(KEY_CACHED_GPU_RENDERER_FINGERPRINT, v) }
 
     /** Sun/moon radial god rays shader pass toggle. */
     var auroraGodRaysEnabled: Boolean

@@ -595,6 +595,7 @@ class AssetCacheManager(
     private val externalBytesProvider: (CacheBucket) -> Long = { 0L },
     private val externalEntryCountProvider: (CacheBucket) -> Int = { 0 },
     private val externalClearer: (CacheBucket) -> Unit = {},
+    private val externalReclaimer: (CacheBucket, Long) -> PurgeResult = { _, _ -> PurgeResult() },
     private val freeSpaceProvider: (File) -> Long = { dir ->
         var probe: File? = dir
         while (probe != null && !probe.exists()) probe = probe.parentFile
@@ -607,6 +608,17 @@ class AssetCacheManager(
     private data class InactiveGridSummary(
         val bytesUsed: Long,
         val populatedCount: Int,
+    )
+
+    private data class InactiveEvictionUnit(
+        val gridKey: String,
+        val gridDir: File,
+        val target: File,
+        val isAtomicDir: Boolean,
+        val purgePriority: Int,
+        val lastModifiedMs: Long,
+        val sizeBytes: Long,
+        val fileCount: Int,
     )
 
     private data class BucketOverviewSnapshot(
@@ -657,6 +669,9 @@ class AssetCacheManager(
     @Volatile
     internal var inactiveGridDirectorySizeProvider: (File) -> Long = ::directorySizeBytes
 
+    @Volatile
+    internal var beforeInactiveGridDeleteHook: ((gridKey: String, target: File) -> Unit)? = null
+
     // Initialize each bucket with its real computed budget so cold launch never trims existing files to 1 byte.
     val sounds = DiskByteCache(
         initialDir = File(rootDir, CacheBucket.SOUNDS.dirName),
@@ -684,7 +699,7 @@ class AssetCacheManager(
     )
     val downloads = DiskByteCache(
         initialDir = File(rootDir, CacheBucket.DOWNLOADS.dirName),
-        initialMaxBytes = bucketLimitBytesLocked(CacheBucket.DOWNLOADS),
+        initialMaxBytes = downloadsDiskLimitBytesLocked(),
         initialEnabled = bucketEnabled[CacheBucket.DOWNLOADS] != false,
         eagerScan = eagerScan,
     )
@@ -1020,10 +1035,11 @@ class AssetCacheManager(
         var reclaimed = PurgeResult()
         var reason = PurgeReason.NONE
 
-        // 1. Stale age sweep: evict untouched assets older than maxAssetAgeMs across all buckets.
+        // 1. Stale age sweep: evict untouched assets older than maxAssetAgeMs (inactive grids first, then active buckets).
         if (currentPolicy.maxAssetAgeMs > 0L) {
             val cutoff = nowMs - currentPolicy.maxAssetAgeMs
             if (cutoff > 0L) {
+                reclaimed += purgeStaleInactiveGrids(cutoff)
                 for ((_, cache) in allDiskCaches()) {
                     reclaimed += cache.purgeOlderThan(cutoff)
                 }
@@ -1040,22 +1056,22 @@ class AssetCacheManager(
         if (currentPolicy.minFreeDiskBytes > 0L && liveFreeDisk < currentPolicy.minFreeDiskBytes) {
             val safetyHeadroom = (currentPolicy.minFreeDiskBytes / 6L).coerceAtMost(128L * BYTES_PER_MIB)
             val bytesNeeded = (currentPolicy.minFreeDiskBytes + safetyHeadroom - liveFreeDisk).coerceAtLeast(0L)
-            val freedForDisk = purgeOldestAcrossBuckets(bytesNeeded)
+            val freedForDisk = reclaimBytesTiered(bytesNeeded)
             reclaimed += freedForDisk
             if (freedForDisk.filesRemoved > 0) {
                 reason = PurgeReason.LOW_DISK_SPACE
             }
         }
 
-        // 3. Cache budget high-water mark: when total usage reaches highWaterRatio (or forceSweep),
-        //    trim oldest assets down to lowWaterRatio so subsequent avatar bursts never stall.
+        // 3. Global multi-grid cache budget high-water mark: when total usage across all grids reaches
+        //    highWaterRatio (or forceSweep), trim oldest assets down to lowWaterRatio using the 3-tier pipeline.
         val currentTotalLimit = synchronized(lock) { totalLimitBytes }
-        val totalUsedNow = totalBytesUsedOffLock()
+        val totalUsedNow = allGridsTotalBytesUsed()
         val highWaterBytes = (currentTotalLimit.toDouble() * currentPolicy.highWaterRatio.toDouble()).roundToLong()
         val lowWaterBytes = (currentTotalLimit.toDouble() * currentPolicy.lowWaterRatio.toDouble()).roundToLong()
         if (currentTotalLimit > 0L && (totalUsedNow > highWaterBytes || (forceSweep && totalUsedNow > lowWaterBytes))) {
             val overflow = (totalUsedNow - lowWaterBytes).coerceAtLeast(0L)
-            val freedForBudget = purgeOldestAcrossBuckets(overflow)
+            val freedForBudget = reclaimBytesTiered(overflow)
             reclaimed += freedForBudget
             if (freedForBudget.filesRemoved > 0 && reason != PurgeReason.LOW_DISK_SPACE) {
                 reason = if (forceSweep && totalUsedNow <= highWaterBytes) {
@@ -1086,15 +1102,231 @@ class AssetCacheManager(
         )
     }
 
-    /** Enforces each bucket's allocated share of [totalLimitBytes] and trims overflow if external caches grew. */
+    /** Enforces each bucket's allocated share of [totalLimitBytes] and trims global multi-grid overflow. */
     fun enforceGlobalBudget() {
-        val currentTotalLimit = synchronized(lock) {
-            recomputeLimitsLocked()
-            totalLimitBytes
+        synchronized(purgeLock) {
+            val currentTotalLimit = synchronized(lock) {
+                recomputeLimitsLocked()
+                totalLimitBytes
+            }
+            val overflow = (allGridsTotalBytesUsed() - currentTotalLimit).coerceAtLeast(0L)
+            if (overflow <= 0L) return
+            val _ = reclaimBytesTiered(overflow)
         }
-        val overflow = (totalBytesUsedOffLock() - currentTotalLimit).coerceAtLeast(0L)
-        if (overflow <= 0L) return
-        val _ = purgeOldestAcrossBuckets(overflow)
+    }
+
+    private fun reclaimBytesTiered(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        var remaining = bytesToFree
+        var total = PurgeResult()
+
+        // Tier 1: Reclaim oldest assets from inactive grids in (CacheBucket.purgePriority, lastModified) order
+        // (treating auxiliary journaled dirs as atomic units) before touching the active grid.
+        val tier1 = purgeInactiveGrids(remaining)
+        total += tier1
+        remaining = (remaining - tier1.bytesFreed).coerceAtLeast(0L)
+
+        // Tier 2: Reclaim from active-grid external caches (downloads_http, downloads_coil, streaming)
+        // in CacheBucket.purgePriority order.
+        if (remaining > 0L) {
+            val tier2 = reclaimExternalBuckets(remaining)
+            total += tier2
+            remaining = (remaining - tier2.bytesFreed).coerceAtLeast(0L)
+        }
+
+        // Tier 3: Reclaim from active-grid managed DiskByteCache buckets only when Tier 1 and Tier 2
+        // cannot satisfy the target byte reduction.
+        if (remaining > 0L) {
+            total += purgeOldestAcrossBuckets(remaining)
+        }
+        return total
+    }
+
+    private fun reclaimExternalBuckets(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        var remaining = bytesToFree
+        var total = PurgeResult()
+        for (bucket in CacheBucket.entries.sortedBy { it.purgePriority }) {
+            if (remaining <= 0L) break
+            val res = runCatching { externalReclaimer(bucket, remaining) }.getOrDefault(PurgeResult())
+            if (res.filesRemoved > 0 || res.bytesFreed > 0L) {
+                total += res
+                remaining = (remaining - res.bytesFreed).coerceAtLeast(0L)
+            }
+        }
+        return total
+    }
+
+    private fun purgeStaleInactiveGrids(cutoffEpochMs: Long): PurgeResult {
+        if (cutoffEpochMs <= 0L) return PurgeResult()
+        val (gridsRoot, currentActiveKey) = synchronized(lock) {
+            File(baseRootDir, GRIDS_DIR_NAME) to activeGridKey
+        }
+        val units = collectInactiveEvictionUnits(gridsRoot, currentActiveKey)
+        if (units.isEmpty()) return PurgeResult()
+
+        var total = PurgeResult()
+        val skippedGrids = HashSet<String>()
+        val touchedGrids = LinkedHashMap<String, File>()
+        for (unit in units) {
+            if (unit.lastModifiedMs >= cutoffEpochMs) continue
+            val deleted = deleteInactiveUnit(unit, gridsRoot, skippedGrids)
+            if (deleted.filesRemoved > 0) {
+                total += deleted
+                touchedGrids[unit.gridKey] = unit.gridDir
+            }
+        }
+        if (touchedGrids.isNotEmpty()) {
+            cleanupEmptyInactiveGridDirs(touchedGrids, gridsRoot, skippedGrids)
+            synchronized(lock) {
+                invalidateInactiveGridSummaryLocked()
+            }
+        }
+        return total
+    }
+
+    private fun purgeInactiveGrids(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val (gridsRoot, currentActiveKey) = synchronized(lock) {
+            File(baseRootDir, GRIDS_DIR_NAME) to activeGridKey
+        }
+        val units = collectInactiveEvictionUnits(gridsRoot, currentActiveKey)
+        if (units.isEmpty()) return PurgeResult()
+
+        val ordered = units.sortedWith(
+            compareBy<InactiveEvictionUnit>({ it.purgePriority }, { it.lastModifiedMs }, { it.target.path }),
+        )
+        var remaining = bytesToFree
+        var total = PurgeResult()
+        val skippedGrids = HashSet<String>()
+        val touchedGrids = LinkedHashMap<String, File>()
+        for (unit in ordered) {
+            if (remaining <= 0L) break
+            val deleted = deleteInactiveUnit(unit, gridsRoot, skippedGrids)
+            if (deleted.filesRemoved > 0) {
+                total += deleted
+                touchedGrids[unit.gridKey] = unit.gridDir
+                remaining = (remaining - deleted.bytesFreed).coerceAtLeast(0L)
+            }
+        }
+        if (touchedGrids.isNotEmpty()) {
+            cleanupEmptyInactiveGridDirs(touchedGrids, gridsRoot, skippedGrids)
+            synchronized(lock) {
+                invalidateInactiveGridSummaryLocked()
+            }
+        }
+        return total
+    }
+
+    private fun isGridStillInactive(gridKey: String, expectedGridsRoot: File): Boolean = synchronized(lock) {
+        activeGridKey != gridKey && File(baseRootDir, GRIDS_DIR_NAME).absolutePath == expectedGridsRoot.absolutePath
+    }
+
+    private fun collectInactiveEvictionUnits(gridsRoot: File, currentActiveKey: String): List<InactiveEvictionUnit> {
+        val gridDirs = gridsRoot.listFiles() ?: return emptyList()
+        val units = ArrayList<InactiveEvictionUnit>()
+        for (gridDir in gridDirs) {
+            if (!gridDir.isDirectory || gridDir.name == currentActiveKey) continue
+            val gridKey = gridDir.name
+            val children = gridDir.listFiles() ?: continue
+            for (child in children) {
+                val atomicPriority = ATOMIC_AUXILIARY_DIRS[child.name]
+                if (child.isDirectory && atomicPriority != null) {
+                    var fileCount = 0
+                    var totalBytes = 0L
+                    var newestMtime = Long.MIN_VALUE
+                    child.walkTopDown().forEach { f ->
+                        if (f.isFile) {
+                            fileCount++
+                            totalBytes += f.length().coerceAtLeast(0L)
+                            val mtime = f.lastModified()
+                            if (mtime > newestMtime) newestMtime = mtime
+                        }
+                    }
+                    if (fileCount > 0) {
+                        units += InactiveEvictionUnit(
+                            gridKey = gridKey,
+                            gridDir = gridDir,
+                            target = child,
+                            isAtomicDir = true,
+                            purgePriority = atomicPriority,
+                            lastModifiedMs = newestMtime,
+                            sizeBytes = totalBytes,
+                            fileCount = fileCount,
+                        )
+                    }
+                } else if (child.isDirectory) {
+                    val priority = MANAGED_INACTIVE_DIRS[child.name] ?: UNKNOWN_INACTIVE_PURGE_PRIORITY
+                    child.walkTopDown().forEach { f ->
+                        if (f.isFile) {
+                            units += InactiveEvictionUnit(
+                                gridKey = gridKey,
+                                gridDir = gridDir,
+                                target = f,
+                                isAtomicDir = false,
+                                purgePriority = priority,
+                                lastModifiedMs = f.lastModified(),
+                                sizeBytes = f.length().coerceAtLeast(0L),
+                                fileCount = 1,
+                            )
+                        }
+                    }
+                } else if (child.isFile) {
+                    units += InactiveEvictionUnit(
+                        gridKey = gridKey,
+                        gridDir = gridDir,
+                        target = child,
+                        isAtomicDir = false,
+                        purgePriority = UNKNOWN_INACTIVE_PURGE_PRIORITY,
+                        lastModifiedMs = child.lastModified(),
+                        sizeBytes = child.length().coerceAtLeast(0L),
+                        fileCount = 1,
+                    )
+                }
+            }
+        }
+        return units
+    }
+
+    private fun deleteInactiveUnit(
+        unit: InactiveEvictionUnit,
+        gridsRoot: File,
+        skippedGrids: MutableSet<String>,
+    ): PurgeResult {
+        if (unit.gridKey in skippedGrids) return PurgeResult()
+        beforeInactiveGridDeleteHook?.invoke(unit.gridKey, unit.target)
+        if (!isGridStillInactive(unit.gridKey, gridsRoot)) {
+            skippedGrids.add(unit.gridKey)
+            return PurgeResult()
+        }
+        val deleted = if (unit.isAtomicDir) {
+            runCatching { unit.target.deleteRecursively() }.getOrDefault(false) || !unit.target.exists()
+        } else {
+            runCatching { unit.target.delete() }.getOrDefault(false)
+        }
+        return if (deleted) {
+            PurgeResult(filesRemoved = unit.fileCount, bytesFreed = unit.sizeBytes)
+        } else {
+            PurgeResult()
+        }
+    }
+
+    private fun cleanupEmptyInactiveGridDirs(
+        touchedGrids: Map<String, File>,
+        gridsRoot: File,
+        skippedGrids: Set<String>,
+    ) {
+        for ((gridKey, gridDir) in touchedGrids) {
+            if (gridKey in skippedGrids || !gridDir.exists()) continue
+            if (!isGridStillInactive(gridKey, gridsRoot)) continue
+            gridDir.walkBottomUp().forEach { dir ->
+                if (!dir.isDirectory) return@forEach
+                val entries = dir.listFiles()
+                if (entries != null && entries.isEmpty() && isGridStillInactive(gridKey, gridsRoot)) {
+                    val _ = runCatching { dir.delete() }
+                }
+            }
+        }
     }
 
     private fun purgeOldestAcrossBuckets(bytesToFree: Long): PurgeResult {
@@ -1192,7 +1424,18 @@ class AssetCacheManager(
         textures.setMaxBytes(bucketLimitBytesLocked(CacheBucket.TEXTURES))
         meshesAssets.setMaxBytes(bucketLimitBytesLocked(CacheBucket.MESHES_ASSETS))
         gltfAssets.setMaxBytes(bucketLimitBytesLocked(CacheBucket.GLTF_ASSETS))
-        downloads.setMaxBytes(bucketLimitBytesLocked(CacheBucket.DOWNLOADS))
+        downloads.setMaxBytes(downloadsDiskLimitBytesLocked())
+    }
+
+    /**
+     * Reserve non-overlapping thirds of [CacheBucket.DOWNLOADS] for [downloads], `downloads_http`,
+     * and `downloads_coil` so their combined cap equals 100% of the DOWNLOADS bucket budget.
+     */
+    private fun downloadsDiskLimitBytesLocked(): Long {
+        val totalDownloads = bucketLimitBytesLocked(CacheBucket.DOWNLOADS)
+        if (totalDownloads <= 0L) return 0L
+        val externalShare = totalDownloads / 3L
+        return (totalDownloads - (externalShare * 2L)).coerceAtLeast(0L)
     }
 
     private fun bucketLimitBytesLocked(bucket: CacheBucket): Long {
@@ -1217,6 +1460,20 @@ class AssetCacheManager(
 
     companion object {
         const val GRIDS_DIR_NAME: String = "grids"
+        private const val UNKNOWN_INACTIVE_PURGE_PRIORITY: Int = 6
+        private val MANAGED_INACTIVE_DIRS: Map<String, Int> = mapOf(
+            CacheBucket.DOWNLOADS.dirName to CacheBucket.DOWNLOADS.purgePriority,
+            CacheBucket.SOUNDS.dirName to CacheBucket.SOUNDS.purgePriority,
+            "sound_stage" to CacheBucket.SOUNDS.purgePriority,
+            CacheBucket.MESHES_ASSETS.dirName to CacheBucket.MESHES_ASSETS.purgePriority,
+            CacheBucket.TEXTURES.dirName to CacheBucket.TEXTURES.purgePriority,
+            CacheBucket.GLTF_ASSETS.dirName to CacheBucket.GLTF_ASSETS.purgePriority,
+        )
+        private val ATOMIC_AUXILIARY_DIRS: Map<String, Int> = mapOf(
+            CacheBucket.STREAMING.dirName to CacheBucket.STREAMING.purgePriority,
+            "downloads_http" to CacheBucket.DOWNLOADS.purgePriority,
+            "downloads_coil" to CacheBucket.DOWNLOADS.purgePriority,
+        )
         private val LEGACY_UNNAMESPACED_DIRS: List<String> = listOf(
             CacheBucket.SOUNDS.dirName,
             CacheBucket.STREAMING.dirName,

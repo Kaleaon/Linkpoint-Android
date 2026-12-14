@@ -12,6 +12,8 @@ import android.view.Display
 import android.view.Surface
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.getPackageInfoCompat
+import app.linkpoint.viewer.queryIntentServicesCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.asin
@@ -182,7 +184,7 @@ class OpenXrSessionManager internal constructor(
     }
 
     companion object {
-        private val KNOWN_XR_PACKAGES = listOf(
+        internal val KNOWN_XR_PACKAGES = listOf(
             "com.google.android.xr.runtime",
             "com.oculus.vrruntimeservice",
             "com.meta.xr.runtime",
@@ -220,11 +222,13 @@ class OpenXrSessionManager internal constructor(
         private fun probeRuntime(context: Context, hasRotationSensor: Boolean): XrRuntimeStatus {
             val pm = context.packageManager
             val openXrIntent = Intent("org.khronos.openxr.OpenXRRuntimeService")
-            val services = runCatching { pm.queryIntentServices(openXrIntent, PackageManager.MATCH_ALL) }.getOrDefault(emptyList())
+            val services = runCatching {
+                pm.queryIntentServicesCompat(openXrIntent, PackageManager.MATCH_ALL)
+            }.getOrDefault(emptyList())
             val detectedPkg = services.firstOrNull()?.serviceInfo?.packageName
                 ?: KNOWN_XR_PACKAGES.firstOrNull { pkg ->
                     runCatching {
-                        val info = pm.getPackageInfo(pkg, 0)
+                        val info = pm.getPackageInfoCompat(pkg, 0)
                         info != null
                     }.getOrDefault(false)
                 }

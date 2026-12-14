@@ -216,14 +216,31 @@ class LinkpointAppStartupTest {
         val source = candidates.first { it.isFile }.readText()
         assertTrue("LinkpointApp must expose isFilamentInitialized", source.contains("var isFilamentInitialized: Boolean"))
         assertTrue("LinkpointApp must expose filamentInitError", source.contains("var filamentInitError: Throwable?"))
-        assertTrue("LinkpointApp must route Filament.init() through initializeStartupGraphics", source.contains("initializeStartupGraphics("))
-        assertTrue("LinkpointApp must guard installCoilImageLoader()", source.contains("Coil image loader init failed"))
         assertTrue(
-            "LinkpointApp must flush pending reports before heavy init (issue #577)",
-            source.indexOf("flushPendingReportsBlocking()") in
-                0 until source.indexOf("val graphicsResult = initializeStartupGraphics("),
+            "LinkpointApp must register lazy native graphics init via NativeGraphicsLoader",
+            source.contains("NativeGraphicsLoader.registerAppInitializer { initNativeGraphics() }"),
+        )
+        assertTrue(
+            "LinkpointApp.initNativeGraphics must route Filament.init() through NativeGraphicsLoader.initializeFilament",
+            source.contains("NativeGraphicsLoader.initializeFilament("),
+        )
+        assertTrue("LinkpointApp must guard installCoilImageLoader()", source.contains("Coil image loader init failed"))
+        val markerGateIndex = source.indexOf("PRE_UI_CRASH_MARKER_NAME")
+        val flushIndex = source.indexOf("flushPendingReportsBlocking()")
+        val registerGraphicsIndex = source.indexOf("NativeGraphicsLoader.registerAppInitializer { initNativeGraphics() }")
+        val viewerHostIndex = source.indexOf("ViewerHost(this, prefs, bugReporter)")
+        assertTrue(
+            "LinkpointApp must gate flushPendingReportsBlocking() on the pre-UI crash marker before heavy init (issue #577)",
+            markerGateIndex in 0 until flushIndex &&
+                flushIndex in 0 until registerGraphicsIndex &&
+                registerGraphicsIndex in 0 until viewerHostIndex,
         )
         assertTrue("LinkpointApp must sync-persist ViewerHost init failure", source.contains("ViewerHost init failed"))
+        assertEquals(
+            "LinkpointApp must write the pre-UI crash marker in both syncToDisk startup catch blocks",
+            2,
+            Regex("""bugReporter\.markPreUiCrash\(\)""").findAll(source).count(),
+        )
         val proguardCandidates = listOf(
             File("proguard-rules.pro"),
             File("app/proguard-rules.pro"),

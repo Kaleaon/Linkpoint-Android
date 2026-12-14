@@ -42,6 +42,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -63,6 +66,7 @@ import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.FilamentGraphicsApi
+import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -200,6 +204,41 @@ internal fun BackendCapabilityBadge(
     }
 }
 
+internal fun bindLifecycleStartStop(
+    lifecycle: Lifecycle,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+): () -> Unit {
+    var isStarted = false
+    fun startIfNeeded() {
+        if (!isStarted) {
+            isStarted = true
+            onStart()
+        }
+    }
+    fun stopIfNeeded() {
+        if (isStarted) {
+            isStarted = false
+            onStop()
+        }
+    }
+    val observer = LifecycleEventObserver { _, event ->
+        when (event) {
+            Lifecycle.Event.ON_START -> startIfNeeded()
+            Lifecycle.Event.ON_STOP -> stopIfNeeded()
+            else -> Unit
+        }
+    }
+    lifecycle.addObserver(observer)
+    if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+        startIfNeeded()
+    }
+    return {
+        lifecycle.removeObserver(observer)
+        stopIfNeeded()
+    }
+}
+
 /**
  * Second Life–style Preferences → Graphics panel with:
  * - 7-step **Quality and Speed** slider (`Low` → `Ultra`) + quick-jump tier chips
@@ -235,6 +274,7 @@ internal fun GraphicsSettingsPanel(
     val dynamicResolution by host.dynamicResolutionEnabled.collectAsState()
     val batterySaver by host.batterySaverEnabled.collectAsState()
     val vsyncMode by host.vsyncMode.collectAsState()
+    val frameRateCap by host.frameRateCap.collectAsState()
     val predictivePreloading by host.predictiveTexturePreloading.collectAsState()
     val keepWorldInBackground by host.keepWorldSceneInBackground.collectAsState()
     val pictureInPictureEnabled by host.pictureInPictureEnabled.collectAsState()
@@ -250,19 +290,25 @@ internal fun GraphicsSettingsPanel(
     val xrHeadTracking by host.xrHeadTrackingEnabled.collectAsState()
     val xrStatus = remember(ctx) { OpenXrSessionManager(ctx).status.value }
     val displayPowerMonitor = remember(ctx) { DevicePowerDisplayMonitor(ctx) }
-    DisposableEffect(displayPowerMonitor) {
-        displayPowerMonitor.start()
-        onDispose { displayPowerMonitor.stop() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, displayPowerMonitor) {
+        val unbind = bindLifecycleStartStop(
+            lifecycle = lifecycleOwner.lifecycle,
+            onStart = { displayPowerMonitor.start() },
+            onStop = { displayPowerMonitor.stop() },
+        )
+        onDispose { unbind() }
     }
     LaunchedEffect(batterySaver) {
         displayPowerMonitor.updateAppBatterySaver(batterySaver)
     }
     val displayTelemetry by displayPowerMonitor.telemetry.collectAsState()
-    val previewVSyncDecision = remember(vsyncMode, displayTelemetry) {
+    val previewVSyncDecision = remember(vsyncMode, frameRateCap, displayTelemetry) {
         AdaptiveVSyncController().resolve(
             mode = vsyncMode,
             displayRefreshHz = displayTelemetry.refreshRateHz,
             power = displayTelemetry.powerState,
+            userFrameRateCap = frameRateCap,
         )
     }
 
@@ -393,6 +439,34 @@ internal fun GraphicsSettingsPanel(
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier.testTag("settings_vsync_live_summary"),
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ThemedSectionTitle(stringResource(R.string.frame_rate_cap_title))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (cap in FrameRateCap.entries) {
+                    ThemedHudChip(
+                        label = stringResource(cap.labelRes()),
+                        selected = frameRateCap == cap,
+                        accent = panelAccent,
+                        role = Role.RadioButton,
+                        onClick = { host.setFrameRateCap(cap) },
+                        modifier = Modifier.testTag("settings_frame_rate_cap_${cap.key}"),
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.frame_rate_cap_summary),
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("settings_frame_rate_cap_summary"),
             )
         }
 
@@ -1080,7 +1154,7 @@ internal fun GraphicsSettingsPanel(
                 .testTag("settings_graphics_reset_button"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Text(stringResource(R.string.settings_graphics_settings_reset_graphics_to_recommended, GraphicsPreset.RECOMMENDED.label))
+            Text(stringResource(R.string.settings_graphics_settings_reset_graphics_to_recommended, host.recommendedGraphicsPreset.label))
         }
     }
 
@@ -1129,4 +1203,13 @@ internal fun GraphicsSettingsPanel(
             )
         }
     }
+}
+
+@androidx.annotation.StringRes
+internal fun FrameRateCap.labelRes(): Int = when (this) {
+    FrameRateCap.AUTO -> R.string.frame_rate_cap_auto
+    FrameRateCap.FPS_24 -> R.string.frame_rate_cap_24
+    FrameRateCap.FPS_30 -> R.string.frame_rate_cap_30
+    FrameRateCap.FPS_45 -> R.string.frame_rate_cap_45
+    FrameRateCap.FPS_60 -> R.string.frame_rate_cap_60
 }

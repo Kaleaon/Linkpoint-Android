@@ -27,6 +27,8 @@
 #      ./.github/actions/setup-android-sdk instead of inline sdkmanager/cache steps.
 #  11. Verifies all actions/cache* references across .github/workflows/*.yml and
 #      .github/actions/*/action.yml pin one uniform 40-character commit SHA.
+#  12. Verifies app/src/main/AndroidManifest.xml is well-formed XML (catches
+#      duplicate attributes introduced by auto-merges).
 
 set -euo pipefail
 
@@ -43,6 +45,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_pinned_actions.sh"
     "tools/ci/check_repo_guardrails.sh"
     "tools/ci/apply_main_ruleset.sh"
+    "tools/ci/audit_open_prs.py"
     "tools/ci/summarize_verification_diff.py"
 )
 
@@ -100,7 +103,7 @@ fi
 echo "[check_repo_guardrails] OK: all ${#REQUIRED_EXECUTABLES[@]} required files exist, are executable on disk, and have git index mode 100755."
 
 # Verify Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 before invoking ./gradlew.
-EXPECTED_DIST_SHA256="4f2135b741f272acc88c168a52202a0a63fceee0cd61ee753da79694cd2b1e4b"
+EXPECTED_DIST_SHA256="b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b"
 EXPECTED_WRAPPER_JAR_SHA256="621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8"
 WRAPPER_PROPS="gradle/wrapper/gradle-wrapper.properties"
 WRAPPER_JAR="gradle/wrapper/gradle-wrapper.jar"
@@ -145,6 +148,23 @@ if [ "$ACTUAL_WRAPPER_JAR_SHA256" != "$EXPECTED_WRAPPER_JAR_SHA256" ]; then
 fi
 
 echo "[check_repo_guardrails] OK: Gradle wrapper distributionSha256Sum and gradle-wrapper.jar SHA-256 verified."
+
+# Verify app/src/main/AndroidManifest.xml is well-formed XML (e.g. no duplicate attributes from auto-merges).
+MANIFEST_PATH="app/src/main/AndroidManifest.xml"
+if [ ! -f "$MANIFEST_PATH" ]; then
+    echo "check_repo_guardrails error: required file '$MANIFEST_PATH' is missing." >&2
+    exit 1
+fi
+if ! python3 -c 'import sys, xml.etree.ElementTree as ET
+try:
+    ET.parse(sys.argv[1])
+except ET.ParseError as exc:
+    sys.stderr.write(f"check_repo_guardrails error: {sys.argv[1]} is not well-formed XML: {exc}\n")
+    sys.exit(1)
+' "$MANIFEST_PATH"; then
+    exit 1
+fi
+echo "[check_repo_guardrails] OK: $MANIFEST_PATH is well-formed XML."
 
 ./tools/ci/check_pinned_actions.sh
 
@@ -388,8 +408,23 @@ errors << "main-protection.json: ref_name.include must contain refs/heads/main" 
 
 rules = ruleset["rules"] || []
 rule_types = rules.map { |r| r["type"] }
-%w[deletion non_fast_forward pull_request required_status_checks].each do |req_type|
+%w[deletion non_fast_forward pull_request required_status_checks merge_queue].each do |req_type|
   errors << "main-protection.json: missing required rule #{req_type.inspect}" unless rule_types.include?(req_type)
+end
+
+mq = rules.find { |r| r["type"] == "merge_queue" }
+if mq
+  mq_params = mq["parameters"] || {}
+  unless %w[MERGE SQUASH].include?(mq_params["merge_method"])
+    errors << "main-protection.json: merge_queue.merge_method must be MERGE or SQUASH (got #{mq_params["merge_method"].inspect})"
+  end
+  unless mq_params["grouping_strategy"] == "ALLGREEN"
+    errors << "main-protection.json: merge_queue.grouping_strategy must be ALLGREEN (got #{mq_params["grouping_strategy"].inspect})"
+  end
+  timeout = mq_params["check_response_timeout_minutes"]
+  unless timeout.is_a?(Integer) && timeout >= 60 && timeout <= 360
+    errors << "main-protection.json: merge_queue.check_response_timeout_minutes must be an integer between 60 and 360 (got #{timeout.inspect})"
+  end
 end
 
 rsc = rules.find { |r| r["type"] == "required_status_checks" }
@@ -634,9 +669,11 @@ end
 end
 
 # 5. Validate .github/workflows/publish.yml gates the build job before exposing signing secrets
+#    and keeps release artifact upload/download names deterministic and aligned
 publish_path = File.join(repo_root, ".github", "workflows", "publish.yml")
 publish_wf = YAML.safe_load(File.read(publish_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
 build_job = publish_wf.is_a?(Hash) ? (publish_wf["jobs"] || {})["build"] : nil
+release_upload_names = []
 if !build_job.is_a?(Hash)
   errors << "publish.yml: missing build job"
 else
@@ -659,6 +696,58 @@ else
   env_name = raw_env.is_a?(Hash) ? raw_env["name"].to_s.strip : raw_env.to_s.strip
   unless env_name == "production-release"
     errors << "publish.yml (job build): must target environment: production-release (got #{raw_env.inspect})"
+  end
+
+  build_outputs = build_job["outputs"].is_a?(Hash) ? build_job["outputs"] : {}
+  if build_outputs.key?("artifact_name")
+    errors << "publish.yml (job build): must not export artifact_name in outputs (secret-bearing job outputs risk masking; use a deterministic artifact name instead)"
+  end
+
+  build_steps = build_job["steps"].is_a?(Array) ? build_job["steps"] : []
+  release_upload_steps = build_steps.each_with_index.select do |step, _idx|
+    step.is_a?(Hash) &&
+      step["uses"].to_s.start_with?("actions/upload-artifact@") &&
+      !step["if"].to_s.include?("failure()")
+  end
+  if release_upload_steps.empty?
+    errors << "publish.yml (job build): missing release actions/upload-artifact step"
+  else
+    release_upload_steps.each do |step, idx|
+      step_label = step["name"] || "step ##{idx + 1}"
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      upload_name = with_cfg["name"].to_s.strip
+      if upload_name.empty?
+        errors << "publish.yml (job build, #{step_label.inspect}): release actions/upload-artifact must specify a non-empty name"
+      else
+        release_upload_names << upload_name
+      end
+    end
+  end
+end
+
+release_job = publish_wf.is_a?(Hash) ? (publish_wf["jobs"] || {})["release"] : nil
+if !release_job.is_a?(Hash)
+  errors << "publish.yml: missing release job"
+else
+  release_steps = release_job["steps"].is_a?(Array) ? release_job["steps"] : []
+  download_steps = release_steps.each_with_index.select do |step, _idx|
+    step.is_a?(Hash) && step["uses"].to_s.start_with?("actions/download-artifact@")
+  end
+  if download_steps.empty?
+    errors << "publish.yml (job release): missing actions/download-artifact step"
+  else
+    download_steps.each do |step, idx|
+      step_label = step["name"] || "step ##{idx + 1}"
+      with_cfg = step["with"].is_a?(Hash) ? step["with"] : {}
+      download_name = with_cfg["name"].to_s.strip
+      if download_name.empty?
+        errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact must specify a non-empty name"
+      elsif download_name.include?("needs.build.outputs.")
+        errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact name must not reference needs.build.outputs. (got #{download_name.inspect})"
+      elsif !release_upload_names.empty? && !release_upload_names.include?(download_name)
+        errors << "publish.yml (job release, #{step_label.inspect}): actions/download-artifact name #{download_name.inspect} must match jobs.build release upload name (#{release_upload_names.map(&:inspect).join(", ")})"
+      end
+    end
   end
 end
 

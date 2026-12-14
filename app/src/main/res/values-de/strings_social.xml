@@ -10,7 +10,7 @@
     </plurals>
     <string name="chat_message_hint">Meldung %1$s</string>
     <string name="chat_open_profile_cd">Offenes Profil</string>
-    <string name="chat_action_block">Block</string>
+    <string name="chat_action_block">Blockieren</string>
     <string name="chat_action_unblock">Entsperrung</string>
     <string name="chat_group_empty">Noch keine Gruppen. Treten Sie einer Gruppe bei oder warten Sie, bis das Raster Ihre Gruppenliste sendet.</string>
     <string name="chat_group_session_active_preview">Sitzung aktiv — Tippen Sie auf das Senden einer Nachricht</string>
@@ -18,6 +18,9 @@
     <string name="chat_group_session_active">Gruppensitzung aktiv</string>
     <string name="chat_group_session_starting">Gruppensitzung starten…</string>
     <string name="chat_action_back_cd">Rücken</string>
+    <string name="chat_previous_session_divider">Vorherige Sitzung</string>
+    <string name="chat_previous_session_full_log">Vollständiges Protokoll</string>
+    <string name="social_presence_and_logs_open_conversation">Unterhaltung öffnen</string>
     <string name="social_chat_local">Lokal</string>
     <string name="social_chat_messages">Nachrichten</string>
     <string name="social_chat_groups">Gruppen</string>
@@ -41,7 +44,7 @@
     <string name="social_info_empty_trash_2">Leerer Papierkorb</string>
     <string name="social_info_teleport_to_landmark">Teleportieren nach Landmark?</string>
     <string name="social_info_teleport">Teleport</string>
-    <string name="social_info_edit">Edit</string>
+    <string name="social_info_edit">Bearbeiten</string>
     <string name="social_info_close">Schließen</string>
     <string name="social_info_wear_add_outfit_items">Wear Outfit (Ersetzen)</string>
     <string name="social_info_attach_wear_clothing_body_parts">Ersetzt aktuelle Kleidung &amp; Anhänge mit diesem Ordner</string>
@@ -51,7 +54,7 @@
     <string name="social_info_read_notecard">Lesen Sie Notizkarte</string>
     <string name="social_info_edit_notecard">Bearbeiten Notecard</string>
     <string name="social_info_wear_attach">Attach to Point (Hinzufügen / Ersetzen)</string>
-    <string name="social_info_add_stack">Add (Stack)</string>
+    <string name="social_info_add_stack">Hinzufügen (Stapel)</string>
     <string name="social_info_add_stack_desc">Anfügen, ohne bestehende Elemente an demselben Punkt zu ersetzen</string>
     <string name="social_info_wear_replace">Abnutzung (ersetzen)</string>
     <string name="social_info_wear_replace_desc">Bestehende Anlage am Standardpunkt ersetzen</string>
@@ -80,7 +83,7 @@
     <string name="social_info_save_attachment">Sicherungsanlage</string>
     <string name="social_info_decline">Rückgang</string>
     <string name="social_info_add_event_ics">Hinzufügen von Event (.ics)</string>
-    <string name="social_info_export_ics">Export .ics</string>
+    <string name="social_info_export_ics">Als .ics exportieren</string>
     <string name="social_people_stop">Stoppen</string>
     <string name="social_people_remove_friend">Entferne deinen Freund</string>
     <string name="social_people_remove_from_your_friends_list">Entfernen Sie %1$s aus Ihrer Freundesliste?</string>
@@ -90,12 +93,12 @@
     <string name="social_people_see_online">Siehe Online</string>
     <string name="social_people_map_location">Kartenstandort</string>
     <string name="social_people_modify_objects">Objekte ändern</string>
-    <string name="social_people_map_backdrop">Map Backdrop</string>
+    <string name="social_people_map_backdrop">Kartenhintergrund</string>
     <string name="social_people_offer">Angebot</string>
     <string name="social_people_request">Antrag</string>
     <string name="social_people_look_at">Schaut her</string>
     <string name="social_people_walk_to">Zu Fuß zum</string>
-    <string name="social_people_pay_l">Pay L$</string>
+    <string name="social_people_pay_l">L$ zahlen</string>
     <string name="social_people_profile">Profil</string>
     <string name="social_people_message">Nachricht</string>
     <string name="social_people_offer_teleport">Angebot Teleport</string>
@@ -114,14 +117,14 @@
     <string name="social_chat_teleport_offer">Teleportangebot</string>
     <string name="social_chat_accept">Annehmen</string>
     <string name="social_chat_decline">Rückgang</string>
-    <string name="social_chat_roster">Roster</string>
+    <string name="social_chat_roster">Teilnehmerliste</string>
     <string name="social_chat_group_roster">Gruppe Roster</string>
     <string name="social_chat_group_roster_empty">Noch keine aktiven Redner in dieser Gruppensitzung.</string>
     <string name="social_presence_and_logs_presence_auto_response">Präsenz &amp; Auto-Response</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Auswärts und beschäftigt Trigger-Simulator Präsenz-Animationen und Auto-Antwort höchstens einmal alle 10 Minuten pro Bewohner.</string>
     <string name="social_presence_and_logs_away_auto_reply">Away Auto-Reply</string>
     <string name="social_presence_and_logs_busy_auto_reply">Beschäftigte Autoantwort</string>
-    <string name="social_presence_and_logs_chat_im_logs">Chat &amp; IM Logs</string>
+    <string name="social_presence_and_logs_chat_im_logs">Chat- &amp; IM-Protokolle</string>
     <string name="social_presence_and_logs_stored_lines">%1$s · %2$s gespeicherte Linien</string>
     <string name="social_presence_and_logs_search_transcripts">Suchtranskripte</string>
     <string name="social_presence_and_logs_filter_by_resident_channel_or">Filtern nach Resident, Channel oder Keyword…</string>
@@ -138,12 +141,12 @@
     <string name="social_profile_extras_web">Web: %1$s</string>
     <string name="social_profile_extras_edit_own_profile">Eigenes Profil bearbeiten</string>
     <string name="social_profile_extras_about_bio_second_life_511">Über Bio (Second Life · %1$s/511)</string>
-    <string name="social_profile_extras_first_life_bio_254">First Life Bio (%1$s/254)</string>
+    <string name="social_profile_extras_first_life_bio_254">First-Life-Biografie (%1$s/254)</string>
     <string name="social_profile_extras_web_url">Web-URL</string>
-    <string name="social_profile_extras_second_life_portrait_uuid_optional">Second Life Portrait UUID (optional)</string>
-    <string name="social_profile_extras_first_life_photo_uuid_optional">First Life Photo UUID (optional)</string>
+    <string name="social_profile_extras_second_life_portrait_uuid_optional">Second-Life-Porträt-UUID (optional)</string>
+    <string name="social_profile_extras_first_life_photo_uuid_optional">First-Life-Foto-UUID (optional)</string>
     <string name="social_profile_extras_save_profile">Profil speichern</string>
-    <string name="social_profile_extras_pick_title">Pick Title</string>
+    <string name="social_profile_extras_pick_title">Auswahltitel</string>
     <string name="social_profile_extras_description">Beschreibung</string>
     <string name="social_profile_extras_no_picks_listed">Keine Picks aufgeführt.</string>
     <string name="social_profile_extras_teleport_to_pick">Teleportieren nach Pick</string>
@@ -151,7 +154,7 @@
     <string name="social_profile_extras_weekly_listing_fee_l">Wöchentliche Listing Fee (L$)</string>
     <string name="social_profile_extras_no_classifieds_listed">Keine Kleinanzeigen aufgeführt.</string>
     <string name="social_profile_extras_teleport_to_listing">Teleportieren zu Listing</string>
-    <string name="social_profile_extras_private_grid_notes_1023">Private Grid Notes (%1$s/1023)</string>
+    <string name="social_profile_extras_private_grid_notes_1023">Private Grid-Notizen (%1$s/1023)</string>
     <string name="social_profile_extras_save_notes">Noten speichern</string>
     <string name="social_profile_extras_offer_tp">Angebot TP</string>
     <string name="social_profile_extras_add_friend">Fügen Sie Freund hinzu</string>
@@ -161,7 +164,7 @@
     <string name="social_profile_tab_classifieds">Klassifikatoren</string>
     <string name="social_profile_tab_notes">Anmerkungen</string>
     <string name="social_profile_your_resident_profile">Ihr Resident Profil</string>
-    <string name="social_profile_resident_profile">Resident Profile</string>
+    <string name="social_profile_resident_profile">Bewohnerprofil</string>
     <string name="social_profile_edit_display_name">Bearbeiten des Anzeigenamens</string>
     <string name="social_profile_display_name_dialog_title">Bearbeiten des Anzeigenamens</string>
     <string name="social_profile_display_name_input_label">Name des Displays (%1$d/31)</string>
@@ -201,7 +204,7 @@
     <string name="social_profile_portrait_clear">Klares Porträt</string>
     <string name="social_profile_portrait_not_set">Kein Porträt ausgewählt</string>
     <string name="social_profile_portrait_advanced_uuid_show">Fortgeschritten: Manual UUID</string>
-    <string name="social_profile_portrait_advanced_uuid_hide">Hide Manual UUID</string>
+    <string name="social_profile_portrait_advanced_uuid_hide">Manuelle UUID ausblenden</string>
     <string name="social_texture_picker_title_sl">Wählen Sie Second Life Portrait</string>
     <string name="social_texture_picker_title_fl">Erstes Lebensfoto</string>
     <string name="social_texture_picker_search_label">Inventartexturen suchen</string>
@@ -223,7 +226,7 @@
     <string name="social_confirm_remove_account_title">Speicherkonto entfernen?</string>
     <string name="social_confirm_remove_account_message">Entfernt \"%1$s\" (%2$s) und jedes Keystore-verschlüsselte Passwort, das auf diesem Gerät gespeichert ist.</string>
     <string name="social_confirm_remove_account_action">Konto entfernen</string>
-    <string name="social_voice_title">WebRTC Voice</string>
+    <string name="social_voice_title">WebRTC-Sprachchat</string>
     <string name="social_voice_pill_idle">Stimme</string>
     <string name="social_voice_pill_joining">Beitritt…</string>
     <string name="social_voice_pill_leaving">Verlassen…</string>
@@ -232,7 +235,7 @@
     <string name="social_voice_pill_live_count">Live (%1$d)</string>
     <string name="social_voice_pill_muted">Stumm</string>
     <string name="social_voice_pill_listen_only">Hören</string>
-    <string name="social_voice_pill_mod_muted">Mod Muted</string>
+    <string name="social_voice_pill_mod_muted">Von Mod stummgeschaltet</string>
     <string name="social_voice_pill_ptt">PTT</string>
     <string name="social_voice_pill_mixer">Mischer</string>
     <plurals name="social_voice_status_spatial_connected">
@@ -247,7 +250,7 @@
         <item quantity="one">Sprachanruf verbunden · %1$d aktiv</item>
         <item quantity="other">Sprachanruf verbunden · %1$d aktiv</item>
     </plurals>
-    <string name="social_voice_status_suffix_listen_only">· Listen-only</string>
+    <string name="social_voice_status_suffix_listen_only"> · Nur Zuhören</string>
     <string name="social_voice_status_suffix_mod_muted">· Moderator stumm</string>
     <string name="social_voice_status_connecting">Aushandeln von WebRTC SDP &amp; ICE…</string>
     <string name="social_voice_status_failed">Voice-Verbindung fehlgeschlagen</string>
@@ -258,9 +261,9 @@
     <string name="social_voice_action_join_spatial">Treten Sie Spatial Voice bei</string>
     <string name="social_voice_action_leave">Urlaub</string>
     <string name="social_voice_action_enable_mic">Mic aktivieren</string>
-    <string name="social_voice_action_mute_mic">Mute Mic</string>
-    <string name="social_voice_action_unmute_mic">Unmute Mic</string>
-    <string name="social_voice_ptt_label">Push-to-Talk</string>
+    <string name="social_voice_action_mute_mic">Mikro stummschalten</string>
+    <string name="social_voice_action_unmute_mic">Mikro aktivieren</string>
+    <string name="social_voice_ptt_label">Zum Sprechen drücken</string>
     <string name="social_voice_ptt_mode_hold">Halt</string>
     <string name="social_voice_ptt_mode_toggle">Umschalten</string>
     <string name="social_voice_ptt_hold_to_talk">Halten Sie sich an Gespräche</string>
@@ -268,23 +271,23 @@
     <string name="social_voice_ptt_tap_to_talk">Tap to Talk Ubersetzungen</string>
     <string name="social_voice_ptt_tap_to_mute">Übertragen · Tap to Mute</string>
     <string name="social_voice_ptt_state_transmitting">Übermittlung</string>
-    <string name="social_voice_ptt_state_idle">Idle</string>
+    <string name="social_voice_ptt_state_idle">Bereit</string>
     <string name="social_voice_moderator_muted_self">Ein Moderator hat das Mikrofon stummgeschaltet. Drücken Sie Push-to-Talk, um wieder zu sprechen, wenn Sie nicht stummgeschaltet sind.</string>
     <string name="social_voice_moderator_unmuted_self">Ein Moderator hob deinen Mut. Drücken Sie Push-to-Talk, wenn Sie bereit sind zu sprechen.</string>
     <string name="social_voice_moderation_title">Räumliche Moderation</string>
     <string name="social_voice_moderation_mute_all">Alle stummschalten</string>
-    <string name="social_voice_moderation_unmute_all">Unmute All</string>
+    <string name="social_voice_moderation_unmute_all">Alle lautschalten</string>
     <string name="social_voice_moderation_mute_speaker_cd">Moderator stumm %1$s</string>
-    <string name="social_voice_moderation_unmute_speaker_cd">Moderator unmute %1$s</string>
+    <string name="social_voice_moderation_unmute_speaker_cd">Moderator schaltet %1$s laut</string>
     <string name="social_voice_active_speakers_header">Aktive Lautsprecher (%1$d)</string>
     <string name="social_voice_no_speakers_connected">Noch keine Redner in der Nähe.</string>
     <string name="social_voice_no_speakers_idle">Schließen Sie sich der Stimme an, um Live-Lautsprecher und einzelne Lautstärkeregler zu sehen.</string>
     <string name="social_voice_speaker_audio_level_cd">%1$s Audio-Level</string>
-    <string name="social_voice_speaker_mute_cd">Mute %1$s</string>
-    <string name="social_voice_speaker_unmute_cd">Unmute %1$s</string>
+    <string name="social_voice_speaker_mute_cd">%1$s stummschalten</string>
+    <string name="social_voice_speaker_unmute_cd">%1$s lautschalten</string>
     <string name="social_voice_speaker_volume_label">%1$s Volumen</string>
     <string name="social_voice_audio_processing_title">Audioverarbeitung</string>
-    <string name="social_voice_aec_title">Echo Cancellation (AEC)</string>
+    <string name="social_voice_aec_title">Echounterdrückung (AEC)</string>
     <string name="social_voice_agc_title">Automatische Gain Control (AGC)</string>
     <string name="social_voice_ns_off">Ausgeschaltet</string>
     <string name="social_voice_ns_low">niedrig</string>
@@ -308,7 +311,11 @@
     <string name="social_info_filter_all">alle</string>
     <string name="social_info_include_trash">Einschließlich Papierkorb</string>
     <string name="social_info_no_matching_destination_folders">Keine übereinstimmenden Zielordner.</string>
+    <string name="social_info_take_box">Box nehmen</string>
     <string name="social_info_delete_box">Feld löschen</string>
+    <string name="social_info_delete_box_confirm_title">In-World-Box löschen?</string>
+    <string name="social_info_delete_box_confirm_message">\"%1$s\" aus der Region löschen? Die Zustellung kopierter Objekte wurde nicht bestätigt. Wähle stattdessen Box nehmen, um sie sicher ins Inventar zurückzuholen.</string>
+    <string name="social_info_delete_box_confirm_no_copy_message">Warnung: \"%1$s\" enthält nicht kopierbare Objekte ohne bestätigte Zustellung. Das Löschen kann diese Objekte dauerhaft verlieren. Wähle Box nehmen, um sie sicher ins Inventar zurückzuholen.</string>
     <string name="social_info_open_theme_layout_studio">Open Theme und Layout Studio</string>
     <string name="social_chat_lure_from">von %1$s</string>
     <string name="social_info_search_loaded_folders_items">Suchen Sie geladene Ordner und Artikel…</string>
@@ -319,6 +326,7 @@
     <string name="social_info_landmark_no_destination_asset">Diese Landmarke hat keine Ziel-Asset-ID.</string>
     <string name="social_info_landmark_confirm_teleport">Bestätigen Sie, mit der Teleportation zu diesem Wahrzeichen zu beginnen.</string>
     <string name="social_info_currently_worn_on_layer">Derzeit auf %1$s-Layer getragen</string>
+    <string name="social_info_attached_badge">Angehängt</string>
     <string name="social_info_updates_wearable_layer_outfit">Updates %1$s Wearable Layer &amp; Aktuelles Outfit</string>
     <string name="social_info_wear_on_top_of_layers">Tragen Sie auf bestehenden %1$s-Schichten</string>
     <string name="social_info_remove_from_layer">Entfernen von %1$s</string>
@@ -327,7 +335,7 @@
     <string name="social_info_has_attachment_suffix">\" · Hat Attachment\"</string>
     <string name="social_info_group_notices_count">Gruppenmitteilungen (%1$d)</string>
     <string name="social_info_leave_group">Verlassen Sie %1$s?</string>
-    <string name="social_people_pay_linden">Pay L$</string>
+    <string name="social_people_pay_linden">L$ zahlen</string>
     <string name="social_info_add_to_outfit">Hinzufügen zu Outfit</string>
     <string name="social_info_add_to_outfit_desc">Fügt Wearables und Anhänge hinzu, ohne das aktuelle Outfit zu entfernen</string>
     <string name="social_info_choose_attachment_point_mode">Wählen Sie einen Attachment Point und Add or Replace Modus</string>
@@ -355,12 +363,12 @@
     <string name="system_dialog_offer_sender_action">%1$s %2$s</string>
     <string name="system_dialog_lure_rlva_blocked">Blockiert durch aktive RLVa @tplure-Beschränkung.</string>
     <string name="system_dialog_offer_decline">Rückgang</string>
-    <string name="system_dialog_offer_block">Block</string>
+    <string name="system_dialog_offer_block">Blockieren</string>
     <string name="system_dialog_script_owner">Eigentümer: %1$s</string>
     <string name="notif_action_reply">Antwort</string>
     <string name="notif_direct_reply_you">Sie</string>
     <string name="notif_direct_reply_disconnected_text">Antwortet nicht gesendet — getrennt; Tippen Sie auf Wiederverbindung.</string>
-    <string name="notif_direct_reply_disconnected_action">Reconnect</string>
+    <string name="notif_direct_reply_disconnected_action">Erneut verbinden</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d-Avatar · %2$d im Chat-Bereich</item>
         <item quantity="other">%1$d-Avatare · %2$d im Chat-Bereich</item>
@@ -378,37 +386,6 @@
     <string name="radar_object_focus">Schwerpunkt</string>
     <string name="radar_object_beacon">Spurweite</string>
     <string name="radar_object_unnamed">Unbenanntes Objekt</string>
-    <string name="chat_previous_session_divider">Vorherige Sitzung</string>
-    <string name="chat_previous_session_full_log">Vollständiges Protokoll</string>
-    <string name="social_presence_and_logs_open_conversation">Unterhaltung öffnen</string>
-    <string name="social_info_take_box">Box nehmen</string>
-    <string name="social_info_delete_box_confirm_title">In-World-Box löschen?</string>
-    <string name="social_info_delete_box_confirm_message">\"%1$s\" aus der Region löschen? Die Zustellung kopierter Objekte wurde nicht bestätigt. Wähle stattdessen Box nehmen, um sie sicher ins Inventar zurückzuholen.</string>
-    <string name="social_info_delete_box_confirm_no_copy_message">Warnung: \"%1$s\" enthält nicht kopierbare Objekte ohne bestätigte Zustellung. Das Löschen kann diese Objekte dauerhaft verlieren. Wähle Box nehmen, um sie sicher ins Inventar zurückzuholen.</string>
-    <string name="social_info_attached_badge">Angehängt</string>
-    <string name="social_alt_switch_biometric_title">Gespeichertes Konto entsperren</string>
-    <string name="social_alt_switch_biometric_subtitle">Bestätige deine Identität, um dich als %1$s anzumelden</string>
-    <string name="social_alt_switch_biometric_cancelled">Biometrische Entsperrung abgebrochen. Kontowechsel abgebrochen.</string>
-    <string name="social_alt_switch_biometric_failed">Biometrische Entsperrung fehlgeschlagen: %1$s</string>
-    <string name="chat_conference_invite_title">Konferenzeinladung</string>
-    <string name="chat_conference_invite_from">Eingeladen von %1$s</string>
-    <string name="chat_conference_join">Beitreten</string>
-    <string name="chat_conference_decline">Ablehnen</string>
-    <string name="chat_conference_leave">Verlassen</string>
-    <string name="chat_conference_roster">Teilnehmer</string>
-    <string name="chat_conference_roster_title">Konferenzteilnehmer</string>
-    <string name="chat_conference_roster_empty">Noch keine Teilnehmer aufgeführt.</string>
-    <string name="chat_conference_empty_transcript">Noch keine Nachrichten in dieser Konferenz.</string>
-    <string name="chat_conference_tap_to_open">Tippen, um Konferenz zu öffnen</string>
-    <string name="social_conference_select">Konferenz</string>
-    <string name="social_conference_cancel">Abbrechen</string>
-    <string name="social_conference_selected_hint">2 oder mehr Bewohner auswählen</string>
-    <string name="social_conference_start">Konferenz starten</string>
-    <string name="social_conference_start_count">Konferenz starten (%1$d)</string>
-    <plurals name="chat_conference_participant_count">
-        <item quantity="one">%1$d Teilnehmer</item>
-        <item quantity="other">%1$d Teilnehmer</item>
-    </plurals>
     <string name="notif_channel_private_im_name">Private IMs</string>
     <string name="notif_channel_private_im_desc">Direkte Sofortnachrichten und Skriptobjekt-IMs, während Linkpoint im Hintergrund läuft</string>
     <string name="notif_channel_group_chat_name">Gruppenchat &amp; Hinweise</string>
@@ -419,6 +396,26 @@
     <string name="notif_channel_inventory_offers_desc">Eingehende Inventargegenstände, Objekte und Landmarken, während Linkpoint im Hintergrund läuft</string>
     <string name="notif_channel_world_alerts_name">Weltwarnungen</string>
     <string name="notif_channel_world_alerts_desc">Teleport-Einladungen, Freundschaftsanfragen, Gruppeneinladungen, Skriptdialoge und Simulatorwarnungen im Hintergrund</string>
+    <plurals name="notif_unread_notifications_count">
+        <item quantity="one">%1$d ungelesene Benachrichtigung</item>
+        <item quantity="other">%1$d ungelesene Benachrichtigungen</item>
+    </plurals>
+    <plurals name="notif_conversations_count">
+        <item quantity="one">%1$d Unterhaltung</item>
+        <item quantity="other">%1$d Unterhaltungen</item>
+    </plurals>
+    <plurals name="notif_pending_alerts_count">
+        <item quantity="one">%1$d ausstehende Warnung</item>
+        <item quantity="other">%1$d ausstehende Warnungen</item>
+    </plurals>
+    <plurals name="notif_pending_offers_count">
+        <item quantity="one">%1$d ausstehendes Angebot</item>
+        <item quantity="other">%1$d ausstehende Angebote</item>
+    </plurals>
+    <plurals name="notif_unread_messages_count">
+        <item quantity="one">%1$d ungelesene Nachricht</item>
+        <item quantity="other">%1$d ungelesene Nachrichten</item>
+    </plurals>
     <string name="notif_fallback_resident">Bewohner</string>
     <string name="notif_fallback_scripted_object">Skriptobjekt</string>
     <string name="notif_fallback_nearby">In der Nähe</string>
@@ -441,24 +438,29 @@
     <string name="notif_permission_debit">L$-Abbuchungswarnung (%1$s): %2$s</string>
     <string name="notif_permission_request">Berechtigungsanfrage (%1$s): %2$s</string>
     <string name="notif_world_alert_fallback">Weltwarnung</string>
-    <plurals name="notif_unread_notifications_count">
-        <item quantity="one">%1$d ungelesene Benachrichtigung</item>
-        <item quantity="other">%1$d ungelesene Benachrichtigungen</item>
+    <string name="chat_conference_invite_title">Konferenzeinladung</string>
+    <string name="chat_conference_invite_from">Eingeladen von %1$s</string>
+    <string name="chat_conference_join">Beitreten</string>
+    <string name="chat_conference_decline">Ablehnen</string>
+    <string name="chat_conference_leave">Verlassen</string>
+    <string name="chat_conference_roster">Teilnehmer</string>
+    <string name="chat_conference_roster_title">Konferenzteilnehmer</string>
+    <string name="chat_conference_roster_empty">Noch keine Teilnehmer aufgeführt.</string>
+    <string name="chat_conference_empty_transcript">Noch keine Nachrichten in dieser Konferenz.</string>
+    <string name="chat_conference_tap_to_open">Tippen, um Konferenz zu öffnen</string>
+    <plurals name="chat_conference_participant_count">
+        <item quantity="one">%1$d Teilnehmer</item>
+        <item quantity="other">%1$d Teilnehmer</item>
     </plurals>
-    <plurals name="notif_conversations_count">
-        <item quantity="one">%1$d Unterhaltung</item>
-        <item quantity="other">%1$d Unterhaltungen</item>
-    </plurals>
-    <plurals name="notif_pending_alerts_count">
-        <item quantity="one">%1$d ausstehende Warnung</item>
-        <item quantity="other">%1$d ausstehende Warnungen</item>
-    </plurals>
-    <plurals name="notif_pending_offers_count">
-        <item quantity="one">%1$d ausstehendes Angebot</item>
-        <item quantity="other">%1$d ausstehende Angebote</item>
-    </plurals>
-    <plurals name="notif_unread_messages_count">
-        <item quantity="one">%1$d ungelesene Nachricht</item>
-        <item quantity="other">%1$d ungelesene Nachrichten</item>
-    </plurals>
+    <string name="social_conference_select">Konferenz</string>
+    <string name="social_conference_cancel">Abbrechen</string>
+    <string name="social_conference_selected_hint">2 oder mehr Bewohner auswählen</string>
+    <string name="social_conference_start">Konferenz starten</string>
+    <string name="social_conference_start_count">Konferenz starten (%1$d)</string>
+    <string name="social_alt_switch_biometric_title">Gespeichertes Konto entsperren</string>
+    <string name="social_alt_switch_biometric_subtitle">Bestätige deine Identität, um dich als %1$s anzumelden</string>
+    <string name="social_alt_switch_biometric_cancelled">Biometrische Entsperrung abgebrochen. Kontowechsel abgebrochen.</string>
+    <string name="social_alt_switch_biometric_failed">Biometrische Entsperrung fehlgeschlagen: %1$s</string>
+    <string name="notif_channel_keyword_alerts_name">Schlüsselwort-Benachrichtigungen</string>
+    <string name="notif_channel_keyword_alerts_desc">Benachrichtigungen mit hoher Priorität, wenn benutzerdefinierte Schlüsselwörter im Hintergrund in überwachten Chat-Kanälen erscheinen</string>
 </resources>
