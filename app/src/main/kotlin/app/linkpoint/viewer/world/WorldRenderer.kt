@@ -1251,6 +1251,7 @@ class WorldRenderer(
     private val predictivePreloadCoordinator = SharedPredictivePreloadCoordinator(
         bgPrepWorker, predictivePreloader, session.scene, { session.selfId }, sharedPool,
         textureFetcherRef, materialFetcher::peek, prepareTopDownSlab = true, maxWarmQueueSize = MAX_PREDICTIVE_WARM_QUEUE,
+        useSrgbForColorTextures = true,
     )
 
     // ---- HUD state (multi-HUD anchored compositor; rendered by [hudRenderer]) ---------------
@@ -2997,16 +2998,37 @@ class WorldRenderer(
     )
 
     private fun schedulePredictiveTexturePreloadAsync(nowNanos: Long) = predictivePreloadCoordinator.scheduleAsync(
-        nowNanos, currentBudget.predictivePreloadsAllowed, predictiveTexturePreloadingEnabled,
-        lastCameraPose, aspect.toFloat(), fovDegrees, drawDistanceMeters, batterySaverEnabled, gpuTextures::isResidentFull,
+        nowNanos = nowNanos,
+        allowed = currentBudget.predictivePreloadsAllowed,
+        enabled = predictiveTexturePreloadingEnabled,
+        pose = lastCameraPose,
+        aspect = aspect.toFloat(),
+        fovDegrees = fovDegrees,
+        drawDistanceMeters = drawDistanceMeters,
+        batterySaver = batterySaverEnabled,
+        isResidentFullForColorSpace = { id, cs -> gpuTextures.isResidentFull(id, cs) },
     )
 
     private fun runPredictiveTexturePreload(nowNanos: Long) {
-        predictivePreloadCoordinator.run(
-            nowNanos, currentBudget.predictivePreloadsAllowed, predictiveTexturePreloadingEnabled,
-            lastCameraPose, aspect.toFloat(), fovDegrees, drawDistanceMeters, batterySaverEnabled,
-            gpuTextures::isResidentFull, gpuTextures::warmReadyPrefetches, gpuTextures::warmPreviewMip,
-        ) { gpuTextures.peekAnyResident(it) != null }
+        val _ = predictivePreloadCoordinator.run(
+            nowNanos = nowNanos,
+            allowed = currentBudget.predictivePreloadsAllowed,
+            enabled = predictiveTexturePreloadingEnabled,
+            pose = lastCameraPose,
+            aspect = aspect.toFloat(),
+            fovDegrees = fovDegrees,
+            drawDistanceMeters = drawDistanceMeters,
+            batterySaver = batterySaverEnabled,
+            warmReadyPrefetches = { maxItems -> gpuTextures.warmReadyPrefetches(maxItems) },
+            isResidentFullForColorSpace = { id, cs -> gpuTextures.isResidentFull(id, cs) },
+            recordPrefetchHint = { id, cs, allowCompactRgb565 ->
+                gpuTextures.recordPrefetchHint(id, cs, allowCompactRgb565)
+            },
+            warmPreviewMipWithHint = { id, cs, allowCompactRgb565 ->
+                gpuTextures.warmPreviewMip(id, cs, allowCompactRgb565)
+            },
+            isResidentForColorSpace = { id, cs -> gpuTextures.peekResident(id, cs) != null },
+        )
     }
 
     /**
