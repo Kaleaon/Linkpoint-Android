@@ -34,19 +34,35 @@ internal object ProjectorShadowBindingLogic {
     const val PARAM_SHADOW_MAP = "uProjShadowMap"
     const val PARAM_SHADOW_FALLBACK = "uProjShadow"
 
+    data class ShadowParamCaps(
+        val hasUseShadowMap: Boolean,
+        val hasLightSpaceMatrix: Boolean,
+        val hasShadowMap: Boolean,
+        val hasShadowFallback: Boolean,
+    ) {
+        val hasShadowMapParams: Boolean
+            get() = hasUseShadowMap && hasLightSpaceMatrix && hasShadowMap
+
+        companion object {
+            inline fun resolve(hasParameter: (String) -> Boolean): ShadowParamCaps = ShadowParamCaps(
+                hasUseShadowMap = hasParameter(PARAM_USE_SHADOW_MAP),
+                hasLightSpaceMatrix = hasParameter(PARAM_LIGHT_SPACE_MATRIX),
+                hasShadowMap = hasParameter(PARAM_SHADOW_MAP),
+                hasShadowFallback = hasParameter(PARAM_SHADOW_FALLBACK),
+            )
+        }
+    }
+
     inline fun <T> applyShadowParams(
         shadowTexture: T?,
         fallbackTexture: T,
         lightSpaceMatrix: FloatArray?,
-        hasParameter: (String) -> Boolean,
+        caps: ShadowParamCaps,
         setFloat: (String, Float) -> Unit,
         setMat4: (String, FloatArray) -> Unit,
         setTexture: (String, T) -> Unit,
     ) {
-        val hasShadowMapParams = hasParameter(PARAM_USE_SHADOW_MAP) &&
-            hasParameter(PARAM_LIGHT_SPACE_MATRIX) &&
-            hasParameter(PARAM_SHADOW_MAP)
-        if (hasShadowMapParams) {
+        if (caps.hasShadowMapParams) {
             if (shadowTexture != null && lightSpaceMatrix != null && lightSpaceMatrix.size >= 16) {
                 setFloat(PARAM_USE_SHADOW_MAP, 1f)
                 setMat4(PARAM_LIGHT_SPACE_MATRIX, lightSpaceMatrix)
@@ -56,8 +72,181 @@ internal object ProjectorShadowBindingLogic {
                 setTexture(PARAM_SHADOW_MAP, fallbackTexture)
             }
         }
-        if (hasParameter(PARAM_SHADOW_FALLBACK)) {
+        if (caps.hasShadowFallback) {
             setFloat(PARAM_SHADOW_FALLBACK, 1f)
+        }
+    }
+
+    inline fun <T> applyShadowParams(
+        shadowTexture: T?,
+        fallbackTexture: T,
+        lightSpaceMatrix: FloatArray?,
+        hasParameter: (String) -> Boolean,
+        setFloat: (String, Float) -> Unit,
+        setMat4: (String, FloatArray) -> Unit,
+        setTexture: (String, T) -> Unit,
+    ) {
+        applyShadowParams(
+            shadowTexture = shadowTexture,
+            fallbackTexture = fallbackTexture,
+            lightSpaceMatrix = lightSpaceMatrix,
+            caps = ShadowParamCaps.resolve(hasParameter),
+            setFloat = setFloat,
+            setMat4 = setMat4,
+            setTexture = setTexture,
+        )
+    }
+}
+
+/**
+ * Pure-Kotlin state machine for [Materials.reproject] and [Materials.bindProjectorShadowMap].
+ * Decouples projector frustum/texture updates from shadow-map bindings so calling
+ * `reproject(projector, texture)` on stationary frames preserves the active shadow map and
+ * skips all lit-instance broadcasts.
+ */
+internal class ProjectorUniformState<T : Any> {
+    var hasAppliedProjector: Boolean = false
+        private set
+    var lastAppliedProjector: SpotProjector? = null
+        private set
+    var currentProjectorTexture: T? = null
+        private set
+    var currentProjectorShadowTexture: T? = null
+        private set
+    var hasProjectorShadowMatrix: Boolean = false
+        private set
+    val currentProjectorLightSpaceMatrix: FloatArray = FloatArray(16)
+
+    enum class ReprojectAction {
+        NONE,
+        APPLY_PROJECTOR_ONLY,
+        APPLY_PROJECTOR_AND_SHADOW,
+        APPLY_SHADOW_ONLY,
+    }
+
+    fun boundLightSpaceMatrixOrNull(): FloatArray? = if (hasProjectorShadowMatrix) currentProjectorLightSpaceMatrix else null
+
+    fun updateProjector(
+        projector: SpotProjector?,
+        validTexture: T?,
+        updateShadow: Boolean = false,
+        validShadowTexture: T? = null,
+        lightSpaceMatrix: FloatArray? = null,
+    ): ReprojectAction {
+        val active = projector != null && validTexture != null
+        val effectiveProjector = if (active) projector else null
+        val effectiveTexture = if (active) validTexture else null
+        val projectorChanged = !hasAppliedProjector ||
+            lastAppliedProjector != effectiveProjector ||
+            currentProjectorTexture !== effectiveTexture
+
+        if (!active) {
+            val shadowWasBound = currentProjectorShadowTexture != null || hasProjectorShadowMatrix
+            if (!projectorChanged && !shadowWasBound) {
+                return ReprojectAction.NONE
+            }
+            hasAppliedProjector = true
+            lastAppliedProjector = null
+            currentProjectorTexture = null
+            currentProjectorShadowTexture = null
+            hasProjectorShadowMatrix = false
+            return ReprojectAction.APPLY_PROJECTOR_AND_SHADOW
+        }
+
+        if (!updateShadow) {
+            if (!projectorChanged) {
+                return ReprojectAction.NONE
+            }
+            hasAppliedProjector = true
+            lastAppliedProjector = effectiveProjector
+            currentProjectorTexture = effectiveTexture
+            return ReprojectAction.APPLY_PROJECTOR_ONLY
+        }
+
+        val effectiveShadow = if (lightSpaceMatrix != null && lightSpaceMatrix.size >= 16) {
+            validShadowTexture
+        } else {
+            null
+        }
+        val effectiveMatrix = if (effectiveShadow != null) lightSpaceMatrix else null
+        val shadowChanged = effectiveShadow !== currentProjectorShadowTexture ||
+            (effectiveMatrix != null) != hasProjectorShadowMatrix ||
+            (effectiveMatrix != null && !matricesClose(currentProjectorLightSpaceMatrix, effectiveMatrix))
+
+        if (!projectorChanged && !shadowChanged) {
+            return ReprojectAction.NONE
+        }
+
+        hasAppliedProjector = true
+        lastAppliedProjector = effectiveProjector
+        currentProjectorTexture = effectiveTexture
+        currentProjectorShadowTexture = effectiveShadow
+        if (effectiveMatrix != null) {
+            System.arraycopy(effectiveMatrix, 0, currentProjectorLightSpaceMatrix, 0, 16)
+            hasProjectorShadowMatrix = true
+        } else {
+            hasProjectorShadowMatrix = false
+        }
+        return if (projectorChanged) {
+            ReprojectAction.APPLY_PROJECTOR_AND_SHADOW
+        } else {
+            ReprojectAction.APPLY_SHADOW_ONLY
+        }
+    }
+
+    fun updateShadowMap(
+        validShadowTexture: T?,
+        lightSpaceMatrix: FloatArray?,
+    ): Boolean {
+        val effectiveShadow = if (
+            lastAppliedProjector != null &&
+            currentProjectorTexture != null &&
+            lightSpaceMatrix != null &&
+            lightSpaceMatrix.size >= 16
+        ) {
+            validShadowTexture
+        } else {
+            null
+        }
+        val effectiveMatrix = if (effectiveShadow != null) lightSpaceMatrix else null
+        val unchanged = effectiveShadow === currentProjectorShadowTexture &&
+            (effectiveMatrix != null) == hasProjectorShadowMatrix &&
+            (effectiveMatrix == null || matricesClose(currentProjectorLightSpaceMatrix, effectiveMatrix))
+        if (unchanged) return false
+
+        currentProjectorShadowTexture = effectiveShadow
+        if (effectiveMatrix != null) {
+            System.arraycopy(effectiveMatrix, 0, currentProjectorLightSpaceMatrix, 0, 16)
+            hasProjectorShadowMatrix = true
+        } else {
+            hasProjectorShadowMatrix = false
+        }
+        return true
+    }
+
+    fun onProjectorTextureReplaced(validReplacement: T?) {
+        currentProjectorTexture = validReplacement
+        if (validReplacement == null) {
+            lastAppliedProjector = null
+            currentProjectorShadowTexture = null
+            hasProjectorShadowMatrix = false
+        }
+    }
+
+    fun clear() {
+        hasAppliedProjector = false
+        lastAppliedProjector = null
+        currentProjectorTexture = null
+        currentProjectorShadowTexture = null
+        hasProjectorShadowMatrix = false
+    }
+
+    companion object {
+        fun matricesClose(a: FloatArray, b: FloatArray): Boolean {
+            for (i in 0 until 16) {
+                if (kotlin.math.abs(a[i] - b[i]) > 1e-5f) return false
+            }
+            return true
         }
     }
 }
@@ -851,12 +1040,8 @@ class Materials(
     private val retiredLitBlendInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val retiredUnlitInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val retiredUnlitBlendInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
-    private var currentProjectorTexture: Texture? = null
-    private var lastAppliedProjector: SpotProjector? = null
-    private var hasAppliedProjector: Boolean = false
-    private var currentProjectorShadowTexture: Texture? = null
-    private var hasProjectorShadowMatrix: Boolean = false
-    private val currentProjectorLightSpaceMatrix = FloatArray(16)
+    private val projectorState = ProjectorUniformState<Texture>()
+    private val shadowParamCapsCache = IdentityHashMap<Material, ProjectorShadowBindingLogic.ShadowParamCaps>()
 
     // Cached environment fog state so unchanged fog skips uniform broadcasts across all blend/masked instances.
     private val fogStateCache = WaterFogStateCache()
@@ -1047,7 +1232,7 @@ class Materials(
                 retireFromCache(slot.cacheKind, slot.cacheKey, slot.instance)
             },
         )
-        if (currentProjectorTexture === oldTexture) {
+        if (projectorState.currentProjectorTexture === oldTexture) {
             forEachLitAndMaskedInstance { mi ->
                 if (safeMaterialNativeObject(mi) != 0L) {
                     mi.setParameter("uProjMap", target, sampler)
@@ -1057,12 +1242,7 @@ class Materials(
                     }
                 }
             }
-            currentProjectorTexture = validReplacement
-            if (validReplacement == null) {
-                lastAppliedProjector = null
-                currentProjectorShadowTexture = null
-                hasProjectorShadowMatrix = false
-            }
+            projectorState.onProjectorTextureReplaced(validReplacement)
         }
     }
 
@@ -1433,13 +1613,14 @@ class Materials(
      * `applySkyAndWaterFog`).
      */
     private fun applyCachedLitGlobals(mi: MaterialInstance, includeFog: Boolean) {
-        if (hasAppliedProjector) {
+        if (projectorState.hasAppliedProjector) {
             applyProjectorToInstance(
                 mi,
-                lastAppliedProjector,
-                currentProjectorTexture,
-                currentProjectorShadowTexture,
-                if (hasProjectorShadowMatrix) currentProjectorLightSpaceMatrix else null,
+                projectorState.lastAppliedProjector,
+                projectorState.currentProjectorTexture,
+                projectorState.currentProjectorShadowTexture,
+                projectorState.boundLightSpaceMatrixOrNull(),
+                applyShadow = true,
             )
         }
         if (lastAmblitReady) {
@@ -1532,47 +1713,93 @@ class Materials(
     fun reproject(
         projector: SpotProjector?,
         texture: Texture?,
-        shadowTexture: Texture? = null,
-        lightSpaceMatrix: FloatArray? = null,
+    ) {
+        reprojectInternal(
+            projector = projector,
+            texture = texture,
+            updateShadow = false,
+            shadowTexture = null,
+            lightSpaceMatrix = null,
+        )
+    }
+
+    fun reproject(
+        projector: SpotProjector?,
+        texture: Texture?,
+        shadowTexture: Texture?,
+        lightSpaceMatrix: FloatArray?,
+    ) {
+        reprojectInternal(
+            projector = projector,
+            texture = texture,
+            updateShadow = true,
+            shadowTexture = shadowTexture,
+            lightSpaceMatrix = lightSpaceMatrix,
+        )
+    }
+
+    private fun reprojectInternal(
+        projector: SpotProjector?,
+        texture: Texture?,
+        updateShadow: Boolean,
+        shadowTexture: Texture?,
+        lightSpaceMatrix: FloatArray?,
     ) {
         val validTexture = texture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val active = projector != null && validTexture != null
-        val effectiveProjector = if (active) projector else null
-        val effectiveTexture = if (active) validTexture else null
-        val validShadow = if (active && lightSpaceMatrix != null && lightSpaceMatrix.size >= 16) {
+        val validShadow = if (updateShadow) {
             shadowTexture?.takeIf { safeTextureNativeObject(it) != 0L }
         } else {
             null
         }
-        val effectiveMatrix = if (validShadow != null) lightSpaceMatrix else null
-        val shadowChanged = validShadow !== currentProjectorShadowTexture ||
-            (effectiveMatrix != null) != hasProjectorShadowMatrix ||
-            (effectiveMatrix != null && !matricesClose(currentProjectorLightSpaceMatrix, effectiveMatrix))
-        if (hasAppliedProjector &&
-            lastAppliedProjector == effectiveProjector &&
-            currentProjectorTexture === effectiveTexture &&
-            !shadowChanged
-        ) {
-            return
-        }
-        hasAppliedProjector = true
-        lastAppliedProjector = effectiveProjector
-        currentProjectorTexture = effectiveTexture
-        currentProjectorShadowTexture = validShadow
-        if (effectiveMatrix != null) {
-            System.arraycopy(effectiveMatrix, 0, currentProjectorLightSpaceMatrix, 0, 16)
-            hasProjectorShadowMatrix = true
-        } else {
-            hasProjectorShadowMatrix = false
-        }
-        forEachLitAndMaskedInstance { mi ->
-            applyProjectorToInstance(
-                mi,
-                effectiveProjector,
-                effectiveTexture,
-                validShadow,
-                if (hasProjectorShadowMatrix) currentProjectorLightSpaceMatrix else null,
-            )
+        val action = projectorState.updateProjector(
+            projector = projector,
+            validTexture = validTexture,
+            updateShadow = updateShadow,
+            validShadowTexture = validShadow,
+            lightSpaceMatrix = lightSpaceMatrix,
+        )
+        when (action) {
+            ProjectorUniformState.ReprojectAction.NONE -> return
+
+            ProjectorUniformState.ReprojectAction.APPLY_PROJECTOR_ONLY -> {
+                val boundProjector = projectorState.lastAppliedProjector
+                val boundTexture = projectorState.currentProjectorTexture
+                forEachLitAndMaskedInstance { mi ->
+                    applyProjectorToInstance(
+                        mi = mi,
+                        projector = boundProjector,
+                        texture = boundTexture,
+                        applyShadow = false,
+                    )
+                }
+            }
+
+            ProjectorUniformState.ReprojectAction.APPLY_PROJECTOR_AND_SHADOW -> {
+                val boundProjector = projectorState.lastAppliedProjector
+                val boundTexture = projectorState.currentProjectorTexture
+                val boundShadow = projectorState.currentProjectorShadowTexture
+                val boundMatrix = projectorState.boundLightSpaceMatrixOrNull()
+                forEachLitAndMaskedInstance { mi ->
+                    applyProjectorToInstance(
+                        mi = mi,
+                        projector = boundProjector,
+                        texture = boundTexture,
+                        shadowTexture = boundShadow,
+                        lightSpaceMatrix = boundMatrix,
+                        applyShadow = true,
+                    )
+                }
+            }
+
+            ProjectorUniformState.ReprojectAction.APPLY_SHADOW_ONLY -> {
+                val boundShadow = projectorState.currentProjectorShadowTexture
+                val boundMatrix = projectorState.boundLightSpaceMatrixOrNull()
+                forEachLitAndMaskedInstance { mi ->
+                    if (safeMaterialNativeObject(mi) != 0L) {
+                        applyProjectorShadowToInstance(mi, boundShadow, boundMatrix)
+                    }
+                }
+            }
         }
     }
 
@@ -1583,34 +1810,19 @@ class Materials(
      * shadows are disabled or Battery Saver is active).
      */
     fun bindProjectorShadowMap(shadowTexture: Texture?, lightSpaceMatrix: FloatArray?) {
-        val validShadow = if (
-            lastAppliedProjector != null &&
-            currentProjectorTexture != null &&
-            lightSpaceMatrix != null &&
-            lightSpaceMatrix.size >= 16
-        ) {
-            shadowTexture?.takeIf { safeTextureNativeObject(it) != 0L }
-        } else {
-            null
-        }
-        val effectiveMatrix = if (validShadow != null) lightSpaceMatrix else null
-        val unchanged = validShadow === currentProjectorShadowTexture &&
-            (effectiveMatrix != null) == hasProjectorShadowMatrix &&
-            (effectiveMatrix == null || matricesClose(currentProjectorLightSpaceMatrix, effectiveMatrix))
-        if (unchanged) return
-        currentProjectorShadowTexture = validShadow
-        if (effectiveMatrix != null) {
-            System.arraycopy(effectiveMatrix, 0, currentProjectorLightSpaceMatrix, 0, 16)
-            hasProjectorShadowMatrix = true
-        } else {
-            hasProjectorShadowMatrix = false
-        }
-        val boundMatrix = if (hasProjectorShadowMatrix) currentProjectorLightSpaceMatrix else null
+        val validShadow = shadowTexture?.takeIf { safeTextureNativeObject(it) != 0L }
+        if (!projectorState.updateShadowMap(validShadow, lightSpaceMatrix)) return
+        val boundShadow = projectorState.currentProjectorShadowTexture
+        val boundMatrix = projectorState.boundLightSpaceMatrixOrNull()
         forEachLitAndMaskedInstance { mi ->
             if (safeMaterialNativeObject(mi) != 0L) {
-                applyProjectorShadowToInstance(mi, validShadow, boundMatrix)
+                applyProjectorShadowToInstance(mi, boundShadow, boundMatrix)
             }
         }
+    }
+
+    private fun shadowParamCapsFor(mat: Material): ProjectorShadowBindingLogic.ShadowParamCaps = shadowParamCapsCache.getOrPut(mat) {
+        ProjectorShadowBindingLogic.ShadowParamCaps.resolve { name -> mat.hasParameter(name) }
     }
 
     private fun applyProjectorShadowToInstance(
@@ -1618,23 +1830,16 @@ class Materials(
         shadowTexture: Texture?,
         lightSpaceMatrix: FloatArray?,
     ) {
-        val mat = mi.material
+        val caps = shadowParamCapsFor(mi.material)
         ProjectorShadowBindingLogic.applyShadowParams(
             shadowTexture = shadowTexture,
             fallbackTexture = white,
             lightSpaceMatrix = lightSpaceMatrix,
-            hasParameter = { name -> mat.hasParameter(name) },
+            caps = caps,
             setFloat = { name, value -> mi.setParameter(name, value) },
             setMat4 = { name, matrix -> mi.setParameter(name, MaterialInstance.FloatElement.MAT4, matrix, 0, 1) },
             setTexture = { name, tex -> mi.setParameter(name, tex, shadowMapSampler) },
         )
-    }
-
-    private fun matricesClose(a: FloatArray, b: FloatArray): Boolean {
-        for (i in 0 until 16) {
-            if (kotlin.math.abs(a[i] - b[i]) > 1e-5f) return false
-        }
-        return true
     }
 
     private fun applyProjectorToInstance(
@@ -1643,6 +1848,7 @@ class Materials(
         texture: Texture?,
         shadowTexture: Texture? = null,
         lightSpaceMatrix: FloatArray? = null,
+        applyShadow: Boolean = true,
     ) {
         if (projector == null || texture == null) {
             mi.setParameter("uUseProjector", 0f)
@@ -1666,7 +1872,9 @@ class Materials(
         mi.setParameter("uProjFalloff", projector.falloff)
         mi.setParameter("uProjSize", projector.size)
         mi.setParameter("uProjCenter", projector.center.x, projector.center.y, projector.center.z)
-        applyProjectorShadowToInstance(mi, shadowTexture, lightSpaceMatrix)
+        if (applyShadow) {
+            applyProjectorShadowToInstance(mi, shadowTexture, lightSpaceMatrix)
+        }
         mi.setParameter("uProjMap", texture, sampler)
     }
 
@@ -1707,9 +1915,8 @@ class Materials(
         cancelPendingWarmups()
         terrainInstance = null
         TextureBindingIndexLogic.clear(textureBindings, instanceTextures)
-        currentProjectorTexture = null
-        currentProjectorShadowTexture = null
-        hasProjectorShadowMatrix = false
+        projectorState.clear()
+        shadowParamCapsCache.clear()
         val allInstances = Collections.newSetFromMap(IdentityHashMap<MaterialInstance, Boolean>())
         allInstances.addAll(instances.values)
         allInstances.addAll(litInstances.values)

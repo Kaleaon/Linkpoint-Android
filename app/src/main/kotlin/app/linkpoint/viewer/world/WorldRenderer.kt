@@ -586,6 +586,7 @@ class WorldRenderer(
     private val projectorShadowPass = ProjectorShadowPass(engine, scene)
     private var activeBoundProjector: SpotProjector? = null
     private var projectorShadowEnabledThisFrame: Boolean = false
+    private val projectorShadowDirtyTracker = ProjectorShadowDirtyTracker()
 
     /**
      * The per-eye refraction passes for the stereoscopic preview (same
@@ -1452,7 +1453,7 @@ class WorldRenderer(
         sx: Float,
         sy: Float,
         sz: Float,
-    ) {
+    ): Boolean {
         d.worldCenterPos = Vec3(px, py, pz)
         d.worldCenterRot = Quat(qx, qy, qz, qw)
         d.appliedScale = Vec3(sx, sy, sz)
@@ -1465,7 +1466,9 @@ class WorldRenderer(
         if (!scratchTx.contentEquals(d.tx)) {
             System.arraycopy(scratchTx, 0, d.tx, 0, 16)
             tm.setTransform(tm.getInstance(d.entity), d.tx)
+            return true
         }
+        return false
     }
 
     // ---- surface and frame loop ---------------------------------------------------------------
@@ -1626,12 +1629,21 @@ class WorldRenderer(
                 update(dt, frameTimeNanos)
                 val boundProjector = activeBoundProjector
                 if (projectorShadowEnabledThisFrame && boundProjector != null) {
-                    // Unbind the depth target before writing to it to prevent a read/write feedback loop.
-                    materials.bindProjectorShadowMap(null, null)
-                    val lightSpaceMatrix = projectorShadowPass.render(renderer, boundProjector)
-                    materials.bindProjectorShadowMap(projectorShadowPass.depthTexture, lightSpaceMatrix)
+                    if (projectorShadowDirtyTracker.shouldRenderThisFrame(
+                            shadowEnabled = true,
+                            boundProjector = boundProjector,
+                            hasDepthTexture = projectorShadowPass.depthTexture != null,
+                        )
+                    ) {
+                        // Unbind the depth target before writing to it to prevent a read/write feedback loop.
+                        materials.bindProjectorShadowMap(null, null)
+                        val lightSpaceMatrix = projectorShadowPass.render(renderer, boundProjector)
+                        materials.bindProjectorShadowMap(projectorShadowPass.depthTexture, lightSpaceMatrix)
+                        projectorShadowDirtyTracker.markRendered()
+                    }
                 } else {
                     materials.bindProjectorShadowMap(null, null)
+                    projectorShadowDirtyTracker.markShadowDisabled()
                 }
                 val cubemap = cubemapPoseOverride
                 if (cubemap != null) {
@@ -1994,9 +2006,13 @@ class WorldRenderer(
             forceSync = true
         }
         val structuralVer = session.scene.structuralVersion
+        val structuralChanged = structuralVer != lastStructuralVersion
         val materialVer = materialFetcher.completionVersion
         val materialChanged = materialVer != lastMaterialCompletionVersion
         val motionBatch = session.scene.drainMotionDirty(SceneStore.MotionConsumer.FILAMENT)
+        if (structuralChanged || motionBatch.localIds.isNotEmpty()) {
+            projectorShadowDirtyTracker.markGeometryDirty()
+        }
         if (motionBatch.overflowed) {
             forceSync = true
         }
@@ -2005,7 +2021,7 @@ class WorldRenderer(
         val shouldSyncNow = FilamentRenderPolicy.shouldRunSceneSync(
             nowMs = now / 1_000_000L,
             lastSyncMs = lastSync / 1_000_000L,
-            sceneVersionChanged = structuralVer != lastStructuralVersion,
+            sceneVersionChanged = structuralChanged,
             forceSync = forceSync || materialChanged || (anyPendingStreams && now - lastSync > syncIntervalNs),
             gpuOverloaded = vsyncController.isSteppedDownForLoad || currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL,
             batterySaver = batterySaverEnabled,
@@ -2018,17 +2034,23 @@ class WorldRenderer(
             forceSync = false
             syncObjects(now, dt)
             posesUpdatedThisFrame = true
-            patchActiveMovingTransforms(now)
-        } else {
-            if (motionBatch.localIds.isNotEmpty()) {
-                patchMovedDrawnTransforms(motionBatch.localIds, now)
+            if (patchActiveMovingTransforms(now)) {
+                projectorShadowDirtyTracker.markGeometryDirty()
             }
-            patchActiveMovingTransforms(now, skipIds = motionBatch.localIds)
+        } else {
+            if (motionBatch.localIds.isNotEmpty() && patchMovedDrawnTransforms(motionBatch.localIds, now)) {
+                projectorShadowDirtyTracker.markGeometryDirty()
+            }
+            if (patchActiveMovingTransforms(now, skipIds = motionBatch.localIds)) {
+                projectorShadowDirtyTracker.markGeometryDirty()
+            }
             if (currentBudget.predictivePreloadsAllowed && now - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
                 schedulePredictiveTexturePreloadAsync(now)
             }
         }
-        updateAvatarsEveryFrame(dt, now, posesAlreadyUpdated = posesUpdatedThisFrame)
+        if (updateAvatarsEveryFrame(dt, now, posesAlreadyUpdated = posesUpdatedThisFrame)) {
+            projectorShadowDirtyTracker.markGeometryDirty()
+        }
         stepDynamicEffects()
         syncBeacon()
         hudRenderer.sync(
@@ -2040,7 +2062,9 @@ class WorldRenderer(
         syncLights(dt)
         val region = session.region.value
         if (region != null && region.handle != 0L) {
-            terrain.update(session.heightmap, region.terrain, region.gridX, region.gridY, now)
+            if (terrain.update(session.heightmap, region.terrain, region.gridX, region.gridY, now)) {
+                projectorShadowDirtyTracker.markGeometryDirty()
+            }
             terrain.updateDetail(region.terrain)
         }
         syncEnvironment(now)
@@ -2197,8 +2221,9 @@ class WorldRenderer(
      * updates or have active dead-reckoning kinematics without bumping [SceneStore.structuralVersion].
      * Updates Filament `TransformManager` matrices in place and skips `refreshTextures` / `ResolvedPbr.resolve`.
      */
-    private fun patchMovedDrawnTransforms(movedIds: LongArray, nowNanos: Long, skipIds: LongArray? = null) {
+    private fun patchMovedDrawnTransforms(movedIds: LongArray, nowNanos: Long, skipIds: LongArray? = null): Boolean {
         val effectiveLodFactor = (lodFactor * currentBudget.lodScaleMultiplier).coerceAtLeast(0.25f)
+        var anyMoved = false
         for (i in movedIds.indices) {
             val localId = movedIds[i]
             if (skipIds != null && skipIds.isNotEmpty() && localId in skipIds) continue
@@ -2207,6 +2232,7 @@ class WorldRenderer(
             if (d == null) {
                 val wt = session.scene.interpolatedWorldTransform(o, nowNanos) ?: continue
                 if (staticInstancePool.updateMemberTransform(localId, o, wt.first, wt.second)) {
+                    anyMoved = true
                     val currentMeshLod = staticInstancePool.meshLodFor(localId)
                     if (o.sculpt?.kind == SculptKind.MESH && currentMeshLod != null) {
                         val dx = wt.first.x - camPos[0]
@@ -2223,7 +2249,9 @@ class WorldRenderer(
             }
             if (o.isAvatar || (d.isAnimesh && d.riggedDecoded != null)) {
                 val wt = session.scene.interpolatedWorldTransform(o, nowNanos) ?: continue
-                applyTransformIfChanged(d, wt.first.x, wt.first.y, wt.first.z, wt.second.x, wt.second.y, wt.second.z, wt.second.w, 1f, 1f, 1f)
+                if (applyTransformIfChanged(d, wt.first.x, wt.first.y, wt.first.z, wt.second.x, wt.second.y, wt.second.z, wt.second.w, 1f, 1f, 1f)) {
+                    anyMoved = true
+                }
             } else if (d.ownerAvatarLocalId != null) {
                 if (localId !in animatedDrawnIds) {
                     val owner = session.scene.get(d.ownerAvatarLocalId)?.takeIf { it.isAvatar } ?: continue
@@ -2238,16 +2266,28 @@ class WorldRenderer(
                         session.scene,
                         d.isRiggedAttachment,
                     ) ?: continue
-                    applyTransformIfChanged(d, tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)
+                    if (applyTransformIfChanged(d, tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)) {
+                        anyMoved = true
+                    }
                 }
             } else {
                 val wt = session.scene.interpolatedWorldTransform(o, nowNanos) ?: continue
-                applyTransformIfChanged(
-                    d,
-                    wt.first.x, wt.first.y, wt.first.z,
-                    wt.second.x, wt.second.y, wt.second.z, wt.second.w,
-                    abs(o.scale.x), abs(o.scale.y), abs(o.scale.z),
-                )
+                if (applyTransformIfChanged(
+                        d,
+                        wt.first.x,
+                        wt.first.y,
+                        wt.first.z,
+                        wt.second.x,
+                        wt.second.y,
+                        wt.second.z,
+                        wt.second.w,
+                        abs(o.scale.x),
+                        abs(o.scale.y),
+                        abs(o.scale.z),
+                    )
+                ) {
+                    anyMoved = true
+                }
                 if (o.sculpt?.kind == SculptKind.MESH && d.meshLod != null) {
                     val dx = wt.first.x - camPos[0]
                     val dy = wt.first.y - camPos[1]
@@ -2260,12 +2300,15 @@ class WorldRenderer(
                 }
             }
         }
+        return anyMoved
     }
 
-    private fun patchActiveMovingTransforms(nowNanos: Long, skipIds: LongArray? = null) {
+    private fun patchActiveMovingTransforms(nowNanos: Long, skipIds: LongArray? = null): Boolean {
         val activeIds = session.scene.activeMovingLocalIds(nowNanos)
-        if (activeIds.isNotEmpty()) {
+        return if (activeIds.isNotEmpty()) {
             patchMovedDrawnTransforms(activeIds, nowNanos, skipIds = skipIds)
+        } else {
+            false
         }
     }
 
@@ -2523,7 +2566,7 @@ class WorldRenderer(
                 texAnimDrawnIds += o.localId
             }
             refreshTextures(d, o, distMeters = dist)
-            when {
+            val transformChanged = when {
                 o.isAvatar -> {
                     applyTransformIfChanged(d, c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, 1f, 1f, 1f)
                 }
@@ -2549,6 +2592,9 @@ class WorldRenderer(
                 else -> {
                     applyTransformIfChanged(d, c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, abs(o.scale.x), abs(o.scale.y), abs(o.scale.z))
                 }
+            }
+            if (transformChanged) {
+                projectorShadowDirtyTracker.markGeometryDirty()
             }
         }
         val (instancedBatches, staticSingletons) =
@@ -2590,7 +2636,9 @@ class WorldRenderer(
             }
             keep += o.localId
             refreshTextures(d, o, distMeters = item.distMeters)
-            applyTransformIfChanged(d, c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, abs(o.scale.x), abs(o.scale.y), abs(o.scale.z))
+            if (applyTransformIfChanged(d, c.pos.x, c.pos.y, c.pos.z, c.rot.x, c.rot.y, c.rot.z, c.rot.w, abs(o.scale.x), abs(o.scale.y), abs(o.scale.z))) {
+                projectorShadowDirtyTracker.markGeometryDirty()
+            }
         }
         staticInstancePool.syncBatches(instancedBatches)
         sharedPool.pumpAsyncStreams(textureFetcherRef, prepareTopDownSlab = true)
@@ -3013,10 +3061,10 @@ class WorldRenderer(
      * Advance avatar & Animesh skeletal animations, re-skin nearby avatars & rigged mesh
      * attachments in place, and keep all rigid attachment bones synchronized every frame.
      */
-    private fun updateAvatarsEveryFrame(dt: Float, now: Long, posesAlreadyUpdated: Boolean = false) {
+    private fun updateAvatarsEveryFrame(dt: Float, now: Long, posesAlreadyUpdated: Boolean = false): Boolean {
         val avatars = session.scene.avatars()
         val animesh = session.scene.animeshObjects()
-        if (avatars.isEmpty() && animesh.isEmpty() && animatedDrawnIds.isEmpty()) return
+        if (avatars.isEmpty() && animesh.isEmpty() && animatedDrawnIds.isEmpty()) return false
         if (!posesAlreadyUpdated) {
             avatarRenderer.updatePoses(
                 scene = session.scene,
@@ -3032,12 +3080,17 @@ class WorldRenderer(
         }
         val maxSkinD2 = AVATAR_SKIN_DISTANCE * AVATAR_SKIN_DISTANCE
         val maxGpuSkinD2 = AVATAR_GPU_SKIN_DISTANCE * AVATAR_GPU_SKIN_DISTANCE
+        var anyUpdated = false
         for (localId in animatedDrawnIds) {
             val d = drawn[localId] ?: continue
             if (d.isAnimesh && d.riggedDecoded != null) {
                 val o = session.scene.get(localId) ?: continue
                 val wt = session.scene.interpolatedWorldTransform(o, now) ?: continue
+                val prevPoseRev = d.appliedPoseRevision
                 reskinRiggedIfWithinDistance(localId, isAnimesh = true, wt.first, d, maxSkinD2, maxGpuSkinD2)
+                if (d.appliedPoseRevision != prevPoseRev) {
+                    anyUpdated = true
+                }
                 continue
             }
             val ownerId = d.ownerAvatarLocalId ?: continue
@@ -3047,16 +3100,26 @@ class WorldRenderer(
                 val dx = wt.first.x - camPos[0]
                 val dy = wt.first.y - camPos[1]
                 val dz = wt.first.z - camPos[2]
+                val prevPoseRev = d.appliedPoseRevision
                 if (dx * dx + dy * dy + dz * dz <= maxSkinD2) {
                     avatarRenderer.reskinAvatarBodyIfNeeded(o.localId, d, rm)
                 }
-                applyTransformIfChanged(d, wt.first.x, wt.first.y, wt.first.z, wt.second.x, wt.second.y, wt.second.z, wt.second.w, 1f, 1f, 1f)
+                if (d.appliedPoseRevision != prevPoseRev) {
+                    anyUpdated = true
+                }
+                if (applyTransformIfChanged(d, wt.first.x, wt.first.y, wt.first.z, wt.second.x, wt.second.y, wt.second.z, wt.second.w, 1f, 1f, 1f)) {
+                    anyUpdated = true
+                }
             } else {
                 val attachRoot = session.scene.attachmentRoot(o) ?: continue
                 val owner = session.scene.get(ownerId)?.takeIf { it.isAvatar } ?: continue
                 val avatarWt = session.scene.interpolatedWorldTransform(owner, now) ?: continue
+                val prevPoseRev = d.appliedPoseRevision
                 if (d.isRiggedAttachment && d.riggedDecoded != null) {
                     reskinRiggedIfWithinDistance(owner.localId, isAnimesh = false, avatarWt.first, d, maxSkinD2, maxGpuSkinD2)
+                }
+                if (d.appliedPoseRevision != prevPoseRev) {
+                    anyUpdated = true
                 }
                 val tr = avatarRenderer.attachmentWorldTransform(
                     owner,
@@ -3067,9 +3130,12 @@ class WorldRenderer(
                     session.scene,
                     d.isRiggedAttachment,
                 ) ?: continue
-                applyTransformIfChanged(d, tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)
+                if (applyTransformIfChanged(d, tr.first.x, tr.first.y, tr.first.z, tr.second.x, tr.second.y, tr.second.z, tr.second.w, tr.third.x, tr.third.y, tr.third.z)) {
+                    anyUpdated = true
+                }
             }
         }
+        return anyUpdated
     }
 
     /** Unified setup for rigged mesh attachments and Animesh objects (with static mesh fallback). */
@@ -3459,6 +3525,10 @@ class WorldRenderer(
             effectiveSpotShadowDetail = effectiveSpotShadowDetail,
             batterySaverEnabled = batterySaverEnabled,
             gpuOverloaded = vsyncController.isSteppedDownForLoad,
+        )
+        projectorShadowDirtyTracker.onProjectorStateUpdated(
+            boundProjector = activeProjector,
+            shadowEnabled = projectorShadowEnabledThisFrame,
         )
         materials.reproject(projector, projectorTexture)
         stats = stats.copy(lights = lightEntities.size)
