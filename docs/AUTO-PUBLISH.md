@@ -29,15 +29,26 @@ Server-side protection for `refs/heads/main` is defined declaratively in `.githu
   - `verify / Core & MockGrid JVM Tests` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml`)
   - `verify / Android App Unit Tests & Lint` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml`)
   - `verify / Android App Debug & Release APKs` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml`)
+  - `verify / Android App Instrumentation & JNI Tests` (`.github/workflows/ci.yml` → `.github/workflows/reusable-verify.yml`)
   - `OpenSim Live Gate` (`.github/workflows/opensim-live.yml` — always runs and passes when `opensim-live` skips UI-only or docs-only PRs)
 
 Repository administrators can apply or verify the ruleset idempotently with GitHub CLI:
 
 ```sh
-./tools/ci/apply_main_ruleset.sh --dry-run   # validate payload locally
-./tools/ci/apply_main_ruleset.sh             # create or update ruleset on GitHub
-./tools/ci/apply_main_ruleset.sh --verify    # confirm active server-side enforcement
+./tools/ci/apply_main_ruleset.sh --dry-run          # validate payload locally (offline)
+./tools/ci/apply_main_ruleset.sh                    # create or update ruleset on GitHub (admin)
+./tools/ci/apply_main_ruleset.sh --verify           # confirm active ruleset and empty bypass_actors (admin)
+./tools/ci/apply_main_ruleset.sh --verify-effective # verify effective rules on main (read-only GITHUB_TOKEN)
 ```
+
+### Automated live ruleset drift check (`.github/workflows/ruleset-drift-check.yml`)
+
+`.github/workflows/ruleset-drift-check.yml` runs on a daily `schedule`, on `push` to `main`, and on manual `workflow_dispatch` with `permissions: contents: read` (no repository admin tokens or GitHub App keys are stored in CI secrets). It runs `./tools/ci/apply_main_ruleset.sh --verify-effective` with `GITHUB_TOKEN` to query `GET /repos/Kaleaon/Linkpoint-Android/rules/branches/main` and fails with remediation instructions if `deletion`, `non_fast_forward`, `pull_request`, or `required_status_checks` (`strict_required_status_checks_policy: true` and all required GitHub Actions checks with `integration_id: 15368`) diverge from `.github/rulesets/main-protection.json`.
+
+- **`--verify-effective` (read-only, used in CI):** Queries `/repos/<owner>/<repo>/rules/branches/main` with `contents: read` (`GITHUB_TOKEN`). It detects missing or weakened branch rules automatically, but `/rules/branches/main` does not expose `bypass_actors`.
+- **`--verify` (admin-only, manual):** Queries `/repos/<owner>/<repo>/rulesets/<id>` using an administrator's `gh` credentials and additionally verifies `enforcement: "active"`, `target: "branch"`, and `bypass_actors: []`.
+
+`tools/ci/check_repo_guardrails.sh` remains completely offline so pull requests from forks and local developer runs never depend on GitHub API access, and `.github/workflows/publish.yml` does not call live ruleset APIs so transient GitHub API outages cannot block release builds.
 
 To also enforce **GitHub Merge Queue** in the `refs/heads/main` ruleset (preventing concurrent PR merges from clobbering each other), add a `merge_queue` rule (`grouping_strategy: "ALLGREEN"`, `merge_method: "SQUASH"`, `check_response_timeout_minutes: 60`) to the ruleset and verify active rules with:
 
