@@ -57,13 +57,11 @@ object WaterRenderLayers {
      * layer only: bits 0–1 are replaced by [WATER_LAYER_VALUES], all higher
      * bits are kept. A default renderable (0x01) becomes 0x02.
      */
-    fun waterOnlyLayerMask(mask: Int): Int =
-        (mask and WATER_LAYER_SELECT.inv()) or WATER_LAYER_VALUES
+    fun waterOnlyLayerMask(mask: Int): Int = (mask and WATER_LAYER_SELECT.inv()) or WATER_LAYER_VALUES
 
     /** True when [mask] has the water bit set. */
     fun isOnWaterLayer(mask: Int): Boolean = mask and WATER_LAYER_MASK != 0
 
     /** True when a View showing [visibleLayers] renders the water layer. */
-    fun waterVisible(visibleLayers: Int): Boolean =
-        visibleLayers and WATER_LAYER_MASK != 0
+    fun waterVisible(visibleLayers: Int): Boolean = visibleLayers and WATER_LAYER_MASK != 0
 }

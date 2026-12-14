@@ -6,6 +6,7 @@ import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,14 +22,21 @@ import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.ParcelPurchaseSubmissionResult
 import app.linkpoint.core.model.ParcelPurchaseValidationResult
 import app.linkpoint.core.model.ParcelPurchaseValidator
+import app.linkpoint.core.model.canReleaseParcel
+import app.linkpoint.core.model.canSetParcelSale
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -65,7 +73,33 @@ fun EstateToolsSection(
     }
     var groupMenuOpen by remember { mutableStateOf(false) }
     var showBuyLandModal by remember { mutableStateOf(false) }
+    var showSellLandModal by remember { mutableStateOf(false) }
+    var showAbandonDialog by remember { mutableStateOf(false) }
     var confirmAction by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    fun awaitSaleConfirmation(
+        revBefore: Long,
+        confirmedMessage: String,
+    ) {
+        onStatus(context.getString(R.string.settings_sell_land_saving))
+        scope.launch {
+            try {
+                val confirmed = withTimeoutOrNull(5_000L) {
+                    host.session.parcelPropertiesRevision.first { it > revBefore }
+                }
+                onStatus(
+                    if (confirmed != null) {
+                        confirmedMessage
+                    } else {
+                        context.getString(R.string.settings_parcel_admin_save_timeout)
+                    },
+                )
+            } catch (e: CancellationException) {
+                throw e
+            }
+        }
+    }
 
     LaunchedEffect(isConnected) {
         if (isConnected) {
@@ -124,6 +158,36 @@ fun EstateToolsSection(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Text(stringResource(R.string.settings_estate_tools_reclaim))
+            }
+        }
+
+        val isForSale = (parcel.parcelFlags and ParcelFlags.FOR_SALE) != 0L
+        val canSetSale = canSetParcelSale(parcel, host.session.selfId, groups)
+        val canRelease = canReleaseParcel(parcel, host.session.selfId, groups)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ThemedButton(
+                onClick = { showSellLandModal = true },
+                enabled = isConnected && canSetSale,
+                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("parcel_sell_btn"),
+            ) {
+                Icon(Icons.Filled.Sell, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    stringResource(
+                        if (isForSale) R.string.settings_estate_tools_edit_sale else R.string.settings_estate_tools_sell_land,
+                    ),
+                )
+            }
+            ThemedButton(
+                onClick = { showAbandonDialog = true },
+                enabled = isConnected && canRelease,
+                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("parcel_abandon_btn"),
+                variant = ThemedButtonVariant.OUTLINED,
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.error,
+                ),
+            ) {
+                Text(stringResource(R.string.settings_estate_tools_abandon_land))
             }
         }
 
@@ -291,6 +355,63 @@ fun EstateToolsSection(
             parcel = parcel,
             onDismiss = { showBuyLandModal = false },
             onStatus = onStatus,
+        )
+    }
+
+    if (showSellLandModal) {
+        SellLandModal(
+            host = host,
+            parcel = parcel,
+            onDismiss = { showSellLandModal = false },
+            onSubmitSale = { forSale, salePrice, authBuyerId ->
+                if (!isConnected) {
+                    onStatus(disconnectedMsg)
+                    return@SellLandModal
+                }
+                val revBefore = host.session.parcelPropertiesRevision.value
+                val sent = host.session.setParcelForSale(
+                    forSale = forSale,
+                    salePrice = salePrice,
+                    authBuyerId = authBuyerId,
+                )
+                if (!sent) {
+                    onStatus(context.getString(R.string.settings_parcel_admin_not_authorized))
+                    return@SellLandModal
+                }
+                showSellLandModal = false
+                val confirmedMessage = if (forSale) {
+                    context.getString(
+                        R.string.settings_sell_land_confirmed,
+                        BuyLandModalDefaults.formatWholeNumber(salePrice),
+                    )
+                } else {
+                    context.getString(R.string.settings_sell_land_canceled_confirmed)
+                }
+                awaitSaleConfirmation(revBefore, confirmedMessage)
+            },
+        )
+    }
+
+    if (showAbandonDialog) {
+        val parcelLabel = parcel.name.ifBlank { "Parcel" }
+        val areaLabel = BuyLandModalDefaults.formatWholeNumber(parcel.areaSqm)
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.settings_abandon_land_title),
+            message = stringResource(R.string.settings_abandon_land_message, parcelLabel, areaLabel),
+            confirmLabel = stringResource(R.string.settings_abandon_land_confirm),
+            confirmTestTag = "parcel_abandon_confirm_btn",
+            dismissTestTag = "parcel_abandon_dismiss_btn",
+            onDismiss = { showAbandonDialog = false },
+            onConfirm = {
+                showAbandonDialog = false
+                if (!isConnected) {
+                    onStatus(disconnectedMsg)
+                } else if (host.session.abandonCurrentParcel()) {
+                    onStatus(context.getString(R.string.settings_abandon_land_sent, parcelLabel))
+                } else {
+                    onStatus(context.getString(R.string.settings_parcel_admin_not_authorized))
+                }
+            },
         )
     }
 
