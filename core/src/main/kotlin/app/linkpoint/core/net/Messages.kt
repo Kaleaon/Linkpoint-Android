@@ -1244,7 +1244,8 @@ object Messages {
         rayEnd: Vec3,
         name: String,
         description: String = "",
-        groupId: UUID = NULL_UUID,
+        agentGroupId: UUID = NULL_UUID,
+        itemGroupId: UUID = NULL_UUID,
         creatorId: UUID = agentId,
         ownerId: UUID = agentId,
         lastOwnerId: UUID = NULL_UUID,
@@ -1277,7 +1278,7 @@ object Messages {
                 creatorId = effectiveCreatorId,
                 ownerId = effectiveOwnerId,
                 lastOwnerId = lastOwnerId,
-                groupId = groupId,
+                groupId = itemGroupId,
                 baseMask = baseMask,
                 ownerMask = ownerMask,
                 everyoneMask = everyoneMask,
@@ -1295,7 +1296,7 @@ object Messages {
         return Outgoing(
             Msg.RezObject,
             agentData(agentId, sessionId)
-                .uuid(groupId)
+                .uuid(agentGroupId)
                 // RezData
                 .uuid(NULL_UUID) // FromTaskID
                 .u8(if (bypassRaycast) 1 else 0) // BypassRaycast
@@ -1314,7 +1315,7 @@ object Messages {
                 .uuid(folderId)
                 .uuid(effectiveCreatorId) // CreatorID
                 .uuid(effectiveOwnerId) // OwnerID
-                .uuid(groupId) // GroupID
+                .uuid(itemGroupId) // GroupID
                 .u32(baseMask and 0xFFFFFFFFL) // BaseMask
                 .u32(ownerMask and 0xFFFFFFFFL) // OwnerMask
                 .u32(groupMask and 0xFFFFFFFFL) // GroupMask
