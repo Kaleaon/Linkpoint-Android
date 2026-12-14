@@ -683,4 +683,10 @@
     <string name="planet_fly_state_off">걷는 중</string>
     <string name="planet_hold_state_held">누름</string>
     <string name="planet_hold_state_released">해제됨</string>
+
+    <string name="world_places_tab_destinations">목적지</string>
+    <string name="world_places_destinations_hint">SLurl 링크를 탭하여 월드 내로 텔레포트</string>
+    <string name="world_places_destinations_open_fullscreen">전체 화면으로 열기</string>
+    <string name="world_places_destinations_reload">새로고침</string>
+    <string name="world_places_destinations_reload_cd">목적지 가이드 새로고침</string>
 </resources>
