@@ -152,6 +152,7 @@ class LocalGridServer(
     private val peerByAgent = ConcurrentHashMap<UUID, Peer>()
     private val capabilityOwners = ConcurrentHashMap<String, Account>()
     private val loginFailures = ConcurrentHashMap<String, AuthFailureBucket>()
+    private val activeHttpSockets = ConcurrentHashMap.newKeySet<Socket>()
     private val sequence = AtomicInteger()
     private val httpWorkerIds = AtomicInteger()
     private val localMapTilePng: ByteArray by lazy { generateTerrainMapTilePng() }
@@ -273,17 +274,24 @@ class LocalGridServer(
         while (running) {
             try {
                 val client = http?.accept() ?: return
+                activeHttpSockets.add(client)
                 try {
                     workers.execute {
-                        client.use { socket ->
-                            try {
-                                handleHttp(socket)
-                            } catch (_: java.io.IOException) {
-                                // Client disconnected or timed out while reading/writing HTTP traffic.
+                        try {
+                            client.use { socket ->
+                                if (!running) return@use
+                                try {
+                                    handleHttp(socket)
+                                } catch (_: java.io.IOException) {
+                                    // Client disconnected or timed out while reading/writing HTTP traffic.
+                                }
                             }
+                        } finally {
+                            activeHttpSockets.remove(client)
                         }
                     }
                 } catch (_: RejectedExecutionException) {
+                    activeHttpSockets.remove(client)
                     client.use { rejected ->
                         if (running) {
                             try {
@@ -727,6 +735,7 @@ class LocalGridServer(
             Msg.AgentSit,
             Msg.MapBlockRequest,
             Msg.MapNameRequest,
+            Msg.MapItemRequest,
             Msg.LogoutRequest,
             -> {
                 val r = WireReader(body)
@@ -887,6 +896,18 @@ class LocalGridServer(
                 val query = r.str1().trim()
                 val matches = query.isNotEmpty() && REGION_NAME.contains(query, ignoreCase = true)
                 sendMapBlockReply(peer, flags, matches, sendNotFoundSentinel = !matches)
+            }
+
+            Msg.MapItemRequest -> {
+                val r = WireReader(body)
+                r.uuid()
+                r.uuid()
+                val flags = r.u32()
+                r.u32()
+                r.bool()
+                val itemType = r.u32().toInt()
+                val requestedHandle = r.u64()
+                sendMapItemReply(peer, flags, itemType, requestedHandle)
             }
 
             Msg.CreateInventoryFolder -> {
@@ -1374,6 +1395,50 @@ class LocalGridServer(
         send(peer, Outgoing(Msg.MapBlockReply, w.toByteArray(), true))
     }
 
+    private fun sendMapItemReply(
+        peer: Peer,
+        flags: Long,
+        itemType: Int,
+        requestedHandle: Long,
+    ) {
+        val localHandle = ((REGION_X.toLong() * 256L) shl 32) or ((REGION_Y.toLong() * 256L) and 0xFFFFFFFFL)
+        val w = WireWriter()
+            .uuid(peer.account.id)
+            .u32(flags)
+            .u32(itemType.toLong() and 0xFFFFFFFFL)
+        if (requestedHandle != localHandle) {
+            w.u8(0)
+            send(peer, Outgoing(Msg.MapItemReply, w.toByteArray(), true))
+            return
+        }
+        val baseGlobalX = REGION_X.toLong() * 256L
+        val baseGlobalY = REGION_Y.toLong() * 256L
+        when (itemType) {
+            app.linkpoint.core.net.MapItemType.AGENT_LOCATIONS -> {
+                val peers = peerByAgent.values.take(255)
+                w.u8(peers.size)
+                for (p in peers) {
+                    val gx = baseGlobalX + p.physics.x.toLong().coerceIn(0L, 255L)
+                    val gy = baseGlobalY + p.physics.y.toLong().coerceIn(0L, 255L)
+                    w.u32(gx).u32(gy).uuid(p.account.id).s32(1).s32(0).str1("")
+                }
+            }
+
+            app.linkpoint.core.net.MapItemType.INFOHUB -> {
+                w.u8(1)
+                w.u32(baseGlobalX + 128L)
+                    .u32(baseGlobalY + 128L)
+                    .uuid(UUID(0L, 1L))
+                    .s32(0)
+                    .s32(0)
+                    .str1("$REGION_NAME Infohub")
+            }
+
+            else -> w.u8(0)
+        }
+        send(peer, Outgoing(Msg.MapItemReply, w.toByteArray(), true))
+    }
+
     private fun serveMapTile(filename: String): HttpResponse {
         val match = MAP_TILE_REGEX.matchEntire(filename) ?: return HttpResponse(404, "text/plain", ByteArray(0))
         val zoom = match.groupValues[1].toIntOrNull()?.coerceIn(1, 8) ?: return HttpResponse(404, "text/plain", ByteArray(0))
@@ -1403,20 +1468,62 @@ class LocalGridServer(
     }
 
     override fun close() {
+        val scheduler: ScheduledExecutorService?
+        val httpSocket: ServerSocket?
+        val udpSocket: DatagramSocket?
+        val accept: Thread?
+        val udpReader: Thread?
+        val openSockets: List<Socket>
         synchronized(this) {
             if (!running) return
             running = false
-            physicsScheduler?.shutdownNow()
+            scheduler = physicsScheduler
             physicsScheduler = null
+            httpSocket = http
+            http = null
+            udpSocket = udp
+            udp = null
+            accept = acceptThread
+            acceptThread = null
+            udpReader = udpThread
+            udpThread = null
+            openSockets = activeHttpSockets.toList()
+            activeHttpSockets.clear()
+            scheduler?.shutdownNow()
             try {
-                http?.close()
+                httpSocket?.close()
             } catch (_: java.io.IOException) { }
-            udp?.close()
+            udpSocket?.close()
+            for (socket in openSockets) {
+                try {
+                    socket.close()
+                } catch (_: java.io.IOException) { }
+            }
             workers.shutdownNow()
             peerByAgent.clear()
             peerByCircuit.clear()
             capabilityOwners.clear()
             loginFailures.clear()
+        }
+        val current = Thread.currentThread()
+        try {
+            if (accept != null && accept !== current) {
+                accept.join(2_000)
+            }
+            if (udpReader != null && udpReader !== current) {
+                udpReader.join(2_000)
+            }
+            // Close any HTTP client socket accepted just as httpSocket was closing.
+            for (socket in activeHttpSockets.toList()) {
+                activeHttpSockets.remove(socket)
+                try {
+                    socket.close()
+                } catch (_: java.io.IOException) { }
+            }
+            val _ = scheduler?.awaitTermination(2, TimeUnit.SECONDS)
+            val _ = workers.awaitTermination(2, TimeUnit.SECONDS)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
         }
     }
 

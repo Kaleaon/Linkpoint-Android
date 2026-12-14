@@ -13,10 +13,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
@@ -72,9 +74,18 @@ class TextureCompressionTest {
 
     @Test
     fun codecInvalidatesWrongVersionOrCorruptedPayload() {
+        assertEquals(2.toShort(), CompressedTextureCacheCodec.FORMAT_VERSION)
+        assertEquals("v2", CompressedTextureCacheCodec.CACHE_VERSION_TAG)
+
         val levels = fakeCompressor.compressMipChain(ByteArray(8 * 8 * 4), 8, 8, TexturePixelFormat.ETC2_RGB8)!!
         val original = TextureData(8, 8, false, levels, pixelFormat = TexturePixelFormat.ETC2_RGB8)
         val encoded = CompressedTextureCacheCodec.encode(original)!!
+
+        // Version-1 blobs must be rejected after bumping to version 2.
+        val version1 = encoded.copyOf()
+        version1[4] = 1
+        version1[5] = 0
+        assertNull(CompressedTextureCacheCodec.decode(version1, 8))
 
         // Corrupt version field (bytes 4..5) -> must reject cleanly.
         val wrongVersion = encoded.copyOf()
@@ -181,5 +192,94 @@ class TextureCompressionTest {
         } finally {
             dir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun configureCompressionEvictsIncompatibleCompletedEntries() = runBlocking {
+        val fullId = UUID.randomUUID()
+        val mipId = UUID.randomUUID()
+        val j2kBytes = File(javaClass.getResource("/j2k/rev5.j2k")!!.toURI()).readBytes()
+        val http = FakeHttp { _, _ -> HttpResponse(200, j2kBytes) }
+        val profile = TextureCompressionProfile(
+            opaqueFormat = TexturePixelFormat.ASTC_4X4,
+            alphaFormat = TexturePixelFormat.ASTC_4X4,
+        )
+        val fetcher = TextureFetcher(
+            http = http,
+            scope = this,
+            capability = { "https://sim.test/GetTexture" },
+            maxDimension = 64,
+            diskCache = null,
+            generateCpuMipChain = false,
+            blockCompressor = fakeCompressor,
+            initialCompressionProfile = profile,
+        )
+        assertTrue(fetcher.request(fullId))
+        assertTrue(fetcher.requestMip(mipId, targetMaxDimension = 32))
+        repeat(100) {
+            if (fetcher.peek(fullId) != null && fetcher.peekMip(mipId) != null) return@repeat
+            delay(10)
+        }
+        assertEquals(TexturePixelFormat.ASTC_4X4, fetcher.peek(fullId)?.pixelFormat)
+        assertEquals(TexturePixelFormat.ASTC_4X4, fetcher.peekMip(mipId)?.pixelFormat)
+        assertTrue(fetcher.decodedFullBytes > 0L)
+        assertTrue(fetcher.decodedMipBytes > 0L)
+
+        // Switching to UNCOMPRESSED must evict completed compressed entries from both caches.
+        fetcher.configureCompression(TextureCompressionProfile.UNCOMPRESSED, null)
+        assertNull(fetcher.peek(fullId))
+        assertNull(fetcher.peekMip(mipId))
+        assertEquals(0L, fetcher.decodedFullBytes)
+        assertEquals(0L, fetcher.decodedMipBytes)
+    }
+
+    @Test
+    fun requestForDistancePartialDecodeSetsPreviewMipAndRetainsRawBytesWithoutDiskCache() = runBlocking {
+        val id = UUID.randomUUID()
+        val j2kBytes = File(javaClass.getResource("/j2k/rev5.j2k")!!.toURI()).readBytes()
+        val httpCalls = AtomicInteger(0)
+        val http = FakeHttp { _, _ ->
+            httpCalls.incrementAndGet()
+            HttpResponse(200, j2kBytes)
+        }
+        // rev5.j2k is 61x37: clampedTarget=32 discards 1 wavelet level vs maxDimension=64 (discard=0).
+        val fetcher = TextureFetcher(
+            http = http,
+            scope = this,
+            capability = { "https://sim.test/GetTexture" },
+            maxDimension = 64,
+            diskCache = null,
+        )
+        assertTrue(fetcher.requestForDistance(id, targetMaxDimension = 32))
+        var partial: TextureData? = null
+        repeat(100) {
+            partial = fetcher.peek(id)
+            if (partial != null) return@repeat
+            delay(10)
+        }
+        assertNotNull(partial)
+        val partialData = partial!!
+        assertTrue("Partial distance decode must set isPreviewMip = true", partialData.isPreviewMip)
+        assertEquals(32, partialData.targetMaxDimension)
+        assertTrue("Partial decode must be smaller than full 61x37", maxOf(partialData.width, partialData.height) <= 32)
+        assertEquals(1, httpCalls.get())
+
+        // Promoting to full resolution must reuse retained in-memory raw bytes with zero extra HTTP fetches.
+        assertTrue(fetcher.request(id))
+        var full: TextureData? = null
+        repeat(100) {
+            val candidate = fetcher.peek(id)
+            if (candidate != null && !candidate.isPreviewMip) {
+                full = candidate
+                return@repeat
+            }
+            delay(10)
+        }
+        assertNotNull(full)
+        val fullData = full!!
+        assertFalse("Full-resolution promotion must clear isPreviewMip", fullData.isPreviewMip)
+        assertEquals(61, fullData.width)
+        assertEquals(37, fullData.height)
+        assertEquals("Promotion must reuse retained raw bytes without re-fetching", 1, httpCalls.get())
     }
 }

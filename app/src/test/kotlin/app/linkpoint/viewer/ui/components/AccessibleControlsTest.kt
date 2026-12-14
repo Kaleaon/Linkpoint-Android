@@ -62,29 +62,35 @@ class AccessibleControlsTest {
 
     @Test
     fun sliderValueFormattingAndSemanticsExposeDomainUnits() {
-        assertEquals("75%", AccessibleControlsDefaults.formatSliderValue(0.75f, SliderValueUnit.PERCENT))
-        assertEquals("0%", AccessibleControlsDefaults.formatSliderValue(0f, SliderValueUnit.PERCENT))
-        assertEquals("100%", AccessibleControlsDefaults.formatSliderValue(1f, SliderValueUnit.PERCENT))
-        assertEquals("15°", AccessibleControlsDefaults.formatSliderValue(15.2f, SliderValueUnit.DEGREES))
-        assertEquals("-28°", AccessibleControlsDefaults.formatSliderValue(-28.1f, SliderValueUnit.DEGREES))
-        assertEquals("256 MB", AccessibleControlsDefaults.formatSliderValue(256f, SliderValueUnit.MEGABYTES))
-        assertEquals("64.0 mm", AccessibleControlsDefaults.formatSliderValue(64f, SliderValueUnit.MILLIMETERS))
-        assertEquals("4.5 m", AccessibleControlsDefaults.formatSliderValue(4.5f, SliderValueUnit.METERS))
-        assertEquals("+0.25 m", AccessibleControlsDefaults.formatSignedMeters(0.25f))
-        assertEquals("-0.10 m", AccessibleControlsDefaults.formatSignedMeters(-0.10f))
-        assertEquals("+0.00 m", AccessibleControlsDefaults.formatSignedMeters(0f))
-        assertEquals("1.25x", AccessibleControlsDefaults.formatSliderValue(1.25f, SliderValueUnit.MULTIPLIER))
-        assertEquals("120000", AccessibleControlsDefaults.formatSliderValue(120_000f, SliderValueUnit.INTEGER))
+        val previousLocale = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.US)
+            assertEquals("75%", AccessibleControlsDefaults.formatSliderValue(0.75f, SliderValueUnit.PERCENT))
+            assertEquals("0%", AccessibleControlsDefaults.formatSliderValue(0f, SliderValueUnit.PERCENT))
+            assertEquals("100%", AccessibleControlsDefaults.formatSliderValue(1f, SliderValueUnit.PERCENT))
+            assertEquals("15°", AccessibleControlsDefaults.formatSliderValue(15.2f, SliderValueUnit.DEGREES))
+            assertEquals("-28°", AccessibleControlsDefaults.formatSliderValue(-28.1f, SliderValueUnit.DEGREES))
+            assertEquals("256 MB", AccessibleControlsDefaults.formatSliderValue(256f, SliderValueUnit.MEGABYTES))
+            assertEquals("64.0 mm", AccessibleControlsDefaults.formatSliderValue(64f, SliderValueUnit.MILLIMETERS))
+            assertEquals("4.5 m", AccessibleControlsDefaults.formatSliderValue(4.5f, SliderValueUnit.METERS))
+            assertEquals("+0.25 m", AccessibleControlsDefaults.formatSignedMeters(0.25f))
+            assertEquals("-0.10 m", AccessibleControlsDefaults.formatSignedMeters(-0.10f))
+            assertEquals("+0.00 m", AccessibleControlsDefaults.formatSignedMeters(0f))
+            assertEquals("1.25x", AccessibleControlsDefaults.formatSliderValue(1.25f, SliderValueUnit.MULTIPLIER))
+            assertEquals("120000", AccessibleControlsDefaults.formatSliderValue(120_000f, SliderValueUnit.INTEGER))
 
-        val config =
-            SemanticsConfiguration().apply(
-                AccessibleControlsDefaults.buildSliderSemantics(
-                    label = "Master volume",
-                    formattedState = AccessibleControlsDefaults.formatSliderValue(0.75f, SliderValueUnit.PERCENT),
-                ),
-            )
-        assertEquals(listOf("Master volume"), config[SemanticsProperties.ContentDescription])
-        assertEquals("75%", config[SemanticsProperties.StateDescription])
+            val config =
+                SemanticsConfiguration().apply(
+                    AccessibleControlsDefaults.buildSliderSemantics(
+                        label = "Master volume",
+                        formattedState = AccessibleControlsDefaults.formatSliderValue(0.75f, SliderValueUnit.PERCENT),
+                    ),
+                )
+            assertEquals(listOf("Master volume"), config[SemanticsProperties.ContentDescription])
+            assertEquals("75%", config[SemanticsProperties.StateDescription])
+        } finally {
+            java.util.Locale.setDefault(previousLocale)
+        }
     }
 
     @Test

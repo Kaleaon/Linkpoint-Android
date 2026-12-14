@@ -437,6 +437,23 @@
     <string name="my_environments_missing_asset_id">This Settings item has no valid asset UUID.</string>
     <string name="phototools_action_my_environments">My Environments</string>
     <string name="world_eep_editor_load_from_inventory">Load from Inventory</string>
+    <string name="shortcut_teleport_home_short">Teleport Home</string>
+    <string name="shortcut_teleport_home_long">Teleport Home</string>
+    <string name="shortcut_upload_texture_short">Upload Texture</string>
+    <string name="shortcut_upload_texture_long">Upload Texture</string>
+    <string name="inbound_share_banner_from_app">Shared from %1$s · Ready for JPEG2000 (.j2c)</string>
+    <string name="inbound_share_banner_generic">Shared image · Ready for JPEG2000 (.j2c)</string>
+    <string name="inbound_share_text_banner">Shared text · Ready as Notecard (.txt)</string>
+    <string name="inbound_share_login_ready_image">Shared photo ready to upload after sign-in: %1$s</string>
+    <string name="inbound_share_login_ready_texture_mode">Texture upload studio will open after sign-in.</string>
+    <string name="inbound_share_login_ready_text">Shared note ready to upload after sign-in.</string>
+    <string name="inbound_share_login_ready_home">Will teleport Home right after sign-in.</string>
+    <string name="inbound_share_login_ready_landmark">Will teleport to %1$s right after sign-in.</string>
+    <string name="inbound_share_login_dismiss_cd">Dismiss queued action</string>
+    <string name="inbound_share_error_too_large">Shared image exceeds the %1$d MB upload size limit.</string>
+    <string name="inbound_share_error_unreadable">Could not read the shared image.</string>
+    <string name="inbound_share_error_invalid_uri">Unsupported shared image link.</string>
+    <string name="inbound_share_error_empty_text">Shared text is empty.</string>
     <string name="outfits_search_placeholder">Search outfits &amp; worn items…</string>
     <string name="outfits_search_clear_cd">Clear outfit search</string>
     <string name="outfits_save_in_place">Save</string>
@@ -460,5 +477,70 @@
     <string name="outfits_update_in_place_fallback_success">Updated active outfit</string>
     <string name="outfits_remove_all_clothes_fallback_success">Removed clothing</string>
     <string name="outfits_detach_all_fallback_success">Detached attachments</string>
+
+    <!-- Categorized Settings Backup, Restore & Scoped Reset -->
+    <string name="settings_backup_panel_title">Backup, Restore &amp; Reset</string>
+    <string name="settings_backup_panel_subtitle">Export, selectively restore, or reset viewer settings without touching saved passwords or device keys</string>
+    <string name="settings_backup_security_note">Saved passwords, MFA device hashes, MCP tokens, device IDs, and ToS flags are never exported, overwritten, or reset.</string>
+    <string name="settings_backup_export_button">Export Backup</string>
+    <string name="settings_backup_restore_button">Restore Backup</string>
+    <string name="settings_backup_reset_button">Reset Settings</string>
+    <string name="settings_backup_select_all">Select All</string>
+    <string name="settings_backup_select_none">Select None</string>
+    <string name="settings_backup_cancel">Cancel</string>
+
+    <string name="settings_backup_cat_appearance_ui">Appearance &amp; UI</string>
+    <string name="settings_backup_cat_appearance_ui_summary">Theme palette, layout pack, panel overrides, CRT/glass effects, favorites bar, and display names</string>
+    <string name="settings_backup_cat_graphics_phototools">Graphics &amp; Phototools</string>
+    <string name="settings_backup_cat_graphics_phototools_summary">Render quality, presets, camera bookmarks, cinematic looks, weather, and pose presets</string>
+    <string name="settings_backup_cat_controls_audio">Controls &amp; Audio</string>
+    <string name="settings_backup_cat_controls_audio_summary">Key &amp; controller bindings, touch pad layout, haptics, volumes, voice processing, and media</string>
+    <string name="settings_backup_cat_grids_navigation">Grids &amp; Navigation</string>
+    <string name="settings_backup_cat_grids_navigation_summary">Custom grids, login defaults, saved account list, auto-reconnect, and recent teleports</string>
+    <string name="settings_backup_cat_social_ao">Social &amp; AO</string>
+    <string name="settings_backup_cat_social_ao_summary">Contacts, notifications, away/busy messages, AO sets, asset blacklist, RLVa, and Lovense</string>
+    <string name="settings_backup_cat_advanced_storage">Advanced &amp; Storage</string>
+    <string name="settings_backup_cat_advanced_storage_summary">Cache limits and bucket toggles, developer mode, bug reporting, and MCP server settings</string>
+
+    <string name="settings_backup_export_sheet_title">Export Settings Backup</string>
+    <string name="settings_backup_export_sheet_desc">Choose which setting categories to include in the JSON backup file.</string>
+    <string name="settings_backup_export_confirm">Save Backup JSON</string>
+    <string name="settings_backup_export_success">Settings backup saved (%1$s).</string>
+    <string name="settings_backup_export_failed">Could not save backup: %1$s</string>
+
+    <string name="settings_backup_restore_sheet_title">Restore Settings Backup</string>
+    <string name="settings_backup_restore_sheet_meta">App v%1$s · Exported %2$s · Schema v%3$d</string>
+    <string name="settings_backup_restore_sheet_desc">Review detected categories and choose which ones to apply immediately.</string>
+    <string name="settings_backup_restore_confirm">Restore Selected</string>
+    <string name="settings_backup_restore_empty">This backup file does not contain any saved setting entries.</string>
+    <string name="settings_backup_restore_read_failed">Could not read backup file: %1$s</string>
+    <string name="settings_backup_error_malformed">Invalid backup file: malformed JSON.</string>
+    <string name="settings_backup_error_schema">Unsupported backup schema version. Update Linkpoint to restore this file.</string>
+    <string name="settings_backup_error_missing_categories">Invalid backup file: missing settings categories section.</string>
+    <string name="settings_backup_error_unknown_category">Rejected backup: contains an unrecognized settings category.</string>
+    <string name="settings_backup_error_forbidden_key">Rejected backup: contains an unknown or restricted preference key.</string>
+    <string name="settings_backup_error_type_mismatch">Rejected backup: one or more preference values have an invalid type.</string>
+
+    <string name="settings_backup_reset_sheet_title">Reset Viewer Settings</string>
+    <string name="settings_backup_reset_sheet_desc">Choose specific categories or reset all viewer settings to defaults. Disk caches and Keystore passwords are preserved.</string>
+    <string name="settings_backup_reset_all_option">All Viewer Settings</string>
+    <string name="settings_backup_reset_all_summary">Reset every non-secret preference category to Linkpoint defaults</string>
+    <string name="settings_backup_reset_continue">Review &amp; Reset</string>
+    <string name="settings_backup_reset_confirm_title">Reset selected settings?</string>
+    <string name="settings_backup_reset_confirm_message">Selected viewer settings will return to Linkpoint defaults immediately. Keystore passwords, MFA hashes, and disk caches will not be touched.</string>
+    <string name="settings_backup_reset_confirm_action">Reset Now</string>
+
+    <plurals name="settings_backup_entry_count">
+        <item quantity="one">%1$d saved entry</item>
+        <item quantity="other">%1$d saved entries</item>
+    </plurals>
+    <plurals name="settings_backup_restore_success_undo">
+        <item quantity="one">Restored %1$d setting</item>
+        <item quantity="other">Restored %1$d settings</item>
+    </plurals>
+    <plurals name="settings_backup_reset_success_undo">
+        <item quantity="one">Reset %1$d settings category to defaults</item>
+        <item quantity="other">Reset %1$d settings categories to defaults</item>
+    </plurals>
 </resources>
 

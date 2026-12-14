@@ -68,6 +68,7 @@ import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Gamepad
+import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyOff
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -191,6 +192,7 @@ import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.SearchableTeleportHistoryDropdown
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -248,6 +250,7 @@ internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationM
     VOICE_MIXER(WorldToolPresentationMode.MODAL_SHEET),
     RLVA_AUDIT(WorldToolPresentationMode.MODAL_SHEET),
     LOVENSE_CONTROL(WorldToolPresentationMode.MODAL_SHEET),
+    AVATAR_HEALTH(WorldToolPresentationMode.MODAL_SHEET),
     BUILD_STUDIO(WorldToolPresentationMode.DOCKED_VIEWPORT),
 }
 
@@ -361,6 +364,12 @@ fun WorldScreen(
             attachOptional = { (engine, _), name, payload ->
                 (engine as? WorldRenderer)?.attachOptionalMaterial(name, payload) == true
             },
+            warmOptionalVariant = { (engine, _), name ->
+                val _ = (engine as? WorldRenderer)?.warmOptionalMaterialVariant(name)
+            },
+            cancelPendingWarmups = { (engine, _) ->
+                (engine as? WorldRenderer)?.cancelPendingMaterialWarmups()
+            },
         )
     }
 
@@ -410,6 +419,10 @@ fun WorldScreen(
     LaunchedEffect(renderer, ssaoQuality) { renderer.ssaoQuality = ssaoQuality }
     val ssrEnabled by host.ssrEnabled.collectAsState()
     LaunchedEffect(renderer, ssrEnabled) { renderer.ssrEnabled = ssrEnabled }
+    val bounceLightLevel by host.bounceLightLevel.collectAsState()
+    LaunchedEffect(renderer, bounceLightLevel) { renderer.bounceLightLevel = bounceLightLevel }
+    val adaptiveExposure by host.adaptiveExposure.collectAsState()
+    LaunchedEffect(renderer, adaptiveExposure) { renderer.adaptiveExposureEnabled = adaptiveExposure }
     val auroraSettings by host.auroraSettings.collectAsState()
     LaunchedEffect(renderer, auroraSettings) { renderer.auroraSettings = auroraSettings }
     val weatherSettings by host.weatherSettings.collectAsState()
@@ -1953,6 +1966,7 @@ fun WorldScreen(
                             ActiveWorldTool.AO,
                             ActiveWorldTool.RLVA_AUDIT,
                             ActiveWorldTool.LOVENSE_CONTROL,
+                            ActiveWorldTool.AVATAR_HEALTH,
                         ) || quickTouch || showRenderStats || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -2376,6 +2390,7 @@ fun WorldScreen(
                                         queueCount = mcpPendingApprovals.size,
                                         onDecision = host::resolveMcpApproval,
                                         onKillSwitch = { host.triggerMcpKillSwitch("Approval Card") },
+                                        onExtend = host::extendMcpApproval,
                                         restoreFocusRequester = if (mcpChipVisible) mcpKillChipFocusRequester else null,
                                     )
                                 }
@@ -3772,7 +3787,7 @@ fun WorldScreen(
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                             ) {
                                                 Text(
-                                                    text = "${stringResource(R.string.world_cam_section_hover)} · ${String.format(Locale.US, "%+.2f m", localHoverHeight)}",
+                                                    text = "${stringResource(R.string.world_cam_section_hover)} · ${LocaleFormatters.formatSignedMeters(localHoverHeight)}",
                                                     style = MaterialTheme.typography.labelLarge,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = cs.onSurface,
@@ -4199,6 +4214,23 @@ fun WorldScreen(
                                                                 .testTag("world_stats_toggle_chip"),
                                                         )
                                                         WorldToolGridChip(
+                                                            label = stringResource(R.string.world_tools_avatar_health),
+                                                            icon = Icons.Filled.HealthAndSafety,
+                                                            selected = activeTool == ActiveWorldTool.AVATAR_HEALTH,
+                                                            onClick = {
+                                                                selectedPick = null
+                                                                activeTool = ActiveWorldTool.AVATAR_HEALTH
+                                                            },
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .testTag("world_avatar_health_chip"),
+                                                        )
+                                                    }
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    ) {
+                                                        WorldToolGridChip(
                                                             label = stringResource(R.string.world_tools_quick_routines),
                                                             icon = Icons.Filled.AutoAwesome,
                                                             selected = false,
@@ -4401,6 +4433,17 @@ fun WorldScreen(
 
                                         ActiveWorldTool.LOVENSE_CONTROL -> LovenseControlSheet(
                                             host = host,
+                                            onClose = { activeTool = ActiveWorldTool.NONE },
+                                            embeddedInSheet = true,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+
+                                        ActiveWorldTool.AVATAR_HEALTH -> AvatarHealthSheet(
+                                            host = host,
+                                            onResetSkeleton = {
+                                                host.resetAvatarPose()
+                                                renderer.resetAvatarSkeleton(host.session.selfId)
+                                            },
                                             onClose = { activeTool = ActiveWorldTool.NONE },
                                             embeddedInSheet = true,
                                             modifier = Modifier.fillMaxWidth(),

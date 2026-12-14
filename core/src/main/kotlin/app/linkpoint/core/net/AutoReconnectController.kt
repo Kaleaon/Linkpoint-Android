@@ -7,6 +7,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
@@ -100,8 +101,9 @@ class AutoReconnectController(
                         }
                         val backoffMs = computeBackoffMs(attempt)
                         if (backoffMs > 0L) {
+                            val startGen = networkMonitor.networkGeneration.value
                             _state.value = AutoReconnectState.Scheduled(attempt, maxAttempts, backoffMs)
-                            awaitDelayOrNetworkChange(backoffMs)
+                            awaitDelayOrNetworkChange(backoffMs, startGen)
                             if (!shouldContinue()) {
                                 _state.value = AutoReconnectState.Idle
                                 return@launch
@@ -155,11 +157,12 @@ class AutoReconnectController(
         }
     }
 
-    private suspend fun awaitDelayOrNetworkChange(delayMs: Long) {
-        val startGen = networkMonitor.networkGeneration.value
+    private suspend fun awaitDelayOrNetworkChange(delayMs: Long, startGen: Long) {
         val delayJob = scope.launch { delay(delayMs) }
         val netJob = scope.launch {
-            networkMonitor.networkGeneration.first { it > startGen && networkMonitor.isOnline.value }
+            combine(networkMonitor.networkGeneration, networkMonitor.isOnline) { gen, online ->
+                gen > startGen && online
+            }.first { it }
         }
         try {
             select<Unit> {
