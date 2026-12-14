@@ -32,6 +32,7 @@ internal data class UnlitMaterialKey(
     val rotation: Float,
     val doubleSided: Boolean = false,
     val outputLinear: Boolean = true,
+    val hud: Boolean = false,
     override val isolationKey: Long = 0L,
 ) : MaterialCacheKey {
     companion object {
@@ -41,6 +42,7 @@ internal data class UnlitMaterialKey(
             blend: Boolean,
             doubleSided: Boolean = false,
             outputLinear: Boolean = true,
+            hud: Boolean = false,
             isolationKey: Long = 0L,
         ): UnlitMaterialKey = UnlitMaterialKey(
             blend = blend,
@@ -58,6 +60,7 @@ internal data class UnlitMaterialKey(
             rotation = app.rotation,
             doubleSided = doubleSided,
             outputLinear = outputLinear,
+            hud = hud,
             isolationKey = isolationKey,
         )
     }
