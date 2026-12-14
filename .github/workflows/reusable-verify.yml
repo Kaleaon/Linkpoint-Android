@@ -83,7 +83,7 @@ jobs:
 
       - name: Cache shared Gradle build cache (core)
         if: needs.preflight.outputs.jvm_gradle == 'true' && github.event_name != 'pull_request'
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
           key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-core
@@ -251,7 +251,7 @@ jobs:
 
       - name: Cache shared Gradle build cache (app)
         if: needs.preflight.outputs.app == 'true' && github.event_name != 'pull_request'
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
           key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-app
@@ -344,7 +344,7 @@ jobs:
 
       - name: Cache shared Gradle build cache (app-build)
         if: needs.preflight.outputs.app_build == 'true' && github.event_name != 'pull_request'
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
           key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-app-build
@@ -429,7 +429,7 @@ jobs:
 
       - name: Cache shared Gradle build cache (app-instrumentation)
         if: needs.preflight.outputs.app == 'true' && github.event_name != 'pull_request'
-        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
           key: gradle-build-cache-v1-${{ runner.os }}-${{ github.sha }}-app-instrumentation
