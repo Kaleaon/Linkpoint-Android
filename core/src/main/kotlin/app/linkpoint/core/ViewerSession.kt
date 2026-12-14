@@ -28,6 +28,7 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
@@ -67,6 +68,7 @@ import app.linkpoint.core.tools.AoLocomotionState
 import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.core.tools.GestureStep
 import app.linkpoint.core.tools.LandmarkAssetParser
+import app.linkpoint.core.tools.LandmarkParser
 import app.linkpoint.core.tools.LovenseConfig
 import app.linkpoint.core.tools.LovenseEffect
 import app.linkpoint.core.tools.LovenseEngine
@@ -74,9 +76,12 @@ import app.linkpoint.core.tools.LovenseStandardApiClient
 import app.linkpoint.core.tools.LovenseStatusSnapshot
 import app.linkpoint.core.tools.MapBlockChunkScheduler
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.core.tools.ParsedLandmarkAsset
 import app.linkpoint.core.tools.PresenceAutoReplyPolicy
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.tools.ResolvedFavoriteLandmark
+import app.linkpoint.core.tools.ResolvedFavoritesSnapshot
 import app.linkpoint.core.tools.ResolvedLandmark
 import app.linkpoint.core.tools.RlvaEffect
 import app.linkpoint.core.tools.RlvaEngine
@@ -459,6 +464,15 @@ class ViewerSession(
 
     /** Reactive list of landmark items inside the resident's `Favorites` system folder (`typeDefault == 23`). */
     val favoriteLandmarks: StateFlow<List<InventoryItem>> = _favoriteLandmarks
+    private val _resolvedFavoriteLandmarks = MutableStateFlow(ResolvedFavoritesSnapshot())
+
+    /**
+     * Background-resolved favorite landmarks with region names and local coordinates,
+     * refreshed automatically when `Favorites` inventory or `ViewerAsset` capability updates.
+     */
+    val resolvedFavoriteLandmarks: StateFlow<ResolvedFavoritesSnapshot> = _resolvedFavoriteLandmarks
+    private val landmarkAssetCache = ConcurrentHashMap<UUID, ParsedLandmarkAsset>()
+    private var favoriteResolutionJob: Job? = null
     private val _allLandmarks = MutableStateFlow<List<InventoryItem>>(emptyList())
 
     /** Reactive list of non-Trash landmark items across loaded inventory folders (preferring `Landmarks`, `typeDefault == 3`). */
@@ -1321,6 +1335,23 @@ class ViewerSession(
     private val capabilitySeparator = GridCapabilitySeparator()
     private val _capabilities = MutableStateFlow<Map<String, String>>(emptyMap())
     val capabilities: StateFlow<Map<String, String>> = _capabilities
+
+    init {
+        scope.launch(Dispatchers.IO) {
+            combine(
+                _favoriteLandmarks,
+                _inventory.map { inv ->
+                    val favId = favoritesFolderId(inv)
+                    favId != null && favId in inv.loaded
+                }.distinctUntilChanged(),
+                _capabilities.map { it["ViewerAsset"].orEmpty() }.distinctUntilChanged(),
+            ) { landmarks, favoritesLoaded, viewerAssetCap ->
+                Triple(landmarks, favoritesLoaded, viewerAssetCap)
+            }.collect { (landmarks, favoritesLoaded, viewerAssetCap) ->
+                scheduleFavoriteLandmarksResolution(landmarks, favoritesLoaded, viewerAssetCap)
+            }
+        }
+    }
     private val _gridCapabilityProfile = MutableStateFlow(capabilitySeparator.activeProfile())
 
     /** Per-grid capability URLs, SimulatorFeatures, server limits, and platform-separated feature flags. */
@@ -1917,6 +1948,10 @@ class ViewerSession(
         _appearanceDraftResetRevision.update { it + 1L }
         _mapServerUrl.value = result.mapServerUrl
         _mapBlocks.value = emptyMap()
+        favoriteResolutionJob?.cancel()
+        favoriteResolutionJob = null
+        landmarkAssetCache.clear()
+        _resolvedFavoriteLandmarks.value = ResolvedFavoritesSnapshot()
         _mapBlocksLoading.value = false
         _mapItems.value = emptyMap()
         _resolvedLandmarks.value = emptyMap()
@@ -3004,6 +3039,15 @@ class ViewerSession(
                             }
                         }
                         launch { fetchOfflineMsgs(caps) }
+                        launch(Dispatchers.IO) {
+                            try {
+                                favoritesFolderId()?.let { ensureInventoryFolderLoaded(it) }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Throwable) {
+                                // Non-fatal: Favorites folder remains loadable on demand from Places.
+                            }
+                        }
                         caps["ExtEnvironment"]?.let { url ->
                             environmentBaseUrl = url
                             if (!preserveEnvironment || regionEnvironment === RegionEnvironment.FALLBACK) {
@@ -16036,6 +16080,7 @@ class ViewerSession(
     suspend fun fetchAssetText(assetId: UUID, assetType: Int): String {
         if (assetType == 7) return readNotecard(assetId).first
         val paramName = when (assetType) {
+            3 -> "landmark_id"
             10 -> "lsltext_id"
             else -> "asset_id"
         }
@@ -16617,6 +16662,91 @@ class ViewerSession(
         val loY = minOf(minY, maxY).coerceIn(0, 65535)
         val hiY = maxOf(minY, maxY).coerceIn(0, 65535)
         circuit?.send(Messages.mapBlockRequest(agentId, sessionId, loX, hiX, loY, hiY))
+    }
+
+    /**
+     * Resolve a simulator's region name from grid coordinates `(gridX, gridY)`, checking the
+     * current region and cached [mapBlocks] before issuing a `MapBlockRequest`.
+     * Returns `null` gracefully if the region is offline or the lookup times out.
+     */
+    suspend fun resolveRegionNameByGridCoords(gridX: Int, gridY: Int, timeoutMs: Long = 3_000L): String? {
+        if (gridX <= 0 && gridY <= 0) return null
+        val cur = _region.value
+        if (cur != null && cur.gridX == gridX && cur.gridY == gridY) {
+            cur.name?.takeIf { it.isNotBlank() }?.let { return it }
+        }
+        _mapBlocks.value[gridX to gridY]?.name?.takeIf { it.isNotBlank() }?.let { return it }
+        if (_state.value != ConnectionState.CONNECTED) return null
+        if (pendingMapNameTarget != null || activeRegionSearch != null) return null
+        requestMapBlocks(gridX, gridX, gridY, gridY)
+        return withTimeoutOrNull(timeoutMs) {
+            _mapBlocks
+                .mapNotNull { blocks -> blocks[gridX to gridY]?.name?.takeIf { it.isNotBlank() } }
+                .first()
+        }
+    }
+
+    private fun scheduleFavoriteLandmarksResolution(
+        landmarks: List<InventoryItem>,
+        favoritesLoaded: Boolean,
+        viewerAssetCap: String,
+    ) {
+        favoriteResolutionJob?.cancel()
+        if (_state.value != ConnectionState.CONNECTED) return
+        if (!favoritesLoaded && landmarks.isEmpty()) return
+        favoriteResolutionJob = scope.launch(Dispatchers.IO) {
+            val resolved = resolveFavoriteLandmarksList(landmarks)
+            val authoritative = favoritesLoaded && (landmarks.isEmpty() || resolved.isNotEmpty() || viewerAssetCap.isNotBlank())
+            _resolvedFavoriteLandmarks.value = ResolvedFavoritesSnapshot(
+                loaded = authoritative,
+                items = resolved,
+            )
+        }
+    }
+
+    private suspend fun resolveFavoriteLandmarksList(
+        landmarks: List<InventoryItem>,
+    ): List<ResolvedFavoriteLandmark> {
+        if (landmarks.isEmpty()) return emptyList()
+        val out = ArrayList<ResolvedFavoriteLandmark>(landmarks.size)
+        for (item in landmarks) {
+            currentCoroutineContext().ensureActive()
+            val cleanName = item.name.trim()
+            if (cleanName.isEmpty()) continue
+            val assetId = resolveLandmarkAssetId(item) ?: continue
+            if (assetId == Messages.NULL_UUID) continue
+            val parsed = landmarkAssetCache[assetId] ?: try {
+                val raw = fetchAssetText(assetId, FT_LANDMARK)
+                LandmarkParser.parse(raw)?.also { landmarkAssetCache[assetId] = it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                null
+            } ?: continue
+            val regionName = try {
+                resolveRegionNameByGridCoords(parsed.gridX, parsed.gridY)?.trim()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Throwable) {
+                null
+            } ?: continue
+            if (regionName.isEmpty()) continue
+            val candidate = ResolvedFavoriteLandmark(
+                itemId = item.id,
+                assetId = assetId,
+                name = cleanName,
+                regionName = regionName,
+                x = parsed.localX,
+                y = parsed.localY,
+                z = parsed.localZ,
+            )
+            // Guard against region names that fail LoginClient.normalizeStart validation.
+            if (runCatching { LoginClient.normalizeStart(candidate.toStartLocationUri()) }.isFailure) {
+                continue
+            }
+            out += candidate
+        }
+        return out
     }
 
     /**
@@ -20520,6 +20650,10 @@ class ViewerSession(
         _estateCovenant.value = null
         _mapServerUrl.value = null
         _mapBlocks.value = emptyMap()
+        favoriteResolutionJob?.cancel()
+        favoriteResolutionJob = null
+        landmarkAssetCache.clear()
+        _resolvedFavoriteLandmarks.value = ResolvedFavoritesSnapshot()
         _mapBlocksLoading.value = false
         _mapItems.value = emptyMap()
         _resolvedLandmarks.value = emptyMap()

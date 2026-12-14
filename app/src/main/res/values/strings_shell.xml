@@ -296,6 +296,8 @@
     <string name="shell_login_start_at">Start at</string>
     <string name="shell_login_last_location">Last location</string>
     <string name="shell_login_home">Home</string>
+    <string name="shell_login_start_favorites">Favorites</string>
+    <string name="shell_login_start_recent_locations">Recent locations</string>
     <string name="shell_login_custom_region_or_slurl">Custom region or SLurl…</string>
     <string name="shell_login_region_region_x_y_z">Region, Region/x/y/z, or SLurl</string>
     <string name="shell_login_ahern_128_128_30_or">Ahern/128/128/30 or secondlife://…</string>
