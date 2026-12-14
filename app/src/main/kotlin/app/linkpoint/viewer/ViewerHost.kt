@@ -2597,11 +2597,20 @@ class ViewerHost(
         VoiceCallNotifications.dismissIncomingCall(app)
     }
 
-    fun acceptIncomingVoiceCall(callId: String? = null) {
+    fun acceptIncomingVoiceCall(callId: String?) {
+        val normalizedCallId = callId?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val pending = session.voice.incomingCall.value
+        if (pending == null) {
+            incomingCallRingtone.stop()
+            VoiceCallNotifications.dismissIncomingCall(app)
+            return
+        }
+        if (!matchesIncomingCallForAccept(normalizedCallId, pending.callId)) {
+            return
+        }
         incomingCallRingtone.stop()
         VoiceCallNotifications.dismissIncomingCall(app)
-        val pending = session.voice.incomingCall.value
-        if (appInForeground.value && pending != null && (callId == null || pending.callId == callId)) {
+        if (appInForeground.value) {
             syncVoiceAndMediaForegroundService(
                 snapshot = currentVoiceServiceSyncSnapshot().copy(
                     voiceState = VoiceSessionState.CONNECTING,
@@ -2611,7 +2620,7 @@ class ViewerHost(
             )
         }
         scope.launch {
-            val _ = runCatching { session.acceptIncomingVoiceCall(callId) }
+            val _ = runCatching { session.acceptIncomingVoiceCall(normalizedCallId) }
         }
     }
 
@@ -6534,6 +6543,16 @@ internal fun shouldShowIncomingVoiceCallNotification(
 
 /** Returns true when a missed voice call may post an Android notification (DND off). */
 internal fun shouldPostMissedVoiceCallNotification(doNotDisturb: Boolean): Boolean = !doNotDisturb
+
+/** Returns true only when [requestedCallId] is non-blank and matches the pending incoming [pendingCallId]. */
+internal fun matchesIncomingCallForAccept(
+    requestedCallId: String?,
+    pendingCallId: String?,
+): Boolean {
+    val normalizedRequested = requestedCallId?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+    val normalizedPending = pendingCallId?.trim()?.takeIf { it.isNotEmpty() } ?: return false
+    return normalizedRequested == normalizedPending
+}
 
 /**
  * Resolves how an incoming WebRTC voice call should alert the user based on in-app Do Not Disturb,
