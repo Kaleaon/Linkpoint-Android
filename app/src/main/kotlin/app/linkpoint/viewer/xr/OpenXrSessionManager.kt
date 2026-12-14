@@ -2,11 +2,13 @@ package app.linkpoint.viewer.xr
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.Build
 import app.linkpoint.core.scene.Quat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -116,7 +118,12 @@ class OpenXrSessionManager(private val context: Context) {
         val detectedPkg = services.firstOrNull()?.serviceInfo?.packageName
             ?: KNOWN_XR_PACKAGES.firstOrNull { pkg ->
                 runCatching {
-                    val info = pm.getPackageInfo(pkg, 0)
+                    val info: PackageInfo? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
+                    } else {
+                        @Suppress("DEPRECATION")
+                        pm.getPackageInfo(pkg, 0)
+                    }
                     info != null
                 }.getOrDefault(false)
             }
@@ -181,7 +188,7 @@ class OpenXrSessionManager(private val context: Context) {
     }
 
     companion object {
-        private val KNOWN_XR_PACKAGES = listOf(
+        internal val KNOWN_XR_PACKAGES = listOf(
             "com.google.android.xr.runtime",
             "com.oculus.vrruntimeservice",
             "com.meta.xr.runtime",

@@ -25,6 +25,11 @@
         <intent>
             <action android:name="android.speech.RecognitionService" />
         </intent>
+        <package android:name="com.google.android.xr.runtime" />
+        <package android:name="com.oculus.vrruntimeservice" />
+        <package android:name="com.meta.xr.runtime" />
+        <package android:name="com.pvr.openxr" />
+        <package android:name="org.freedesktop.monado.openxr_runtime" />
     </queries>
 
     <application
