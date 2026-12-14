@@ -5,6 +5,7 @@ import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.NativeBufferPool
 import java.nio.ByteBuffer
 import java.util.UUID
@@ -182,6 +183,8 @@ class SharedRenderResourcePool(
     maxTexturePoolBytes: Long = DEFAULT_MAX_TEXTURE_POOL_BYTES,
     maxGeometryPoolBytes: Long = DEFAULT_MAX_GEOMETRY_POOL_BYTES,
     maxRiggedGeometryPoolBytes: Long = DEFAULT_MAX_RIGGED_GEOMETRY_POOL_BYTES,
+    maxTextureStagingPoolBytes: Long = DEFAULT_TEXTURE_STAGING_POOL_BYTES,
+    maxGeometryScratchPoolBytes: Long = DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES,
     totalMemBytes: Long = 0L,
     isLowRamDevice: Boolean = false,
 ) {
@@ -238,14 +241,14 @@ class SharedRenderResourcePool(
     val textureStagingPool = NativeBufferPool(
         minSlabBytes = 4 * 1024,
         maxRetainedSlabBytes = 4 * 1024 * 1024,
-        maxTotalRetainedBytes = 12L * 1024L * 1024L,
+        maxTotalRetainedBytes = maxTextureStagingPoolBytes,
     )
 
     /** Shared direct-buffer scratch pool for `SurfaceOrientation` tangent packing & vertex staging. */
     val geometryScratchPool = NativeBufferPool(
         minSlabBytes = 4 * 1024,
         maxRetainedSlabBytes = 2 * 1024 * 1024,
-        maxTotalRetainedBytes = 8L * 1024L * 1024L,
+        maxTotalRetainedBytes = maxGeometryScratchPoolBytes,
     )
 
     /** Asynchronous texture streaming & priority pre-fetching coordinator shared across backends. */
@@ -262,27 +265,41 @@ class SharedRenderResourcePool(
     val geometryMisses: Long get() = synchronized(geometryLock) { _geometryMisses }
     val packedHits: Long get() = synchronized(geometryLock) { _packedHits }
 
-    /** Update shared texture & geometry RAM budgets proportionally to Settings -> VRAM Budget. */
-    fun updateVramBudgetMb(
-        vramBudgetMb: Int,
-        totalMemBytes: Long = deviceTotalMemBytes,
-        isLowRamDevice: Boolean = deviceIsLowRam,
-    ) {
-        // Issues #44/#50/#37: the pools live in the Java heap, so a fixed
-        // 256 MB budget on a 256 MB-heap or 2–4 GB physical-RAM device is an
-        // OOM/LMK by construction. Cap by both 40% of the heap and physical RAM.
-        val clampedMb = effectiveVramBudgetMb(
-            requestedMb = vramBudgetMb,
-            maxHeapBytes = Runtime.getRuntime().maxMemory(),
-            totalMemBytes = totalMemBytes,
-            isLowRamDevice = isLowRamDevice,
-        ).toLong()
-        val nextTexCap = (clampedMb / 2L).coerceIn(32L, 256L) * 1024L * 1024L
-        val nextGeomCap = (clampedMb / 3L).coerceIn(32L, 192L) * 1024L * 1024L
+    /** Apply a precomputed [MemoryBudgetProfile] across texture, geometry, rigged, and native staging pools. */
+    fun applyBudgetProfile(profile: MemoryBudgetProfile) {
+        if (profile.totalDeviceRamBytes > 0L) {
+            deviceTotalMemBytes = profile.totalDeviceRamBytes
+        }
+        if (profile.isLowRamDevice) {
+            deviceIsLowRam = true
+        }
+        val nextTexCap = profile.sharedTexturePoolBytes.coerceAtLeast(MIN_POOL_BYTES)
+        val nextGeomCap = profile.sharedGeometryPoolBytes.coerceAtLeast(MIN_POOL_BYTES)
+        val nextRiggedCap = profile.sharedRiggedGeometryPoolBytes.coerceAtLeast(MIN_POOL_BYTES)
         maxTexturePoolBytes = nextTexCap
         maxGeometryPoolBytes = nextGeomCap
+        maxRiggedGeometryPoolBytes = nextRiggedCap
+        textureStagingPool.updateMaxTotalRetainedBytes(profile.textureStagingPoolBytes)
+        geometryScratchPool.updateMaxTotalRetainedBytes(profile.geometryScratchPoolBytes)
         synchronized(textureLock) { evictTexturesToBudgetLocked(nextTexCap) }
         synchronized(geometryLock) { evictGeometryToBudgetLocked(nextGeomCap) }
+    }
+
+    /** Update shared texture, geometry, rigged geometry, and native staging budgets proportionally to Settings -> VRAM Budget. */
+    fun updateVramBudgetMb(
+        vramBudgetMb: Int,
+        maxHeapBytes: Long = Runtime.getRuntime().maxMemory(),
+        totalDeviceRamBytes: Long = deviceTotalMemBytes,
+        isLowRamDevice: Boolean = deviceIsLowRam,
+    ) {
+        applyBudgetProfile(
+            MemoryBudgetProfile.forDevice(
+                maxHeapBytes = maxHeapBytes,
+                totalDeviceRamBytes = totalDeviceRamBytes,
+                vramBudgetMb = vramBudgetMb,
+                isLowRamDevice = isLowRamDevice,
+            ),
+        )
     }
 
     /** Retrieve a pooled decoded texture without re-decoding or hitting disk. */
@@ -720,6 +737,8 @@ class SharedRenderResourcePool(
         const val DEFAULT_MAX_TEXTURE_POOL_BYTES = 128L * 1024L * 1024L
         const val DEFAULT_MAX_GEOMETRY_POOL_BYTES = 96L * 1024L * 1024L
         const val DEFAULT_MAX_RIGGED_GEOMETRY_POOL_BYTES = 24L * 1024L * 1024L
+        const val DEFAULT_TEXTURE_STAGING_POOL_BYTES = 12L * 1024L * 1024L
+        const val DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES = 8L * 1024L * 1024L
         private const val TEXTURE_OBJECT_OVERHEAD_BYTES = 128L
 
         fun estimateTextureBytes(data: TextureData): Long {

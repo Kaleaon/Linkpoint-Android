@@ -285,6 +285,10 @@
     <string name="settings_reduce_motion">Reduzir o movimento</string>
     <string name="settings_reduce_motion_enabled_summary">Activadas: animações decorativas de branding e recuperação se encaixam em quadros estáticos imediatamente.</string>
     <string name="settings_reduce_motion_disabled_summary">Segue Android Remove Animações configuração; ligue para desativar movimento não essencial em Linkpoint</string>
+    <string name="settings_large_type_title">Texto grande</string>
+    <string name="settings_large_type_summary_on">Ativado — aumenta o texto principal para 18sp e os rótulos pequenos para 14sp em todos os pacotes de layout</string>
+    <string name="settings_large_type_summary_off">Escala de texto padrão — ative para texto principal de 18sp e rótulos pequenos de 14sp em todos os pacotes</string>
+    <string name="settings_large_type_badge_on">TEXTO GRANDE: SIM</string>
     <string name="settings_lovense_panel_title">Lovense Haptics (A API padrão)</string>
     <string name="settings_lovense_subtitle_disabled">Desativado (opt-in)</string>
     <string name="settings_lovense_subtitle_paused">Pausa! Pânico! Pare!</string>
@@ -580,7 +584,7 @@
     <string name="settings_keyword_highlight_alert">Alerta</string>
     <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
     <string name="settings_keyword_alerts_preview_time">19:14</string>
-    <string name="settings_keyword_alerts_preview_body">Ei Kalea, o evento de música ao vivo começa na praça em cinco minutos!</string>
+    <string name="settings_keyword_alerts_preview_body">Oi Kalea, o evento de música ao vivo começa na praça em cinco minutos!</string>
     <string name="settings_maturity_title">Classificação da conta</string>
     <string name="settings_maturity_subtitle_current_max">%1$s · Elegível até %2$s</string>
     <string name="settings_maturity_subtitle_current_only">Ativa: %1$s</string>
@@ -597,4 +601,12 @@
     <string name="settings_maturity_sync_failed">Não foi possível atualizar a classificação da conta: %1$s</string>
     <string name="settings_maturity_notice_disconnected">Conecte-se a um grid para ver ou atualizar a classificação de maturidade sincronizada com o servidor.</string>
     <string name="settings_maturity_notice_unsupported">Este grid não anunciou controles de preferência de maturidade. Alterações de classificação não estão disponíveis aqui.</string>
+    <string name="settings_cache_cached_grids_title">Grids em cache</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="one">%1$s armazenados em %2$d grid</item>
+        <item quantity="many">%1$s armazenados em %2$d grids</item>
+        <item quantity="other">%1$s armazenados em %2$d grids</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_active_badge">Ativo</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">Isso exclui os arquivos em cache armazenados em disco para %1$s (%2$s). Seu grid ativo e os outros grids em cache permanecem intactos.</string>
 </resources>
