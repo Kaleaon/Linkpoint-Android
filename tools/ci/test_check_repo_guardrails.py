@@ -189,6 +189,88 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result.stderr,
         )
 
+    def test_fails_when_publish_build_exports_artifact_name_output(self) -> None:
+        fixture = self._create_repo_fixture()
+        workflow_path = fixture / ".github/workflows/publish.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = "      version_name: ${{ steps.version.outputs.name }}\n"
+        replacement = (
+            "      version_name: ${{ steps.version.outputs.name }}\n"
+            "      artifact_name: ${{ steps.apk.outputs.artifact_name }}\n"
+        )
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("publish.yml (job build)", result.stderr)
+        self.assertIn("must not export artifact_name in outputs", result.stderr)
+
+    def test_fails_when_publish_release_download_uses_build_outputs(self) -> None:
+        fixture = self._create_repo_fixture()
+        workflow_path = fixture / ".github/workflows/publish.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = (
+            "        with:\n"
+            "          name: linkpoint-release-apk-${{ github.run_number }}\n"
+            "          path: release-assets\n"
+        )
+        replacement = (
+            "        with:\n"
+            "          name: ${{ needs.build.outputs.artifact_name }}\n"
+            "          path: release-assets\n"
+        )
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("publish.yml (job release", result.stderr)
+        self.assertIn("must not reference needs.build.outputs.", result.stderr)
+
+    def test_fails_when_publish_upload_and_download_artifact_names_mismatch(self) -> None:
+        fixture = self._create_repo_fixture()
+        workflow_path = fixture / ".github/workflows/publish.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = (
+            "        with:\n"
+            "          name: linkpoint-release-apk-${{ github.run_number }}\n"
+            "          path: release-assets\n"
+        )
+        replacement = (
+            "        with:\n"
+            "          name: linkpoint-mismatched-apk-${{ github.run_number }}\n"
+            "          path: release-assets\n"
+        )
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("publish.yml (job release", result.stderr)
+        self.assertIn("must match jobs.build release upload name", result.stderr)
+
+    def test_fails_when_publish_release_download_omits_artifact_name(self) -> None:
+        fixture = self._create_repo_fixture()
+        workflow_path = fixture / ".github/workflows/publish.yml"
+        content = workflow_path.read_text(encoding="utf-8")
+        target = (
+            "        with:\n"
+            "          name: linkpoint-release-apk-${{ github.run_number }}\n"
+            "          path: release-assets\n"
+        )
+        replacement = (
+            "        with:\n"
+            "          path: release-assets\n"
+        )
+        self.assertIn(target, content)
+        workflow_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("publish.yml (job release", result.stderr)
+        self.assertIn("actions/download-artifact must specify a non-empty name", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
