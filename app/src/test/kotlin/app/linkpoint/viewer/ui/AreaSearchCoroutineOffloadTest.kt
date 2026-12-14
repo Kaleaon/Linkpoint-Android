@@ -23,6 +23,7 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -323,6 +324,7 @@ class AreaSearchCoroutineOffloadTest {
         var knownNames by mutableStateOf<Map<UUID, String>>(emptyMap())
         val searchCompleted = CountDownLatch(1)
         val warmupSearchCompleted = CountDownLatch(2)
+        val initialResultsPublished = CompletableDeferred<Unit>()
         val workerThread = AtomicReference<String?>(null)
         val mainThreadName = Thread.currentThread().name
         val mainThreadSearchCalls = AtomicInteger(0)
@@ -362,11 +364,13 @@ class AreaSearchCoroutineOffloadTest {
                             warmupSearchCompleted.countDown()
                         }
                     }
+                    initialResultsPublished.complete(Unit)
                 }
                 latestResults = results
             }
             flushCompose()
             assertTrue("Initial background area search must complete", searchCompleted.await(5, TimeUnit.SECONDS))
+            initialResultsPublished.await()
             flushCompose()
             assertNotEquals("Area search must run off main/test thread", mainThreadName, workerThread.get())
             assertEquals("Area search must never run on main thread", 0, mainThreadSearchCalls.get())

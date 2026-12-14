@@ -42,15 +42,14 @@ class GlesPostProcessWeatherParityTest {
         return file.readText()
     }
 
-    private fun sampleAuroraFrame(bloomEnabled: Boolean = true) =
-        AuroraAtmosphere.evaluate(
-            sample = RegionEnvironment(cycle = null, dayLength = 14400.0, dayOffset = 0.0).sample(0.0),
-            cameraPose = CameraPose(Vec3(128f, 120f, 24f), Vec3(128f, 128f, 22f)),
-            aspectRatio = 16f / 9f,
-            waterHeight = 20f,
-            timeSeconds = 1.0f,
-            glowEnabled = bloomEnabled,
-        )
+    private fun sampleAuroraFrame(bloomEnabled: Boolean = true) = AuroraAtmosphere.evaluate(
+        sample = RegionEnvironment(cycle = null, dayLength = 14400.0, dayOffset = 0.0).sample(0.0),
+        cameraPose = CameraPose(Vec3(128f, 120f, 24f), Vec3(128f, 128f, 22f)),
+        aspectRatio = 16f / 9f,
+        waterHeight = 20f,
+        timeSeconds = 1.0f,
+        glowEnabled = bloomEnabled,
+    )
 
     @Test
     fun postBloomUniformResolutionMapsAllResolvedCinematicGradeFields() {
@@ -317,12 +316,12 @@ class GlesPostProcessWeatherParityTest {
         val gles3 =
             resolvePhototoolsBackendCapability(
                 status =
-                    RenderBackendStatus(
-                        requestedBackend = RenderEngineBackend.OPENGL_ES,
-                        activeBackend = RenderEngineBackend.OPENGL_ES,
-                        detectedGlesMajor = 3,
-                        detectedGlesMinor = 0,
-                    ),
+                RenderBackendStatus(
+                    requestedBackend = RenderEngineBackend.OPENGL_ES,
+                    activeBackend = RenderEngineBackend.OPENGL_ES,
+                    detectedGlesMajor = 3,
+                    detectedGlesMinor = 0,
+                ),
                 batterySaverEnabled = false,
             )
         assertEquals(PhototoolsCapabilityMode.GLES3_FULL, gles3.mode)
@@ -332,12 +331,12 @@ class GlesPostProcessWeatherParityTest {
         val filament =
             resolvePhototoolsBackendCapability(
                 status =
-                    RenderBackendStatus(
-                        requestedBackend = RenderEngineBackend.FILAMENT,
-                        activeBackend = RenderEngineBackend.FILAMENT,
-                        detectedGlesMajor = 3,
-                        detectedGlesMinor = 2,
-                    ),
+                RenderBackendStatus(
+                    requestedBackend = RenderEngineBackend.FILAMENT,
+                    activeBackend = RenderEngineBackend.FILAMENT,
+                    detectedGlesMajor = 3,
+                    detectedGlesMinor = 2,
+                ),
                 batterySaverEnabled = false,
             )
         assertEquals(PhototoolsCapabilityMode.FILAMENT_FULL, filament.mode)
@@ -347,12 +346,12 @@ class GlesPostProcessWeatherParityTest {
         val gles2 =
             resolvePhototoolsBackendCapability(
                 status =
-                    RenderBackendStatus(
-                        requestedBackend = RenderEngineBackend.OPENGL_ES,
-                        activeBackend = RenderEngineBackend.OPENGL_ES,
-                        detectedGlesMajor = 2,
-                        detectedGlesMinor = 0,
-                    ),
+                RenderBackendStatus(
+                    requestedBackend = RenderEngineBackend.OPENGL_ES,
+                    activeBackend = RenderEngineBackend.OPENGL_ES,
+                    detectedGlesMajor = 2,
+                    detectedGlesMinor = 0,
+                ),
                 batterySaverEnabled = false,
             )
         assertEquals(PhototoolsCapabilityMode.GLES2_DIRECT, gles2.mode)
@@ -362,12 +361,12 @@ class GlesPostProcessWeatherParityTest {
         val batterySaver =
             resolvePhototoolsBackendCapability(
                 status =
-                    RenderBackendStatus(
-                        requestedBackend = RenderEngineBackend.OPENGL_ES,
-                        activeBackend = RenderEngineBackend.OPENGL_ES,
-                        detectedGlesMajor = 3,
-                        detectedGlesMinor = 2,
-                    ),
+                RenderBackendStatus(
+                    requestedBackend = RenderEngineBackend.OPENGL_ES,
+                    activeBackend = RenderEngineBackend.OPENGL_ES,
+                    detectedGlesMajor = 3,
+                    detectedGlesMinor = 2,
+                ),
                 batterySaverEnabled = true,
             )
         assertEquals(PhototoolsCapabilityMode.BATTERY_SAVER, batterySaver.mode)

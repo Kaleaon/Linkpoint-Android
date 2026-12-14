@@ -386,6 +386,7 @@ class MemoryTrimPipelineTest {
         override fun trimMemory(tier: MemoryTrimTier) {
             tiers += tier
         }
+        override fun invalidateGpuCaches(flushTextures: Boolean, flushGeometry: Boolean) = Unit
         override fun destroy() = Unit
     }
 }
