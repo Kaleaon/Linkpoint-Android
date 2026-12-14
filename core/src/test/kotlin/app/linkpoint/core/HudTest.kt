@@ -9,15 +9,14 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.scene.AttachmentPoint
-import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.HudExtents
 import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.HudPickPrim
 import app.linkpoint.core.scene.HudPrimPlacement
+import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,6 +29,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 /**
  * HUD support (Lumiya parity): the attachment-point decode of the ObjectUpdate
@@ -66,15 +66,16 @@ class HudTest {
 
     // --- Extents + fit ------------------------------------------------------
 
-    private fun prim(localId: Long, pos: Vec3, scale: Vec3, rot: Quat = Quat.IDENTITY) =
-        HudPrimPlacement(SimObject(localId = localId, scale = scale, position = pos, rotation = rot), pos, rot)
+    private fun prim(localId: Long, pos: Vec3, scale: Vec3, rot: Quat = Quat.IDENTITY) = HudPrimPlacement(SimObject(localId = localId, scale = scale, position = pos, rotation = rot), pos, rot)
 
     @Test fun extentsAccumulateOverTheLinkset() {
         // A 0.4 x 0.2 panel at the origin plus a 0.1 cube offset +0.3 in y (left).
-        val e = HudLayout.extents(listOf(
-            prim(1, Vec3.ZERO, Vec3(0.05f, 0.4f, 0.2f)),
-            prim(2, Vec3(0f, 0.3f, 0f), Vec3(0.1f, 0.1f, 0.1f)),
-        ))!!
+        val e = HudLayout.extents(
+            listOf(
+                prim(1, Vec3.ZERO, Vec3(0.05f, 0.4f, 0.2f)),
+                prim(2, Vec3(0f, 0.3f, 0f), Vec3(0.1f, 0.1f, 0.1f)),
+            ),
+        )!!
         assertEquals(-0.2f, e.min.y, 1e-6f)
         assertEquals(0.35f, e.max.y, 1e-6f)
         assertEquals(-0.1f, e.min.z, 1e-6f)
@@ -98,6 +99,43 @@ class HudTest {
         assertEquals((0.1f / 0.55f), top.y, 1e-5f)
         val left = HudLayout.applyMatrix(m, Vec3(0.04f, e.min.y, e.centreZ))
         assertEquals(0.5f, left.x, 1e-5f)
+    }
+
+    @Test fun fitCompressesThickStackedHudsIntoDisjointZSlabs() {
+        val zStep = 0.02f
+        val maxDepth = 0.015f
+        val thick = HudExtents(Vec3(-0.25f, -0.2f, -0.1f), Vec3(0.75f, 0.2f, 0.1f))
+        val backHud = HudLayout.fitMatrix(thick, userScale = 1f, offsetH = 0f, offsetV = 0f, zOffset = 0f, maxDepth = maxDepth)
+        val frontHud = HudLayout.fitMatrix(thick, userScale = 1f, offsetH = 0f, offsetV = 0f, zOffset = zStep, maxDepth = maxDepth)
+
+        val backNear = HudLayout.applyMatrix(backHud, Vec3(thick.min.x, thick.centreY, thick.centreZ))
+        val backMid = HudLayout.applyMatrix(backHud, Vec3(0.25f, thick.centreY, thick.centreZ))
+        val backFar = HudLayout.applyMatrix(backHud, Vec3(thick.max.x, thick.centreY, thick.centreZ))
+        assertEquals(0f, backNear.z, 1e-6f)
+        assertEquals(-0.0075f, backMid.z, 1e-6f)
+        assertEquals(-maxDepth, backFar.z, 1e-6f)
+
+        val frontNear = HudLayout.applyMatrix(frontHud, Vec3(thick.min.x, thick.centreY, thick.centreZ))
+        val frontFar = HudLayout.applyMatrix(frontHud, Vec3(thick.max.x, thick.centreY, thick.centreZ))
+        assertEquals(zStep, frontNear.z, 1e-6f)
+        assertEquals(zStep - maxDepth, frontFar.z, 1e-6f)
+        assertTrue(
+            "Front HUD farthest face (${frontFar.z}) must stay strictly in front of back HUD nearest face (${backNear.z})",
+            frontFar.z > backNear.z,
+        )
+        assertEquals(0.005f, frontFar.z - backNear.z, 1e-6f)
+
+        // Thin prims (sizeX < maxDepth) and zero-depth quads keep unit X scale with no division by zero.
+        val thin = HudExtents(Vec3(0.01f, -0.2f, -0.1f), Vec3(0.018f, 0.2f, 0.1f))
+        val thinMat = HudLayout.fitMatrix(thin, userScale = 1f, offsetH = 0f, offsetV = 0f, zOffset = zStep, maxDepth = maxDepth)
+        assertEquals(-1f, thinMat[2], 1e-6f)
+        assertEquals(zStep, HudLayout.applyMatrix(thinMat, Vec3(thin.min.x, 0f, 0f)).z, 1e-6f)
+        assertEquals(zStep - thin.sizeX, HudLayout.applyMatrix(thinMat, Vec3(thin.max.x, 0f, 0f)).z, 1e-6f)
+
+        val flat = HudExtents(Vec3(0.05f, -0.2f, -0.1f), Vec3(0.05f, 0.2f, 0.1f))
+        val flatMat = HudLayout.fitMatrix(flat, userScale = 1f, offsetH = 0f, offsetV = 0f, zOffset = zStep, maxDepth = maxDepth)
+        assertEquals(-1f, flatMat[2], 1e-6f)
+        assertEquals(zStep, HudLayout.applyMatrix(flatMat, Vec3(flat.min.x, 0f, 0f)).z, 1e-6f)
     }
 
     @Test fun fitMapsSlAxesToScreenAxes() {
@@ -212,7 +250,8 @@ class HudTest {
     @Test fun pickHitsTheFrontFaceWithInterpolatedUv() {
         val placement = HudPrimPlacement(
             SimObject(localId = 7, scale = Vec3(0.05f, 0.4f, 0.2f)),
-            Vec3.ZERO, Quat.IDENTITY,
+            Vec3.ZERO,
+            Quat.IDENTITY,
         )
         val prim = HudPickPrim(7, placement, Vec3(0.05f, 0.4f, 0.2f), listOf(frontFace()))
         val e = HudExtents(Vec3(-0.025f, -0.2f, -0.1f), Vec3(0.025f, 0.2f, 0.1f))
@@ -236,22 +275,31 @@ class HudTest {
         assertEquals(Msg.ObjectGrab, out.id)
         assertTrue(out.reliable)
         val r = WireReader(out.body)
-        assertEquals(agent, r.uuid()); assertEquals(session, r.uuid())
+        assertEquals(agent, r.uuid())
+        assertEquals(session, r.uuid())
         assertEquals(4242L, r.u32())
         r.vec3() // grab offset
         assertEquals(1, r.u8())
         assertEquals(3, r.s32())
-        val pos = r.vec3(); assertEquals(0.25f, pos[1], 1e-6f); assertEquals(-0.5f, pos[2], 1e-6f)
-        val uv = r.vec3(); assertEquals(0.1f, uv[0], 1e-6f); assertEquals(0.2f, uv[1], 1e-6f)
-        val st = r.vec3(); assertEquals(0.3f, st[0], 1e-6f); assertEquals(0.4f, st[1], 1e-6f)
-        r.vec3(); r.vec3() // normal, binormal
+        val pos = r.vec3()
+        assertEquals(0.25f, pos[1], 1e-6f)
+        assertEquals(-0.5f, pos[2], 1e-6f)
+        val uv = r.vec3()
+        assertEquals(0.1f, uv[0], 1e-6f)
+        assertEquals(0.2f, uv[1], 1e-6f)
+        val st = r.vec3()
+        assertEquals(0.3f, st[0], 1e-6f)
+        assertEquals(0.4f, st[1], 1e-6f)
+        r.vec3()
+        r.vec3() // normal, binormal
     }
 
     @Test fun objectDeGrabMirrorsTheGrabWithoutTheOffset() {
         val out = Messages.objectDeGrab(agent, session, 99, 0, Vec3(0f, 0f, 0f), Vec3(0f, 0f, 0f), Vec3(0f, 0f, 0f))
         assertEquals(Msg.ObjectDeGrab, out.id)
         val r = WireReader(out.body)
-        r.uuid(); r.uuid()
+        r.uuid()
+        r.uuid()
         assertEquals(99L, r.u32())
         assertEquals(1, r.u8()) // SurfaceInfo count follows the local id directly
     }
@@ -281,10 +329,17 @@ class HudTest {
         assertEquals(64L, r.u32())
         assertEquals(1, r.u8())
         assertEquals(2, r.s32())
-        val pos = r.vec3(); assertEquals(0.15f, pos[1], 1e-6f); assertEquals(-0.35f, pos[2], 1e-6f)
-        val uv = r.vec3(); assertEquals(0.4f, uv[0], 1e-6f); assertEquals(0.6f, uv[1], 1e-6f)
-        val st = r.vec3(); assertEquals(0.8f, st[0], 1e-6f); assertEquals(0.2f, st[1], 1e-6f)
-        r.vec3(); r.vec3()
+        val pos = r.vec3()
+        assertEquals(0.15f, pos[1], 1e-6f)
+        assertEquals(-0.35f, pos[2], 1e-6f)
+        val uv = r.vec3()
+        assertEquals(0.4f, uv[0], 1e-6f)
+        assertEquals(0.6f, uv[1], 1e-6f)
+        val st = r.vec3()
+        assertEquals(0.8f, st[0], 1e-6f)
+        assertEquals(0.2f, st[1], 1e-6f)
+        r.vec3()
+        r.vec3()
     }
 
     @Test fun objectDetachEncodesLocalIds() {

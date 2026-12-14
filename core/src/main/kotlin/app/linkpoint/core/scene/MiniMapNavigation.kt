@@ -12,13 +12,17 @@ import kotlin.math.sin
 enum class MiniMapZoom(val spanMeters: Float, val label: String) {
     CLOSE_48M(48f, "48m"),
     STANDARD_128M(128f, "128m"),
-    REGION_256M(256f, "256m");
+    REGION_256M(256f, "256m"),
+    ;
 
     fun next(): MiniMapZoom = entries[(ordinal + 1) % entries.size]
 }
 
 /** Relative altitude indicator matching Firestorm / Lumiya radar pips (`▲`, `●`, `▼`). */
 enum class AltitudeRelation { ABOVE, LEVEL, BELOW }
+
+/** Social relationship classification for avatar pips on the floating Mini-Map. */
+enum class MiniMapRelationshipKind { FRIEND, BLOCKED, RESIDENT }
 
 /** One avatar pip projected on the floating Mini-Map. */
 data class MiniMapAvatarPip(
@@ -28,6 +32,18 @@ data class MiniMapAvatarPip(
     val y: Float,
     val z: Float,
     val altitude: AltitudeRelation,
+    val relationship: MiniMapRelationshipKind = MiniMapRelationshipKind.RESIDENT,
+)
+
+/**
+ * Transform parameters for aligning a 256m×256m North-up region backdrop image (centered at
+ * region `(128, 128)`) with [MiniMapNavigation.projectToNormalized] inside a square canvas.
+ */
+data class MiniMapBackdropTransform(
+    val scale: Float,
+    val rotationDeg: Float,
+    val translationFractionX: Float,
+    val translationFractionY: Float,
 )
 
 /** Active waypoint beacon for the Compass & Autopilot strip. */
@@ -131,11 +147,16 @@ object MiniMapNavigation {
             (centerY + dy).coerceIn(1f, REGION_SIZE_METERS - 1f)
     }
 
-    /** Convert [NearbyAvatar] list to height-coded Mini-Map pips (`±2.5m` threshold). */
+    /**
+     * Convert [NearbyAvatar] list to height- and relationship-coded Mini-Map pips (`±2.5m`
+     * altitude threshold; blocked takes precedence over friend, matching `RadarScreen`).
+     */
     fun buildAvatarPips(
         nearby: List<NearbyAvatar>,
         selfId: UUID?,
         selfZ: Float,
+        friendIds: Set<UUID> = emptySet(),
+        mutedIds: Set<UUID> = emptySet(),
     ): List<MiniMapAvatarPip> = nearby.mapNotNull { av ->
         if (selfId != null && av.id == selfId) return@mapNotNull null
         val dz = av.z.toFloat() - selfZ
@@ -144,6 +165,11 @@ object MiniMapNavigation {
             dz < -2.5f -> AltitudeRelation.BELOW
             else -> AltitudeRelation.LEVEL
         }
+        val relationship = when {
+            av.id in mutedIds -> MiniMapRelationshipKind.BLOCKED
+            av.id in friendIds -> MiniMapRelationshipKind.FRIEND
+            else -> MiniMapRelationshipKind.RESIDENT
+        }
         MiniMapAvatarPip(
             id = av.id,
             name = av.name?.takeIf { it.isNotBlank() } ?: "Resident",
@@ -151,6 +177,81 @@ object MiniMapNavigation {
             y = av.y.toFloat(),
             z = av.z.toFloat(),
             altitude = alt,
+            relationship = relationship,
+        )
+    }
+
+    /**
+     * Find the closest visible avatar pip within [hitRadiusPx] of a canvas tap ([tapX], [tapY]),
+     * projected with the current center, zoom, and camera rotation.
+     */
+    fun hitTestPip(
+        pips: List<MiniMapAvatarPip>,
+        tapX: Float,
+        tapY: Float,
+        canvasWidth: Float,
+        canvasHeight: Float,
+        centerX: Float,
+        centerY: Float,
+        zoom: MiniMapZoom,
+        rotateWithCamera: Boolean,
+        cameraYawRad: Float,
+        hitRadiusPx: Float,
+    ): MiniMapAvatarPip? {
+        if (canvasWidth <= 0f || canvasHeight <= 0f || hitRadiusPx <= 0f) return null
+        var best: MiniMapAvatarPip? = null
+        var bestDist = hitRadiusPx
+        for (pip in pips) {
+            val (u, v) = projectToNormalized(
+                worldX = pip.x,
+                worldY = pip.y,
+                centerX = centerX,
+                centerY = centerY,
+                zoom = zoom,
+                rotateWithCamera = rotateWithCamera,
+                cameraYawRad = cameraYawRad,
+            )
+            if (u !in 0.04f..0.96f || v !in 0.04f..0.96f) continue
+            val dist = hypot(u * canvasWidth - tapX, v * canvasHeight - tapY)
+            if (dist <= bestDist) {
+                bestDist = dist
+                best = pip
+            }
+        }
+        return best
+    }
+
+    /**
+     * Compute scale, clockwise rotation (degrees), and center-origin translation fractions so a
+     * full-region (256m×256m) North-up map tile transforms in lockstep with [projectToNormalized].
+     */
+    fun computeBackdropTransform(
+        centerX: Float,
+        centerY: Float,
+        zoom: MiniMapZoom,
+        rotateWithCamera: Boolean,
+        cameraYawRad: Float,
+    ): MiniMapBackdropTransform {
+        val scale = REGION_SIZE_METERS / zoom.spanMeters
+        val rotationDeg = if (rotateWithCamera) {
+            cameraYawRad * (180f / PI.toFloat()) - 90f
+        } else {
+            0f
+        }
+        val (centerU, centerV) = projectToNormalized(
+            worldX = REGION_SIZE_METERS * 0.5f,
+            worldY = REGION_SIZE_METERS * 0.5f,
+            centerX = centerX,
+            centerY = centerY,
+            zoom = zoom,
+            rotateWithCamera = rotateWithCamera,
+            cameraYawRad = cameraYawRad,
+        )
+        return MiniMapBackdropTransform(
+            scale = scale,
+            rotationDeg = rotationDeg,
+            translationFractionX = centerU - 0.5f,
+            translationFractionY = centerV - 0.5f,
         )
     }
 

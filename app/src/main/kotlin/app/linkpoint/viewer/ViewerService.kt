@@ -15,7 +15,9 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Binder
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -119,6 +121,8 @@ open class ViewerService : Service() {
     private var prefs: Prefs? = null
     private var wifiLockController: WifiLockController? = null
     private var fallbackLockManager: PowerAndWifiLockManager? = null
+    private var disconnectFallbackHandler: Handler? = null
+    private var disconnectFallbackRunnable: Runnable? = null
 
     @Volatile
     internal var currentFgsType: Int = 0
@@ -194,11 +198,12 @@ open class ViewerService : Service() {
         }
         val sdkInt = currentSdkInt()
         val baseType = computeBaseForegroundServiceType(sdkInt)
-        // Release only timed-out / non-essential types while keeping remoteMessaging alive.
-        val remainingType = if (fgsType == 0) {
-            baseType
-        } else {
-            (currentFgsType and fgsType.inv()) or baseType
+        // Compute remaining active types without ever re-adding a timed-out base type.
+        val remainingType = currentFgsType and fgsType.inv()
+        val baseTimedOut = baseType != 0 && (fgsType and baseType) != 0
+        if (fgsType == 0 || baseTimedOut || remainingType == 0) {
+            stopRunningServiceForTimeout(startId)
+            return
         }
         if (sdkInt >= Build.VERSION_CODES.R && (fgsType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE) != 0) {
             lastVoiceActive = false
@@ -213,14 +218,29 @@ open class ViewerService : Service() {
             mediaActive = lastMediaActive,
             nowPlaying = lastNowPlaying,
         )
-        applyForegroundNotification(
+        val promoted = applyForegroundNotification(
             notification = notification,
             requestedFgsType = remainingType,
             baseFgsType = baseType,
         )
+        if (!promoted) {
+            stopRunningServiceForTimeout(startId)
+        }
+    }
+
+    private fun stopRunningServiceForTimeout(startId: Int) {
+        cancelDisconnectFallback()
+        isRunning = false
+        if (activeInstance === this) {
+            activeInstance = null
+        }
+        currentFgsType = 0
+        stopForegroundCompat(ServiceCompat.STOP_FOREGROUND_REMOVE)
+        requestStopSelf(startId)
     }
 
     override fun onDestroy() {
+        cancelDisconnectFallback()
         wifiLockController?.stop()
         wifiLockController = null
         prefs = null
@@ -229,8 +249,8 @@ open class ViewerService : Service() {
             activeInstance = null
         }
         currentFgsType = 0
-        val _ = SessionPresenceStore.publish(this, SessionPresenceSnapshot.OFFLINE, forceImmediate = true)
-        resolveLockManager()?.releaseAll()
+        publishOfflinePresence()
+        releaseLocks()
         fallbackLockManager = null
         super.onDestroy()
     }
@@ -279,6 +299,10 @@ open class ViewerService : Service() {
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, fgsType)
     }
 
+    internal open fun stopForegroundCompat(flags: Int) {
+        val _ = runCatching { ServiceCompat.stopForeground(this, flags) }
+    }
+
     internal open fun postNotificationInPlace(notification: Notification) {
         val nm = getSystemService(NotificationManager::class.java)
         val _ = runCatching { nm?.notify(NOTIFICATION_ID, notification) }
@@ -286,6 +310,36 @@ open class ViewerService : Service() {
 
     internal open fun requestStopSelf(startId: Int) {
         stopSelf(startId)
+    }
+
+    internal open fun hasLiveHost(): Boolean = resolveHost() != null
+
+    internal open fun invokeHostLogout() {
+        resolveHost()?.logout()
+    }
+
+    internal open fun releaseLocks() {
+        resolveLockManager()?.releaseAll()
+    }
+
+    internal open fun publishOfflinePresence() {
+        val _ = SessionPresenceStore.publish(this, SessionPresenceSnapshot.OFFLINE, forceImmediate = true)
+    }
+
+    internal open fun scheduleDisconnectFallback(delayMs: Long, action: Runnable) {
+        cancelDisconnectFallback()
+        val handler = disconnectFallbackHandler ?: Handler(Looper.getMainLooper()).also {
+            disconnectFallbackHandler = it
+        }
+        disconnectFallbackRunnable = action
+        val _ = handler.postDelayed(action, delayMs)
+    }
+
+    internal open fun cancelDisconnectFallback() {
+        disconnectFallbackRunnable?.let { pending ->
+            disconnectFallbackHandler?.removeCallbacks(pending)
+        }
+        disconnectFallbackRunnable = null
     }
 
     internal open fun logWarning(message: String, error: Throwable? = null) {
@@ -326,9 +380,24 @@ open class ViewerService : Service() {
         requestedFgsType: Int,
         baseFgsType: Int,
     ): Boolean {
+        val sdkInt = currentSdkInt()
+        val micFlag = if (sdkInt >= Build.VERSION_CODES.R) FGS_TYPE_MICROPHONE else 0
+        val micStrippedType = if (micFlag != 0 && (requestedFgsType and micFlag) != 0) {
+            requestedFgsType and micFlag.inv()
+        } else {
+            null
+        }
         try {
-            startForegroundCompat(notification, requestedFgsType)
-            currentFgsType = requestedFgsType
+            val appliedType = applyForegroundServiceWithFallback(
+                sdkInt = sdkInt,
+                requestedFgsType = requestedFgsType,
+            ) { fgsType ->
+                startForegroundCompat(notification, fgsType)
+            }
+            if (appliedType != requestedFgsType) {
+                logWarning("startForeground rejected for type=$requestedFgsType; fell back to type=$appliedType")
+            }
+            currentFgsType = appliedType
             return true
         } catch (e: SecurityException) {
             logWarning("startForeground rejected for type=$requestedFgsType; falling back", e)
@@ -340,7 +409,7 @@ open class ViewerService : Service() {
             }
         }
 
-        if (requestedFgsType != baseFgsType) {
+        if (requestedFgsType != baseFgsType && micStrippedType != baseFgsType) {
             try {
                 startForegroundCompat(notification, baseFgsType)
                 currentFgsType = baseFgsType
@@ -354,6 +423,34 @@ open class ViewerService : Service() {
 
         postNotificationInPlace(notification)
         return false
+    }
+
+    private fun stopColdOrRunningService(
+        startId: Int,
+        ensureForegroundIfCold: Boolean = true,
+    ) {
+        cancelDisconnectFallback()
+        if (!isRunning && ensureForegroundIfCold) {
+            val baseType = computeBaseForegroundServiceType(currentSdkInt())
+            val notification = buildNotification(
+                context = this,
+                statusText = lastStatusText,
+                voiceActive = false,
+                mediaActive = false,
+                nowPlaying = null,
+            )
+            val _ = runCatching { startForegroundCompat(notification, baseType) }
+                .onFailure { e ->
+                    logWarning("Minimal startForeground before stop failed for type=$baseType", e)
+                }
+        }
+        isRunning = false
+        if (activeInstance === this) {
+            activeInstance = null
+        }
+        currentFgsType = 0
+        stopForegroundCompat(ServiceCompat.STOP_FOREGROUND_REMOVE)
+        requestStopSelf(startId)
     }
 
     internal fun updateVoiceAndMediaInInstance(
@@ -424,7 +521,7 @@ open class ViewerService : Service() {
     }
 
     internal fun publishCurrentPresenceSnapshot(forceImmediate: Boolean = false) {
-        val snapshot = if (isRunning && isSessionActive()) {
+        val snapshot = if (isRunning && lastConnectionState == ConnectionState.CONNECTED) {
             SessionPresenceSnapshot(
                 connected = true,
                 regionName = lastRegionName,
@@ -441,15 +538,46 @@ open class ViewerService : Service() {
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_DISCONNECT) {
-            isRunning = false
-            if (activeInstance === this) {
-                activeInstance = null
+            if (!hasLiveHost()) {
+                publishOfflinePresence()
+                releaseLocks()
+                stopColdOrRunningService(startId)
+                return START_NOT_STICKY
             }
-            val _ = SessionPresenceStore.publish(this, SessionPresenceSnapshot.OFFLINE, forceImmediate = true)
-            resolveHost()?.logout()
-            resolveLockManager()?.releaseAll()
-            val _ = runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
-            requestStopSelf(startId)
+            lastConnectionState = ConnectionState.LOGGING_OUT
+            lastStatusText = DISCONNECTING_STATUS
+            lastVoiceActive = false
+            lastVoiceConnecting = false
+            lastMediaActive = false
+            lastNowPlaying = null
+            val notification = buildNotification(
+                context = this,
+                statusText = DISCONNECTING_STATUS,
+                voiceActive = false,
+                mediaActive = false,
+                nowPlaying = null,
+            )
+            if (isRunning) {
+                postNotificationInPlace(notification)
+            } else {
+                val baseType = computeBaseForegroundServiceType(currentSdkInt())
+                val promoted = applyForegroundNotification(
+                    notification = notification,
+                    requestedFgsType = baseType,
+                    baseFgsType = baseType,
+                )
+                if (promoted) {
+                    isRunning = true
+                    activeInstance = this
+                }
+            }
+            scheduleDisconnectFallback(DISCONNECT_FALLBACK_TIMEOUT_MS) {
+                logWarning("Disconnect fallback timer fired after ${DISCONNECT_FALLBACK_TIMEOUT_MS}ms; stopping service")
+                publishOfflinePresence()
+                releaseLocks()
+                stopColdOrRunningService(startId, ensureForegroundIfCold = false)
+            }
+            invokeHostLogout()
             return START_NOT_STICKY
         }
 
@@ -461,11 +589,7 @@ open class ViewerService : Service() {
                 } == true
                 )
             if (!sessionActive) {
-                isRunning = false
-                if (activeInstance === this) {
-                    activeInstance = null
-                }
-                requestStopSelf(startId)
+                stopColdOrRunningService(startId)
                 return START_NOT_STICKY
             }
             host?.toggleMasterMute()
@@ -493,21 +617,18 @@ open class ViewerService : Service() {
                     activeInstance = this
                     syncWifiLock()
                 } else {
-                    requestStopSelf(startId)
+                    stopColdOrRunningService(startId, ensureForegroundIfCold = false)
                 }
             }
             return START_NOT_STICKY
         }
 
         if (!hasActiveSession(intent)) {
-            isRunning = false
-            if (activeInstance === this) {
-                activeInstance = null
-            }
-            requestStopSelf(startId)
+            stopColdOrRunningService(startId)
             return START_NOT_STICKY
         }
 
+        cancelDisconnectFallback()
         val safeIntent = intent!!
         val host = resolveHost()
         val stateName = safeIntent.getStringExtra(EXTRA_STATE)
@@ -577,7 +698,7 @@ open class ViewerService : Service() {
             syncWifiLock()
             publishCurrentPresenceSnapshot(forceImmediate = true)
         } else {
-            requestStopSelf(startId)
+            stopColdOrRunningService(startId, ensureForegroundIfCold = false)
         }
         return START_NOT_STICKY
     }
@@ -600,6 +721,8 @@ open class ViewerService : Service() {
         const val EXTRA_FOREGROUND_ELIGIBLE = "foreground_eligible"
         const val EXTRA_MASTER_MUTED = "master_muted"
         internal const val DEFAULT_STATUS = "Connected"
+        internal const val DISCONNECTING_STATUS = "Disconnecting…"
+        internal const val DISCONNECT_FALLBACK_TIMEOUT_MS = 5_000L
         private const val REQUEST_CODE_TOGGLE_MUTE = 1001
         private const val CHANNEL = "connection"
         private const val TAG = "ViewerService"
@@ -641,7 +764,7 @@ open class ViewerService : Service() {
             foregroundEligible: Boolean,
         ): Int {
             var fgsType = computeBaseForegroundServiceType(sdkInt)
-            if (mediaActive && sdkInt >= Build.VERSION_CODES.Q) {
+            if (mediaActive && foregroundEligible && sdkInt >= Build.VERSION_CODES.Q) {
                 fgsType = fgsType or ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
             }
             if (voiceActive && hasMicPerm && foregroundEligible && sdkInt >= Build.VERSION_CODES.R) {
@@ -677,7 +800,10 @@ open class ViewerService : Service() {
         ): Int = try {
             startForeground(requestedFgsType)
             requestedFgsType
-        } catch (se: SecurityException) {
+        } catch (e: RuntimeException) {
+            if (e !is SecurityException && e !is IllegalStateException) {
+                throw e
+            }
             val micFlag = if (sdkInt >= Build.VERSION_CODES.R) {
                 FGS_TYPE_MICROPHONE
             } else {
@@ -688,7 +814,7 @@ open class ViewerService : Service() {
                 startForeground(fallbackType)
                 fallbackType
             } else {
-                throw se
+                throw e
             }
         }
 
@@ -1075,9 +1201,7 @@ open class ViewerService : Service() {
             presenceStatus: PresenceStatus,
             forceImmediate: Boolean = false,
         ): Boolean {
-            val connected = isRunning &&
-                connectionState != ConnectionState.DISCONNECTED &&
-                connectionState != ConnectionState.LOGGING_OUT
+            val connected = isRunning && connectionState == ConnectionState.CONNECTED
             val instance = activeInstance
             if (instance != null) {
                 instance.lastConnectionState = connectionState
