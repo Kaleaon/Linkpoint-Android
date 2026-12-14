@@ -504,10 +504,10 @@ class EventQueueBackoffAndWatchdogTest {
                 assertEquals(ConnectionState.CONNECTED, s.state.value)
                 assertEquals("Single-use seed must not be re-POSTed by watchdog", 1, seedFetches.get())
                 assertTrue("Watchdog restart must preserve ack=55: $seenAcks", seenAcks.last() == 55 || seenAcks.contains(55))
-                assertTrue(
-                    "Expected EVENT_QUEUE_WATCHDOG_RECOVERY telemetry",
-                    recovery.telemetryLogs.value.any { it.code == "EVENT_QUEUE_WATCHDOG_RECOVERY" },
-                )
+                val _ = recovery.telemetryLogs.awaitState(
+                    timeoutMs = 5_000L,
+                    what = "EVENT_QUEUE_WATCHDOG_RECOVERY telemetry",
+                ) { logs -> logs.any { it.code == "EVENT_QUEUE_WATCHDOG_RECOVERY" } }
             } finally {
                 s.logout()
                 sc.cancel()

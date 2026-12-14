@@ -1049,12 +1049,10 @@ class SessionFlightStateTest {
                 assertFalse("setMovement(fly = true) while seated must keep isFlying false", s.isFlying.value)
                 assertFalse("setMovement(fly = true) while seated must keep locomotion.isFlying false", s.locomotion.value.isFlying)
 
-                val seatedFlags = sim.awaitState(what = "seated AgentUpdate") {
-                    if (it.agentUpdates.size > beforeSeatedUpdates) {
-                        controlFlagsOf(it.agentUpdates.last())
-                    } else {
-                        null
-                    }
+                val seatedFlags = sim.awaitState(what = "seated AgentUpdate with movement") {
+                    it.agentUpdates.drop(beforeSeatedUpdates)
+                        .map(::controlFlagsOf)
+                        .firstOrNull { flags -> (flags and AgentControl.AT_POS) != 0L }
                 }
                 assertEquals("AgentControl.FLY must remain unset while seated", 0L, seatedFlags and AgentControl.FLY)
                 assertEquals("AgentControl.FAST_UP must remain unset while seated", 0L, seatedFlags and AgentControl.FAST_UP)
