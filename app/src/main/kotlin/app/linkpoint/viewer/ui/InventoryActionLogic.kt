@@ -919,9 +919,10 @@ object InventoryActionLogic {
                 val isTrashRoot = folder.typeDefault == 14 || (trashId != null && folder.id == trashId)
                 val inTrash = state.isFolderInTrash(folder.id)
                 val inTrashSubtree = isTrashRoot || inTrash
+                val inCurrentOutfit = state.isCurrentOutfitFolder(folder.id)
                 var hasUnshareableDescendant = false
                 var hasNoCopyDescendant = false
-                if (!protected && !inTrash && !isTrashRoot) {
+                if (!protected && !inTrash && !isTrashRoot && !inCurrentOutfit) {
                     val subtreeIds = state.subtreeFolderIds(folder.id)
                     for (fid in subtreeIds) {
                         val folderItems = state.items[fid] ?: continue
@@ -937,18 +938,18 @@ object InventoryActionLogic {
                         if (hasUnshareableDescendant) break
                     }
                 }
-                val canShareFolder = !protected && !inTrash && !isTrashRoot && !hasUnshareableDescendant
+                val canShareFolder = !protected && !inTrash && !isTrashRoot && !inCurrentOutfit && !hasUnshareableDescendant
                 InventoryActionCapabilities(
                     isProtectedSystemFolder = protected,
                     isTrashRootFolder = isTrashRoot,
-                    canCreateSubfolder = !inTrashSubtree,
-                    canRename = !protected,
-                    canMove = !protected,
+                    canCreateSubfolder = !inTrashSubtree && !inCurrentOutfit,
+                    canRename = !protected && !inCurrentOutfit,
+                    canMove = !protected && !inCurrentOutfit,
                     canCopy = false,
                     canCreateLink = false,
-                    canRestoreFromTrash = !protected && inTrash,
-                    canMoveToTrash = !protected && trashId != null && !inTrash && !isTrashRoot,
-                    canDeletePermanentlyWithConfirm = !protected && (inTrash || trashId == null),
+                    canRestoreFromTrash = !protected && !inCurrentOutfit && inTrash,
+                    canMoveToTrash = !protected && !inCurrentOutfit && trashId != null && !inTrash && !isTrashRoot,
+                    canDeletePermanentlyWithConfirm = !protected && !inCurrentOutfit && (inTrash || trashId == null),
                     canEmptyTrashWithConfirm = isTrashRoot,
                     canShare = canShareFolder,
                     requiresNoCopyTransferConfirm = canShareFolder && hasNoCopyDescendant,
@@ -960,23 +961,25 @@ object InventoryActionLogic {
             is InventoryTarget.Item -> {
                 val item = target.item
                 val inTrash = state.isItemInTrash(item)
-                val transferable = !inTrash && !item.isLink && item.canOwnerTransfer
+                val resolvedInTrash = state.isItemInTrash(state.resolveItem(item))
+                val inCurrentOutfit = state.isItemInCurrentOutfit(item)
+                val transferable = !inCurrentOutfit && !inTrash && !item.isLink && item.canOwnerTransfer
                 InventoryActionCapabilities(
                     isProtectedSystemFolder = false,
                     isTrashRootFolder = false,
-                    canCreateSubfolder = trashId == null || !state.isInSubtree(item.parentId, trashId),
-                    canRename = true,
-                    canMove = true,
-                    canCopy = !inTrash && !item.isLink && item.canOwnerCopy,
-                    canCreateLink = !inTrash && !item.isLink,
-                    canRestoreFromTrash = inTrash,
-                    canMoveToTrash = trashId != null && !inTrash,
-                    canDeletePermanentlyWithConfirm = inTrash || trashId == null,
+                    canCreateSubfolder = !inCurrentOutfit && (trashId == null || !state.isInSubtree(item.parentId, trashId)),
+                    canRename = !inCurrentOutfit,
+                    canMove = !inCurrentOutfit,
+                    canCopy = !inCurrentOutfit && !inTrash && !item.isLink && item.canOwnerCopy,
+                    canCreateLink = !inCurrentOutfit && !inTrash && !item.isLink,
+                    canRestoreFromTrash = !inCurrentOutfit && inTrash,
+                    canMoveToTrash = !inCurrentOutfit && trashId != null && !inTrash,
+                    canDeletePermanentlyWithConfirm = !inCurrentOutfit && (inTrash || trashId == null),
                     canEmptyTrashWithConfirm = false,
                     canShare = transferable,
                     requiresNoCopyTransferConfirm = transferable && !item.canOwnerCopy,
                     canViewProperties = true,
-                    canUseItemActions = !inTrash,
+                    canUseItemActions = !inTrash && !resolvedInTrash,
                 )
             }
         }
@@ -988,11 +991,12 @@ object InventoryActionLogic {
 
     /**
      * Returns true when [folder] is a protected system folder, root folder, Trash root,
-     * or Lost and Found root that must never be bulk-deleted or moved.
+     * Lost and Found root, or inside Current Outfit and must never be bulk-deleted or moved.
      */
     fun isProtectedForBulkDelete(state: InventoryState, folder: InventoryFolder): Boolean {
         val trashId = state.trashFolderId()
         return state.isProtectedFolder(folder.id) ||
+            state.isCurrentOutfitFolder(folder.id) ||
             folder.id == state.rootId ||
             folder.id == trashId ||
             folder.typeDefault == FOLDER_TYPE_TRASH ||
