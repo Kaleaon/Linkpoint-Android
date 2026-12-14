@@ -11,11 +11,50 @@ import java.util.UUID
  * [android.media.AudioTrack] instances.
  */
 class UiSoundPolicy(
-    private val clockMs: () -> Long = { System.currentTimeMillis() },
+    private val clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
     private val cooldownsMs: Map<UiSoundCategory, Long> = DEFAULT_COOLDOWNS_MS,
 ) {
     private val lock = Any()
     private val lastPlayedAtMs = EnumMap<UiSoundCategory, Long>(UiSoundCategory::class.java)
+
+    /**
+     * Non-mutating check that returns `true` when [effect] passes all mute, DND, sender, and
+     * cooldown checks without recording a playback timestamp. Call [recordPlayed] after playback
+     * is accepted.
+     */
+    fun canPlay(
+        effect: UiSoundEffect,
+        settings: AudioSettings,
+        doNotDisturb: Boolean = false,
+        respectDoNotDisturb: Boolean = true,
+        senderId: UUID? = null,
+        mutedIds: Set<UUID> = emptySet(),
+    ): Boolean {
+        if (!passesStaticGates(effect, settings, doNotDisturb, respectDoNotDisturb, senderId, mutedIds)) {
+            return false
+        }
+        val cooldownMs = cooldownsMs[effect.category] ?: 0L
+        if (cooldownMs <= 0L) {
+            return true
+        }
+        return synchronized(lock) {
+            val now = clockMs()
+            val last = lastPlayedAtMs[effect.category]
+            last == null || now - last >= cooldownMs
+        }
+    }
+
+    /**
+     * Records a successful playback timestamp for [category] so subsequent bursts within its
+     * cooldown window are debounced.
+     */
+    fun recordPlayed(category: UiSoundCategory) {
+        val cooldownMs = cooldownsMs[category] ?: 0L
+        if (cooldownMs <= 0L) return
+        synchronized(lock) {
+            lastPlayedAtMs[category] = clockMs()
+        }
+    }
 
     /**
      * Returns `true` when [effect] passes all mute, DND, sender, and cooldown checks, recording
@@ -29,13 +68,7 @@ class UiSoundPolicy(
         senderId: UUID? = null,
         mutedIds: Set<UUID> = emptySet(),
     ): Boolean {
-        if (settings.effectiveCategoryVolume(effect.category) <= MIN_AUDIBLE_VOLUME) {
-            return false
-        }
-        if (respectDoNotDisturb && doNotDisturb) {
-            return false
-        }
-        if (senderId != null && senderId in mutedIds) {
+        if (!passesStaticGates(effect, settings, doNotDisturb, respectDoNotDisturb, senderId, mutedIds)) {
             return false
         }
         val cooldownMs = cooldownsMs[effect.category] ?: 0L
@@ -52,6 +85,26 @@ class UiSoundPolicy(
                 true
             }
         }
+    }
+
+    private fun passesStaticGates(
+        effect: UiSoundEffect,
+        settings: AudioSettings,
+        doNotDisturb: Boolean,
+        respectDoNotDisturb: Boolean,
+        senderId: UUID?,
+        mutedIds: Set<UUID>,
+    ): Boolean {
+        if (settings.effectiveCategoryVolume(effect.category) <= MIN_AUDIBLE_VOLUME) {
+            return false
+        }
+        if (respectDoNotDisturb && doNotDisturb) {
+            return false
+        }
+        if (senderId != null && senderId in mutedIds) {
+            return false
+        }
+        return true
     }
 
     /** Clears recorded per-category cooldown timestamps (e.g. on disconnect or logout). */

@@ -52,6 +52,7 @@ import app.linkpoint.viewer.input.InputAxesState
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -241,6 +242,7 @@ fun PlanetScreen(
             ),
         )
     }
+    var showLeaveConfirm by remember(session) { mutableStateOf(false) }
     var rendererErrorDetail by remember {
         mutableStateOf(
             FilamentRuntimeState.initError?.let { err ->
@@ -249,26 +251,46 @@ fun PlanetScreen(
         )
     }
 
-    BackHandler {
-        host.leaveWorld()
-    }
-
     LaunchedEffect(session, fly) {
         inputController.setFly(fly)
+    }
+
+    val latestShowLeaveConfirm by rememberUpdatedState(showLeaveConfirm)
+
+    fun requestLeaveConfirm() {
+        host.worldInput.clearHeld()
+        inputController.resetForPause()
+        showLeaveConfirm = true
+    }
+
+    BackHandler(enabled = !showLeaveConfirm) {
+        requestLeaveConfirm()
     }
 
     LaunchedEffect(hudControlFocused) {
         host.worldInput.viewportFocused = !hudControlFocused
     }
 
+    LaunchedEffect(showLeaveConfirm) {
+        host.worldInput.overlayOpen = showLeaveConfirm
+        if (showLeaveConfirm) {
+            host.worldInput.clearHeld()
+            inputController.resetForPause()
+        } else {
+            inputController.syncOnResume(host.worldInput.axes.value, host.worldInput.config.value)
+        }
+    }
+
     DisposableEffect(lifecycleOwner, host.worldInput, inputController) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
-                    host.worldInput.overlayOpen = false
+                    host.worldInput.overlayOpen = latestShowLeaveConfirm
                     host.worldInput.viewportFocused = !hudControlFocused
                     host.worldInput.worldActive = true
-                    inputController.syncOnResume(host.worldInput.axes.value, host.worldInput.config.value)
+                    if (!latestShowLeaveConfirm) {
+                        inputController.syncOnResume(host.worldInput.axes.value, host.worldInput.config.value)
+                    }
                 }
 
                 Lifecycle.Event.ON_PAUSE -> {
@@ -282,13 +304,16 @@ fun PlanetScreen(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-            host.worldInput.overlayOpen = false
+            host.worldInput.overlayOpen = latestShowLeaveConfirm
             host.worldInput.viewportFocused = !hudControlFocused
             host.worldInput.worldActive = true
-            inputController.syncOnResume(host.worldInput.axes.value, host.worldInput.config.value)
+            if (!latestShowLeaveConfirm) {
+                inputController.syncOnResume(host.worldInput.axes.value, host.worldInput.config.value)
+            }
         }
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            host.worldInput.overlayOpen = false
             host.worldInput.worldActive = false
             host.worldInput.viewportFocused = true
             host.worldInput.clearHeld()
@@ -432,7 +457,7 @@ fun PlanetScreen(
                             )
                         }
                         ThemedButton(
-                            onClick = { host.leaveWorld() },
+                            onClick = { requestLeaveConfirm() },
                             variant = ThemedButtonVariant.OUTLINED,
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                             modifier = Modifier
@@ -670,6 +695,21 @@ fun PlanetScreen(
                 }
             }
         }
+    }
+
+    if (showLeaveConfirm) {
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.world_planet_leave_confirm_title),
+            message = stringResource(R.string.world_planet_leave_confirm_message, session.params.name),
+            confirmLabel = stringResource(R.string.world_planet_leave),
+            onConfirm = {
+                showLeaveConfirm = false
+                host.leaveWorld()
+            },
+            onDismiss = { showLeaveConfirm = false },
+            confirmTestTag = "planet_leave_confirm",
+            dismissTestTag = "planet_leave_dismiss",
+        )
     }
 }
 

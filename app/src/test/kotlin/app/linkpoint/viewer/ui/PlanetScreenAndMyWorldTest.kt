@@ -167,7 +167,9 @@ class PlanetScreenAndMyWorldTest {
 
         val _ = composeRule.onNodeWithTag("planet_leave").performClick()
         composeRule.waitForIdle()
-        assertNull("Leave button should clear worldSession", app.host.worldSession.value)
+        val _ = composeRule.onNodeWithTag("planet_leave_confirm").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertNull("Confirming leave should clear worldSession", app.host.worldSession.value)
     }
 
     @Test
