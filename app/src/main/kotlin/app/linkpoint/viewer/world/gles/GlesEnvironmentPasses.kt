@@ -12,6 +12,7 @@ import app.linkpoint.core.env.WaterFog
 import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.env.starAlpha
 import app.linkpoint.core.model.TerrainInfo
+import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
@@ -1387,7 +1388,6 @@ internal class GlesHudPass(
     )
     private val slots = LinkedHashMap<Long, GlesHudSlot>()
     private val orthoProj = FloatArray(16)
-    private val combinedModel = FloatArray(16)
     private var aspect: Float = 1f
 
     fun setViewport(
@@ -1456,7 +1456,7 @@ internal class GlesHudPass(
                 for (i in m.faces.indices) {
                     val buf = m.faces[i]
                     val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(i)
-                    val texId = if (app?.hasTexture == true) app.textureId else continue
+                    val texId = GlesHudDrawPlanner.preloadTextureId(app) ?: continue
                     if (!textures.isResidentFull(texId)) {
                         textures.enqueuePriority(
                             id = texId,
@@ -1473,19 +1473,7 @@ internal class GlesHudPass(
             textures.drainPriorityQueueAndCollectUploaded(maxItems = 6)
         }
 
-        // Lumiya's classic HUD pass: clear depth only so all HUDs draw cleanly over the 3D scene.
-        GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)
-        GLES20.glEnable(GLES20.GL_DEPTH_TEST)
-        GLES20.glDepthMask(true)
-        GLES20.glEnable(GLES20.GL_BLEND)
-        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
-        GLES20.glDisable(GLES20.GL_CULL_FACE)
-
-        program.use()
-        GLES20.glUniformMatrix4fv(program.uniform("uOrthoProj"), 1, false, orthoProj, 0)
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        GLES20.glUniform1i(program.uniform("uTex"), 0)
-
+        val candidates = ArrayList<GlesHudFaceCandidate<GlesMeshBuffer>>()
         for ((orderIndex, pair) in drawSlots.withIndex()) {
             val (slot, rootObj) = pair
             val ext = slot.extents ?: continue
@@ -1500,37 +1488,68 @@ internal class GlesHudPass(
                 anchorZ = point?.anchorZ ?: 0f,
                 aspect = aspect,
                 zOffset = orderIndex * SharedHudPassCoordinator.HUD_LAYER_Z_STEP,
+                zSlabDepth = SharedHudPassCoordinator.HUD_LAYER_Z_SLAB,
             )
             for (m in slot.members) {
                 val liveObj = session.scene.get(m.obj.localId) ?: m.obj
-                Matrix.multiplyMM(combinedModel, 0, fit, 0, m.localMatrix, 0)
-                GLES20.glUniformMatrix4fv(program.uniform("uModel"), 1, false, combinedModel, 0)
+                val modelMatrix = FloatArray(16)
+                Matrix.multiplyMM(modelMatrix, 0, fit, 0, m.localMatrix, 0)
+                val viewZ = modelMatrix[14]
                 for (i in m.faces.indices) {
                     val buf = m.faces[i]
                     val app = liveObj.textures?.face(buf.faceIndex) ?: m.apps.getOrNull(i)
-                    val c = app?.color ?: floatArrayOf(1f, 1f, 1f, 1f)
-                    if (c[3] < 0.01f) continue
-                    val texId = if (app?.hasTexture == true) app.textureId else null
-                    val tex = texId?.let { textures.peekResident(it) ?: textures.get(it, highPriority = true) }
-                    if (tex?.isFullyTransparent == true) continue
-                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex?.glId ?: textures.whiteTextureId)
-                    GLES20.glUniform4f(program.uniform("uColor"), c[0], c[1], c[2], c[3])
-                    GLES20.glUniform4f(
-                        program.uniform("uUvTransform"),
-                        app?.repeatU ?: 1f,
-                        app?.repeatV ?: 1f,
-                        app?.offsetU ?: 0f,
-                        app?.offsetV ?: 0f,
+                    candidates += GlesHudFaceCandidate(
+                        orderIndex = orderIndex,
+                        viewZ = viewZ,
+                        modelMatrix = modelMatrix,
+                        mesh = buf,
+                        appearance = app,
                     )
-                    val rot = app?.rotation ?: 0f
-                    GLES20.glUniform2f(program.uniform("uUvRot"), cos(rot), sin(rot))
-                    GLES20.glUniform1f(program.uniform("uAlphaCutoff"), 0.01f)
-                    GlesGeometryBuilder.drawMesh(program, buf)
                 }
             }
         }
-        GLES20.glDisable(GLES20.GL_BLEND)
+
+        val plan = GlesHudDrawPlanner.plan(
+            candidates = candidates,
+            whiteTextureId = textures.whiteTextureId,
+            resolveTexture = { texId ->
+                textures.peekResident(texId) ?: textures.get(texId, highPriority = true)
+            },
+        )
+        executeDrawPlan(program, plan, RealGlesHudDrawOps)
         return snapshotsDirty
+    }
+
+    private fun executeDrawPlan(
+        program: GlesProgram,
+        plan: GlesHudDrawPlan<GlesMeshBuffer>,
+        ops: GlesHudDrawOps,
+    ) {
+        GlesHudDrawPlanner.execute(
+            plan = plan,
+            ops = ops,
+            onPrepareProgram = {
+                program.use()
+                GLES20.glUniformMatrix4fv(program.uniform("uOrthoProj"), 1, false, orthoProj, 0)
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+                GLES20.glUniform1i(program.uniform("uTex"), 0)
+            },
+            onDrawCommand = { cmd ->
+                GLES20.glUniformMatrix4fv(program.uniform("uModel"), 1, false, cmd.modelMatrix, 0)
+                ops.bindTexture2d(cmd.glTextureId)
+                GLES20.glUniform4f(program.uniform("uColor"), cmd.r, cmd.g, cmd.b, cmd.a)
+                GLES20.glUniform4f(
+                    program.uniform("uUvTransform"),
+                    cmd.repeatU,
+                    cmd.repeatV,
+                    cmd.offsetU,
+                    cmd.offsetV,
+                )
+                GLES20.glUniform2f(program.uniform("uUvRot"), cos(cmd.rotation), sin(cmd.rotation))
+                GLES20.glUniform1f(program.uniform("uAlphaCutoff"), cmd.alphaCutoff)
+                GlesGeometryBuilder.drawMesh(program, cmd.mesh)
+            },
+        )
     }
 
     fun pickAt(
@@ -1715,4 +1734,158 @@ internal class GlesHudPass(
     }
 
     fun destroy() = clearMembers()
+}
+
+internal data class GlesHudFaceCandidate<T>(
+    val orderIndex: Int,
+    val viewZ: Float,
+    val modelMatrix: FloatArray,
+    val mesh: T,
+    val appearance: FaceAppearance?,
+)
+
+internal data class GlesHudDrawCommand<T>(
+    val orderIndex: Int,
+    val viewZ: Float,
+    val modelMatrix: FloatArray,
+    val mesh: T,
+    val glTextureId: Int,
+    val r: Float,
+    val g: Float,
+    val b: Float,
+    val a: Float,
+    val repeatU: Float,
+    val repeatV: Float,
+    val offsetU: Float,
+    val offsetV: Float,
+    val rotation: Float,
+    val alphaCutoff: Float,
+)
+
+internal data class GlesHudDrawPlan<T>(
+    val opaque: List<GlesHudDrawCommand<T>>,
+    val blended: List<GlesHudDrawCommand<T>>,
+)
+
+internal interface GlesHudDrawOps {
+    fun clearDepthBuffer()
+    fun enableDepthTest()
+    fun disableCullFace()
+    fun depthMask(flag: Boolean)
+    fun enableBlend()
+    fun disableBlend()
+    fun blendFuncSrcAlphaOneMinusSrcAlpha()
+    fun bindTexture2d(glTextureId: Int)
+}
+
+private object RealGlesHudDrawOps : GlesHudDrawOps {
+    override fun clearDepthBuffer() = GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)
+    override fun enableDepthTest() = GLES20.glEnable(GLES20.GL_DEPTH_TEST)
+    override fun disableCullFace() = GLES20.glDisable(GLES20.GL_CULL_FACE)
+    override fun depthMask(flag: Boolean) = GLES20.glDepthMask(flag)
+    override fun enableBlend() = GLES20.glEnable(GLES20.GL_BLEND)
+    override fun disableBlend() = GLES20.glDisable(GLES20.GL_BLEND)
+    override fun blendFuncSrcAlphaOneMinusSrcAlpha() = GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+    override fun bindTexture2d(glTextureId: Int) = GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, glTextureId)
+}
+
+internal object GlesHudDrawPlanner {
+    private val DEFAULT_WHITE = floatArrayOf(1f, 1f, 1f, 1f)
+
+    /** Returns the texture UUID to pre-upload for [app], skipping unset and invisible sentinel textures. */
+    fun preloadTextureId(app: FaceAppearance?): UUID? {
+        if (app?.hasTexture != true) return null
+        val texId = app.textureId
+        return if (AvatarTextureSlots.isInvisibleTexture(texId)) null else texId
+    }
+
+    /**
+     * Filter invisible/fully-transparent HUD faces, classify remaining faces via [AlphaResolver.resolve],
+     * and partition into opaque and back-to-front blended draw lists.
+     */
+    fun <T> plan(
+        candidates: List<GlesHudFaceCandidate<T>>,
+        whiteTextureId: Int,
+        resolveTexture: (UUID) -> GlesTexture?,
+    ): GlesHudDrawPlan<T> {
+        val opaque = ArrayList<GlesHudDrawCommand<T>>(candidates.size)
+        val blended = ArrayList<GlesHudDrawCommand<T>>()
+        for (candidate in candidates) {
+            val app = candidate.appearance
+            val c = app?.color ?: DEFAULT_WHITE
+            if (c[3] < 0.01f) continue
+            val texId = if (app?.hasTexture == true) app.textureId else null
+            if (AvatarTextureSlots.isInvisibleTexture(texId)) continue
+            val tex = texId?.let(resolveTexture)
+            if (tex?.isFullyTransparent == true) continue
+            val resolvedAlpha = AlphaResolver.resolve(
+                hud = true,
+                isInvisibleTexture = false,
+                faceAlpha = c[3],
+                textureHasAlpha = tex?.hasAlpha == true,
+                textureFullyTransparent = false,
+            )
+            val cmd = GlesHudDrawCommand(
+                orderIndex = candidate.orderIndex,
+                viewZ = candidate.viewZ,
+                modelMatrix = candidate.modelMatrix,
+                mesh = candidate.mesh,
+                glTextureId = tex?.glId ?: whiteTextureId,
+                r = c[0],
+                g = c[1],
+                b = c[2],
+                a = c[3],
+                repeatU = app?.repeatU ?: 1f,
+                repeatV = app?.repeatV ?: 1f,
+                offsetU = app?.offsetU ?: 0f,
+                offsetV = app?.offsetV ?: 0f,
+                rotation = app?.rotation ?: 0f,
+                alphaCutoff = if (resolvedAlpha.isBlended) 0.01f else 0f,
+            )
+            if (resolvedAlpha.isBlended) {
+                blended += cmd
+            } else {
+                opaque += cmd
+            }
+        }
+        blended.sortWith(compareBy<GlesHudDrawCommand<T>>({ it.orderIndex }, { it.viewZ }))
+        return GlesHudDrawPlan(opaque = opaque, blended = blended)
+    }
+
+    /**
+     * Execute the two-phase HUD pass (opaque with depth writes enabled, then blended with
+     * depth writes disabled) and always restore `glDepthMask(true)` and `GL_BLEND` disabled.
+     */
+    fun <T> execute(
+        plan: GlesHudDrawPlan<T>,
+        ops: GlesHudDrawOps,
+        onPrepareProgram: () -> Unit,
+        onDrawCommand: (GlesHudDrawCommand<T>) -> Unit,
+    ) {
+        // Lumiya's classic HUD pass: clear depth only so all HUDs draw cleanly over the 3D scene.
+        ops.clearDepthBuffer()
+        ops.enableDepthTest()
+        ops.disableCullFace()
+        try {
+            onPrepareProgram()
+            if (plan.opaque.isNotEmpty()) {
+                ops.disableBlend()
+                ops.depthMask(true)
+                for (cmd in plan.opaque) {
+                    onDrawCommand(cmd)
+                }
+            }
+            if (plan.blended.isNotEmpty()) {
+                ops.enableBlend()
+                ops.blendFuncSrcAlphaOneMinusSrcAlpha()
+                ops.depthMask(false)
+                for (cmd in plan.blended) {
+                    onDrawCommand(cmd)
+                }
+            }
+        } finally {
+            ops.depthMask(true)
+            ops.disableBlend()
+        }
+    }
 }

@@ -168,6 +168,7 @@ class HudRenderer(
                 anchorZ = point?.anchorZ ?: 0f,
                 aspect = aspect,
                 zOffset = orderIndex * SharedHudPassCoordinator.HUD_LAYER_Z_STEP,
+                zSlabDepth = SharedHudPassCoordinator.HUD_LAYER_Z_SLAB,
             )
             tm.setTransform(tm.getInstance(slot.rootEntity), m)
             for ((localId, d) in slot.members) {
