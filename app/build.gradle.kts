@@ -38,6 +38,7 @@ class RobolectricOfflineArgProvider(
 android {
     namespace = "app.linkpoint.viewer"
     compileSdk = 37
+    ndkVersion = "28.2.13676358"
 
     fun readDotEnvValue(
         dotEnvText: String?,
