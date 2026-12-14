@@ -519,7 +519,7 @@ class ViewerSession(
         cofVersionProvider = { currentOutfitFolderId()?.let { _inventory.value.folders[it]?.version } },
         refreshCof = {
             val cofId = currentOutfitFolderId() ?: return@AppearanceBakeCoordinator null
-            fetchInventoryFolder(cofId)
+            fetchInventoryFolder(cofId, force = true)
             _inventory.value.folders[cofId]?.version
         },
         sendLegacyAppearance = { isRebake -> scheduleLegacyBake(isRebake, emptySet()) },
@@ -3404,6 +3404,10 @@ class ViewerSession(
                     val effects = rlva.processCommand(m.sourceId, m.fromName, m.message)
                     _rlvaRestrictions.value = rlva.activeRestrictions()
                     _rlvaVisionSphere.value = rlva.visionSphereState()
+                    if (!rlva.canFly() && (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L || _locomotion.value.isFlying)) {
+                        clearFlightState(clearPending = true)
+                        if (_state.value == ConnectionState.CONNECTED) sendAgentUpdate()
+                    }
                     dispatchRlvaEffects(effects)
                     return
                 }
@@ -7449,6 +7453,7 @@ class ViewerSession(
         val c = circuit ?: return
         stopAutoPilot()
         pendingSitRequest = null
+        pendingGroundSitAfterStand = false
         standUpLatchUntilMs = 0L
         val now = monotonicClock()
         pendingSitRequest = PendingSitRequest(
@@ -7478,6 +7483,14 @@ class ViewerSession(
             if (targetPos != null) {
                 val now = monotonicClock()
                 val priorOffset = pendingSitRequest?.offset ?: Vec3.ZERO
+                if (_isSeated.value) {
+                    if (!rlva.canUnsit()) {
+                        pendingSitRequest = null
+                        _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
+                        return
+                    }
+                    standUpInternal()
+                }
                 pendingSitRequest = PendingSitRequest(
                     targetId = m.targetId,
                     offset = priorOffset,
@@ -7506,6 +7519,7 @@ class ViewerSession(
     private fun confirmSit(response: Incoming.AvatarSitResponse) {
         val c = circuit ?: return
         pendingSitRequest = null
+        pendingGroundSitAfterStand = false
         stopAutoPilot()
         standUpLatchUntilMs = 0L
         sitOnGroundLatchUntilMs = 0L
@@ -7540,6 +7554,7 @@ class ViewerSession(
     private fun standUpInternal() {
         lovense.onSafetyStop("Stand up")
         cancelPendingSit(stopWalkToSitAutoPilot = true)
+        pendingGroundSitAfterStand = false
         _sitCamera.value = null
         val now = monotonicClock()
         pendingSitState = false
@@ -7571,17 +7586,8 @@ class ViewerSession(
         return true
     }
 
-    /** Request to sit on the ground. Respects RLVa `@sit=n` and `@unsit=n` while seated. */
-    fun sitOnGround(): Boolean {
-        if (_state.value != ConnectionState.CONNECTED) return false
-        if (!rlva.canSit()) {
-            _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa"))
-            return false
-        }
-        if (_isSeated.value && !rlva.canUnsit()) {
-            _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
-            return false
-        }
+    private fun beginGroundSitLatch() {
+        pendingGroundSitAfterStand = false
         cancelPendingSit(stopWalkToSitAutoPilot = true)
         _sitCamera.value = null
         val now = monotonicClock()
@@ -7605,6 +7611,26 @@ class ViewerSession(
         }
         sendAgentUpdate()
         agentUpdateWake.trySend(Unit)
+    }
+
+    /** Request to sit on the ground. Respects RLVa `@sit=n` and `@unsit=n` while seated. */
+    fun sitOnGround(): Boolean {
+        if (_state.value != ConnectionState.CONNECTED) return false
+        if (!rlva.canSit()) {
+            _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa"))
+            return false
+        }
+        val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+        if ((_isSeated.value || parented) && !rlva.canUnsit()) {
+            _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
+            return false
+        }
+        if ((_isSeated.value && !_isGroundSitting.value) || parented || pendingGroundSitAfterStand) {
+            standUpInternal()
+            pendingGroundSitAfterStand = true
+            return true
+        }
+        beginGroundSitLatch()
         return true
     }
 
@@ -16523,8 +16549,9 @@ class ViewerSession(
             horizDist
         }
         val yaw = if (horizDist > 0.05f) kotlin.math.atan2(dy.toDouble(), dx.toDouble()).toFloat() else bodyYaw
-        val wasFlying = _isFlying.value || (controlFlags and AgentControl.FLY) != 0L
-        val verticalArrived = !hasTargetZ || kotlin.math.abs(dz) <= AUTOPILOT_ARRIVAL_Z_TOLERANCE
+        val canFly = rlva.canFly()
+        val wasFlying = canFly && (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L)
+        val verticalArrived = !canFly || !hasTargetZ || kotlin.math.abs(dz) <= AUTOPILOT_ARRIVAL_Z_TOLERANCE
 
         when (ap) {
             is AutoPilotState.WalkingTo -> {
@@ -16553,7 +16580,7 @@ class ViewerSession(
             }
         }
 
-        val shouldFly = wasFlying || (hasTargetZ && kotlin.math.abs(dz) > AUTOPILOT_ARRIVAL_Z_TOLERANCE)
+        val shouldFly = canFly && (wasFlying || (hasTargetZ && kotlin.math.abs(dz) > AUTOPILOT_ARRIVAL_Z_TOLERANCE))
         val up = when {
             shouldFly && dz > AUTOPILOT_VERTICAL_THRUST_Z -> 1
             shouldFly && dz < -AUTOPILOT_VERTICAL_THRUST_Z -> -1
@@ -16790,6 +16817,8 @@ class ViewerSession(
     @Volatile internal var sitOnGroundLatchUntilMs = 0L
         private set
 
+    @Volatile private var pendingGroundSitAfterStand = false
+
     @Volatile private var primaryFireHeld = false
 
     @Volatile private var primaryFireMouselook = false
@@ -16952,6 +16981,7 @@ class ViewerSession(
         pendingSitRequest = null
         pendingSitState = null
         pendingSitUntilMs = 0L
+        pendingGroundSitAfterStand = false
         standUpLatchUntilMs = 0L
         sitOnGroundLatchUntilMs = 0L
         if (clearSeatedState) {
@@ -17077,14 +17107,16 @@ class ViewerSession(
             if (_autoPilot.value !is AutoPilotState.Idle) {
                 _autoPilot.value = AutoPilotState.Idle
             }
+            pendingGroundSitAfterStand = false
             cancelPendingSit()
         }
         val scriptCtrl = _scriptControls.value
+        val effectiveFly = fly && !_isSeated.value && rlva.canFly()
         val prevFlying = _isFlying.value
-        if (fly != prevFlying) {
-            pendingFlyState = fly
+        if (effectiveFly != prevFlying) {
+            pendingFlyState = effectiveFly
             pendingFlyUntilMs = clock() + FLY_TRANSITION_GRACE_MS
-            _isFlying.value = fly
+            _isFlying.value = effectiveFly
         }
         var f = 0L
         if (forward > 0) {
@@ -17109,7 +17141,7 @@ class ViewerSession(
             f = f or AgentControl.YAW_NEG
             if (!scriptCtrl.isBlocked(AgentControl.YAW_NEG)) f = f or AgentControl.TURN_RIGHT
         }
-        if (fly) f = f or AgentControl.FLY
+        if (effectiveFly) f = f or AgentControl.FLY
         if (mouselook) f = f or AgentControl.MOUSELOOK
         val forwardBlocked = (forward > 0 && scriptCtrl.isBlocked(AgentControl.AT_POS)) ||
             (forward < 0 && scriptCtrl.isBlocked(AgentControl.AT_NEG))
@@ -17132,7 +17164,7 @@ class ViewerSession(
         if (fastRequested) {
             if (localForward != 0) f = f or AgentControl.FAST_AT
             if (localStrafe != 0) f = f or AgentControl.FAST_LEFT
-            if (fly && localUp != 0) f = f or AgentControl.FAST_UP
+            if (effectiveFly && localUp != 0) f = f or AgentControl.FAST_UP
         }
 
         if (primaryFire) {
@@ -17152,14 +17184,14 @@ class ViewerSession(
         bodyYaw = yaw
         val seated = _isSeated.value
         val groundSitting = _isGroundSitting.value
-        val clearPosture = fly || seated || groundSitting
+        val clearPosture = effectiveFly || seated || groundSitting
         _locomotion.update { cur ->
             AoLocomotionState(
                 forward = localForward,
                 strafe = localStrafe,
                 up = localUp,
                 turn = localTurn,
-                isFlying = fly,
+                isFlying = effectiveFly,
                 isRunning = runActive,
                 isSeated = seated,
                 isGroundSitting = groundSitting,
@@ -17268,6 +17300,7 @@ class ViewerSession(
                 _isGroundSitting.value = simGroundSitting
             } else if (now >= pendingSitUntilMs) {
                 pendingSitState = null
+                pendingGroundSitAfterStand = false
                 standUpLatchUntilMs = 0L
                 sitOnGroundLatchUntilMs = 0L
                 if (!parented) {
@@ -17288,6 +17321,12 @@ class ViewerSession(
             }
             _isSeated.value = simSeated
             _isGroundSitting.value = simGroundSitting
+        }
+        if (pendingGroundSitAfterStand && !simSeated) {
+            pendingGroundSitAfterStand = false
+            if (_state.value == ConnectionState.CONNECTED && rlva.canSit()) {
+                beginGroundSitLatch()
+            }
         }
         if (_isSeated.value) {
             if (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L || _locomotion.value.isFlying) {
@@ -17414,6 +17453,8 @@ class ViewerSession(
         private const val SIT_ON_GROUND_LATCH_MS = 600L
         private const val AGENT_UPDATE_ACTIVE_MS = 100L
         private const val AGENT_UPDATE_IDLE_MS = 1_000L
+        private const val PASSIVE_CONTROL_FLAGS_MASK =
+            AgentControl.FLY or AgentControl.MOUSELOOK or AgentControl.AWAY
         private const val MAX_CAP_REFRESHES = 4
 
         /** Seed-gone re-probes (1+2+4+8s backoff, ~15s total) before disconnecting for re-login. */
@@ -17537,9 +17578,10 @@ class ViewerSession(
         val now = monotonicClock()
         val standUpUntil = standUpLatchUntilMs
         val sitOnGroundUntil = sitOnGroundLatchUntilMs
+        val hasActiveInput = (controlFlags and PASSIVE_CONTROL_FLAGS_MASK.inv()) != 0L ||
+            _autoPilot.value !is AutoPilotState.Idle
         return if (
-            controlFlags != 0L ||
-            _autoPilot.value !is AutoPilotState.Idle ||
+            (!_agentPaused.value && hasActiveInput) ||
             (standUpUntil != 0L && now < standUpUntil) ||
             (sitOnGroundUntil != 0L && now < sitOnGroundUntil)
         ) {
