@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterPrim
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
+import app.linkpoint.viewer.world.shared.SharedProjectedWorldLabelCoordinator
 import app.linkpoint.viewer.world.shared.WorldLabelProjector
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -314,14 +315,16 @@ class ProjectedWorldLabelsTest {
         val engine = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderEngine.kt")
         val filament = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
         val gles = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val coordinator = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedProjectedWorldLabelCoordinator.kt")
         val screen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
         val quickPrefs = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt")
         val prefs = readAppSource("src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt")
         val host = readAppSource("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
 
         assertTrue(engine.contains("val projectedWorldLabels: StateFlow<List<ProjectedWorldLabel>>"))
-        assertTrue(filament.contains("WorldLabelProjector.projectLabels("))
-        assertTrue(gles.contains("WorldLabelProjector.projectLabels("))
+        assertTrue(filament.contains("SharedProjectedWorldLabelCoordinator"))
+        assertTrue(gles.contains("SharedProjectedWorldLabelCoordinator"))
+        assertTrue(coordinator.contains("WorldLabelProjector.projectLabels("))
 
         // Overlay must be layered above WorldSurfaceView and beneath RLVa vision-sphere and WorldCenterReticle.
         val surfaceIdx = screen.indexOf("world_surface_view")
@@ -343,5 +346,311 @@ class ProjectedWorldLabelsTest {
         assertTrue(quickPrefs.contains("R.string.world_quick_prefs_avatar_nameplates"))
         assertTrue(quickPrefs.contains("quick_prefs_hover_text"))
         assertTrue(quickPrefs.contains("quick_prefs_avatar_nameplates"))
+    }
+
+    @Test
+    fun `coordinator throttles updates within MIN_UPDATE_INTERVAL_NANOS and projects after interval`() {
+        val store = SceneStore()
+        store.putForTest(
+            SimObject(
+                localId = 10L,
+                fullId = UUID(3L, 10L),
+                pcode = PCode.PRIM,
+                position = Vec3(10f, 0f, 2f),
+                text = "First Sign",
+                textColor = SimObject.DEFAULT_TEXT_COLOR,
+            ),
+        )
+        val pose = CameraPose(eye = Vec3(0f, 0f, 2f), center = Vec3(10f, 0f, 2f), up = Vec3(0f, 0f, 1f))
+        val coordinator = SharedProjectedWorldLabelCoordinator()
+        val t0 = 1_000_000_000L
+
+        coordinator.update(
+            scene = store,
+            selfAvatarId = null,
+            knownNameProvider = { null },
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = null,
+            viewportWidth = 1000,
+            viewportHeight = 2000,
+            nowNanos = t0,
+            destroyed = false,
+            cubemapPoseOverride = null,
+            stereoPreviewEnabled = false,
+            lastStereoEyes = null,
+        )
+        assertEquals(listOf("First Sign"), coordinator.projectedWorldLabels.value.map { it.text })
+
+        // Add a second object and update within the throttle window: must be skipped.
+        store.putForTest(
+            SimObject(
+                localId = 11L,
+                fullId = UUID(3L, 11L),
+                pcode = PCode.PRIM,
+                position = Vec3(12f, 0f, 2f),
+                text = "Second Sign",
+                textColor = SimObject.DEFAULT_TEXT_COLOR,
+            ),
+        )
+        coordinator.update(
+            scene = store,
+            selfAvatarId = null,
+            knownNameProvider = { null },
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = null,
+            viewportWidth = 1000,
+            viewportHeight = 2000,
+            nowNanos = t0 + WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS - 1L,
+            destroyed = false,
+            cubemapPoseOverride = null,
+            stereoPreviewEnabled = false,
+            lastStereoEyes = null,
+        )
+        assertEquals(listOf("First Sign"), coordinator.projectedWorldLabels.value.map { it.text })
+
+        // Once the throttle interval elapses, the new label is projected.
+        coordinator.update(
+            scene = store,
+            selfAvatarId = null,
+            knownNameProvider = { null },
+            pose = pose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = null,
+            viewportWidth = 1000,
+            viewportHeight = 2000,
+            nowNanos = t0 + WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS,
+            destroyed = false,
+            cubemapPoseOverride = null,
+            stereoPreviewEnabled = false,
+            lastStereoEyes = null,
+        )
+        assertEquals(listOf("First Sign", "Second Sign"), coordinator.projectedWorldLabels.value.map { it.text })
+    }
+
+    @Test
+    fun `coordinator prunes disabled label kinds immediately and resets throttle on flag toggle`() {
+        val store = SceneStore()
+        val friendId = UUID(4L, 2L)
+        store.putForTest(
+            SimObject(
+                localId = 2L,
+                fullId = friendId,
+                pcode = PCode.AVATAR,
+                position = Vec3(10f, 0f, 2f),
+                scale = Vec3(0.5f, 0.5f, 1.8f),
+            ),
+        )
+        store.putForTest(
+            SimObject(
+                localId = 10L,
+                fullId = UUID(4L, 10L),
+                pcode = PCode.PRIM,
+                position = Vec3(12f, 0f, 2f),
+                text = "Shop Info",
+                textColor = SimObject.DEFAULT_TEXT_COLOR,
+            ),
+        )
+        val pose = CameraPose(eye = Vec3(0f, 0f, 2.5f), center = Vec3(10f, 0f, 2.5f), up = Vec3(0f, 0f, 1f))
+        val names = mapOf(friendId to "Nova Lin")
+        val coordinator = SharedProjectedWorldLabelCoordinator()
+        val t0 = 2_000_000_000L
+
+        fun runUpdate(nowNanos: Long) {
+            coordinator.update(
+                scene = store,
+                selfAvatarId = null,
+                knownNameProvider = names::get,
+                pose = pose,
+                fovDegrees = 60f,
+                nearPlane = 0.1f,
+                farPlane = 128f,
+                selfLocalId = null,
+                viewportWidth = 1080,
+                viewportHeight = 2400,
+                nowNanos = nowNanos,
+                destroyed = false,
+                cubemapPoseOverride = null,
+                stereoPreviewEnabled = false,
+                lastStereoEyes = null,
+            )
+        }
+
+        runUpdate(t0)
+        assertEquals(
+            listOf(ProjectedWorldLabelKind.AVATAR_NAMEPLATE, ProjectedWorldLabelKind.HOVER_TEXT),
+            coordinator.projectedWorldLabels.value.map { it.kind },
+        )
+
+        // Disabling hover text prunes HOVER_TEXT immediately without waiting for the next frame.
+        coordinator.showHoverTextLabels = false
+        assertEquals(
+            listOf(ProjectedWorldLabelKind.AVATAR_NAMEPLATE),
+            coordinator.projectedWorldLabels.value.map { it.kind },
+        )
+
+        // Re-enabling resets the throttle timer so the very next update projects immediately.
+        coordinator.showHoverTextLabels = true
+        runUpdate(t0 + 1_000_000L)
+        assertEquals(
+            listOf(ProjectedWorldLabelKind.AVATAR_NAMEPLATE, ProjectedWorldLabelKind.HOVER_TEXT),
+            coordinator.projectedWorldLabels.value.map { it.kind },
+        )
+
+        // Disabling avatar nameplates via Quick Prefs prunes AVATAR_NAMEPLATE immediately.
+        coordinator.showAvatarNameplateLabels = false
+        assertEquals(
+            listOf(ProjectedWorldLabelKind.HOVER_TEXT),
+            coordinator.projectedWorldLabels.value.map { it.kind },
+        )
+
+        coordinator.showAvatarNameplateLabels = true
+        runUpdate(t0 + 2_000_000L)
+        assertEquals(2, coordinator.projectedWorldLabels.value.size)
+
+        // RLVa restriction (allowAvatarNameplateLabels = false) prunes AVATAR_NAMEPLATE immediately.
+        coordinator.allowAvatarNameplateLabels = false
+        assertEquals(
+            listOf(ProjectedWorldLabelKind.HOVER_TEXT),
+            coordinator.projectedWorldLabels.value.map { it.kind },
+        )
+
+        // Disabling hover text as well empties the list immediately.
+        coordinator.showHoverTextLabels = false
+        assertTrue(coordinator.projectedWorldLabels.value.isEmpty())
+    }
+
+    @Test
+    fun `coordinator projects stereo mode using left eye pose and half viewport width`() {
+        val store = SceneStore()
+        // Object at (10, 0, 2) with scale.z = 1 -> hover anchor at (10, 0, 2.75)
+        store.putForTest(
+            SimObject(
+                localId = 20L,
+                fullId = UUID(5L, 20L),
+                pcode = PCode.PRIM,
+                position = Vec3(10f, 0f, 2f),
+                scale = Vec3(1f, 1f, 1f),
+                text = "Stereo Target",
+                textColor = SimObject.DEFAULT_TEXT_COLOR,
+            ),
+        )
+        val monoPose = CameraPose(eye = Vec3(0f, 5f, 2.75f), center = Vec3(10f, 5f, 2.75f), up = Vec3(0f, 0f, 1f))
+        val leftEyePose = CameraPose(eye = Vec3(0f, 0f, 2.75f), center = Vec3(10f, 0f, 2.75f), up = Vec3(0f, 0f, 1f))
+        val rightEyePose = CameraPose(eye = Vec3(0f, -2f, 2.75f), center = Vec3(10f, -2f, 2.75f), up = Vec3(0f, 0f, 1f))
+        val coordinator = SharedProjectedWorldLabelCoordinator()
+
+        coordinator.update(
+            scene = store,
+            selfAvatarId = null,
+            knownNameProvider = { null },
+            pose = monoPose,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 128f,
+            selfLocalId = null,
+            viewportWidth = 1000,
+            viewportHeight = 2000,
+            nowNanos = 3_000_000_000L,
+            destroyed = false,
+            cubemapPoseOverride = null,
+            stereoPreviewEnabled = true,
+            lastStereoEyes = leftEyePose to rightEyePose,
+        )
+
+        val labels = coordinator.projectedWorldLabels.value
+        assertEquals(1, labels.size)
+        // Centered on the left eye half-viewport [0, 500] -> screenX ≈ 250f.
+        assertEquals(250f, labels[0].screenX, 0.5f)
+        assertEquals(1000f, labels[0].screenY, 0.5f)
+    }
+
+    @Test
+    fun `coordinator clears labels on destroyed, cubemap capture, non-positive viewport, and reset`() {
+        val store = SceneStore()
+        store.putForTest(
+            SimObject(
+                localId = 30L,
+                fullId = UUID(6L, 30L),
+                pcode = PCode.PRIM,
+                position = Vec3(10f, 0f, 2f),
+                text = "Visible Sign",
+                textColor = SimObject.DEFAULT_TEXT_COLOR,
+            ),
+        )
+        val pose = CameraPose(eye = Vec3(0f, 0f, 2f), center = Vec3(10f, 0f, 2f), up = Vec3(0f, 0f, 1f))
+        val coordinator = SharedProjectedWorldLabelCoordinator()
+        var now = 4_000_000_000L
+
+        fun runUpdate(
+            destroyed: Boolean = false,
+            cubemapPoseOverride: CameraPose? = null,
+            viewportWidth: Int = 1000,
+            viewportHeight: Int = 2000,
+        ) {
+            coordinator.update(
+                scene = store,
+                selfAvatarId = null,
+                knownNameProvider = { null },
+                pose = pose,
+                fovDegrees = 60f,
+                nearPlane = 0.1f,
+                farPlane = 128f,
+                selfLocalId = null,
+                viewportWidth = viewportWidth,
+                viewportHeight = viewportHeight,
+                nowNanos = now,
+                destroyed = destroyed,
+                cubemapPoseOverride = cubemapPoseOverride,
+                stereoPreviewEnabled = false,
+                lastStereoEyes = null,
+            )
+        }
+
+        // Initial projection
+        runUpdate()
+        assertEquals(1, coordinator.projectedWorldLabels.value.size)
+
+        // destroyed = true clears labels immediately
+        runUpdate(destroyed = true)
+        assertTrue(coordinator.projectedWorldLabels.value.isEmpty())
+
+        // Re-populate after throttle window
+        now += WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS
+        runUpdate()
+        assertEquals(1, coordinator.projectedWorldLabels.value.size)
+
+        // cubemapPoseOverride != null clears labels immediately
+        runUpdate(cubemapPoseOverride = pose)
+        assertTrue(coordinator.projectedWorldLabels.value.isEmpty())
+
+        // Re-populate after throttle window
+        now += WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS
+        runUpdate()
+        assertEquals(1, coordinator.projectedWorldLabels.value.size)
+
+        // Non-positive viewport clears labels immediately
+        runUpdate(viewportWidth = 0)
+        assertTrue(coordinator.projectedWorldLabels.value.isEmpty())
+
+        // Re-populate after throttle window, then verify reset() clears labels and throttle state
+        now += WorldLabelProjector.MIN_UPDATE_INTERVAL_NANOS
+        runUpdate()
+        assertEquals(1, coordinator.projectedWorldLabels.value.size)
+
+        coordinator.reset()
+        assertTrue(coordinator.projectedWorldLabels.value.isEmpty())
+
+        // Immediately after reset(), an update within MIN_UPDATE_INTERVAL_NANOS succeeds.
+        now += 1_000_000L
+        runUpdate()
+        assertEquals(1, coordinator.projectedWorldLabels.value.size)
     }
 }
