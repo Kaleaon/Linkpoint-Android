@@ -33,9 +33,22 @@ dependencies {
 tasks.test {
     useJUnit()
     maxHeapSize = "4g"
-    // Serial: OpenSim live tests share one simulator and avatar account;
-    // parallel forks log in concurrently and fail with LoginFailure.
-    maxParallelForks = 1
+    // Serial when live grid tests are enabled: OpenSim/SL live tests share one
+    // simulator and avatar account, so parallel forks collide with LoginFailure.
+    val isLiveTest =
+        providers
+            .environmentVariable("LINKPOINT_OPENSIM_LIVE")
+            .orNull
+            ?.trim()
+            ?.let { it == "1" || it.equals("true", ignoreCase = true) } == true ||
+            !providers.environmentVariable("OPENSIM_LOGIN_URL").orNull.isNullOrBlank() ||
+            !providers.environmentVariable("SL_USERNAME").orNull.isNullOrBlank()
+    maxParallelForks =
+        if (isLiveTest) {
+            1
+        } else {
+            (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+        }
     timeout.set(Duration.ofMinutes(20))
     testLogging {
         events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
