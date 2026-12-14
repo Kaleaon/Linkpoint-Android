@@ -35,6 +35,9 @@ object TextureEviction {
     /** One uploaded texture as the policy sees it. */
     class Entry(val id: UUID, val bytes: Long, val lastUsedFrame: Long)
 
+    /** One uploaded texture keyed by an arbitrary cache key (e.g. UUID + color space). */
+    class KeyedEntry<K : Any>(val key: K, val bytes: Long, val lastUsedFrame: Long)
+
     /**
      * Victims to evict, oldest-used first, so that admitting [incomingBytes] keeps the total
      * at or under [budgetBytes]. Entries in [usedThisFrame] are never returned. Returns an
@@ -47,15 +50,31 @@ object TextureEviction {
         incomingBytes: Long,
         budgetBytes: Long,
         usedThisFrame: Set<UUID>,
-    ): List<UUID> {
+    ): List<UUID> = selectVictimsKeyed(
+        entries = entries.map { KeyedEntry(it.id, it.bytes, it.lastUsedFrame) },
+        incomingBytes = incomingBytes,
+        budgetBytes = budgetBytes,
+        usedThisFrame = usedThisFrame,
+    )
+
+    /**
+     * Generic keyed variant of [selectVictims] so caches keyed by `(UUID, colorSpace)` can
+     * evict individual color-space variants independently without disturbing live sibling handles.
+     */
+    fun <K : Any> selectVictimsKeyed(
+        entries: List<KeyedEntry<K>>,
+        incomingBytes: Long,
+        budgetBytes: Long,
+        usedThisFrame: Set<K>,
+    ): List<K> {
         var over = entries.sumOf { it.bytes } + incomingBytes - budgetBytes
         if (over <= 0) return emptyList()
-        val victims = ArrayList<UUID>()
+        val victims = ArrayList<K>()
         // sortedBy is stable: equal lastUsedFrame keeps insertion order, so the choice is deterministic.
         for (e in entries.sortedBy { it.lastUsedFrame }) {
             if (over <= 0) break
-            if (e.id in usedThisFrame) continue
-            victims += e.id
+            if (e.key in usedThisFrame) continue
+            victims += e.key
             over -= e.bytes
         }
         return victims
@@ -73,6 +92,33 @@ object TextureEviction {
             return sum
         }
         return gpuBytes(data.width, data.height, data.pixelFormat)
+    }
+
+    /**
+     * Exact GPU bytes of an opaque texture uploaded in `RGB565` (2 bytes per pixel) across its
+     * mipmap pyramid — half the GPU memory of `RGBA8`.
+     */
+    fun gpuBytesRgb565(data: TextureData): Long {
+        if (data.levels.size > 1 || (data.width <= 1 && data.height <= 1)) {
+            var sum = 0L
+            for (level in data.levels) sum += (level.size.toLong() / 2L).coerceAtLeast(2L)
+            return sum
+        }
+        return gpuBytesRgb565(data.width, data.height)
+    }
+
+    /** Exact GPU bytes of a full `RGB565` mipmap pyramid from [width] x [height] down to 1x1 (2 B/px). */
+    fun gpuBytesRgb565(width: Int, height: Int): Long {
+        var sum = 0L
+        var w = width.coerceAtLeast(1)
+        var h = height.coerceAtLeast(1)
+        while (true) {
+            sum += w.toLong() * h.toLong() * 2L
+            if (w <= 1 && h <= 1) break
+            w = (w / 2).coerceAtLeast(1)
+            h = (h / 2).coerceAtLeast(1)
+        }
+        return sum
     }
 
     /**
@@ -101,7 +147,8 @@ object TextureEviction {
 }
 
 /**
- * Stateful O(1) LRU tracker for GPU texture eviction.
+ * Stateful O(1) LRU tracker for GPU texture eviction keyed by an arbitrary cache key [K]
+ * (e.g. `UUID` or `(UUID, TextureColorSpace)`).
  *
  * Maintains resident textures in an intrusive doubly-linked list ordered from oldest (`head`)
  * to newest (`tail`) `lastUsedFrame`, indexed by a [HashMap] for O(1) lookup, touch, resize,
@@ -109,19 +156,19 @@ object TextureEviction {
  * immediately in O(1) with zero allocations, and over-budget evictions walk only the oldest
  * entries from `head` in O(K + U) time (for `K` evicted victims and `U` entries used this frame).
  */
-class TextureLruTracker {
-    private class Node(
-        val id: UUID,
+open class KeyedTextureLruTracker<K : Any> {
+    private class Node<K : Any>(
+        val id: K,
         var bytes: Long,
         var lastUsedFrame: Long,
-        var prev: Node? = null,
-        var next: Node? = null,
+        var prev: Node<K>? = null,
+        var next: Node<K>? = null,
     )
 
-    private val nodes = HashMap<UUID, Node>()
-    private val usedThisFrame = HashSet<UUID>()
-    private var head: Node? = null
-    private var tail: Node? = null
+    private val nodes = HashMap<K, Node<K>>()
+    private val usedThisFrame = HashSet<K>()
+    private var head: Node<K>? = null
+    private var tail: Node<K>? = null
     private var frame: Long = 0L
 
     /** Exact GPU bytes currently accounted across all tracked textures. */
@@ -149,7 +196,7 @@ class TextureLruTracker {
      * so they remain eligible for eviction within the same frame if foreground uploads need space.
      */
     fun recordInsert(
-        id: UUID,
+        id: K,
         bytes: Long,
         markUsedThisFrame: Boolean = true,
     ) {
@@ -176,7 +223,7 @@ class TextureLruTracker {
      * Mark [id] as used in the current frame. Relinks the node to the LRU tail only when
      * `node.lastUsedFrame != frame`, avoiding redundant relinking on repeated same-frame lookups.
      */
-    fun recordTouch(id: UUID) {
+    fun recordTouch(id: K) {
         val node = nodes[id] ?: return
         usedThisFrame += id
         if (node.lastUsedFrame != frame) {
@@ -187,7 +234,7 @@ class TextureLruTracker {
 
     /** Update the accounted GPU byte size of an already-resident texture (e.g. preview-mip promotion). */
     fun recordResize(
-        id: UUID,
+        id: K,
         newBytes: Long,
     ) {
         val node = nodes[id] ?: return
@@ -197,13 +244,13 @@ class TextureLruTracker {
     }
 
     /** Return the accounted GPU bytes for [id], or `0L` if not tracked. */
-    fun bytesOf(id: UUID): Long = nodes[id]?.bytes ?: 0L
+    fun bytesOf(id: K): Long = nodes[id]?.bytes ?: 0L
 
     /** Return `true` if [id] is currently tracked. */
-    operator fun contains(id: UUID): Boolean = nodes.containsKey(id)
+    operator fun contains(id: K): Boolean = nodes.containsKey(id)
 
     /** Remove [id] from tracking and subtract its bytes in O(1). */
-    fun remove(id: UUID) {
+    fun remove(id: K) {
         val node = nodes.remove(id) ?: return
         unlink(node)
         usedThisFrame -= id
@@ -229,7 +276,7 @@ class TextureLruTracker {
     fun evictFor(
         incomingBytes: Long,
         budgetBytes: Long,
-        onEvict: (UUID) -> Unit,
+        onEvict: (K) -> Unit,
     ) {
         lastEvictInspectedNodes = 0
         if (bytesUsed + incomingBytes <= budgetBytes) return
@@ -248,7 +295,7 @@ class TextureLruTracker {
         }
     }
 
-    private fun appendTail(node: Node) {
+    private fun appendTail(node: Node<K>) {
         val oldTail = tail
         node.prev = oldTail
         node.next = null
@@ -260,7 +307,7 @@ class TextureLruTracker {
         tail = node
     }
 
-    private fun unlink(node: Node) {
+    private fun unlink(node: Node<K>) {
         val prev = node.prev
         val next = node.next
         if (prev == null) {
@@ -277,9 +324,12 @@ class TextureLruTracker {
         node.next = null
     }
 
-    private fun moveToTail(node: Node) {
+    private fun moveToTail(node: Node<K>) {
         if (node === tail) return
         unlink(node)
         appendTail(node)
     }
 }
+
+/** UUID-keyed specialization of [KeyedTextureLruTracker]. */
+class TextureLruTracker : KeyedTextureLruTracker<UUID>()
