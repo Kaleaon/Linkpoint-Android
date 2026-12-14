@@ -48,6 +48,60 @@ class ChatLogStore(
         }.getOrDefault(emptyList())
     }
 
+    /**
+     * Reads the active account's transcript log and returns bounded recent records grouped by
+     * `channelKey`, preserving chronological order within each channel.
+     *
+     * Retains at most [maxPerChannel] recent lines per channel and at most [maxThreads] most
+     * recently active non-local conversation threads (plus [CHANNEL_LOCAL] when present).
+     */
+    fun loadRecentByChannel(
+        accountKey: String,
+        maxPerChannel: Int = DEFAULT_HYDRATION_MAX_PER_CHANNEL,
+        maxThreads: Int = DEFAULT_HYDRATION_MAX_THREADS,
+    ): Map<String, List<ChatLogRecord>> {
+        if (maxPerChannel <= 0 || maxThreads <= 0) return emptyMap()
+        val all = loadAll(accountKey)
+        if (all.isEmpty()) return emptyMap()
+
+        val perChannel = LinkedHashMap<String, ArrayDeque<ChatLogRecord>>()
+        val lastTimestamp = HashMap<String, Long>()
+        for (record in all) {
+            val key = record.channelKey
+            if (key.isBlank()) continue
+            val deque = perChannel.getOrPut(key) { ArrayDeque(minOf(maxPerChannel, 16)) }
+            if (deque.size >= maxPerChannel) {
+                deque.removeFirst()
+            }
+            deque.addLast(record)
+            val prevTs = lastTimestamp[key] ?: Long.MIN_VALUE
+            if (record.timestampMs >= prevTs) {
+                lastTimestamp[key] = record.timestampMs
+            }
+        }
+
+        val result = LinkedHashMap<String, List<ChatLogRecord>>()
+        perChannel[CHANNEL_LOCAL]?.let { localRecords ->
+            if (localRecords.isNotEmpty()) {
+                result[CHANNEL_LOCAL] = localRecords.toList()
+            }
+        }
+
+        val recentThreadKeys = perChannel.keys
+            .asSequence()
+            .filter { it != CHANNEL_LOCAL }
+            .sortedByDescending { lastTimestamp[it] ?: Long.MIN_VALUE }
+            .take(maxThreads)
+
+        for (key in recentThreadKeys) {
+            val records = perChannel[key] ?: continue
+            if (records.isNotEmpty()) {
+                result[key] = records.toList()
+            }
+        }
+        return result
+    }
+
     fun clear(accountKey: String) = synchronized(lock) {
         val file = fileForAccount(accountKey)
         if (file.exists()) {
@@ -70,6 +124,8 @@ class ChatLogStore(
     companion object {
         const val CHANNEL_ALL = "all"
         const val CHANNEL_LOCAL = "local"
+        const val DEFAULT_HYDRATION_MAX_PER_CHANNEL = 50
+        const val DEFAULT_HYDRATION_MAX_THREADS = 20
         private const val MAX_LOG_BYTES = 4L * 1024L * 1024L
         private const val MAX_RETAINED_LINES = 8_000
         private val exportTimeFmt: DateTimeFormatter =

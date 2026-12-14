@@ -100,6 +100,43 @@ class HudTest {
         assertEquals(0.5f, left.x, 1e-5f)
     }
 
+    @Test fun fitCompressesThickStackedHudsIntoDisjointZSlabs() {
+        val zStep = 0.02f
+        val maxDepth = 0.015f
+        val thick = HudExtents(Vec3(-0.25f, -0.2f, -0.1f), Vec3(0.75f, 0.2f, 0.1f))
+        val backHud = HudLayout.fitMatrix(thick, userScale = 1f, offsetH = 0f, offsetV = 0f, zOffset = 0f, maxDepth = maxDepth)
+        val frontHud = HudLayout.fitMatrix(thick, userScale = 1f, offsetH = 0f, offsetV = 0f, zOffset = zStep, maxDepth = maxDepth)
+
+        val backNear = HudLayout.applyMatrix(backHud, Vec3(thick.min.x, thick.centreY, thick.centreZ))
+        val backMid = HudLayout.applyMatrix(backHud, Vec3(0.25f, thick.centreY, thick.centreZ))
+        val backFar = HudLayout.applyMatrix(backHud, Vec3(thick.max.x, thick.centreY, thick.centreZ))
+        assertEquals(0f, backNear.z, 1e-6f)
+        assertEquals(-0.0075f, backMid.z, 1e-6f)
+        assertEquals(-maxDepth, backFar.z, 1e-6f)
+
+        val frontNear = HudLayout.applyMatrix(frontHud, Vec3(thick.min.x, thick.centreY, thick.centreZ))
+        val frontFar = HudLayout.applyMatrix(frontHud, Vec3(thick.max.x, thick.centreY, thick.centreZ))
+        assertEquals(zStep, frontNear.z, 1e-6f)
+        assertEquals(zStep - maxDepth, frontFar.z, 1e-6f)
+        assertTrue(
+            "Front HUD farthest face (${frontFar.z}) must stay strictly in front of back HUD nearest face (${backNear.z})",
+            frontFar.z > backNear.z,
+        )
+        assertEquals(0.005f, frontFar.z - backNear.z, 1e-6f)
+
+        // Thin prims (sizeX < maxDepth) and zero-depth quads keep unit X scale with no division by zero.
+        val thin = HudExtents(Vec3(0.01f, -0.2f, -0.1f), Vec3(0.018f, 0.2f, 0.1f))
+        val thinMat = HudLayout.fitMatrix(thin, userScale = 1f, offsetH = 0f, offsetV = 0f, zOffset = zStep, maxDepth = maxDepth)
+        assertEquals(-1f, thinMat[2], 1e-6f)
+        assertEquals(zStep, HudLayout.applyMatrix(thinMat, Vec3(thin.min.x, 0f, 0f)).z, 1e-6f)
+        assertEquals(zStep - thin.sizeX, HudLayout.applyMatrix(thinMat, Vec3(thin.max.x, 0f, 0f)).z, 1e-6f)
+
+        val flat = HudExtents(Vec3(0.05f, -0.2f, -0.1f), Vec3(0.05f, 0.2f, 0.1f))
+        val flatMat = HudLayout.fitMatrix(flat, userScale = 1f, offsetH = 0f, offsetV = 0f, zOffset = zStep, maxDepth = maxDepth)
+        assertEquals(-1f, flatMat[2], 1e-6f)
+        assertEquals(zStep, HudLayout.applyMatrix(flatMat, Vec3(flat.min.x, 0f, 0f)).z, 1e-6f)
+    }
+
     @Test fun fitMapsSlAxesToScreenAxes() {
         // Unit extents already centred: pure axis map at scale 1.
         val e = HudExtents(Vec3(0f, -0.5f, -0.5f), Vec3(0f, 0.5f, 0.5f))

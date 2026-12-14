@@ -634,4 +634,133 @@ class MonotonicCircuitAndPauseTest {
             }
         }
     }
+
+    @Test
+    fun passiveHoverAndMouselookThrottleInForegroundAndBackgroundPauseWhileActiveInputStaysAt100Ms(): Unit = runBlocking {
+        FakeSim("PassiveFlagsSim").use { sim ->
+            val fakeMono = AtomicLong(1_000L)
+            val sc = scope()
+            val session = ViewerSession(
+                http = noHttp,
+                scope = sc,
+                monotonicClock = fakeMono::get,
+                backgroundPauseDelayMs = 10_000L,
+                foregroundIdleUpdateIntervalMs = 1_000L,
+                backgroundIdleUpdateIntervalMs = 2_000L,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(login(sim.socket.localPort, sim.agent))
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                assertEquals(1_000L, session.agentUpdateDelayMs())
+
+                // Foreground stationary hovering throttles to foreground idle cadence (1,000ms).
+                session.setMovement(forward = 0, strafe = 0, fly = true)
+                assertTrue(session.isFlying.value)
+                assertEquals(1_000L, session.agentUpdateDelayMs())
+
+                // Foreground stationary Mouselook (with or without FLY) throttles to foreground idle cadence (1,000ms).
+                session.setMovement(forward = 0, strafe = 0, fly = false, mouselook = true)
+                assertEquals(1_000L, session.agentUpdateDelayMs())
+                session.setMovement(forward = 0, strafe = 0, fly = true, mouselook = true)
+                assertEquals(1_000L, session.agentUpdateDelayMs())
+
+                // Foreground active movement and primary fire (standard and Mouselook) keep 100ms cadence.
+                session.setMovement(forward = 1, strafe = 0, fly = true)
+                assertEquals(100L, session.agentUpdateDelayMs())
+                session.setMovement(forward = 0, strafe = 0, fly = false, mouselook = false, primaryFire = true)
+                assertEquals(100L, session.agentUpdateDelayMs())
+                session.setMovement(forward = 0, strafe = 0, fly = false, mouselook = false, primaryFire = false)
+                assertEquals(1_000L, session.agentUpdateDelayMs())
+                session.setMovement(forward = 0, strafe = 0, fly = true, mouselook = true, primaryFire = true)
+                assertEquals(100L, session.agentUpdateDelayMs())
+
+                // After haltMovement while flying, hovering keeps FLY set and throttles to 1,000ms in foreground.
+                session.haltMovement()
+                assertTrue(session.isFlying.value)
+                assertEquals(1_000L, session.agentUpdateDelayMs())
+
+                // Background-paused hovering after haltMovement throttles to paused cadence (2,000ms).
+                session.setForeground(false)
+                fakeMono.addAndGet(10_000L)
+                val _ = session.agentPaused.awaitState(what = "agentPaused") { it }
+                assertEquals(2_000L, session.agentUpdateDelayMs())
+
+                // Background-paused Mouselook (and even active movement flags while paused) throttle to 2,000ms.
+                session.setMovement(forward = 0, strafe = 0, fly = false, mouselook = true)
+                assertEquals(2_000L, session.agentUpdateDelayMs())
+                session.setMovement(forward = 1, strafe = 0, fly = false, mouselook = true)
+                assertEquals(2_000L, session.agentUpdateDelayMs())
+
+                // Returning to foreground immediately restores active 100ms cadence when movement is active,
+                // and 1,000ms idle cadence once halted.
+                session.setForeground(true)
+                assertFalse(session.agentPaused.value)
+                assertEquals(100L, session.agentUpdateDelayMs())
+                session.haltMovement()
+                assertEquals(1_000L, session.agentUpdateDelayMs())
+            } finally {
+                session.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun circuitScopeCancellationClosesSocketAndTerminatesReceiveLoop(): Unit = runBlocking {
+        val peer = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
+        val sc = scope()
+        val circuit = Circuit(
+            scope = sc,
+            remote = InetSocketAddress("127.0.0.1", peer.localPort),
+            ackIntervalMs = 20,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        circuit.start()
+        try {
+            assertFalse(circuit.isClosed)
+            assertFalse(circuit.isSocketClosed)
+
+            sc.cancel()
+
+            withTimeout(1_000L) { sc.coroutineContext[Job]!!.join() }
+            assertTrue(circuit.isClosed)
+            assertTrue(circuit.isSocketClosed)
+
+            // Explicit close() and rebind() after scope cancellation remain safe and idempotent.
+            circuit.close()
+            assertFalse(circuit.rebind())
+        } finally {
+            circuit.close()
+            peer.close()
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun circuitExplicitCloseBeforeScopeCancellationIsIdempotent(): Unit = runBlocking {
+        val peer = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
+        val sc = scope()
+        val circuit = Circuit(
+            scope = sc,
+            remote = InetSocketAddress("127.0.0.1", peer.localPort),
+            ackIntervalMs = 20,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        circuit.start()
+        try {
+            circuit.close()
+            assertTrue(circuit.isClosed)
+            assertTrue(circuit.isSocketClosed)
+
+            sc.cancel()
+            withTimeout(1_000L) { sc.coroutineContext[Job]!!.join() }
+            assertTrue(circuit.isClosed)
+            assertTrue(circuit.isSocketClosed)
+        } finally {
+            circuit.close()
+            peer.close()
+            sc.cancel()
+        }
+    }
 }

@@ -26,11 +26,13 @@ import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.world.MobileMaterialCompiler
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -85,6 +87,7 @@ class AutoBugReporter(
     )
 
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
+    private val diskQueue = Channel<suspend () -> Unit>(Channel.UNLIMITED)
     private val appVersion = AppVersion.read(context)
 
     private val breadcrumbLock = Any()
@@ -116,6 +119,14 @@ class AutoBugReporter(
     val autoSaveToDownloadsEnabled = MutableStateFlow(prefs.bugAutoSaveDownloadsEnabled)
     val uploadEndpoint = MutableStateFlow(prefs.bugUploadEndpoint)
     val hasConfiguredAppKey: Boolean get() = appKey.isNotBlank()
+
+    /** Resyncs bug-reporting preference flows immediately after settings import or reset. */
+    fun reloadPreferences() {
+        autoCaptureEnabled.value = prefs.bugAutoCaptureEnabled
+        autoUploadEnabled.value = prefs.bugAutoUploadEnabled
+        autoSaveToDownloadsEnabled.value = prefs.bugAutoSaveDownloadsEnabled
+        uploadEndpoint.value = prefs.bugUploadEndpoint
+    }
 
     /** Optional binary Downloads exporter hook for Robolectric / JVM tests. */
     @Volatile var binaryDownloadsExporter: ((Context?, String, ByteArray, String) -> BugReportSaveResult)? = null
@@ -171,12 +182,9 @@ class AutoBugReporter(
         }
 
     init {
-        reportsDir.mkdirs()
-        loadFromDisk()
         if (installDefaultHandler) {
             installUncaughtHandler()
         }
-        inspectPreviousProcessExitReasons()
         MobileMaterialCompiler.onCompileFailure = { name, err ->
             captureException(
                 throwable = err,
@@ -185,15 +193,47 @@ class AutoBugReporter(
             )
         }
         recordBreadcrumb("lifecycle", "AutoBugReporter initialized (v${appVersion.versionName})")
-        // Launch flush first so any crash queue persisted by a previous run uploads in the background.
-        if (shouldAutoUpload()) {
-            uploadPendingReportsAsync("launch")
-        }
-        if (autoSaveToDownloadsEnabled.value) {
-            _pendingCrashPrompt.value?.let { pendingCrash ->
-                autoSaveReportToDownloadsAsync(pendingCrash)
+        scope.launch {
+            val _ = reportsDir.mkdirs()
+            loadFromDisk()
+            inspectPreviousProcessExitReasons()
+            // Launch flush first so any crash queue persisted by a previous run uploads in the background.
+            if (shouldAutoUpload()) {
+                uploadPendingReportsAsync("launch")
+            }
+            if (autoSaveToDownloadsEnabled.value) {
+                _pendingCrashPrompt.value?.let { pendingCrash ->
+                    autoSaveReportToDownloadsAsync(pendingCrash)
+                }
+            }
+            for (task in diskQueue) {
+                try {
+                    task()
+                } catch (t: Throwable) {
+                    Log.e(TAG, "Serialized bug report disk operation failed", t)
+                }
             }
         }
+    }
+
+    private fun enqueueDiskWork(block: suspend () -> Unit) {
+        val _ = diskQueue.trySend(block)
+    }
+
+    private suspend fun <T> runSerializedDiskWork(block: () -> T): T {
+        val result = CompletableDeferred<T>()
+        diskQueue.send {
+            try {
+                val _ = result.complete(block())
+            } catch (t: Throwable) {
+                val _ = result.completeExceptionally(t)
+            }
+        }
+        return result.await()
+    }
+
+    internal suspend fun awaitPendingDiskWork() {
+        runSerializedDiskWork {}
     }
 
     fun setAutoCaptureEnabled(enabled: Boolean) {
@@ -382,13 +422,12 @@ class AutoBugReporter(
         notes: String,
     ) {
         val sanitized = BugReportSanitizer.sanitize(notes).take(2000)
+        val toPersist = ArrayList<BugReport>()
         synchronized(storeLock) {
             val updated =
                 _reports.value.map { r ->
-                    if (r.id ==
-                        reportId
-                    ) {
-                        r.copy(userNotes = sanitized).also { writeReportFile(it, forceSync = true) }
+                    if (r.id == reportId) {
+                        r.copy(userNotes = sanitized).also { toPersist += it }
                     } else {
                         r
                     }
@@ -398,12 +437,18 @@ class AutoBugReporter(
                 _pendingCrashPrompt.value = updated.firstOrNull { it.id == reportId }
             }
         }
+        if (toPersist.isNotEmpty()) {
+            enqueueDiskWork {
+                toPersist.forEach { writeReportFile(it, forceSync = false) }
+            }
+        }
     }
 
     fun markReviewed(
         reportId: String,
         dismiss: Boolean = false,
     ) {
+        val toPersist = ArrayList<BugReport>()
         synchronized(storeLock) {
             val updated =
                 _reports.value.map { r ->
@@ -416,7 +461,7 @@ class AutoBugReporter(
                             } else {
                                 r.status
                             }
-                        r.copy(reviewed = true, status = nextStatus).also { writeReportFile(it, forceSync = true) }
+                        r.copy(reviewed = true, status = nextStatus).also { toPersist += it }
                     } else {
                         r
                     }
@@ -424,15 +469,22 @@ class AutoBugReporter(
             _reports.value = updated
             val nextPending = selectPendingCrash(updated, preferredId = null)
             _pendingCrashPrompt.value = nextPending
-            prefs.setUnacknowledgedCrashIdSync(nextPending?.id)
+            prefs.setUnacknowledgedCrashId(nextPending?.id)
+        }
+        if (toPersist.isNotEmpty()) {
+            enqueueDiskWork {
+                toPersist.forEach { writeReportFile(it, forceSync = false) }
+            }
         }
     }
 
     /**
-     * Dismisses the post-crash popup on LoginScreen and synchronously marks unacknowledged
-     * crash prompts as reviewed/dismissed so the dialog does not reappear on subsequent launches.
+     * Dismisses the post-crash popup on LoginScreen and marks unacknowledged crash prompts as
+     * reviewed/dismissed so the dialog does not reappear on subsequent launches. Disk writes are
+     * serialized on [ioDispatcher] so UI clicks never block the main thread.
      */
     fun dismissCrashPrompt(reportId: String? = _pendingCrashPrompt.value?.id) {
+        val toPersist = ArrayList<BugReport>()
         synchronized(storeLock) {
             val updated =
                 _reports.value.map { r ->
@@ -445,46 +497,54 @@ class AutoBugReporter(
                             } else {
                                 r.status
                             }
-                        r.copy(reviewed = true, status = nextStatus).also { writeReportFile(it, forceSync = true) }
+                        r.copy(reviewed = true, status = nextStatus).also { toPersist += it }
                     } else {
                         r
                     }
                 }
             _reports.value = updated
             _pendingCrashPrompt.value = null
-            prefs.setUnacknowledgedCrashIdSync(null)
+            prefs.setUnacknowledgedCrashId(null)
+        }
+        if (toPersist.isNotEmpty()) {
+            enqueueDiskWork {
+                toPersist.forEach { writeReportFile(it, forceSync = false) }
+            }
         }
     }
 
     /** Re-opens the crash report popup dialog on the login screen for [reportId] (or the most recent crash). */
     fun reopenCrashPrompt(reportId: String? = null) {
-        synchronized(storeLock) {
-            val target =
-                if (reportId != null) {
-                    _reports.value.firstOrNull { it.id == reportId }
-                } else {
-                    _reports.value.firstOrNull { isCrashSeverity(it.severity) }
-                } ?: return
-            val reopenedStatus =
-                if (target.status == BugReportStatus.DISMISSED) {
-                    BugReportStatus.PENDING
-                } else {
-                    target.status
-                }
-            val reopened =
-                target
-                    .copy(reviewed = false, status = reopenedStatus)
-                    .also { writeReportFile(it, forceSync = true) }
-            _reports.value = _reports.value.map { if (it.id == reopened.id) reopened else it }
-            _pendingCrashPrompt.value = reopened
-            prefs.setUnacknowledgedCrashIdSync(reopened.id)
+        val reopened: BugReport =
+            synchronized(storeLock) {
+                val target =
+                    if (reportId != null) {
+                        _reports.value.firstOrNull { it.id == reportId }
+                    } else {
+                        _reports.value.firstOrNull { isCrashSeverity(it.severity) }
+                    } ?: return
+                val reopenedStatus =
+                    if (target.status == BugReportStatus.DISMISSED) {
+                        BugReportStatus.PENDING
+                    } else {
+                        target.status
+                    }
+                val next = target.copy(reviewed = false, status = reopenedStatus)
+                _reports.value = _reports.value.map { if (it.id == next.id) next else it }
+                _pendingCrashPrompt.value = next
+                prefs.setUnacknowledgedCrashId(next.id)
+                next
+            }
+        enqueueDiskWork {
+            writeReportFile(reopened, forceSync = false)
         }
     }
 
     /**
      * Builds a sanitized, URL-encoded GitHub new-issue URL for `Kaleaon/Linkpoint-Android`,
      * copies the full sanitized Markdown report to the clipboard, opens the browser/GitHub app,
-     * and marks the crash acknowledged so the popup will not repeat.
+     * and marks the crash acknowledged so the popup will not repeat. Disk persistence is offloaded
+     * to [ioDispatcher] while clipboard and browser intents remain on the caller's thread.
      */
     fun sendBugReportToGitHub(
         ctx: Context?,
@@ -515,6 +575,7 @@ class AutoBugReporter(
             val _ = runCatching { shareReport(ctx, latest) }
         }
 
+        val toPersist = ArrayList<BugReport>()
         synchronized(storeLock) {
             val exists = _reports.value.any { it.id == latest.id }
             val updated =
@@ -523,9 +584,9 @@ class AutoBugReporter(
                         if (r.id == latest.id) {
                             r
                                 .copy(status = BugReportStatus.SENT, reviewed = true, lastUploadError = null)
-                                .also { writeReportFile(it, forceSync = true) }
+                                .also { toPersist += it }
                         } else if (isUnacknowledgedCrash(r)) {
-                            r.copy(reviewed = true).also { writeReportFile(it, forceSync = true) }
+                            r.copy(reviewed = true).also { toPersist += it }
                         } else {
                             r
                         }
@@ -534,12 +595,17 @@ class AutoBugReporter(
                     val saved =
                         latest
                             .copy(status = BugReportStatus.SENT, reviewed = true, lastUploadError = null)
-                            .also { writeReportFile(it, forceSync = true) }
+                            .also { toPersist += it }
                     listOf(saved) + _reports.value
                 }
             _reports.value = updated
             _pendingCrashPrompt.value = null
-            prefs.setUnacknowledgedCrashIdSync(null)
+            prefs.setUnacknowledgedCrashId(null)
+        }
+        if (toPersist.isNotEmpty()) {
+            enqueueDiskWork {
+                toPersist.forEach { writeReportFile(it, forceSync = false) }
+            }
         }
         return payload
     }
@@ -603,17 +669,23 @@ class AutoBugReporter(
     }
 
     fun deleteReport(reportId: String) {
-        synchronized(storeLock) {
-            _reports.value.firstOrNull { it.id == reportId }?.let { deleteReportFilesLocked(it) }
-                ?: run {
-                    File(reportsDir, "$reportId.json").delete()
-                    File(reportsDir, "$reportId.snapshot.jpg").delete()
-                }
-            val remaining = _reports.value.filterNot { it.id == reportId }
-            _reports.value = remaining
-            val nextPending = selectPendingCrash(remaining, preferredId = prefs.unacknowledgedCrashId)
-            _pendingCrashPrompt.value = nextPending
-            prefs.setUnacknowledgedCrashIdSync(nextPending?.id)
+        val removed =
+            synchronized(storeLock) {
+                val target = _reports.value.firstOrNull { it.id == reportId }
+                val remaining = _reports.value.filterNot { it.id == reportId }
+                _reports.value = remaining
+                val nextPending = selectPendingCrash(remaining, preferredId = prefs.unacknowledgedCrashId)
+                _pendingCrashPrompt.value = nextPending
+                prefs.setUnacknowledgedCrashId(nextPending?.id)
+                target
+            }
+        enqueueDiskWork {
+            if (removed != null) {
+                deleteReportFilesLocked(removed)
+            } else {
+                val _ = File(reportsDir, "$reportId.json").delete()
+                val _ = File(reportsDir, "$reportId.snapshot.jpg").delete()
+            }
         }
     }
 
@@ -640,16 +712,11 @@ class AutoBugReporter(
         )
     }
 
-    fun restoreReports(snapshot: ReportsSnapshot) {
+    /** Reads the pre-clear snapshot off the main thread on the serialized [ioDispatcher] queue. */
+    suspend fun snapshotReportsAsync(): ReportsSnapshot = runSerializedDiskWork { snapshotReports() }
+
+    private fun applyRestoreInMemory(snapshot: ReportsSnapshot) {
         synchronized(storeLock) {
-            if (!reportsDir.exists()) reportsDir.mkdirs()
-            for ((fileName, bytes) in snapshot.fileContents) {
-                try {
-                    File(reportsDir, fileName).writeBytes(bytes)
-                } catch (_: Exception) {
-                    // Best-effort restore of persisted snapshot files
-                }
-            }
             val merged =
                 (snapshot.reports + _reports.value)
                     .distinctBy { it.id }
@@ -657,16 +724,58 @@ class AutoBugReporter(
             _reports.value = merged
             val nextPending = selectPendingCrash(merged, preferredId = snapshot.pendingCrashId)
             _pendingCrashPrompt.value = nextPending
-            prefs.setUnacknowledgedCrashIdSync(nextPending?.id)
+            prefs.setUnacknowledgedCrashId(nextPending?.id)
+        }
+    }
+
+    private fun writeSnapshotFiles(snapshot: ReportsSnapshot) {
+        if (!reportsDir.exists()) {
+            val _ = reportsDir.mkdirs()
+        }
+        for ((fileName, bytes) in snapshot.fileContents) {
+            try {
+                File(reportsDir, fileName).writeBytes(bytes)
+            } catch (_: Exception) {
+                // Best-effort restore of persisted snapshot files
+            }
+        }
+    }
+
+    fun restoreReports(snapshot: ReportsSnapshot) {
+        applyRestoreInMemory(snapshot)
+        enqueueDiskWork {
+            writeSnapshotFiles(snapshot)
+        }
+    }
+
+    /** Restores a pre-clear snapshot on the serialized [ioDispatcher] queue. */
+    suspend fun restoreReportsAsync(snapshot: ReportsSnapshot) {
+        runSerializedDiskWork {
+            writeSnapshotFiles(snapshot)
+            applyRestoreInMemory(snapshot)
+        }
+    }
+
+    private fun clearReportsInMemory() {
+        synchronized(storeLock) {
+            _reports.value = emptyList()
+            _pendingCrashPrompt.value = null
+            prefs.setUnacknowledgedCrashId(null)
         }
     }
 
     fun clearAll() {
-        synchronized(storeLock) {
-            reportsDir.listFiles()?.forEach { it.delete() }
-            _reports.value = emptyList()
-            _pendingCrashPrompt.value = null
-            prefs.setUnacknowledgedCrashIdSync(null)
+        clearReportsInMemory()
+        enqueueDiskWork {
+            reportsDir.listFiles()?.forEach { val _ = it.delete() }
+        }
+    }
+
+    /** Clears all reports on the serialized [ioDispatcher] queue. */
+    suspend fun clearAllAsync() {
+        runSerializedDiskWork {
+            clearReportsInMemory()
+            reportsDir.listFiles()?.forEach { val _ = it.delete() }
         }
     }
 
@@ -1008,6 +1117,7 @@ class AutoBugReporter(
         error: String?,
         rejectedAppVersion: String? = null,
     ) {
+        val toPersist = ArrayList<BugReport>()
         synchronized(storeLock) {
             val updated =
                 _reports.value.map { r ->
@@ -1033,7 +1143,7 @@ class AutoBugReporter(
                                 } else {
                                     r.reviewed
                                 },
-                            ).also { writeReportFile(it, forceSync = true) }
+                            ).also { toPersist += it }
                     } else {
                         r
                     }
@@ -1042,7 +1152,12 @@ class AutoBugReporter(
             if (_pendingCrashPrompt.value?.id == reportId && status == BugReportStatus.SENT) {
                 val nextPending = selectPendingCrash(updated, preferredId = null)
                 _pendingCrashPrompt.value = nextPending
-                prefs.setUnacknowledgedCrashIdSync(nextPending?.id)
+                prefs.setUnacknowledgedCrashId(nextPending?.id)
+            }
+        }
+        if (toPersist.isNotEmpty()) {
+            enqueueDiskWork {
+                toPersist.forEach { writeReportFile(it, forceSync = false) }
             }
         }
     }
@@ -1492,7 +1607,7 @@ class AutoBugReporter(
                     threadName = "native/system",
                     timestampMs = info.timestampMs,
                 )
-            val saved = persistAndPublish(report, syncToDisk = true)
+            val saved = persistAndPublish(report, syncToDisk = false)
             if (autoSaveToDownloadsEnabled.value) {
                 autoSaveReportToDownloadsAsync(saved)
             }
@@ -1601,6 +1716,7 @@ class AutoBugReporter(
         syncToDisk: Boolean,
     ): BugReport {
         val saved: BugReport
+        val evicted = ArrayList<BugReport>()
         synchronized(storeLock) {
             val existingList = _reports.value.toMutableList()
             val matchIdx =
@@ -1665,41 +1781,37 @@ class AutoBugReporter(
             existingList.sortByDescending { it.timestampMs }
             while (existingList.size > MAX_STORED_REPORTS) {
                 val removed = existingList.removeAt(existingList.lastIndex)
-                deleteReportFilesLocked(removed)
+                if (syncToDisk) {
+                    deleteReportFilesLocked(removed)
+                } else {
+                    evicted += removed
+                }
             }
             _reports.value = existingList
             val unacknowledgedCrash = isUnacknowledgedCrash(saved)
-            val shouldSyncNow = syncToDisk || unacknowledgedCrash
             if (unacknowledgedCrash) {
                 _pendingCrashPrompt.value = saved
             }
-            if (shouldSyncNow) {
+            if (syncToDisk) {
                 writeReportFile(saved, forceSync = true)
                 if (unacknowledgedCrash) {
                     prefs.setUnacknowledgedCrashIdSync(saved.id)
                 }
+            } else if (unacknowledgedCrash) {
+                prefs.setUnacknowledgedCrashId(saved.id)
             }
         }
 
-        val shouldSyncNow = syncToDisk || isUnacknowledgedCrash(saved)
-        if (!shouldSyncNow) {
-            scope.launch {
+        if (!syncToDisk) {
+            enqueueDiskWork {
+                evicted.forEach { deleteReportFilesLocked(it) }
                 writeReportFile(saved, forceSync = false)
                 if (autoSaveToDownloadsEnabled.value) {
                     autoSaveReportToDownloadsAsync(saved)
                 }
                 if (shouldAutoUpload()) {
-                    flushPendingInternal(isManual = false)
+                    uploadPendingReportsAsync("capture")
                 }
-            }
-        } else if (!syncToDisk) {
-            // Non-crashing-thread high-severity capture (e.g. startup HistoricalExitRecord or ANR event):
-            // safe to trigger async flush.
-            if (autoSaveToDownloadsEnabled.value) {
-                autoSaveReportToDownloadsAsync(saved)
-            }
-            if (shouldAutoUpload()) {
-                uploadPendingReportsAsync("capture")
             }
         }
         // NOTE: When syncToDisk == true (fatal UncaughtExceptionHandler on the dying thread),
@@ -1742,17 +1854,21 @@ class AutoBugReporter(
     }
 
     private fun loadFromDisk() {
+        val loaded =
+            reportsDir
+                .listFiles { f -> f.isFile && f.name.endsWith(".json") }
+                ?.mapNotNull { f -> runCatching { BugReportFormatter.fromJson(f.readText()) }.getOrNull() }
+                ?.sortedByDescending { it.timestampMs }
+                .orEmpty()
         synchronized(storeLock) {
-            val loaded =
-                reportsDir
-                    .listFiles { f -> f.isFile && f.name.endsWith(".json") }
-                    ?.mapNotNull { f -> runCatching { BugReportFormatter.fromJson(f.readText()) }.getOrNull() }
-                    ?.sortedByDescending { it.timestampMs }
-                    .orEmpty()
-            _reports.value = loaded
-            val pending = selectPendingCrash(loaded, preferredId = prefs.unacknowledgedCrashId)
+            val merged =
+                (_reports.value + loaded)
+                    .distinctBy { it.id }
+                    .sortedByDescending { it.timestampMs }
+            _reports.value = merged
+            val pending = selectPendingCrash(merged, preferredId = prefs.unacknowledgedCrashId)
             _pendingCrashPrompt.value = pending
-            prefs.setUnacknowledgedCrashIdSync(pending?.id)
+            prefs.setUnacknowledgedCrashId(pending?.id)
         }
     }
 

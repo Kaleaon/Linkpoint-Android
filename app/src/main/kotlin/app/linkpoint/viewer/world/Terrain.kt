@@ -13,36 +13,192 @@ import com.google.android.filament.Texture
 import com.google.android.filament.TextureSampler
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.UUID
 import kotlin.math.sqrt
 
 /**
- * The region's ground: a 256 x 256 height grid coloured by the viewer's height-and-noise
- * composition. Detail textures are not decoded yet, so each layer shows its fallback colour.
+ * Pure-Kotlin 8x8 chunk partitioning and mesh construction for a 256x256 region heightmap.
+ * Each chunk covers a 2x2 block of 16x16 simulator patches (at most 33x33 vertices and 2,048
+ * triangles, guaranteeing 16-bit USHORT index buffers) and computes central-difference normals
+ * across the full 256x256 height array so adjacent chunk seams share identical normals.
  */
-class TerrainRenderer(private val engine: Engine, private val scene: Scene, private val materials: Materials, private val textures: GpuTextures) {
+internal object TerrainChunkGrid {
+    const val CHUNKS_PER_EDGE = 8
+    const val CHUNK_COUNT = CHUNKS_PER_EDGE * CHUNKS_PER_EDGE
+    const val PATCHES_PER_CHUNK = 2
+    const val SAMPLES_PER_CHUNK = 32
+
+    data class ChunkBounds(
+        val cx: Int,
+        val cy: Int,
+        val xStart: Int,
+        val xEnd: Int,
+        val yStart: Int,
+        val yEnd: Int,
+    ) {
+        val width: Int get() = xEnd - xStart + 1
+        val height: Int get() = yEnd - yStart + 1
+        val vertexCount: Int get() = width * height
+        val triangleCount: Int get() = (width - 1) * (height - 1) * 2
+    }
+
+    fun chunkIndex(cx: Int, cy: Int): Int = cy * CHUNKS_PER_EDGE + cx
+
+    fun chunkBounds(cx: Int, cy: Int): ChunkBounds {
+        require(cx in 0 until CHUNKS_PER_EDGE && cy in 0 until CHUNKS_PER_EDGE) {
+            "Chunk ($cx, $cy) out of bounds"
+        }
+        val maxSample = Heightmap.SIZE - 1
+        val xStart = cx * SAMPLES_PER_CHUNK
+        val yStart = cy * SAMPLES_PER_CHUNK
+        val xEnd = minOf(xStart + SAMPLES_PER_CHUNK, maxSample)
+        val yEnd = minOf(yStart + SAMPLES_PER_CHUNK, maxSample)
+        return ChunkBounds(cx, cy, xStart, xEnd, yStart, yEnd)
+    }
+
+    /**
+     * Map a 16x16 dirty-patch mask to the 8x8 dirty-chunk mask, including adjacent chunks whose
+     * shared border vertices or central-difference normals depend on any sample in the dirty patch.
+     */
+    fun dirtyChunksForPatches(dirtyPatches: BooleanArray): BooleanArray {
+        val dirtyChunks = BooleanArray(CHUNK_COUNT)
+        val patchesPerEdge = Heightmap.PATCHES_PER_EDGE
+        for (py in 0 until patchesPerEdge) {
+            for (px in 0 until patchesPerEdge) {
+                if (!dirtyPatches[py * patchesPerEdge + px]) continue
+                val cx = px / PATCHES_PER_CHUNK
+                val cy = py / PATCHES_PER_CHUNK
+                dirtyChunks[chunkIndex(cx, cy)] = true
+
+                val leftEdge = (px and 1) == 0 && cx > 0
+                val rightEdge = (px and 1) == 1 && cx < CHUNKS_PER_EDGE - 1
+                val bottomEdge = (py and 1) == 0 && cy > 0
+                val topEdge = (py and 1) == 1 && cy < CHUNKS_PER_EDGE - 1
+
+                if (leftEdge) dirtyChunks[chunkIndex(cx - 1, cy)] = true
+                if (rightEdge) dirtyChunks[chunkIndex(cx + 1, cy)] = true
+                if (bottomEdge) dirtyChunks[chunkIndex(cx, cy - 1)] = true
+                if (topEdge) dirtyChunks[chunkIndex(cx, cy + 1)] = true
+                if (leftEdge && bottomEdge) dirtyChunks[chunkIndex(cx - 1, cy - 1)] = true
+                if (leftEdge && topEdge) dirtyChunks[chunkIndex(cx - 1, cy + 1)] = true
+                if (rightEdge && bottomEdge) dirtyChunks[chunkIndex(cx + 1, cy - 1)] = true
+            }
+        }
+        return dirtyChunks
+    }
+
+    /**
+     * Build one chunk's [MeshFace] with world positions, global UVs matching the 256x256
+     * composition texture, and central-difference normals sampled from the full [heights] grid.
+     */
+    fun buildChunkMesh(heights: FloatArray, cx: Int, cy: Int): MeshFace {
+        val n = Heightmap.SIZE
+        val invMax = 1f / (n - 1f)
+        val bounds = chunkBounds(cx, cy)
+        val w = bounds.width
+        val h = bounds.height
+        val vertCount = bounds.vertexCount
+        val pos = FloatArray(vertCount * 3)
+        val nrm = FloatArray(vertCount * 3)
+        val uv = FloatArray(vertCount * 2)
+
+        var v = 0
+        for (j in bounds.yStart..bounds.yEnd) {
+            val jDown = maxOf(j - 1, 0)
+            val jUp = minOf(j + 1, n - 1)
+            val dySpan = (jUp - jDown).toFloat()
+            val rowOffset = j * n
+            val downOffset = jDown * n
+            val upOffset = jUp * n
+            for (i in bounds.xStart..bounds.xEnd) {
+                val iLeft = maxOf(i - 1, 0)
+                val iRight = minOf(i + 1, n - 1)
+                val hl = heights[rowOffset + iLeft]
+                val hr = heights[rowOffset + iRight]
+                val hd = heights[downOffset + i]
+                val hu = heights[upOffset + i]
+                val dx = (hr - hl) / (iRight - iLeft)
+                val dy = (hu - hd) / dySpan
+                val len = sqrt(dx * dx + dy * dy + 1f)
+
+                val v3 = v * 3
+                pos[v3] = i.toFloat()
+                pos[v3 + 1] = j.toFloat()
+                pos[v3 + 2] = heights[rowOffset + i]
+                nrm[v3] = -dx / len
+                nrm[v3 + 1] = -dy / len
+                nrm[v3 + 2] = 1f / len
+
+                val v2 = v * 2
+                uv[v2] = i * invMax
+                uv[v2 + 1] = j * invMax
+                v++
+            }
+        }
+
+        val idx = IntArray((w - 1) * (h - 1) * 6)
+        var t = 0
+        for (lj in 0 until h - 1) {
+            for (li in 0 until w - 1) {
+                val a = lj * w + li
+                val b = a + 1
+                val c = a + w
+                val d = c + 1
+                // Counter-clockwise seen from above.
+                idx[t++] = a
+                idx[t++] = b
+                idx[t++] = d
+                idx[t++] = a
+                idx[t++] = d
+                idx[t++] = c
+            }
+        }
+        return MeshFace(0, pos, nrm, uv, idx)
+    }
+}
+
+/**
+ * The region's ground: a 256 x 256 height grid partitioned into an 8 x 8 grid of frustum-culled
+ * lit chunks sharing one PBR terrain [MaterialInstance].
+ */
+class TerrainRenderer(
+    private val engine: Engine,
+    private val scene: Scene,
+    private val materials: Materials,
+    private val textures: GpuTextures,
+) {
     private val detailApplied = BooleanArray(4)
     private val detailTex = arrayOfNulls<Texture>(4)
-    private var entity = 0
-    private var face: GpuFace? = null
+    private val detailIds = arrayOfNulls<UUID>(4)
+    private val detailIsPreview = BooleanArray(4)
+    private val chunkEntities = IntArray(TerrainChunkGrid.CHUNK_COUNT)
+    private val chunkFaces = arrayOfNulls<GpuFace>(TerrainChunkGrid.CHUNK_COUNT)
+    private val chunkInScene = BooleanArray(TerrainChunkGrid.CHUNK_COUNT)
     private var composition: Texture? = null
     private val instance: MaterialInstance = materials.terrain.createInstance()
-    private val clampSampler = TextureSampler(TextureSampler.MinFilter.LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE)
+    private val clampSampler = TextureSampler(
+        TextureSampler.MinFilter.LINEAR,
+        TextureSampler.MagFilter.LINEAR,
+        TextureSampler.WrapMode.CLAMP_TO_EDGE,
+    )
     private var shownVersion = -1
     private var lastBuild = 0L
+    private var hasBuiltAnyChunk = false
     private var visible = true
-    private var inScene = false
 
-    val isVisibleInScene: Boolean get() = inScene
+    val isVisibleInScene: Boolean get() = chunkInScene.any { it }
 
     fun setVisible(show: Boolean) {
         visible = show
-        if (entity != 0) {
-            if (show && !inScene) {
-                scene.addEntity(entity)
-                inScene = true
-            } else if (!show && inScene) {
-                scene.remove(entity)
-                inScene = false
+        for (idx in 0 until TerrainChunkGrid.CHUNK_COUNT) {
+            val e = chunkEntities[idx]
+            if (e == 0) continue
+            if (show && !chunkInScene[idx]) {
+                scene.addEntity(e)
+                chunkInScene[idx] = true
+            } else if (!show && chunkInScene[idx]) {
+                scene.remove(e)
+                chunkInScene[idx] = false
             }
         }
     }
@@ -56,94 +212,85 @@ class TerrainRenderer(private val engine: Engine, private val scene: Scene, priv
         }
         instance.setParameter("uDetailUse", 0f, 0f, 0f, 0f)
         instance.setParameter("uTileScale", 256f / TerrainComposition.DETAIL_TILE_METRES)
-    }
-
-    private var terrainLightApplied = false
-    private var lastLightPosX = 0f
-    private var lastLightPosY = 0f
-    private var lastLightPosZ = 0f
-    private var lastLightColR = 0f
-    private var lastLightColG = 0f
-    private var lastLightColB = 0f
-    private var lastAmbR = 0f
-    private var lastAmbG = 0f
-    private var lastAmbB = 0f
-
-    fun setLight(l: Lighting, centerX: Float, centerY: Float, centerZ: Float) {
-        // The material lights from a point; put it far away along the sun direction.
-        val lx = centerX + l.lightDir[0] * 5000f
-        val ly = centerY + l.lightDir[1] * 5000f
-        val lz = centerZ + l.lightDir[2] * 5000f
-        val cr = l.lightColor[0]; val cg = l.lightColor[1]; val cb = l.lightColor[2]
-        val ar = l.ambient[0]; val ag = l.ambient[1]; val ab = l.ambient[2]
-        if (terrainLightApplied &&
-            kotlin.math.abs(lx - lastLightPosX) < 1f &&
-            kotlin.math.abs(ly - lastLightPosY) < 1f &&
-            kotlin.math.abs(lz - lastLightPosZ) < 1f &&
-            kotlin.math.abs(cr - lastLightColR) < 1e-4f &&
-            kotlin.math.abs(cg - lastLightColG) < 1e-4f &&
-            kotlin.math.abs(cb - lastLightColB) < 1e-4f &&
-            kotlin.math.abs(ar - lastAmbR) < 1e-4f &&
-            kotlin.math.abs(ag - lastAmbG) < 1e-4f &&
-            kotlin.math.abs(ab - lastAmbB) < 1e-4f
-        ) {
-            return
-        }
-        terrainLightApplied = true
-        lastLightPosX = lx; lastLightPosY = ly; lastLightPosZ = lz
-        lastLightColR = cr; lastLightColG = cg; lastLightColB = cb
-        lastAmbR = ar; lastAmbG = ag; lastAmbB = ab
-        instance.setParameter("uLightPos", lx, ly, lz)
-        instance.setParameter("uLightColor", cr, cg, cb)
-        instance.setParameter("uAmbientColor", ar, ag, ab)
+        materials.registerTerrainInstance(instance)
     }
 
     /** Bind the four detail textures as they finish downloading; until then each layer shows its fallback colour. */
     fun updateDetail(info: TerrainInfo?) {
         if (info == null) return
-        for (i in 0..3) {
-            if (detailApplied[i]) continue
-            val id = info.detailTextureIds[i]
-            if (id == app.linkpoint.core.scene.FaceAppearance.NULL_ID) continue
-            val tex = textures.get(id) ?: continue
-            instance.setParameter("uDetail$i", tex.texture, materials.sampler)
-            detailTex[i] = tex.texture
-            detailApplied[i] = true
-            instance.setParameter("uDetailUse", if (detailApplied[0]) 1f else 0f, if (detailApplied[1]) 1f else 0f, if (detailApplied[2]) 1f else 0f, if (detailApplied[3]) 1f else 0f)
-        }
+        reconcileTerrainDetailSlots(
+            detailTextureIds = info.detailTextureIds,
+            detailApplied = detailApplied,
+            detailTex = detailTex,
+            detailIds = detailIds,
+            detailIsPreview = detailIsPreview,
+            fallbackTexture = materials.white,
+            resolveTexture = { id -> textures.get(id)?.let { it.texture to it.isPreviewMip } },
+            bindSlot = { slot, texture -> instance.setParameter("uDetail$slot", texture, materials.sampler) },
+            updateDetailUse = { applied ->
+                instance.setParameter(
+                    "uDetailUse",
+                    if (applied[0]) 1f else 0f,
+                    if (applied[1]) 1f else 0f,
+                    if (applied[2]) 1f else 0f,
+                    if (applied[3]) 1f else 0f,
+                )
+            },
+        )
     }
 
     /** Rebind or unbind any terrain detail sampler referencing [oldTexture] before Filament destroys it. */
     fun onBeforeDestroyTexture(oldTexture: Texture, replacement: Texture?) {
-        var changed = false
-        val target = replacement ?: materials.white
-        for (i in 0..3) {
-            if (detailTex[i] === oldTexture) {
-                instance.setParameter("uDetail$i", target, materials.sampler)
-                detailTex[i] = replacement
-                if (replacement == null) {
-                    detailApplied[i] = false
-                    changed = true
-                }
-            }
-        }
-        if (changed) {
-            instance.setParameter("uDetailUse", if (detailApplied[0]) 1f else 0f, if (detailApplied[1]) 1f else 0f, if (detailApplied[2]) 1f else 0f, if (detailApplied[3]) 1f else 0f)
-        }
+        handleTerrainDetailTextureDestroy(
+            oldTexture = oldTexture,
+            replacement = replacement,
+            detailApplied = detailApplied,
+            detailTex = detailTex,
+            detailIds = detailIds,
+            detailIsPreview = detailIsPreview,
+            fallbackTexture = materials.white,
+            bindSlot = { slot, texture -> instance.setParameter("uDetail$slot", texture, materials.sampler) },
+            updateDetailUse = { applied ->
+                instance.setParameter(
+                    "uDetailUse",
+                    if (applied[0]) 1f else 0f,
+                    if (applied[1]) 1f else 0f,
+                    if (applied[2]) 1f else 0f,
+                    if (applied[3]) 1f else 0f,
+                )
+            },
+        )
     }
 
-    /** Rebuild the mesh and colour texture when new patches have arrived (at most about once a second). */
+    /** Rebuild dirty terrain chunks and composition texture when new patches have arrived (at most about once a second). */
     fun update(h: Heightmap, info: TerrainInfo?, gridX: Int, gridY: Int, nowNanos: Long) {
         if (h.version == shownVersion || h.patchCount == 0) return
         if (nowNanos - lastBuild < 1_000_000_000L && !h.isComplete) return
-        shownVersion = h.version; lastBuild = nowNanos
+        shownVersion = h.version
+        lastBuild = nowNanos
 
         val n = Heightmap.SIZE
-        val heights = h.heights.copyOf()
+        val (heights, dirtyPatches) = h.snapshotHeightsAndConsumeDirty()
+        if (!hasBuiltAnyChunk && dirtyPatches.none { it }) {
+            // Renderer attached to a Heightmap whose patches were already consumed earlier.
+            val patchesPerEdge = Heightmap.PATCHES_PER_EDGE
+            for (py in 0 until patchesPerEdge) {
+                for (px in 0 until patchesPerEdge) {
+                    if (h.has(px, py)) dirtyPatches[py * patchesPerEdge + px] = true
+                }
+            }
+        }
+
         // Composition colours.
         val values = if (info != null) {
-            TerrainComposition.compose(heights, n, TerrainComposition.Params(info.startHeights, info.heightRanges, gridX * 256.0, gridY * 256.0))
-        } else FloatArray(n * n) { 1.5f }
+            TerrainComposition.compose(
+                heights,
+                n,
+                TerrainComposition.Params(info.startHeights, info.heightRanges, gridX * 256.0, gridY * 256.0),
+            )
+        } else {
+            FloatArray(n * n) { 1.5f }
+        }
         val bytes = TerrainComposition.toBytes(values)
         val oldComposition = composition
         val tex = Texture.Builder().width(n).height(n).levels(1).sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.R8).build(engine)
@@ -157,62 +304,172 @@ class TerrainRenderer(private val engine: Engine, private val scene: Scene, priv
         instance.setParameter("uComposition", tex, clampSampler)
         oldComposition?.let { engine.destroyTexture(it) }
 
-        // Mesh: one vertex per sample, normals from central differences, v = row / 255 matching the texture rows.
-        val pos = FloatArray(n * n * 3); val nrm = FloatArray(n * n * 3); val uv = FloatArray(n * n * 2)
-        for (j in 0 until n) for (i in 0 until n) {
-            val k = j * n + i
-            pos[k * 3] = i.toFloat(); pos[k * 3 + 1] = j.toFloat(); pos[k * 3 + 2] = heights[k]
-            val hl = heights[j * n + maxOf(i - 1, 0)]; val hr = heights[j * n + minOf(i + 1, n - 1)]
-            val hd = heights[maxOf(j - 1, 0) * n + i]; val hu = heights[minOf(j + 1, n - 1) * n + i]
-            val dx = (hr - hl) / (minOf(i + 1, n - 1) - maxOf(i - 1, 0)); val dy = (hu - hd) / (minOf(j + 1, n - 1) - maxOf(j - 1, 0))
-            val len = sqrt(dx * dx + dy * dy + 1f)
-            nrm[k * 3] = -dx / len; nrm[k * 3 + 1] = -dy / len; nrm[k * 3 + 2] = 1f / len
-            uv[k * 2] = i / (n - 1f); uv[k * 2 + 1] = j / (n - 1f)
+        val dirtyChunks = TerrainChunkGrid.dirtyChunksForPatches(dirtyPatches)
+        val rm = engine.renderableManager
+        for (cy in 0 until TerrainChunkGrid.CHUNKS_PER_EDGE) {
+            for (cx in 0 until TerrainChunkGrid.CHUNKS_PER_EDGE) {
+                val idx = TerrainChunkGrid.chunkIndex(cx, cy)
+                if (!dirtyChunks[idx]) continue
+                val meshFace = TerrainChunkGrid.buildChunkMesh(heights, cx, cy)
+                val existingFace = chunkFaces[idx]
+                val existingEntity = chunkEntities[idx]
+                if (existingFace != null && existingEntity != 0) {
+                    val updatedBounds = Geometry.updateVertices(engine, existingFace, meshFace)
+                    if (updatedBounds != null) {
+                        val ri = rm.getInstance(existingEntity)
+                        if (ri != 0) {
+                            rm.setAxisAlignedBoundingBox(ri, updatedBounds)
+                        }
+                    }
+                } else {
+                    val newFace = Geometry.upload(engine, meshFace)
+                    val e = EntityManager.get().create()
+                    RenderableManager.Builder(1)
+                        .boundingBox(newFace.bounds)
+                        .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, newFace.vb, newFace.ib, 0, newFace.indexCount)
+                        .material(0, instance)
+                        .culling(true)
+                        // Spot shadows (design §6, E-3): terrain casts into the spot
+                        // shadow maps, like the viewer terrain pool's renderShadow.
+                        // receiveShadows stays the Filament default (true).
+                        .castShadows(true)
+                        .build(engine, e)
+                    chunkEntities[idx] = e
+                    chunkFaces[idx] = newFace
+                    if (visible) {
+                        scene.addEntity(e)
+                        chunkInScene[idx] = true
+                    }
+                }
+                hasBuiltAnyChunk = true
+            }
         }
-        val idx = IntArray((n - 1) * (n - 1) * 6)
-        var t = 0
-        for (j in 0 until n - 1) for (i in 0 until n - 1) {
-            val a = j * n + i; val b = a + 1; val c = a + n; val d = c + 1
-            idx[t++] = a; idx[t++] = b; idx[t++] = d; idx[t++] = a; idx[t++] = d; idx[t++] = c // counter-clockwise seen from above
-        }
-        val newFace = Geometry.upload(engine, MeshFace(0, pos, nrm, uv, idx))
-        val old = face; val oldEntity = entity
-        val e = EntityManager.get().create()
-        RenderableManager.Builder(1)
-            .boundingBox(newFace.bounds)
-            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, newFace.vb, newFace.ib, 0, newFace.indexCount)
-            .material(0, instance).culling(false)
-            // Spot shadows (design §6, E-3): terrain casts into the spot
-            // shadow maps, like the viewer terrain pool's renderShadow.
-            // receiveShadows stays the Filament default (true).
-            .castShadows(true).build(engine, e)
-        val wasInScene = inScene
-        if (visible) {
-            scene.addEntity(e)
-            inScene = true
-        } else {
-            inScene = false
-        }
-        entity = e; face = newFace
-        if (oldEntity != 0) {
-            if (wasInScene) scene.remove(oldEntity)
-            engine.destroyEntity(oldEntity)
-            EntityManager.get().destroy(oldEntity)
-        }
-        old?.destroy(engine)
     }
 
     fun destroy() {
-        if (entity != 0) {
-            if (inScene) scene.remove(entity)
-            inScene = false
-            engine.destroyEntity(entity)
-            EntityManager.get().destroy(entity)
+        for (idx in 0 until TerrainChunkGrid.CHUNK_COUNT) {
+            val e = chunkEntities[idx]
+            if (e != 0) {
+                if (chunkInScene[idx]) scene.remove(e)
+                chunkInScene[idx] = false
+                engine.destroyEntity(e)
+                EntityManager.get().destroy(e)
+                chunkEntities[idx] = 0
+            }
+            chunkFaces[idx]?.destroy(engine)
+            chunkFaces[idx] = null
         }
-        face?.destroy(engine)
+        materials.unregisterTerrainInstance(instance)
         engine.destroyMaterialInstance(instance)
         composition?.let { engine.destroyTexture(it) }
         composition = null
-        for (i in 0..3) { detailTex[i] = null; detailApplied[i] = false }
+        for (i in 0..3) {
+            detailTex[i] = null
+            detailApplied[i] = false
+            detailIds[i] = null
+            detailIsPreview[i] = false
+        }
+    }
+}
+
+internal fun <T : Any> reconcileTerrainDetailSlots(
+    detailTextureIds: List<UUID>,
+    detailApplied: BooleanArray,
+    detailTex: Array<T?>,
+    detailIds: Array<UUID?>,
+    detailIsPreview: BooleanArray,
+    fallbackTexture: T,
+    resolveTexture: (UUID) -> Pair<T, Boolean>?,
+    bindSlot: (slot: Int, texture: T) -> Unit,
+    updateDetailUse: (BooleanArray) -> Unit,
+) {
+    var detailUseChanged = false
+    for (i in 0..3) {
+        val id = detailTextureIds.getOrNull(i) ?: app.linkpoint.core.scene.FaceAppearance.NULL_ID
+        if (id == app.linkpoint.core.scene.FaceAppearance.NULL_ID) {
+            if (detailTex[i] != null) {
+                bindSlot(i, fallbackTexture)
+                detailTex[i] = null
+            }
+            if (detailApplied[i]) {
+                detailApplied[i] = false
+                detailUseChanged = true
+            }
+            detailIds[i] = null
+            detailIsPreview[i] = false
+            continue
+        }
+        if (detailIds[i] != id) {
+            if (detailTex[i] != null) {
+                bindSlot(i, fallbackTexture)
+                detailTex[i] = null
+            }
+            if (detailApplied[i]) {
+                detailApplied[i] = false
+                detailUseChanged = true
+            }
+            detailIds[i] = id
+            detailIsPreview[i] = false
+        }
+        if (detailApplied[i] && !detailIsPreview[i]) continue
+        val resolved = resolveTexture(id)
+        if (resolved == null) {
+            if (detailTex[i] != null) {
+                bindSlot(i, fallbackTexture)
+                detailTex[i] = null
+            }
+            if (detailApplied[i]) {
+                detailApplied[i] = false
+                detailUseChanged = true
+            }
+            detailIsPreview[i] = false
+            continue
+        }
+        val (texture, isPreview) = resolved
+        if (detailTex[i] !== texture || !detailApplied[i] || detailIsPreview[i] != isPreview) {
+            bindSlot(i, texture)
+            detailTex[i] = texture
+            detailIds[i] = id
+            detailIsPreview[i] = isPreview
+            if (!detailApplied[i]) {
+                detailApplied[i] = true
+                detailUseChanged = true
+            }
+        }
+    }
+    if (detailUseChanged) {
+        updateDetailUse(detailApplied)
+    }
+}
+
+internal fun <T : Any> handleTerrainDetailTextureDestroy(
+    oldTexture: T,
+    replacement: T?,
+    detailApplied: BooleanArray,
+    detailTex: Array<T?>,
+    detailIds: Array<UUID?>,
+    detailIsPreview: BooleanArray,
+    fallbackTexture: T,
+    bindSlot: (slot: Int, texture: T) -> Unit,
+    updateDetailUse: (BooleanArray) -> Unit,
+) {
+    var changed = false
+    val target = replacement ?: fallbackTexture
+    for (i in 0..3) {
+        if (detailTex[i] === oldTexture) {
+            bindSlot(i, target)
+            detailTex[i] = replacement
+            if (replacement == null) {
+                detailApplied[i] = false
+                detailIds[i] = null
+                detailIsPreview[i] = false
+                changed = true
+            } else {
+                detailIsPreview[i] = false
+            }
+        }
+    }
+    if (changed) {
+        updateDetailUse(detailApplied)
     }
 }

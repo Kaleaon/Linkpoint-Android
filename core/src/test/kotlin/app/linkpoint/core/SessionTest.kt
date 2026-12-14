@@ -104,6 +104,9 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
     /** When true, UUIDNameRequest is not auto-answered with "Pal Friendly", for tests that inject their own UUIDNameReply. */
     @Volatile var suppressUuidNameReply = false
 
+    /** When true, LinkInventoryItem is not auto-answered with UpdateCreateInventoryItem, for tests simulating timeouts or custom replies. */
+    @Volatile var suppressLinkInventoryReply = false
+
     /** The first N distinct viewer endpoints are ignored completely, like OpenSim dropping a first connection into a region with a stale presence. */
     @Volatile var ignoreFirstClients = 0
     private val ignoredClients = java.util.concurrent.CopyOnWriteArrayList<java.net.SocketAddress>()
@@ -136,13 +139,23 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
     // sequence, and the viewer's Circuit then drops the second reliable
     // packet as a duplicate.
     private val seq = java.util.concurrent.atomic.AtomicInteger(0)
-    private var client: java.net.SocketAddress? = null
+
+    @Volatile private var client: java.net.SocketAddress? = null
 
     /** Reliable datagrams awaiting the viewer's PacketAck, by sequence: a real simulator resends
      * these until acked, so `inject(..., reliable = true)` must too — otherwise one lost loopback
      * datagram under CI load hangs the test's waitUntil with no recovery. The viewer's Circuit
      * dedupes by sequence and re-acks, so resends are delivered at most once. */
-    private class Unacked(val bytes: ByteArray, var lastSentAt: Long, var tries: Int = 0)
+    private enum class ResendAction { WAIT, RESEND, DROP }
+    private class Unacked(val bytes: ByteArray, var lastSentAt: Long, var tries: Int = 0) {
+        @Synchronized
+        fun nextAction(now: Long): ResendAction {
+            if (now - lastSentAt < 400) return ResendAction.WAIT
+            if (++tries > 25) return ResendAction.DROP
+            lastSentAt = now
+            return ResendAction.RESEND
+        }
+    }
     private val unackedReliable = java.util.concurrent.ConcurrentHashMap<Int, Unacked>()
     val agent: UUID = UUID.randomUUID()
     val friend: UUID = UUID.randomUUID()
@@ -167,6 +180,7 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
                 _activityVersion.update { it + 1L }
             }
             if (from in ignoredClients) continue
+            if (client != null && client != from) unackedReliable.clear()
             client = from
             val p = PacketCodec.decode(buf, dp.length)
             received += p.messageId
@@ -335,7 +349,37 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
                     send(Outgoing(Msg.UUIDNameReply, w.toByteArray(), true))
                 }
 
-                Msg.LinkInventoryItem -> {
+                Msg.TransferRequest -> {
+                    val r = WireReader(p.body)
+                    val transferId = r.uuid()
+                    val channelType = r.s32()
+                    send(
+                        Messages.transferInfo(
+                            transferId = transferId,
+                            channelType = channelType,
+                            status = Messages.TRANSFER_STATUS_UNKNOWN_SOURCE,
+                            size = 0,
+                        ),
+                        zero = true,
+                    )
+                }
+
+                Msg.RequestImage -> {
+                    val r = WireReader(p.body)
+                    r.uuid()
+                    r.uuid()
+                    val n = r.u8()
+                    repeat(n) {
+                        val imageId = r.uuid()
+                        val discard = r.s8()
+                        r.f32()
+                        r.u32()
+                        r.u8()
+                        if (discard >= 0) send(Messages.imageNotInDatabase(imageId))
+                    }
+                }
+
+                Msg.LinkInventoryItem -> if (!suppressLinkInventoryReply) {
                     val r = WireReader(p.body)
                     r.uuid()
                     r.uuid()
@@ -457,19 +501,31 @@ class FakeSim(val regionName: String = "Testville", val gridX: Int = 1000, val g
         val c = client ?: return
         val now = System.currentTimeMillis()
         for ((s, u) in unackedReliable) {
-            if (now - u.lastSentAt < 400) continue
-            if (++u.tries > 25) {
-                unackedReliable.remove(s, u)
-                continue
+            when (u.nextAction(now)) {
+                ResendAction.WAIT -> continue
+
+                ResendAction.DROP -> {
+                    unackedReliable.remove(s, u)
+                    continue
+                }
+
+                ResendAction.RESEND -> {
+                    val resent = u.bytes.copyOf().also { it[0] = (it[0].toInt() or PacketFlags.RESENT).toByte() }
+                    val _ = runCatching { socket.send(DatagramPacket(resent, resent.size, c)) }
+                }
             }
-            u.lastSentAt = now
-            val resent = u.bytes.copyOf().also { it[0] = (it[0].toInt() or PacketFlags.RESENT).toByte() }
-            val _ = runCatching { socket.send(DatagramPacket(resent, resent.size, c)) }
         }
     }
     override fun close() {
         running = false
         socket.close()
+        if (Thread.currentThread() !== thread) {
+            try {
+                thread.join(2_000)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
     }
 }
 
@@ -517,6 +573,17 @@ class SessionTest {
             assertTrue(sim.received.contains(Msg.LogoutRequest))
             scope.cancel()
         }
+    }
+
+    @Test fun fakeSimCloseJoinsReaderThreadAndClosesSocket() {
+        val sim = FakeSim()
+        val readerField = FakeSim::class.java.getDeclaredField("thread").apply { isAccessible = true }
+        val reader = readerField.get(sim) as Thread
+        assertTrue("FakeSim reader thread should be alive before close", reader.isAlive)
+        assertFalse("FakeSim socket should be open before close", sim.socket.isClosed)
+        sim.close()
+        assertFalse("FakeSim reader thread should be terminated after close", reader.isAlive)
+        assertTrue("FakeSim socket should be closed after close", sim.socket.isClosed)
     }
 
     @Test fun reliableMessagesAreResentUntilAcked() = runBlocking {

@@ -51,7 +51,7 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
 
 - **Dedicated lockstep groups (isolated from all other dependencies):**
   - `kotlin-plugins` (`org.jetbrains.kotlin.*`, `org.jetbrains.kotlin:*` — keeps Kotlin compiler and Gradle plugins aligned in one dedicated PR)
-  - `filament-runtime` (`com.google.android.filament:*` — keeps Filament AAR artifacts aligned in one dedicated PR for manual `matc` sync)
+  - `filament-runtime` (`com.google.android.filament:*` — keeps Filament AAR artifacts aligned in one dedicated PR when unheld; currently held in `.github/dependabot.yml` and `gradle/libs.versions.toml` because upgrades require matching `matc` checksums and shader recompilation)
 - **Routine library groups (`minor` and `patch` only):**
   - `androidx` (`androidx.*` — Compose, Activity, Lifecycle, Media3)
   - `kotlinx` (`org.jetbrains.kotlinx:*` — Coroutines, Serialization)
@@ -60,7 +60,7 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
 - **Isolated standalone PRs:**
   - Any `major` version bump for routine libraries or GitHub Actions.
   - Standalone high-risk toolchain and networking dependencies: `com.android.*` (AGP), Gradle wrapper, `com.squareup.okhttp3:*`, `com.diffplug.spotless`, and KSP.
-  - Note: updating `filament` in `gradle/libs.versions.toml` still requires a manual sync of the pinned `matc` version and SHA-256 in `.github/workflows/ci.yml` and `.github/workflows/publish.yml`.
+  - Note: `com.google.android.filament:*` updates are held in `.github/dependabot.yml` and `gradle/libs.versions.toml`; manual Filament upgrades must update `filament` (and its `# dependabot-hold:` / ignore version or lift the hold), add the matching Linux release archive digest in `tools/ci/filament_matc.sha256`, and recompile `app/src/main/assets/materials/*.filamat` with `./tools/compile_materials.sh`.
 
 ## OpenSim live protocol verification (`.github/workflows/opensim-live.yml`)
 
@@ -117,7 +117,7 @@ Dependabot runs weekly without a wildcard Gradle catch-all group so breaking too
    - Downloads the build artifact and re-verifies `sha256sum -c` for the APK
      and every symbol archive.
    - Generates SLSA build provenance attestations for the APK and symbol
-     archives with `actions/attest-build-provenance@v3`.
+     archives with `actions/attest-build-provenance@v4`.
    - Creates a GitHub Release tagged `v2.0.0.<run number>` (marked *latest*)
      via `gh release create` with the APK, symbol archives, and
      their `.sha256` files attached and their SHA-256 digests in the release
@@ -238,9 +238,13 @@ failing `:core` or `:app` unit test or new Android Lint error (fix the
 issue locally with `./gradlew :core:test :app:testDebugUnitTest :app:lintDebug --dependency-verification=strict`),
 a missing `gradlew` execute bit (guarded by `.githooks/pre-commit` and
 `chmod +x` in CI), a dependency verification failure after upgrading a
-library or plugin in `gradle/libs.versions.toml` (refresh
-`gradle/verification-metadata.xml` and `gradle/verification-keyring.keys`
-locally with
+library or plugin in `gradle/libs.versions.toml` (for open Dependabot Gradle
+PRs on `dependabot/gradle/*`, maintainers can run
+`.github/workflows/refresh-verification-metadata.yml` by commenting
+`/refresh-verification` on the PR or triggering `workflow_dispatch` with
+`pr_number` from the Actions tab or `gh workflow run refresh-verification-metadata.yml -f pr_number=<PR>`;
+otherwise refresh `gradle/verification-metadata.xml` and
+`gradle/verification-keyring.keys` locally with
 `./gradlew :core:test :mockgrid:test :app:testDebugUnitTest :app:checkDebugAarMetadata :app:checkReleaseAarMetadata :app:lintDebug :app:assembleDebug :app:assembleRelease --write-verification-metadata pgp,sha256 --export-keys`,
 restore `<key-servers enabled="false"/>` with group-scoped `<trusted-keys>` and
 multi-OS `aapt2` SHA-256 digests, and re-verify with

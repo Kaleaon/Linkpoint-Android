@@ -126,6 +126,38 @@ class CofCoordinatorAndAttachmentTrackerTest {
                         events += "UDP:APPEARANCE:$serial"
                     }
 
+                    Msg.TransferRequest -> {
+                        val r = WireReader(p.body)
+                        val transferId = r.uuid()
+                        val channelType = r.s32()
+                        val targetType = r.s32()
+                        send(
+                            Messages.transferInfo(
+                                transferId = transferId,
+                                channelType = channelType,
+                                targetType = targetType,
+                                status = Messages.TRANSFER_STATUS_UNKNOWN_SOURCE,
+                                size = 0,
+                            ),
+                        )
+                    }
+
+                    Msg.RequestImage -> {
+                        val r = WireReader(p.body)
+                        r.uuid()
+                        r.uuid()
+                        val count = r.u8()
+                        repeat(count) {
+                            val imageId = r.uuid()
+                            r.s8()
+                            r.u8()
+                            r.f32()
+                            r.u32()
+                            r.u8()
+                            send(Messages.imageNotInDatabase(imageId))
+                        }
+                    }
+
                     Msg.LogoutRequest -> {
                         send(
                             Outgoing(
@@ -940,6 +972,243 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 scope.cancel()
             }
         }
+    }
+
+    @Test
+    fun failedUnloadedCofFetchAbortsMutationsWithoutLocalOrServerWrites(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val existingLinkId = UUID.randomUUID()
+        val targetItem = InventoryItem(UUID.randomUUID(), rootId, "Shirt", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+        val existingLink = InventoryItem(existingLinkId, cofId, targetItem.name, ViewerSession.AT_LINK, 18, "", targetItem.id, flags = targetItem.flags)
+        val newItem = InventoryItem(UUID.randomUUID(), rootId, "Jacket", 5, 18, "", UUID.randomUUID(), flags = WearableType.JACKET.code)
+
+        val serverCalls = CopyOnWriteArrayList<String>()
+        val fakeAis = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun renameFolder(folderId: String, newName: String): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = false
+            override suspend fun purgeFolder(folderId: String): Boolean = false
+            override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun renameItem(itemId: String, newName: String): String = error("unused")
+            override suspend fun deleteItem(itemId: String): Boolean {
+                serverCalls += "DELETE:$itemId"
+                return true
+            }
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            override suspend fun createLink(folderId: String, targetId: String, assetType: Int, invType: Int, name: String, description: String): String {
+                serverCalls += "CREATE:$targetId"
+                return UUID.randomUUID().toString()
+            }
+        }
+        val repo = InventoryRepository(fakeAis, UdpInventoryDataSource())
+
+        // Case 1: fetchFolder throws an exception.
+        val invFlowThrow = MutableStateFlow(
+            InventoryState(
+                items = mapOf(cofId to listOf(existingLink)),
+                loaded = emptySet(),
+            ),
+        )
+        val throwFailures = CopyOnWriteArrayList<Pair<String, Throwable?>>()
+        val throwingCoordinator = CofSyncCoordinator(
+            mutex = Mutex(),
+            currentCofId = { cofId },
+            inventoryFlow = invFlowThrow,
+            fetchFolder = { throw IllegalStateException("network timeout") },
+            repositoryProvider = { repo },
+            onSyncFailure = { msg, cause -> throwFailures += msg to cause },
+        )
+
+        assertFalse(throwingCoordinator.removeLinksByIds(cofId, listOf(existingLinkId)))
+        assertFalse(throwingCoordinator.removeLinksMatching(cofId, setOf(targetItem.id)))
+        assertFalse(throwingCoordinator.syncAddItems(itemsToLink = listOf(newItem), replacedItemIds = setOf(targetItem.id)))
+        assertTrue("No server writes should occur when COF load fails: $serverCalls", serverCalls.isEmpty())
+        assertEquals(listOf(existingLinkId), invFlowThrow.value.items[cofId]?.map { it.id })
+        assertEquals(3, throwFailures.size)
+        assertTrue(throwFailures.all { it.second is IllegalStateException })
+
+        // Case 2: fetchFolder returns normally without marking cofId loaded.
+        val invFlowUnloaded = MutableStateFlow(
+            InventoryState(
+                items = mapOf(cofId to listOf(existingLink)),
+                loaded = emptySet(),
+            ),
+        )
+        val unloadedFailures = CopyOnWriteArrayList<Pair<String, Throwable?>>()
+        val silentFailCoordinator = CofSyncCoordinator(
+            mutex = Mutex(),
+            currentCofId = { cofId },
+            inventoryFlow = invFlowUnloaded,
+            fetchFolder = { /* leaves cofId unloaded */ },
+            repositoryProvider = { repo },
+            onSyncFailure = { msg, cause -> unloadedFailures += msg to cause },
+        )
+
+        assertFalse(silentFailCoordinator.removeLinksByIds(cofId, listOf(existingLinkId)))
+        assertFalse(silentFailCoordinator.removeLinksMatching(cofId, setOf(targetItem.id)))
+        assertFalse(silentFailCoordinator.syncAddItems(itemsToLink = listOf(newItem)))
+        assertTrue("No server writes should occur when COF remains unloaded: $serverCalls", serverCalls.isEmpty())
+        assertEquals(listOf(existingLinkId), invFlowUnloaded.value.items[cofId]?.map { it.id })
+        assertEquals(3, unloadedFailures.size)
+        assertTrue(unloadedFailures.all { it.second == null })
+    }
+
+    @Test
+    fun brokenCofLinkWithNullAssetIdIsDeletedOnServerWhileRealItemsAreNeverDeleted(): Unit = runBlocking {
+        val cofId = UUID.randomUUID()
+        val brokenLinkId = UUID.randomUUID()
+        val realItemId = UUID.randomUUID()
+        val brokenLink = InventoryItem(brokenLinkId, cofId, "Broken Link", ViewerSession.AT_LINK, 18, "", assetId = null)
+        val realItem = InventoryItem(realItemId, cofId, "Real Shirt", 5, 18, "", assetId = UUID.randomUUID())
+
+        val deletedIds = CopyOnWriteArrayList<String>()
+        val failDelete = AtomicBoolean(false)
+        val fakeAis = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun renameFolder(folderId: String, newName: String): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = false
+            override suspend fun purgeFolder(folderId: String): Boolean = false
+            override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun renameItem(itemId: String, newName: String): String = error("unused")
+            override suspend fun deleteItem(itemId: String): Boolean {
+                deletedIds += itemId
+                return !failDelete.get()
+            }
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            override suspend fun createLink(folderId: String, targetId: String, assetType: Int, invType: Int, name: String, description: String): String = error("unused")
+        }
+        val repo = InventoryRepository(fakeAis, UdpInventoryDataSource())
+
+        // 1) Broken link with null assetId is deleted on the server; real non-link item is not sent to server delete.
+        val invFlow = MutableStateFlow(
+            InventoryState(
+                items = mapOf(cofId to listOf(brokenLink, realItem)),
+                loaded = setOf(cofId),
+            ),
+        )
+        val failures = CopyOnWriteArrayList<String>()
+        val coordinator = CofSyncCoordinator(
+            mutex = Mutex(),
+            currentCofId = { cofId },
+            inventoryFlow = invFlow,
+            fetchFolder = {},
+            repositoryProvider = { repo },
+            onSyncFailure = { msg, _ -> failures += msg },
+        )
+
+        assertTrue(coordinator.removeLinksByIds(cofId, listOf(brokenLinkId, realItemId)))
+        assertEquals(listOf(brokenLinkId.toString()), deletedIds)
+        assertTrue(invFlow.value.items[cofId].orEmpty().isEmpty())
+        assertTrue(failures.isEmpty())
+
+        // 2) If server delete fails for a broken link, it stays in local COF, COF is marked stale, and failure is reported.
+        deletedIds.clear()
+        failDelete.set(true)
+        invFlow.value = InventoryState(
+            items = mapOf(cofId to listOf(brokenLink)),
+            loaded = setOf(cofId),
+        )
+        assertFalse(coordinator.removeLinksMatching(cofId, setOf(brokenLinkId)))
+        assertEquals(listOf(brokenLinkId.toString()), deletedIds)
+        assertEquals(listOf(brokenLinkId), invFlow.value.items[cofId]?.map { it.id })
+        assertFalse(cofId in invFlow.value.loaded)
+        assertEquals(1, failures.size)
+    }
+
+    @Test
+    fun failedPostCreationCofRefreshMarksCofStaleReportsFailureAndAvoidsDuplicateAlerts(): Unit = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val itemA = InventoryItem(UUID.randomUUID(), rootId, "Shirt A", 5, 18, "", UUID.randomUUID(), flags = WearableType.SHIRT.code)
+        val itemB = InventoryItem(UUID.randomUUID(), rootId, "Pants B", 5, 18, "", UUID.randomUUID(), flags = WearableType.PANTS.code)
+
+        // 1) needsCofRefresh=true and fetchFolder throws -> marks COF stale, reports failure once, returns false.
+        val emptyIdAis = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun renameFolder(folderId: String, newName: String): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = false
+            override suspend fun purgeFolder(folderId: String): Boolean = false
+            override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun renameItem(itemId: String, newName: String): String = error("unused")
+            override suspend fun deleteItem(itemId: String): Boolean = true
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            override suspend fun createLink(folderId: String, targetId: String, assetType: Int, invType: Int, name: String, description: String): String = ""
+        }
+        val emptyIdRepo = InventoryRepository(emptyIdAis, UdpInventoryDataSource())
+
+        val invFlow1 = MutableStateFlow(InventoryState(items = mapOf(cofId to emptyList()), loaded = setOf(cofId)))
+        val failures1 = CopyOnWriteArrayList<Pair<String, Throwable?>>()
+        val coordinator1 = CofSyncCoordinator(
+            mutex = Mutex(),
+            currentCofId = { cofId },
+            inventoryFlow = invFlow1,
+            fetchFolder = { throw IllegalStateException("refresh failed") },
+            repositoryProvider = { emptyIdRepo },
+            onSyncFailure = { msg, cause -> failures1 += msg to cause },
+            canFetchCof = { true },
+        )
+        assertFalse(coordinator1.syncAddItems(itemsToLink = listOf(itemA)))
+        assertFalse("COF must be marked stale when post-creation refresh throws", cofId in invFlow1.value.loaded)
+        assertEquals(1, failures1.size)
+        assertTrue(failures1.single().second is IllegalStateException)
+
+        // 2) needsCofRefresh=true and canFetchCof() == false -> marks COF stale, reports failure once, returns false.
+        val invFlow2 = MutableStateFlow(InventoryState(items = mapOf(cofId to emptyList()), loaded = setOf(cofId)))
+        val failures2 = CopyOnWriteArrayList<Pair<String, Throwable?>>()
+        val coordinator2 = CofSyncCoordinator(
+            mutex = Mutex(),
+            currentCofId = { cofId },
+            inventoryFlow = invFlow2,
+            fetchFolder = { error("should not be called when canFetchCof is false") },
+            repositoryProvider = { emptyIdRepo },
+            onSyncFailure = { msg, cause -> failures2 += msg to cause },
+            canFetchCof = { false },
+        )
+        assertFalse(coordinator2.syncAddItems(itemsToLink = listOf(itemA)))
+        assertFalse("COF must be marked stale when post-creation refresh cannot run", cofId in invFlow2.value.loaded)
+        assertEquals(1, failures2.size)
+        assertNull(failures2.single().second)
+
+        // 3) Both creation failure (invalid UUID) and refresh failure (empty ID + failing fetchFolder) -> single onSyncFailure alert.
+        val mixedAis = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String = error("unused")
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = error("unused")
+            override suspend fun renameFolder(folderId: String, newName: String): String = error("unused")
+            override suspend fun deleteFolder(folderId: String): Boolean = false
+            override suspend fun purgeFolder(folderId: String): Boolean = false
+            override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String = error("unused")
+            override suspend fun renameItem(itemId: String, newName: String): String = error("unused")
+            override suspend fun deleteItem(itemId: String): Boolean = true
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = error("unused")
+            override suspend fun createLink(folderId: String, targetId: String, assetType: Int, invType: Int, name: String, description: String): String = if (targetId == itemA.id.toString()) "not-a-uuid" else ""
+        }
+        val mixedRepo = InventoryRepository(mixedAis, UdpInventoryDataSource())
+        val invFlow3 = MutableStateFlow(InventoryState(items = mapOf(cofId to emptyList()), loaded = setOf(cofId)))
+        val failures3 = CopyOnWriteArrayList<Pair<String, Throwable?>>()
+        val coordinator3 = CofSyncCoordinator(
+            mutex = Mutex(),
+            currentCofId = { cofId },
+            inventoryFlow = invFlow3,
+            fetchFolder = { throw IllegalStateException("refresh also failed") },
+            repositoryProvider = { mixedRepo },
+            onSyncFailure = { msg, cause -> failures3 += msg to cause },
+            canFetchCof = { true },
+        )
+        assertFalse(coordinator3.syncAddItems(itemsToLink = listOf(itemA, itemB)))
+        assertFalse(cofId in invFlow3.value.loaded)
+        assertEquals("Should emit only one onSyncFailure when both create and refresh fail", 1, failures3.size)
     }
 
     private companion object {

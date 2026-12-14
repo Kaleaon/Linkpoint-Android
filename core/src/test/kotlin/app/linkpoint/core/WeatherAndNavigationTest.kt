@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.BoneRotationDeg
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.MiniMapNavigation
+import app.linkpoint.core.scene.MiniMapRelationshipKind
 import app.linkpoint.core.scene.MiniMapZoom
 import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.PosePreset
@@ -241,6 +242,122 @@ class WeatherAndNavigationTest {
         )
         assertTrue(arrived.arrived)
         assertFalse(arrived.moveForward)
+    }
+
+    @Test
+    fun `minimap classifies friend blocked and resident pips and hit-tests across zoom and rotation`() {
+        val selfId = UUID.randomUUID()
+        val friendId = UUID.randomUUID()
+        val blockedId = UUID.randomUUID()
+        val blockedFriendId = UUID.randomUUID()
+        val residentId = UUID.randomUUID()
+
+        val avatars = listOf(
+            NearbyAvatar(selfId, "Self", 128, 128, 25, 0.0),
+            NearbyAvatar(friendId, "Maya Chen", 140, 146, 30, 21.6),
+            NearbyAvatar(blockedId, "Spammer", 128, 108, 25, 20.0),
+            NearbyAvatar(blockedFriendId, "Muted Friend", 116, 128, 20, 12.0),
+            NearbyAvatar(residentId, "Alex", 150, 128, 25, 22.0),
+            NearbyAvatar(UUID.randomUUID(), "OffCanvas", 250, 250, 25, 172.0),
+        )
+        val pips = MiniMapNavigation.buildAvatarPips(
+            nearby = avatars,
+            selfId = selfId,
+            selfZ = 25f,
+            friendIds = setOf(friendId, blockedFriendId),
+            mutedIds = setOf(blockedId, blockedFriendId),
+        )
+        assertEquals(5, pips.size)
+        assertEquals(MiniMapRelationshipKind.FRIEND, pips.first { it.id == friendId }.relationship)
+        assertEquals(AltitudeRelation.ABOVE, pips.first { it.id == friendId }.altitude)
+        assertEquals(MiniMapRelationshipKind.BLOCKED, pips.first { it.id == blockedId }.relationship)
+        assertEquals(MiniMapRelationshipKind.BLOCKED, pips.first { it.id == blockedFriendId }.relationship)
+        assertEquals(MiniMapRelationshipKind.RESIDENT, pips.first { it.id == residentId }.relationship)
+
+        val canvasSize = 160f
+        for (zoom in MiniMapZoom.entries) {
+            for (rotated in listOf(false, true)) {
+                val yaw = if (rotated) 0.85f else 0f
+                val targetPip = pips.first { it.id == friendId }
+                val (u, v) = MiniMapNavigation.projectToNormalized(
+                    worldX = targetPip.x,
+                    worldY = targetPip.y,
+                    centerX = 128f,
+                    centerY = 128f,
+                    zoom = zoom,
+                    rotateWithCamera = rotated,
+                    cameraYawRad = yaw,
+                )
+                val hit = MiniMapNavigation.hitTestPip(
+                    pips = pips,
+                    tapX = u * canvasSize + 4f,
+                    tapY = v * canvasSize - 3f,
+                    canvasWidth = canvasSize,
+                    canvasHeight = canvasSize,
+                    centerX = 128f,
+                    centerY = 128f,
+                    zoom = zoom,
+                    rotateWithCamera = rotated,
+                    cameraYawRad = yaw,
+                    hitRadiusPx = 24f,
+                )
+                assertEquals("Expected hit for $zoom rotated=$rotated", friendId, hit?.id)
+            }
+        }
+
+        // Empty-terrain tap far from all pips returns null
+        val miss = MiniMapNavigation.hitTestPip(
+            pips = pips,
+            tapX = 8f,
+            tapY = 8f,
+            canvasWidth = canvasSize,
+            canvasHeight = canvasSize,
+            centerX = 128f,
+            centerY = 128f,
+            zoom = MiniMapZoom.STANDARD_128M,
+            rotateWithCamera = false,
+            cameraYawRad = 0f,
+            hitRadiusPx = 12f,
+        )
+        assertNull("Tap on empty terrain should not hit a pip", miss)
+
+        // Backdrop transform aligns any world point with projectToNormalized across zoom and rotation
+        for (zoom in MiniMapZoom.entries) {
+            for (rotated in listOf(false, true)) {
+                val yaw = if (rotated) 1.15f else 0f
+                val centerX = 112f
+                val centerY = 148f
+                val transform = MiniMapNavigation.computeBackdropTransform(
+                    centerX = centerX,
+                    centerY = centerY,
+                    zoom = zoom,
+                    rotateWithCamera = rotated,
+                    cameraYawRad = yaw,
+                )
+                val wx = 140f
+                val wy = 164f
+                val localDx = (wx - 128f) / MiniMapNavigation.REGION_SIZE_METERS
+                val localDy = (128f - wy) / MiniMapNavigation.REGION_SIZE_METERS
+                val rad = transform.rotationDeg * (PI / 180.0)
+                val cosR = kotlin.math.cos(rad).toFloat()
+                val sinR = kotlin.math.sin(rad).toFloat()
+                val sx = localDx * transform.scale
+                val sy = localDy * transform.scale
+                val mappedU = 0.5f + (sx * cosR - sy * sinR) + transform.translationFractionX
+                val mappedV = 0.5f + (sx * sinR + sy * cosR) + transform.translationFractionY
+                val (expectedU, expectedV) = MiniMapNavigation.projectToNormalized(
+                    worldX = wx,
+                    worldY = wy,
+                    centerX = centerX,
+                    centerY = centerY,
+                    zoom = zoom,
+                    rotateWithCamera = rotated,
+                    cameraYawRad = yaw,
+                )
+                assertEquals("Backdrop U alignment for $zoom rotated=$rotated", expectedU, mappedU, 1e-4f)
+                assertEquals("Backdrop V alignment for $zoom rotated=$rotated", expectedV, mappedV, 1e-4f)
+            }
+        }
     }
 
     @Test

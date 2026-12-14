@@ -200,4 +200,53 @@ class SharedMediaSheetLogicTest {
         assertTrue("SharedMediaSheet must destroy WebView", mediaSheetSrc.contains("wv.destroy()"))
         assertTrue("SharedMediaSheet must use OkHttp HEAD probe", mediaSheetSrc.contains(".head()"))
     }
+
+    private fun extractBracedBlock(source: String, anchor: String, startIndex: Int = 0): Pair<String, Int> {
+        val anchorIdx = source.indexOf(anchor, startIndex)
+        assertTrue("Expected anchor '$anchor' in WorldScreen.kt", anchorIdx >= 0)
+        val openBraceIdx = source.indexOf('{', anchorIdx)
+        assertTrue("Expected opening brace after '$anchor'", openBraceIdx >= 0)
+        var depth = 0
+        var i = openBraceIdx
+        while (i < source.length) {
+            when (source[i]) {
+                '{' -> depth++
+
+                '}' -> {
+                    depth--
+                    if (depth == 0) {
+                        return source.substring(anchorIdx, i + 1) to (i + 1)
+                    }
+                }
+            }
+            i++
+        }
+        error("Unclosed brace block starting at '$anchor'")
+    }
+
+    @Test
+    fun sharedMediaSheetMountsOutsideBottomCenterContainerAndGatesOnZenMode() {
+        val worldScreenSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val bottomCenterGate = "if (!zenMode && (isSeated || banner != null || pick != null || dockedViewportHostActive))"
+
+        val (bottomCenterBlock, afterBottomCenterIdx) = extractBracedBlock(worldScreenSrc, bottomCenterGate)
+        assertFalse(
+            "SharedMediaSheet must not be nested inside the bottom-center container gate",
+            bottomCenterBlock.contains("SharedMediaSheet("),
+        )
+        assertFalse(
+            "sharedMediaTarget?.let must not be nested inside the bottom-center container gate",
+            bottomCenterBlock.contains("sharedMediaTarget?.let"),
+        )
+
+        val minimapIdx = worldScreenSrc.indexOf("WorldMinimapHud(", afterBottomCenterIdx)
+        assertTrue("WorldMinimapHud must follow the bottom-center container", minimapIdx > afterBottomCenterIdx)
+        val betweenContainerAndMinimap = worldScreenSrc.substring(afterBottomCenterIdx, minimapIdx)
+
+        val (zenGatedMediaBlock, _) = extractBracedBlock(betweenContainerAndMinimap, "if (!zenMode)")
+        assertTrue(
+            "SharedMediaSheet must be gated on !zenMode outside the bottom-center container",
+            zenGatedMediaBlock.contains("sharedMediaTarget?.let") && zenGatedMediaBlock.contains("SharedMediaSheet("),
+        )
+    }
 }

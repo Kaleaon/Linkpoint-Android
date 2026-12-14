@@ -59,6 +59,7 @@ class AndroidWebRtcVoiceEngine(
     private var audioDeviceModule: JavaAudioDeviceModule? = null
     private var apmFactory: LinkpointAudioProcessingFactory? = null
     private val activePeers = CopyOnWriteArrayList<AndroidPeerConnection>()
+    private val audioLeaseManager = VoiceAudioLeaseManager(appContext, audioFocusCoordinator)
 
     private fun ensureFactory(): PeerConnectionFactory {
         factory?.let { return it }
@@ -96,7 +97,9 @@ class AndroidWebRtcVoiceEngine(
 
     override fun applyVoiceProcessing(settings: VoiceProcessingSettings) {
         processing = settings
-        val appliedNatively = apmFactory?.applySettings(settings) == true
+        val appliedNatively = synchronized(this) {
+            apmFactory?.applySettings(settings) == true
+        }
         if (!appliedNatively) {
             for (peer in activePeers) {
                 peer.updateVoiceProcessing(settings)
@@ -105,29 +108,182 @@ class AndroidWebRtcVoiceEngine(
     }
 
     override fun createPeerConnection(iceServers: List<IceServerConfig>): VoicePeerConnection {
-        val f = ensureFactory()
         val rtcConfig = buildRtcConfig(iceServers)
-        lateinit var peer: AndroidPeerConnection
-        peer = AndroidPeerConnection(
-            appContext = appContext,
-            factory = f,
-            rtcConfig = rtcConfig,
-            processingProvider = { processing },
-            audioFocusCoordinator = audioFocusCoordinator,
-            onClosed = { activePeers.remove(peer) },
-        )
-        activePeers.add(peer)
-        return peer
+        return synchronized(this) {
+            val f = ensureFactory()
+            lateinit var peer: AndroidPeerConnection
+            peer = AndroidPeerConnection(
+                appContext = appContext,
+                factory = f,
+                rtcConfig = rtcConfig,
+                processingProvider = { processing },
+                audioLeaseManager = audioLeaseManager,
+                onClosed = { activePeers.remove(peer) },
+            )
+            activePeers.add(peer)
+            peer
+        }
     }
 
     fun release() {
         synchronized(this) {
-            apmFactory?.release()
+            val peersToClose = activePeers.toList()
+            activePeers.clear()
+            for (peer in peersToClose) {
+                try {
+                    peer.close()
+                } catch (_: Exception) {}
+            }
+            try {
+                apmFactory?.release()
+            } catch (_: Exception) {}
             apmFactory = null
-            factory?.dispose()
+            try {
+                factory?.dispose()
+            } catch (_: Exception) {}
             factory = null
-            audioDeviceModule?.release()
+            try {
+                audioDeviceModule?.release()
+            } catch (_: Exception) {}
             audioDeviceModule = null
+        }
+        val _ = runCatching { audioLeaseManager.releaseAll() }
+    }
+}
+
+/** Per-peer audio focus lease backed by [AndroidWebRtcVoiceEngine]'s shared [VoiceAudioFocusController]. */
+internal interface VoiceAudioLease {
+    val isAcquired: Boolean
+    val isFocusMuted: Boolean
+    fun reacquire(): Boolean
+    fun release()
+}
+
+/**
+ * Owns a single shared [VoiceAudioFocusController] for [AndroidWebRtcVoiceEngine] and issues
+ * per-connection [VoiceAudioLease] tokens so overlapping peer lifecycles capture `previousAudioMode`
+ * and `previousSpeakerphoneOn` once on the 0 -> 1 transition and restore them once on the 1 -> 0
+ * transition.
+ */
+internal class VoiceAudioLeaseManager internal constructor(
+    controllerFactory: (
+        onFocusSuspended: () -> Unit,
+        onFocusRestored: () -> Unit,
+        onFocusLostPermanently: () -> Unit,
+    ) -> VoiceAudioFocusController,
+) {
+    constructor(
+        appContext: Context,
+        coordinator: AppAudioFocusCoordinator? = null,
+    ) : this(
+        controllerFactory = { onSuspended, onRestored, onLostPermanently ->
+            VoiceAudioFocusController(
+                context = appContext,
+                onFocusSuspended = onSuspended,
+                onFocusRestored = onRestored,
+                onFocusLostPermanently = onLostPermanently,
+                coordinator = coordinator,
+            )
+        },
+    )
+
+    private val controllerLock = Any()
+    private val listenersLock = Any()
+    private val activeLeases = LinkedHashSet<LeaseToken>()
+
+    internal val controller: VoiceAudioFocusController = controllerFactory(
+        { notifyActiveLeases { it.onFocusSuspended() } },
+        { notifyActiveLeases { it.onFocusRestored() } },
+        { notifyActiveLeases { it.onFocusLostPermanently() } },
+    )
+
+    val activeLeaseCount: Int
+        get() = synchronized(listenersLock) { activeLeases.size }
+
+    fun acquireLease(
+        onFocusSuspended: () -> Unit,
+        onFocusRestored: () -> Unit,
+        onFocusLostPermanently: () -> Unit = onFocusSuspended,
+    ): VoiceAudioLease {
+        val token = LeaseToken(
+            onFocusSuspended = onFocusSuspended,
+            onFocusRestored = onFocusRestored,
+            onFocusLostPermanently = onFocusLostPermanently,
+        )
+        synchronized(controllerLock) {
+            val shouldAcquire = synchronized(listenersLock) {
+                val wasEmpty = activeLeases.isEmpty()
+                val _ = activeLeases.add(token)
+                wasEmpty || !controller.isAcquired
+            }
+            if (shouldAcquire) {
+                val _ = controller.acquire()
+            }
+        }
+        return token
+    }
+
+    fun releaseAll() {
+        synchronized(controllerLock) {
+            synchronized(listenersLock) {
+                activeLeases.clear()
+            }
+            controller.release()
+        }
+    }
+
+    private fun releaseLease(token: LeaseToken) {
+        synchronized(controllerLock) {
+            val shouldRelease = synchronized(listenersLock) {
+                if (!activeLeases.remove(token)) return
+                activeLeases.isEmpty()
+            }
+            if (shouldRelease) {
+                controller.release()
+            }
+        }
+    }
+
+    private fun reacquireLease(token: LeaseToken): Boolean {
+        val granted = synchronized(controllerLock) {
+            val isActive = synchronized(listenersLock) { token in activeLeases }
+            if (!isActive) return false
+            controller.reacquire()
+        }
+        if (granted) {
+            notifyActiveLeases { it.onFocusRestored() }
+        }
+        return granted
+    }
+
+    private fun notifyActiveLeases(action: (LeaseToken) -> Unit) {
+        val snapshot = synchronized(listenersLock) { activeLeases.toList() }
+        for (lease in snapshot) {
+            action(lease)
+        }
+    }
+
+    private inner class LeaseToken(
+        val onFocusSuspended: () -> Unit,
+        val onFocusRestored: () -> Unit,
+        val onFocusLostPermanently: () -> Unit,
+    ) : VoiceAudioLease {
+        private val released = AtomicBoolean(false)
+
+        override val isAcquired: Boolean
+            get() = !released.get() && controller.isAcquired
+
+        override val isFocusMuted: Boolean
+            get() = controller.isFocusMuted
+
+        override fun reacquire(): Boolean {
+            if (released.get()) return false
+            return reacquireLease(this)
+        }
+
+        override fun release() {
+            if (!released.compareAndSet(false, true)) return
+            releaseLease(this)
         }
     }
 }
@@ -164,7 +320,7 @@ private class AndroidPeerConnection(
     private val factory: PeerConnectionFactory,
     rtcConfig: PeerConnection.RTCConfiguration,
     private val processingProvider: () -> VoiceProcessingSettings,
-    private val audioFocusCoordinator: AppAudioFocusCoordinator?,
+    private val audioLeaseManager: VoiceAudioLeaseManager,
     private val onClosed: () -> Unit,
 ) : VoicePeerConnection {
 
@@ -177,7 +333,7 @@ private class AndroidPeerConnection(
             }
         }
     private val closed = AtomicBoolean(false)
-    private val trackLock = Any()
+    private val peerLock = Any()
 
     @Volatile private var userMicrophoneEnabled: Boolean = true
 
@@ -186,23 +342,19 @@ private class AndroidPeerConnection(
     private var audioTrack: AudioTrack? = null
     private var audioSender: RtpSender? = null
     private var dataChannel: AndroidDataChannel? = null
-    private val audioFocusController = VoiceAudioFocusController(
-        context = appContext,
-        onFocusSuspended = { setFocusSuspended(true) },
-        onFocusRestored = { setFocusSuspended(false) },
-        onFocusLostPermanently = { setFocusSuspended(true) },
-        coordinator = audioFocusCoordinator,
-    )
+    private val audioLease: VoiceAudioLease
 
     private fun effectiveMicrophoneEnabled(): Boolean = userMicrophoneEnabled && !focusSuspended
 
     private fun setFocusSuspended(suspended: Boolean) {
         val changed = focusSuspended != suspended
         focusSuspended = suspended
-        synchronized(trackLock) {
-            audioTrack?.setEnabled(effectiveMicrophoneEnabled())
+        synchronized(peerLock) {
+            if (!closed.get()) {
+                audioTrack?.setEnabled(effectiveMicrophoneEnabled())
+            }
         }
-        if (changed) {
+        if (changed && !closed.get()) {
             listener?.onAudioFocusSuspendedChanged(suspended)
         }
     }
@@ -250,19 +402,27 @@ private class AndroidPeerConnection(
         ?: throw VoiceException("WebRTC failed to create PeerConnection")
 
     init {
-        if (!audioFocusController.acquire()) {
+        audioLease = audioLeaseManager.acquireLease(
+            onFocusSuspended = { setFocusSuspended(true) },
+            onFocusRestored = { setFocusSuspended(false) },
+            onFocusLostPermanently = { setFocusSuspended(true) },
+        )
+        if (!audioLease.isAcquired || audioLease.isFocusMuted) {
             setFocusSuspended(true)
         }
     }
 
-    override fun createDataChannel(label: String): VoiceDataChannel {
+    override fun createDataChannel(label: String): VoiceDataChannel = synchronized(peerLock) {
+        if (closed.get()) {
+            throw VoiceException("PeerConnection is closed")
+        }
         val init = DataChannel.Init().apply {
             ordered = true
             negotiated = false
         }
         val nativeDc = pc.createDataChannel(label, init)
             ?: throw VoiceException("WebRTC failed to create $label data channel")
-        return AndroidDataChannel(nativeDc).also { dataChannel = it }
+        AndroidDataChannel(nativeDc).also { dataChannel = it }
     }
 
     override fun addMicrophoneTrack(): Boolean {
@@ -274,7 +434,7 @@ private class AndroidPeerConnection(
             // Listen-only: still negotiate audio receive without capturing mic.
             return false
         }
-        synchronized(trackLock) {
+        synchronized(peerLock) {
             if (closed.get()) return false
             val src = factory.createAudioSource(buildAudioConstraints(processingProvider()))
             val track = factory.createAudioTrack("ARDAMSa0", src)
@@ -299,7 +459,7 @@ private class AndroidPeerConnection(
 
     fun updateVoiceProcessing(settings: VoiceProcessingSettings) {
         if (closed.get()) return
-        synchronized(trackLock) {
+        synchronized(peerLock) {
             if (closed.get()) return
             val sender = audioSender ?: return // Listen-only or track not yet attached
             val oldTrack = audioTrack
@@ -337,7 +497,15 @@ private class AndroidPeerConnection(
 
     override fun updateIceServers(iceServers: List<IceServerConfig>) {
         if (closed.get() || iceServers.isEmpty()) return
-        pc.setConfiguration(buildRtcConfig(iceServers))
+        val config = buildRtcConfig(iceServers)
+        synchronized(peerLock) {
+            if (closed.get()) return
+            try {
+                pc.setConfiguration(config)
+            } catch (_: Exception) {
+                // PeerConnection may already be closing.
+            }
+        }
     }
 
     override suspend fun createOffer(iceRestart: Boolean): String = suspendCancellableCoroutine { cont ->
@@ -348,79 +516,130 @@ private class AndroidPeerConnection(
                 mandatory.add(MediaConstraints.KeyValuePair("IceRestart", "true"))
             }
         }
-        pc.createOffer(
-            object : SdpObserver {
-                override fun onCreateSuccess(desc: SessionDescription?) {
-                    val sdp = desc?.description
-                    if (sdp != null) {
-                        cont.resume(sdp)
-                    } else {
-                        cont.resumeWithException(VoiceException("Empty SDP offer"))
-                    }
+        val observer = object : SdpObserver {
+            override fun onCreateSuccess(desc: SessionDescription?) {
+                if (!cont.isActive) return
+                val sdp = desc?.description
+                if (sdp != null) {
+                    cont.resume(sdp)
+                } else {
+                    cont.resumeWithException(VoiceException("Empty SDP offer"))
                 }
-                override fun onSetSuccess() = Unit
-                override fun onCreateFailure(error: String?) {
-                    cont.resumeWithException(VoiceException("createOffer failed: ${error ?: "unknown"}"))
+            }
+            override fun onSetSuccess() = Unit
+            override fun onCreateFailure(error: String?) {
+                if (!cont.isActive) return
+                cont.resumeWithException(VoiceException("createOffer failed: ${error ?: "unknown"}"))
+            }
+            override fun onSetFailure(error: String?) = Unit
+        }
+        val failure: VoiceException? = synchronized(peerLock) {
+            if (closed.get()) {
+                VoiceException("PeerConnection is closed")
+            } else {
+                try {
+                    pc.createOffer(observer, constraints)
+                    null
+                } catch (e: Exception) {
+                    VoiceException("createOffer failed: ${e.message ?: e::class.simpleName}")
                 }
-                override fun onSetFailure(error: String?) = Unit
-            },
-            constraints,
-        )
+            }
+        }
+        if (failure != null && cont.isActive) {
+            cont.resumeWithException(failure)
+        }
     }
 
     override suspend fun setLocalDescription(sdp: String): Unit = suspendCancellableCoroutine { cont ->
-        pc.setLocalDescription(
-            object : SdpObserver {
-                override fun onCreateSuccess(desc: SessionDescription?) = Unit
-                override fun onSetSuccess() = cont.resume(Unit)
-                override fun onCreateFailure(error: String?) = Unit
-                override fun onSetFailure(error: String?) {
-                    cont.resumeWithException(VoiceException("setLocalDescription failed: ${error ?: "unknown"}"))
+        val observer = object : SdpObserver {
+            override fun onCreateSuccess(desc: SessionDescription?) = Unit
+            override fun onSetSuccess() {
+                if (cont.isActive) cont.resume(Unit)
+            }
+            override fun onCreateFailure(error: String?) = Unit
+            override fun onSetFailure(error: String?) {
+                if (!cont.isActive) return
+                cont.resumeWithException(VoiceException("setLocalDescription failed: ${error ?: "unknown"}"))
+            }
+        }
+        val failure: VoiceException? = synchronized(peerLock) {
+            if (closed.get()) {
+                VoiceException("PeerConnection is closed")
+            } else {
+                try {
+                    pc.setLocalDescription(observer, SessionDescription(SessionDescription.Type.OFFER, sdp))
+                    null
+                } catch (e: Exception) {
+                    VoiceException("setLocalDescription failed: ${e.message ?: e::class.simpleName}")
                 }
-            },
-            SessionDescription(SessionDescription.Type.OFFER, sdp),
-        )
+            }
+        }
+        if (failure != null && cont.isActive) {
+            cont.resumeWithException(failure)
+        }
     }
 
     override suspend fun setRemoteDescription(sdp: String): Unit = suspendCancellableCoroutine { cont ->
-        pc.setRemoteDescription(
-            object : SdpObserver {
-                override fun onCreateSuccess(desc: SessionDescription?) = Unit
-                override fun onSetSuccess() = cont.resume(Unit)
-                override fun onCreateFailure(error: String?) = Unit
-                override fun onSetFailure(error: String?) {
-                    cont.resumeWithException(VoiceException("setRemoteDescription failed: ${error ?: "unknown"}"))
+        val observer = object : SdpObserver {
+            override fun onCreateSuccess(desc: SessionDescription?) = Unit
+            override fun onSetSuccess() {
+                if (cont.isActive) cont.resume(Unit)
+            }
+            override fun onCreateFailure(error: String?) = Unit
+            override fun onSetFailure(error: String?) {
+                if (!cont.isActive) return
+                cont.resumeWithException(VoiceException("setRemoteDescription failed: ${error ?: "unknown"}"))
+            }
+        }
+        val failure: VoiceException? = synchronized(peerLock) {
+            if (closed.get()) {
+                VoiceException("PeerConnection is closed")
+            } else {
+                try {
+                    pc.setRemoteDescription(observer, SessionDescription(SessionDescription.Type.ANSWER, sdp))
+                    null
+                } catch (e: Exception) {
+                    VoiceException("setRemoteDescription failed: ${e.message ?: e::class.simpleName}")
                 }
-            },
-            SessionDescription(SessionDescription.Type.ANSWER, sdp),
-        )
+            }
+        }
+        if (failure != null && cont.isActive) {
+            cont.resumeWithException(failure)
+        }
     }
 
     override fun setMicrophoneEnabled(enabled: Boolean) {
         if (closed.get()) return
         userMicrophoneEnabled = enabled
-        if (enabled && (focusSuspended || !audioFocusController.isAcquired)) {
-            val granted = audioFocusController.reacquire()
+        if (enabled && (focusSuspended || !audioLease.isAcquired)) {
+            val granted = audioLease.reacquire()
             if (granted) {
                 setFocusSuspended(false)
                 return
             } else {
                 setFocusSuspended(true)
-                listener?.onAudioFocusSuspendedChanged(true)
+                if (!closed.get()) {
+                    listener?.onAudioFocusSuspendedChanged(true)
+                }
                 return
             }
         }
-        synchronized(trackLock) {
-            audioTrack?.setEnabled(effectiveMicrophoneEnabled())
+        synchronized(peerLock) {
+            if (!closed.get()) {
+                audioTrack?.setEnabled(effectiveMicrophoneEnabled())
+            }
         }
     }
 
     override fun restartIce() {
         if (closed.get()) return
-        try {
-            pc.restartIce()
-        } catch (_: Exception) {
-            // PeerConnection may already be closing.
+        synchronized(peerLock) {
+            if (closed.get()) return
+            try {
+                pc.restartIce()
+            } catch (_: Exception) {
+                // PeerConnection may already be closing.
+            }
         }
     }
 
@@ -428,11 +647,11 @@ private class AndroidPeerConnection(
         if (!closed.compareAndSet(false, true)) return
         onClosed()
         listener = null
-        try {
-            dataChannel?.close()
-        } catch (_: Exception) {}
-        dataChannel = null
-        synchronized(trackLock) {
+        synchronized(peerLock) {
+            try {
+                dataChannel?.close()
+            } catch (_: Exception) {}
+            dataChannel = null
             audioSender = null
             try {
                 audioTrack?.setEnabled(false)
@@ -443,13 +662,15 @@ private class AndroidPeerConnection(
                 audioSource?.dispose()
             } catch (_: Exception) {}
             audioSource = null
+            try {
+                pc.close()
+            } catch (_: Exception) {}
+            try {
+                pc.dispose()
+            } catch (_: Exception) {}
         }
         try {
-            pc.close()
-            pc.dispose()
-        } catch (_: Exception) {}
-        try {
-            audioFocusController.release()
+            audioLease.release()
         } catch (_: Exception) {}
     }
 }
@@ -460,18 +681,30 @@ private class AndroidDataChannel(
 
     @Volatile override var listener: VoiceDataChannelListener? = null
     private val closed = AtomicBoolean(false)
+    private val lock = Any()
 
     init {
         nativeDc.registerObserver(
             object : DataChannel.Observer {
                 override fun onBufferedAmountChange(previousAmount: Long) = Unit
                 override fun onStateChange() {
-                    if (nativeDc.state() == DataChannel.State.OPEN) {
+                    val opened = synchronized(lock) {
+                        if (closed.get()) {
+                            false
+                        } else {
+                            try {
+                                nativeDc.state() == DataChannel.State.OPEN
+                            } catch (_: Exception) {
+                                false
+                            }
+                        }
+                    }
+                    if (opened) {
                         listener?.onOpen()
                     }
                 }
                 override fun onMessage(buffer: DataChannel.Buffer?) {
-                    if (buffer == null || buffer.binary) return
+                    if (closed.get() || buffer == null || buffer.binary) return
                     val bytes = ByteArray(buffer.data.remaining())
                     buffer.data.get(bytes)
                     listener?.onMessage(String(bytes, Charsets.UTF_8))
@@ -481,21 +714,41 @@ private class AndroidDataChannel(
     }
 
     override val isOpen: Boolean
-        get() = !closed.get() && nativeDc.state() == DataChannel.State.OPEN
+        get() = synchronized(lock) {
+            if (closed.get()) return@synchronized false
+            try {
+                nativeDc.state() == DataChannel.State.OPEN
+            } catch (_: Exception) {
+                false
+            }
+        }
 
     override fun send(text: String): Boolean {
-        if (!isOpen) return false
         val bytes = text.toByteArray(Charsets.UTF_8)
-        return nativeDc.send(DataChannel.Buffer(ByteBuffer.wrap(bytes), false))
+        return synchronized(lock) {
+            if (closed.get()) return@synchronized false
+            try {
+                if (nativeDc.state() != DataChannel.State.OPEN) return@synchronized false
+                nativeDc.send(DataChannel.Buffer(ByteBuffer.wrap(bytes), false))
+            } catch (_: Exception) {
+                false
+            }
+        }
     }
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         listener = null
-        try {
-            nativeDc.unregisterObserver()
-            nativeDc.close()
-            nativeDc.dispose()
-        } catch (_: Exception) {}
+        synchronized(lock) {
+            try {
+                nativeDc.unregisterObserver()
+            } catch (_: Exception) {}
+            try {
+                nativeDc.close()
+            } catch (_: Exception) {}
+            try {
+                nativeDc.dispose()
+            } catch (_: Exception) {}
+        }
     }
 }

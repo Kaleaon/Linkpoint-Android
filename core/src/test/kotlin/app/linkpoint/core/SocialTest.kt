@@ -127,6 +127,7 @@ class MuteListTest {
         val agent: UUID = UUID.randomUUID(),
         @Volatile var muteFileText: String? = null,
         @Volatile var chunkSize: Int = 64,
+        val onXferRequest: ((MuteSim, Long) -> Unit)? = null,
     ) : AutoCloseable {
         val signal = TestSignal()
         val socket = java.net.DatagramSocket(0, java.net.InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
@@ -222,19 +223,24 @@ class MuteListTest {
                         val filename = r.str1()
                         val filePath = r.u8()
                         xferRequests += Triple(xferId, filename, filePath)
-                        val bytes = (muteFileText ?: "").toByteArray(Charsets.UTF_8)
-                        val chunks = bytes.asList().chunked(chunkSize.coerceAtLeast(1)).map { it.toByteArray() }
-                        val payloads = if (chunks.isEmpty()) listOf(ByteArray(0)) else chunks
-                        payloads.forEachIndexed { idx, part ->
-                            send(
-                                Messages.sendXferPacket(
-                                    xferId = xferId,
-                                    packetNum = idx,
-                                    payload = part,
-                                    isLast = idx == payloads.lastIndex,
-                                    totalSizePrefix = if (idx == 0) bytes.size else null,
-                                ),
-                            )
+                        val customHandler = onXferRequest
+                        if (customHandler != null) {
+                            customHandler(this, xferId)
+                        } else {
+                            val bytes = (muteFileText ?: "").toByteArray(Charsets.UTF_8)
+                            val chunks = bytes.asList().chunked(chunkSize.coerceAtLeast(1)).map { it.toByteArray() }
+                            val payloads = if (chunks.isEmpty()) listOf(ByteArray(0)) else chunks
+                            payloads.forEachIndexed { idx, part ->
+                                send(
+                                    Messages.sendXferPacket(
+                                        xferId = xferId,
+                                        packetNum = idx,
+                                        payload = part,
+                                        isLast = idx == payloads.lastIndex,
+                                        totalSizePrefix = if (idx == 0) bytes.size else null,
+                                    ),
+                                )
+                            }
                         }
                     }
 
@@ -509,6 +515,81 @@ class MuteListTest {
 
             s.logout()
             sc.cancel()
+        }
+    }
+
+    @Test fun muteXferEnforcesTimeoutActiveCapAndMaxByteLimit() = runBlocking {
+        val agent = UUID.randomUUID()
+
+        // 1. Stalled mute Xfer expires after muteXferTimeoutMs and active entry count is capped.
+        MuteSim(
+            agent = agent,
+            muteFileText = "1 ${UUID.randomUUID()} Stalled|0\n",
+            onXferRequest = { _, _ ->
+                // Never send packets so the transfer stalls until timeout.
+            },
+        ).use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            s.muteXferTimeoutMs = 150L
+            try {
+                s.connect(sim.login())
+                val _ = sim.signal.awaitValue(what = "initial mute xfer request") { sim.xferRequests.firstOrNull() }
+                assertEquals(1, s.activeMuteXferCount())
+
+                // Flood more MuteListUpdate packets than MAX_ACTIVE_MUTE_XFERS.
+                repeat(ViewerSession.MAX_ACTIVE_MUTE_XFERS + 4) { i ->
+                    sim.inject(Messages.muteListUpdate(agent, "mute_flood_$i.tmp"))
+                }
+                val _ = sim.signal.awaitValue(what = "flooded mute xfer requests") {
+                    sim.xferRequests.takeIf { it.size >= ViewerSession.MAX_ACTIVE_MUTE_XFERS + 5 }
+                }
+                assertTrue(
+                    "Active mute xfers must be capped at ${ViewerSession.MAX_ACTIVE_MUTE_XFERS}, was ${s.activeMuteXferCount()}",
+                    s.activeMuteXferCount() <= ViewerSession.MAX_ACTIVE_MUTE_XFERS,
+                )
+
+                // Wait for timeouts to clean up all stalled mute xfers.
+                withTimeout(5_000L) {
+                    while (s.activeMuteXferCount() != 0) delay(25)
+                }
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+
+        // 2. Oversized mute Xfer is rejected and removed without applying entries or confirming.
+        MuteSim(
+            agent = agent,
+            muteFileText = "1 ${UUID.randomUUID()} Oversized|0\n",
+            onXferRequest = { sim, xferId ->
+                sim.inject(
+                    Messages.sendXferPacket(
+                        xferId = xferId,
+                        packetNum = 0,
+                        payload = "1 ${UUID.randomUUID()} Bad|0\n".toByteArray(Charsets.UTF_8),
+                        isLast = true,
+                        totalSizePrefix = 512,
+                    ),
+                )
+            },
+        ).use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            s.maxMuteListXferBytes = 64
+            try {
+                s.connect(sim.login())
+                val _ = sim.signal.awaitValue(what = "oversized mute xfer request") { sim.xferRequests.firstOrNull() }
+                withTimeout(5_000L) {
+                    while (s.activeMuteXferCount() != 0) delay(25)
+                }
+                assertTrue("Oversized mute list must not be applied", s.muteList.value.isEmpty())
+                assertTrue("Oversized mute xfer packet 0 must not be confirmed", sim.xferConfirms.isEmpty())
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
         }
     }
 

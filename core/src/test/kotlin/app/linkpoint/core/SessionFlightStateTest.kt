@@ -889,4 +889,302 @@ class SessionFlightStateTest {
             }
         }
     }
+
+    @Test
+    fun teleportLocalClearsManualMovementTransientSprintAndPrimaryFireWithoutAlteringPersistentAlwaysRun() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                assertFalse(s.alwaysRun.value)
+
+                // 1. Manual flying movement with transient sprint and third-person primary fire (AutoPilot stays Idle).
+                s.setFlying(true)
+                s.setMovement(
+                    forward = 1,
+                    strafe = -1,
+                    up = 1,
+                    turn = 1,
+                    fly = true,
+                    fast = true,
+                    mouselook = false,
+                    primaryFire = true,
+                )
+                assertEquals(AutoPilotState.Idle, s.autoPilot.value)
+                assertTrue(s.locomotion.value.isRunning)
+                sim.awaitCondition(what = "alwaysRunFlags == [true]") { alwaysRunFlags(sim) == listOf(true) }
+                val _ = sim.awaitState(what = "flying + LBUTTON_DOWN AgentUpdate") {
+                    it.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { f ->
+                        (f and AgentControl.AT_POS) != 0L &&
+                            (f and AgentControl.FLY) != 0L &&
+                            (f and AgentControl.LBUTTON_DOWN) != 0L
+                    }
+                }
+
+                sim.agentUpdates.clear()
+                val tpLocal1 = WireWriter()
+                    .uuid(sim.agent)
+                    .u32(0)
+                    .vec3(150f, 150f, 25f)
+                    .vec3(1f, 0f, 0f)
+                    .u32(0)
+                sim.inject(Outgoing(Msg.TeleportLocal, tpLocal1.toByteArray(), reliable = true))
+
+                sim.awaitCondition(what = "alwaysRunFlags == [true, false]") { alwaysRunFlags(sim) == listOf(true, false) }
+                val afterTp1 = sim.awaitState(what = "zero controlFlags after TeleportLocal 1") {
+                    it.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { f -> f == 0L }
+                }
+                assertEquals(0L, afterTp1)
+                assertFalse(s.isFlying.value)
+                assertFalse(s.locomotion.value.isFlying)
+                assertEquals(0, s.locomotion.value.forward)
+                assertEquals(0, s.locomotion.value.strafe)
+                assertEquals(0, s.locomotion.value.up)
+                assertEquals(0, s.locomotion.value.turn)
+                assertFalse(s.locomotion.value.isRunning)
+                assertFalse(s.alwaysRun.value)
+
+                // Subsequent idle setMovement must not emit a latched LBUTTON_UP release flag.
+                sim.agentUpdates.clear()
+                s.setMovement(forward = 0, strafe = 0)
+                val idleAfterTp1 = sim.awaitState(what = "idle AgentUpdate after TeleportLocal 1") {
+                    it.agentUpdates.lastOrNull()?.let(::controlFlagsOf)
+                }
+                assertEquals(0L, idleAfterTp1 and (AgentControl.LBUTTON_DOWN or AgentControl.LBUTTON_UP))
+
+                // 2. Persistent alwaysRun + mouselook primary fire: TeleportLocal clears movement and fire, keeps alwaysRun.
+                s.setAlwaysRun(true)
+                sim.awaitCondition(what = "alwaysRunFlags == [true, false, true]") { alwaysRunFlags(sim) == listOf(true, false, true) }
+                s.setMovement(
+                    forward = 1,
+                    strafe = 0,
+                    fast = true,
+                    mouselook = true,
+                    primaryFire = true,
+                )
+                val _ = sim.awaitState(what = "mouselook ML_LBUTTON_DOWN AgentUpdate") {
+                    it.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { f ->
+                        (f and AgentControl.AT_POS) != 0L && (f and AgentControl.ML_LBUTTON_DOWN) != 0L
+                    }
+                }
+
+                sim.agentUpdates.clear()
+                val tpLocal2 = WireWriter()
+                    .uuid(sim.agent)
+                    .u32(0)
+                    .vec3(160f, 160f, 25f)
+                    .vec3(1f, 0f, 0f)
+                    .u32(0)
+                sim.inject(Outgoing(Msg.TeleportLocal, tpLocal2.toByteArray(), reliable = true))
+
+                val afterTp2 = sim.awaitState(what = "zero controlFlags after TeleportLocal 2") {
+                    it.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { f -> f == 0L }
+                }
+                assertEquals(0L, afterTp2)
+                assertEquals(0, s.locomotion.value.forward)
+                assertFalse(s.locomotion.value.isRunning)
+                assertTrue("TeleportLocal must preserve persistent alwaysRun", s.alwaysRun.value)
+                delay(80)
+                assertEquals(listOf(true, false, true), alwaysRunFlags(sim))
+
+                // Subsequent idle setMovement must not emit a latched ML_LBUTTON_UP release flag.
+                sim.agentUpdates.clear()
+                s.setMovement(forward = 0, strafe = 0)
+                val idleAfterTp2 = sim.awaitState(what = "idle AgentUpdate after TeleportLocal 2") {
+                    it.agentUpdates.lastOrNull()?.let(::controlFlagsOf)
+                }
+                assertEquals(0L, idleAfterTp2 and (AgentControl.ML_LBUTTON_DOWN or AgentControl.ML_LBUTTON_UP))
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    private fun rlvaOwnerSayPacket(
+        fromName: String,
+        objectFullId: UUID,
+        ownerId: UUID,
+        message: String,
+    ): Outgoing = Outgoing(
+        Msg.ChatFromSimulator,
+        WireWriter()
+            .str1(fromName)
+            .uuid(objectFullId)
+            .uuid(ownerId)
+            .u8(2).u8(8).u8(1)
+            .vec3(128f, 128f, 25f)
+            .str2(message)
+            .toByteArray(),
+        reliable = true,
+    )
+
+    @Test
+    fun setMovementFlyTrueIsClampedWhileSeatedAndUnderRlvaWithoutErrorNotice(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val notices = s.notices.recordIn(sc)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                s.setRlvaEnabled(true)
+
+                // 1. Seated avatar: setMovement(fly = true) must clamp flight without emitting ViewerNotice.Error.
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 41L,
+                        fullId = sim.agent,
+                        parentId = 99L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(128f, 128f, 25f),
+                        scale = Vec3(0.5f, 0.5f, 1.8f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                val _ = s.isSeated.awaitState(what = "avatar seated") { it }
+
+                val beforeSeatedUpdates = sim.agentUpdates.size
+                s.setMovement(forward = 1, strafe = 0, up = 1, fly = true, fast = true)
+                assertFalse("setMovement(fly = true) while seated must keep isFlying false", s.isFlying.value)
+                assertFalse("setMovement(fly = true) while seated must keep locomotion.isFlying false", s.locomotion.value.isFlying)
+
+                val seatedFlags = sim.awaitState(what = "seated AgentUpdate") {
+                    if (it.agentUpdates.size > beforeSeatedUpdates) {
+                        controlFlagsOf(it.agentUpdates.last())
+                    } else {
+                        null
+                    }
+                }
+                assertEquals("AgentControl.FLY must remain unset while seated", 0L, seatedFlags and AgentControl.FLY)
+                assertEquals("AgentControl.FAST_UP must remain unset while seated", 0L, seatedFlags and AgentControl.FAST_UP)
+                assertTrue("up = 1 must still pass UP_POS while seated", (seatedFlags and AgentControl.UP_POS) != 0L)
+                delay(50)
+                assertTrue(
+                    "setMovement must not emit ViewerNotice.Error when clamping flight while seated",
+                    notices.value.none { it is ViewerNotice.Error },
+                )
+
+                // Stand up and apply RLVa @fly=n.
+                s.scene.putForTest(
+                    SimObject(
+                        localId = 41L,
+                        fullId = sim.agent,
+                        parentId = 0L,
+                        pcode = PCode.AVATAR,
+                        position = Vec3(128f, 128f, 25f),
+                        scale = Vec3(0.5f, 0.5f, 1.8f),
+                        rotation = Quat.IDENTITY,
+                    ),
+                )
+                val _ = s.isSeated.awaitState(what = "avatar stood up") { !it }
+
+                val rlvaObjId = UUID.randomUUID()
+                sim.inject(rlvaOwnerSayPacket("RLVa Relay", rlvaObjId, sim.agent, "@fly=n"))
+                val _ = s.rlvaRestrictions.awaitState(what = "RLVa @fly=n active") { !s.rlva.canFly() }
+
+                // 2. Under RLVa @fly=n: setMovement(fly = true) clamps flight while preserving ground jump/crouch.
+                val beforeJumpUpdates = sim.agentUpdates.size
+                s.setMovement(forward = 0, strafe = 0, up = 1, fly = true, fast = true)
+                assertFalse("setMovement(fly = true) under @fly=n must keep isFlying false", s.isFlying.value)
+                assertFalse("setMovement(fly = true) under @fly=n must keep locomotion.isFlying false", s.locomotion.value.isFlying)
+                assertEquals(1, s.locomotion.value.up)
+
+                val jumpFlags = sim.awaitState(what = "jump AgentUpdate under @fly=n") {
+                    if (it.agentUpdates.size > beforeJumpUpdates) {
+                        controlFlagsOf(it.agentUpdates.last())
+                    } else {
+                        null
+                    }
+                }
+                assertEquals("AgentControl.FLY must remain unset under @fly=n", 0L, jumpFlags and AgentControl.FLY)
+                assertEquals("AgentControl.FAST_UP must remain unset under @fly=n", 0L, jumpFlags and AgentControl.FAST_UP)
+                assertTrue("up = 1 must still emit UP_POS for ground jump", (jumpFlags and AgentControl.UP_POS) != 0L)
+
+                val beforeCrouchUpdates = sim.agentUpdates.size
+                s.setMovement(forward = 0, strafe = 0, up = -1, fly = true, fast = true)
+                val crouchFlags = sim.awaitState(what = "crouch AgentUpdate under @fly=n") {
+                    if (it.agentUpdates.size > beforeCrouchUpdates) {
+                        controlFlagsOf(it.agentUpdates.last())
+                    } else {
+                        null
+                    }
+                }
+                assertEquals(0L, crouchFlags and AgentControl.FLY)
+                assertEquals(0L, crouchFlags and AgentControl.FAST_UP)
+                assertTrue("up = -1 must still emit UP_NEG for crouch", (crouchFlags and AgentControl.UP_NEG) != 0L)
+                delay(50)
+                assertTrue(
+                    "setMovement must not emit ViewerNotice.Error when clamping flight under RLVa",
+                    notices.value.none { it is ViewerNotice.Error },
+                )
+
+                // 3. Releasing @fly=y restores flight via setMovement(fly = true).
+                sim.inject(rlvaOwnerSayPacket("RLVa Relay", rlvaObjId, sim.agent, "@fly=y"))
+                val _ = s.rlvaRestrictions.awaitState(what = "RLVa @fly=y released") { s.rlva.canFly() }
+
+                val beforeAllowedUpdates = sim.agentUpdates.size
+                s.setMovement(forward = 0, strafe = 0, up = 1, fly = true, fast = true)
+                assertTrue("setMovement(fly = true) must succeed after @fly=y", s.isFlying.value)
+                assertTrue(s.locomotion.value.isFlying)
+                val allowedFlags = sim.awaitState(what = "flying AgentUpdate after @fly=y") {
+                    if (it.agentUpdates.size > beforeAllowedUpdates) {
+                        controlFlagsOf(it.agentUpdates.last())
+                    } else {
+                        null
+                    }
+                }
+                assertTrue((allowedFlags and AgentControl.FLY) != 0L)
+                assertTrue((allowedFlags and AgentControl.FAST_UP) != 0L)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun incomingRlvaFlyRestrictionImmediatelyClearsActiveFlightAndSendsAgentUpdate(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                s.connect(login(sim.socket.localPort, sim.agent))
+                s.setRlvaEnabled(true)
+
+                // Start flying with upward fast thrust active.
+                s.setMovement(forward = 0, strafe = 0, up = 1, fly = true, fast = true)
+                assertTrue(s.isFlying.value)
+                assertTrue(s.locomotion.value.isFlying)
+                val _ = sim.awaitState(what = "FLY + FAST_UP AgentUpdate") {
+                    it.agentUpdates.lastOrNull()?.let(::controlFlagsOf)?.takeIf { f ->
+                        (f and AgentControl.FLY) != 0L && (f and AgentControl.FAST_UP) != 0L
+                    }
+                }
+
+                // Incoming @fly=n owner-say must immediately clear flight state and send an AgentUpdate.
+                val beforeRestrictUpdates = sim.agentUpdates.size
+                sim.inject(rlvaOwnerSayPacket("Collar", UUID.randomUUID(), sim.agent, "@fly=n"))
+                val _ = s.rlvaRestrictions.awaitState(what = "RLVa @fly=n applied") { !s.rlva.canFly() }
+                val _ = s.isFlying.awaitState(what = "isFlying cleared on @fly=n") { !it }
+
+                assertFalse("isFlying must be cleared on @fly=n", s.isFlying.value)
+                assertFalse("locomotion.isFlying must be cleared on @fly=n", s.locomotion.value.isFlying)
+                val clearedFlags = sim.awaitState(what = "cleared FLY + FAST_UP AgentUpdate") {
+                    if (it.agentUpdates.size > beforeRestrictUpdates) {
+                        controlFlagsOf(it.agentUpdates.last()).takeIf { f ->
+                            (f and AgentControl.FLY) == 0L && (f and AgentControl.FAST_UP) == 0L
+                        }
+                    } else {
+                        null
+                    }
+                }
+                assertEquals("AgentControl.FLY must be cleared in immediate AgentUpdate", 0L, clearedFlags and AgentControl.FLY)
+                assertEquals("AgentControl.FAST_UP must be cleared in immediate AgentUpdate", 0L, clearedFlags and AgentControl.FAST_UP)
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
 }

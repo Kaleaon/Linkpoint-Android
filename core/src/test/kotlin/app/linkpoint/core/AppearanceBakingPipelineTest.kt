@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.appearance.AvatarLayerCompositor
 import app.linkpoint.core.appearance.BakedTextureLayer
 import app.linkpoint.core.appearance.LegacyBakeHasher
+import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.J2kImage
@@ -33,19 +34,26 @@ import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -61,9 +69,20 @@ class AppearanceBakingPipelineTest {
         val visualParams: ByteArray,
     )
 
+    private data class RecordedAssetUploadRequest(
+        val transactionId: UUID,
+        val assetType: Int,
+        val tempfile: Boolean,
+        val storeLocal: Boolean,
+        val inlineData: ByteArray,
+    )
+
     private class BakingFakeSim(
         private val onCachedTexture: ((BakingFakeSim, Int, List<Pair<Int, UUID>>) -> Unit)? = null,
         private val onAssetUpload: ((BakingFakeSim, UUID, Int, ByteArray) -> Unit)? = null,
+        private val onAssetUploadDetailed: ((BakingFakeSim, RecordedAssetUploadRequest) -> Unit)? = null,
+        private val onTransferRequest: ((BakingFakeSim, UUID, UUID, Int) -> Unit)? = null,
+        private val onRequestImage: ((BakingFakeSim, UUID, Int, Float, Long, Int) -> Unit)? = null,
     ) : AutoCloseable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 200 }
         val agent: UUID = UUID.randomUUID()
@@ -74,6 +93,35 @@ class AppearanceBakingPipelineTest {
         val cachedTextureQueries = CopyOnWriteArrayList<Pair<Int, List<Pair<Int, UUID>>>>()
         val appearancePackets = CopyOnWriteArrayList<DecodedAgentSetAppearance>()
         val activitySignal = TestSignal()
+        val transferRequests = CopyOnWriteArrayList<Triple<UUID, UUID, Int>>()
+        val imageRequests = CopyOnWriteArrayList<Pair<UUID, Int>>()
+        val assetUploadRequests = CopyOnWriteArrayList<RecordedAssetUploadRequest>()
+        val completedXferUploads = CopyOnWriteArrayList<Pair<UUID, ByteArray>>()
+
+        private class ActiveInboundXfer(
+            val xferId: Long,
+            val assetId: UUID,
+            val assetType: Int,
+            val buffer: ByteArrayOutputStream = ByteArrayOutputStream(),
+        )
+
+        private val nextXferId = java.util.concurrent.atomic.AtomicLong(100L)
+        private val inboundXfers = java.util.concurrent.ConcurrentHashMap<Long, ActiveInboundXfer>()
+
+        fun startInboundXferUpload(assetId: UUID, assetType: Int) {
+            val xferId = nextXferId.getAndIncrement()
+            inboundXfers[xferId] = ActiveInboundXfer(xferId, assetId, assetType)
+            val body = WireWriter()
+                .u64(xferId)
+                .str1("")
+                .u8(0)
+                .bool(false)
+                .bool(false)
+                .uuid(assetId)
+                .s16(assetType)
+                .toByteArray()
+            send(Outgoing(Msg.RequestXfer, body, true))
+        }
 
         @Volatile var running = true
         private var seq = 0
@@ -171,10 +219,87 @@ class AppearanceBakingPipelineTest {
                         val r = WireReader(p.body)
                         val txId = r.uuid()
                         val assetType = r.u8()
-                        r.bool() // tempfile
-                        r.bool() // storeLocal
+                        val tempfile = r.bool()
+                        val storeLocal = r.bool()
                         val inlineData = r.bin2()
-                        onAssetUpload?.invoke(this, txId, assetType, inlineData)
+                        val req = RecordedAssetUploadRequest(txId, assetType, tempfile, storeLocal, inlineData)
+                        assetUploadRequests += req
+                        when {
+                            onAssetUploadDetailed != null -> onAssetUploadDetailed.invoke(this, req)
+                            onAssetUpload != null -> onAssetUpload.invoke(this, txId, assetType, inlineData)
+                        }
+                    }
+
+                    Msg.SendXferPacket -> {
+                        val r = WireReader(p.body)
+                        val xferId = r.u64()
+                        val packetField = r.u32()
+                        val data = r.bin2()
+                        val packetNum = (packetField and 0x0FFFFFFFL).toInt()
+                        val isLast = (packetField and 0x80000000L) != 0L
+                        val active = inboundXfers[xferId]
+                        if (active != null) {
+                            if (packetNum == 0 && data.size >= 4) {
+                                active.buffer.write(data, 4, data.size - 4)
+                            } else {
+                                active.buffer.write(data)
+                            }
+                            send(Outgoing(Msg.ConfirmXferPacket, WireWriter().u64(xferId).u32(packetField).toByteArray(), true))
+                            if (isLast) {
+                                inboundXfers.remove(xferId)
+                                completedXferUploads += active.assetId to active.buffer.toByteArray()
+                                val reply = WireWriter().uuid(active.assetId).u8(active.assetType).bool(true).toByteArray()
+                                send(Outgoing(Msg.AssetUploadComplete, reply, true))
+                            }
+                        }
+                    }
+
+                    Msg.TransferRequest -> {
+                        val r = WireReader(p.body)
+                        val transferId = r.uuid()
+                        val channelType = r.s32()
+                        r.s32() // sourceType
+                        r.f32() // priority
+                        val params = r.bin2()
+                        val pr = WireReader(params)
+                        val assetId = pr.uuid()
+                        val assetType = pr.s32()
+                        transferRequests += Triple(transferId, assetId, assetType)
+                        if (onTransferRequest != null) {
+                            onTransferRequest.invoke(this, transferId, assetId, assetType)
+                        } else {
+                            send(
+                                Messages.transferInfo(
+                                    transferId = transferId,
+                                    channelType = channelType,
+                                    status = Messages.TRANSFER_STATUS_UNKNOWN_SOURCE,
+                                    size = 0,
+                                ),
+                                zero = true,
+                            )
+                        }
+                    }
+
+                    Msg.RequestImage -> {
+                        val r = WireReader(p.body)
+                        r.uuid() // agentId
+                        r.uuid() // sessionId
+                        val count = r.u8()
+                        repeat(count) {
+                            val imageId = r.uuid()
+                            val discard = r.s8()
+                            val priority = r.f32()
+                            val packet = r.u32()
+                            val type = r.u8()
+                            if (discard >= 0) {
+                                imageRequests += imageId to discard
+                                if (onRequestImage != null) {
+                                    onRequestImage.invoke(this, imageId, discard, priority, packet, type)
+                                } else {
+                                    send(Messages.imageNotInDatabase(imageId))
+                                }
+                            }
+                        }
                     }
 
                     Msg.LogoutRequest -> {
@@ -527,6 +652,7 @@ class AppearanceBakingPipelineTest {
         val rootId = UUID.randomUUID()
         val cofId = UUID.randomUUID()
         val skinAssetId = UUID.randomUUID()
+        val skinTexId = UUID.randomUUID()
         val shirtAssetId = UUID.randomUUID()
         val shirtTexId = UUID.randomUUID()
         val cachedHeadTexId = UUID.randomUUID()
@@ -536,6 +662,29 @@ class AppearanceBakingPipelineTest {
         val getTextureCap = "https://sim.legacy.test/cap/get-texture"
 
         val uploadedPayloads = CopyOnWriteArrayList<Pair<UUID, ByteArray>>()
+        val skinJ2k = J2kEncoder.encode(
+            width = 16,
+            height = 16,
+            components = 4,
+            pixels = ByteArray(16 * 16 * 4) { idx ->
+                when (idx % 4) {
+                    0 -> 210.toByte()
+                    1 -> 170.toByte()
+                    2 -> 140.toByte()
+                    else -> (-1).toByte()
+                }
+            },
+        ).bytes
+        val skinWearableText = """
+            LLWearable version 22
+            Base Skin
+            type 1
+            parameters 0
+            textures 3
+            ${AvatarTextureSlots.HEAD_BODYPAINT} $skinTexId
+            ${AvatarTextureSlots.UPPER_BODYPAINT} $skinTexId
+            ${AvatarTextureSlots.LOWER_BODYPAINT} $skinTexId
+        """.trimIndent().toByteArray()
         val shirtJ2k = J2kEncoder.encode(
             width = 16,
             height = 16,
@@ -567,7 +716,9 @@ class AppearanceBakingPipelineTest {
 
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+                url.contains("bodypart_id=$skinAssetId") -> HttpResponse(200, skinWearableText)
                 url.contains("clothing_id=$shirtAssetId") -> HttpResponse(200, shirtWearableText)
+                url.contains("texture_id=$skinTexId") -> HttpResponse(200, skinJ2k)
                 url.contains("texture_id=$shirtTexId") -> HttpResponse(200, shirtJ2k)
                 else -> HttpResponse(404, ByteArray(0))
             }
@@ -632,7 +783,7 @@ class AppearanceBakingPipelineTest {
 
                 sim.activitySignal.awaitCondition(what = "baked AgentSetAppearance") {
                     sim.appearancePackets.drop(beforeWearCount).any { it.wearableData.isNotEmpty() } &&
-                        uploadedPayloads.size >= 4
+                        uploadedPayloads.size >= 2
                 }
 
                 assertTrue("Legacy grid must send AgentCachedTexture", sim.cachedTextureQueries.isNotEmpty())
@@ -658,8 +809,8 @@ class AppearanceBakingPipelineTest {
                 assertEquals(AvatarTextureSlots.IMG_INVISIBLE, te.face(AvatarTextureSlots.AUX1_BAKED).textureId)
                 assertEquals(AvatarTextureSlots.IMG_INVISIBLE, te.face(AvatarTextureSlots.AUX2_BAKED).textureId)
                 assertEquals(AvatarTextureSlots.IMG_INVISIBLE, te.face(AvatarTextureSlots.AUX3_BAKED).textureId)
-                // Only 4 classic cache-miss layers (UPPER, LOWER, EYES, HAIR) should be uploaded; HEAD hit cache, SKIRT + 6..10 skipped.
-                assertEquals(4, uploadedPayloads.size)
+                // Only 2 classic cache-miss layers with worn inputs (UPPER, LOWER) should be uploaded; HEAD hit cache, unworn EYES/HAIR/SKIRT + 6..10 skipped.
+                assertEquals(2, uploadedPayloads.size)
 
                 // Now simulate simulator sending RebakeAvatarTextures (Low 87) for the cached HEAD texture
                 val priorAppearanceCount = sim.appearancePackets.size
@@ -977,6 +1128,8 @@ class AppearanceBakingPipelineTest {
         val paidUploaderUrl = "https://sim.legacy.test/cap/paid-uploader"
         val paidUploadConfirmed = AtomicInteger(0)
 
+        val secureSessionId = UUID.randomUUID()
+        val newFileCapCalls = AtomicInteger(0)
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
@@ -991,6 +1144,7 @@ class AppearanceBakingPipelineTest {
                 uploadBakedCap -> HttpResponse(503, ByteArray(0))
 
                 newFileCap -> {
+                    newFileCapCalls.incrementAndGet()
                     // Reject paid fallback quotes (uploadPrice > 0) so currency is never charged
                     val xml = Llsd.toXml(
                         mapOf(
@@ -1020,11 +1174,16 @@ class AppearanceBakingPipelineTest {
                 }
                 sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
             },
+            onAssetUploadDetailed = { sim, req ->
+                val derivedAsset = UdpAssetUploader.deriveAssetId(req.transactionId, secureSessionId)
+                val reply = WireWriter().uuid(derivedAsset).u8(req.assetType).bool(false).toByteArray()
+                sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+            },
         ).use { sim ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
-                session.connect(loginResult(sim, rootId, cofId))
+                session.connect(loginResult(sim, rootId, cofId, secureSessionId = secureSessionId))
                 awaitInitialWearablesSynced(sim, session)
                 injectCaps(
                     session,
@@ -1061,6 +1220,7 @@ class AppearanceBakingPipelineTest {
                 val syncState = session.appearanceSyncState.value
                 assertTrue("Expected retryable Failed state, got $syncState", syncState is app.linkpoint.core.model.AppearanceSyncState.Failed)
                 assertTrue("Failed state must be retryable", (syncState as app.linkpoint.core.model.AppearanceSyncState.Failed).retryable)
+                assertEquals("NewFileAgentInventory must never be called for legacy bakes", 0, newFileCapCalls.get())
                 assertEquals("Paid NewFileAgentInventory upload must never be confirmed", 0, paidUploadConfirmed.get())
 
                 // Compute the MD5 cache hashes that would have been used as fallbackHashId
@@ -1368,5 +1528,1179 @@ class AppearanceBakingPipelineTest {
         assertEquals("decodeBounded must perform exactly one decode pass", listOf(1), decodeCalls)
         assertEquals(512, decoded!!.width)
         assertEquals(512, decoded.height)
+    }
+
+    @Test
+    fun transferAndImageUdpMessagesRoundTripThroughMessagesParse() {
+        val transferId = UUID.randomUUID()
+        val assetId = UUID.randomUUID()
+        val reqOut = Messages.transferAssetRequest(transferId, assetId, 5)
+        assertEquals(Msg.TransferRequest, reqOut.id)
+        val reqReader = WireReader(reqOut.body)
+        assertEquals(transferId, reqReader.uuid())
+        assertEquals(Messages.TRANSFER_CHANNEL_ASSET, reqReader.s32())
+        assertEquals(Messages.TRANSFER_SOURCE_ASSET, reqReader.s32())
+        reqReader.f32()
+        val paramsReader = WireReader(reqReader.bin2())
+        assertEquals(assetId, paramsReader.uuid())
+        assertEquals(5, paramsReader.s32())
+
+        val infoOut = Messages.transferInfo(transferId, size = 1234, status = Messages.TRANSFER_STATUS_OK, params = byteArrayOf(1, 2, 3))
+        val infoParsed = Messages.parse(infoOut.id, infoOut.body) as Incoming.TransferInfo
+        assertEquals(transferId, infoParsed.transferId)
+        assertEquals(1234, infoParsed.size)
+        assertEquals(Messages.TRANSFER_STATUS_OK, infoParsed.status)
+        assertArrayEquals(byteArrayOf(1, 2, 3), infoParsed.params)
+
+        val pktOut = Messages.transferPacket(transferId, packet = 2, status = Messages.TRANSFER_STATUS_DONE, data = byteArrayOf(9, 8, 7))
+        val pktParsed = Messages.parse(pktOut.id, pktOut.body) as Incoming.TransferPacket
+        assertEquals(transferId, pktParsed.transferId)
+        assertEquals(2, pktParsed.packet)
+        assertEquals(Messages.TRANSFER_STATUS_DONE, pktParsed.status)
+        assertArrayEquals(byteArrayOf(9, 8, 7), pktParsed.data)
+
+        val abortOut = Messages.transferAbort(transferId)
+        val abortParsed = Messages.parse(abortOut.id, abortOut.body) as Incoming.TransferAbort
+        assertEquals(transferId, abortParsed.transferId)
+        assertEquals(Messages.TRANSFER_CHANNEL_ASSET, abortParsed.channelType)
+
+        val imageId = UUID.randomUUID()
+        val imgDataOut = Messages.imageData(imageId, codec = 2, size = 4096L, packets = 3, data = byteArrayOf(4, 5, 6))
+        val imgDataParsed = Messages.parse(imgDataOut.id, imgDataOut.body) as Incoming.ImageData
+        assertEquals(imageId, imgDataParsed.imageId)
+        assertEquals(2, imgDataParsed.codec)
+        assertEquals(4096L, imgDataParsed.size)
+        assertEquals(3, imgDataParsed.packets)
+        assertArrayEquals(byteArrayOf(4, 5, 6), imgDataParsed.data)
+
+        val imgPktOut = Messages.imagePacket(imageId, packet = 1, data = byteArrayOf(7, 8))
+        val imgPktParsed = Messages.parse(imgPktOut.id, imgPktOut.body) as Incoming.ImagePacket
+        assertEquals(imageId, imgPktParsed.imageId)
+        assertEquals(1, imgPktParsed.packet)
+        assertArrayEquals(byteArrayOf(7, 8), imgPktParsed.data)
+
+        val notFoundOut = Messages.imageNotInDatabase(imageId)
+        val notFoundParsed = Messages.parse(notFoundOut.id, notFoundOut.body) as Incoming.ImageNotInDatabase
+        assertEquals(imageId, notFoundParsed.imageId)
+    }
+
+    @Test
+    fun udpTransferRequestAndRequestImageFallbackPersistsToAssetDiskCache() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val secureSessionId = UUID.randomUUID()
+        val shirtAssetId = UUID.randomUUID()
+        val shirtTexId = UUID.randomUUID()
+        val cachedHeadId = UUID.randomUUID()
+        val cachedLowerId = UUID.randomUUID()
+        val cachedEyesId = UUID.randomUUID()
+        val cachedHairId = UUID.randomUUID()
+        val uploadBakedCap = "https://sim.legacy.test/cap/upload-baked"
+        val uploaderUrl = "https://sim.legacy.test/cap/uploader"
+
+        val shirtJ2k = J2kEncoder.encode(
+            width = 16,
+            height = 16,
+            components = 4,
+            pixels = ByteArray(16 * 16 * 4) { idx ->
+                when (idx % 4) {
+                    0 -> 25.toByte()
+                    1 -> 185.toByte()
+                    2 -> 95.toByte()
+                    else -> (-1).toByte()
+                }
+            },
+        ).bytes
+        val shirtWearableBytes = """
+            LLWearable version 22
+            UDP Fallback Shirt
+            type 4
+            parameters 0
+            textures 1
+            ${AvatarTextureSlots.UPPER_SHIRT} $shirtTexId
+        """.trimIndent().toByteArray()
+
+        val uploadedById = java.util.concurrent.ConcurrentHashMap<UUID, J2kImage>()
+        val httpGetCalls = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                httpGetCalls.incrementAndGet()
+                return HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                uploadBakedCap -> HttpResponse(200, Llsd.toXml(mapOf("state" to "upload", "uploader" to uploaderUrl)).toByteArray())
+
+                uploaderUrl -> {
+                    val newId = UUID.randomUUID()
+                    uploadedById[newId] = J2kDecoder.decode(body)
+                    HttpResponse(200, Llsd.toXml(mapOf("state" to "complete", "new_asset" to newId)).toByteArray())
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val tempDir = Files.createTempDirectory("linkpoint-udp-bake-cache").toFile()
+        val diskCache = DiskByteCache(tempDir, initialMaxBytes = 4L * 1024L * 1024L)
+        try {
+            BakingFakeSim(
+                onCachedTexture = { sim, serial, items ->
+                    val entries = items.map { (idx, _) ->
+                        val tex = when (idx) {
+                            BakedTextureLayer.HEAD.bakeIndex -> cachedHeadId
+                            BakedTextureLayer.LOWER.bakeIndex -> cachedLowerId
+                            BakedTextureLayer.EYES.bakeIndex -> cachedEyesId
+                            BakedTextureLayer.HAIR.bakeIndex -> cachedHairId
+                            else -> Messages.NULL_UUID
+                        }
+                        Incoming.CachedTextureEntry(textureIndex = idx, textureId = tex, hostName = "sim.legacy.test")
+                    }
+                    sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
+                },
+                onTransferRequest = { sim, transferId, assetId, assetType ->
+                    if (assetId == shirtAssetId && assetType == 5) {
+                        val split = shirtWearableBytes.size / 2
+                        val p0 = shirtWearableBytes.copyOfRange(0, split)
+                        val p1 = shirtWearableBytes.copyOfRange(split, shirtWearableBytes.size)
+                        sim.inject(Messages.transferInfo(transferId, size = shirtWearableBytes.size, status = Messages.TRANSFER_STATUS_OK))
+                        // Deliver packet 1 before packet 0 to exercise out-of-order reassembly.
+                        sim.inject(Messages.transferPacket(transferId, packet = 1, status = Messages.TRANSFER_STATUS_DONE, data = p1))
+                        sim.inject(Messages.transferPacket(transferId, packet = 0, status = Messages.TRANSFER_STATUS_OK, data = p0))
+                    } else {
+                        sim.inject(Messages.transferInfo(transferId, status = Messages.TRANSFER_STATUS_UNKNOWN_SOURCE, size = 0))
+                    }
+                },
+                onRequestImage = { sim, imageId, _, _, _, _ ->
+                    if (imageId == shirtTexId) {
+                        val split = shirtJ2k.size / 2
+                        val p0 = shirtJ2k.copyOfRange(0, split)
+                        val p1 = shirtJ2k.copyOfRange(split, shirtJ2k.size)
+                        // Deliver ImagePacket 1 before ImageData 0 to exercise out-of-order reassembly.
+                        sim.inject(Messages.imagePacket(imageId, packet = 1, data = p1))
+                        sim.inject(Messages.imageData(imageId, codec = 2, size = shirtJ2k.size.toLong(), packets = 2, data = p0))
+                    } else {
+                        sim.inject(Messages.imageNotInDatabase(imageId))
+                    }
+                },
+            ).use { sim ->
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val session = ViewerSession(
+                    http = http,
+                    scope = scope,
+                    assetDiskCache = diskCache,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
+                try {
+                    session.connect(loginResult(sim, rootId, cofId, secureSessionId = secureSessionId))
+                    awaitInitialWearablesSynced(sim, session)
+                    // Intentionally omit ViewerAsset and GetTexture caps to force UDP fallbacks.
+                    injectCaps(session, mapOf("UploadBakedTexture" to uploadBakedCap))
+                    setInventoryItems(session, mapOf(cofId to emptyList()))
+
+                    val shirt = InventoryItem(UUID.randomUUID(), rootId, "UDP Fallback Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
+                    assertTrue(session.wearItem(shirt))
+                    sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "AgentSetAppearance with wearables") {
+                        sim.appearancePackets.any { it.wearableData.isNotEmpty() }
+                    }
+
+                    assertEquals("No HTTP GET calls should occur when ViewerAsset/GetTexture caps are absent", 0, httpGetCalls.get())
+                    assertEquals("Expected 1 UDP TransferRequest for shirt wearable", 1, sim.transferRequests.size)
+                    assertEquals("Expected 1 UDP RequestImage for shirt texture", 1, sim.imageRequests.size)
+
+                    val te = TextureEntry.parse(sim.appearancePackets.last().textureEntry)!!
+                    val upperId = te.face(AvatarTextureSlots.UPPER_BAKED).textureId
+                    val bakedUpper = uploadedById[upperId]
+                    assertNotNull("Expected uploaded UPPER baked texture from UDP fallback", bakedUpper)
+                    assertEquals(25, bakedUpper!!.data[0].toInt() and 0xFF)
+                    assertEquals(185, bakedUpper.data[1].toInt() and 0xFF)
+                    assertEquals(95, bakedUpper.data[2].toInt() and 0xFF)
+                    assertEquals(255, bakedUpper.data[3].toInt() and 0xFF)
+
+                    // Trigger a forced rebake of UPPER: both wearable and texture must be served from assetDiskCache with zero new UDP fetches.
+                    val priorAppearanceCount = sim.appearancePackets.size
+                    session.syncAppearanceToGrid(forcedRebakeIndices = setOf(BakedTextureLayer.UPPER.bakeIndex))
+                    sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "forced rebake AgentSetAppearance") {
+                        sim.appearancePackets.size > priorAppearanceCount
+                    }
+
+                    assertEquals("Subsequent bake must reuse cached wearable from assetDiskCache", 1, sim.transferRequests.size)
+                    assertEquals("Subsequent bake must reuse cached texture from assetDiskCache", 1, sim.imageRequests.size)
+                } finally {
+                    session.logout()
+                    scope.cancel()
+                }
+            }
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun performLegacyBakeNeverUploadsPlaceholdersOnFetchFailureAndPreservesPriorBakedUuids() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val skinAssetId = UUID.randomUUID()
+        val shirtAssetId = UUID.randomUUID()
+        val missingTexId = UUID.randomUUID()
+        val priorUpperFromLastBaked = UUID.randomUUID()
+        val priorLowerFromExistingTe = UUID.randomUUID()
+        val cachedHeadId = UUID.randomUUID()
+        val cachedEyesId = UUID.randomUUID()
+        val cachedHairId = UUID.randomUUID()
+        val uploadBakedCap = "https://sim.legacy.test/cap/upload-baked"
+        val uploaderUrl = "https://sim.legacy.test/cap/uploader"
+
+        val shirtWearableBytes = """
+            LLWearable version 22
+            Broken Texture Shirt
+            type 4
+            parameters 0
+            textures 1
+            ${AvatarTextureSlots.UPPER_SHIRT} $missingTexId
+        """.trimIndent().toByteArray()
+
+        val uploadCount = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+                // Shirt wearable succeeds, but its texture (missingTexId) and skinAssetId both 404.
+                url.contains("clothing_id=$shirtAssetId") -> HttpResponse(200, shirtWearableBytes)
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                uploadBakedCap -> HttpResponse(200, Llsd.toXml(mapOf("state" to "upload", "uploader" to uploaderUrl)).toByteArray())
+
+                uploaderUrl -> {
+                    uploadCount.incrementAndGet()
+                    HttpResponse(200, Llsd.toXml(mapOf("state" to "complete", "new_asset" to UUID.randomUUID())).toByteArray())
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        BakingFakeSim(
+            onCachedTexture = { sim, serial, items ->
+                val entries = items.map { (idx, _) ->
+                    val tex = when (idx) {
+                        BakedTextureLayer.HEAD.bakeIndex -> cachedHeadId
+                        BakedTextureLayer.EYES.bakeIndex -> cachedEyesId
+                        BakedTextureLayer.HAIR.bakeIndex -> cachedHairId
+                        else -> Messages.NULL_UUID
+                    }
+                    Incoming.CachedTextureEntry(textureIndex = idx, textureId = tex, hostName = "sim.legacy.test")
+                }
+                sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
+            },
+        ).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                awaitInitialWearablesSynced(sim, session)
+                injectCaps(
+                    session,
+                    mapOf(
+                        "UploadBakedTexture" to uploadBakedCap,
+                        "ViewerAsset" to "https://sim.legacy.test/cap/viewer-asset",
+                        "GetTexture" to "https://sim.legacy.test/cap/get-texture",
+                    ),
+                )
+                setInventoryItems(session, mapOf(cofId to emptyList()))
+
+                // Seed UPPER in lastBakedTextures and LOWER in existing scene AvatarAppearance TextureEntry.
+                val lastBakedField = ViewerSession::class.java.getDeclaredField("lastBakedTextures")
+                lastBakedField.isAccessible = true
+                @Suppress("UNCHECKED_CAST")
+                val lastBakedMap = lastBakedField.get(session) as java.util.concurrent.ConcurrentHashMap<Int, UUID>
+                lastBakedMap[BakedTextureLayer.UPPER.bakeIndex] = priorUpperFromLastBaked
+
+                val existingTeBytes = AvatarLayerCompositor.buildBakedTextureEntry(
+                    mapOf(BakedTextureLayer.LOWER.bakeIndex to priorLowerFromExistingTe),
+                    hasSkirt = false,
+                ).serialize()
+                session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent,
+                    textureEntryBytes = existingTeBytes,
+                    visualParams = VisualParams.defaultParams(),
+                    appearanceVersion = 1,
+                    cofVersion = 1,
+                    hoverHeight = Vec3.ZERO,
+                )
+
+                val priorAppearanceCount = sim.appearancePackets.size
+                val skin = InventoryItem(UUID.randomUUID(), rootId, "Missing Skin", 13, 18, "", skinAssetId, flags = WearableType.SKIN.code)
+                val shirt = InventoryItem(UUID.randomUUID(), rootId, "Broken Texture Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
+                assertTrue(session.wearItem(skin))
+                assertTrue(session.wearItem(shirt))
+
+                val _ = session.appearanceSyncState.awaitState(timeoutMs = 5_000, what = "Failed appearanceSyncState") {
+                    it is app.linkpoint.core.model.AppearanceSyncState.Failed
+                }
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "failed bake AgentSetAppearance") {
+                    sim.appearancePackets.size > priorAppearanceCount
+                }
+
+                val syncState = session.appearanceSyncState.value
+                assertTrue("Expected retryable Failed state on fetch failure", syncState is app.linkpoint.core.model.AppearanceSyncState.Failed && syncState.retryable)
+                assertEquals("Must NEVER upload flat baseRgba placeholders when wearable or texture fetches fail", 0, uploadCount.get())
+                assertTrue("Must NEVER fall back to UDP upload for failed layers", sim.assetUploadRequests.isEmpty())
+
+                val te = TextureEntry.parse(sim.appearancePackets.last().textureEntry)!!
+                assertEquals("Must preserve prior UPPER UUID from lastBakedTextures", priorUpperFromLastBaked, te.face(AvatarTextureSlots.UPPER_BAKED).textureId)
+                assertEquals("Must preserve prior LOWER UUID from existingTe", priorLowerFromExistingTe, te.face(AvatarTextureSlots.LOWER_BAKED).textureId)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun invisibleAndTransparentAlphaMasksClearCanvasAlphaWithoutNetworkFetches() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val alphaAssetId = UUID.randomUUID()
+        val shirtAssetId = UUID.randomUUID()
+        val cachedEyesId = UUID.randomUUID()
+        val cachedHairId = UUID.randomUUID()
+        val uploadBakedCap = "https://sim.legacy.test/cap/upload-baked"
+        val uploaderUrl = "https://sim.legacy.test/cap/uploader"
+        val viewerAssetCap = "https://sim.legacy.test/cap/viewer-asset"
+        val getTextureCap = "https://sim.legacy.test/cap/get-texture"
+
+        val alphaWearableBytes = """
+            LLWearable version 22
+            Mesh Body Alpha
+            type 14
+            parameters 0
+            textures 2
+            ${AvatarTextureSlots.UPPER_ALPHA} ${AvatarTextureSlots.IMG_INVISIBLE}
+            ${AvatarTextureSlots.LOWER_ALPHA} ${AvatarTextureSlots.IMG_TRANSPARENT}
+        """.trimIndent().toByteArray()
+        val invisibleShirtWearableBytes = """
+            LLWearable version 22
+            Invisible Shirt
+            type 4
+            parameters 0
+            textures 1
+            ${AvatarTextureSlots.UPPER_SHIRT} ${AvatarTextureSlots.IMG_INVISIBLE}
+        """.trimIndent().toByteArray()
+
+        val httpTextureRequests = CopyOnWriteArrayList<String>()
+        val uploadedById = java.util.concurrent.ConcurrentHashMap<UUID, J2kImage>()
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+                url.contains("clothing_id=$alphaAssetId") -> HttpResponse(200, alphaWearableBytes)
+
+                url.contains("clothing_id=$shirtAssetId") -> HttpResponse(200, invisibleShirtWearableBytes)
+
+                url.contains("texture_id=") -> {
+                    httpTextureRequests += url
+                    HttpResponse(404, ByteArray(0))
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                uploadBakedCap -> HttpResponse(200, Llsd.toXml(mapOf("state" to "upload", "uploader" to uploaderUrl)).toByteArray())
+
+                uploaderUrl -> {
+                    val newId = UUID.randomUUID()
+                    uploadedById[newId] = J2kDecoder.decode(body)
+                    HttpResponse(200, Llsd.toXml(mapOf("state" to "complete", "new_asset" to newId)).toByteArray())
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        BakingFakeSim(
+            onCachedTexture = { sim, serial, items ->
+                val entries = items.map { (idx, _) ->
+                    val tex = when (idx) {
+                        BakedTextureLayer.HEAD.bakeIndex -> UUID.randomUUID()
+                        BakedTextureLayer.EYES.bakeIndex -> cachedEyesId
+                        BakedTextureLayer.HAIR.bakeIndex -> cachedHairId
+                        else -> Messages.NULL_UUID
+                    }
+                    Incoming.CachedTextureEntry(textureIndex = idx, textureId = tex, hostName = "sim.legacy.test")
+                }
+                sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
+            },
+        ).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                awaitInitialWearablesSynced(sim, session)
+                injectCaps(
+                    session,
+                    mapOf(
+                        "UploadBakedTexture" to uploadBakedCap,
+                        "ViewerAsset" to viewerAssetCap,
+                        "GetTexture" to getTextureCap,
+                    ),
+                )
+                setInventoryItems(session, mapOf(cofId to emptyList()))
+
+                val alphaItem = InventoryItem(UUID.randomUUID(), rootId, "Mesh Body Alpha", 5, 18, "", alphaAssetId, flags = WearableType.ALPHA.code)
+                val shirtItem = InventoryItem(UUID.randomUUID(), rootId, "Invisible Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
+                assertTrue(session.wearItem(alphaItem))
+                assertTrue(session.wearItem(shirtItem))
+
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "UPPER and LOWER baked appearance") {
+                    val last = sim.appearancePackets.lastOrNull() ?: return@awaitCondition false
+                    val te = TextureEntry.parse(last.textureEntry) ?: return@awaitCondition false
+                    uploadedById.containsKey(te.face(AvatarTextureSlots.UPPER_BAKED).textureId) &&
+                        uploadedById.containsKey(te.face(AvatarTextureSlots.LOWER_BAKED).textureId)
+                }
+
+                assertTrue("IMG_INVISIBLE / IMG_TRANSPARENT must trigger zero HTTP texture fetches", httpTextureRequests.isEmpty())
+                assertTrue("IMG_INVISIBLE / IMG_TRANSPARENT must trigger zero UDP RequestImage fetches", sim.imageRequests.isEmpty())
+
+                val te = TextureEntry.parse(sim.appearancePackets.last().textureEntry)!!
+                val upperBaked = uploadedById[te.face(AvatarTextureSlots.UPPER_BAKED).textureId]!!
+                val lowerBaked = uploadedById[te.face(AvatarTextureSlots.LOWER_BAKED).textureId]!!
+                assertEquals("UPPER_ALPHA=IMG_INVISIBLE must clear canvas alpha to 0", 0, upperBaked.data[3].toInt() and 0xFF)
+                assertEquals("LOWER_ALPHA=IMG_TRANSPARENT must clear canvas alpha to 0", 0, lowerBaked.data[3].toInt() and 0xFF)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun compositorThreeChannelRgbAlphaMaskAppliesGrayscaleLuminance() {
+        // 3-channel RGB 16x16 mask:
+        // col 0 = (0, 0, 0) black -> luminance 0
+        // col 1 = (128, 128, 128) gray -> luminance 128
+        // col 2 = (255, 255, 255) white -> luminance 255 (leaves opaque pixel unchanged)
+        val maskData = ByteArray(16 * 16 * 3)
+        for (y in 0 until 16) {
+            for (x in 0 until 16) {
+                val idx = (y * 16 + x) * 3
+                val v = when (x) {
+                    0 -> 0
+                    1 -> 128
+                    else -> 255
+                }
+                maskData[idx] = v.toByte()
+                maskData[idx + 1] = v.toByte()
+                maskData[idx + 2] = v.toByte()
+            }
+        }
+        val rgbMask = J2kImage(width = 16, height = 16, components = 3, data = maskData)
+        val out = AvatarLayerCompositor.compositeToRgba(
+            layer = BakedTextureLayer.UPPER,
+            inputs = listOf(AvatarLayerCompositor.LayerInput(rgbMask, isAlphaMask = true)),
+            bakeSize = 16,
+        )
+        assertEquals("RGB black alpha mask pixel must yield alpha 0", 0, out[0 * 4 + 3].toInt() and 0xFF)
+        assertEquals("RGB mid-gray alpha mask pixel must yield alpha 128", 128, out[1 * 4 + 3].toInt() and 0xFF)
+        assertEquals("RGB white alpha mask pixel must leave alpha 255 unchanged", 255, out[2 * 4 + 3].toInt() and 0xFF)
+    }
+
+    @Test
+    fun bakedTextureLayerHeadExcludesHairAndHairEditsKeepHeadCacheHashStable() {
+        assertFalse(
+            "BakedTextureLayer.HEAD must exclude WearableType.HAIR",
+            WearableType.HAIR in BakedTextureLayer.HEAD.contributingWearables,
+        )
+        assertTrue(
+            "BakedTextureLayer.HAIR must include WearableType.HAIR",
+            WearableType.HAIR in BakedTextureLayer.HAIR.contributingWearables,
+        )
+
+        val skin = app.linkpoint.core.model.WornWearable(WearableType.SKIN, UUID.randomUUID(), UUID.randomUUID())
+        val hairA = app.linkpoint.core.model.WornWearable(WearableType.HAIR, UUID.randomUUID(), UUID.randomUUID())
+        val hairB = app.linkpoint.core.model.WornWearable(WearableType.HAIR, hairA.itemId, UUID.randomUUID())
+        val params = VisualParams.defaultParams()
+
+        val outfitA = mapOf(WearableType.SKIN to listOf(skin), WearableType.HAIR to listOf(hairA))
+        val outfitB = mapOf(WearableType.SKIN to listOf(skin), WearableType.HAIR to listOf(hairB))
+
+        val headHashA = LegacyBakeHasher.computeCacheHash(BakedTextureLayer.HEAD, outfitA, params)
+        val headHashB = LegacyBakeHasher.computeCacheHash(BakedTextureLayer.HEAD, outfitB, params)
+        val hairHashA = LegacyBakeHasher.computeCacheHash(BakedTextureLayer.HAIR, outfitA, params)
+        val hairHashB = LegacyBakeHasher.computeCacheHash(BakedTextureLayer.HAIR, outfitB, params)
+
+        assertEquals("Editing hair must NOT invalidate HEAD cache hash", headHashA, headHashB)
+        assertNotEquals("Editing hair must update HAIR cache hash", hairHashA, hairHashB)
+    }
+
+    @Test
+    fun uploadLegacyBakedTextureFallsBackToTemporaryUdpAssetUploadAndNeverCallsNewFileAgentInventory() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val secureSessionId = UUID.randomUUID()
+        val shirtAssetId = UUID.randomUUID()
+        val shirtTexId = UUID.randomUUID()
+        val cachedHeadId = UUID.randomUUID()
+        val cachedLowerId = UUID.randomUUID()
+        val cachedEyesId = UUID.randomUUID()
+        val cachedHairId = UUID.randomUUID()
+        val uploadBakedCap = "https://sim.legacy.test/cap/upload-baked"
+        val newFileCap = "https://sim.legacy.test/cap/new-file"
+        val viewerAssetCap = "https://sim.legacy.test/cap/viewer-asset"
+        val getTextureCap = "https://sim.legacy.test/cap/get-texture"
+
+        val shirtJ2k = J2kEncoder.encode(
+            width = 16,
+            height = 16,
+            components = 4,
+            pixels = ByteArray(16 * 16 * 4) { idx -> if (idx % 4 == 2) 220.toByte() else (-1).toByte() },
+        ).bytes
+        val shirtWearableBytes = """
+            LLWearable version 22
+            Blue Shirt
+            type 4
+            parameters 0
+            textures 1
+            ${AvatarTextureSlots.UPPER_SHIRT} $shirtTexId
+        """.trimIndent().toByteArray()
+
+        val uploadBakedCapCalls = AtomicInteger(0)
+        val newFileCapCalls = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+                url.contains("clothing_id=$shirtAssetId") -> HttpResponse(200, shirtWearableBytes)
+                url.contains("texture_id=$shirtTexId") -> HttpResponse(200, shirtJ2k)
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                uploadBakedCap -> {
+                    uploadBakedCapCalls.incrementAndGet()
+                    HttpResponse(503, ByteArray(0))
+                }
+
+                newFileCap -> {
+                    newFileCapCalls.incrementAndGet()
+                    HttpResponse(200, Llsd.toXml(mapOf("state" to "upload", "uploader" to "https://sim.legacy.test/never")).toByteArray())
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        BakingFakeSim(
+            onCachedTexture = { sim, serial, items ->
+                val entries = items.map { (idx, _) ->
+                    val tex = when (idx) {
+                        BakedTextureLayer.HEAD.bakeIndex -> cachedHeadId
+                        BakedTextureLayer.LOWER.bakeIndex -> cachedLowerId
+                        BakedTextureLayer.EYES.bakeIndex -> cachedEyesId
+                        BakedTextureLayer.HAIR.bakeIndex -> cachedHairId
+                        else -> Messages.NULL_UUID
+                    }
+                    Incoming.CachedTextureEntry(textureIndex = idx, textureId = tex, hostName = "sim.legacy.test")
+                }
+                sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
+            },
+            onAssetUploadDetailed = { sim, req ->
+                val expectedAssetId = UdpAssetUploader.deriveAssetId(req.transactionId, secureSessionId)
+                if (req.inlineData.isEmpty()) {
+                    sim.startInboundXferUpload(expectedAssetId, req.assetType)
+                } else {
+                    sim.completedXferUploads += expectedAssetId to req.inlineData.copyOf()
+                    val reply = WireWriter().uuid(expectedAssetId).u8(req.assetType).bool(true).toByteArray()
+                    sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+                }
+            },
+        ).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(loginResult(sim, rootId, cofId, secureSessionId = secureSessionId))
+                awaitInitialWearablesSynced(sim, session)
+                injectCaps(
+                    session,
+                    mapOf(
+                        "UploadBakedTexture" to uploadBakedCap,
+                        "NewFileAgentInventory" to newFileCap,
+                        "ViewerAsset" to viewerAssetCap,
+                        "GetTexture" to getTextureCap,
+                    ),
+                )
+                setInventoryItems(session, mapOf(cofId to emptyList()))
+
+                val shirt = InventoryItem(UUID.randomUUID(), rootId, "Blue Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
+                assertTrue(session.wearItem(shirt))
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "UDP xfer upload and AgentSetAppearance") {
+                    sim.completedXferUploads.isNotEmpty() && sim.appearancePackets.any { it.wearableData.isNotEmpty() }
+                }
+
+                assertTrue("uploadLegacyBakedTexture must attempt UploadBakedTexture first", uploadBakedCapCalls.get() >= 1)
+                assertEquals("uploadLegacyBakedTexture must NEVER call NewFileAgentInventory", 0, newFileCapCalls.get())
+                assertTrue("Expected UDP AssetUploadRequest fallback", sim.assetUploadRequests.isNotEmpty())
+                val udpReq = sim.assetUploadRequests.last()
+                assertEquals("Baked texture upload must use assetType=0 (Texture)", 0, udpReq.assetType)
+                assertTrue("Baked texture UDP upload must set tempfile=true", udpReq.tempfile)
+                assertTrue("Baked texture UDP upload must set storeLocal=true", udpReq.storeLocal)
+
+                val (uploadedAssetId, uploadedJ2k) = sim.completedXferUploads.last()
+                val decoded = J2kDecoder.decode(uploadedJ2k)
+                assertTrue("Uploaded UDP J2K must decode cleanly", decoded.width > 0 && decoded.height > 0)
+
+                val te = TextureEntry.parse(sim.appearancePackets.last().textureEntry)!!
+                assertEquals(uploadedAssetId, te.face(AvatarTextureSlots.UPPER_BAKED).textureId)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun legacyColdBakeOverlapsWearableTextureAndUploadHttpRequestsWithinBounds() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val uploadBakedCap = "https://sim.legacy.test/cap/upload-baked"
+        val uploaderUrl = "https://sim.legacy.test/cap/uploader"
+        val viewerAssetCap = "https://sim.legacy.test/cap/viewer-asset"
+        val getTextureCap = "https://sim.legacy.test/cap/get-texture"
+
+        fun solidJ2k(r: Int, g: Int, b: Int): ByteArray = J2kEncoder.encode(
+            width = 16,
+            height = 16,
+            components = 4,
+            pixels = ByteArray(16 * 16 * 4) { idx ->
+                when (idx % 4) {
+                    0 -> r.toByte()
+                    1 -> g.toByte()
+                    2 -> b.toByte()
+                    else -> (-1).toByte()
+                }
+            },
+        ).bytes
+
+        fun wearableBytes(name: String, type: WearableType, textures: Map<Int, UUID>): ByteArray = buildString {
+            append("LLWearable version 22\n")
+            append(name).append('\n')
+            append("type ").append(type.code).append('\n')
+            append("parameters 0\n")
+            append("textures ").append(textures.size).append('\n')
+            for ((slot, id) in textures) {
+                append(slot).append(' ').append(id).append('\n')
+            }
+        }.toByteArray()
+
+        val skinAssetId = UUID.randomUUID()
+        val eyesAssetId = UUID.randomUUID()
+        val hairAssetId = UUID.randomUUID()
+        val shirtAssetId = UUID.randomUUID()
+        val pantsAssetId = UUID.randomUUID()
+        val skirtAssetId = UUID.randomUUID()
+
+        val headSkinTex = UUID.randomUUID()
+        val upperSkinTex = UUID.randomUUID()
+        val lowerSkinTex = UUID.randomUUID()
+        val eyesTex = UUID.randomUUID()
+        val hairTex = UUID.randomUUID()
+        val shirtTex = UUID.randomUUID()
+        val pantsTex = UUID.randomUUID()
+        val skirtTex = UUID.randomUUID()
+
+        val wearableAssets = mapOf(
+            skinAssetId to wearableBytes(
+                "Skin",
+                WearableType.SKIN,
+                mapOf(
+                    AvatarTextureSlots.HEAD_BODYPAINT to headSkinTex,
+                    AvatarTextureSlots.UPPER_BODYPAINT to upperSkinTex,
+                    AvatarTextureSlots.LOWER_BODYPAINT to lowerSkinTex,
+                ),
+            ),
+            eyesAssetId to wearableBytes("Eyes", WearableType.EYES, mapOf(AvatarTextureSlots.EYES_IRIS to eyesTex)),
+            hairAssetId to wearableBytes("Hair", WearableType.HAIR, mapOf(AvatarTextureSlots.HAIR to hairTex)),
+            shirtAssetId to wearableBytes("Shirt", WearableType.SHIRT, mapOf(AvatarTextureSlots.UPPER_SHIRT to shirtTex)),
+            pantsAssetId to wearableBytes("Pants", WearableType.PANTS, mapOf(AvatarTextureSlots.LOWER_PANTS to pantsTex)),
+            skirtAssetId to wearableBytes("Skirt", WearableType.SKIRT, mapOf(AvatarTextureSlots.SKIRT to skirtTex)),
+        )
+        val textureAssets = mapOf(
+            headSkinTex to solidJ2k(210, 170, 140),
+            upperSkinTex to solidJ2k(210, 170, 140),
+            lowerSkinTex to solidJ2k(210, 170, 140),
+            eyesTex to solidJ2k(40, 120, 210),
+            hairTex to solidJ2k(90, 60, 30),
+            shirtTex to solidJ2k(200, 40, 50),
+            pantsTex to solidJ2k(40, 60, 180),
+            skirtTex to solidJ2k(180, 160, 40),
+        )
+
+        val activeWearableGets = AtomicInteger(0)
+        val maxWearableGets = AtomicInteger(0)
+        val activeTextureGets = AtomicInteger(0)
+        val maxTextureGets = AtomicInteger(0)
+        val activeUploadPosts = AtomicInteger(0)
+        val maxUploadPosts = AtomicInteger(0)
+        val uploadedCount = AtomicInteger(0)
+
+        fun recordPeak(active: AtomicInteger, peak: AtomicInteger) {
+            val now = active.incrementAndGet()
+            peak.accumulateAndGet(now, Math::max)
+        }
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                for ((assetId, bytes) in wearableAssets) {
+                    if (url.contains("bodypart_id=$assetId") || url.contains("clothing_id=$assetId")) {
+                        recordPeak(activeWearableGets, maxWearableGets)
+                        try {
+                            delay(60L)
+                            return HttpResponse(200, bytes)
+                        } finally {
+                            activeWearableGets.decrementAndGet()
+                        }
+                    }
+                }
+                for ((texId, bytes) in textureAssets) {
+                    if (url.contains("texture_id=$texId")) {
+                        recordPeak(activeTextureGets, maxTextureGets)
+                        try {
+                            delay(60L)
+                            return HttpResponse(200, bytes)
+                        } finally {
+                            activeTextureGets.decrementAndGet()
+                        }
+                    }
+                }
+                return HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                recordPeak(activeUploadPosts, maxUploadPosts)
+                try {
+                    delay(60L)
+                    return when (url) {
+                        uploadBakedCap -> HttpResponse(200, Llsd.toXml(mapOf("state" to "upload", "uploader" to uploaderUrl)).toByteArray())
+
+                        uploaderUrl -> {
+                            val newAsset = UUID.randomUUID()
+                            uploadedCount.incrementAndGet()
+                            HttpResponse(200, Llsd.toXml(mapOf("state" to "complete", "new_asset" to newAsset)).toByteArray())
+                        }
+
+                        else -> HttpResponse(404, ByteArray(0))
+                    }
+                } finally {
+                    activeUploadPosts.decrementAndGet()
+                }
+            }
+        }
+
+        BakingFakeSim(
+            onCachedTexture = { sim, serial, items ->
+                val entries = items.map { (idx, _) ->
+                    Incoming.CachedTextureEntry(textureIndex = idx, textureId = Messages.NULL_UUID, hostName = "sim.legacy.test")
+                }
+                sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
+            },
+        ).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(
+                http,
+                scope,
+                appearanceBakeDebounceMs = 20L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                awaitInitialWearablesSynced(sim, session)
+                injectCaps(
+                    session,
+                    mapOf(
+                        "UploadBakedTexture" to uploadBakedCap,
+                        "ViewerAsset" to viewerAssetCap,
+                        "GetTexture" to getTextureCap,
+                    ),
+                )
+                setInventoryItems(session, mapOf(cofId to emptyList()))
+
+                val wearItems = listOf(
+                    InventoryItem(UUID.randomUUID(), rootId, "Skin", 13, 18, "", skinAssetId, flags = WearableType.SKIN.code),
+                    InventoryItem(UUID.randomUUID(), rootId, "Eyes", 13, 18, "", eyesAssetId, flags = WearableType.EYES.code),
+                    InventoryItem(UUID.randomUUID(), rootId, "Hair", 13, 18, "", hairAssetId, flags = WearableType.HAIR.code),
+                    InventoryItem(UUID.randomUUID(), rootId, "Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code),
+                    InventoryItem(UUID.randomUUID(), rootId, "Pants", 5, 18, "", pantsAssetId, flags = WearableType.PANTS.code),
+                    InventoryItem(UUID.randomUUID(), rootId, "Skirt", 5, 18, "", skirtAssetId, flags = WearableType.SKIRT.code),
+                )
+                assertTrue(session.wearItem(wearItems.first()))
+                for (item in wearItems.drop(1)) {
+                    assertTrue(session.wearItem(item))
+                }
+
+                sim.activitySignal.awaitCondition(timeoutMs = 8_000, what = "all 6 baked layers uploaded") {
+                    val last = sim.appearancePackets.lastOrNull() ?: return@awaitCondition false
+                    val te = TextureEntry.parse(last.textureEntry) ?: return@awaitCondition false
+                    te.face(AvatarTextureSlots.SKIRT_BAKED).textureId != AvatarTextureSlots.IMG_INVISIBLE &&
+                        uploadedCount.get() >= 6
+                }
+
+                assertTrue("Expected wearable GETs to overlap (>1), peak=${maxWearableGets.get()}", maxWearableGets.get() > 1)
+                assertTrue("Expected wearable GETs bounded <=6, peak=${maxWearableGets.get()}", maxWearableGets.get() <= 6)
+                assertTrue("Expected texture GETs to overlap (>1), peak=${maxTextureGets.get()}", maxTextureGets.get() > 1)
+                assertTrue("Expected texture GETs bounded <=6, peak=${maxTextureGets.get()}", maxTextureGets.get() <= 6)
+                assertTrue("Expected upload POSTs to overlap (>1), peak=${maxUploadPosts.get()}", maxUploadPosts.get() > 1)
+                assertTrue("Expected upload POSTs bounded <=4, peak=${maxUploadPosts.get()}", maxUploadPosts.get() <= 4)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun legacyWarmRebakeServesWearablesAndTexturesFromDiskCacheWithZeroRedundantGets() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val skinAssetId = UUID.randomUUID()
+        val shirtAssetId = UUID.randomUUID()
+        val skinHeadTexId = UUID.randomUUID()
+        val shirtTexId = UUID.randomUUID()
+        val uploadBakedCap = "https://sim.legacy.test/cap/upload-baked"
+        val uploaderUrl = "https://sim.legacy.test/cap/uploader"
+        val viewerAssetCap = "https://sim.legacy.test/cap/viewer-asset"
+        val getTextureCap = "https://sim.legacy.test/cap/get-texture"
+
+        val assetCacheDir = Files.createTempDirectory("linkpoint-asset-cache-test").toFile()
+        val textureCacheDir = Files.createTempDirectory("linkpoint-texture-cache-test").toFile()
+        val assetDiskCache = DiskByteCache(assetCacheDir, initialMaxBytes = 8L * 1024L * 1024L)
+        val textureDiskCache = DiskByteCache(textureCacheDir, initialMaxBytes = 8L * 1024L * 1024L)
+
+        val skinWearableBytes = """
+            LLWearable version 22
+            Cached Skin
+            type ${WearableType.SKIN.code}
+            parameters 0
+            textures 1
+            ${AvatarTextureSlots.HEAD_BODYPAINT} $skinHeadTexId
+        """.trimIndent().toByteArray()
+        val shirtWearableBytes = """
+            LLWearable version 22
+            Cached Shirt
+            type ${WearableType.SHIRT.code}
+            parameters 0
+            textures 1
+            ${AvatarTextureSlots.UPPER_SHIRT} $shirtTexId
+        """.trimIndent().toByteArray()
+        val texJ2k = J2kEncoder.encode(
+            width = 16,
+            height = 16,
+            components = 4,
+            pixels = ByteArray(16 * 16 * 4) { idx -> if (idx % 4 == 0 || idx % 4 == 3) (-1).toByte() else 30.toByte() },
+        ).bytes
+
+        val wearableGetCount = AtomicInteger(0)
+        val textureGetCount = AtomicInteger(0)
+        val uploadCount = AtomicInteger(0)
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+                url.contains("bodypart_id=$skinAssetId") -> {
+                    wearableGetCount.incrementAndGet()
+                    HttpResponse(200, skinWearableBytes)
+                }
+
+                url.contains("clothing_id=$shirtAssetId") -> {
+                    wearableGetCount.incrementAndGet()
+                    HttpResponse(200, shirtWearableBytes)
+                }
+
+                url.contains("texture_id=$skinHeadTexId") || url.contains("texture_id=$shirtTexId") -> {
+                    textureGetCount.incrementAndGet()
+                    HttpResponse(200, texJ2k)
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                uploadBakedCap -> HttpResponse(200, Llsd.toXml(mapOf("state" to "upload", "uploader" to uploaderUrl)).toByteArray())
+
+                uploaderUrl -> {
+                    uploadCount.incrementAndGet()
+                    HttpResponse(200, Llsd.toXml(mapOf("state" to "complete", "new_asset" to UUID.randomUUID())).toByteArray())
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        try {
+            BakingFakeSim(
+                onCachedTexture = { sim, serial, items ->
+                    val entries = items.map { (idx, _) ->
+                        Incoming.CachedTextureEntry(textureIndex = idx, textureId = Messages.NULL_UUID, hostName = "sim.legacy.test")
+                    }
+                    sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
+                },
+            ).use { sim ->
+                val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val session = ViewerSession(
+                    http,
+                    scope,
+                    assetDiskCache = assetDiskCache,
+                    textureDiskCache = textureDiskCache,
+                    appearanceBakeDebounceMs = 20L,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
+                try {
+                    session.connect(loginResult(sim, rootId, cofId))
+                    awaitInitialWearablesSynced(sim, session)
+                    injectCaps(
+                        session,
+                        mapOf(
+                            "UploadBakedTexture" to uploadBakedCap,
+                            "ViewerAsset" to viewerAssetCap,
+                            "GetTexture" to getTextureCap,
+                        ),
+                    )
+                    setInventoryItems(session, mapOf(cofId to emptyList()))
+
+                    val skin = InventoryItem(UUID.randomUUID(), rootId, "Cached Skin", 13, 18, "", skinAssetId, flags = WearableType.SKIN.code)
+                    val shirt = InventoryItem(UUID.randomUUID(), rootId, "Cached Shirt", 5, 18, "", shirtAssetId, flags = WearableType.SHIRT.code)
+                    assertTrue(session.wearItem(skin))
+                    assertTrue(session.wearItem(shirt))
+
+                    sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "initial cached bake appearance") {
+                        sim.appearancePackets.any { it.wearableData.isNotEmpty() } && uploadCount.get() >= 2
+                    }
+
+                    assertEquals(2, wearableGetCount.get())
+                    assertEquals(2, textureGetCount.get())
+                    assertNotNull(assetDiskCache.get("wearable_bodypart_$skinAssetId"))
+                    assertNotNull(assetDiskCache.get("wearable_clothing_$shirtAssetId"))
+                    assertNotNull(textureDiskCache.get("tex_$skinHeadTexId"))
+                    assertNotNull(textureDiskCache.get("tex_$shirtTexId"))
+
+                    // Trigger RebakeAvatarTextures for the uploaded UPPER_BAKED texture and verify zero HTTP GETs.
+                    val firstTe = TextureEntry.parse(sim.appearancePackets.last().textureEntry)!!
+                    val upperBakedId = firstTe.face(AvatarTextureSlots.UPPER_BAKED).textureId
+                    wearableGetCount.set(0)
+                    textureGetCount.set(0)
+                    val priorAppearanceCount = sim.appearancePackets.size
+                    val priorUploads = uploadCount.get()
+
+                    sim.inject(Messages.rebakeAvatarTextures(upperBakedId))
+                    sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "warm rebake AgentSetAppearance") {
+                        sim.appearancePackets.size > priorAppearanceCount
+                    }
+
+                    assertTrue("Expected rebake to upload fresh baked textures", uploadCount.get() > priorUploads)
+                    assertEquals("Warm rebake must issue zero wearable HTTP GETs", 0, wearableGetCount.get())
+                    assertEquals("Warm rebake must issue zero texture HTTP GETs", 0, textureGetCount.get())
+                } finally {
+                    session.logout()
+                    scope.cancel()
+                }
+            }
+        } finally {
+            assetCacheDir.deleteRecursively()
+            textureCacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun cancellingSupersededLegacyBakeAbortsInFlightHttpAndSendsOnlyLatestAppearance() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val shirtAAssetId = UUID.randomUUID()
+        val shirtBAssetId = UUID.randomUUID()
+        val shirtATexId = UUID.randomUUID()
+        val shirtBTexId = UUID.randomUUID()
+        val uploadBakedCap = "https://sim.legacy.test/cap/upload-baked"
+        val uploaderUrl = "https://sim.legacy.test/cap/uploader"
+        val viewerAssetCap = "https://sim.legacy.test/cap/viewer-asset"
+        val getTextureCap = "https://sim.legacy.test/cap/get-texture"
+
+        fun solidJ2k(r: Int, g: Int, b: Int): ByteArray = J2kEncoder.encode(
+            width = 16,
+            height = 16,
+            components = 4,
+            pixels = ByteArray(16 * 16 * 4) { idx ->
+                when (idx % 4) {
+                    0 -> r.toByte()
+                    1 -> g.toByte()
+                    2 -> b.toByte()
+                    else -> (-1).toByte()
+                }
+            },
+        ).bytes
+
+        val shirtABytes = """
+            LLWearable version 22
+            Slow Shirt A
+            type ${WearableType.SHIRT.code}
+            parameters 0
+            textures 1
+            ${AvatarTextureSlots.UPPER_SHIRT} $shirtATexId
+        """.trimIndent().toByteArray()
+        val shirtBBytes = """
+            LLWearable version 22
+            Fast Shirt B
+            type ${WearableType.SHIRT.code}
+            parameters 0
+            textures 1
+            ${AvatarTextureSlots.UPPER_SHIRT} $shirtBTexId
+        """.trimIndent().toByteArray()
+        val shirtATex = solidJ2k(220, 20, 20)
+        val shirtBTex = solidJ2k(20, 220, 40)
+
+        val shirtAStarted = CompletableDeferred<Unit>()
+        val shirtACancelled = AtomicInteger(0)
+        val uploadedById = java.util.concurrent.ConcurrentHashMap<UUID, J2kImage>()
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = when {
+                url.contains("clothing_id=$shirtAAssetId") -> {
+                    shirtAStarted.complete(Unit)
+                    try {
+                        delay(10_000L)
+                        HttpResponse(200, shirtABytes)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        shirtACancelled.incrementAndGet()
+                        throw e
+                    }
+                }
+
+                url.contains("clothing_id=$shirtBAssetId") -> HttpResponse(200, shirtBBytes)
+
+                url.contains("texture_id=$shirtATexId") -> HttpResponse(200, shirtATex)
+
+                url.contains("texture_id=$shirtBTexId") -> HttpResponse(200, shirtBTex)
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                uploadBakedCap -> HttpResponse(200, Llsd.toXml(mapOf("state" to "upload", "uploader" to uploaderUrl)).toByteArray())
+
+                uploaderUrl -> {
+                    val newAsset = UUID.randomUUID()
+                    uploadedById[newAsset] = J2kDecoder.decode(body)
+                    HttpResponse(200, Llsd.toXml(mapOf("state" to "complete", "new_asset" to newAsset)).toByteArray())
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        BakingFakeSim(
+            onCachedTexture = { sim, serial, items ->
+                val entries = items.map { (idx, _) ->
+                    Incoming.CachedTextureEntry(textureIndex = idx, textureId = Messages.NULL_UUID, hostName = "sim.legacy.test")
+                }
+                sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, entries))
+            },
+        ).use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val session = ViewerSession(
+                http,
+                scope,
+                appearanceBakeDebounceMs = 15L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                injectCaps(
+                    session,
+                    mapOf(
+                        "UploadBakedTexture" to uploadBakedCap,
+                        "ViewerAsset" to viewerAssetCap,
+                        "GetTexture" to getTextureCap,
+                    ),
+                )
+                setInventoryItems(session, mapOf(cofId to emptyList()))
+
+                // Wait for initial empty wearables handshake before wearing Shirt A.
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "initial AgentSetAppearance") {
+                    sim.appearancePackets.isNotEmpty()
+                }
+                val baselinePackets = sim.appearancePackets.size
+
+                val shirtA = InventoryItem(UUID.randomUUID(), rootId, "Slow Shirt A", 5, 18, "", shirtAAssetId, flags = WearableType.SHIRT.code)
+                val shirtB = InventoryItem(UUID.randomUUID(), rootId, "Fast Shirt B", 5, 18, "", shirtBAssetId, flags = WearableType.SHIRT.code)
+                assertTrue(session.wearItem(shirtA))
+                withTimeout(5_000L) { shirtAStarted.await() }
+
+                // Supersede the in-flight Shirt A bake with Shirt B.
+                assertTrue(session.wearItem(shirtB, replace = true))
+
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "superseded Shirt B AgentSetAppearance") {
+                    sim.appearancePackets.size > baselinePackets
+                }
+                // Give a brief window to ensure no stale Shirt A appearance packet arrives.
+                delay(150L)
+
+                assertTrue("Expected in-flight Shirt A HTTP GET to be cancelled", shirtACancelled.get() > 0)
+                val newPackets = sim.appearancePackets.drop(baselinePackets)
+                assertEquals("Only the latest bake should send AgentSetAppearance", 1, newPackets.size)
+
+                val finalTe = TextureEntry.parse(newPackets.single().textureEntry)!!
+                val upperBakedImg = uploadedById[finalTe.face(AvatarTextureSlots.UPPER_BAKED).textureId]
+                assertNotNull(upperBakedImg)
+                assertEquals(20, upperBakedImg!!.data[0].toInt() and 0xFF)
+                assertEquals(220, upperBakedImg.data[1].toInt() and 0xFF)
+                assertEquals(40, upperBakedImg.data[2].toInt() and 0xFF)
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
     }
 }

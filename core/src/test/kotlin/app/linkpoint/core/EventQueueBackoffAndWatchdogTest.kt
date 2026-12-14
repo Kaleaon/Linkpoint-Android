@@ -18,12 +18,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.net.SocketTimeoutException
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
@@ -691,6 +694,326 @@ class EventQueueBackoffAndWatchdogTest {
                 s.cancelConnection()
                 sc.cancel()
             }
+        }
+    }
+
+    // ---- AC 6: Non-connect SocketTimeoutException escalates to MAX_FAILURES -----------------
+
+    @Test
+    fun nonConnectSocketTimeoutIncrementsFailuresSkipsPollSuccessAppliesBackoffAndExitsMaxFailures(): Unit = runBlocking {
+        val pollWallTimes = CopyOnWriteArrayList<Long>()
+        val pollSuccesses = AtomicInteger(0)
+        val transientFailures = CopyOnWriteArrayList<Int>()
+        val seenAcks = CopyOnWriteArrayList<Any?>()
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val parsed = Llsd.parseXml(body) as? Map<*, *>
+                seenAcks += parsed?.get("ack")
+                pollWallTimes += System.nanoTime() / 1_000_000L
+                throw SocketTimeoutException("Read timed out")
+            }
+        }
+        val sc = scope()
+        try {
+            val exit = withTimeout(5_000L) {
+                EventQueue(
+                    http = http,
+                    url = "http://caps.test/eq",
+                    maxTransientFailures = 4,
+                    baseBackoffMs = 30L,
+                    initialAck = 42,
+                ).run(
+                    scope = sc,
+                    onEvent = {},
+                    onPollSuccess = { pollSuccesses.incrementAndGet() },
+                    onTransientFailure = { count, _ -> transientFailures += count },
+                )
+            }
+            assertEquals(EventQueueExit.MAX_FAILURES, exit)
+            assertEquals("Read timeout must never invoke onPollSuccess", 0, pollSuccesses.get())
+            assertEquals(listOf(1, 2, 3, 4), transientFailures.toList())
+            assertEquals(listOf(42, 42, 42, 42), seenAcks.toList())
+            // Bounded exponential backoff: 30ms + 60ms + 120ms = 210ms total between poll 1 and poll 4.
+            val totalWallElapsed = pollWallTimes.last() - pollWallTimes.first()
+            assertTrue(
+                "Read timeout must back off exponentially (expected >= 150ms, was ${totalWallElapsed}ms)",
+                totalWallElapsed >= 150L,
+            )
+        } finally {
+            sc.cancel()
+        }
+    }
+
+    @Test
+    fun socketTimeoutWhileOfflinePausesWithoutConsumingTransientFailureBudget(): Unit = runBlocking {
+        val online = MutableStateFlow(true)
+        val calls = AtomicInteger(0)
+        val callSignal = TestSignal()
+        val transientFailures = CopyOnWriteArrayList<Int>()
+        val http = FakeHttp { _, _ ->
+            when (calls.incrementAndGet().also { callSignal.signal() }) {
+                1 -> {
+                    online.value = false
+                    throw SocketTimeoutException("Read timed out")
+                }
+
+                2 -> HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to emptyList<Any>())).toByteArray())
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val sc = scope()
+        try {
+            val exitJob = CompletableDeferred<EventQueueExit>()
+            sc.launch {
+                val exit = EventQueue(
+                    http = http,
+                    url = "http://caps.test/eq",
+                    isOnline = online,
+                    maxTransientFailures = 1,
+                    baseBackoffMs = 5L,
+                ).run(
+                    scope = sc,
+                    onEvent = {},
+                    onTransientFailure = { count, _ -> transientFailures += count },
+                )
+                exitJob.complete(exit)
+            }
+            val _ = callSignal.awaitValue(what = "first offline EQ poll") { calls.get().takeIf { it == 1 } }
+            delay(100L)
+            assertEquals("Must remain paused while offline", 1, calls.get())
+            assertTrue("Offline timeout must not burn transient failure budget", transientFailures.isEmpty())
+
+            online.value = true
+            val exit = withTimeout(5_000L) { exitJob.await() }
+            assertEquals(EventQueueExit.GONE_404, exit)
+        } finally {
+            sc.cancel()
+        }
+    }
+
+    // ---- AC 7: Repeated read timeouts in ViewerSession trigger watchdog recovery & disconnect
+
+    @Test
+    fun repeatedReadTimeoutsAllowWatchdogRestartPreservingAckWithoutRePostingSeed(): Unit = runBlocking {
+        FakeSim("ReadTimeoutRecoverSim", 1000, 1001).use { sim ->
+            val sc = scope()
+            val seedFetches = AtomicInteger(0)
+            val eqPolls = AtomicInteger(0)
+            val seenAcks = CopyOnWriteArrayList<Any?>()
+            val watchdogTriggered = AtomicBoolean(false)
+
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when {
+                    url.endsWith("/seed") -> {
+                        if (seedFetches.incrementAndGet() == 1) {
+                            HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray())
+                        } else {
+                            HttpResponse(404, ByteArray(0))
+                        }
+                    }
+
+                    url.endsWith("/eq") -> {
+                        val parsed = Llsd.parseXml(body) as? Map<*, *>
+                        seenAcks += parsed?.get("ack")
+                        val n = eqPolls.incrementAndGet()
+                        when {
+                            n == 1 -> HttpResponse(200, Llsd.toXml(mapOf("id" to 77, "events" to emptyList<Any>())).toByteArray())
+
+                            !watchdogTriggered.get() -> {
+                                delay(40L)
+                                throw SocketTimeoutException("Read timed out")
+                            }
+
+                            else -> {
+                                // After watchdog restarts capsJob, deliver an event proving recovery.
+                                if (watchdogTriggered.compareAndSet(true, false)) {
+                                    HttpResponse(
+                                        200,
+                                        Llsd.toXml(
+                                            mapOf(
+                                                "id" to 78,
+                                                "events" to listOf(
+                                                    mapOf(
+                                                        "message" to "TeleportFailed",
+                                                        "body" to mapOf(
+                                                            "Info" to listOf(
+                                                                mapOf(
+                                                                    "AgentID" to sim.agent,
+                                                                    "Reason" to "Recovered after read timeouts",
+                                                                ),
+                                                            ),
+                                                        ),
+                                                    ),
+                                                ),
+                                            ),
+                                        ).toByteArray(),
+                                    )
+                                } else {
+                                    delay(50L)
+                                    HttpResponse(499, ByteArray(0))
+                                }
+                            }
+                        }
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val s = ViewerSession(
+                http = http,
+                scope = sc,
+                watchdogIntervalMs = 50L,
+                networkMonitor = monitor,
+                errorRecoveryManager = recovery,
+                eventQueueBaseBackoffMs = 20L,
+                eventQueueMinHeldPollMs = 30L,
+                eventQueueStaleTimeoutMs = 220L,
+                maxEventQueueWatchdogRecoveries = 2,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            val notices = s.notices.recordIn(sc)
+            try {
+                s.connect(login(sim, "http://caps.test/seed"))
+                // Wait until the watchdog fires at least one recovery after repeated read timeouts.
+                val _ = recovery.telemetryLogs.awaitStateValue(timeoutMs = 5_000L, what = "EVENT_QUEUE_WATCHDOG_RECOVERY") { logs ->
+                    logs.firstOrNull { it.code == "EVENT_QUEUE_WATCHDOG_RECOVERY" }
+                }
+                watchdogTriggered.set(true)
+
+                val notice = notices.awaitStateValue(timeoutMs = 5_000L, what = "Recovered after read timeouts notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>()
+                        .firstOrNull { it.text.contains("Recovered after read timeouts") }
+                }
+                assertTrue(notice.text.contains("Recovered after read timeouts"))
+                assertEquals(ConnectionState.CONNECTED, s.state.value)
+                assertEquals("Consumed seed must not be re-POSTed on read-timeout watchdog restart", 1, seedFetches.get())
+                assertTrue("Watchdog restart must preserve ack=77: $seenAcks", seenAcks.drop(1).all { it == 77 || it == 78 })
+            } finally {
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun repeatedReadTimeoutsDisconnectCleanlyAfterMaxWatchdogRecoveries(): Unit = runBlocking {
+        FakeSim("ReadTimeoutDisconnectSim", 1000, 1001).use { sim ->
+            val sc = scope()
+            val seedFetches = AtomicInteger(0)
+            val eqPolls = AtomicInteger(0)
+
+            val http = object : Http {
+                override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when {
+                    url.endsWith("/seed") -> {
+                        if (seedFetches.incrementAndGet() == 1) {
+                            HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "http://caps.test/eq")).toByteArray())
+                        } else {
+                            HttpResponse(404, ByteArray(0))
+                        }
+                    }
+
+                    url.endsWith("/eq") -> {
+                        eqPolls.incrementAndGet()
+                        delay(40L)
+                        throw SocketTimeoutException("Read timed out")
+                    }
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+            }
+
+            val monitor = BasicNetworkMonitor(initialOnline = true)
+            val recovery = ErrorRecoveryManager(monitor, sc)
+            val s = ViewerSession(
+                http = http,
+                scope = sc,
+                watchdogIntervalMs = 50L,
+                networkMonitor = monitor,
+                errorRecoveryManager = recovery,
+                eventQueueBaseBackoffMs = 30L,
+                eventQueueStaleTimeoutMs = 180L,
+                maxEventQueueWatchdogRecoveries = ViewerSession.DEFAULT_MAX_EVENT_QUEUE_WATCHDOG_RECOVERIES,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            val notices = s.notices.recordIn(sc)
+            try {
+                s.connect(login(sim, "http://caps.test/seed"))
+                val disconnected = notices.awaitStateValue(timeoutMs = 5_000L, what = "Disconnected notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Disconnected>().firstOrNull()
+                }
+                val _ = s.state.awaitState(timeoutMs = 5_000L, what = "DISCONNECTED state") {
+                    it == ConnectionState.DISCONNECTED
+                }
+                assertTrue(disconnected.reason, disconnected.reason.contains("event queue", ignoreCase = true))
+                assertEquals("Consumed seed must never be re-POSTed on read-timeout escalation", 1, seedFetches.get())
+                assertTrue("Expected multiple read-timeout polls before disconnect", eqPolls.get() >= 3)
+                assertFalse("Capabilities must be cleared on disconnect", s.capabilities.value.isNotEmpty())
+            } finally {
+                s.cancelConnection()
+                sc.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun stackOverflowErrorInEventQueueUsesTransientFailureBackoffPath(): Unit = runBlocking {
+        val transientFailures = CopyOnWriteArrayList<Pair<Int, String?>>()
+        var errorMsg: String? = null
+        val http = FakeHttp { _, _ ->
+            throw StackOverflowError("deep xml")
+        }
+        val sc = scope()
+        try {
+            val exit = withTimeout(5_000L) {
+                EventQueue(
+                    http = http,
+                    url = "http://caps.test/eq",
+                    maxTransientFailures = 3,
+                    baseBackoffMs = 10L,
+                ).run(
+                    scope = sc,
+                    onEvent = {},
+                    onError = { errorMsg = it },
+                    onTransientFailure = { count, reason -> transientFailures += (count to reason) },
+                )
+            }
+            assertEquals(EventQueueExit.MAX_FAILURES, exit)
+            assertEquals(listOf(1, 2, 3), transientFailures.map { it.first })
+            assertTrue(transientFailures.all { it.second?.contains("deep xml") == true })
+            assertTrue(errorMsg?.contains("deep xml") == true)
+        } finally {
+            sc.cancel()
         }
     }
 }

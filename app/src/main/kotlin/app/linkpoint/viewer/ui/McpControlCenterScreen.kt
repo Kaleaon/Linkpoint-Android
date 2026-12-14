@@ -65,6 +65,7 @@ import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpAuditDecision
 import app.linkpoint.core.mcp.McpCatalog
 import app.linkpoint.core.mcp.McpPermissionProfile
+import app.linkpoint.core.mcp.McpPolicyController
 import app.linkpoint.core.mcp.McpRelayProtocol
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.mcp.McpToolPermission
@@ -73,6 +74,7 @@ import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -83,13 +85,6 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-private val mcpAuditTimeFmt: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US)
 
 /**
  * Full **MCP Agent Control Center** (accessible pre-login & in-world):
@@ -118,6 +113,7 @@ fun McpControlCenterScreen(
     val pending by host.mcpPendingApprovals.collectAsState()
     val auditLog by host.mcpAuditLog.collectAsState()
     val killEngaged by host.mcpKillSwitchEngaged.collectAsState()
+    val approvalTimeoutMs by host.mcpApprovalTimeoutMs.collectAsState()
 
     var showToken by remember { mutableStateOf(false) }
     var showRotateTokenConfirm by remember { mutableStateOf(false) }
@@ -271,7 +267,39 @@ fun McpControlCenterScreen(
                     queueCount = pending.size,
                     onDecision = { id, choice -> host.resolveMcpApproval(id, choice) },
                     onKillSwitch = { host.triggerMcpKillSwitch("Approval Card") },
+                    onExtend = { id -> host.extendMcpApproval(id) },
                 )
+            }
+        }
+
+        // ---- Curated On-Device Quick Routines ----
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = cs.surfaceContainer),
+                border = BorderStroke(1.dp, cs.outlineVariant),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("mcp_quick_routines_card"),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.quick_routines_section_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(R.string.quick_routines_mcp_card_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                    QuickRoutinesSection(
+                        host = host,
+                        showSectionTitle = false,
+                    )
+                }
             }
         }
 
@@ -823,6 +851,52 @@ fun McpControlCenterScreen(
             }
         }
 
+        // ---- Approval Prompt Timeout Presets (WCAG 2.2 SC 2.2.1 G180) ----
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = cs.surfaceContainerLow),
+                border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.7f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_mcp_control_center_approval_timeout_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_mcp_control_center_approval_timeout_summary),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        for (presetMs in McpPolicyController.APPROVAL_TIMEOUT_PRESETS_MS) {
+                            val seconds = presetMs / 1000L
+                            ThemedChip(
+                                selected = approvalTimeoutMs == presetMs,
+                                onClick = { host.setMcpApprovalTimeoutMs(presetMs) },
+                                label = { Text("${seconds}s") },
+                                modifier =
+                                Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("mcp_approval_timeout_${seconds}s"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // ---- Quick Permission Governance Presets ----
         item {
             Card(
@@ -1044,10 +1118,7 @@ fun McpControlCenterScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            val auditTime =
-                                Instant.ofEpochMilli(entry.timestampMs)
-                                    .atZone(ZoneId.systemDefault())
-                                    .format(mcpAuditTimeFmt)
+                            val auditTime = LocaleFormatters.formatLocalizedTime(entry.timestampMs)
                             Text(
                                 text = "$auditTime · ${entry.action}",
                                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),

@@ -23,7 +23,9 @@ import app.linkpoint.core.terrain.TerrainDecoder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -403,8 +405,8 @@ class LocalGridServerTest {
 
             DatagramSocket().use { authed ->
                 DatagramSocket().use { unauth ->
-                    authed.soTimeout = 250
-                    unauth.soTimeout = 250
+                    authed.soTimeout = 100
+                    unauth.soTimeout = 100
                     var seq = 1
                     fun send(sock: DatagramSocket, message: Outgoing) {
                         val flags = if (message.reliable) PacketFlags.RELIABLE else 0
@@ -891,8 +893,11 @@ class LocalGridServerTest {
             }
         }
 
-        val steadyDist = measureDisplacement(burstPackets = false)
-        val burstDist = measureDisplacement(burstPackets = true)
+        val (steadyDist, burstDist) = coroutineScope {
+            val steady = async(Dispatchers.IO) { measureDisplacement(burstPackets = false) }
+            val burst = async(Dispatchers.IO) { measureDisplacement(burstPackets = true) }
+            steady.await() to burst.await()
+        }
         assertTrue("Steady 10 Hz walk should move ~1.6m in 0.5s, got $steadyDist", steadyDist in 0.8f..2.6f)
         assertTrue("Burst 80 Hz walk should move ~1.6m in 0.5s, got $burstDist", burstDist in 0.8f..2.6f)
         assertTrue(
@@ -1183,7 +1188,12 @@ class LocalGridServerTest {
         val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-        val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val session = ViewerSession(
+            http,
+            scope,
+            endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            sitTransitionGraceMs = 150L,
+        )
         try {
             val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
             val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "sit-ground"))
@@ -1203,8 +1213,8 @@ class LocalGridServerTest {
                 AvatarAnimations.isGroundSitting(anims)
             }
 
-            // Wait past ViewerSession.SIT_TRANSITION_GRACE_MS (3_000ms) and verify Stand Up stays active.
-            delay(3_300L)
+            // Wait past the configured sit transition grace window (150ms) and verify Stand Up stays active.
+            delay(250L)
             assertTrue("isSeated should remain true past SIT_TRANSITION_GRACE_MS", session.isSeated.value)
             assertTrue("isGroundSitting should remain true past SIT_TRANSITION_GRACE_MS", session.isGroundSitting.value)
             assertTrue(
@@ -1294,47 +1304,66 @@ class LocalGridServerTest {
             repeat(32) {
                 sockets += Socket("127.0.0.1", httpPort).apply { soTimeout = 1_500 }
             }
-            Thread.sleep(300)
-
             val workersField = LocalGridServer::class.java.getDeclaredField("workers").apply { isAccessible = true }
             val executor = workersField.get(server) as ThreadPoolExecutor
-            val liveWorkers = Thread.getAllStackTraces().keys.count {
-                it.isAlive && it.name.startsWith("linkpoint-local-grid-http-worker-")
-            }
-            assertTrue(
-                "Expected at most ${LocalGridServer.MAX_HTTP_WORKERS} HTTP worker threads, saw $liveWorkers",
-                liveWorkers <= LocalGridServer.MAX_HTTP_WORKERS,
-            )
-            assertTrue(
-                "Executor largestPoolSize (${executor.largestPoolSize}) must not exceed ${LocalGridServer.MAX_HTTP_WORKERS}",
-                executor.largestPoolSize <= LocalGridServer.MAX_HTTP_WORKERS,
-            )
 
             // Saturate both workers and bounded queue so excess sockets hit RejectedExecutionException -> HTTP 503.
             val overflowSockets = ArrayList<Socket>()
+            val probePool = java.util.concurrent.Executors.newCachedThreadPool { r ->
+                Thread(r, "local-grid-503-probe").apply { isDaemon = true }
+            }
             try {
                 val extraCount = LocalGridServer.MAX_HTTP_WORKERS + LocalGridServer.MAX_HTTP_QUEUE_CAPACITY - sockets.size + 6
                 repeat(extraCount) {
-                    overflowSockets += Socket("127.0.0.1", httpPort).apply { soTimeout = 1_500 }
+                    overflowSockets += Socket("127.0.0.1", httpPort).apply { soTimeout = 500 }
                 }
-                Thread.sleep(200)
-                val saw503 = overflowSockets.any { sock ->
-                    val raw = try {
-                        BufferedInputStream(sock.getInputStream()).readBytes().toString(Charsets.US_ASCII)
-                    } catch (_: Exception) {
-                        ""
+                val found503 = java.util.concurrent.CompletableFuture<Boolean>()
+                val remaining = java.util.concurrent.atomic.AtomicInteger(overflowSockets.size)
+                for (sock in overflowSockets) {
+                    val _ = probePool.submit {
+                        val raw = try {
+                            BufferedInputStream(sock.getInputStream()).readBytes().toString(Charsets.US_ASCII)
+                        } catch (_: Exception) {
+                            ""
+                        }
+                        if (raw.startsWith("HTTP/1.1 503 ")) {
+                            val _ = found503.complete(true)
+                        } else if (remaining.decrementAndGet() == 0) {
+                            val _ = found503.complete(false)
+                        }
                     }
-                    raw.startsWith("HTTP/1.1 503 ")
+                }
+                val saw503 = try {
+                    found503.get(2, java.util.concurrent.TimeUnit.SECONDS)
+                } catch (_: Exception) {
+                    false
                 }
                 assertTrue("Expected overloaded sockets past worker+queue cap to receive HTTP 503", saw503)
+
+                // Verify worker thread count and executor pool size stay strictly bounded while saturated.
+                val liveWorkers = Thread.getAllStackTraces().keys.count {
+                    it.isAlive && it.name.startsWith("linkpoint-local-grid-http-worker-")
+                }
+                assertTrue(
+                    "Expected at most ${LocalGridServer.MAX_HTTP_WORKERS} HTTP worker threads, saw $liveWorkers",
+                    liveWorkers <= LocalGridServer.MAX_HTTP_WORKERS,
+                )
+                assertTrue(
+                    "Executor largestPoolSize (${executor.largestPoolSize}) must not exceed ${LocalGridServer.MAX_HTTP_WORKERS}",
+                    executor.largestPoolSize <= LocalGridServer.MAX_HTTP_WORKERS,
+                )
             } finally {
                 overflowSockets.forEach { val _ = runCatching { it.close() } }
+                probePool.shutdownNow()
+                val _ = probePool.awaitTermination(1, java.util.concurrent.TimeUnit.SECONDS)
             }
 
-            // Close idle sockets and verify the accept loop is still alive and serving requests.
+            // Close idle sockets and wait for the FIFO executor to drain via a barrier task before probing.
             sockets.forEach { val _ = runCatching { it.close() } }
             sockets.clear()
-            Thread.sleep(150)
+            val drained = java.util.concurrent.CompletableFuture<Unit>()
+            executor.execute { val _ = drained.complete(Unit) }
+            drained.get(2, java.util.concurrent.TimeUnit.SECONDS)
 
             val infoResponse = rawHttpRequest(httpPort, "GET", "/get_grid_info")
             assertEquals("Accept loop must keep serving after overload", 200, infoResponse.status)
@@ -1497,6 +1526,46 @@ class LocalGridServerTest {
                 }
             }
             return RawHttpResp(status, headers, respBody)
+        }
+    }
+
+    @Test
+    fun localGridServerCloseJoinsThreadsAwaitsExecutorsAndReleasesSockets() {
+        val dir = Files.createTempDirectory("linkpoint-local-grid-close").toFile()
+        val server = LocalGridServer(
+            dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+            bindAddress = "127.0.0.1",
+        ).start()
+        val idleClient = Socket("127.0.0.1", server.endpoint.httpPort)
+        try {
+            val httpPort = server.endpoint.httpPort
+            val udpPort = server.endpoint.udpPort
+            val acceptField = LocalGridServer::class.java.getDeclaredField("acceptThread").apply { isAccessible = true }
+            val udpField = LocalGridServer::class.java.getDeclaredField("udpThread").apply { isAccessible = true }
+            val workersField = LocalGridServer::class.java.getDeclaredField("workers").apply { isAccessible = true }
+            val physicsField = LocalGridServer::class.java.getDeclaredField("physicsScheduler").apply { isAccessible = true }
+            val acceptThread = acceptField.get(server) as Thread
+            val udpThread = udpField.get(server) as Thread
+            val workers = workersField.get(server) as ThreadPoolExecutor
+            val physics = physicsField.get(server) as java.util.concurrent.ScheduledExecutorService
+
+            server.close()
+
+            assertFalse("acceptThread should be terminated after close", acceptThread.isAlive)
+            assertFalse("udpThread should be terminated after close", udpThread.isAlive)
+            assertTrue("workers executor should be terminated after close", workers.isTerminated)
+            assertTrue("physicsScheduler should be terminated after close", physics.isTerminated)
+
+            // Both ports must be immediately rebindable after close().
+            java.net.ServerSocket(httpPort, 1, InetAddress.getByName("127.0.0.1")).close()
+            DatagramSocket(udpPort, InetAddress.getByName("127.0.0.1")).close()
+        } finally {
+            val _ = runCatching { idleClient.close() }
+            server.close()
+            dir.deleteRecursively()
         }
     }
 }

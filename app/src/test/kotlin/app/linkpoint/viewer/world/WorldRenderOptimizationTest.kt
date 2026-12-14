@@ -47,6 +47,8 @@ class WorldRenderOptimizationTest {
             assertTrue("${curr.label} max objects should exceed ${prev.label}", curr.maxDrawnObjects > prev.maxDrawnObjects)
             assertTrue("${curr.label} LOD factor should exceed ${prev.label}", curr.lodFactor > prev.lodFactor)
             assertTrue("${curr.label} shadow detail should not regress", curr.shadowDetail >= prev.shadowDetail)
+            assertTrue("${curr.label} bounce light should not regress", curr.bounceLightLevel >= prev.bounceLightLevel)
+            assertTrue("${curr.label} adaptive exposure should not regress", !prev.adaptiveExposure || curr.adaptiveExposure)
         }
 
         for (preset in GraphicsPreset.entries) {
@@ -54,6 +56,14 @@ class WorldRenderOptimizationTest {
             assertEquals(preset, WorldRenderOptimization.matchingPreset(snap))
             assertEquals(preset.level, WorldRenderOptimization.nearestPresetLevel(snap))
         }
+
+        // Afterlight-study interior light: off through the recommended
+        // Mid preset, tint + adaptation from Mid-High, strong at the top.
+        assertEquals(0, GraphicsPreset.MID.bounceLightLevel)
+        assertFalse(GraphicsPreset.MID.adaptiveExposure)
+        assertEquals(1, GraphicsPreset.MID_HIGH.bounceLightLevel)
+        assertTrue(GraphicsPreset.MID_HIGH.adaptiveExposure)
+        assertEquals(2, GraphicsPreset.ULTRA.bounceLightLevel)
 
         val custom = GraphicsPreset.MID.toSnapshot().copy(drawDistanceMeters = 192f)
         assertNull(WorldRenderOptimization.matchingPreset(custom))
@@ -181,6 +191,49 @@ class WorldRenderOptimizationTest {
         assertEquals(WorldRenderOptimization.THERMAL_PROTECT_MAX_RES_SCALE, throttled.maxScale, 0.001f)
         assertFalse(throttled.highQualityUpscaling)
         assertTrue(throttled.capOptionalPostFx)
+    }
+
+    @Test
+    fun `resolveRenderResolutionProfile applies governor bounds under GPU overload even when thermal tier is normal`() {
+        val balanced = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = false,
+            drawDistanceMeters = 256f,
+            maxDrawnObjects = 1800,
+            batterySaverEnabled = false,
+            thermalTier = ThermalHeadroomTier.NORMAL,
+            governorMaxScale = 0.90f,
+            governorMinScale = 0.60f,
+        )
+        assertTrue(balanced.enabled)
+        assertEquals(0.60f, balanced.minScale, 0.001f)
+        assertEquals(0.90f, balanced.maxScale, 0.001f)
+        assertTrue(balanced.highQualityUpscaling)
+
+        val conserve = WorldRenderOptimization.resolveRenderResolutionProfile(
+            dynamicResolutionEnabled = false,
+            drawDistanceMeters = 256f,
+            maxDrawnObjects = 1800,
+            batterySaverEnabled = false,
+            thermalTier = ThermalHeadroomTier.NORMAL,
+            governorMaxScale = 0.72f,
+            governorMinScale = 0.50f,
+        )
+        assertTrue(conserve.enabled)
+        assertEquals(0.50f, conserve.minScale, 0.001f)
+        assertEquals(0.72f, conserve.maxScale, 0.001f)
+        assertFalse(conserve.highQualityUpscaling)
+    }
+
+    @Test
+    fun `resolveEffectiveDrawDistanceMeters scales culling distance with 64m safety floor without mutating user range`() {
+        assertEquals(256f, WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(256f, 1.0f), 0.001f)
+        assertEquals(204.8f, WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(256f, 0.80f), 0.01f)
+        assertEquals(153.6f, WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(256f, 0.60f), 0.01f)
+        // Clamps above 64m floor when user draw distance >= 64m
+        assertEquals(64f, WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(96f, 0.60f), 0.001f)
+        assertEquals(64f, WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(64f, 0.60f), 0.001f)
+        // Does not inflate draw distance if user explicitly chose < 64m
+        assertEquals(48f, WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(48f, 0.60f), 0.001f)
     }
 
     @Test
@@ -941,12 +994,45 @@ class WorldRenderOptimizationTest {
             java.io.File("../materials"),
         ).firstOrNull { it.isDirectory }
             ?: throw AssertionError("materials dir not found")
+        val expectedKhrParams = listOf(
+            "uKhrXform",
+            "uKhrRotation",
+            "uKhrNormalXform",
+            "uKhrNormalRotation",
+            "uKhrMrXform",
+            "uKhrMrRotation",
+            "uKhrEmissiveXform",
+            "uKhrEmissiveRotation",
+        )
+        val opaqueSkinnedMat = app.linkpoint.core.scene.MatFileParser.parse(java.io.File(materialsDir, "prim_lit_skinned.mat").readText())
+        assertEquals("prim_lit_skinned", opaqueSkinnedMat.name)
+        assertEquals("lit", opaqueSkinnedMat.shadingModel)
+        assertEquals("opaque", opaqueSkinnedMat.blending)
+        assertEquals("object", opaqueSkinnedMat.vertexDomain)
+        assertTrue("uv0" in opaqueSkinnedMat.requires && "tangents" in opaqueSkinnedMat.requires)
+        for (param in expectedKhrParams) {
+            assertTrue("prim_lit_skinned.mat missing $param", opaqueSkinnedMat.parameters.any { it.name == param })
+        }
+
         val maskMat = app.linkpoint.core.scene.MatFileParser.parse(java.io.File(materialsDir, "prim_lit_skinned_mask.mat").readText())
         assertEquals("prim_lit_skinned_mask", maskMat.name)
         assertEquals("lit", maskMat.shadingModel)
         assertEquals("masked", maskMat.blending)
         assertEquals("object", maskMat.vertexDomain)
         assertTrue("uv0" in maskMat.requires && "tangents" in maskMat.requires)
+        for (param in expectedKhrParams) {
+            assertTrue("prim_lit_skinned_mask.mat missing $param", maskMat.parameters.any { it.name == param })
+        }
+
+        val blendMat = app.linkpoint.core.scene.MatFileParser.parse(java.io.File(materialsDir, "prim_lit_skinned_blend.mat").readText())
+        assertEquals("prim_lit_skinned_blend", blendMat.name)
+        assertEquals("lit", blendMat.shadingModel)
+        assertEquals("transparent", blendMat.blending)
+        assertEquals("object", blendMat.vertexDomain)
+        assertTrue("uv0" in blendMat.requires && "tangents" in blendMat.requires)
+        for (param in expectedKhrParams) {
+            assertTrue("prim_lit_skinned_blend.mat missing $param", blendMat.parameters.any { it.name == param })
+        }
 
         val unlitMat = app.linkpoint.core.scene.MatFileParser.parse(java.io.File(materialsDir, "prim_unlit_skinned.mat").readText())
         assertEquals("prim_unlit_skinned", unlitMat.name)
@@ -1173,5 +1259,169 @@ class WorldRenderOptimizationTest {
         assertTrue("WorldRenderer must configure view.ambientOcclusionOptions", src.contains("view.ambientOcclusionOptions ="))
         assertTrue("WorldRenderer must configure view.screenSpaceReflectionsOptions", src.contains("view.screenSpaceReflectionsOptions ="))
         assertTrue("WorldRenderer syncGlow must keep post-processing active for TAA/SSR", src.contains("|| qualityRequiresPost"))
+    }
+
+    @Test
+    fun `WorldRenderer keeps main View post-processing enabled with linear pass-through grading and Generic neutral tone mapper while RefractionPass stays off`() {
+        val rendererCandidates = listOf(
+            java.io.File("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"),
+            java.io.File("app/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt"),
+        )
+        val rendererSrc = rendererCandidates.first { it.isFile }.readText()
+        assertFalse(
+            "WorldRenderer must never disable view.isPostProcessingEnabled on the main View",
+            rendererSrc.contains("view.isPostProcessingEnabled = false"),
+        )
+        assertTrue("WorldRenderer must initialize view.isPostProcessingEnabled = true", rendererSrc.contains("view.isPostProcessingEnabled = true"))
+        assertTrue("WorldRenderer must cache a linear pass-through ColorGrading", rendererSrc.contains("linearPassThroughColorGrading"))
+        assertTrue("WorldRenderer must configure view.dithering", rendererSrc.contains("view.dithering ="))
+        assertTrue("WorldRenderer must configure view.shadowType from resolveViewQuality", rendererSrc.contains("FilamentRenderPolicy.resolveViewQuality("))
+        assertTrue(
+            "WorldRenderer must map ToneMapperCurve.NEUTRAL to ToneMapper.Generic()",
+            rendererSrc.contains("ToneMapperCurve.NEUTRAL -> ToneMapper.Generic()"),
+        )
+
+        val refractionCandidates = listOf(
+            java.io.File("src/main/kotlin/app/linkpoint/viewer/world/RefractionPass.kt"),
+            java.io.File("app/src/main/kotlin/app/linkpoint/viewer/world/RefractionPass.kt"),
+        )
+        val refractionSrc = refractionCandidates.first { it.isFile }.readText()
+        assertTrue(
+            "RefractionPass must keep view.isPostProcessingEnabled = false",
+            refractionSrc.contains("view.isPostProcessingEnabled = false"),
+        )
+    }
+
+    @Test
+    fun `resolveColorGradingOutputProfile upgrades LUT precision and enables Display P3 with safe fallbacks`() {
+        // Wide-gamut OLED display with standard EEP rendering -> HIGH LUT + Display P3 + temporal dithering.
+        val wideDefault = WorldRenderOptimization.resolveColorGradingOutputProfile(
+            phototoolsGradingActive = false,
+            displayWideColorGamut = true,
+        )
+        assertEquals(ColorGradingLutQuality.HIGH, wideDefault.lutQuality)
+        assertEquals(DisplayOutputColorSpace.DISPLAY_P3, wideDefault.outputColorSpace)
+        assertTrue(wideDefault.wideColorGamutEnabled)
+        assertTrue(wideDefault.temporalDitheringEnabled)
+
+        // Wide-gamut OLED display with Phototools grading active -> ULTRA LUT + Display P3.
+        val widePhototools = WorldRenderOptimization.resolveColorGradingOutputProfile(
+            phototoolsGradingActive = true,
+            displayWideColorGamut = true,
+        )
+        assertEquals(ColorGradingLutQuality.ULTRA, widePhototools.lutQuality)
+        assertEquals(DisplayOutputColorSpace.DISPLAY_P3, widePhototools.outputColorSpace)
+        assertTrue(widePhototools.wideColorGamutEnabled)
+        assertTrue(widePhototools.temporalDitheringEnabled)
+
+        // Non-wide-gamut display -> keeps HIGH/ULTRA LUT precision but falls back to sRGB.
+        val srgbDefault = WorldRenderOptimization.resolveColorGradingOutputProfile(
+            phototoolsGradingActive = false,
+            displayWideColorGamut = false,
+        )
+        assertEquals(ColorGradingLutQuality.HIGH, srgbDefault.lutQuality)
+        assertEquals(DisplayOutputColorSpace.SRGB, srgbDefault.outputColorSpace)
+        assertFalse(srgbDefault.wideColorGamutEnabled)
+        assertTrue(srgbDefault.temporalDitheringEnabled)
+
+        val srgbPhototools = WorldRenderOptimization.resolveColorGradingOutputProfile(
+            phototoolsGradingActive = true,
+            displayWideColorGamut = false,
+        )
+        assertEquals(ColorGradingLutQuality.ULTRA, srgbPhototools.lutQuality)
+        assertEquals(DisplayOutputColorSpace.SRGB, srgbPhototools.outputColorSpace)
+        assertFalse(srgbPhototools.wideColorGamutEnabled)
+        assertTrue(srgbPhototools.temporalDitheringEnabled)
+
+        // In-app Battery Saver -> falls back to MEDIUM LUT and sRGB even on wide-gamut + Phototools.
+        val appBatterySaver = WorldRenderOptimization.resolveColorGradingOutputProfile(
+            phototoolsGradingActive = true,
+            displayWideColorGamut = true,
+            batterySaverEnabled = true,
+        )
+        assertEquals(ColorGradingLutQuality.MEDIUM, appBatterySaver.lutQuality)
+        assertEquals(DisplayOutputColorSpace.SRGB, appBatterySaver.outputColorSpace)
+        assertFalse(appBatterySaver.wideColorGamutEnabled)
+        assertFalse(appBatterySaver.temporalDitheringEnabled)
+
+        // OS Power Save mode -> falls back to MEDIUM LUT and sRGB.
+        val osPowerSave = WorldRenderOptimization.resolveColorGradingOutputProfile(
+            phototoolsGradingActive = true,
+            displayWideColorGamut = true,
+            osPowerSaveMode = true,
+        )
+        assertEquals(ColorGradingLutQuality.MEDIUM, osPowerSave.lutQuality)
+        assertEquals(DisplayOutputColorSpace.SRGB, osPowerSave.outputColorSpace)
+        assertFalse(osPowerSave.wideColorGamutEnabled)
+        assertFalse(osPowerSave.temporalDitheringEnabled)
+
+        // Thermal throttling -> falls back to MEDIUM LUT and sRGB.
+        val thermalThrottled = WorldRenderOptimization.resolveColorGradingOutputProfile(
+            phototoolsGradingActive = true,
+            displayWideColorGamut = true,
+            thermalThrottling = true,
+        )
+        assertEquals(ColorGradingLutQuality.MEDIUM, thermalThrottled.lutQuality)
+        assertEquals(DisplayOutputColorSpace.SRGB, thermalThrottled.outputColorSpace)
+        assertFalse(thermalThrottled.wideColorGamutEnabled)
+        assertFalse(thermalThrottled.temporalDitheringEnabled)
+
+        // Thermal headroom PRE_THROTTLE / THROTTLED -> falls back to MEDIUM LUT and sRGB.
+        for (tier in listOf(ThermalHeadroomTier.PRE_THROTTLE, ThermalHeadroomTier.THROTTLED)) {
+            val headroomConstrained = WorldRenderOptimization.resolveColorGradingOutputProfile(
+                phototoolsGradingActive = true,
+                displayWideColorGamut = true,
+                thermalTier = tier,
+            )
+            assertEquals(ColorGradingLutQuality.MEDIUM, headroomConstrained.lutQuality)
+            assertEquals(DisplayOutputColorSpace.SRGB, headroomConstrained.outputColorSpace)
+            assertFalse(headroomConstrained.wideColorGamutEnabled)
+            assertFalse(headroomConstrained.temporalDitheringEnabled)
+        }
+    }
+
+    @Test
+    fun `WorldRenderer, DevicePowerDisplayMonitor, and MainActivity wire LUT precision and Display P3 wide gamut`() {
+        fun readSrc(relPath: String): String = listOf(
+            java.io.File(relPath),
+            java.io.File("app/$relPath"),
+        ).first { it.isFile }.readText()
+
+        val worldRenderer = readSrc("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        assertTrue(
+            "WorldRenderer must resolve ColorGradingOutputProfile in syncGlow",
+            worldRenderer.contains("WorldRenderOptimization.resolveColorGradingOutputProfile("),
+        )
+        assertTrue(
+            "WorldRenderer must configure ColorGrading.Builder.quality(...)",
+            worldRenderer.contains(".quality(lutQuality)"),
+        )
+        assertTrue(
+            "WorldRenderer must map ColorGrading.QualityLevel.HIGH, ULTRA, and MEDIUM",
+            worldRenderer.contains("ColorGrading.QualityLevel.HIGH") &&
+                worldRenderer.contains("ColorGrading.QualityLevel.ULTRA") &&
+                worldRenderer.contains("ColorGrading.QualityLevel.MEDIUM"),
+        )
+        assertTrue(
+            "WorldRenderer must pass SwapChainFlags.CONFIG_DEFAULT when creating the window SwapChain",
+            worldRenderer.contains("engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)"),
+        )
+
+        val monitor = readSrc("src/main/kotlin/app/linkpoint/viewer/world/DevicePowerDisplayMonitor.kt")
+        assertTrue(
+            "DevicePowerDisplayMonitor must probe Display.isWideColorGamut",
+            monitor.contains("display?.isWideColorGamut"),
+        )
+
+        val mainActivity = readSrc("src/main/kotlin/app/linkpoint/viewer/MainActivity.kt")
+        assertTrue(
+            "MainActivity must probe Display.isWideColorGamut",
+            mainActivity.contains("isWideColorGamut"),
+        )
+        assertTrue(
+            "MainActivity must configure ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT and fallback COLOR_MODE_DEFAULT",
+            mainActivity.contains("ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT") &&
+                mainActivity.contains("ActivityInfo.COLOR_MODE_DEFAULT"),
+        )
     }
 }

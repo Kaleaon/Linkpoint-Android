@@ -19,6 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -279,6 +280,157 @@ class GroundSitTest {
                 session.logout()
             }
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun sitOnGroundWhileSeatedOnObjectStandsUpFirstThenGroundSits() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Seated Ground", "pw", deviceId = "seated-ground"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val notices = session.notices.recordIn(scope)
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                val selfAgentId = UUID.fromString(login.agentId)
+                val _ = session.scene.awaitObject(40L)
+
+                // Sit on an in-world object first.
+                val benchId = UUID(0x1234, 1L)
+                assertTrue(session.sitOn(benchId))
+                val _ = session.isSeated.awaitState(what = "avatar seated") { it }
+                val _ = session.scene.awaitSceneValue(what = "avatar parented to object") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId != 0L }
+                }
+                assertFalse(session.isGroundSitting.value)
+
+                // RLVa @unsit=n must block sitOnGround() while seated on an object without sending STAND_UP or SIT_ON_GROUND.
+                session.setRlvaEnabled(true)
+                val controllerId = UUID.randomUUID()
+                session.rlva.processCommand(controllerId, "Restrictor", "@unsit=n")
+                assertFalse("RLVa @unsit=n must block sitOnGround() while seated on object", session.sitOnGround())
+                val _ = notices.awaitStateValue(what = "RLVa unsit error notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull {
+                        it.text == "Standing up is restricted by RLVa"
+                    }
+                }
+                assertEquals(0, grid.standUpCount.get())
+                assertEquals(0, grid.sitOnGroundCount.get())
+                assertTrue(session.isSeated.value)
+                assertFalse(session.isGroundSitting.value)
+
+                // Lift @unsit=n and request ground sit: must send STAND_UP first, unparent, then send SIT_ON_GROUND.
+                session.rlva.processCommand(controllerId, "Restrictor", "@unsit=y")
+                val flagsBefore = grid.controlFlagsReceived.size
+                assertTrue(session.sitOnGround())
+
+                grid.awaitCondition(what = "stand-up and ground-sit sent") {
+                    grid.standUpCount.get() >= 1 && grid.sitOnGroundCount.get() >= 1
+                }
+                val _ = session.isGroundSitting.awaitState(what = "ground sitting confirmed") { it }
+                val _ = session.scene.awaitSceneValue(what = "unparented ground-sit animation") { scene ->
+                    val me = scene.get(40L)
+                    val anims = scene.avatarAppearance(selfAgentId)?.animations.orEmpty()
+                    if (me != null && me.parentId == 0L && AvatarAnimations.isGroundSitting(anims)) true else null
+                }
+                assertTrue(session.isSeated.value)
+
+                val flagsAfter = grid.controlFlagsReceived.drop(flagsBefore)
+                val firstStandIdx = flagsAfter.indexOfFirst { (it and AgentControl.STAND_UP) != 0L }
+                val firstGroundSitIdx = flagsAfter.indexOfFirst { (it and AgentControl.SIT_ON_GROUND) != 0L }
+                assertTrue("Expected STAND_UP flag to be transmitted", firstStandIdx >= 0)
+                assertTrue("Expected SIT_ON_GROUND flag to be transmitted", firstGroundSitIdx >= 0)
+                assertTrue(
+                    "STAND_UP must be transmitted before SIT_ON_GROUND (stand=$firstStandIdx, sit=$firstGroundSitIdx)",
+                    firstStandIdx < firstGroundSitIdx,
+                )
+                assertEquals(AoSlot.GROUND_SIT, session.locomotion.value.detectSlot())
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun queuedGroundSitAfterStandCancelsOnTimeoutAndManualMovement() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val monoClock = java.util.concurrent.atomic.AtomicLong(20_000L)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Ground Cancel", "pw", deviceId = "ground-cancel"),
+                )
+                val session = ViewerSession(
+                    http = http,
+                    scope = scope,
+                    monotonicClock = monoClock::get,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+
+                val benchId = UUID(0x1234, 1L)
+                assertTrue(session.sitOn(benchId))
+                val _ = session.isSeated.awaitState(what = "avatar seated on object") { it }
+                val _ = session.scene.awaitSceneValue(what = "avatar parented to bench") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId != 0L }
+                }
+
+                // 1. If simulator drops STAND_UP past SIT_TRANSITION_GRACE_MS, queued ground-sit is cleared
+                // and avatar reverts to seated on the object without later sending a stale SIT_ON_GROUND.
+                grid.dropInitialStandUpPackets = Int.MAX_VALUE
+                assertTrue(session.sitOnGround())
+                assertEquals(0, grid.sitOnGroundCount.get())
+
+                monoClock.addAndGet(3_500L)
+                val _ = session.isSeated.awaitState(what = "stand-up timeout restores object-seated state") { it }
+                assertFalse(session.isGroundSitting.value)
+                assertEquals(1_000L, session.agentUpdateDelayMs())
+
+                grid.dropInitialStandUpPackets = 0
+                assertTrue(session.standUp())
+                val _ = session.isSeated.awaitState(what = "unseated after explicit standUp") { !it }
+                val _ = session.scene.awaitSceneValue(what = "avatar unparented after explicit standUp") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId == 0L }
+                }
+                delay(150)
+                assertEquals("Timed-out queued ground-sit must not fire after later stand-up", 0, grid.sitOnGroundCount.get())
+                assertFalse(session.isGroundSitting.value)
+
+                // 2. Manual movement while waiting for stand-up cancels queued ground-sit.
+                assertTrue(session.sitOn(benchId))
+                val _ = session.isSeated.awaitState(what = "avatar re-seated on object") { it }
+                val _ = session.scene.awaitSceneValue(what = "avatar re-parented to bench") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId != 0L }
+                }
+                grid.dropInitialStandUpPackets = Int.MAX_VALUE
+                assertTrue(session.sitOnGround())
+                session.setMovement(forward = 1, strafe = 0)
+                session.setMovement(forward = 0, strafe = 0)
+
+                grid.dropInitialStandUpPackets = 0
+                assertTrue(session.standUp())
+                val _ = session.isSeated.awaitState(what = "unseated after manual-movement cancel") { !it }
+                val _ = session.scene.awaitSceneValue(what = "avatar unparented after manual-movement cancel") { scene ->
+                    scene.get(40L)?.takeIf { it.parentId == 0L }
+                }
+                delay(150)
+                assertEquals("Manual movement must cancel queued ground-sit", 0, grid.sitOnGroundCount.get())
+                assertFalse(session.isGroundSitting.value)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
         }
     }
 }

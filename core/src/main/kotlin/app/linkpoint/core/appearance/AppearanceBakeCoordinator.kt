@@ -16,7 +16,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /** Active region Server-Side Appearance (SSA) capability & SimulatorFeatures state. */
@@ -85,10 +84,12 @@ class AppearanceBakeCoordinator(
 
     private val regionGeneration = AtomicLong(0L)
     private val mutationMutex = Mutex()
-    private val pendingMutations = AtomicInteger(0)
     private val cofVersionStale = AtomicBoolean(false)
+    internal val isCofVersionStale: Boolean
+        get() = cofVersionStale.get()
 
     private val scheduleLock = Any()
+    private var pendingMutations = 0
     private var bakeJob: Job? = null
     private var pendingRebake = false
     private var pendingSyncNeeded = false
@@ -109,6 +110,7 @@ class AppearanceBakeCoordinator(
             pendingSyncNeeded = false
             pendingForcedRebakeIndices.clear()
         }
+        onBakeState(AppearanceSyncState.Idle)
         return gen
     }
 
@@ -179,6 +181,7 @@ class AppearanceBakeCoordinator(
             pendingSyncNeeded = false
             pendingForcedRebakeIndices.clear()
         }
+        onBakeState(AppearanceSyncState.Idle)
     }
 
     /** Mark that local COF version may be stale (e.g., after UDP link fallback) and must refresh before SSA bake. */
@@ -210,9 +213,9 @@ class AppearanceBakeCoordinator(
             }
             return
         }
-        pendingMutations.incrementAndGet()
-        if (triggerSync) {
-            synchronized(scheduleLock) {
+        synchronized(scheduleLock) {
+            pendingMutations++
+            if (triggerSync) {
                 pendingSyncNeeded = true
                 bakeJob?.cancel()
                 bakeJob = null
@@ -224,10 +227,10 @@ class AppearanceBakeCoordinator(
                     runCatching { mutation() }
                 }
             } finally {
-                val remaining = pendingMutations.decrementAndGet()
                 val shouldSchedule =
                     synchronized(scheduleLock) {
-                        val needed = pendingSyncNeeded && remaining == 0
+                        pendingMutations--
+                        val needed = pendingSyncNeeded && pendingMutations == 0
                         if (needed) pendingSyncNeeded = false
                         needed
                     }
@@ -246,9 +249,9 @@ class AppearanceBakeCoordinator(
         triggerSync: Boolean = true,
         mutation: suspend () -> T,
     ): T {
-        pendingMutations.incrementAndGet()
-        if (triggerSync) {
-            synchronized(scheduleLock) {
+        synchronized(scheduleLock) {
+            pendingMutations++
+            if (triggerSync) {
                 pendingSyncNeeded = true
                 bakeJob?.cancel()
                 bakeJob = null
@@ -259,10 +262,10 @@ class AppearanceBakeCoordinator(
                 mutation()
             }
         } finally {
-            val remaining = pendingMutations.decrementAndGet()
             val shouldSchedule =
                 synchronized(scheduleLock) {
-                    val needed = pendingSyncNeeded && remaining == 0
+                    pendingMutations--
+                    val needed = pendingSyncNeeded && pendingMutations == 0
                     if (needed) pendingSyncNeeded = false
                     needed
                 }
@@ -286,13 +289,13 @@ class AppearanceBakeCoordinator(
         synchronized(scheduleLock) {
             bakeJob?.cancel()
             bakeJob = null
-            if (pendingMutations.get() == 0) {
+            if (pendingMutations == 0) {
                 pendingSyncNeeded = false
             }
         }
         return mutationMutex.withLock {
             synchronized(scheduleLock) {
-                if (pendingMutations.get() == 0) {
+                if (pendingMutations == 0) {
                     pendingSyncNeeded = false
                     bakeJob?.cancel()
                     bakeJob = null
@@ -313,17 +316,23 @@ class AppearanceBakeCoordinator(
         forcedRebakeIndices: Set<Int> = emptySet(),
     ) {
         if (!isConnected()) return
-        if (isSsaEnabled && pendingMutations.get() > 0) {
-            synchronized(scheduleLock) {
-                pendingSyncNeeded = true
-                if (isRebake) pendingRebake = true
-                pendingForcedRebakeIndices.addAll(forcedRebakeIndices)
-                bakeJob?.cancel()
-                bakeJob = null
-            }
-            return
-        }
-        if (immediate && !isSsaEnabled) {
+        val ssaEnabled = isSsaEnabled
+        if (ssaEnabled) {
+            val deferred =
+                synchronized(scheduleLock) {
+                    if (pendingMutations > 0) {
+                        pendingSyncNeeded = true
+                        if (isRebake) pendingRebake = true
+                        pendingForcedRebakeIndices.addAll(forcedRebakeIndices)
+                        bakeJob?.cancel()
+                        bakeJob = null
+                        true
+                    } else {
+                        false
+                    }
+                }
+            if (deferred) return
+        } else if (immediate) {
             val (effectiveRebake, combinedIndices) = synchronized(scheduleLock) {
                 bakeJob?.cancel()
                 bakeJob = null
@@ -342,6 +351,31 @@ class AppearanceBakeCoordinator(
             immediate = immediate,
             forcedRebakeIndices = forcedRebakeIndices,
         )
+    }
+
+    /**
+     * Request an immediate legacy UDP appearance sync only if SSA is not enabled.
+     *
+     * Avoids a TOCTOU race where a caller checks `!isSsaEnabled` and then invokes [requestSync],
+     * only for SSA capabilities to arrive in between and trigger an unintended SSA bake.
+     */
+    fun requestLegacySyncIfNotSsa(
+        isRebake: Boolean = false,
+        forcedRebakeIndices: Set<Int> = emptySet(),
+    ) {
+        if (!isConnected() || isSsaEnabled) return
+        val (effectiveRebake, combinedIndices) = synchronized(scheduleLock) {
+            if (isSsaEnabled) return
+            bakeJob?.cancel()
+            bakeJob = null
+            val r = pendingRebake || isRebake
+            pendingRebake = false
+            val all = LinkedHashSet(pendingForcedRebakeIndices)
+            all.addAll(forcedRebakeIndices)
+            pendingForcedRebakeIndices.clear()
+            r to all
+        }
+        dispatchLegacyAppearance(effectiveRebake, combinedIndices)
     }
 
     private fun dispatchLegacyAppearance(isRebake: Boolean, forcedRebakeIndices: Set<Int>) {
@@ -371,19 +405,21 @@ class AppearanceBakeCoordinator(
                         delay(debounceMs)
                     }
                     if (!isActive || !isConnected() || regionGeneration.get() != generation) return@launch
-                    if (isSsaEnabled && pendingMutations.get() > 0) {
-                        synchronized(scheduleLock) { pendingSyncNeeded = true }
-                        return@launch
-                    }
+                    val ssaEnabled = isSsaEnabled
                     val (rebake, indices) =
                         synchronized(scheduleLock) {
-                            val r = pendingRebake
-                            val idx = pendingForcedRebakeIndices.toSet()
-                            pendingRebake = false
-                            pendingForcedRebakeIndices.clear()
-                            r to idx
-                        }
-                    if (!isSsaEnabled) {
+                            if (ssaEnabled && pendingMutations > 0) {
+                                pendingSyncNeeded = true
+                                null
+                            } else {
+                                val r = pendingRebake
+                                val idx = pendingForcedRebakeIndices.toSet()
+                                pendingRebake = false
+                                pendingForcedRebakeIndices.clear()
+                                r to idx
+                            }
+                        } ?: return@launch
+                    if (!ssaEnabled) {
                         dispatchLegacyAppearance(rebake, indices)
                         return@launch
                     }
@@ -404,31 +440,56 @@ class AppearanceBakeCoordinator(
         if (emitBakeState) {
             onBakeState(AppearanceSyncState.Baking("Requesting grid bake…"))
         }
-        var cofVersion = resolveInitialCofVersion(generation)
-        if (!isConnected() || regionGeneration.get() != generation) return false
-
-        var attempt = 0
-        while (attempt <= maxRetries) {
+        var terminalStateEmitted = false
+        try {
+            var cofVersion = resolveInitialCofVersion(generation)
             if (!isConnected() || regionGeneration.get() != generation) return false
-            val payload = Llsd.toXml(mapOf("cof_version" to cofVersion)).toByteArray(Charsets.UTF_8)
-            val response =
-                try {
-                    http.post(
-                        url = capUrl,
-                        body = payload,
-                        contentType = "application/llsd+xml",
-                        headers = mapOf("Accept" to "application/llsd+xml"),
-                        timeoutMs = requestTimeoutMs,
-                    )
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: IOException) {
-                    onBakeEvent("UpdateAvatarAppearance network error (attempt ${attempt + 1}): ${e.message}")
+
+            var attempt = 0
+            while (attempt <= maxRetries) {
+                if (!isConnected() || regionGeneration.get() != generation) return false
+                val payload = Llsd.toXml(mapOf("cof_version" to cofVersion)).toByteArray(Charsets.UTF_8)
+                val response =
+                    try {
+                        http.post(
+                            url = capUrl,
+                            body = payload,
+                            contentType = "application/llsd+xml",
+                            headers = mapOf("Accept" to "application/llsd+xml"),
+                            timeoutMs = requestTimeoutMs,
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: IOException) {
+                        onBakeEvent("UpdateAvatarAppearance network error (attempt ${attempt + 1}): ${e.message}")
+                        if (attempt >= maxRetries) {
+                            if (emitBakeState) {
+                                terminalStateEmitted = true
+                                onBakeState(
+                                    AppearanceSyncState.Failed(
+                                        message = e.message?.takeIf { it.isNotBlank() } ?: "Grid bake request failed. Please try again.",
+                                        retryable = true,
+                                    ),
+                                )
+                            }
+                            return false
+                        }
+                        cofVersion = refreshCofAndReconcile(generation, cofVersion, expectedVersion = null)
+                        delayBackoff(attempt)
+                        attempt++
+                        continue
+                    }
+
+                if (!isConnected() || regionGeneration.get() != generation) return false
+
+                if (response.status in 500..599) {
+                    onBakeEvent("UpdateAvatarAppearance HTTP ${response.status} (attempt ${attempt + 1})")
                     if (attempt >= maxRetries) {
                         if (emitBakeState) {
+                            terminalStateEmitted = true
                             onBakeState(
                                 AppearanceSyncState.Failed(
-                                    message = e.message?.takeIf { it.isNotBlank() } ?: "Grid bake request failed. Please try again.",
+                                    message = "Grid bake request failed (HTTP ${response.status}). Please try again.",
                                     retryable = true,
                                 ),
                             )
@@ -441,12 +502,10 @@ class AppearanceBakeCoordinator(
                     continue
                 }
 
-            if (!isConnected() || regionGeneration.get() != generation) return false
-
-            if (response.status in 500..599) {
-                onBakeEvent("UpdateAvatarAppearance HTTP ${response.status} (attempt ${attempt + 1})")
-                if (attempt >= maxRetries) {
+                if (response.status !in 200..299) {
+                    onBakeEvent("UpdateAvatarAppearance non-retryable HTTP ${response.status}")
                     if (emitBakeState) {
+                        terminalStateEmitted = true
                         onBakeState(
                             AppearanceSyncState.Failed(
                                 message = "Grid bake request failed (HTTP ${response.status}). Please try again.",
@@ -456,71 +515,60 @@ class AppearanceBakeCoordinator(
                     }
                     return false
                 }
-                cofVersion = refreshCofAndReconcile(generation, cofVersion, expectedVersion = null)
+
+                val parsed = runCatching { Llsd.parseXml(response.body).asLlsdMap() }.getOrNull()
+                val success = parsed?.get("success") as? Boolean
+                val expectedVersion = (parsed?.get("expected") as? Number)?.toInt()
+                val reportedCofVersion = (parsed?.get("cof_version") as? Number)?.toInt()
+                val errorText = parsed?.get("error")?.toString().orEmpty()
+
+                val versionMismatch =
+                    (expectedVersion != null && expectedVersion != cofVersion) ||
+                        (reportedCofVersion != null && reportedCofVersion != cofVersion) ||
+                        (
+                            success == false && (
+                                expectedVersion != null || reportedCofVersion != null ||
+                                    errorText.contains("version", ignoreCase = true) ||
+                                    errorText.contains("cof", ignoreCase = true)
+                                )
+                            )
+
+                if (!versionMismatch && success != false) {
+                    onBakeEvent("UpdateAvatarAppearance succeeded for cof_version=$cofVersion")
+                    if (emitBakeState) {
+                        terminalStateEmitted = true
+                        onBakeState(AppearanceSyncState.Succeeded("Appearance baked on grid"))
+                    }
+                    return true
+                }
+
+                onBakeEvent(
+                    "UpdateAvatarAppearance mismatch/retry (attempt ${attempt + 1}, sent=$cofVersion, " +
+                        "expected=$expectedVersion, cof_version=$reportedCofVersion, error=$errorText)",
+                )
+                if (attempt >= maxRetries) {
+                    if (emitBakeState) {
+                        terminalStateEmitted = true
+                        onBakeState(
+                            AppearanceSyncState.Failed(
+                                message = errorText.takeIf { it.isNotBlank() } ?: "Grid bake request failed. Please try again.",
+                                retryable = true,
+                            ),
+                        )
+                    }
+                    return false
+                }
+                val serverHint = expectedVersion ?: reportedCofVersion
+                cofVersion = refreshCofAndReconcile(generation, cofVersion, expectedVersion = serverHint)
                 delayBackoff(attempt)
                 attempt++
-                continue
             }
-
-            if (response.status !in 200..299) {
-                onBakeEvent("UpdateAvatarAppearance non-retryable HTTP ${response.status}")
-                if (emitBakeState) {
-                    onBakeState(
-                        AppearanceSyncState.Failed(
-                            message = "Grid bake request failed (HTTP ${response.status}). Please try again.",
-                            retryable = true,
-                        ),
-                    )
-                }
-                return false
+            return false
+        } finally {
+            if (emitBakeState && !terminalStateEmitted) {
+                onBakeState(AppearanceSyncState.Idle)
             }
-
-            val parsed = runCatching { Llsd.parseXml(response.body).asLlsdMap() }.getOrNull()
-            val success = parsed?.get("success") as? Boolean
-            val expectedVersion = (parsed?.get("expected") as? Number)?.toInt()
-            val reportedCofVersion = (parsed?.get("cof_version") as? Number)?.toInt()
-            val errorText = parsed?.get("error")?.toString().orEmpty()
-
-            val versionMismatch =
-                (expectedVersion != null && expectedVersion != cofVersion) ||
-                    (reportedCofVersion != null && reportedCofVersion != cofVersion) ||
-                    (
-                        success == false && (
-                            expectedVersion != null || reportedCofVersion != null ||
-                                errorText.contains("version", ignoreCase = true) ||
-                                errorText.contains("cof", ignoreCase = true)
-                            )
-                        )
-
-            if (!versionMismatch && success != false) {
-                onBakeEvent("UpdateAvatarAppearance succeeded for cof_version=$cofVersion")
-                if (emitBakeState) {
-                    onBakeState(AppearanceSyncState.Succeeded("Appearance baked on grid"))
-                }
-                return true
-            }
-
-            onBakeEvent(
-                "UpdateAvatarAppearance mismatch/retry (attempt ${attempt + 1}, sent=$cofVersion, " +
-                    "expected=$expectedVersion, cof_version=$reportedCofVersion, error=$errorText)",
-            )
-            if (attempt >= maxRetries) {
-                if (emitBakeState) {
-                    onBakeState(
-                        AppearanceSyncState.Failed(
-                            message = errorText.takeIf { it.isNotBlank() } ?: "Grid bake request failed. Please try again.",
-                            retryable = true,
-                        ),
-                    )
-                }
-                return false
-            }
-            val serverHint = expectedVersion ?: reportedCofVersion
-            cofVersion = refreshCofAndReconcile(generation, cofVersion, expectedVersion = serverHint)
-            delayBackoff(attempt)
-            attempt++
         }
-        return false
     }
 
     private suspend fun resolveInitialCofVersion(generation: Long): Int {

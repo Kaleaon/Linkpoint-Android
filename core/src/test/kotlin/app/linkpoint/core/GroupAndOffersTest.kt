@@ -1395,6 +1395,104 @@ class GroupAndOffersTest {
     }
 
     @Test
+    fun doNotDisturbAutoDeclinesLiveInventoryOffersWithoutBusyReplyAndPreservesOfflineOffers() = runBlocking {
+        GroupTestSim().use { sim ->
+            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            s.connect(login(sim))
+
+            assertEquals(PresenceStatus.ONLINE, s.presenceConfig.value.status)
+            s.setDoNotDisturb(true)
+            assertTrue(s.doNotDisturb.value)
+
+            val giver = UUID.randomUUID()
+            val liveAvatarOfferId = UUID.randomUUID()
+            val liveAvatarItemId = UUID.randomUUID()
+            sim.injectBulkUpdateInventory(
+                items = listOf(Triple(liveAvatarItemId, objectsFolder, "DND Live Gift")),
+                assetType = 6,
+            )
+            val _ = s.inventory.awaitStateValue(what = "DND live gift item") { it.findItem(liveAvatarItemId) }
+            sim.injectIm(
+                fromId = giver,
+                fromName = "DND Giver",
+                dialog = ImDialog.INVENTORY_OFFERED,
+                sessionId = liveAvatarOfferId,
+                message = "DND Live Gift",
+                binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 6, objectId = liveAvatarItemId),
+                offline = 0,
+            )
+
+            val liveTaskOfferId = UUID.randomUUID()
+            sim.injectIm(
+                fromId = giver,
+                fromName = "DND Vendor",
+                dialog = ImDialog.TASK_INVENTORY_OFFERED,
+                sessionId = liveTaskOfferId,
+                message = "DND Vendor Item",
+                binaryBucket = byteArrayOf(7),
+                offline = 0,
+            )
+
+            val declinedAvatar = sim.activitySignal.awaitValue(what = "declined live avatar offer") {
+                sim.imsReceived.firstOrNull { it.sessionId == liveAvatarOfferId }
+            }
+            assertEquals(ImDialog.INVENTORY_DECLINED, declinedAvatar.dialog)
+            assertEquals("DND-only auto-decline must not send a Busy auto-reply while ONLINE", "", declinedAvatar.message)
+            val trashedLiveItem = sim.activitySignal.awaitValue(what = "trashed live item") {
+                sim.movedItems.firstOrNull { it.first == liveAvatarItemId }
+            }
+            assertEquals(trashFolder, trashedLiveItem.second)
+
+            val declinedTask = sim.activitySignal.awaitValue(what = "declined live task offer") {
+                sim.imsReceived.firstOrNull { it.sessionId == liveTaskOfferId }
+            }
+            assertEquals(ImDialog.TASK_INVENTORY_DECLINED, declinedTask.dialog)
+            assertEquals("", declinedTask.message)
+
+            val _ = s.chat.awaitStateValue(what = "DND auto-decline chat") { lines ->
+                lines.firstOrNull {
+                    it.text.contains("Auto-declined inventory offer from DND Giver while Do Not Disturb")
+                }
+            }
+            assertTrue("Live offers during DND must not queue in pending offers", s.offers.value.isEmpty())
+            assertTrue(
+                "Live offers during DND must not queue into Notification Center",
+                s.notifications.value.none {
+                    it.referenceId == liveAvatarOfferId.toString() || it.referenceId == liveTaskOfferId.toString()
+                },
+            )
+
+            // Offline inventory offer (offline != 0) must still be preserved during DND.
+            val offlineOfferId = UUID.randomUUID()
+            val offlineItemId = UUID.randomUUID()
+            sim.injectIm(
+                fromId = giver,
+                fromName = "Offline Friend",
+                dialog = ImDialog.INVENTORY_OFFERED,
+                sessionId = offlineOfferId,
+                message = "Queued Before Login",
+                binaryBucket = Messages.encodeInventoryOfferBucket(assetType = 6, objectId = offlineItemId),
+                offline = 1,
+            )
+
+            val offlineOffer = s.offers.awaitStateValue(what = "offline inventory offer") { offers ->
+                offers.filterIsInstance<PendingOffer.InventoryOffer>().firstOrNull { it.id == offlineOfferId }
+            }
+            assertTrue("Offline offer must record isOffline = true", offlineOffer.isOffline)
+            assertEquals(offlineItemId, offlineOffer.objectId)
+            delay(100)
+            assertTrue(
+                "Offline offer must not be auto-declined during DND",
+                sim.imsReceived.none { it.sessionId == offlineOfferId },
+            )
+
+            s.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test
     fun historicalGroupNoticeRequestedPopulatesGroupNoticesAndSupportsAttachmentAccept() = runBlocking {
         GroupTestSim().use { sim ->
             val groupId = UUID.randomUUID()
@@ -1431,9 +1529,12 @@ class GroupAndOffersTest {
             assertEquals(3, notice.attachmentAssetType)
             assertEquals(NoticeAttachmentState.AVAILABLE, notice.attachmentState)
             assertTrue(
-                "Legacy receivedGroupNotices must remain populated for existing callers",
-                s.receivedGroupNotices.value.any { it.groupId == groupId && it.subject == "Archive Pack" },
+                "Legacy receivedGroupNotices must not be written for requested notices",
+                s.receivedGroupNotices.value.isEmpty(),
             )
+            assertEquals(0, s.unreadNoticeCount.value)
+            assertEquals(0, s.unreadNotificationCount.value)
+            assertTrue(s.notifications.value.isEmpty())
 
             s.acceptGroupNoticeAttachment(notice)
             val accepted =

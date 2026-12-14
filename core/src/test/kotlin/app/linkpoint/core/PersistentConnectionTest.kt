@@ -332,7 +332,7 @@ class PersistentConnectionTest {
             http = http,
             url = "http://caps.test/eq",
             isOnline = online,
-            maxTransientFailures = 2,
+            maxTransientFailures = 4,
             baseBackoffMs = 5L,
             onAckUpdated = { ackHistory += it },
         )

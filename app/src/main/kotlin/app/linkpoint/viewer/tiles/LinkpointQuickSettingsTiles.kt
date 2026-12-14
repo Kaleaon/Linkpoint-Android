@@ -7,6 +7,7 @@ import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import androidx.annotation.DrawableRes
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.R
@@ -20,8 +21,23 @@ internal data class QuickSettingsTileModel(
     val state: Int,
     val label: String,
     val subtitle: String,
+    val stateDescription: String,
+    val contentDescription: String,
     @param:DrawableRes val iconRes: Int,
+    val legacyUnavailableLabel: String? = null,
 )
+
+/**
+ * Resolves the visible tile label for [sdkInt].
+ *
+ * On API 26–28 (where [Tile.setSubtitle] is unavailable), unavailable tiles include concise status
+ * in the label so sighted users can distinguish unavailable reasons such as Offline vs Voice off.
+ */
+internal fun resolveTileLabel(model: QuickSettingsTileModel, sdkInt: Int): String = if (sdkInt < Build.VERSION_CODES.Q && model.state == Tile.STATE_UNAVAILABLE && model.legacyUnavailableLabel != null) {
+    model.legacyUnavailableLabel
+} else {
+    model.label
+}
 
 /**
  * Maps a [SessionPresenceSnapshot] into the Quick Settings tile state for **Linkpoint Voice Mute**.
@@ -38,7 +54,10 @@ internal fun mapVoiceMuteTileState(snapshot: SessionPresenceSnapshot): QuickSett
             state = Tile.STATE_UNAVAILABLE,
             label = "Linkpoint Voice",
             subtitle = "Offline",
+            stateDescription = "Offline",
+            contentDescription = "Linkpoint Voice, Offline",
             iconRes = R.drawable.ic_qs_voice_mic_off,
+            legacyUnavailableLabel = "Voice: Offline",
         )
     }
     if (!normalized.voiceActive) {
@@ -46,7 +65,10 @@ internal fun mapVoiceMuteTileState(snapshot: SessionPresenceSnapshot): QuickSett
             state = Tile.STATE_UNAVAILABLE,
             label = "Linkpoint Voice",
             subtitle = "Voice off",
+            stateDescription = "Voice off",
+            contentDescription = "Linkpoint Voice, Voice off",
             iconRes = R.drawable.ic_qs_voice_mic_off,
+            legacyUnavailableLabel = "Voice: Off",
         )
     }
     return if (normalized.voiceMuted) {
@@ -54,6 +76,8 @@ internal fun mapVoiceMuteTileState(snapshot: SessionPresenceSnapshot): QuickSett
             state = Tile.STATE_INACTIVE,
             label = "Linkpoint Voice",
             subtitle = "Muted",
+            stateDescription = "Muted",
+            contentDescription = "Linkpoint Voice, Muted",
             iconRes = R.drawable.ic_qs_voice_mic_off,
         )
     } else {
@@ -61,6 +85,8 @@ internal fun mapVoiceMuteTileState(snapshot: SessionPresenceSnapshot): QuickSett
             state = Tile.STATE_ACTIVE,
             label = "Linkpoint Voice",
             subtitle = "Mic live",
+            stateDescription = "Mic live",
+            contentDescription = "Linkpoint Voice, Mic live",
             iconRes = R.drawable.ic_qs_voice_mic,
         )
     }
@@ -81,7 +107,10 @@ internal fun mapAwayTileState(snapshot: SessionPresenceSnapshot): QuickSettingsT
             state = Tile.STATE_UNAVAILABLE,
             label = "Linkpoint Away",
             subtitle = "Offline",
+            stateDescription = "Offline",
+            contentDescription = "Linkpoint Away, Offline",
             iconRes = R.drawable.ic_qs_presence_away,
+            legacyUnavailableLabel = "Away: Offline",
         )
     }
     return when (normalized.presenceStatus) {
@@ -89,6 +118,8 @@ internal fun mapAwayTileState(snapshot: SessionPresenceSnapshot): QuickSettingsT
             state = Tile.STATE_INACTIVE,
             label = "Linkpoint Away",
             subtitle = "Online",
+            stateDescription = "Online",
+            contentDescription = "Linkpoint Away, Online",
             iconRes = R.drawable.ic_qs_presence_online,
         )
 
@@ -96,6 +127,8 @@ internal fun mapAwayTileState(snapshot: SessionPresenceSnapshot): QuickSettingsT
             state = Tile.STATE_ACTIVE,
             label = "Linkpoint Away",
             subtitle = "Away",
+            stateDescription = "Away",
+            contentDescription = "Linkpoint Away, Away",
             iconRes = R.drawable.ic_qs_presence_away,
         )
 
@@ -103,6 +136,8 @@ internal fun mapAwayTileState(snapshot: SessionPresenceSnapshot): QuickSettingsT
             state = Tile.STATE_ACTIVE,
             label = "Linkpoint Busy",
             subtitle = "Busy",
+            stateDescription = "Busy",
+            contentDescription = "Linkpoint Busy, Busy",
             iconRes = R.drawable.ic_qs_presence_away,
         )
     }
@@ -128,10 +163,11 @@ internal fun handleVoiceMuteTileClick(
 /** Pure click handler for the Away / Busy tile; returns the target [PresenceStatus] or `null` if offline. */
 internal fun handleAwayTileClick(
     snapshot: SessionPresenceSnapshot,
+    isSessionConnected: Boolean = true,
     onSetPresenceStatus: (PresenceStatus) -> Unit,
 ): PresenceStatus? {
     val normalized = snapshot.normalized()
-    if (!normalized.connected) return null
+    if (!normalized.connected || !isSessionConnected) return null
     val next = nextAwayToggleStatus(normalized.presenceStatus)
     onSetPresenceStatus(next)
     return next
@@ -154,10 +190,7 @@ internal fun requestQuickSettingsTilesRefresh(context: Context) {
     }
 }
 
-private fun TileService.resolveEffectiveSnapshot(): SessionPresenceSnapshot {
-    if (!ViewerService.isRunning) return SessionPresenceSnapshot.OFFLINE
-    return SessionPresenceStore.read(this)
-}
+private fun TileService.resolveEffectiveSnapshot(): SessionPresenceSnapshot = SessionPresenceStore.readEffective(this, ViewerService.isRunning)
 
 private fun TileService.resolveViewerHost(): ViewerHost? = (application as? LinkpointApp)?.let { app ->
     runCatching { app.host }.getOrNull()
@@ -165,9 +198,13 @@ private fun TileService.resolveViewerHost(): ViewerHost? = (application as? Link
 
 private fun Tile.applyModel(context: Context, model: QuickSettingsTileModel) {
     state = model.state
-    label = model.label
+    label = resolveTileLabel(model, Build.VERSION.SDK_INT)
+    contentDescription = model.contentDescription
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         subtitle = model.subtitle
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        stateDescription = model.stateDescription
     }
     icon = Icon.createWithResource(context, model.iconRes)
     updateTile()
@@ -220,7 +257,11 @@ class LinkpointAwayTileService : TileService() {
         super.onClick()
         val current = resolveEffectiveSnapshot()
         val host = resolveViewerHost()
-        val nextStatus = handleAwayTileClick(current) { target ->
+        val liveConnected = host?.session?.state?.value == ConnectionState.CONNECTED
+        val nextStatus = handleAwayTileClick(
+            snapshot = current,
+            isSessionConnected = liveConnected,
+        ) { target ->
             host?.setPresenceStatus(target)
         }
         if (nextStatus != null) {
@@ -228,6 +269,9 @@ class LinkpointAwayTileService : TileService() {
             val _ = SessionPresenceStore.publish(this, updated, forceImmediate = true)
             qsTile?.applyModel(this, mapAwayTileState(updated))
         } else {
+            if (!liveConnected && current.connected) {
+                val _ = SessionPresenceStore.publish(this, SessionPresenceSnapshot.OFFLINE, forceImmediate = true)
+            }
             syncTile()
         }
     }
