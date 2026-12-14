@@ -95,6 +95,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AttachmentPoints
 import app.linkpoint.core.model.BulkInventoryResult
+import app.linkpoint.core.model.GroupBanListState
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupMember
 import app.linkpoint.core.model.GroupMembersState
@@ -3972,6 +3973,8 @@ private enum class GroupDetailTab {
     OVERVIEW,
     NOTICES,
     MEMBERS,
+    ROLES,
+    BANS,
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -3984,7 +3987,9 @@ fun GroupsScreen(host: ViewerHost) {
     val profiles by host.session.groupProfiles.collectAsState()
     val titlesMap by host.session.groupTitles.collectAsState()
     val rolesMap by host.session.groupRoles.collectAsState()
+    val roleMembersMap by host.session.groupRoleMembers.collectAsState()
     val membersMap by host.session.groupMembers.collectAsState()
+    val banListsMap by host.session.groupBanLists.collectAsState()
     val knownNames by host.session.knownNames.collectAsState()
     val noticesMap by host.session.groupNoticeSummaries.collectAsState()
     val receivedNotices by host.session.receivedGroupNotices.collectAsState()
@@ -3995,11 +4000,38 @@ fun GroupsScreen(host: ViewerHost) {
     var showInviteFor by remember { mutableStateOf<GroupInfo?>(null) }
     var confirmEject by remember { mutableStateOf<Pair<GroupInfo, GroupMember>?>(null) }
     var ejectError by remember { mutableStateOf<String?>(null) }
+    var banActionError by remember { mutableStateOf<String?>(null) }
+    var showCreateGroup by remember { mutableStateOf(false) }
+    var showEditInfoFor by remember { mutableStateOf<GroupInfo?>(null) }
+    var roleEditorState by remember { mutableStateOf<Pair<GroupInfo, GroupRoleData?>?>(null) }
+    var confirmDeleteRole by remember { mutableStateOf<Pair<GroupInfo, GroupRoleData>?>(null) }
+    var assignRolesTarget by remember { mutableStateOf<Pair<GroupInfo, GroupMember>?>(null) }
+    var showAddBanFor by remember { mutableStateOf<GroupInfo?>(null) }
+    var confirmBanTarget by remember { mutableStateOf<Triple<GroupInfo, UUID, String>?>(null) }
     val uiScope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
 
     if (groups.isEmpty() && liveNotices.isEmpty()) {
-        Empty("The grid has not sent your groups (yet).")
+        Column(
+            modifier = Modifier.fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Empty("The grid has not sent your groups (yet).")
+            ThemedButton(
+                onClick = { showCreateGroup = true },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("group_create_button"),
+            ) {
+                Icon(Icons.Filled.AddCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.group_action_create_group))
+            }
+        }
+        if (showCreateGroup) {
+            CreateGroupDialog(host = host, onDismiss = { showCreateGroup = false })
+        }
         return
     }
 
@@ -4023,6 +4055,16 @@ fun GroupsScreen(host: ViewerHost) {
         val canSendNotices = GroupPowers.hasPower(effectivePowers, GroupPowers.NOTICES_SEND)
         val canInvite = GroupPowers.hasPower(effectivePowers, GroupPowers.MEMBER_INVITE)
         val canEject = GroupPowers.hasPower(effectivePowers, GroupPowers.MEMBER_EJECT)
+        val canBanAccess = GroupPowers.hasPower(effectivePowers, GroupPowers.GROUP_BAN_ACCESS)
+        val canChangeIdentity = GroupPowers.hasPower(effectivePowers, GroupPowers.GROUP_CHANGE_IDENTITY)
+        val canManageMemberRoles = GroupPowers.hasPower(effectivePowers, GroupPowers.ROLE_ASSIGN_MEMBER) ||
+            GroupPowers.hasPower(effectivePowers, GroupPowers.ROLE_REMOVE_MEMBER)
+        val ownerRoleId = profile?.ownerRole ?: Messages.NULL_UUID
+        val banListState = banListsMap[current.id] ?: GroupBanListState(
+            groupId = current.id,
+            capAvailable = host.session.hasGroupBanListCap(),
+        )
+        val unbanFailedMsg = stringResource(R.string.group_unban_failed)
         val activeRoleTitle = groupTitles.firstOrNull { it.selected }?.title?.ifBlank { null }
             ?: profile?.memberTitle?.ifBlank { null }
             ?: stringResource(R.string.group_membership_default_title)
@@ -4045,15 +4087,36 @@ fun GroupsScreen(host: ViewerHost) {
         }
 
         LaunchedEffect(current.id, activeTab) {
-            if (activeTab == GroupDetailTab.MEMBERS) {
-                val _ = runCatching {
-                    if (membersState.members.isEmpty() && !membersState.loading) {
-                        host.session.requestGroupMembers(current.id)
-                    }
-                    if (groupRoles.isEmpty()) {
-                        host.session.requestGroupRoles(current.id)
+            when (activeTab) {
+                GroupDetailTab.MEMBERS -> {
+                    val _ = runCatching {
+                        if (membersState.members.isEmpty() && !membersState.loading) {
+                            host.session.requestGroupMembers(current.id)
+                        }
+                        if (groupRoles.isEmpty()) {
+                            host.session.requestGroupRoles(current.id)
+                        }
+                        if (canManageMemberRoles) {
+                            host.session.requestGroupRoleMembers(current.id)
+                        }
                     }
                 }
+
+                GroupDetailTab.ROLES -> {
+                    val _ = runCatching {
+                        host.session.requestGroupRoles(current.id)
+                        host.session.requestGroupRoleMembers(current.id)
+                    }
+                }
+
+                GroupDetailTab.BANS -> {
+                    if (canBanAccess) {
+                        banActionError = null
+                        val _ = host.session.fetchGroupBanList(current.id)
+                    }
+                }
+
+                else -> Unit
             }
         }
 
@@ -4108,9 +4171,10 @@ fun GroupsScreen(host: ViewerHost) {
                 }
             }
 
-            SecondaryTabRow(
+            SecondaryScrollableTabRow(
                 selectedTabIndex = activeTab.ordinal,
                 containerColor = cs.surfaceContainer,
+                edgePadding = 8.dp,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Tab(
@@ -4130,6 +4194,18 @@ fun GroupsScreen(host: ViewerHost) {
                     onClick = { activeTab = GroupDetailTab.MEMBERS },
                     text = { Text(stringResource(R.string.group_tab_members)) },
                     modifier = Modifier.testTag("group_tab_members"),
+                )
+                Tab(
+                    selected = activeTab == GroupDetailTab.ROLES,
+                    onClick = { activeTab = GroupDetailTab.ROLES },
+                    text = { Text(stringResource(R.string.group_tab_roles)) },
+                    modifier = Modifier.testTag("group_tab_roles"),
+                )
+                Tab(
+                    selected = activeTab == GroupDetailTab.BANS,
+                    onClick = { activeTab = GroupDetailTab.BANS },
+                    text = { Text(stringResource(R.string.group_tab_bans)) },
+                    modifier = Modifier.testTag("group_tab_bans"),
                 )
             }
 
@@ -4235,6 +4311,23 @@ fun GroupsScreen(host: ViewerHost) {
                             item(key = "grp_charter") {
                                 ThemedToolPanel(title = stringResource(R.string.group_charter_section)) {
                                     Text(profile.charter, style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+
+                        if (canChangeIdentity) {
+                            item(key = "grp_edit_info_cta") {
+                                ThemedButton(
+                                    onClick = { showEditInfoFor = current },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("group_edit_info_button"),
+                                ) {
+                                    Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(stringResource(R.string.group_action_edit_info))
                                 }
                             }
                         }
@@ -4483,11 +4576,26 @@ fun GroupsScreen(host: ViewerHost) {
                                     stringResource(R.string.group_member_status_unknown)
                                 }
                                 val canEjectThisMember = canEject && !member.isOwner && member.agentId != host.session.selfId
+                                val canBanThisMember = canBanAccess &&
+                                    banListState.capAvailable &&
+                                    !member.isOwner &&
+                                    member.agentId != host.session.selfId
+                                val canAssignRolesToMember = canManageMemberRoles
                                 GroupMemberCard(
                                     displayName = resolvedName,
                                     subtitle = "$roleDisplay · $statusDisplay",
+                                    canAssignRoles = canAssignRolesToMember,
                                     canEject = canEjectThisMember,
+                                    canBan = canBanThisMember,
+                                    onAssignRoles = {
+                                        val _ = runCatching {
+                                            if (groupRoles.isEmpty()) host.session.requestGroupRoles(current.id)
+                                            host.session.requestGroupRoleMembers(current.id)
+                                        }
+                                        assignRolesTarget = current to member
+                                    },
                                     onEject = { confirmEject = current to member },
+                                    onBan = { confirmBanTarget = Triple(current, member.agentId, resolvedName) },
                                 )
                             }
 
@@ -4513,6 +4621,40 @@ fun GroupsScreen(host: ViewerHost) {
                                 }
                             }
                         }
+                    }
+
+                    GroupDetailTab.ROLES -> {
+                        groupRolesTabContent(
+                            roles = groupRoles,
+                            ownerRoleId = ownerRoleId,
+                            effectivePowers = effectivePowers,
+                            onCreateRole = { roleEditorState = current to null },
+                            onEditRole = { role -> roleEditorState = current to role },
+                            onDeleteRole = { role -> confirmDeleteRole = current to role },
+                        )
+                    }
+
+                    GroupDetailTab.BANS -> {
+                        groupBansTabContent(
+                            banListState = banListState,
+                            canBanAccess = canBanAccess,
+                            knownNames = knownNames,
+                            actionError = banActionError,
+                            onRefresh = {
+                                banActionError = null
+                                val _ = uiScope.launch {
+                                    val _ = host.session.fetchGroupBanList(current.id)
+                                }
+                            },
+                            onAddBan = { showAddBanFor = current },
+                            onUnban = { entry ->
+                                banActionError = null
+                                val _ = uiScope.launch {
+                                    val ok = host.session.unbanGroupMembers(current.id, listOf(entry.agentId))
+                                    if (!ok) banActionError = unbanFailedMsg
+                                }
+                            },
+                        )
                     }
                 }
             }
@@ -4571,12 +4713,23 @@ fun GroupsScreen(host: ViewerHost) {
                         title = "Groups (${groups.size})",
                         subtitle = "Tap a group for charter & notices, open group chat, or activate your title tag",
                     ) {
-                        if (activeGroupId != null) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
                             ThemedHudChip(
-                                label = "Clear Active Group Tag",
-                                icon = Icons.Filled.Badge,
-                                onClick = { host.session.activateGroup(null) },
+                                label = stringResource(R.string.group_action_create_group),
+                                icon = Icons.Filled.AddCircleOutline,
+                                onClick = { showCreateGroup = true },
+                                modifier = Modifier.testTag("group_create_button"),
                             )
+                            if (activeGroupId != null) {
+                                ThemedHudChip(
+                                    label = "Clear Active Group Tag",
+                                    icon = Icons.Filled.Badge,
+                                    onClick = { host.session.activateGroup(null) },
+                                )
+                            }
                         }
                     }
                 }
@@ -4760,6 +4913,119 @@ fun GroupsScreen(host: ViewerHost) {
             },
         )
     }
+
+    if (showCreateGroup) {
+        CreateGroupDialog(
+            host = host,
+            onDismiss = { showCreateGroup = false },
+        )
+    }
+
+    showEditInfoFor?.let { grp ->
+        EditGroupInfoDialog(
+            host = host,
+            group = grp,
+            profile = profiles[grp.id],
+            onDismiss = { showEditInfoFor = null },
+        )
+    }
+
+    roleEditorState?.let { (grp, existingRole) ->
+        val grpProfile = profiles[grp.id]
+        val grpPowers = grp.groupPowers or (grpProfile?.powersMask ?: 0L)
+        val grpOwnerRole = grpProfile?.ownerRole ?: Messages.NULL_UUID
+        RoleEditorDialog(
+            host = host,
+            groupId = grp.id,
+            existingRole = existingRole,
+            isOwnersRole = existingRole != null && grpOwnerRole != Messages.NULL_UUID && existingRole.roleId == grpOwnerRole,
+            effectivePowers = grpPowers,
+            onDismiss = { roleEditorState = null },
+        )
+    }
+
+    confirmDeleteRole?.let { (grp, role) ->
+        val grpOwnerRole = profiles[grp.id]?.ownerRole ?: Messages.NULL_UUID
+        DeleteRoleConfirmDialog(
+            role = role,
+            groupName = grp.name.ifBlank { "—" },
+            onConfirm = {
+                confirmDeleteRole = null
+                val _ = runCatching {
+                    val _ = host.session.deleteGroupRole(grp.id, role.roleId, grpOwnerRole)
+                }
+            },
+            onDismiss = { confirmDeleteRole = null },
+        )
+    }
+
+    assignRolesTarget?.let { (grp, member) ->
+        val grpProfile = profiles[grp.id]
+        val grpPowers = grp.groupPowers or (grpProfile?.powersMask ?: 0L)
+        val grpOwnerRole = grpProfile?.ownerRole ?: Messages.NULL_UUID
+        val memberName = knownNames[member.agentId]?.ifBlank { null } ?: member.agentId.toString().take(8)
+        val assigned = roleMembersMap[grp.id]?.get(member.agentId).orEmpty()
+        AssignMemberRolesDialog(
+            member = member,
+            memberName = memberName,
+            roles = rolesMap[grp.id].orEmpty(),
+            initialAssignedRoleIds = assigned,
+            ownerRoleId = grpOwnerRole,
+            selfId = host.session.selfId ?: Messages.NULL_UUID,
+            effectivePowers = grpPowers,
+            onSave = { addIds, removeIds ->
+                val _ = runCatching {
+                    val _ = host.session.updateMemberRoles(
+                        groupId = grp.id,
+                        memberId = member.agentId,
+                        addRoleIds = addIds,
+                        removeRoleIds = removeIds,
+                        ownerRoleId = grpOwnerRole,
+                        targetIsOwner = member.isOwner,
+                    )
+                }
+            },
+            onDismiss = { assignRolesTarget = null },
+        )
+    }
+
+    showAddBanFor?.let { grp ->
+        val ownerIds = membersMap[grp.id]?.members?.filter { it.isOwner }?.map { it.agentId }.orEmpty().toSet()
+        BanResidentDialog(
+            host = host,
+            knownNames = knownNames,
+            protectedIds = ownerIds + setOfNotNull(host.session.selfId),
+            onSelectResident = { targetId, targetName ->
+                showAddBanFor = null
+                confirmBanTarget = Triple(grp, targetId, targetName)
+            },
+            onDismiss = { showAddBanFor = null },
+        )
+    }
+
+    confirmBanTarget?.let { (grp, targetId, targetName) ->
+        val banFailedCopy = stringResource(R.string.group_ban_failed)
+        val ownerIds = membersMap[grp.id]?.members?.filter { it.isOwner }?.map { it.agentId }.orEmpty().toSet()
+        BanConfirmDialog(
+            targetName = targetName,
+            groupName = grp.name.ifBlank { "—" },
+            onConfirm = {
+                confirmBanTarget = null
+                banActionError = null
+                val _ = uiScope.launch {
+                    val ok = host.session.banGroupMembers(
+                        groupId = grp.id,
+                        agentIds = listOf(targetId),
+                        protectedOwnerIds = ownerIds,
+                    )
+                    if (!ok) {
+                        banActionError = banFailedCopy
+                    }
+                }
+            },
+            onDismiss = { confirmBanTarget = null },
+        )
+    }
 }
 
 @Composable
@@ -4888,10 +5154,16 @@ private fun GroupPreferenceToggleRow(
 private fun GroupMemberCard(
     displayName: String,
     subtitle: String,
+    canAssignRoles: Boolean,
     canEject: Boolean,
+    canBan: Boolean,
+    onAssignRoles: () -> Unit,
     onEject: () -> Unit,
+    onBan: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    var menuExpanded by remember { mutableStateOf(false) }
+    val hasActions = canAssignRoles || canEject || canBan
     val initials = remember(displayName) {
         val parts = displayName.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
         when {
@@ -4936,14 +5208,49 @@ private fun GroupMemberCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (canEject) {
-                ThemedButton(
-                    onClick = onEject,
-                    variant = ThemedButtonVariant.TEXT,
-                    colors = ButtonDefaults.textButtonColors(contentColor = cs.error),
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                ) {
-                    Text(stringResource(R.string.group_action_eject))
+            if (hasActions) {
+                Box {
+                    IconButton(
+                        onClick = { menuExpanded = true },
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
+                        Icon(
+                            Icons.Filled.MoreVert,
+                            contentDescription = stringResource(R.string.group_member_actions_cd),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        if (canAssignRoles) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.group_action_assign_roles)) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onAssignRoles()
+                                },
+                            )
+                        }
+                        if (canEject) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.group_action_eject), color = cs.error) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onEject()
+                                },
+                            )
+                        }
+                        if (canBan) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.group_action_ban), color = cs.error) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onBan()
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }

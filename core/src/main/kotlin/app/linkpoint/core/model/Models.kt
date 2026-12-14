@@ -1019,10 +1019,13 @@ object GroupPowers {
     const val ROLE_CHANGE_ACTIONS: Long = 1L shl 10
     const val GROUP_CHANGE_IDENTITY: Long = 1L shl 11
 
-    /** Deed land and buy land for group (`GP_LAND_DEED = 0x1 << 11`). */
-    const val GP_LAND_DEED: Long = 1L shl 11
+    /** Deed land and buy land for group (`GP_LAND_DEED = 0x1 << 12`). */
+    const val GP_LAND_DEED: Long = 1L shl 12
     const val NOTICES_SEND: Long = 1L shl 42
     const val NOTICES_RECEIVE: Long = 1L shl 43
+
+    /** Manage the group ban list (`GP_GROUP_BAN_ACCESS = 0x1 << 47`). */
+    const val GROUP_BAN_ACCESS: Long = 1L shl 47
     const val ALL_POWERS: Long = -1L
 
     fun hasPower(
@@ -2540,6 +2543,8 @@ data class GroupProfile(
     val showInList: Boolean = true,
     val powersMask: Long = 0L,
     val ownerRole: UUID = UUID(0L, 0L),
+    val allowPublish: Boolean = true,
+    val maturePublish: Boolean = false,
 )
 
 /** Role title available to the current resident in a group (`GroupTitlesReply`, Low 376). */
@@ -2576,6 +2581,74 @@ data class GroupMembersState(
     val members: List<GroupMember> = emptyList(),
     val loading: Boolean = false,
     val complete: Boolean = false,
+)
+
+/** Banned resident entry returned by the `GroupBanList` capability. */
+data class GroupBanEntry(
+    val agentId: UUID,
+    val banDateIso: String = "",
+)
+
+/** Per-group ban list state fetched from the `GroupBanList` capability. */
+data class GroupBanListState(
+    val groupId: UUID,
+    val entries: List<GroupBanEntry> = emptyList(),
+    val loading: Boolean = false,
+    val capAvailable: Boolean = true,
+    val error: String? = null,
+)
+
+/** Role-to-member association returned by `GroupRoleMembersReply` (Low 374). */
+data class GroupRoleMemberPair(
+    val roleId: UUID,
+    val memberId: UUID,
+)
+
+/** Single role assignment mutation sent in `GroupRoleChanges` (Low 342). */
+data class GroupRoleChange(
+    val roleId: UUID,
+    val memberId: UUID,
+    /** `true` adds the member to [roleId] (`0`), `false` removes them (`1`). */
+    val add: Boolean,
+)
+
+/** Action code for `GroupRoleUpdate` (Low 378). */
+enum class GroupRoleUpdateType(val code: Int) {
+    NO_CHANGE(0),
+    UPDATE_POWERS(1),
+    UPDATE_PROPERTIES(2),
+    UPDATE_ALL(3),
+    CREATE(4),
+    DELETE(5),
+}
+
+/** Single role mutation entry sent in `GroupRoleUpdate` (Low 378). */
+data class GroupRoleUpdateAction(
+    val roleId: UUID,
+    val name: String,
+    val description: String,
+    val title: String,
+    val powers: Long,
+    val updateType: GroupRoleUpdateType,
+)
+
+/** Mutable group profile properties sent in `UpdateGroupInfo` (Low 341). */
+data class GroupInfoUpdate(
+    val groupId: UUID,
+    val charter: String,
+    val showInList: Boolean,
+    val insigniaId: UUID = UUID(0L, 0L),
+    val membershipFee: Int = 0,
+    val openEnrollment: Boolean = false,
+    val allowPublish: Boolean = true,
+    val maturePublish: Boolean = false,
+)
+
+/** Result of `CreateGroupRequest` -> `CreateGroupReply` (Low 339 / 340). */
+data class CreateGroupResult(
+    val groupId: UUID,
+    val success: Boolean,
+    val message: String,
 )
 
 /** Detailed parcel metadata returned by `ParcelInfoReply` (Low 55) for directory search results. */
