@@ -37,7 +37,29 @@
                     float projDistAtten = projAtten * projAtten * 2.0;
                     vec3 projL = normalize(materialParams.uProjOrigin - projPos);
                     float projNl = max(dot(material.normal, projL), 0.0);
-                    vec3 projDiffuse = projDlit * 3.25 * projDistAtten * materialParams.uProjShadow
+                    // Dedicated 512x512 reversed-Z depth shadow map with 2x2 PCF
+                    // comparison; falls back to uProjShadow (1.0) when shadows
+                    // are disabled or Battery Saver is active.
+                    float projShadow = materialParams.uProjShadow;
+                    if (materialParams.uUseProjShadowMap > 0.5) {
+                        vec4 projClip = materialParams.uProjLightSpaceMatrix * vec4(projPos, 1.0);
+                        if (projClip.w > 0.0) {
+                            vec3 projNdc = projClip.xyz / projClip.w;
+                            vec2 projShadowUv = uvToRenderTargetUV(projNdc.xy * 0.5 + vec2(0.5));
+                            if (all(greaterThanEqual(projShadowUv, vec2(0.0))) && all(lessThanEqual(projShadowUv, vec2(1.0)))) {
+                                float projBias = max(0.005 * (1.0 - projNl), 0.001) * projNdc.z;
+                                float projRefDepth = projNdc.z + projBias;
+                                vec2 projTexel = vec2(1.0 / 512.0);
+                                float projPcf = 0.0;
+                                projPcf += step(texture(materialParams_uProjShadowMap, projShadowUv + vec2(-0.5, -0.5) * projTexel).r, projRefDepth);
+                                projPcf += step(texture(materialParams_uProjShadowMap, projShadowUv + vec2( 0.5, -0.5) * projTexel).r, projRefDepth);
+                                projPcf += step(texture(materialParams_uProjShadowMap, projShadowUv + vec2(-0.5,  0.5) * projTexel).r, projRefDepth);
+                                projPcf += step(texture(materialParams_uProjShadowMap, projShadowUv + vec2( 0.5,  0.5) * projTexel).r, projRefDepth);
+                                projShadow = projPcf * 0.25;
+                            }
+                        }
+                    }
+                    vec3 projDiffuse = projDlit * 3.25 * projDistAtten * projShadow
                         * (material.baseColor.rgb / 3.14159265) * projNl;
                     vec4 projAmbTex = textureLod(materialParams_uProjMap, projTc, materialParams.uProjLod);
                     projAmbTex.rgb = srgbToLinear(projAmbTex.rgb);

@@ -54,7 +54,14 @@
         { type : float,  name : uProjFalloff },
         { type : float,  name : uProjSize },
         { type : float3, name : uProjCenter },
+        // Shadow factor fallback for the diffuse term only (spotLightF:319
+        // multiplies the diffuse by shadow; :330 leaves the ambiance
+        // unshadowed). Used as 1.0 when uUseProjShadowMap is 0 (shadows
+        // disabled or Battery Saver active).
         { type : float,  name : uProjShadow },
+        { type : float,  name : uUseProjShadowMap },
+        { type : mat4,   name : uProjLightSpaceMatrix },
+        { type : sampler2d, name : uProjShadowMap },
         { type : sampler2d, name : uProjMap },
         // Analytic amblit term (design §6, E-6 remainder, session 262; pinned
         // softenLightF.glsl:174 + atmosphericsFuncs.glsl at cf58687): the

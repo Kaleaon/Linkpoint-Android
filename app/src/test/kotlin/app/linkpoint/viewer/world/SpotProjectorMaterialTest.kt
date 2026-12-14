@@ -71,6 +71,9 @@ class SpotProjectorMaterialTest {
             assertTrue("$name: size", src.contains("{ type : float,  name : uProjSize }"))
             assertTrue("$name: center", src.contains("{ type : float3, name : uProjCenter }"))
             assertTrue("$name: shadow", src.contains("{ type : float,  name : uProjShadow }"))
+            assertTrue("$name: use shadow map", src.contains("{ type : float,  name : uUseProjShadowMap }"))
+            assertTrue("$name: light-space matrix", src.contains("{ type : mat4,   name : uProjLightSpaceMatrix }"))
+            assertTrue("$name: shadow map sampler", src.contains("{ type : sampler2d, name : uProjShadowMap }"))
             assertTrue("$name: map sampler", src.contains("{ type : sampler2d, name : uProjMap }"))
         }
     }
@@ -167,9 +170,13 @@ class SpotProjectorMaterialTest {
         assertTrue("NdotL", term.contains("float projNl = max(dot(material.normal, projL), 0.0);"))
         // PBR diffuse (spotLightF:319): intensity = dist_atten × dlit × 3.25
         // × shadow; the forward BRDF is albedo/π × NdotL.
+        assertTrue("shadow fallback to uProjShadow", term.contains("float projShadow = materialParams.uProjShadow;"))
+        assertTrue("shadow map gate", term.contains("if (materialParams.uUseProjShadowMap > 0.5) {"))
+        assertTrue("light-space transform", term.contains("vec4 projClip = materialParams.uProjLightSpaceMatrix * vec4(projPos, 1.0);"))
+        assertTrue("2x2 PCF shadow map average", term.contains("projShadow = projPcf * 0.25;"))
         assertTrue(
             "diffuse 3.25 × shadow",
-            term.contains("vec3 projDiffuse = projDlit * 3.25 * projDistAtten * materialParams.uProjShadow"),
+            term.contains("vec3 projDiffuse = projDlit * 3.25 * projDistAtten * projShadow"),
         )
         assertTrue("diffuse albedo over pi", term.contains("* (material.baseColor.rgb / 3.14159265) * projNl;"))
     }
@@ -194,10 +201,11 @@ class SpotProjectorMaterialTest {
         assertTrue("amb_da attenuated", term.contains("projAmbDa *= projDistAtten;"))
         assertTrue("amb_da capped", term.contains("projAmbDa = min(projAmbDa, 1.0 - projNl);"))
         // Ambiance (spotLightF:330): amb_rgb × 3.25, UNSHADOWED — the shadow
-        // uniform must not appear in the ambiance line.
+        // factor must not appear in the ambiance line.
         val ambLine = term.substringAfter("vec3 projAmb = ")
         assertTrue("ambiance 3.25", ambLine.contains("projAmbDa * materialParams.uProjColor * projAmbRgb * 3.25"))
-        assertTrue("ambiance unshadowed", !ambLine.substringBefore(";").contains("uProjShadow"))
+        assertTrue("ambiance unshadowed", !ambLine.substringBefore(";").contains("projShadow"))
+        assertTrue("ambiance unshadowed uniform", !ambLine.substringBefore(";").contains("uProjShadow"))
         assertTrue("ambiance albedo over pi", ambLine.contains("* (material.baseColor.rgb / 3.14159265);"))
     }
 }
