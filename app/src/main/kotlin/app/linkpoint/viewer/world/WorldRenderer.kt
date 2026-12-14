@@ -521,7 +521,7 @@ class WorldRenderer(
      */
     private val lightFader = NearbyLightFader()
     private val appliedLightVisibility = HashMap<Long, Float>()
-    private data class PrimCacheKey(val params: PrimParams, val mirrorMask: Int)
+    private data class PrimCacheKey(val params: PrimParams, val mirrorMask: Int, val detail: Int = 24)
     private data class MeshCacheKey(val assetId: UUID, val lod: String, val mirrorMask: Int)
 
     private var lastLightRegionHandle = 0L
@@ -2113,7 +2113,11 @@ class WorldRenderer(
         syncLights(dt)
         val region = session.region.value
         if (region != null && region.handle != 0L) {
-            if (terrain.update(session.heightmap, region.terrain, region.gridX, region.gridY, now)) {
+            val terrainStep = TerrainLodPolicy.selectStep(
+                effectiveLodFactor = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier),
+                budgetTier = currentBudget.tier,
+            )
+            if (terrain.update(session.heightmap, region.terrain, region.gridX, region.gridY, now, step = terrainStep)) {
                 projectorShadowSceneMotionDirty = true
             }
             terrain.updateDetail(region.terrain)
@@ -2243,7 +2247,7 @@ class WorldRenderer(
                 if (staticInstancePool.updateMemberTransform(localId, o, wt.first, wt.second)) {
                     projectorShadowSceneMotionDirty = true
                     val currentMeshLod = staticInstancePool.meshLodFor(localId)
-                    if (o.sculpt?.kind == SculptKind.MESH && currentMeshLod != null) {
+                    if (!o.isAvatar && o.pcode == PCode.PRIM && currentMeshLod != null) {
                         val dx = wt.first.x - camPos[0]
                         val dy = wt.first.y - camPos[1]
                         val dz = wt.first.z - camPos[2]
@@ -2297,7 +2301,7 @@ class WorldRenderer(
                 ) {
                     projectorShadowSceneMotionDirty = true
                 }
-                if (o.sculpt?.kind == SculptKind.MESH && d.meshLod != null) {
+                if (!o.isAvatar && o.pcode == PCode.PRIM && d.meshLod != null) {
                     val dx = wt.first.x - camPos[0]
                     val dy = wt.first.y - camPos[1]
                     val dz = wt.first.z - camPos[2]
@@ -2432,7 +2436,7 @@ class WorldRenderer(
             val dist = sqrt(c.distSq)
             val effectiveRadius = if (c.ownerAvatar != null) maxOf(meshRadius(o), AVATAR_ATTACHMENT_MIN_RADIUS) else meshRadius(o)
             val currentMeshLod = drawn[o.localId]?.meshLod ?: staticInstancePool.meshLodFor(o.localId)
-            val meshLod = if (o.sculpt?.kind == SculptKind.MESH) {
+            val meshLod = if (!o.isAvatar && o.pcode == PCode.PRIM) {
                 MeshLod.selectLodName(dist, effectiveRadius, effectiveLodFactor, currentLod = currentMeshLod)
             } else {
                 null
@@ -2530,9 +2534,10 @@ class WorldRenderer(
                     ) ?: continue
                 } else if (o.flexible != null && o.sculpt == null && o.pcode == PCode.PRIM) {
                     val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
-                    val primKey = SharedGeometryKey.Prim(o.params, mask)
+                    val detail = MeshLod.primDetailForLodName(meshLod)
+                    val primKey = SharedGeometryKey.Prim(o.params, mask, detail)
                     val baseFaces = sharedPool.getOrPutFaces(primKey) {
-                        mirrorIfNeeded(PrimVolume.build(o.params).faces, mask)
+                        mirrorIfNeeded(PrimVolume.build(o.params, detail = detail).faces, mask)
                     } ?: continue
                     val uploaded = baseFaces.map { Geometry.upload(engine, it, sharedPool.geometryScratchPool) }
                     sharedPool.consumeGeometryAfterGpuUpload(primKey, keepCpuFacesForSkinning = false)
@@ -2540,7 +2545,7 @@ class WorldRenderer(
                         o, sig, uploaded, ownsFaces = true, baseFlexMesh = baseFaces,
                         ownerAvatarLocalId = c.ownerAvatar?.localId, castShadows = castShadows,
                         isBodyAttachment = isBodyAtt, isSelfAttachment = isSelfAtt, attachmentPointName = attPointName,
-                        geometryKind = geomKind,
+                        meshLod = meshLod, geometryKind = geomKind,
                     ) ?: continue
                 } else {
                     val faces = facesFor(o, dist, lodOverride = meshLod)
@@ -3664,13 +3669,15 @@ class WorldRenderer(
         val s = o.sculpt
         if (s != null) {
             if (s.kind != SculptKind.MESH) {
-                val key = "${s.assetId}:${s.type}:$mask"
+                val detailTier = MeshLod.detailFromName(lodOverride) ?: MeshLod.selectDetail(distance, meshRadius(o), lodFactor)
+                val gridSize = MeshLod.sculptGridForTier(detailTier)
+                val key = "${s.assetId}:${s.type}:$mask:$gridSize"
                 sculptCache[key]?.let { return it }
-                val sharedKey = SharedGeometryKey.Sculpt(s.assetId, s.type, mask)
+                val sharedKey = SharedGeometryKey.Sculpt(s.assetId, s.type, mask, gridSize)
                 val up = uploadFromSharedOrBuild(sharedKey) {
                     if (!sculpts.request(s.assetId)) return@uploadFromSharedOrBuild null
                     val image = sculpts.peek(s.assetId) ?: return@uploadFromSharedOrBuild null
-                    listOf(Geometry.mirrorFace(Sculpt.build(image, s.type), mask))
+                    listOf(Geometry.mirrorFace(Sculpt.build(image, s.type, maxGrid = gridSize), mask))
                 } ?: return null
                 sculptCache[key] = up
                 return up
@@ -3691,11 +3698,13 @@ class WorldRenderer(
             meshCache[key] = up
             return up
         }
-        val cacheKey = PrimCacheKey(o.params, mask)
+        val detailTier = MeshLod.detailFromName(lodOverride) ?: MeshLod.selectDetail(distance, meshRadius(o), lodFactor)
+        val detail = MeshLod.primDetailForTier(detailTier)
+        val cacheKey = PrimCacheKey(o.params, mask, detail)
         primCache[cacheKey]?.let { return it }
-        val sharedKey = SharedGeometryKey.Prim(o.params, mask)
+        val sharedKey = SharedGeometryKey.Prim(o.params, mask, detail)
         val up = uploadFromSharedOrBuild(sharedKey) {
-            mirrorIfNeeded(PrimVolume.build(o.params).faces, mask)
+            mirrorIfNeeded(PrimVolume.build(o.params, detail = detail).faces, mask)
         } ?: return null
         primCache[cacheKey] = up
         return up
@@ -3942,10 +3951,10 @@ class WorldRenderer(
                 val lod = meshLod ?: return null
                 SharedGeometryKey.Mesh(s.assetId, lod, mask)
             } else {
-                SharedGeometryKey.Sculpt(s.assetId, s.type, mask)
+                SharedGeometryKey.Sculpt(s.assetId, s.type, mask, MeshLod.sculptGridForLodName(meshLod))
             }
         } else {
-            SharedGeometryKey.Prim(o.params, mask)
+            SharedGeometryKey.Prim(o.params, mask, MeshLod.primDetailForLodName(meshLod))
         }
     }
 
