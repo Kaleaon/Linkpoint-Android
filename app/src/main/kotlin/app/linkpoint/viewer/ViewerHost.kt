@@ -805,7 +805,13 @@ class ViewerHost(
         monotonicClock = SystemClock::elapsedRealtime,
         endpointPolicy = endpointPolicy,
         initialDisplayNameFormat = prefs.displayNameFormat,
+        deviceTier = deviceTier,
     )
+
+    private val _mapTileCacheTrimSignal = MutableStateFlow(0L)
+
+    /** Monotonic signal incremented on `trimMemory` so active [MapScreen] instances clear their tile bitmap cache. */
+    internal val mapTileCacheTrimSignal: StateFlow<Long> = _mapTileCacheTrimSignal.asStateFlow()
 
     /** Shared appearance draft state hoisted across AppearanceEditorTab and BodyShapeStudioSheet. */
     internal val appearanceDraft = AppearanceDraftController(
@@ -5868,6 +5874,8 @@ class ViewerHost(
         if (aggressive && !_worldTabActive.value) {
             _releaseParkedWorldSignal.value += 1L
         }
+        _mapTileCacheTrimSignal.value += 1L
+        session.trimNavigationCaches(tier)
         streamingCache.clearMemoryCache()
         textures.trimMemory()
         sculpts.trimMemory()

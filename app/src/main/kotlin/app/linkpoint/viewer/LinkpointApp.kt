@@ -74,21 +74,10 @@ internal fun initializeStartupGraphics(
 
 /**
  * Three-tier Android memory pressure model mapped from `ComponentCallbacks2.onTrimMemory`
- * and `onLowMemory`.
+ * and `onLowMemory`. Defined in `core` so [app.linkpoint.core.ViewerSession] and app caches
+ * share a single trim signal.
  */
-enum class MemoryTrimTier(
-    val gpuTextureBudgetFraction: Double,
-    val isAggressive: Boolean,
-) {
-    /** Early foreground pressure (`TRIM_MEMORY_RUNNING_MODERATE`, level 5): trim GPU textures to 75%. */
-    MODERATE(gpuTextureBudgetFraction = 0.75, isAggressive = false),
-
-    /** Moderate pressure (`TRIM_MEMORY_RUNNING_LOW`, level 10, or `TRIM_MEMORY_UI_HIDDEN`): trim to 50%. */
-    NORMAL(gpuTextureBudgetFraction = 0.50, isAggressive = false),
-
-    /** Severe or background pressure (`TRIM_MEMORY_RUNNING_CRITICAL`, level 15, `TRIM_MEMORY_BACKGROUND`+, or `onLowMemory`). */
-    AGGRESSIVE(gpuTextureBudgetFraction = 0.0, isAggressive = true),
-}
+typealias MemoryTrimTier = app.linkpoint.core.MemoryTrimTier
 
 /**
  * Pure-Kotlin mapping from Android's `ComponentCallbacks2.onTrimMemory` level to [MemoryTrimTier].

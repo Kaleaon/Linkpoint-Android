@@ -203,6 +203,8 @@ internal class SynchronizedLruMap<K, V>(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean = size > maxEntries
     }
 
+    val capacity: Int get() = maxEntries
+
     val size: Int get() = synchronized(lock) { map.size }
 
     operator fun get(key: K): V? = synchronized(lock) { map[key] }
@@ -226,6 +228,36 @@ internal class SynchronizedLruMap<K, V>(
     fun computeIfPresent(key: K, remappingFunction: (K, V) -> V?): V? = synchronized(lock) { map.computeIfPresent(key, remappingFunction) }
 
     fun remove(key: K): V? = synchronized(lock) { map.remove(key) }
+
+    fun removeWhere(predicate: (K, V) -> Boolean): Boolean = synchronized(lock) {
+        var removed = false
+        val iterator = map.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            if (predicate(entry.key, entry.value)) {
+                iterator.remove()
+                removed = true
+            }
+        }
+        removed
+    }
+
+    fun trimToSize(
+        targetMaxEntries: Int,
+        keepEntry: ((K, V) -> Boolean)? = null,
+    ): Boolean = synchronized(lock) {
+        val safeTarget = targetMaxEntries.coerceAtLeast(0)
+        if (map.size <= safeTarget) return@synchronized false
+        var removed = false
+        val iterator = map.entries.iterator()
+        while (iterator.hasNext() && map.size > safeTarget) {
+            val entry = iterator.next()
+            if (keepEntry != null && keepEntry(entry.key, entry.value)) continue
+            iterator.remove()
+            removed = true
+        }
+        removed
+    }
 
     fun clear() {
         synchronized(lock) { map.clear() }
@@ -345,7 +377,9 @@ class ViewerSession(
     private val sitTransitionGraceMs: Long = SIT_TRANSITION_GRACE_MS,
     private val inventoryUpdateConfirmTimeoutMs: Long = DEFAULT_INVENTORY_UPDATE_CONFIRM_TIMEOUT_MS,
     private val movementRetryIntervalMs: Long = DEFAULT_MOVEMENT_RETRY_INTERVAL_MS,
+    private val deviceTier: DeviceTier = DeviceTier.STANDARD,
 ) {
+    private val tierDefaults: DeviceTierDefaults = DeviceTierDefaults.forTier(deviceTier)
     private fun createCircuit(circuitScope: CoroutineScope, host: String, port: Int): Circuit = circuitFactory?.invoke(circuitScope, host, port) ?: Circuit(
         scope = circuitScope,
         remote = InetSocketAddress(endpointPolicy.resolveAndValidate(host).first(), port),
@@ -1089,10 +1123,12 @@ class ViewerSession(
     val groupNoticeSummaries: StateFlow<Map<UUID, List<GroupNoticeSummary>>> = _groupNoticeSummaries
     private val _receivedGroupNotices = MutableStateFlow<List<GroupNoticeMessage>>(emptyList())
     val receivedGroupNotices: StateFlow<List<GroupNoticeMessage>> = _receivedGroupNotices
+    private val taskInventoriesBacking = SynchronizedLruMap<UUID, List<TaskInventoryItem>>(tierDefaults.taskInventoryCacheCap)
     private val _taskInventories = MutableStateFlow<Map<UUID, List<TaskInventoryItem>>>(emptyMap())
 
     /** Contents of in-world objects (Task Inventory) fetched via `RequestTaskInventory` -> `ReplyTaskInventory` Xfer. */
     val taskInventories: StateFlow<Map<UUID, List<TaskInventoryItem>>> = _taskInventories
+    private val taskInventoryStatesBacking = SynchronizedLruMap<UUID, TaskInventoryLoadState>(tierDefaults.taskInventoryCacheCap)
     private val _taskInventoryStates = MutableStateFlow<Map<UUID, TaskInventoryLoadState>>(emptyMap())
 
     /** Typed load state (`Loading`, `Loaded`, `Failed`) for in-world object task inventory transfers, keyed by object UUID. */
@@ -1107,6 +1143,7 @@ class ViewerSession(
 
     /** Grid-advertised HTTP map tile server base URL from login (`map-server-url`), or null when none. */
     val mapServerUrl: StateFlow<String?> = _mapServerUrl
+    private val mapBlocksBacking = SynchronizedLruMap<Pair<Int, Int>, MapBlockInfo>(tierDefaults.mapBlocksCacheCap)
     private val _mapBlocks = MutableStateFlow<Map<Pair<Int, Int>, MapBlockInfo>>(emptyMap())
 
     /** World map simulator metadata keyed by `(gridX, gridY)` from `MapBlockReply` and current region handshakes. */
@@ -1115,6 +1152,7 @@ class ViewerSession(
 
     /** True while a chunked `MapBlockRequest` batch is awaiting simulator replies. */
     val mapBlocksLoading: StateFlow<Boolean> = _mapBlocksLoading
+    private val mapItemsBacking = SynchronizedLruMap<Long, Map<Int, List<MapItemInfo>>>(tierDefaults.mapItemsCacheCap)
     private val _mapItems = MutableStateFlow<Map<Long, Map<Int, List<MapItemInfo>>>>(emptyMap())
 
     /**
@@ -1153,11 +1191,105 @@ class ViewerSession(
     )
     private val activeTaskInvXfers = java.util.concurrent.ConcurrentHashMap<Long, PendingTaskInvXfer>()
 
+    internal fun activeTaskInventoryXferCount(): Int = activeTaskInvXfers.size
+
+    internal fun hasRequestedObjectPropsForTest(localId: Long): Boolean = requestedObjectProps.contains(localId)
+
+    internal fun setRegionForTest(region: RegionInfo) {
+        _region.value = region
+        seedCurrentRegionMapBlock()
+    }
+
     private fun clearTaskInventoryXfers() {
         val entries = activeTaskInvXfers.values.toList()
         activeTaskInvXfers.clear()
         for (xfer in entries) {
             xfer.timeoutJob?.cancel()
+        }
+    }
+
+    private fun currentRegionGridKey(): Pair<Int, Int>? = _region.value?.takeIf { it.handle != 0L }?.let { it.gridX to it.gridY }
+
+    private fun putTaskInventory(taskId: UUID, items: List<TaskInventoryItem>) {
+        taskInventoriesBacking[taskId] = items
+        _taskInventories.value = taskInventoriesBacking.toMap()
+    }
+
+    private fun putTaskInventoryState(taskId: UUID, state: TaskInventoryLoadState) {
+        taskInventoryStatesBacking[taskId] = state
+        _taskInventoryStates.value = taskInventoryStatesBacking.toMap()
+    }
+
+    private fun clearTaskInventoryCaches() {
+        clearTaskInventoryXfers()
+        taskInventoriesBacking.clear()
+        taskInventoryStatesBacking.clear()
+        _taskInventories.value = emptyMap()
+        _taskInventoryStates.value = emptyMap()
+    }
+
+    /**
+     * Evict cached World Map items, non-current map blocks, and stale task inventories
+     * in response to Android `onTrimMemory` / `onLowMemory` signals while preserving the
+     * active current region block so World Map tap resolution remains accurate.
+     */
+    fun trimNavigationCaches(tier: MemoryTrimTier) {
+        val activeGridKey = currentRegionGridKey()
+        val activeRegionHandle = _region.value?.handle?.takeIf { it != 0L }
+        val activeTaskIds = activeTaskInvXfers.values.mapTo(HashSet()) { it.taskId }
+
+        when (tier) {
+            MemoryTrimTier.MODERATE -> {
+                val itemsChanged = mapItemsBacking.removeWhere { handle, _ ->
+                    activeRegionHandle == null || handle != activeRegionHandle
+                }
+                if (itemsChanged) {
+                    _mapItems.value = mapItemsBacking.toMap()
+                    val _ = mapItemLastRequestedMs.keys.removeIf { handle ->
+                        activeRegionHandle == null || handle != activeRegionHandle
+                    }
+                }
+                val halfBlocks = (mapBlocksBacking.capacity / 2).coerceAtLeast(1)
+                if (mapBlocksBacking.trimToSize(halfBlocks) { key, _ -> key == activeGridKey }) {
+                    _mapBlocks.value = mapBlocksBacking.toMap()
+                }
+                val halfTasks = (taskInventoriesBacking.capacity / 2).coerceAtLeast(1)
+                if (taskInventoriesBacking.trimToSize(halfTasks) { id, _ -> id in activeTaskIds }) {
+                    _taskInventories.value = taskInventoriesBacking.toMap()
+                }
+                if (
+                    taskInventoryStatesBacking.trimToSize(halfTasks) { id, state ->
+                        id in activeTaskIds || state is TaskInventoryLoadState.Loading
+                    }
+                ) {
+                    _taskInventoryStates.value = taskInventoryStatesBacking.toMap()
+                }
+            }
+
+            MemoryTrimTier.NORMAL, MemoryTrimTier.AGGRESSIVE -> {
+                if (mapItemsBacking.size > 0) {
+                    mapItemsBacking.clear()
+                    _mapItems.value = emptyMap()
+                }
+                mapItemLastRequestedMs.clear()
+                if (mapBlocksBacking.removeWhere { key, _ -> activeGridKey == null || key != activeGridKey }) {
+                    _mapBlocks.value = mapBlocksBacking.toMap()
+                }
+                val clearTasks = taskInventoriesBacking.removeWhere { id, _ -> id !in activeTaskIds }
+                if (clearTasks) {
+                    _taskInventories.value = taskInventoriesBacking.toMap()
+                }
+                val clearStates = taskInventoryStatesBacking.removeWhere { id, state ->
+                    if (tier == MemoryTrimTier.AGGRESSIVE) {
+                        id !in activeTaskIds
+                    } else {
+                        id !in activeTaskIds && state !is TaskInventoryLoadState.Loading
+                    }
+                }
+                if (clearStates) {
+                    _taskInventoryStates.value = taskInventoryStatesBacking.toMap()
+                }
+            }
         }
     }
 
@@ -2220,6 +2352,8 @@ class ViewerSession(
         memberBuffers.clear()
         activeRoleRequests.clear()
         roleBuffers.clear()
+        taskInventoriesBacking.clear()
+        taskInventoryStatesBacking.clear()
         _taskInventories.value = emptyMap()
         _taskInventoryStates.value = emptyMap()
         _scriptRunningStates.value = emptyMap()
@@ -2227,6 +2361,7 @@ class ViewerSession(
         _appearanceEditingDirty.value = false
         _appearanceDraftResetRevision.update { it + 1L }
         _mapServerUrl.value = result.mapServerUrl
+        mapBlocksBacking.clear()
         _mapBlocks.value = emptyMap()
         favoriteResolutionJob?.cancel()
         favoriteResolutionJob = null
@@ -2235,6 +2370,7 @@ class ViewerSession(
         landmarkAssetCache.clear()
         _resolvedFavoriteLandmarks.value = ResolvedFavoritesSnapshot()
         _mapBlocksLoading.value = false
+        mapItemsBacking.clear()
         _mapItems.value = emptyMap()
         _resolvedLandmarks.value = emptyMap()
         mapBlockScheduler.clear()
@@ -2909,6 +3045,7 @@ class ViewerSession(
         }
         resetObjectMetadataState(clearKnownNames = false)
         requestedObjectProps.clear()
+        clearTaskInventoryCaches()
         heightmap.clear()
         _terrainVersion.value = heightmap.version
         _nearby.value = emptyList()
@@ -4371,6 +4508,8 @@ class ViewerSession(
         if (c.command == 8L) _parcelMedia.value = null
     }
 
+    internal fun dispatchMessageForTest(rx: Received) = onMessage(rx, allowMovementRetry = false)
+
     private fun onMessage(rx: Received, allowMovementRetry: Boolean = true) {
         _raw.tryEmit(rx)
         if (rx.id in ObjectDecoder.MESSAGE_IDS) {
@@ -4791,14 +4930,25 @@ class ViewerSession(
             is Incoming.MapBlocks -> {
                 _mapBlocksLoading.value = false
                 if (m.blocks.isNotEmpty()) {
-                    _mapBlocks.update { current ->
-                        val next = HashMap(current)
-                        for (b in m.blocks) {
-                            if (b.x > 0 || b.y > 0) {
-                                next[b.x to b.y] = b
+                    val activeKey = currentRegionGridKey()
+                    val preservedActive = activeKey?.let { mapBlocksBacking[it] }
+                    var updatedAny = false
+                    for (b in m.blocks) {
+                        if (b.x > 0 || b.y > 0) {
+                            mapBlocksBacking[b.x to b.y] = b
+                            updatedAny = true
+                        }
+                    }
+                    if (updatedAny) {
+                        if (activeKey != null) {
+                            if (mapBlocksBacking.containsKey(activeKey)) {
+                                // Touch active region entry so it stays most-recently-used.
+                                val _ = mapBlocksBacking[activeKey]
+                            } else if (preservedActive != null) {
+                                mapBlocksBacking[activeKey] = preservedActive
                             }
                         }
-                        next
+                        _mapBlocks.value = mapBlocksBacking.toMap()
                     }
                     enrichResolvedLandmarksFromBlocks(m.blocks)
                 }
@@ -4838,15 +4988,14 @@ class ViewerSession(
                 val validItems = m.items.filter { it.globalX > 0L || it.globalY > 0L }
                 if (validItems.isNotEmpty()) {
                     val grouped = validItems.groupBy { it.regionHandle }
-                    _mapItems.update { current ->
-                        val next = HashMap(current)
-                        for ((handle, itemsForRegion) in grouped) {
-                            val existingByType = next[handle].orEmpty().toMutableMap()
-                            existingByType[m.itemType] = itemsForRegion
-                            next[handle] = existingByType
+                    for ((handle, itemsForRegion) in grouped) {
+                        val _ = mapItemsBacking.compute(handle) { _, existing ->
+                            val nextByType = existing.orEmpty().toMutableMap()
+                            nextByType[m.itemType] = itemsForRegion
+                            nextByType
                         }
-                        next
                     }
+                    _mapItems.value = mapItemsBacking.toMap()
                 }
             }
 
@@ -5120,9 +5269,10 @@ class ViewerSession(
                 val abortedTask = activeTaskInvXfers.remove(m.xferId)
                 if (abortedTask != null) {
                     abortedTask.timeoutJob?.cancel()
-                    _taskInventoryStates.update {
-                        it + (abortedTask.taskId to TaskInventoryLoadState.Failed("Simulator aborted task inventory transfer (code ${m.result})."))
-                    }
+                    putTaskInventoryState(
+                        abortedTask.taskId,
+                        TaskInventoryLoadState.Failed("Simulator aborted task inventory transfer (code ${m.result})."),
+                    )
                 }
             }
 
@@ -15666,8 +15816,8 @@ class ViewerSession(
     private fun onReplyTaskInventory(m: Incoming.ReplyTaskInventory) {
         val cleanFilename = m.filename.substringAfterLast('/').substringAfterLast('\\').trim()
         if (cleanFilename.isEmpty()) {
-            _taskInventories.update { it + (m.taskId to emptyList()) }
-            _taskInventoryStates.update { it + (m.taskId to TaskInventoryLoadState.Loaded(emptyList())) }
+            putTaskInventory(m.taskId, emptyList())
+            putTaskInventoryState(m.taskId, TaskInventoryLoadState.Loaded(emptyList()))
             return
         }
         // Cancel any previous in-flight transfer for the same task so stale replies cannot race.
@@ -15682,13 +15832,14 @@ class ViewerSession(
         pending.timeoutJob = scope.launch {
             delay(timeoutMs)
             if (activeTaskInvXfers.remove(xferId, pending)) {
-                _taskInventoryStates.update {
-                    it + (pending.taskId to TaskInventoryLoadState.Failed("Task inventory transfer timed out."))
-                }
+                putTaskInventoryState(
+                    pending.taskId,
+                    TaskInventoryLoadState.Failed("Task inventory transfer timed out."),
+                )
             }
         }
         activeTaskInvXfers[xferId] = pending
-        _taskInventoryStates.update { it + (m.taskId to TaskInventoryLoadState.Loading) }
+        putTaskInventoryState(m.taskId, TaskInventoryLoadState.Loading)
         circuit?.send(
             Messages.requestXfer(
                 xferId = xferId,
@@ -15726,9 +15877,10 @@ class ViewerSession(
                         if (current.data.size < 4) {
                             activeTaskInvXfers.remove(m.xferId, taskXfer)
                             taskXfer.timeoutJob?.cancel()
-                            _taskInventoryStates.update {
-                                it + (taskXfer.taskId to TaskInventoryLoadState.Failed("Task inventory transfer packet 0 was truncated."))
-                            }
+                            putTaskInventoryState(
+                                taskXfer.taskId,
+                                TaskInventoryLoadState.Failed("Task inventory transfer packet 0 was truncated."),
+                            )
                             return
                         }
                         val declaredSize = WireReader(current.data).s32()
@@ -15736,9 +15888,10 @@ class ViewerSession(
                         if (declaredSize < 0 || declaredSize > maxTaskBytes || payloadLen > maxTaskBytes) {
                             activeTaskInvXfers.remove(m.xferId, taskXfer)
                             taskXfer.timeoutJob?.cancel()
-                            _taskInventoryStates.update {
-                                it + (taskXfer.taskId to TaskInventoryLoadState.Failed("Task inventory transfer exceeded maximum allowed size."))
-                            }
+                            putTaskInventoryState(
+                                taskXfer.taskId,
+                                TaskInventoryLoadState.Failed("Task inventory transfer exceeded maximum allowed size."),
+                            )
                             return
                         }
                         taskXfer.declaredSize = declaredSize
@@ -15747,9 +15900,10 @@ class ViewerSession(
                         if (current.data.size > maxTaskBytes - taskXfer.buffer.size()) {
                             activeTaskInvXfers.remove(m.xferId, taskXfer)
                             taskXfer.timeoutJob?.cancel()
-                            _taskInventoryStates.update {
-                                it + (taskXfer.taskId to TaskInventoryLoadState.Failed("Task inventory transfer exceeded maximum allowed size."))
-                            }
+                            putTaskInventoryState(
+                                taskXfer.taskId,
+                                TaskInventoryLoadState.Failed("Task inventory transfer exceeded maximum allowed size."),
+                            )
                             return
                         }
                         taskXfer.buffer.write(current.data)
@@ -15764,8 +15918,8 @@ class ViewerSession(
                         }
                         val rawText = String(assembled, Charsets.UTF_8)
                         val items = TaskInventoryParser.parse(rawText)
-                        _taskInventories.update { it + (taskXfer.taskId to items) }
-                        _taskInventoryStates.update { it + (taskXfer.taskId to TaskInventoryLoadState.Loaded(items)) }
+                        putTaskInventory(taskXfer.taskId, items)
+                        putTaskInventoryState(taskXfer.taskId, TaskInventoryLoadState.Loaded(items))
                         return
                     }
                     current = taskXfer.futurePackets.remove(taskXfer.expectedPacket)
@@ -16863,7 +17017,7 @@ class ViewerSession(
     fun requestTaskInventory(localId: Long) {
         requireConnected()
         scene.get(localId)?.fullId?.let { objId ->
-            _taskInventoryStates.update { it + (objId to TaskInventoryLoadState.Loading) }
+            putTaskInventoryState(objId, TaskInventoryLoadState.Loading)
         }
         circuit!!.send(Messages.requestTaskInventory(agentId, sessionId, localId))
     }
@@ -16925,15 +17079,12 @@ class ViewerSession(
     fun removeTaskInventoryItem(localId: Long, objectId: UUID, itemId: UUID) {
         requireConnected()
         circuit!!.send(Messages.removeTaskInventory(agentId, sessionId, localId, itemId))
-        var updatedItems: List<TaskInventoryItem>? = null
-        _taskInventories.update { map ->
-            val existing = map[objectId] ?: return@update map
-            val next = existing.filterNot { it.itemId == itemId }
-            updatedItems = next
-            map + (objectId to next)
+        val updatedItems = taskInventoriesBacking.computeIfPresent(objectId) { _, existing ->
+            existing.filterNot { it.itemId == itemId }
         }
-        updatedItems?.let { next ->
-            _taskInventoryStates.update { it + (objectId to TaskInventoryLoadState.Loaded(next)) }
+        if (updatedItems != null) {
+            _taskInventories.value = taskInventoriesBacking.toMap()
+            putTaskInventoryState(objectId, TaskInventoryLoadState.Loaded(updatedItems))
         }
     }
 
@@ -17106,9 +17257,11 @@ class ViewerSession(
             withContext(Dispatchers.IO) {
                 assetDiskCache?.put("lsltext_$newAssetId", source.toByteArray(Charsets.UTF_8))
             }
-            _taskInventories.update { map ->
-                val list = map[taskId] ?: return@update map
-                map + (taskId to list.map { if (it.itemId == itemId) it.copy(assetId = newAssetId) else it })
+            val updated = taskInventoriesBacking.computeIfPresent(taskId) { _, list ->
+                list.map { if (it.itemId == itemId) it.copy(assetId = newAssetId) else it }
+            }
+            if (updated != null) {
+                _taskInventories.value = taskInventoriesBacking.toMap()
             }
         }
         return ScriptCompileResult(
@@ -18154,25 +18307,19 @@ class ViewerSession(
         if (r.handle == 0L) return
         val name = r.name?.takeIf { it.isNotBlank() } ?: return
         val key = r.gridX to r.gridY
-        _mapBlocks.update { current ->
-            val existing = current[key]
-            if (existing != null && existing.name == name) {
-                current
-            } else {
-                current + (
-                    key to MapBlockInfo(
-                        x = r.gridX,
-                        y = r.gridY,
-                        name = name,
-                        access = r.access ?: 13,
-                        regionFlags = 0L,
-                        waterHeight = (r.waterHeight ?: 20f).toInt().coerceIn(0, 255),
-                        agents = (_nearby.value.size + 1).coerceAtMost(255),
-                        mapImageId = Messages.NULL_UUID,
-                    )
-                    )
-            }
-        }
+        val existing = mapBlocksBacking[key]
+        if (existing != null && existing.name == name) return
+        mapBlocksBacking[key] = MapBlockInfo(
+            x = r.gridX,
+            y = r.gridY,
+            name = name,
+            access = r.access ?: 13,
+            regionFlags = 0L,
+            waterHeight = (r.waterHeight ?: 20f).toInt().coerceIn(0, 255),
+            agents = (_nearby.value.size + 1).coerceAtMost(255),
+            mapImageId = Messages.NULL_UUID,
+        )
+        _mapBlocks.value = mapBlocksBacking.toMap()
     }
 
     fun saveClassified(
@@ -21140,25 +21287,84 @@ class ViewerSession(
     }
 
     /**
-     * Paced Area Search name prefetch: send `RequestObjectPropertiesFamily` for unnamed
-     * root prims in batches of [batchSize], waiting [batchDelayMs] between batches.
-     * Each localId is queried at most once per session, so reopening Area Search does
-     * not resend duplicates. [onProgress] receives the remaining count (starting at the
-     * total, ending at 0). Returns how many requests were sent.
+     * Paced Area Search name prefetch: send `RequestObjectPropertiesFamily` for the nearest
+     * unnamed root prims (up to [maxRequests]) in batches of [batchSize], waiting [batchDelayMs]
+     * between batches. Scans live scene objects via [SceneStore.forEachObject] without allocating
+     * a full scene snapshot. Each selected `localId` is queried at most once per session, so
+     * reopening Area Search does not resend duplicates while un-selected distant objects remain
+     * eligible as the avatar moves closer. [onProgress] receives the remaining count (starting at
+     * the selected total, ending at 0). Returns how many requests were sent.
      */
     suspend fun prefetchMissingObjectNames(
         batchSize: Int = 8,
         batchDelayMs: Long = 50L,
+        maxRequests: Int = tierDefaults.areaSearchPrefetchMaxRequests,
         onProgress: ((Int) -> Unit)? = null,
     ): Int {
         if (_state.value != ConnectionState.CONNECTED) return 0
         val c = circuit ?: return 0
+        val cap = maxRequests.coerceAtLeast(0)
+        if (cap == 0) {
+            onProgress?.invoke(0)
+            return 0
+        }
         val nilId = UUID(0, 0)
-        val candidates = scene.snapshot().filter { obj ->
-            obj.parentId == 0L && !obj.isAvatar && obj.attachmentPoint == 0 &&
-                obj.fullId != null && obj.fullId != nilId &&
-                knownName(obj.fullId) == null &&
-                requestedObjectProps.add(obj.localId)
+        val refPos = _agentPosition.value
+            ?: (if (::agentId.isInitialized) scene.findByFullId(agentId)?.position else null)
+            ?: Vec3(128f, 128f, 30f)
+
+        class PrefetchCandidate(
+            val localId: Long,
+            val fullId: UUID,
+            val distSq: Float,
+        )
+
+        // Max-heap by distance squared so memory stays O(cap) even in 5,000+ object regions.
+        val nearestHeap = java.util.PriorityQueue<PrefetchCandidate>(
+            minOf(cap, 64).coerceAtLeast(1),
+            Comparator { a, b ->
+                val cmp = b.distSq.compareTo(a.distSq)
+                if (cmp != 0) cmp else b.localId.compareTo(a.localId)
+            },
+        )
+        scene.forEachObject { obj ->
+            val fullId = obj.fullId
+            if (
+                obj.parentId != 0L || obj.isAvatar || obj.attachmentPoint != 0 ||
+                fullId == null || fullId == nilId ||
+                knownName(fullId) != null ||
+                requestedObjectProps.contains(obj.localId)
+            ) {
+                return@forEachObject
+            }
+            val dx = obj.position.x - refPos.x
+            val dy = obj.position.y - refPos.y
+            val dz = obj.position.z - refPos.z
+            val distSq = dx * dx + dy * dy + dz * dz
+            if (nearestHeap.size < cap) {
+                val _ = nearestHeap.add(PrefetchCandidate(obj.localId, fullId, distSq))
+            } else {
+                val farthest = nearestHeap.peek()
+                if (farthest != null && (distSq < farthest.distSq || (distSq == farthest.distSq && obj.localId < farthest.localId))) {
+                    val _ = nearestHeap.poll()
+                    val _ = nearestHeap.add(PrefetchCandidate(obj.localId, fullId, distSq))
+                }
+            }
+        }
+        if (nearestHeap.isEmpty()) {
+            onProgress?.invoke(0)
+            return 0
+        }
+        val ordered = ArrayList<PrefetchCandidate>(nearestHeap.size)
+        while (nearestHeap.isNotEmpty()) {
+            ordered += nearestHeap.poll()
+        }
+        ordered.reverse()
+        val candidates = ArrayList<PrefetchCandidate>(ordered.size)
+        for (candidate in ordered) {
+            if (requestedObjectProps.add(candidate.localId)) {
+                candidates += candidate
+            }
         }
         if (candidates.isEmpty()) {
             onProgress?.invoke(0)
@@ -21168,8 +21374,8 @@ class ViewerSession(
         var sent = 0
         val batches = candidates.chunked(batchSize.coerceAtLeast(1))
         for ((index, batch) in batches.withIndex()) {
-            for (obj in batch) {
-                c.send(Messages.requestObjectPropertiesFamily(agentId, sessionId, obj.fullId!!))
+            for (candidate in batch) {
+                c.send(Messages.requestObjectPropertiesFamily(agentId, sessionId, candidate.fullId))
                 sent++
             }
             onProgress?.invoke(candidates.size - sent)
@@ -22089,11 +22295,14 @@ class ViewerSession(
         memberBuffers.clear()
         activeRoleRequests.clear()
         roleBuffers.clear()
+        taskInventoriesBacking.clear()
+        taskInventoryStatesBacking.clear()
         _taskInventories.value = emptyMap()
         _taskInventoryStates.value = emptyMap()
         _scriptRunningStates.value = emptyMap()
         _estateCovenant.value = null
         _mapServerUrl.value = null
+        mapBlocksBacking.clear()
         _mapBlocks.value = emptyMap()
         favoriteResolutionJob?.cancel()
         favoriteResolutionJob = null
@@ -22102,6 +22311,7 @@ class ViewerSession(
         landmarkAssetCache.clear()
         _resolvedFavoriteLandmarks.value = ResolvedFavoritesSnapshot()
         _mapBlocksLoading.value = false
+        mapItemsBacking.clear()
         _mapItems.value = emptyMap()
         _resolvedLandmarks.value = emptyMap()
         mapBlockScheduler.clear()

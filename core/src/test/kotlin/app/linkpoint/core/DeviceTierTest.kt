@@ -124,6 +124,12 @@ class DeviceTierTest {
         assertFalse(constrained.glassEffectsEnabled)
         assertEquals(512, constrained.cacheTotalLimitMb)
         assertEquals("low", constrained.recommendedGraphicsPresetKey)
+        assertEquals(128, constrained.mapBlocksCacheCap)
+        assertEquals(32, constrained.mapItemsCacheCap)
+        assertEquals(16, constrained.taskInventoryCacheCap)
+        assertEquals(48, constrained.areaSearchPrefetchMaxRequests)
+        assertEquals(24, constrained.worldMapTileBitmapCacheEntries)
+        assertEquals(6, constrained.worldMapRenderHalfSpan)
 
         for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
             val defaults = DeviceTierDefaults.forTier(tier)
@@ -140,6 +146,12 @@ class DeviceTierTest {
             assertTrue(defaults.crtEffectsEnabled)
             assertTrue(defaults.glassEffectsEnabled)
             assertEquals(AssetCacheManager.DEFAULT_TOTAL_CACHE_MB, defaults.cacheTotalLimitMb)
+            assertEquals(64, defaults.worldMapTileBitmapCacheEntries)
+            assertEquals(12, defaults.worldMapRenderHalfSpan)
+            assertTrue(defaults.mapBlocksCacheCap > constrained.mapBlocksCacheCap)
+            assertTrue(defaults.mapItemsCacheCap > constrained.mapItemsCacheCap)
+            assertTrue(defaults.taskInventoryCacheCap > constrained.taskInventoryCacheCap)
+            assertTrue(defaults.areaSearchPrefetchMaxRequests > constrained.areaSearchPrefetchMaxRequests)
         }
         assertEquals("mid", DeviceTierDefaults.STANDARD.recommendedGraphicsPresetKey)
         assertEquals("high", DeviceTierDefaults.HIGH_END.recommendedGraphicsPresetKey)

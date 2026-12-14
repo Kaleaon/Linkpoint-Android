@@ -2,13 +2,17 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.AbstractApplier
 import androidx.compose.runtime.Composition
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import app.linkpoint.core.model.MuteListCodec
@@ -21,6 +25,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -29,6 +34,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
@@ -459,8 +465,20 @@ class AreaSearchCoroutineOffloadTest {
         val areaSearchSrc = readUiSource("AreaSearchPanel.kt")
         val areaPanelSection = areaSearchSrc.substringAfter("fun AreaSearchPanel(").substringBefore("ThemedToolPanel(")
         assertTrue(
-            "AreaSearchPanel must gate 1-second tick loop on !showInlineInspect",
+            "AreaSearchPanel must gate fallback refresh loop on !showInlineInspect",
             areaPanelSection.contains("LaunchedEffect(showInlineInspect)") && areaPanelSection.contains("if (!showInlineInspect)"),
+        )
+        assertTrue(
+            "AreaSearchPanel must quantize agentPosition via rememberQuantizedAgentPosition",
+            areaPanelSection.contains("rememberQuantizedAgentPosition(session.agentPosition)"),
+        )
+        assertTrue(
+            "AreaSearchPanel must observe session.scene.structuralRevision",
+            areaPanelSection.contains("session.scene.structuralRevision.collectAsState()"),
+        )
+        assertFalse(
+            "AreaSearchPanel must not run an unconditional 1-second tick++ loop",
+            areaPanelSection.contains("delay(1000)"),
         )
         assertTrue(
             "AreaSearchPanel must debounce queryText by AREA_SEARCH_DEBOUNCE_MS",
@@ -526,5 +544,92 @@ class AreaSearchCoroutineOffloadTest {
             "AddBlockDialog must not run redundant sortedBy { it.distanceMeters }",
             blockDialogSection.contains(".sortedBy { it.distanceMeters }"),
         )
+    }
+
+    @Test
+    fun reactiveAreaSearchDoesNotRerunEverySecondWhenIdleAndRespondsToSceneOrPositionChanges() = runTest {
+        val scene = SceneStore()
+        scene.putForTest(
+            SimObject(localId = 1L, fullId = UUID(1L, 1L), pcode = PCode.PRIM, position = Vec3(130f, 128f, 30f), text = "Bench"),
+        )
+        val agentPositionFlow = MutableStateFlow<Vec3?>(Vec3(128.0f, 128.0f, 30.0f))
+        val searchCalls = AtomicInteger(0)
+
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val frameContext = dispatcher + ImmediateFrameClock
+        val recomposer = Recomposer(frameContext)
+        val recomposerJob = launch(frameContext) { recomposer.runRecomposeAndApplyChanges() }
+        val composition = Composition(EmptyApplier, recomposer)
+
+        fun TestScope.flushCurrent() {
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+        }
+
+        try {
+            runCurrent()
+            Snapshot.sendApplyNotifications()
+            composition.setContent {
+                val refPos by rememberQuantizedAgentPosition(agentPositionFlow)
+                val structuralRevision by scene.structuralRevision.collectAsState()
+                var observedSceneVersion by remember { mutableLongStateOf(scene.version) }
+                var sceneVersionTick by remember { mutableIntStateOf(0) }
+
+                LaunchedEffect(Unit) {
+                    while (true) {
+                        delay(AREA_SEARCH_FALLBACK_POLL_MS)
+                        val currentVersion = scene.version
+                        if (currentVersion != observedSceneVersion) {
+                            observedSceneVersion = currentVersion
+                            sceneVersionTick++
+                        }
+                    }
+                }
+
+                val _results by produceState<List<AreaSearchItem>>(
+                    initialValue = emptyList(),
+                    keys = arrayOf(refPos, structuralRevision, sceneVersionTick),
+                ) {
+                    observedSceneVersion = scene.version
+                    searchCalls.incrementAndGet()
+                    value = AreaSearchEngine.search(
+                        scene = scene,
+                        referencePos = refPos,
+                        query = AreaSearchQuery(),
+                    )
+                }
+            }
+            flushCurrent()
+            assertEquals("Initial mount must run AreaSearchEngine.search once", 1, searchCalls.get())
+
+            // Advance 10 full seconds with no avatar movement, scene change, or filter change.
+            repeat(10) {
+                advanceTimeBy(1_000L)
+                flushCurrent()
+            }
+            assertEquals(
+                "Idle AreaSearchPanel must not re-run AreaSearchEngine.search every second",
+                1,
+                searchCalls.get(),
+            )
+
+            // Adding a scene object bumps structuralRevision and triggers an immediate reactive search.
+            scene.putForTest(
+                SimObject(localId = 2L, fullId = UUID(1L, 2L), pcode = PCode.PRIM, position = Vec3(135f, 128f, 30f), text = "Lamp"),
+            )
+            flushCurrent()
+            assertEquals("Scene structural change must trigger exactly one re-search", 2, searchCalls.get())
+
+            // Moving >= 1.0 m triggers an immediate reactive search.
+            agentPositionFlow.value = Vec3(131.0f, 128.0f, 30.0f)
+            flushCurrent()
+            assertEquals("Quantized position change must trigger exactly one re-search", 3, searchCalls.get())
+        } finally {
+            composition.dispose()
+            recomposer.cancel()
+            recomposerJob.cancel()
+        }
     }
 }
