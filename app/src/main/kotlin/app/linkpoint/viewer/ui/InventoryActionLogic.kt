@@ -160,6 +160,7 @@ data class InventoryActionCapabilities(
     val canEmptyTrashWithConfirm: Boolean,
     val canShare: Boolean = false,
     val requiresNoCopyTransferConfirm: Boolean = false,
+    val hasUnloadedShareSubtree: Boolean = false,
     val canViewProperties: Boolean = false,
     val canUseItemActions: Boolean = false,
 )
@@ -227,6 +228,12 @@ data class InventorySelectionState(
         val pruned = selectedIds.intersect(validIds)
         return if (pruned.size == selectedIds.size) this else copy(selectedIds = pruned)
     }
+
+    fun retainValid(isValid: (UUID) -> Boolean): InventorySelectionState {
+        if (selectedIds.isEmpty()) return this
+        val pruned = selectedIds.filterTo(LinkedHashSet(selectedIds.size), isValid)
+        return if (pruned.size == selectedIds.size) this else copy(selectedIds = pruned)
+    }
 }
 
 /**
@@ -242,6 +249,7 @@ data class InventoryBulkCapabilities(
     val canDetach: Boolean = false,
     val canShare: Boolean = false,
     val requiresNoCopyTransferConfirm: Boolean = false,
+    val hasUnloadedShareSubtree: Boolean = false,
     val hasProtectedSelection: Boolean = false,
 ) {
     val hasAnyAction: Boolean
@@ -1032,9 +1040,13 @@ object InventoryActionLogic {
                 val inCurrentOutfit = state.isCurrentOutfitFolder(folder.id)
                 var hasUnshareableDescendant = false
                 var hasNoCopyDescendant = false
+                var hasUnloadedDescendant = false
                 if (!protected && !inTrash && !isTrashRoot && !inCurrentOutfit) {
                     val subtreeIds = state.subtreeFolderIds(folder.id)
                     for (fid in subtreeIds) {
+                        if (fid !in state.loaded) {
+                            hasUnloadedDescendant = true
+                        }
                         val folderItems = state.items[fid] ?: continue
                         for (item in folderItems) {
                             if (item.isLink || !item.canOwnerTransfer) {
@@ -1063,6 +1075,7 @@ object InventoryActionLogic {
                     canEmptyTrashWithConfirm = isTrashRoot,
                     canShare = canShareFolder,
                     requiresNoCopyTransferConfirm = canShareFolder && hasNoCopyDescendant,
+                    hasUnloadedShareSubtree = canShareFolder && hasUnloadedDescendant,
                     canViewProperties = false,
                     canUseItemActions = false,
                 )
@@ -1116,6 +1129,16 @@ object InventoryActionLogic {
     /**
      * Resolves [selectedIds] to concrete [InventoryTarget]s present in [state], preserving order.
      */
+    fun pruneSelection(
+        selectionState: InventorySelectionState,
+        state: InventoryState,
+    ): InventorySelectionState {
+        if (selectionState.selectedIds.isEmpty()) return selectionState
+        return selectionState.retainValid { id ->
+            id in state.folders || state.findItem(id) != null
+        }
+    }
+
     fun resolveSelectedTargets(
         state: InventoryState,
         selectedIds: Set<UUID>,
@@ -1163,6 +1186,7 @@ object InventoryActionLogic {
         var canDetach = true
         var canShare = true
         var requiresNoCopy = false
+        var hasUnloadedShareSubtree = false
         var hasProtected = false
 
         for (target in targets) {
@@ -1184,6 +1208,7 @@ object InventoryActionLogic {
             if (!caps.canDeletePermanentlyWithConfirm) canDeletePermanently = false
             if (!caps.canShare) canShare = false
             if (caps.requiresNoCopyTransferConfirm) requiresNoCopy = true
+            if (caps.hasUnloadedShareSubtree) hasUnloadedShareSubtree = true
 
             when (target) {
                 is InventoryTarget.Folder -> {
@@ -1217,8 +1242,76 @@ object InventoryActionLogic {
             canDetach = canDetach,
             canShare = canShare,
             requiresNoCopyTransferConfirm = canShare && requiresNoCopy,
+            hasUnloadedShareSubtree = canShare && hasUnloadedShareSubtree,
             hasProtectedSelection = hasProtected,
         )
+    }
+
+    /**
+     * Returns a user-facing explanation when [target] cannot be shared from [state], or `null`
+     * when sharing is currently permitted.
+     */
+    fun shareValidationError(
+        state: InventoryState,
+        target: InventoryTarget,
+    ): String? {
+        val trashId = state.trashFolderId()
+        return when (target) {
+            is InventoryTarget.Folder -> {
+                val folder = target.folder
+                val isTrashRoot = folder.typeDefault == FOLDER_TYPE_TRASH || (trashId != null && folder.id == trashId)
+                when {
+                    state.isProtectedFolder(folder.id) || isProtectedForBulkDelete(state, folder) ->
+                        "System folders cannot be shared."
+
+                    isTrashRoot || state.isFolderInTrash(folder.id) ->
+                        "Move this folder out of Trash before sharing it."
+
+                    state.isCurrentOutfitFolder(folder.id) ->
+                        "Current Outfit folders cannot be shared."
+
+                    else -> {
+                        for (fid in state.subtreeFolderIds(folder.id)) {
+                            for (item in state.items[fid].orEmpty()) {
+                                if (item.isLink) {
+                                    return "Folders containing inventory links cannot be shared directly."
+                                }
+                                if (!item.canOwnerTransfer) {
+                                    return "Folders containing non-transferable items cannot be shared."
+                                }
+                            }
+                        }
+                        null
+                    }
+                }
+            }
+
+            is InventoryTarget.Item -> {
+                val item = target.item
+                when {
+                    state.isItemInCurrentOutfit(item) -> "Items in Current Outfit cannot be shared directly."
+                    state.isItemInTrash(item) -> "Move this item out of Trash before sharing it."
+                    item.isLink -> "Inventory links cannot be shared directly."
+                    !item.canOwnerTransfer -> "This item is not transferable."
+                    else -> null
+                }
+            }
+        }
+    }
+
+    /**
+     * Returns the first user-facing blocking reason when [targets] cannot be bulk-shared from
+     * [state], or `null` when all selected targets are shareable.
+     */
+    fun bulkShareValidationError(
+        state: InventoryState,
+        targets: List<InventoryTarget>,
+    ): String? {
+        for (target in targets) {
+            val reason = shareValidationError(state, target)
+            if (reason != null) return reason
+        }
+        return null
     }
 
     /**

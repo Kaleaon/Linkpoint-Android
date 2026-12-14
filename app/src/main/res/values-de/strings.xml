@@ -83,6 +83,8 @@
     <string name="inventory_share_nocopy_confirm">Geben Sie Position</string>
     <string name="inventory_share_success">Angeboten \"%1$s\" zu %2$s.</string>
     <string name="inventory_share_failed">Item konnte nicht geteilt werden.</string>
+    <string name="inventory_share_verifying_subfolders">Unterordnerinhalte werden geprüft…</string>
+    <string name="inventory_share_subtree_load_failed">Nicht alle Unterordnerinhalte konnten geladen werden. Versuche es vor dem Teilen erneut.</string>
     <string name="inventory_properties_title">Artikeleigenschaften</string>
     <string name="inventory_properties_creator">Schöpfer</string>
     <string name="inventory_properties_copied_uuid">%1$s in die Zwischenablage kopiert.</string>
@@ -701,6 +703,8 @@
         <item quantity="one">%1$d Einstellungskategorie auf Standardwerte zurückgesetzt</item>
         <item quantity="other">%1$d Einstellungskategorien auf Standardwerte zurückgesetzt</item>
     </plurals>
+    <string name="settings_graphics_max_texture_res_title">Maximale Texturauflösung</string>
+    <string name="settings_graphics_max_texture_res_summary">Begrenzt die dekodierte Größe von Welt- und Avatar-Texturen (auf GPU-Hardwaregrenzen) für Schärfe und Speicherbalance</string>
     <string name="frame_rate_cap_title">Bildratenlimit</string>
     <string name="frame_rate_cap_summary">Begrenzt die Viewport-FPS unabhängig vom Energiesparmodus, ohne Renderauflösung oder visuelle Effekte zu verringern. Niedrigere Energiegrenzen haben weiterhin Vorrang.</string>
     <string name="frame_rate_cap_auto">Auto</string>
@@ -710,4 +714,36 @@
     <string name="frame_rate_cap_60">60 FPS</string>
     <string name="diagnostics_copy_system_info">Systeminfos kopieren</string>
     <string name="diagnostics_system_info_copied">Systeminfos in die Zwischenablage kopiert.</string>
+    <string name="notif_channel_radar_alerts_name">Radar-Präsenz</string>
+    <string name="notif_channel_radar_alerts_desc">Ankunft und Abreise von Avataren auf dem Radar, während Linkpoint im Hintergrund läuft</string>
+    <string name="sound_notif_channel_radar_alerts_title">Radar-Präsenz</string>
+    <string name="sound_notif_channel_radar_alerts_desc">Ankunft und Abreise von Avataren auf dem Radar</string>
+    <string name="radar_alert_notice_title">Radar-Präsenz</string>
+    <string name="radar_alert_anonymous_resident">Jemand</string>
+    <string name="radar_alert_unknown_resident">Ein Einwohner</string>
+    <string name="radar_alert_entered_chat_range_dist">%1$s hat die Chat-Reichweite betreten (%2$d m)</string>
+    <string name="radar_alert_entered_chat_range">%1$s hat die Chat-Reichweite betreten</string>
+    <string name="radar_alert_left_chat_range_dist">%1$s hat die Chat-Reichweite verlassen (%2$d m)</string>
+    <string name="radar_alert_left_chat_range">%1$s hat die Chat-Reichweite verlassen</string>
+    <string name="radar_alert_entered_draw_distance_dist">%1$s hat die Sichtweite betreten (%2$d m)</string>
+    <string name="radar_alert_entered_draw_distance">%1$s hat die Sichtweite betreten</string>
+    <string name="radar_alert_left_draw_distance_dist">%1$s hat die Sichtweite verlassen (%2$d m)</string>
+    <string name="radar_alert_left_draw_distance">%1$s hat die Sichtweite verlassen</string>
+    <string name="radar_alert_entered_region">%1$s hat die Region betreten</string>
+    <string name="radar_alert_left_region">%1$s hat die Region verlassen</string>
+    <string name="radar_alerts_chip_label">Hinweise</string>
+    <string name="radar_alerts_sheet_title">Radar-Präsenzhinweise</string>
+    <string name="radar_alerts_section_zones">Hinweiszonen</string>
+    <string name="radar_alerts_section_delivery">Zustellung</string>
+    <string name="radar_alert_chat_range_title">Chat-Reichweite (20 m)</string>
+    <string name="radar_alert_chat_range_desc">Benachrichtigen, wenn Avatare die Sprechreichweite betreten oder verlassen</string>
+    <string name="radar_alert_draw_distance_title">Sichtweite</string>
+    <string name="radar_alert_draw_distance_desc">Benachrichtigen, wenn Avatare die Sichtweite überschreiten</string>
+    <string name="radar_alert_region_title">Region betreten &amp; verlassen</string>
+    <string name="radar_alert_region_desc">Benachrichtigen, wenn Avatare in der Region ankommen oder sie verlassen</string>
+    <string name="radar_alert_local_chat_title">Hinweise im lokalen Chat</string>
+    <string name="radar_alert_toast_title">Schwebende Hinweise</string>
+    <string name="radar_alert_sound_title">Vordergrund-Hinweiston</string>
+    <string name="radar_alert_background_title">Hintergrundbenachrichtigungen</string>
+    <string name="radar_alert_background_desc">Standardmäßig aus, um Störungen zu reduzieren</string>
 </resources>

@@ -2231,6 +2231,20 @@ class AccessibleControlsTest {
                 reducedMotion = true,
             ),
         )
+        assertFalse(
+            AccessibleControlsDefaults.shouldRunDecorativeAnimation(
+                requested = true,
+                reducedMotion = false,
+                decorativeMotionAllowed = false,
+            ),
+        )
+        assertTrue(
+            AccessibleControlsDefaults.shouldRunDecorativeAnimation(
+                requested = true,
+                reducedMotion = false,
+                decorativeMotionAllowed = true,
+            ),
+        )
     }
 
     @Test
