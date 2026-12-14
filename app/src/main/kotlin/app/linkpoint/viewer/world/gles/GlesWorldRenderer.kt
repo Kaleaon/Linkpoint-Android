@@ -92,8 +92,10 @@ import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.MultiHudState
 import app.linkpoint.viewer.world.NativeTextureCompressor
+import app.linkpoint.viewer.world.PendingBudgetSignal
 import app.linkpoint.viewer.world.PendingGpuCacheFlushSignal
 import app.linkpoint.viewer.world.PendingTrimSignal
+import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderThreadTrimDispatcher
 import app.linkpoint.viewer.world.TerrainLodPolicy
@@ -111,9 +113,11 @@ import app.linkpoint.viewer.world.WorldSurfaceView
 import app.linkpoint.viewer.world.effectiveWorldLodFactor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
+import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
+import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
@@ -192,8 +196,10 @@ class GlesWorldRenderer(
     )
 
     private var lastRegionHandle = 0L
+    private val deviceMemoryProfile: DeviceMemoryProfile = RenderBackendProbe.detectDeviceMemoryProfile(context)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pendingTrim = PendingTrimSignal()
+    private val pendingBudget = PendingBudgetSignal()
     private val pendingGpuCacheFlush = PendingGpuCacheFlushSignal()
     private val trimDispatcher = RenderThreadTrimDispatcher(
         pendingTrim = pendingTrim,
@@ -496,7 +502,10 @@ class GlesWorldRenderer(
     private var viewportWidth = 1
     private var viewportHeight = 1
     private var aspect = 1f
-    private var pendingVramBudgetBytes: Long = memoryBudgetProfile.gpuTextureBudgetBytes
+
+    @Volatile
+    private var lastResolvedBudget: RenderMemoryBudget =
+        RenderMemoryBudget.forVramBudgetMb(RenderMemoryBudget.DEFAULT_VRAM_BUDGET_MB, deviceMemoryProfile)
 
     private var ownLocalId: Long? = null
     private var targetX = 128f
@@ -673,22 +682,15 @@ class GlesWorldRenderer(
     )
 
     override fun setVramBudgetMb(mb: Int) {
-        val (probedTotalMemBytes, isLowRam) = app.linkpoint.viewer.world.DeviceCapabilityProbe.probeMemory(context)
-        val totalMemBytes = if (probedTotalMemBytes > 0L) probedTotalMemBytes else memoryBudgetProfile.totalDeviceRamBytes
-        val profile = MemoryBudgetProfile.forDevice(
-            maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
-            totalDeviceRamBytes = totalMemBytes,
-            vramBudgetMb = mb,
-            isLowRamDevice = isLowRam || memoryBudgetProfile.isLowRamDevice,
+        if (destroyed) return
+        val budget = RenderMemoryBudget.forVramBudgetMb(mb, deviceMemoryProfile)
+        lastResolvedBudget = budget
+        pendingBudget.request(budget)
+        sharedPool.configureDeviceMemory(
+            totalMemBytes = deviceMemoryProfile.totalPhysicalRamBytes,
+            isLowRamDevice = deviceMemoryProfile.isLowRamDevice,
         )
-        val bytes = profile.gpuTextureBudgetBytes
-        pendingVramBudgetBytes = bytes
-        textures?.budgetBytes = bytes
-        primCache.updateLimits(profile.gpuPrimCacheEntries, profile.gpuPrimCacheBytes)
-        meshCache.updateLimits(profile.gpuMeshCacheEntries, profile.gpuMeshCacheBytes)
-        sculptCache.updateLimits(profile.gpuSculptCacheEntries, profile.gpuSculptCacheBytes)
-        sharedPool.configureDeviceMemory(totalMemBytes, profile.isLowRamDevice)
-        sharedPool.applyBudgetProfile(profile)
+        sharedPool.applyBudget(budget)
     }
 
     override fun setAvatarComplexitySettings(
@@ -929,7 +931,7 @@ class GlesWorldRenderer(
                 compressionProfile = glContext.compressionProfile,
                 blockCompressor = NativeTextureCompressor.takeIf { it.isAvailable },
             ).also {
-                it.budgetBytes = pendingVramBudgetBytes
+                it.budgetBytes = lastResolvedBudget.gpuTextureBudgetBytes
                 it.initFallbacks()
             }
         val lib = GlesShaderLibrary(preferEs3 = glContext.isEs3).also { it.compileCore() }
@@ -1147,6 +1149,7 @@ class GlesWorldRenderer(
             }
         }
         drainPendingTrim()
+        drainPendingBudget()
         drainPendingGpuCacheFlush()
         val selfId = session.selfId
         val selfAv = selfId?.let { session.scene.findByFullId(it)?.takeIf { o -> o.isAvatar } }
@@ -3705,6 +3708,18 @@ class GlesWorldRenderer(
         if (aggressive) {
             pickingSupport.clearSculptFaceCache()
         }
+    }
+
+    private fun drainPendingBudget() {
+        val budget = pendingBudget.consume() ?: return
+        textures?.applyBudgetBytes(budget.gpuTextureBudgetBytes)
+        val activeBuffers = collectActiveMeshBuffers()
+        primCache.resize(budget.maxPrimEntries, budget.maxPrimBytes, activeBuffers)
+        meshCache.resize(budget.maxMeshEntries, budget.maxMeshBytes, activeBuffers)
+        sculptCache.resize(budget.maxSculptEntries, budget.maxSculptBytes, activeBuffers)
+        primCache.sweepPending(activeBuffers) { it.destroy() }
+        meshCache.sweepPending(activeBuffers) { it.destroy() }
+        sculptCache.sweepPending(activeBuffers) { it.destroy() }
     }
 
     private fun drainPendingGpuCacheFlush() {

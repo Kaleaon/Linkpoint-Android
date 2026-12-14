@@ -165,6 +165,34 @@ class MeshFetcherTest {
         }
     }
 
+    @Test fun updateCacheLimitsEvictsExcessRawAndDecodedEntriesImmediately() = runBlocking {
+        val asset = twoLodAsset()
+        val (f, scope) = fetcher(asset = asset)
+        try {
+            val ids = List(4) { UUID(10L, it.toLong() + 1L) }
+            for (meshId in ids) {
+                assertNotNull(f.request(meshId)!!.await().getOrThrow())
+            }
+            assertEquals(4, f.loadedMeshes().size)
+
+            // Touch ids[0] so ids[1] and ids[2] are oldest in decoded LRU.
+            assertNotNull(f.peek(ids[0]))
+
+            // Limit raw cache to 1 asset (keeps newest raw ids[3]) and decoded cache to 2 entries (keeps ids[3] and touched ids[0]).
+            val targetRawBytes = asset.size.toLong()
+            f.updateCacheLimits(maxRawCacheBytes = targetRawBytes, maxDecodedEntries = 2)
+
+            assertEquals(targetRawBytes, f.maxRawCacheBytes)
+            assertEquals(2, f.maxDecodedEntries)
+            assertNull("oldest decoded mesh ids[1] must be evicted", f.peek(ids[1]))
+            assertNull("second oldest decoded mesh ids[2] must be evicted from raw and decoded caches", f.peek(ids[2]))
+            assertNotNull("recently touched ids[0] must stay decoded", f.peek(ids[0]))
+            assertNotNull("newest ids[3] must stay decoded", f.peek(ids[3]))
+        } finally {
+            scope.cancel()
+        }
+    }
+
     @Test fun decodedMeshLruEvictsWhenEstimatedBytesExceedCapBelowEntryLimit() = runBlocking {
         val asset = twoLodAsset()
         val http = FakeHttp { url, _ ->
