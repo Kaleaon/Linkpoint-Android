@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -134,7 +136,8 @@ fun LinkpointStateBlock(
     val accentBarColor: Color? = when (kind) {
         StateBlockKind.ERROR -> cs.error
         StateBlockKind.OFFLINE -> lp.warn
-        StateBlockKind.EMPTY, StateBlockKind.LOADING, StateBlockKind.STALE -> null
+        StateBlockKind.STALE -> cs.onSurfaceVariant
+        StateBlockKind.EMPTY, StateBlockKind.LOADING -> null
     }
     val clampedProgress = StatePrimitivesDefaults.clampProgress(progress)
 
@@ -158,6 +161,7 @@ fun LinkpointStateBlock(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),

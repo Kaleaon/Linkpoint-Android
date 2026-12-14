@@ -1,14 +1,18 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.HudPick
 import app.linkpoint.core.scene.Vec3
 
-/** Per-HUD layout override (scale factor + pan offsets in HUD view units). */
+/** Per-HUD layout transform (effective scale factor, pan offsets, and viewport edge padding). */
 data class HudLayoutTransform(
     val scaleFactor: Float = 1f,
     val offsetX: Float = 0f,
     val offsetY: Float = 0f,
+    val paddingH: Float = 0f,
+    val paddingTop: Float = 0f,
+    val paddingBottom: Float = 0f,
 )
 
 /** Result of hit-testing a visible HUD prim at a screen coordinate. */
@@ -38,6 +42,10 @@ class MultiHudState(
     private val visible = LinkedHashSet<Long>()
     private val layouts = HashMap<Long, HudLayoutTransform>()
     private var lastWornIds: Set<Long> = emptySet()
+    private var globalScaleFactor: Float = 1f
+    private var globalPaddingH: Float = 0f
+    private var globalPaddingTop: Float = 0f
+    private var globalPaddingBottom: Float = 0f
 
     @Volatile var visibleHudIds: List<Long> = emptyList()
         private set
@@ -53,7 +61,16 @@ class MultiHudState(
         get() = activeEditHudId ?: visibleHudIds.lastOrNull()
 
     fun transformFor(id: Long): HudLayoutTransform = synchronized(lock) {
-        layouts[id] ?: HudLayoutTransform()
+        val raw = layouts[id] ?: HudLayoutTransform()
+        val effectiveScale = (raw.scaleFactor * globalScaleFactor).coerceIn(minScale, maxScale)
+        HudLayoutTransform(
+            scaleFactor = effectiveScale,
+            offsetX = raw.offsetX,
+            offsetY = raw.offsetY,
+            paddingH = globalPaddingH,
+            paddingTop = globalPaddingTop,
+            paddingBottom = globalPaddingBottom,
+        )
     }
 
     fun layoutSnapshots(): Map<Long, HudLayoutTransform> = synchronized(lock) {
@@ -61,8 +78,41 @@ class MultiHudState(
     }
 
     fun activeTransform(): HudLayoutTransform {
-        val target = displayedHudId ?: return HudLayoutTransform()
+        val target = displayedHudId ?: return HudLayoutTransform(
+            scaleFactor = globalScaleFactor.coerceIn(minScale, maxScale),
+            paddingH = globalPaddingH,
+            paddingTop = globalPaddingTop,
+            paddingBottom = globalPaddingBottom,
+        )
         return transformFor(target)
+    }
+
+    /**
+     * Updates the global HUD scale multiplier and normalized viewport edge padding applied across
+     * every visible worn HUD attachment. Returns `true` when any value changed.
+     */
+    fun setGlobalLayout(
+        globalScale: Float,
+        paddingH: Float,
+        paddingTop: Float,
+        paddingBottom: Float,
+    ): Boolean = synchronized(lock) {
+        val nextScale = if (globalScale.isFinite()) globalScale.coerceIn(minScale, maxScale) else 1f
+        val nextH = if (paddingH.isFinite()) paddingH.coerceIn(0f, HudLayout.MAX_EDGE_PADDING) else 0f
+        val nextTop = if (paddingTop.isFinite()) paddingTop.coerceIn(0f, HudLayout.MAX_EDGE_PADDING) else 0f
+        val nextBottom = if (paddingBottom.isFinite()) paddingBottom.coerceIn(0f, HudLayout.MAX_EDGE_PADDING) else 0f
+        val changed = nextScale != globalScaleFactor ||
+            nextH != globalPaddingH ||
+            nextTop != globalPaddingTop ||
+            nextBottom != globalPaddingBottom
+        if (changed) {
+            globalScaleFactor = nextScale
+            globalPaddingH = nextH
+            globalPaddingTop = nextTop
+            globalPaddingBottom = nextBottom
+            stateRevision++
+        }
+        changed
     }
 
     /**
