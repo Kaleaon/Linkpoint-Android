@@ -1164,4 +1164,162 @@ class WorldInputTest {
         assertFalse(controller.hardwareActive.value)
         assertFalse(controller.axes.value.hardwareActive)
     }
+
+    @Test
+    fun shiftFallbackSupportsDiagonalStrafingAndVerticalMovement() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        // Diagonal forward-left strafe: Shift+A followed by Shift+W.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_A, down = true, shift = true))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true, shift = true))
+        assertEquals(1f, controller.axes.value.moveStrafe, 1e-4f)
+        assertEquals(1f, controller.axes.value.moveForward, 1e-4f)
+        assertEquals(0f, controller.axes.value.turnYaw, 1e-4f)
+
+        // Release W while still holding Shift+A -> forward clears, strafe continues.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = false, shift = true))
+        assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+        assertEquals(1f, controller.axes.value.moveStrafe, 1e-4f)
+
+        // Vertical flight/jump/crouch while strafing: E / PgUp and C / PgDn.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_E, down = true, shift = true))
+        assertEquals(1f, controller.axes.value.moveUp, 1e-4f)
+        assertEquals(1f, controller.axes.value.moveStrafe, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_E, down = false, shift = true))
+        assertEquals(0f, controller.axes.value.moveUp, 1e-4f)
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_PAGE_UP, down = true, shift = true))
+        assertEquals(1f, controller.axes.value.moveUp, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_PAGE_UP, down = false, shift = true))
+        assertEquals(0f, controller.axes.value.moveUp, 1e-4f)
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_C, down = true, shift = true))
+        assertEquals(-1f, controller.axes.value.moveUp, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_C, down = false, shift = true))
+        assertEquals(0f, controller.axes.value.moveUp, 1e-4f)
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_PAGE_DOWN, down = true, shift = true))
+        assertEquals(-1f, controller.axes.value.moveUp, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_PAGE_DOWN, down = false, shift = true))
+        assertEquals(0f, controller.axes.value.moveUp, 1e-4f)
+
+        // Release Shift+A, then test backward-right strafe with Shift+D + Shift+S and arrow keys.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_A, down = false, shift = true))
+        assertEquals(0f, controller.axes.value.moveStrafe, 1e-4f)
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_D, down = true, shift = true))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_S, down = true, shift = true))
+        assertEquals(-1f, controller.axes.value.moveStrafe, 1e-4f)
+        assertEquals(-1f, controller.axes.value.moveForward, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_S, down = false, shift = true))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_D, down = false, shift = true))
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = true, shift = true))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = true, shift = true))
+        assertEquals(1f, controller.axes.value.moveStrafe, 1e-4f)
+        assertEquals(1f, controller.axes.value.moveForward, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_UP, down = false, shift = true))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_DOWN, down = true, shift = true))
+        assertEquals(-1f, controller.axes.value.moveForward, 1e-4f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_DOWN, down = false, shift = true))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_DPAD_LEFT, down = false, shift = true))
+        assertEquals(0f, controller.axes.value.moveStrafe, 1e-4f)
+        assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+    }
+
+    @Test
+    fun releasingShiftDuringDiagonalStrafeClearsStrafeWhileKeepingForwardActive() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        // Hold Shift+A (STRAFE_LEFT) and Shift+W (fallback MOVE_FORWARD).
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_A, down = true, shift = true))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true, shift = true))
+        assertEquals(1f, controller.axes.value.moveStrafe, 1e-4f)
+        assertEquals(1f, controller.axes.value.moveForward, 1e-4f)
+
+        // Lifting Shift clears STRAFE_LEFT (which requires Shift) but keeps MOVE_FORWARD active.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_SHIFT_LEFT, down = false, shift = false))
+        assertEquals(0f, controller.axes.value.moveStrafe, 1e-4f)
+        assertEquals(1f, controller.axes.value.moveForward, 1e-4f)
+
+        // Releasing W afterwards clears MOVE_FORWARD cleanly.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = false, shift = false))
+        assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+    }
+
+    @Test
+    fun shiftFallbackPreservesExactModifiersNonHoldActionsAndGlobalStrictMatching() {
+        val controller = WorldInputController(InputConfig.DEFAULT)
+        controller.worldActive = true
+        controller.viewportFocused = true
+
+        val emittedActions = ArrayList<WorldAction>()
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
+        val job = scope.launch { controller.actions.collect { emittedActions += it } }
+        try {
+            // Exact Shift bindings still take precedence: Shift+A -> STRAFE_LEFT, Shift+D -> STRAFE_RIGHT,
+            // Shift+Esc -> RELEASE_CONTROLS, Shift+Tab -> focus traversal (returns false).
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_A, down = true, shift = true))
+            assertEquals(1f, controller.axes.value.moveStrafe, 1e-4f)
+            assertEquals(0f, controller.axes.value.turnYaw, 1e-4f)
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_A, down = false, shift = true))
+
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_D, down = true, shift = true))
+            assertEquals(-1f, controller.axes.value.moveStrafe, 1e-4f)
+            assertEquals(0f, controller.axes.value.turnYaw, 1e-4f)
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_D, down = false, shift = true))
+
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_ESCAPE, down = true, shift = true))
+            assertEquals(listOf(WorldAction.RELEASE_CONTROLS), emittedActions)
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_TAB, down = true, shift = true))
+
+            // Non-holdable movement (Shift+F -> TOGGLE_FLY) and non-movement holdable (Shift+Space -> PRIMARY_FIRE)
+            // must not fall back.
+            emittedActions.clear()
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_F, down = true, shift = true))
+            assertTrue(emittedActions.isEmpty())
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_SPACE, down = true, shift = true))
+            assertFalse(controller.axes.value.primaryFire)
+
+            // Ctrl or Alt combinations must never fall back to movement:
+            // Shift+Ctrl+S -> SIT_OR_STAND, Shift+Alt+S -> SIT_ON_GROUND, Shift+Ctrl+W / Shift+Alt+W -> unbound.
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_S, down = true, shift = true, ctrl = true))
+            assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+            assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_S, down = true, shift = true, alt = true))
+            assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+            assertEquals(listOf(WorldAction.SIT_OR_STAND, WorldAction.SIT_ON_GROUND), emittedActions)
+
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true, shift = true, ctrl = true))
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true, shift = true, alt = true))
+            assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+
+            // Even if SIT_OR_STAND and SIT_ON_GROUND are cleared, Shift+Ctrl+S and Shift+Alt+S must not fall back.
+            val withoutSitBindings = InputConfig.DEFAULT
+                .withKeyBinding(WorldAction.SIT_OR_STAND, chord = null, slot = 0)
+                .withKeyBinding(WorldAction.SIT_ON_GROUND, chord = null, slot = 0)
+            controller.updateConfig(withoutSitBindings)
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_S, down = true, shift = true, ctrl = true))
+            assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_S, down = true, shift = true, alt = true))
+            assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+
+            // dispatchGlobalActionDirect keeps strict exact matching (no Shift fallback).
+            var triggered = 0
+            assertFalse(
+                controller.dispatchGlobalActionDirect(
+                    keyCode = KeyEvent.KEYCODE_W,
+                    down = true,
+                    shift = true,
+                    targetAction = WorldAction.MOVE_FORWARD,
+                    onTriggered = { triggered++ },
+                ),
+            )
+            assertEquals(0, triggered)
+        } finally {
+            job.cancel()
+        }
+    }
 }
