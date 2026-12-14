@@ -99,6 +99,12 @@
     <string name="settings_graphics_settings_save_custom_graphics_profiles_e">Guardar perfiles gráficos personalizados (por ejemplo, Clubbing, Sailing, Photography) para cambiar en un solo toque.</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">Interruptor entre el motor Filament PBR y Linkpoint Lumiya de inspiración OpenGL ES 3.0 (con retroceso automático ES 2.0).</string>
     <string name="settings_graphics_settings_reset_graphics_to_recommended">Reiniciar gráficos a recomendados (%1$s)</string>
+    <string name="settings_graphics_settings_reset_graphics_to_recommended_cd">Restablecer la calidad gráfica al ajuste recomendado %1$s</string>
+    <string name="settings_graphics_settings_detected_tier">Nivel del dispositivo detectado: %1$s · Recomendado: %2$s</string>
+    <string name="settings_graphics_tier_low_ram">RAM baja</string>
+    <string name="settings_graphics_tier_budget">Económico</string>
+    <string name="settings_graphics_tier_mid_range">Gama media</string>
+    <string name="settings_graphics_tier_high_end">Gama alta</string>
     <string name="settings_graphics_settings_save_graphics_preset">Guardar Gráficos Preset</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">Almacene su actual distancia de sorteo, LOD, Sombras, Flujo, Cielo, VRAM y ARC como un preset reutilizable.</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">Nombre del teléfono (por ejemplo, Clubbing, Photo)</string>

@@ -61,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.DevicePerformanceTier
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -273,6 +274,17 @@ internal fun GraphicsSettingsPanel(
         resolveRenderBackendCapabilities(renderBackendStatus)
     }
 
+    val recommendedPreset = host.recommendedGraphicsPreset
+    val deviceCapabilityProfile = host.deviceCapabilityProfile
+    val detectedTierLabel = stringResource(
+        when (deviceCapabilityProfile.tier) {
+            DevicePerformanceTier.LOW_RAM -> R.string.settings_graphics_tier_low_ram
+            DevicePerformanceTier.BUDGET -> R.string.settings_graphics_tier_budget
+            DevicePerformanceTier.MID_RANGE -> R.string.settings_graphics_tier_mid_range
+            DevicePerformanceTier.HIGH_END -> R.string.settings_graphics_tier_high_end
+        },
+    )
+
     val snapshot = remember(
         drawDistanceMeters,
         maxDrawnObjects,
@@ -290,6 +302,10 @@ internal fun GraphicsSettingsPanel(
         antiAliasingMode,
         ssaoQuality,
         ssrEnabled,
+        keepWorldInBackground,
+        predictivePreloading,
+        auroraSettings.godRaysEnabled,
+        auroraSettings.skyAuroraEnabled,
     ) {
         GraphicsQualitySnapshot(
             drawDistanceMeters = drawDistanceMeters,
@@ -308,6 +324,10 @@ internal fun GraphicsSettingsPanel(
             antiAliasingMode = antiAliasingMode,
             ssaoQuality = ssaoQuality,
             ssrEnabled = ssrEnabled,
+            keepWorldSceneInBackground = keepWorldInBackground,
+            predictiveTexturePreloading = predictivePreloading,
+            auroraGodRaysEnabled = auroraSettings.godRaysEnabled,
+            auroraSkyEnabled = auroraSettings.skyAuroraEnabled,
         )
     }
 
@@ -343,7 +363,10 @@ internal fun GraphicsSettingsPanel(
             ) {
                 Icon(
                     imageVector = Icons.Filled.RestartAlt,
-                    contentDescription = "Reset graphics quality to recommended Mid preset",
+                    contentDescription = stringResource(
+                        R.string.settings_graphics_settings_reset_graphics_to_recommended_cd,
+                        recommendedPreset.label,
+                    ),
                 )
             }
         },
@@ -400,6 +423,16 @@ internal fun GraphicsSettingsPanel(
 
         // ---- 1. Second Life 7-step Quality & Speed Master Slider ----
         ThemedSectionTitle("Quality and Speed (Low to Ultra)")
+        Text(
+            text = stringResource(
+                R.string.settings_graphics_settings_detected_tier,
+                detectedTierLabel,
+                recommendedPreset.label,
+            ),
+            style = MaterialTheme.typography.labelSmall,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("settings_graphics_detected_tier"),
+        )
 
         ThemedLabeledSlider(
             label = "Performance vs. Quality",
@@ -1080,7 +1113,7 @@ internal fun GraphicsSettingsPanel(
                 .testTag("settings_graphics_reset_button"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
-            Text(stringResource(R.string.settings_graphics_settings_reset_graphics_to_recommended, GraphicsPreset.RECOMMENDED.label))
+            Text(stringResource(R.string.settings_graphics_settings_reset_graphics_to_recommended, recommendedPreset.label))
         }
     }
 
