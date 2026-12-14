@@ -20,6 +20,7 @@ FIXTURE_DIRS = (
 )
 
 FIXTURE_FILES = (
+    ".coderabbit.yaml",
     "AGENTS.md",
     "app/src/main/AndroidManifest.xml",
     "docs/AUTO-PUBLISH.md",
@@ -286,6 +287,102 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("all actions/cache* references must pin one uniform commit SHA", result.stderr)
         self.assertIn("caa296126883cff596d87d8935842f9db880ef25", result.stderr)
+
+    def test_fails_when_main_ruleset_disables_review_thread_resolution(self) -> None:
+        fixture = self._create_repo_fixture()
+        ruleset_path = fixture / ".github/rulesets/main-protection.json"
+        content = ruleset_path.read_text(encoding="utf-8")
+        target = '"required_review_thread_resolution": true'
+        self.assertIn(target, content)
+        ruleset_path.write_text(
+            content.replace(target, '"required_review_thread_resolution": false', 1),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("pull_request.required_review_thread_resolution must be true", result.stderr)
+
+    def test_fails_when_main_ruleset_disables_dismiss_stale_reviews(self) -> None:
+        fixture = self._create_repo_fixture()
+        ruleset_path = fixture / ".github/rulesets/main-protection.json"
+        content = ruleset_path.read_text(encoding="utf-8")
+        target = '"dismiss_stale_reviews_on_push": true'
+        self.assertIn(target, content)
+        ruleset_path.write_text(
+            content.replace(target, '"dismiss_stale_reviews_on_push": false', 1),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("pull_request.dismiss_stale_reviews_on_push must be true", result.stderr)
+
+    def test_fails_when_shared_branches_ruleset_includes_deletion_or_pull_request(self) -> None:
+        for forbidden_rule in ("deletion", "pull_request"):
+            with self.subTest(forbidden_rule=forbidden_rule):
+                fixture = self._create_repo_fixture()
+                ruleset_path = fixture / ".github/rulesets/shared-branches-protection.json"
+                content = ruleset_path.read_text(encoding="utf-8")
+                target = '    {\n      "type": "non_fast_forward"\n    }'
+                replacement = (
+                    '    {\n      "type": "non_fast_forward"\n    },\n'
+                    f'    {{\n      "type": "{forbidden_rule}"\n    }}'
+                )
+                self.assertIn(target, content)
+                ruleset_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(
+                    f'shared-branches-protection.json: must exclude rule "{forbidden_rule}"',
+                    result.stderr,
+                )
+
+    def test_fails_when_shared_branches_ruleset_omits_non_fast_forward(self) -> None:
+        fixture = self._create_repo_fixture()
+        ruleset_path = fixture / ".github/rulesets/shared-branches-protection.json"
+        content = ruleset_path.read_text(encoding="utf-8")
+        target = '    {\n      "type": "non_fast_forward"\n    }'
+        self.assertIn(target, content)
+        ruleset_path.write_text(content.replace(target, "", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            'shared-branches-protection.json: missing required rule "non_fast_forward"',
+            result.stderr,
+        )
+
+    def test_fails_when_coderabbit_disables_request_changes_workflow(self) -> None:
+        fixture = self._create_repo_fixture()
+        config_path = fixture / ".coderabbit.yaml"
+        content = config_path.read_text(encoding="utf-8")
+        target = "  request_changes_workflow: true"
+        self.assertIn(target, content)
+        config_path.write_text(
+            content.replace(target, "  request_changes_workflow: false", 1),
+            encoding="utf-8",
+        )
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(".coderabbit.yaml: reviews.request_changes_workflow must be true", result.stderr)
+
+    def test_fails_when_pre_push_omits_ancestry_check(self) -> None:
+        fixture = self._create_repo_fixture()
+        hook_path = fixture / ".githooks/pre-push"
+        content = hook_path.read_text(encoding="utf-8")
+        target = "git merge-base --is-ancestor"
+        self.assertIn(target, content)
+        hook_path.write_text(content.replace(target, "true", 1), encoding="utf-8")
+
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            ".githooks/pre-push: must enforce non-fast-forward ancestry checks with git merge-base --is-ancestor",
+            result.stderr,
+        )
 
     def test_fails_when_main_protection_omits_merge_queue_rule(self) -> None:
         fixture = self._create_repo_fixture()

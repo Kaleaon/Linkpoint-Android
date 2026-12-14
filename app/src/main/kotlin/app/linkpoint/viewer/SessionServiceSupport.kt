@@ -6,9 +6,12 @@ import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
 import app.linkpoint.core.model.ConnectionState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /**
  * Foreground service capability flags resolved in pure Kotlin and mapped to Android
@@ -321,16 +324,18 @@ class PowerAndWifiLockManager(
         get() = synchronized(lock) { activeWakeReasons.keys.toSet() }
 
     /**
-     * Acquires the Wi-Fi lock iff [keepWifiOn] is enabled, [sessionActive] is true, and
-     * [agentPaused] is false; otherwise releases it immediately.
+     * Acquires the Wi-Fi lock iff [sessionActive] is true and either [keepWifiOn] or
+     * [voiceContinuityActive] is enabled; otherwise releases it immediately.
      */
     fun syncWifiLock(
         keepWifiOn: Boolean,
         sessionActive: Boolean,
         agentPaused: Boolean = false,
+        voiceContinuityActive: Boolean = false,
     ) {
+        val _ = agentPaused
         synchronized(lock) {
-            val want = keepWifiOn && sessionActive && !agentPaused
+            val want = sessionActive && (keepWifiOn || voiceContinuityActive)
             if (want) {
                 val handle = wifiLock ?: runCatching { wifiLockFactory() }.getOrNull()?.also { wifiLock = it }
                 if (handle != null && !handle.isHeld) {
@@ -475,6 +480,43 @@ class PowerAndWifiLockManager(
 }
 
 internal const val SESSION_RECONNECTING_WAKE_LOCK_REASON = "session_reconnecting"
+internal const val DOZE_EXIT_WAKE_LOCK_REASON = "doze_exit_probe"
+internal const val DOZE_EXIT_WAKE_LOCK_TIMEOUT_MS = 15_000L
+
+/**
+ * Coordinates Doze-exit / maintenance-window recovery:
+ * 1. Immediately wakes any stalled [app.linkpoint.core.net.AutoReconnectController] backoff delay.
+ * 2. When a session is `CONNECTED` or `RECONNECTING`, runs a coalesced circuit liveness probe
+ *    under a bounded [PowerAndWifiLockManager.withWakeLock] timeout.
+ */
+internal class DozeExitRecoveryCoordinator(
+    private val scope: CoroutineScope,
+    private val connectionStateProvider: () -> ConnectionState,
+    private val wakeAutoReconnect: () -> Unit,
+    private val withWakeLock: suspend (reason: String, timeoutMs: Long, block: suspend () -> Unit) -> Unit,
+    private val probeSession: suspend () -> Unit,
+    private val onDozeExitBreadcrumb: (ConnectionState) -> Unit = {},
+) {
+    private val probeLock = Any()
+    private var activeProbeJob: kotlinx.coroutines.Job? = null
+
+    fun onDozeExited() {
+        val state = connectionStateProvider()
+        onDozeExitBreadcrumb(state)
+        wakeAutoReconnect()
+        if (state != ConnectionState.CONNECTED && state != ConnectionState.RECONNECTING) return
+        synchronized(probeLock) {
+            if (activeProbeJob?.isActive == true) return
+            activeProbeJob = scope.launch {
+                val _ = runCatching {
+                    withWakeLock(DOZE_EXIT_WAKE_LOCK_REASON, DOZE_EXIT_WAKE_LOCK_TIMEOUT_MS) {
+                        probeSession()
+                    }
+                }
+            }
+        }
+    }
+}
 
 /**
  * Keeps the `"session_reconnecting"` wake lock balanced across all [ConnectionState] transitions:

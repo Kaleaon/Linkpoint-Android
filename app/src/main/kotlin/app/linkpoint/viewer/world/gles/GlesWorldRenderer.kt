@@ -33,6 +33,7 @@ import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarAppearanceResolver
 import app.linkpoint.core.scene.AvatarBodyMesh
+import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarPose
 import app.linkpoint.core.scene.AvatarPoseState
@@ -1170,6 +1171,11 @@ class GlesWorldRenderer(
             readyAttachmentsVersion = readyAttachmentsVersion,
             materialVersion = materialFetcher?.completionVersion ?: 0L,
             baseColorResolver = ::resolveBaseColorNoFetch,
+            triangleLookup = attachmentTriangleLookup,
+            meshDecodeVersion = meshes.decodeCompletionVersion,
+            frustumCuller = frustumCuller,
+            batterySaverEnabled = batterySaverEnabled,
+            governorTier = currentBudget.tier,
         )
 
         val structuralVer = session.scene.structuralVersion
@@ -1521,6 +1527,15 @@ class GlesWorldRenderer(
                 waterPrims = waterPrimMeshes.size,
                 engineLabel = glContext.engineLabel,
             )
+    }
+
+    private val attachmentTriangleLookup: (SimObject) -> Int = { obj ->
+        val sculpt = obj.sculpt
+        if (sculpt != null && sculpt.kind == SculptKind.MESH) {
+            meshes.peekTriangleCount(sculpt.assetId) ?: AvatarComplexity.defaultTriangleEstimate(obj)
+        } else {
+            AvatarComplexity.defaultTriangleEstimate(obj)
+        }
     }
 
     private fun resolveBaseColorNoFetch(o: SimObject, faceIndex: Int): UUID? {
