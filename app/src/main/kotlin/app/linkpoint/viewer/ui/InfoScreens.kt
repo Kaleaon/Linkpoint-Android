@@ -337,11 +337,7 @@ fun InventoryScreen(host: ViewerHost) {
     // Prune deleted or missing IDs from multi-select state whenever inventory updates.
     LaunchedEffect(inv, selectionState.selectedIds) {
         if (selectionState.selectedIds.isNotEmpty()) {
-            val validIds = buildSet {
-                addAll(inv.folders.keys)
-                inv.items.values.forEach { list -> list.forEach { add(it.id) } }
-            }
-            val pruned = selectionState.retainValid(validIds)
+            val pruned = InventoryActionLogic.pruneSelection(selectionState, inv)
             if (pruned != selectionState) {
                 selectionState = pruned
             }
@@ -635,11 +631,22 @@ fun InventoryScreen(host: ViewerHost) {
         }
     }
 
+    // Pin active navigation path so LRU eviction never drops the visible folder or its breadcrumbs.
+    LaunchedEffect(host.session, root, path) {
+        host.session.setActiveInventoryPath(
+            buildList(path.size + 1) {
+                add(root)
+                addAll(path)
+            },
+        )
+    }
+
     // Start throttled background folder crawl while InventoryScreen is open; stop on dispose.
     DisposableEffect(host.session) {
         host.session.startInventoryCrawl()
         onDispose {
             host.session.stopInventoryCrawl()
+            host.session.setActiveInventoryPath(emptyList())
         }
     }
 

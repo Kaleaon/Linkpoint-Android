@@ -745,14 +745,7 @@ data class InventoryState(
         for (folderItems in items.values) {
             total += folderItems.size
         }
-        if (total == 0) return@lazy 0
-        val seen = HashSet<UUID>((total * 4) / 3 + 1)
-        for (folderItems in items.values) {
-            for (item in folderItems) {
-                seen.add(item.id)
-            }
-        }
-        seen.size
+        total
     }
 
     private val unloadedFolderCountCached: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {

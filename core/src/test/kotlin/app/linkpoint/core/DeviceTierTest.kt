@@ -124,6 +124,10 @@ class DeviceTierTest {
         assertFalse(constrained.glassEffectsEnabled)
         assertEquals(512, constrained.cacheTotalLimitMb)
         assertEquals("low", constrained.recommendedGraphicsPresetKey)
+        assertFalse(constrained.inventoryAutoCrawlAllFolders)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_INVENTORY_MAX_LOADED_ITEMS, constrained.inventoryMaxLoadedItems)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_INVENTORY_MAX_LOADED_FOLDERS, constrained.inventoryMaxLoadedFolders)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_INVENTORY_MAX_KNOWN_IDS, constrained.inventoryMaxKnownIds)
 
         for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
             val defaults = DeviceTierDefaults.forTier(tier)
@@ -140,8 +144,15 @@ class DeviceTierTest {
             assertTrue(defaults.crtEffectsEnabled)
             assertTrue(defaults.glassEffectsEnabled)
             assertEquals(AssetCacheManager.DEFAULT_TOTAL_CACHE_MB, defaults.cacheTotalLimitMb)
+            assertTrue(defaults.inventoryAutoCrawlAllFolders)
         }
         assertEquals("mid", DeviceTierDefaults.STANDARD.recommendedGraphicsPresetKey)
         assertEquals("high", DeviceTierDefaults.HIGH_END.recommendedGraphicsPresetKey)
+        assertTrue(DeviceTierDefaults.CONSTRAINED.inventoryMaxLoadedItems < DeviceTierDefaults.STANDARD.inventoryMaxLoadedItems)
+        assertTrue(DeviceTierDefaults.STANDARD.inventoryMaxLoadedItems < DeviceTierDefaults.HIGH_END.inventoryMaxLoadedItems)
+        assertTrue(DeviceTierDefaults.CONSTRAINED.inventoryMaxLoadedFolders < DeviceTierDefaults.STANDARD.inventoryMaxLoadedFolders)
+        assertTrue(DeviceTierDefaults.STANDARD.inventoryMaxLoadedFolders < DeviceTierDefaults.HIGH_END.inventoryMaxLoadedFolders)
+        assertTrue(DeviceTierDefaults.CONSTRAINED.inventoryMaxKnownIds < DeviceTierDefaults.STANDARD.inventoryMaxKnownIds)
+        assertTrue(DeviceTierDefaults.STANDARD.inventoryMaxKnownIds < DeviceTierDefaults.HIGH_END.inventoryMaxKnownIds)
     }
 }

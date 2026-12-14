@@ -154,18 +154,21 @@ class DeviceTierPrefsAndProbeTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
 
         val constrainedHost = ViewerHost(app, Prefs(freshSharedPreferences("host_constrained"), DeviceTierDefaults.CONSTRAINED))
+        assertEquals(DeviceTier.CONSTRAINED, constrainedHost.session.deviceTier)
         constrainedHost.applyGraphicsPreset(GraphicsPreset.ULTRA)
         constrainedHost.resetGraphicsToRecommended()
         assertEquals(GraphicsPreset.LOW, constrainedHost.recommendedGraphicsPreset)
         assertTrue(constrainedHost.currentGraphicsSnapshot().approxEquals(GraphicsPreset.LOW.toSnapshot()))
 
         val standardHost = ViewerHost(app, Prefs(freshSharedPreferences("host_standard"), DeviceTierDefaults.STANDARD))
+        assertEquals(DeviceTier.STANDARD, standardHost.session.deviceTier)
         standardHost.applyGraphicsPreset(GraphicsPreset.ULTRA)
         standardHost.resetGraphicsToRecommended()
         assertEquals(GraphicsPreset.MID, standardHost.recommendedGraphicsPreset)
         assertTrue(standardHost.currentGraphicsSnapshot().approxEquals(GraphicsPreset.MID.toSnapshot()))
 
         val highEndHost = ViewerHost(app, Prefs(freshSharedPreferences("host_high_end"), DeviceTierDefaults.HIGH_END))
+        assertEquals(DeviceTier.HIGH_END, highEndHost.session.deviceTier)
         highEndHost.applyGraphicsPreset(GraphicsPreset.LOW)
         highEndHost.resetGraphicsToRecommended()
         assertEquals(GraphicsPreset.HIGH, highEndHost.recommendedGraphicsPreset)
