@@ -2,6 +2,7 @@ package app.linkpoint.viewer.audio
 
 import android.app.NotificationManager
 import android.media.AudioManager
+import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -264,5 +265,29 @@ class NotificationTonePreviewControllerTest {
         focusBridge.dispatchTonePreviewFocusLoss(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
         assertFalse(controller.isPreviewing.value)
         assertEquals(4, playerBridge.stopCalls)
+    }
+
+    @Test
+    fun silentNotificationToneSentinelDoesNotPlayOrAcquireFocus() = runTest {
+        val policyBridge = FakePolicyBridge()
+        val focusBridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(focusBridge)
+        val playerBridge = FakeTonePreviewBridge()
+        val controller = NotificationTonePreviewController(
+            scope = this,
+            policyGate = SystemAudioPolicyGate(policyBridge),
+            audioFocusCoordinator = coordinator,
+            isAppInForeground = { true },
+            isVoiceOrRingingActive = { false },
+            bridge = playerBridge,
+        )
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertFalse(controller.preview(Prefs.NOTIFICATION_TONE_SILENT))
+        assertFalse(controller.isPreviewing.value)
+        assertFalse(coordinator.isTonePreviewFocusActive)
+        assertEquals(0, playerBridge.playCalls)
+        assertEquals(0, focusBridge.tonePreviewRequestCount)
+        assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
     }
 }

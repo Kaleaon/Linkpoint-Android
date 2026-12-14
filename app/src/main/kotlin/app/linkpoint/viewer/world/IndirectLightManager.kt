@@ -53,8 +53,9 @@ class IndirectLightManager {
      * Applies one environment sample's IBL. Returns true when the IndirectLight was rebuilt
      * (fingerprint moved, or the reflections texture changed); false when the sky was
      * unchanged and the existing light stands. [sh] is the pre-scaled irradiance SH in
-     * IndirectLight.Builder.irradiance(3, sh) order (EnvSample.shIrradiance); [ambient]
-     * is the sample's ambient (Lighting.ambient). [probeScale] is the sample sky's
+     * IndirectLight.Builder.irradiance(3, sh) order (raw EnvSample.shIrradiance or
+     * bounce-adjusted via [DynamicSH.injectBounceTint]); [ambient] is the sample's raw
+     * ambient (Lighting.ambient before bounce tinting). [probeScale] is the sample sky's
      * resolved `reflectionProbeAmbiance` (design §6, E-6 remainder, session 262): the
      * intensity carries the viewer's probe weight ([DynamicSH.iblIntensity] — `s²` in
      * the normal [0, 1] range), so at s = 1 this is the old ambient rule and at s = 0

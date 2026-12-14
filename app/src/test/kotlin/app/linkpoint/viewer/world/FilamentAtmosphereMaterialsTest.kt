@@ -93,6 +93,30 @@ class FilamentAtmosphereMaterialsTest {
         val atmosphereSrc = atmosphereInclude.readText()
         assertTrue(atmosphereSrc.contains("vec3 atmosphereColor(vec3 dir)"))
         assertTrue(atmosphereSrc.contains("vec3 toneMapSky(vec3 c)"))
+        assertFalse(
+            "atmosphere.glsl toneMapSky must not apply 1/2.2 gamma encoding",
+            atmosphereSrc.contains("1.0 / 2.2"),
+        )
+    }
+
+    @Test
+    fun `main-view unlit shaders output linear scene-referred radiance without 1 over 2_2 gamma`() {
+        val unlitMainViewShaders = listOf(
+            "sky.mat",
+            "clouds.mat",
+            "water.mat",
+            "underwater.mat",
+            "prim.mat",
+            "prim_blend.mat",
+            "stars.mat",
+            "particle.mat",
+            "particle_add.mat",
+        )
+        for (name in unlitMainViewShaders) {
+            val src = readCanonicalMat(name)
+            assertFalse("$name must not apply 1/2.2 gamma encoding", src.contains("1.0 / 2.2"))
+        }
+        assertFalse("water.mat must not call toneMapSky", readCanonicalMat("water.mat").contains("toneMapSky("))
     }
 
     @Test

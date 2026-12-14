@@ -2,9 +2,13 @@ package app.linkpoint.viewer.audio
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.media.SoundPool
 import android.os.SystemClock
 import android.util.Log
+import androidx.core.net.toUri
+import app.linkpoint.viewer.BackgroundNotificationChannel
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.ui.components.UiAudioProfile
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -22,6 +26,7 @@ import java.util.EnumMap
 import java.util.EnumSet
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -55,6 +60,19 @@ internal interface UiSoundPoolHandle {
     fun load(path: String): Int
     fun play(sampleId: Int, leftVolume: Float, rightVolume: Float): Int
     fun stop(streamId: Int)
+    fun release()
+}
+
+/**
+ * Adapter around Android's [MediaPlayer] for custom foreground notification tone playback,
+ * enabling deterministic JVM unit testing without native media bindings.
+ */
+internal interface UiCustomTonePlayer {
+    fun setVolume(leftVolume: Float, rightVolume: Float)
+    fun setOnCompletionListener(listener: () -> Unit)
+    fun setOnErrorListener(listener: (what: Int, extra: Int) -> Boolean)
+    fun prepareAndStart(uri: String)
+    fun stop()
     fun release()
 }
 
@@ -111,6 +129,8 @@ class LocalUiSounds internal constructor(
     private val synthesizer: (UiSoundEffect) -> ShortArray = ::synthesize,
     private val interactionSink: ((ShortArray, Float) -> Unit)? = null,
     private val eventSink: ((UiSoundEffect, Float) -> Unit)? = null,
+    private val notificationToneProvider: (BackgroundNotificationChannel) -> String? = { null },
+    private val customTonePlayerFactory: (() -> UiCustomTonePlayer)? = null,
 ) {
     constructor(
         context: Context,
@@ -121,6 +141,7 @@ class LocalUiSounds internal constructor(
         isVoiceActive: () -> Boolean,
         policyGate: SystemAudioPolicyGate = SystemAudioPolicyGate(context),
         audioFocusCoordinator: AppAudioFocusCoordinator = AppAudioFocusCoordinator(context),
+        notificationToneProvider: (BackgroundNotificationChannel) -> String? = { null },
     ) : this(
         scope = scope,
         settings = settings,
@@ -136,6 +157,8 @@ class LocalUiSounds internal constructor(
         clockMs = SystemClock::elapsedRealtime,
         ioDispatcher = Dispatchers.IO,
         synthesizer = ::synthesize,
+        notificationToneProvider = notificationToneProvider,
+        customTonePlayerFactory = { AndroidUiCustomTonePlayer(context.applicationContext) },
     )
 
     private data class ActiveStream(
@@ -167,11 +190,21 @@ class LocalUiSounds internal constructor(
         val backgroundGeneration: Long,
     )
 
+    private class ActiveCustomTone(
+        val id: Long,
+        val player: UiCustomTonePlayer,
+        val lease: UiAudioPolicyCoordinator.FocusLease?,
+        var timeoutJob: Job? = null,
+    )
+
     private val lock = Any()
     private var pool: UiSoundPoolHandle? = null
     private var released = false
     private var inFlightPlays = 0
     private var backgroundGeneration = 0L
+    private var customToneSeq = 0L
+    private var activeCustomTone: ActiveCustomTone? = null
+    private var customToneLoadJob: Job? = null
 
     private val sampleIds = EnumMap<UiSoundEffect, Int>(UiSoundEffect::class.java)
     private val sampleToEffect = HashMap<Int, UiSoundEffect>()
@@ -192,7 +225,14 @@ class LocalUiSounds internal constructor(
     fun play(
         effect: UiSoundEffect,
         userInitiated: Boolean = false,
+        channel: BackgroundNotificationChannel? = null,
     ) {
+        val effectiveChannel = channel ?: notificationChannelFor(effect)
+        val normalizedTone = effectiveChannel?.let {
+            Prefs.normalizeNotificationToneUri(notificationToneProvider(it))
+        }
+        if (Prefs.isSilentNotificationTone(normalizedTone)) return
+
         val vol = resolveEffectVolume(effect, userInitiated)
         if (!isAllowedByPolicy(effect, vol, userInitiated)) return
         val sink = eventSink
@@ -202,14 +242,40 @@ class LocalUiSounds internal constructor(
             return
         }
 
+        if (normalizedTone != null && customTonePlayerFactory != null) {
+            dispatchCustomTone(
+                uri = normalizedTone,
+                effect = effect,
+                volume = vol,
+                userInitiated = userInitiated,
+            )
+            return
+        }
+
+        playProcedural(
+            effect = effect,
+            volume = vol,
+            userInitiated = userInitiated,
+            bypassCooldown = false,
+        )
+    }
+
+    private fun playProcedural(
+        effect: UiSoundEffect,
+        volume: Float,
+        userInitiated: Boolean,
+        bypassCooldown: Boolean,
+    ) {
         val nowMs = clockMs()
         var playDispatch: PlayDispatch? = null
         var shouldStage = false
 
         synchronized(lock) {
             if (released) return
-            val prev = lastPlayedMs[effect]
-            if (prev != null && nowMs - prev < cooldownMsFor(effect)) return
+            if (!bypassCooldown) {
+                val prev = lastPlayedMs[effect]
+                if (prev != null && nowMs - prev < cooldownMsFor(effect)) return
+            }
 
             pruneExpiredStreamsLocked(nowMs)
             val existingSample = sampleIds[effect]
@@ -221,7 +287,7 @@ class LocalUiSounds internal constructor(
                     pool = activePool,
                     effect = effect,
                     sampleId = existingSample,
-                    volume = vol,
+                    volume = volume,
                     userInitiated = userInitiated,
                     nowMs = nowMs,
                     backgroundGeneration = backgroundGeneration,
@@ -238,6 +304,206 @@ class LocalUiSounds internal constructor(
         if (shouldStage) {
             stageAndLoadAsync(effect)
         }
+    }
+
+    private fun dispatchCustomTone(
+        uri: String,
+        effect: UiSoundEffect,
+        volume: Float,
+        userInitiated: Boolean,
+    ) {
+        val nowMs = clockMs()
+        val toneId: Long
+        val bgGen: Long
+        val priorTone: ActiveCustomTone?
+        val priorLoadJob: Job?
+        synchronized(lock) {
+            if (released) return
+            val prev = lastPlayedMs[effect]
+            if (prev != null && nowMs - prev < cooldownMsFor(effect)) return
+            lastPlayedMs[effect] = nowMs
+            customToneSeq++
+            toneId = customToneSeq
+            bgGen = backgroundGeneration
+            priorTone = activeCustomTone
+            activeCustomTone = null
+            priorLoadJob = customToneLoadJob
+            customToneLoadJob = null
+        }
+
+        priorLoadJob?.cancel()
+        priorTone?.let { releaseCustomToneUnlocked(it) }
+
+        val job = scope.launch(ioDispatcher) {
+            playCustomToneAsync(
+                toneId = toneId,
+                uri = uri,
+                effect = effect,
+                volume = volume,
+                userInitiated = userInitiated,
+                expectedBgGen = bgGen,
+            )
+        }
+        val cancelImmediately = synchronized(lock) {
+            if (!released && customToneSeq == toneId && backgroundGeneration == bgGen) {
+                customToneLoadJob = job
+                false
+            } else {
+                true
+            }
+        }
+        if (cancelImmediately) {
+            job.cancel()
+        } else {
+            val _ = job.invokeOnCompletion {
+                synchronized(lock) {
+                    if (customToneLoadJob === job) {
+                        customToneLoadJob = null
+                    }
+                }
+            }
+        }
+    }
+
+    private fun isCustomToneCurrent(toneId: Long, expectedBgGen: Long): Boolean = synchronized(lock) {
+        !released && customToneSeq == toneId && backgroundGeneration == expectedBgGen
+    }
+
+    private fun playCustomToneAsync(
+        toneId: Long,
+        uri: String,
+        effect: UiSoundEffect,
+        volume: Float,
+        userInitiated: Boolean,
+        expectedBgGen: Long,
+    ) {
+        if (!isCustomToneCurrent(toneId, expectedBgGen)) return
+
+        val lease = if (policyCoordinator != null) {
+            policyCoordinator.acquireFocusLease(effect, volume, userInitiated) ?: return
+        } else {
+            null
+        }
+
+        if (!isCustomToneCurrent(toneId, expectedBgGen)) {
+            lease?.let { policyCoordinator?.releaseFocusLease(it) }
+            return
+        }
+
+        val player = runCatching { customTonePlayerFactory?.invoke() }.getOrNull()
+        if (player == null) {
+            lease?.let { policyCoordinator?.releaseFocusLease(it) }
+            fallbackToProceduralAfterCustomFailure(toneId, effect, userInitiated, expectedBgGen)
+            return
+        }
+
+        val finished = AtomicBoolean(false)
+        try {
+            player.setVolume(volume, volume)
+            player.setOnCompletionListener {
+                if (finished.compareAndSet(false, true)) {
+                    val _ = stopAndReleaseActiveCustomTone(expectedId = toneId)
+                }
+            }
+            player.setOnErrorListener { _, _ ->
+                if (finished.compareAndSet(false, true)) {
+                    val stopped = stopAndReleaseActiveCustomTone(expectedId = toneId)
+                    if (stopped) {
+                        fallbackToProceduralAfterCustomFailure(toneId, effect, userInitiated, expectedBgGen)
+                    }
+                }
+                true
+            }
+            player.prepareAndStart(uri)
+        } catch (ce: CancellationException) {
+            val _ = runCatching { player.stop() }
+            val _ = runCatching { player.release() }
+            lease?.let { policyCoordinator?.releaseFocusLease(it) }
+            throw ce
+        } catch (err: Exception) {
+            val _ = Log.w(TAG, "Custom foreground tone failed for $effect ($uri): ${err.message}")
+            val _ = runCatching { player.stop() }
+            val _ = runCatching { player.release() }
+            lease?.let { policyCoordinator?.releaseFocusLease(it) }
+            fallbackToProceduralAfterCustomFailure(toneId, effect, userInitiated, expectedBgGen)
+            return
+        }
+
+        val active = ActiveCustomTone(
+            id = toneId,
+            player = player,
+            lease = lease,
+        )
+        val abort = synchronized(lock) {
+            if (finished.get() || released || customToneSeq != toneId || backgroundGeneration != expectedBgGen) {
+                true
+            } else {
+                activeCustomTone = active
+                false
+            }
+        }
+        if (abort) {
+            releaseCustomToneUnlocked(active)
+            return
+        }
+
+        val timeoutJob = scope.launch(ioDispatcher) {
+            delay(MAX_CUSTOM_TONE_DURATION_MS)
+            val _ = stopAndReleaseActiveCustomTone(expectedId = toneId)
+        }
+        val cancelTimeoutImmediately = synchronized(lock) {
+            if (activeCustomTone?.id == toneId && !released && backgroundGeneration == expectedBgGen) {
+                active.timeoutJob = timeoutJob
+                false
+            } else {
+                true
+            }
+        }
+        if (cancelTimeoutImmediately) {
+            timeoutJob.cancel()
+        }
+    }
+
+    private fun fallbackToProceduralAfterCustomFailure(
+        toneId: Long,
+        effect: UiSoundEffect,
+        userInitiated: Boolean,
+        expectedBgGen: Long,
+    ) {
+        if (!isCustomToneCurrent(toneId, expectedBgGen)) return
+        val vol = resolveEffectVolume(effect, userInitiated)
+        if (!isAllowedByPolicy(effect, vol, userInitiated)) return
+        synchronized(lock) {
+            if (released || backgroundGeneration != expectedBgGen) return
+            val _ = lastPlayedMs.remove(effect)
+        }
+        playProcedural(
+            effect = effect,
+            volume = vol,
+            userInitiated = userInitiated,
+            bypassCooldown = true,
+        )
+    }
+
+    private fun stopAndReleaseActiveCustomTone(expectedId: Long? = null): Boolean {
+        val current = synchronized(lock) {
+            val active = activeCustomTone
+            if (active == null || (expectedId != null && active.id != expectedId)) {
+                null
+            } else {
+                activeCustomTone = null
+                active
+            }
+        } ?: return false
+        releaseCustomToneUnlocked(current)
+        return true
+    }
+
+    private fun releaseCustomToneUnlocked(tone: ActiveCustomTone) {
+        tone.timeoutJob?.cancel()
+        val _ = runCatching { tone.player.stop() }
+        val _ = runCatching { tone.player.release() }
+        tone.lease?.let { policyCoordinator?.releaseFocusLease(it) }
     }
 
     /**
@@ -328,8 +594,11 @@ class LocalUiSounds internal constructor(
         val activePool: UiSoundPoolHandle?
         val streamsToStop: List<Int>
         val jobsToCancel: List<Job>
+        val customToneToStop: ActiveCustomTone?
+        val customLoadToCancel: Job?
         synchronized(lock) {
             backgroundGeneration++
+            customToneSeq++
             activePool = pool
             streamsToStop = activeStreams.map { it.streamId }
             activeStreams.clear()
@@ -337,8 +606,18 @@ class LocalUiSounds internal constructor(
             pendingInteractions.clear()
             jobsToCancel = focusReleaseJobs.toList()
             focusReleaseJobs.clear()
+            customToneToStop = activeCustomTone
+            activeCustomTone = null
+            customLoadToCancel = customToneLoadJob
+            customToneLoadJob = null
         }
 
+        customLoadToCancel?.cancel()
+        customToneToStop?.let { tone ->
+            tone.timeoutJob?.cancel()
+            val _ = runCatching { tone.player.stop() }
+            val _ = runCatching { tone.player.release() }
+        }
         for (job in jobsToCancel) {
             job.cancel()
         }
@@ -358,16 +637,23 @@ class LocalUiSounds internal constructor(
         val activePool: UiSoundPoolHandle?
         val streamsToStop: List<Int>
         val jobsToCancel: List<Job>
+        val customToneToStop: ActiveCustomTone?
+        val customLoadToCancel: Job?
         synchronized(lock) {
             if (released) return
             released = true
             backgroundGeneration++
+            customToneSeq++
             activePool = pool
             pool = null
             streamsToStop = activeStreams.map { it.streamId }
             activeStreams.clear()
             jobsToCancel = focusReleaseJobs.toList()
             focusReleaseJobs.clear()
+            customToneToStop = activeCustomTone
+            activeCustomTone = null
+            customLoadToCancel = customToneLoadJob
+            customToneLoadJob = null
             sampleIds.clear()
             sampleToEffect.clear()
             interactionSampleIds.clear()
@@ -382,6 +668,12 @@ class LocalUiSounds internal constructor(
             cueCache.clear()
         }
 
+        customLoadToCancel?.cancel()
+        customToneToStop?.let { tone ->
+            tone.timeoutJob?.cancel()
+            val _ = runCatching { tone.player.stop() }
+            val _ = runCatching { tone.player.release() }
+        }
         for (job in jobsToCancel) {
             job.cancel()
         }
@@ -828,6 +1120,47 @@ class LocalUiSounds internal constructor(
         }
     }
 
+    private class AndroidUiCustomTonePlayer(
+        private val context: Context,
+    ) : UiCustomTonePlayer {
+        private val player = MediaPlayer()
+
+        override fun setVolume(leftVolume: Float, rightVolume: Float) {
+            player.setVolume(leftVolume, rightVolume)
+        }
+
+        override fun setOnCompletionListener(listener: () -> Unit) {
+            player.setOnCompletionListener { listener() }
+        }
+
+        override fun setOnErrorListener(listener: (what: Int, extra: Int) -> Boolean) {
+            player.setOnErrorListener { _, what, extra -> listener(what, extra) }
+        }
+
+        override fun prepareAndStart(uri: String) {
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            player.setAudioAttributes(attrs)
+            player.setDataSource(context.applicationContext, uri.toUri())
+            player.prepare()
+            player.start()
+        }
+
+        override fun stop() {
+            val _ = runCatching {
+                if (player.isPlaying) {
+                    player.stop()
+                }
+            }
+        }
+
+        override fun release() {
+            val _ = runCatching { player.release() }
+        }
+    }
+
     internal companion object {
         const val TAG = "LocalUiSounds"
         const val SAMPLE_RATE = 44_100
@@ -837,7 +1170,32 @@ class LocalUiSounds internal constructor(
         const val MAX_UI_STREAMS = 3
         const val MIN_AUDIBLE_VOLUME = 0.001f
         const val TAIL_PADDING_MS = 80L
+        const val MAX_CUSTOM_TONE_DURATION_MS = 4_000L
         private const val UNIT_BASE_GAIN = 0.45f
+
+        /**
+         * Maps notification-backed [UiSoundEffect]s to their default [BackgroundNotificationChannel].
+         * Non-notification effects return `null` and always play procedural chimes via [SoundPool].
+         */
+        internal fun notificationChannelFor(effect: UiSoundEffect): BackgroundNotificationChannel? = when (effect) {
+            UiSoundEffect.IM_RECEIVED -> BackgroundNotificationChannel.PRIVATE_IM
+
+            UiSoundEffect.GROUP_NOTICE -> BackgroundNotificationChannel.GROUP_CHAT
+
+            UiSoundEffect.CHAT_MESSAGE -> BackgroundNotificationChannel.LOCAL_CHAT
+
+            UiSoundEffect.OFFER_RECEIVED -> BackgroundNotificationChannel.INVENTORY_OFFERS
+
+            UiSoundEffect.FRIEND_ONLINE,
+            UiSoundEffect.ALERT,
+            -> BackgroundNotificationChannel.WORLD_ALERTS
+
+            UiSoundEffect.PAYMENT,
+            UiSoundEffect.INVENTORY_UNPACKED,
+            UiSoundEffect.TELEPORT,
+            UiSoundEffect.SNAPSHOT_SHUTTER,
+            -> null
+        }
 
         private fun createAndroidUiSoundPool(): UiSoundPoolHandle {
             val attrs = AudioAttributes.Builder()

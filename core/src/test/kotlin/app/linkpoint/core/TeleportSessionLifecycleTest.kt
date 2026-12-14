@@ -321,7 +321,7 @@ class TeleportSessionLifecycleTest {
                 sim.received.none { it == Msg.AgentSetAppearance },
             )
 
-            // Verify syncAvatarAppearance encodes the avatar's actual bounding size.
+            // Verify syncAvatarAppearance encodes the bounding size computed from visualParams (overriding stale scene scale).
             session.syncAvatarAppearance(serverParams)
             val _ = sim.awaitPacket(Msg.AgentSetAppearance)
             val appearancePkt = sim.packets.lastOrNull { it.first == Msg.AgentSetAppearance }
@@ -331,9 +331,10 @@ class TeleportSessionLifecycleTest {
             reader.uuid() // SessionID
             reader.u32() // SerialNum
             val encodedSize = reader.vec3()
-            assertEquals(customSize.x, encodedSize[0], 1e-4f)
-            assertEquals(customSize.y, encodedSize[1], 1e-4f)
-            assertEquals(customSize.z, encodedSize[2], 1e-4f)
+            val expectedSize = VisualParams.computeAvatarSize(serverParams)
+            assertEquals(expectedSize.x, encodedSize[0], 1e-4f)
+            assertEquals(expectedSize.y, encodedSize[1], 1e-4f)
+            assertEquals(expectedSize.z, encodedSize[2], 1e-4f)
 
             // Logout (teardown) must clear localHoverHeightOverride so a new session does not inherit 0.25m.
             session.logout()

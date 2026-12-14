@@ -6,6 +6,7 @@ import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
 import androidx.core.net.toUri
+import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -69,6 +70,7 @@ class NotificationTonePreviewController internal constructor(
     fun preview(uriString: String?): Boolean {
         stop()
 
+        if (Prefs.isSilentNotificationTone(uriString)) return false
         if (!isAppInForeground()) return false
         if (isVoiceOrRingingActive()) return false
         if (!policyGate.allowsTonePreview()) return false
