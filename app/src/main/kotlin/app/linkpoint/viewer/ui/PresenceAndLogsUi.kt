@@ -650,7 +650,7 @@ fun ChatLogHistorySheet(
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
                                         val authorshipPrefix = if (entry.outgoing) "You" else "Incoming"
                                         Text(
@@ -680,7 +680,7 @@ fun ChatLogHistorySheet(
                                             style = MaterialTheme.typography.labelSmall,
                                             color = cs.onSurfaceVariant,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
+                                            softWrap = false,
                                         )
                                     }
                                     Text(
