@@ -504,7 +504,6 @@
     <string name="world_map_action_zoom_in">Zoom in</string>
     <string name="world_map_action_zoom_out">Zoom out</string>
     <string name="world_map_action_recenter">Recenter map</string>
-    <string name="world_snapshot_dismiss_cd">Dismiss snapshot preview</string>
     <string name="world_map_mini_title">Mini Map · %1$s</string>
     <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <plurals name="world_map_mini_status">
@@ -596,7 +595,6 @@
     <string name="sound_ui_pack_theme_title">Layout-pack acoustic themes</string>
     <string name="sound_ui_pack_theme_summary">Match cue timbre to the active layout pack (%1$s · %2$s).</string>
     <string name="sound_ui_pack_theme_summary_neutral">Using the neutral acoustic profile across all layout packs.</string>
-    <string name="sound_preview_cues_label">Preview cues</string>
     <string name="sound_preview_tab_drawer_cue">Tab &amp; Drawer Cue</string>
     <string name="sound_preview_pack_switch_cue">Pack Switch Cue</string>
     <string name="sound_audio_profile_retro_console">Retro Console</string>
