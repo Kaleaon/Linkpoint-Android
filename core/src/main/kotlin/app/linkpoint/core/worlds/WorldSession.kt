@@ -35,8 +35,8 @@ data class PlanetParams(
 data class MoveInput(
     val strafe: Double = 0.0, // -1..1, + = right
     val forward: Double = 0.0, // -1..1, + = forward
-    val yawRate: Double = 0.0, // rad/s, + = turn left
-    val pitchRate: Double = 0.0, // rad/s, + = look up
+    val yawRate: Double = 0.0, // radians per second, + = turn left
+    val pitchRate: Double = 0.0, // radians per second, + = look up
     val jump: Boolean = false,
     val fly: Boolean = false,
     val descend: Boolean = false,
@@ -115,6 +115,7 @@ class LocalWorldSession(
     }
 
     override fun tick(input: MoveInput, dtSeconds: Double): AvatarState {
+        if (!dtSeconds.isFinite()) return state
         val dt = dtSeconds.coerceIn(0.0, 0.1)
         if (dt == 0.0) return state
         var s = state
@@ -127,11 +128,12 @@ class LocalWorldSession(
         var orientation = (align * s.orientation).normalized()
 
         // 2. Yaw around the new local up (frame-rate independent angular rates, rad/s).
-        val yawAngle = input.yawRate * dt
-        if (yawAngle != 0.0) {
-            orientation = (Quatd.fromAxisAngle(targetUp, yawAngle) * orientation).normalized()
+        val yawDelta = input.yawRate * dt
+        if (yawDelta != 0.0 && yawDelta.isFinite()) {
+            orientation = (Quatd.fromAxisAngle(targetUp, yawDelta) * orientation).normalized()
         }
-        val pitch = (s.camPitch + input.pitchRate * dt).coerceIn(-1.4, 1.4)
+        val pitchDelta = if (input.pitchRate.isFinite()) input.pitchRate * dt else 0.0
+        val pitch = (s.camPitch + pitchDelta).coerceIn(-1.4, 1.4)
 
         // 3. Tangent-plane movement, preserving radial velocity for jump/fly.
         val wasGrounded = s.grounded && !input.fly
@@ -175,7 +177,7 @@ class LocalWorldSession(
             val newGroundR = params.radius + heightAt(newDir)
             if (pos.length() <= newGroundR) {
                 pos = newDir * newGroundR
-                if (radialVel <= 0.0) {
+                if (radialVel < 0.0 || (radialVel == 0.0 && !input.fly)) {
                     radialVel = 0.0
                     if (!input.fly) {
                         grounded = true
