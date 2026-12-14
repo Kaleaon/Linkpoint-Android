@@ -430,17 +430,20 @@ class ReconnectingSimulatorGateTest {
             gridSearch.contains("stringResource(R.string.shell_reconnecting_action_unavailable)"),
         )
         assertTrue(
-            "GridSearchScreen must route tab-switch directory search through runConnectedSessionAction",
-            gridSearch.contains("host.session.searchDirectory(t, query)") &&
+            "GridSearchScreen must route directory search through runConnectedSessionAction",
+            gridSearch.contains("host.session.searchDirectory(") &&
                 gridSearch.contains("disconnectedMessage = disconnectedMsg,"),
         )
         assertTrue(
-            "GridSearchScreen must route submit directory search through runConnectedSessionAction",
-            gridSearch.contains("host.session.searchDirectory(tab, query)"),
+            "GridSearchScreen must route tab-switch and submit actions through submitSearch",
+            gridSearch.contains("submitSearch(targetTab = t, targetQueryStart = 0)") &&
+                gridSearch.contains("submitSearch(targetQueryStart = 0)"),
         )
         assertTrue(
-            "GridSearchScreen must gate Search button on isConnected",
-            gridSearch.contains("enabled = isConnected && !searchState.searching"),
+            "GridSearchScreen must gate Search and pagination buttons on isConnected",
+            gridSearch.contains("enabled = isConnected && !searchState.searching") &&
+                gridSearch.contains("enabled = isConnected && !searchState.searching && searchState.queryStart > 0") &&
+                gridSearch.contains("enabled = isConnected && !searchState.searching && searchState.hasMore"),
         )
     }
 
