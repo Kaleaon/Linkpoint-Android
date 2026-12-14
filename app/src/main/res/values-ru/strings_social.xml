@@ -40,11 +40,18 @@
     <string name="chat_open_profile_cd">Открыть профиль</string>
     <string name="chat_previous_session_divider">Предыдущая сессия</string>
     <string name="chat_previous_session_full_log">Полный журнал</string>
+    <string name="chat_queue_full_error">Очередь исходящих заполнена. Дождитесь переподключения или отмените сообщение в очереди.</string>
+    <string name="chat_queued_cancel">Отмена</string>
+    <string name="chat_queued_failed">Не удалось отправить</string>
+    <string name="chat_queued_sending">Отправка…</string>
+    <string name="chat_queued_will_send_on_reconnect">В очереди · отправится после переподключения</string>
     <string name="notif_action_reply">Ответить</string>
     <string name="notif_channel_group_chat_desc">Входящие сообщения группового чата и объявления, когда Linkpoint в фоне</string>
     <string name="notif_channel_group_chat_name">Чат и объявления групп</string>
     <string name="notif_channel_inventory_offers_desc">Входящие предметы, объекты и закладки, когда Linkpoint в фоне</string>
     <string name="notif_channel_inventory_offers_name">Предложения инвентаря</string>
+    <string name="notif_channel_keyword_alerts_desc">Уведомления высокого приоритета при появлении заданных ключевых слов в отслеживаемых каналах чата в фоновом режиме</string>
+    <string name="notif_channel_keyword_alerts_name">Уведомления по ключевым словам</string>
     <string name="notif_channel_local_chat_desc">Сообщения локального чата поблизости, когда Linkpoint в фоне</string>
     <string name="notif_channel_local_chat_name">Локальный чат</string>
     <string name="notif_channel_private_im_desc">Личные сообщения и сообщения от объектов со скриптами, когда Linkpoint в фоне</string>
@@ -60,6 +67,8 @@
     <string name="notif_dialog_message_fallback">Меню скрипта ожидает ответа</string>
     <string name="notif_direct_reply_disconnected_action">Переподключиться</string>
     <string name="notif_direct_reply_disconnected_text">Ответ не отправлен — нет подключения. Нажмите, чтобы переподключиться.</string>
+    <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
+    <string name="notif_direct_reply_queued_status">В очереди · отправится после переподключения</string>
     <string name="notif_direct_reply_you">Вы</string>
     <string name="notif_fallback_conference">Конференция</string>
     <string name="notif_fallback_group">Группа</string>

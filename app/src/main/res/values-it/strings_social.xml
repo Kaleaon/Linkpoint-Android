@@ -37,11 +37,18 @@
     <string name="chat_open_profile_cd">Apri profilo</string>
     <string name="chat_previous_session_divider">Sessione precedente</string>
     <string name="chat_previous_session_full_log">Registro completo</string>
+    <string name="chat_queue_full_error">Posta in uscita piena. Attendi la riconnessione o annulla un messaggio in coda.</string>
+    <string name="chat_queued_cancel">Annulla</string>
+    <string name="chat_queued_failed">Invio non riuscito</string>
+    <string name="chat_queued_sending">Invio in corso…</string>
+    <string name="chat_queued_will_send_on_reconnect">In coda · invio alla riconnessione</string>
     <string name="notif_action_reply">Rispondi</string>
     <string name="notif_channel_group_chat_desc">Messaggi di chat di gruppo e avvisi in arrivo quando Linkpoint è in background</string>
     <string name="notif_channel_group_chat_name">Chat di gruppo e avvisi</string>
     <string name="notif_channel_inventory_offers_desc">Elementi di inventario, oggetti e segnaposto in arrivo quando Linkpoint è in background</string>
     <string name="notif_channel_inventory_offers_name">Offerte inventario</string>
+    <string name="notif_channel_keyword_alerts_desc">Avvisi ad alta priorità quando le parole chiave personalizzate compaiono nei canali chat monitorati in background</string>
+    <string name="notif_channel_keyword_alerts_name">Avvisi parole chiave</string>
     <string name="notif_channel_local_chat_desc">Messaggi di chat locale vicini quando Linkpoint è in background</string>
     <string name="notif_channel_local_chat_name">Chat locale</string>
     <string name="notif_channel_private_im_desc">Messaggi istantanei diretti e IM di oggetti con script quando Linkpoint è in background</string>
@@ -56,6 +63,8 @@
     <string name="notif_dialog_message_fallback">Menu script in attesa di risposta</string>
     <string name="notif_direct_reply_disconnected_action">Riconnetti</string>
     <string name="notif_direct_reply_disconnected_text">Risposta non inviata — disconnesso. Tocca per riconnetterti.</string>
+    <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
+    <string name="notif_direct_reply_queued_status">In coda · invio alla riconnessione</string>
     <string name="notif_direct_reply_you">Tu</string>
     <string name="notif_fallback_conference">Conferenza</string>
     <string name="notif_fallback_group">Gruppo</string>

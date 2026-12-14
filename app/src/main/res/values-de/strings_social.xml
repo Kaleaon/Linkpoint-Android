@@ -34,11 +34,18 @@
     <string name="chat_open_profile_cd">Offenes Profil</string>
     <string name="chat_previous_session_divider">Vorherige Sitzung</string>
     <string name="chat_previous_session_full_log">Vollständiges Protokoll</string>
+    <string name="chat_queue_full_error">Postausgang ist voll. Warte auf die Wiederverbindung oder brich eine wartende Nachricht ab.</string>
+    <string name="chat_queued_cancel">Abbrechen</string>
+    <string name="chat_queued_failed">Senden fehlgeschlagen</string>
+    <string name="chat_queued_sending">Wird gesendet…</string>
+    <string name="chat_queued_will_send_on_reconnect">In Warteschlange · wird nach Wiederverbindung gesendet</string>
     <string name="notif_action_reply">Antwort</string>
     <string name="notif_channel_group_chat_desc">Eingehende Gruppenchat-Nachrichten und Gruppenhinweise, während Linkpoint im Hintergrund läuft</string>
     <string name="notif_channel_group_chat_name">Gruppenchat &amp; Hinweise</string>
     <string name="notif_channel_inventory_offers_desc">Eingehende Inventargegenstände, Objekte und Landmarken, während Linkpoint im Hintergrund läuft</string>
     <string name="notif_channel_inventory_offers_name">Inventarangebote</string>
+    <string name="notif_channel_keyword_alerts_desc">Benachrichtigungen mit hoher Priorität, wenn benutzerdefinierte Schlüsselwörter im Hintergrund in überwachten Chat-Kanälen erscheinen</string>
+    <string name="notif_channel_keyword_alerts_name">Schlüsselwort-Benachrichtigungen</string>
     <string name="notif_channel_local_chat_desc">Nahe lokale Chatnachrichten, während Linkpoint im Hintergrund läuft</string>
     <string name="notif_channel_local_chat_name">Lokaler Chat</string>
     <string name="notif_channel_private_im_desc">Direkte Sofortnachrichten und Skriptobjekt-IMs, während Linkpoint im Hintergrund läuft</string>
@@ -52,6 +59,8 @@
     <string name="notif_dialog_message_fallback">Skriptmenü wartet auf Antwort</string>
     <string name="notif_direct_reply_disconnected_action">Erneut verbinden</string>
     <string name="notif_direct_reply_disconnected_text">Antwortet nicht gesendet — getrennt; Tippen Sie auf Wiederverbindung.</string>
+    <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
+    <string name="notif_direct_reply_queued_status">In Warteschlange · wird nach Wiederverbindung gesendet</string>
     <string name="notif_direct_reply_you">Sie</string>
     <string name="notif_fallback_conference">Konferenz</string>
     <string name="notif_fallback_group">Gruppe</string>

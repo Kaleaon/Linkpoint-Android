@@ -36,6 +36,10 @@
     </plurals>
     <string name="dest_grid_console_title">网格控制台</string>
     <string name="dest_grid_console_warn_count">战争:%1$d</string>
+    <string name="dest_guide_empty_body">%1$s 未发布目的地指南网址。请使用网格搜索或传送功能探索区域。</string>
+    <string name="dest_guide_empty_title">无目的地指南</string>
+    <string name="dest_guide_open_grid_search">网格搜索</string>
+    <string name="dest_guide_open_teleport">传送</string>
     <string name="dest_offline_grid_account_login_url">登录 URL: %1$s</string>
     <string name="dest_offline_grid_account_not_running">启动 Status 下的本地区域生成实时登录 URL 。</string>
     <string name="dest_offline_grid_account_subtitle">连接证书和活动网格配置</string>
@@ -108,6 +112,8 @@
     <string name="more_calendar_subtitle">创建导出世界邀请( E)</string>
     <string name="more_controls_label">控制键绑定( K)</string>
     <string name="more_controls_subtitle">移动垫、相机快捷键( T)</string>
+    <string name="more_destinations_label">目的地</string>
+    <string name="more_destinations_subtitle">精选网格目的地指南</string>
     <string name="more_developer_settings_label">开发者设置</string>
     <string name="more_diagnostics_label">诊断错误报告( B)</string>
     <string name="more_diagnostics_subtitle">连接健康、日志和报告</string>
@@ -389,6 +395,7 @@
     <string name="shell_login_read_the_terms_of_service">读取 %1$s 服务条款</string>
     <string name="shell_login_region_region_x_y_z">区域、区域/x/y/z,或 SLurl</string>
     <string name="shell_login_remember_name">在此设备上记住我的名称</string>
+    <string name="shell_login_remove_account_cd">移除已保存的账户 %1$s</string>
     <string name="shell_login_reset_password">重置密码</string>
     <string name="shell_login_save_password_encrypted">保存密码（加密）</string>
     <string name="shell_login_saved_accounts">已保存的账户</string>
@@ -518,7 +525,12 @@
     <string name="shell_root_split_cockpit_tools_cd">切换面板工具</string>
     <string name="shell_root_switch_alt_account">切换已选择的账户</string>
     <string name="shell_root_teleport">远程传送</string>
+    <string name="shell_root_teleport_blocked_disconnected">断开连接或正在重连时无法传送。</string>
+    <string name="shell_root_teleport_blocked_rlva">由于启用了 RLVa 位置限制，传送已被阻止。</string>
     <string name="shell_root_teleport_history">远程传送历史</string>
+    <string name="shell_root_teleport_open_map">在地图上打开</string>
+    <string name="shell_root_teleport_save_recent">保存到最近</string>
+    <string name="shell_root_teleport_saved_recent">已保存</string>
     <string name="shell_root_teleport_to_slurl">传送到SLurl?</string>
     <string name="shell_root_theme_and_layout">主题和布局</string>
     <string name="shell_root_tp_back">TP 退后( T)</string>

@@ -86,6 +86,7 @@ import app.linkpoint.viewer.PendingShortcutAction
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
+import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate
@@ -101,6 +102,7 @@ import app.linkpoint.viewer.theme.LoginHeaderStyle
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
@@ -234,6 +236,7 @@ fun LoginScreen(host: ViewerHost) {
     var tosAccepted by rememberSaveable { mutableStateOf(prefs.tosAccepted(gridKey)) }
     var menu by remember { mutableStateOf(false) }
     var showAddGridDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingRemoveAccount by remember { mutableStateOf<Pair<SavedAccountProfile, String>?>(null) }
     var scannedCustomGridUri by rememberSaveable { mutableStateOf("") }
     var scannedCustomGridLabel by rememberSaveable { mutableStateOf("") }
     var startMenu by remember { mutableStateOf(false) }
@@ -262,6 +265,12 @@ fun LoginScreen(host: ViewerHost) {
     var compactPane by rememberSaveable { mutableStateOf(CompactLoginPane.SIGN_IN) }
     val working = ui is LoginUi.Working
     val focusManager = LocalFocusManager.current
+
+    LaunchedEffect(working) {
+        if (working) {
+            pendingRemoveAccount = null
+        }
+    }
 
     LaunchedEffect(pendingLoginDest, customGrids) {
         val dest = pendingLoginDest ?: return@LaunchedEffect
@@ -1171,68 +1180,95 @@ fun LoginScreen(host: ViewerHost) {
                             .horizontalScroll(rememberScrollState())
                             .selectableGroup(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         for (account in savedAccounts) {
-                            val selected = account.gridKey.equals(gridKey, ignoreCase = true) &&
-                                account.residentName.equals(name.trim(), ignoreCase = true)
-                            val accGridLabel = Grid.byKey(account.gridKey, customGrids).label
-                            ThemedHudChip(
-                                label = "${account.residentName} · $accGridLabel",
-                                icon = Icons.Filled.SwitchAccount,
-                                selected = selected,
-                                role = Role.Tab,
-                                onClick = {
-                                    if (!working) {
-                                        gridKey = account.gridKey
-                                        prefs.gridKey = account.gridKey
-                                        name = account.residentName
-                                        passwordEditedManually = false
-                                        biometricUnlockError = null
-                                        start = account.startLocation
-                                        if (account.startLocation.startsWith("uri:", ignoreCase = true)) {
-                                            val accountFavs = LoginStartSelectorLogic.buildFavoriteOptions(
-                                                prefs.loadCachedFavoriteLandmarks(account.gridKey, account.residentName),
-                                            )
-                                            val accountRecents = LoginStartSelectorLogic.buildRecentOptions(
-                                                prefs.loadRecentTeleportLocations(account.gridKey),
-                                            )
-                                            val matchedFav = LoginStartSelectorLogic.matchFavorite(account.startLocation, accountFavs)
-                                            val matchedRecent = LoginStartSelectorLogic.matchRecent(account.startLocation, accountRecents)
-                                            val parsed = SlurlParser.parse(account.startLocation)
-                                            selectedDest = matchedFav?.destination ?: matchedRecent?.destination ?: parsed
-                                            selectedFavoriteName = matchedFav?.title
-                                            customStartMode = matchedFav == null && matchedRecent == null
-                                            customStartInput = if (customStartMode) {
-                                                parsed?.toCoordinatePath()
-                                                    ?: account.startLocation.removePrefix("uri:").replace('&', '/')
-                                            } else {
-                                                ""
-                                            }
-                                        } else {
-                                            customStartMode = false
-                                            selectedDest = null
-                                            selectedFavoriteName = null
-                                            customStartInput = ""
-                                        }
-                                        val accountKey = "${account.gridKey}|${account.residentName}"
-                                        val chipGateDecision = BiometricGatePolicy.evaluateSavedAccountGate(
-                                            enabled = biometricAccountUnlockEnabled,
-                                            hasSavedCredential = prefs.hasSavedPassword(
-                                                account.gridKey,
-                                                account.residentName,
-                                            ),
-                                            capability = BiometricGate.capability(context),
-                                        )
-                                        if (chipGateDecision is GateDecision.RequirePrompt &&
-                                            unlockedAccountKey != accountKey
-                                        ) {
-                                            password = ""
-                                            requestSavedAccountUnlock(account.gridKey, account.residentName)
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.testTag("login_saved_account_${account.gridKey}_${account.residentName}"),
+                            val selected = LoginSavedAccountRemovalLogic.matchesAccount(
+                                gridKey = gridKey,
+                                residentName = name,
+                                profile = account,
                             )
+                            val accGridLabel = Grid.byKey(account.gridKey, customGrids).label
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ThemedHudChip(
+                                    label = "${account.residentName} · $accGridLabel",
+                                    icon = Icons.Filled.SwitchAccount,
+                                    selected = selected,
+                                    role = Role.Tab,
+                                    onClick = {
+                                        if (!working) {
+                                            gridKey = account.gridKey
+                                            prefs.gridKey = account.gridKey
+                                            name = account.residentName
+                                            passwordEditedManually = false
+                                            biometricUnlockError = null
+                                            start = account.startLocation
+                                            if (account.startLocation.startsWith("uri:", ignoreCase = true)) {
+                                                val accountFavs = LoginStartSelectorLogic.buildFavoriteOptions(
+                                                    prefs.loadCachedFavoriteLandmarks(account.gridKey, account.residentName),
+                                                )
+                                                val accountRecents = LoginStartSelectorLogic.buildRecentOptions(
+                                                    prefs.loadRecentTeleportLocations(account.gridKey),
+                                                )
+                                                val matchedFav = LoginStartSelectorLogic.matchFavorite(account.startLocation, accountFavs)
+                                                val matchedRecent = LoginStartSelectorLogic.matchRecent(account.startLocation, accountRecents)
+                                                val parsed = SlurlParser.parse(account.startLocation)
+                                                selectedDest = matchedFav?.destination ?: matchedRecent?.destination ?: parsed
+                                                selectedFavoriteName = matchedFav?.title
+                                                customStartMode = matchedFav == null && matchedRecent == null
+                                                customStartInput = if (customStartMode) {
+                                                    parsed?.toCoordinatePath()
+                                                        ?: account.startLocation.removePrefix("uri:").replace('&', '/')
+                                                } else {
+                                                    ""
+                                                }
+                                            } else {
+                                                customStartMode = false
+                                                selectedDest = null
+                                                selectedFavoriteName = null
+                                                customStartInput = ""
+                                            }
+                                            val accountKey = "${account.gridKey}|${account.residentName}"
+                                            val chipGateDecision = BiometricGatePolicy.evaluateSavedAccountGate(
+                                                enabled = biometricAccountUnlockEnabled,
+                                                hasSavedCredential = prefs.hasSavedPassword(
+                                                    account.gridKey,
+                                                    account.residentName,
+                                                ),
+                                                capability = BiometricGate.capability(context),
+                                            )
+                                            if (chipGateDecision is GateDecision.RequirePrompt &&
+                                                unlockedAccountKey != accountKey
+                                            ) {
+                                                password = ""
+                                                requestSavedAccountUnlock(account.gridKey, account.residentName)
+                                            }
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("login_saved_account_${account.gridKey}_${account.residentName}"),
+                                )
+                                IconButton(
+                                    onClick = { pendingRemoveAccount = account to accGridLabel },
+                                    enabled = !working,
+                                    colors = IconButtonDefaults.iconButtonColors(
+                                        contentColor = cs.onSurfaceVariant,
+                                    ),
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("login_remove_account_${account.gridKey}_${account.residentName}"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Delete,
+                                        contentDescription = stringResource(
+                                            R.string.shell_login_remove_account_cd,
+                                            account.residentName,
+                                        ),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -2585,32 +2621,45 @@ fun LoginScreen(host: ViewerHost) {
                     .padding(bottom = 12.dp),
             )
 
-            if (wideLayout) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().widthIn(max = 1100.dp),
-                    horizontalArrangement = Arrangement.spacedBy(18.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    loginFormCard(Modifier.weight(0.95f))
-                    GridSplashPanel(
-                        host = host,
-                        grid = grid,
-                        selectedDestination = selectedDest,
-                        onSelectDestination = { dest ->
-                            selectedDest = dest
-                            customStartMode = true
-                            customStartInput = dest.toCoordinatePath()
-                            start = dest.toStartLocationUri()
-                        },
-                        onClearDestination = {
-                            selectedDest = null
-                            customStartMode = false
-                            customStartInput = ""
-                            start = "last"
-                        },
-                        modifier = Modifier.weight(1.05f),
-                    )
+            val supportsGridSplash = grid.kind != DestinationKind.LINKPOINT_WORLD
+            LaunchedEffect(supportsGridSplash) {
+                if (!supportsGridSplash) {
+                    compactPane = CompactLoginPane.SIGN_IN
                 }
+            }
+
+            if (wideLayout) {
+                if (supportsGridSplash) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().widthIn(max = 1100.dp),
+                        horizontalArrangement = Arrangement.spacedBy(18.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        loginFormCard(Modifier.weight(0.95f))
+                        GridSplashPanel(
+                            host = host,
+                            grid = grid,
+                            selectedDestination = selectedDest,
+                            onSelectDestination = { dest ->
+                                selectedDest = dest
+                                customStartMode = true
+                                customStartInput = dest.toCoordinatePath()
+                                start = dest.toStartLocationUri()
+                            },
+                            onClearDestination = {
+                                selectedDest = null
+                                customStartMode = false
+                                customStartInput = ""
+                                start = "last"
+                            },
+                            modifier = Modifier.weight(1.05f),
+                        )
+                    }
+                } else {
+                    loginFormCard(Modifier.fillMaxWidth().widthIn(max = 520.dp))
+                }
+            } else if (!supportsGridSplash) {
+                loginFormCard(Modifier.fillMaxWidth().widthIn(max = 520.dp))
             } else {
                 // Compact phones: clean switch between Sign In and live Grid Splash / Destinations
                 Row(
@@ -2743,6 +2792,69 @@ fun LoginScreen(host: ViewerHost) {
                 scannedCustomGridUri = ""
                 scannedCustomGridLabel = ""
             },
+        )
+    }
+
+    pendingRemoveAccount?.let { (profile, gridLabel) ->
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.social_confirm_remove_account_title),
+            message = stringResource(
+                R.string.social_confirm_remove_account_message,
+                profile.residentName,
+                gridLabel,
+            ),
+            confirmLabel = stringResource(R.string.social_confirm_remove_account_action),
+            onConfirm = {
+                pendingRemoveAccount = null
+                host.removeSavedAccount(profile)
+                val removal = LoginSavedAccountRemovalLogic.applyRemoval(
+                    state = LoginSavedAccountFormState(
+                        gridKey = gridKey,
+                        name = name,
+                        password = password,
+                        passwordVisible = passwordVisible,
+                        passwordEditedManually = passwordEditedManually,
+                        mfa = mfa,
+                        start = start,
+                        customStartMode = customStartMode,
+                        customStartInput = customStartInput,
+                        selectedFavoriteName = selectedFavoriteName,
+                        selectedDest = selectedDest,
+                        unlockedAccountKey = unlockedAccountKey,
+                        hasSavedPasswordForAccount = hasSavedPasswordForAccount,
+                        biometricUnlockError = biometricUnlockError,
+                    ),
+                    removedProfile = profile,
+                    prefsGridKey = prefs.gridKey,
+                    prefsRememberedName = prefs.rememberedName,
+                )
+                val updated = removal.formState
+                name = updated.name
+                password = updated.password
+                passwordVisible = updated.passwordVisible
+                passwordEditedManually = updated.passwordEditedManually
+                mfa = updated.mfa
+                start = updated.start
+                customStartMode = updated.customStartMode
+                customStartInput = updated.customStartInput
+                selectedFavoriteName = updated.selectedFavoriteName
+                selectedDest = updated.selectedDest
+                unlockedAccountKey = updated.unlockedAccountKey
+                hasSavedPasswordForAccount = updated.hasSavedPasswordForAccount
+                biometricUnlockError = updated.biometricUnlockError
+                if (removal.shouldClearRememberedName) {
+                    prefs.rememberedName = ""
+                }
+                if (removal.shouldClearLoginFormDraft) {
+                    host.clearLoginFormDraft()
+                }
+                if (removal.shouldClearLoginPrompt) {
+                    host.clearLoginPrompt()
+                }
+            },
+            onDismiss = { pendingRemoveAccount = null },
+            confirmTestTag = "login_remove_account_confirm",
+            dismissTestTag = "login_remove_account_dismiss",
         )
     }
 }

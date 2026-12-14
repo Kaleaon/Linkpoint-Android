@@ -177,6 +177,7 @@ sealed class ViewerNotice {
         val text: String,
         val expectedUserError: Boolean = false,
         val reasonCode: String? = null,
+        val transientRecovery: Boolean = false,
     ) : ViewerNotice()
 }
 
@@ -1304,6 +1305,12 @@ object GroupPowers {
 
     /** Deed land and buy land for group (`GP_LAND_DEED = 0x1 << 12`). */
     const val GP_LAND_DEED: Long = 1L shl 12
+
+    /** Abandon/release group-owned land (`GP_LAND_RELEASE = 0x1 << 13`). */
+    const val GP_LAND_RELEASE: Long = 1L shl 13
+
+    /** Set parcel sale price and authorized buyer for group-owned land (`GP_LAND_SET_SALE_INFO = 0x1 << 14`). */
+    const val GP_LAND_SET_SALE_INFO: Long = 1L shl 14
     const val NOTICES_SEND: Long = 1L shl 42
     const val NOTICES_RECEIVE: Long = 1L shl 43
 
@@ -1408,6 +1415,50 @@ fun canManageParcel(
     return (owningGroup.powers and ParcelGroupPowers.MANAGE_PARCEL_MASK) != 0L
 }
 
+/**
+ * Returns true when [selfId] is authorized to list, edit, or cancel a parcel sale on [parcel]:
+ * - Godlike agents
+ * - Direct individual parcel owners (`!parcel.isGroupOwned && parcel.ownerId == selfId`)
+ * - Members of the owning group who hold `GroupPowers.GP_LAND_SET_SALE_INFO`
+ */
+fun canSetParcelSale(
+    parcel: ParcelInfo?,
+    selfId: UUID?,
+    groups: List<GroupInfo>,
+    isGodlike: Boolean = false,
+): Boolean {
+    if (parcel == null || parcel.localId < 0) return false
+    if (isGodlike) return true
+    if (selfId == null || (selfId.mostSignificantBits == 0L && selfId.leastSignificantBits == 0L)) return false
+    val owner = parcel.ownerId ?: return false
+    if (owner.mostSignificantBits == 0L && owner.leastSignificantBits == 0L) return false
+    if (!parcel.isGroupOwned && owner == selfId) return true
+    val owningGroup = groups.firstOrNull { it.id == owner } ?: return false
+    return GroupPowers.hasPower(owningGroup.powers, GroupPowers.GP_LAND_SET_SALE_INFO)
+}
+
+/**
+ * Returns true when [selfId] is authorized to permanently abandon/release [parcel]:
+ * - Godlike agents
+ * - Direct individual parcel owners (`!parcel.isGroupOwned && parcel.ownerId == selfId`)
+ * - Members of the owning group who hold `GroupPowers.GP_LAND_RELEASE`
+ */
+fun canReleaseParcel(
+    parcel: ParcelInfo?,
+    selfId: UUID?,
+    groups: List<GroupInfo>,
+    isGodlike: Boolean = false,
+): Boolean {
+    if (parcel == null || parcel.localId < 0) return false
+    if (isGodlike) return true
+    if (selfId == null || (selfId.mostSignificantBits == 0L && selfId.leastSignificantBits == 0L)) return false
+    val owner = parcel.ownerId ?: return false
+    if (owner.mostSignificantBits == 0L && owner.leastSignificantBits == 0L) return false
+    if (!parcel.isGroupOwned && owner == selfId) return true
+    val owningGroup = groups.firstOrNull { it.id == owner } ?: return false
+    return GroupPowers.hasPower(owningGroup.powers, GroupPowers.GP_LAND_RELEASE)
+}
+
 data class ParcelInfo(
     val localId: Int,
     val name: String,
@@ -1499,6 +1550,9 @@ object ParcelUpdateFlags {
 
     /** Combined Options tab flags and landing routing settings. */
     const val OPTIONS: Long = OPTIONS_FLAGS or LANDING
+
+    /** Sale listing fields only: `FOR_SALE` parcel flag, sale price, and authorized buyer UUID. */
+    const val SALE: Long = PARCEL_FLAGS or SALE_PRICE or AUTH_BUYER_ID
 
     /** All 17 defined `ParcelPropertiesUpdate` fields. */
     const val ALL: Long =
@@ -3252,6 +3306,81 @@ object ParcelPurchaseValidator {
             return ParcelPurchaseValidationResult.InsufficientBalance(currentBalance, parcel.passPrice)
         }
         return ParcelPurchaseValidationResult.Valid(parcel.passPrice)
+    }
+}
+
+/** Validation outcome for listing, updating, or canceling a parcel sale via `ParcelPropertiesUpdate`. */
+sealed class ParcelSaleValidationResult {
+    data class Valid(
+        val salePrice: Int,
+        val authBuyerId: UUID?,
+        val isFreePublicSale: Boolean,
+    ) : ParcelSaleValidationResult()
+
+    data object NoParcelSelected : ParcelSaleValidationResult()
+
+    data object NotAuthorized : ParcelSaleValidationResult()
+
+    data object InvalidPrice : ParcelSaleValidationResult()
+
+    data object MissingAuthorizedBuyer : ParcelSaleValidationResult()
+}
+
+/** Pure local validator for `SellLandModal` and `ViewerSession.setParcelForSale`. */
+object ParcelSaleValidator {
+    private val ZERO_UUID = UUID(0L, 0L)
+
+    /** Parse a user-entered non-negative L$ sale price (allowing commas/spaces), or null if invalid. */
+    fun parseSalePrice(raw: String): Int? {
+        val cleaned = raw.trim().replace(",", "").replace(" ", "")
+        if (cleaned.isEmpty()) return null
+        val parsed = cleaned.toIntOrNull() ?: return null
+        return parsed.takeIf { it >= 0 }
+    }
+
+    /** True when listing a parcel for L$ 0 to Anyone, which requires an inline warning before submission. */
+    fun isFreeSaleToAnyone(
+        salePrice: Int,
+        authBuyerId: UUID?,
+    ): Boolean = salePrice == 0 && (authBuyerId == null || authBuyerId == ZERO_UUID)
+
+    /** Validate a parcel sale listing or sale cancellation request. */
+    fun validateSale(
+        parcel: ParcelInfo?,
+        selfId: UUID?,
+        groups: List<GroupInfo>,
+        forSale: Boolean,
+        salePrice: Int?,
+        specificBuyer: Boolean = false,
+        authBuyerId: UUID? = null,
+        isGodlike: Boolean = false,
+    ): ParcelSaleValidationResult {
+        if (parcel == null || parcel.localId < 0) {
+            return ParcelSaleValidationResult.NoParcelSelected
+        }
+        if (!canSetParcelSale(parcel = parcel, selfId = selfId, groups = groups, isGodlike = isGodlike)) {
+            return ParcelSaleValidationResult.NotAuthorized
+        }
+        if (!forSale) {
+            return ParcelSaleValidationResult.Valid(
+                salePrice = 0,
+                authBuyerId = null,
+                isFreePublicSale = false,
+            )
+        }
+        if (salePrice == null || salePrice < 0) {
+            return ParcelSaleValidationResult.InvalidPrice
+        }
+        val normalizedBuyer = authBuyerId?.takeIf { it != ZERO_UUID }
+        if (specificBuyer && normalizedBuyer == null) {
+            return ParcelSaleValidationResult.MissingAuthorizedBuyer
+        }
+        val effectiveBuyer = if (specificBuyer) normalizedBuyer else null
+        return ParcelSaleValidationResult.Valid(
+            salePrice = salePrice,
+            authBuyerId = effectiveBuyer,
+            isFreePublicSale = isFreeSaleToAnyone(salePrice, effectiveBuyer),
+        )
     }
 }
 

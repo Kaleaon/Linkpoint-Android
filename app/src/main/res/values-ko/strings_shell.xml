@@ -36,6 +36,10 @@
     </plurals>
     <string name="dest_grid_console_title">그리드 콘솔</string>
     <string name="dest_grid_console_warn_count">경고: %1$d</string>
+    <string name="dest_guide_empty_body">%1$s에는 목적지 가이드 URL이 없습니다. 그리드 검색 또는 텔레포트를 사용하여 지역을 탐색하세요.</string>
+    <string name="dest_guide_empty_title">목적지 가이드 없음</string>
+    <string name="dest_guide_open_grid_search">그리드 검색</string>
+    <string name="dest_guide_open_teleport">텔레포트</string>
     <string name="dest_offline_grid_account_login_url">로그인 URL: %1$s</string>
     <string name="dest_offline_grid_account_not_running">상태의 로컬 지역을 시작하면 실시간 로그인 URL을 생성합니다.</string>
     <string name="dest_offline_grid_account_subtitle">연결 credentials 및 활동 격자 단면도</string>
@@ -108,6 +112,8 @@
     <string name="more_calendar_subtitle">창조 &amp; 수출 in-world 초대</string>
     <string name="more_controls_label">제어 및 키 바인딩</string>
     <string name="more_controls_subtitle">운동 패드, 카메라 및 단축키</string>
+    <string name="more_destinations_label">목적지</string>
+    <string name="more_destinations_subtitle">추천 그리드 목적지 가이드</string>
     <string name="more_developer_settings_label">Developer 설정</string>
     <string name="more_diagnostics_label">진단 및 버그 보고</string>
     <string name="more_diagnostics_subtitle">연결 건강, 로그 및 보고서</string>
@@ -389,6 +395,7 @@
     <string name="shell_login_read_the_terms_of_service">%1$s 서비스 약관 읽기</string>
     <string name="shell_login_region_region_x_y_z">지역, 지역/x/y/z, 또는 SLurl</string>
     <string name="shell_login_remember_name">이 기기에서 이름 기억하기</string>
+    <string name="shell_login_remove_account_cd">저장된 계정 %1$s 삭제</string>
     <string name="shell_login_reset_password">비밀번호 재설정</string>
     <string name="shell_login_save_password_encrypted">비밀번호 저장(암호화됨)</string>
     <string name="shell_login_saved_accounts">계정 저장</string>
@@ -518,7 +525,12 @@
     <string name="shell_root_split_cockpit_tools_cd">콕핏 도구 전환</string>
     <string name="shell_root_switch_alt_account">전환 Alt 계정</string>
     <string name="shell_root_teleport">텔레포트</string>
+    <string name="shell_root_teleport_blocked_disconnected">연결이 끊겼거나 재연결 중에는 텔레포트할 수 없습니다.</string>
+    <string name="shell_root_teleport_blocked_rlva">활성화된 RLVa 위치 제한으로 인해 텔레포트가 차단되었습니다.</string>
     <string name="shell_root_teleport_history">Teleport 역사</string>
+    <string name="shell_root_teleport_open_map">지도에서 열기</string>
+    <string name="shell_root_teleport_save_recent">최근 기록에 저장</string>
+    <string name="shell_root_teleport_saved_recent">저장됨</string>
     <string name="shell_root_teleport_to_slurl">SLurl에 텔레포트?</string>
     <string name="shell_root_theme_and_layout">테마 및 레이아웃</string>
     <string name="shell_root_tp_back">TP 뒤</string>

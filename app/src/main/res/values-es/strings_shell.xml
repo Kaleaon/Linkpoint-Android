@@ -44,6 +44,10 @@
     </plurals>
     <string name="dest_grid_console_title">Consola de red</string>
     <string name="dest_grid_console_warn_count">AVISOS: %1$d</string>
+    <string name="dest_guide_empty_body">%1$s no publica una URL de guía de destinos. Usa Búsqueda del grid o Teletransporte para explorar regiones.</string>
+    <string name="dest_guide_empty_title">Sin guía de destinos</string>
+    <string name="dest_guide_open_grid_search">Búsqueda del grid</string>
+    <string name="dest_guide_open_teleport">Teletransporte</string>
     <string name="dest_offline_grid_account_login_url">URL de inicio de sesión: %1$s</string>
     <string name="dest_offline_grid_account_not_running">Comience la región local bajo Status para generar una URL de inicio de sesión en vivo.</string>
     <string name="dest_offline_grid_account_subtitle">Credenciales de conexión y perfil de red activo</string>
@@ -116,6 +120,8 @@
     <string name="more_calendar_subtitle">Crear \" invitaciones de exportación en el mundo</string>
     <string name="more_controls_label">Controles \" clavebindings</string>
     <string name="more_controls_subtitle">Camiseta de movimiento, cámara \" atajos</string>
+    <string name="more_destinations_label">Destinos</string>
+    <string name="more_destinations_subtitle">Guía curada de destinos del grid</string>
     <string name="more_developer_settings_label">Configuración de desarrolladores</string>
     <string name="more_diagnostics_label">Diagnósticos \" informes de fallos</string>
     <string name="more_diagnostics_subtitle">Salud de conexión, registros \" informes</string>
@@ -401,6 +407,7 @@
     <string name="shell_login_read_the_terms_of_service">Lea los Términos de servicio de %1$s</string>
     <string name="shell_login_region_region_x_y_z">Región/x/y/z, o SLurl</string>
     <string name="shell_login_remember_name">Recordar mi nombre en este dispositivo</string>
+    <string name="shell_login_remove_account_cd">Eliminar cuenta guardada %1$s</string>
     <string name="shell_login_reset_password">Reiniciar contraseña</string>
     <string name="shell_login_save_password_encrypted">Guardar contraseña (cifrada)</string>
     <string name="shell_login_saved_accounts">Cuentas ahorradas</string>
@@ -534,7 +541,12 @@
     <string name="shell_root_split_cockpit_tools_cd">Cambiar herramienta de cabina</string>
     <string name="shell_root_switch_alt_account">Cambiar cuenta alternativa</string>
     <string name="shell_root_teleport">Teletransporte</string>
+    <string name="shell_root_teleport_blocked_disconnected">Teletransporte no disponible mientras está desconectado o reconectando.</string>
+    <string name="shell_root_teleport_blocked_rlva">Teletransporte bloqueado por restricciones activas de ubicación de RLVa.</string>
     <string name="shell_root_teleport_history">Historial de teletransportes</string>
+    <string name="shell_root_teleport_open_map">Abrir en el mapa</string>
+    <string name="shell_root_teleport_save_recent">Guardar en recientes</string>
+    <string name="shell_root_teleport_saved_recent">Guardado</string>
     <string name="shell_root_teleport_to_slurl">¿Telepuerto a SLurl?</string>
     <string name="shell_root_theme_and_layout">Tema y diseño</string>
     <string name="shell_root_tp_back">TP atrás</string>

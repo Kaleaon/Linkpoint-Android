@@ -15,6 +15,7 @@ import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.LoginUi
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.CachedFavoriteLandmark
+import app.linkpoint.viewer.data.SavedAccountProfile
 import kotlin.math.roundToInt
 
 /**
@@ -277,6 +278,95 @@ internal object LoginStartSelectorLogic {
             return "Region: " + start.removePrefix("uri:").replace("&", " ")
         }
         return selectedDest?.toDisplayLabel() ?: "Last location"
+    }
+}
+
+internal data class LoginSavedAccountFormState(
+    val gridKey: String,
+    val name: String,
+    val password: String,
+    val passwordVisible: Boolean,
+    val passwordEditedManually: Boolean,
+    val mfa: String,
+    val start: String,
+    val customStartMode: Boolean,
+    val customStartInput: String,
+    val selectedFavoriteName: String?,
+    val selectedDest: SlurlDestination?,
+    val unlockedAccountKey: String?,
+    val hasSavedPasswordForAccount: Boolean,
+    val biometricUnlockError: String?,
+)
+
+internal data class LoginSavedAccountRemovalResult(
+    val formState: LoginSavedAccountFormState,
+    val matchedActiveForm: Boolean,
+    val shouldClearRememberedName: Boolean,
+    val shouldClearLoginFormDraft: Boolean,
+    val shouldClearLoginPrompt: Boolean,
+)
+
+/**
+ * Pure helper for matching a removed [SavedAccountProfile] against the active [LoginScreen]
+ * form and resetting stale credentials, biometric unlock state, and cached favorite selection.
+ */
+internal object LoginSavedAccountRemovalLogic {
+    fun matchesAccount(
+        gridKey: String,
+        residentName: String,
+        profile: SavedAccountProfile,
+    ): Boolean = gridKey.trim().equals(profile.gridKey.trim(), ignoreCase = true) &&
+        residentName.trim().equals(profile.residentName.trim(), ignoreCase = true)
+
+    fun matchesAccountKey(
+        accountKey: String?,
+        profile: SavedAccountProfile,
+    ): Boolean {
+        val raw = accountKey ?: return false
+        val sep = raw.indexOf('|')
+        if (sep < 0) return false
+        val keyGrid = raw.substring(0, sep)
+        val keyName = raw.substring(sep + 1)
+        return matchesAccount(keyGrid, keyName, profile)
+    }
+
+    fun applyRemoval(
+        state: LoginSavedAccountFormState,
+        removedProfile: SavedAccountProfile,
+        prefsGridKey: String = state.gridKey,
+        prefsRememberedName: String = "",
+    ): LoginSavedAccountRemovalResult {
+        val matchedActive = matchesAccount(state.gridKey, state.name, removedProfile)
+        val matchedUnlocked = matchesAccountKey(state.unlockedAccountKey, removedProfile)
+        val matchedRemembered = matchesAccount(prefsGridKey, prefsRememberedName, removedProfile)
+        val updatedState = if (matchedActive) {
+            state.copy(
+                name = "",
+                password = "",
+                passwordVisible = false,
+                passwordEditedManually = false,
+                mfa = "",
+                start = "last",
+                customStartMode = false,
+                customStartInput = "",
+                selectedFavoriteName = null,
+                selectedDest = null,
+                unlockedAccountKey = null,
+                hasSavedPasswordForAccount = false,
+                biometricUnlockError = null,
+            )
+        } else if (matchedUnlocked) {
+            state.copy(unlockedAccountKey = null)
+        } else {
+            state
+        }
+        return LoginSavedAccountRemovalResult(
+            formState = updatedState,
+            matchedActiveForm = matchedActive,
+            shouldClearRememberedName = matchedActive || matchedRemembered,
+            shouldClearLoginFormDraft = matchedActive,
+            shouldClearLoginPrompt = matchedActive,
+        )
     }
 }
 

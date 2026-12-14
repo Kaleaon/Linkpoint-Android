@@ -33,11 +33,18 @@
     <string name="chat_open_profile_cd">Open profile</string>
     <string name="chat_previous_session_divider">Previous session</string>
     <string name="chat_previous_session_full_log">Full log</string>
+    <string name="chat_queue_full_error">Outbox is full. Wait for reconnect or cancel a queued message.</string>
+    <string name="chat_queued_cancel">Cancel</string>
+    <string name="chat_queued_failed">Failed to send</string>
+    <string name="chat_queued_sending">Sending…</string>
+    <string name="chat_queued_will_send_on_reconnect">Queued · will send on reconnect</string>
     <string name="notif_action_reply">Reply</string>
     <string name="notif_channel_group_chat_desc">Incoming group chat messages and group notices while Linkpoint is in the background</string>
     <string name="notif_channel_group_chat_name">Group Chat &amp; Notices</string>
     <string name="notif_channel_inventory_offers_desc">Incoming inventory items, objects, and landmark offers while Linkpoint is in the background</string>
     <string name="notif_channel_inventory_offers_name">Inventory Offers</string>
+    <string name="notif_channel_keyword_alerts_desc">High-priority alerts when custom keywords appear in watched chat channels while Linkpoint is in the background</string>
+    <string name="notif_channel_keyword_alerts_name">Keyword Alerts</string>
     <string name="notif_channel_local_chat_desc">Nearby local chat messages while Linkpoint is in the background</string>
     <string name="notif_channel_local_chat_name">Local Chat</string>
     <string name="notif_channel_private_im_desc">Direct instant messages and scripted object IMs while Linkpoint is in the background</string>
@@ -51,6 +58,8 @@
     <string name="notif_dialog_message_fallback">Script menu awaiting response</string>
     <string name="notif_direct_reply_disconnected_action">Reconnect</string>
     <string name="notif_direct_reply_disconnected_text">Reply not sent — disconnected. Tap to reconnect.</string>
+    <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
+    <string name="notif_direct_reply_queued_status">Queued · will send on reconnect</string>
     <string name="notif_direct_reply_you">You</string>
     <string name="notif_fallback_conference">Conference</string>
     <string name="notif_fallback_group">Group</string>

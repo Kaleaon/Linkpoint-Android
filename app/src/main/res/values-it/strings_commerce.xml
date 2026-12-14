@@ -28,6 +28,7 @@
     <string name="commerce_buy_land_subtitle">%1$s · %2$s m²</string>
     <string name="commerce_buy_land_title">Acquista terreno</string>
     <string name="commerce_grid_search_activate_tag">Attiva tag</string>
+    <string name="commerce_grid_search_apply_filters">Applica filtri</string>
     <string name="commerce_grid_search_cancel">Annulla</string>
     <string name="commerce_grid_search_category_any">Qualsiasi</string>
     <string name="commerce_grid_search_category_chip">Categoria: %1$s</string>
@@ -41,7 +42,9 @@
     <string name="commerce_grid_search_group_chat">Chat di gruppo</string>
     <string name="commerce_grid_search_host_profile">Profilo organizzatore</string>
     <string name="commerce_grid_search_invite_only">Solo su invito</string>
+    <string name="commerce_grid_search_joining_group">Adesione…</string>
     <string name="commerce_grid_search_joining_has_a_membership_fee">L\'adesione a %1$s prevede una quota di L$%2$s. Tocca Conferma adesione per procedere.</string>
+    <string name="commerce_grid_search_loading">Caricamento</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>
     <string name="commerce_grid_search_maturity_adult">Adulti (A)</string>
     <string name="commerce_grid_search_maturity_g_short">G</string>
@@ -64,6 +67,7 @@
     <string name="commerce_grid_search_region_dialog_subtitle">Limita i risultati della ricerca Luoghi a una specifica regione del simulatore</string>
     <string name="commerce_grid_search_region_dialog_title">Filtra per regione</string>
     <string name="commerce_grid_search_region_input_label">Nome regione</string>
+    <string name="commerce_grid_search_reset_filters">Reimposta</string>
     <string name="commerce_grid_search_search">Cerca %1$s</string>
     <string name="commerce_grid_search_show_on_map">Mostra sulla mappa</string>
     <string name="commerce_grid_search_teleport">Teletrasporto</string>

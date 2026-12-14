@@ -31,11 +31,18 @@
     <string name="chat_open_profile_cd">プロフィールを開く</string>
     <string name="chat_previous_session_divider">前回のセッション</string>
     <string name="chat_previous_session_full_log">完全なログ</string>
+    <string name="chat_queue_full_error">送信トレイがいっぱいです。再接続を待つか送信待ちのメッセージをキャンセルしてください。</string>
+    <string name="chat_queued_cancel">キャンセル</string>
+    <string name="chat_queued_failed">送信に失敗しました</string>
+    <string name="chat_queued_sending">送信中…</string>
+    <string name="chat_queued_will_send_on_reconnect">送信待ち · 再接続後に送信されます</string>
     <string name="notif_action_reply">返信</string>
     <string name="notif_channel_group_chat_desc">Linkpointがバックグラウンドにある間のグループチャットとグループ通知</string>
     <string name="notif_channel_group_chat_name">グループチャットと通知</string>
     <string name="notif_channel_inventory_offers_desc">Linkpointがバックグラウンドにある間に届くアイテム、オブジェクト、ランドマークの提供</string>
     <string name="notif_channel_inventory_offers_name">インベントリ提供</string>
+    <string name="notif_channel_keyword_alerts_desc">Linkpoint がバックグラウンドのとき、監視中のチャットに指定キーワードが現れると高優先度で通知します</string>
+    <string name="notif_channel_keyword_alerts_name">キーワード通知</string>
     <string name="notif_channel_local_chat_desc">Linkpointがバックグラウンドにある間の周辺のローカルチャット</string>
     <string name="notif_channel_local_chat_name">ローカルチャット</string>
     <string name="notif_channel_private_im_desc">Linkpointがバックグラウンドにある間の直接IMおよびスクリプトオブジェクトからのIM</string>
@@ -48,6 +55,8 @@
     <string name="notif_dialog_message_fallback">スクリプトメニューが応答を待機しています</string>
     <string name="notif_direct_reply_disconnected_action">再接続</string>
     <string name="notif_direct_reply_disconnected_text">返信が送信されない — 切断。 タップして再接続します。</string>
+    <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
+    <string name="notif_direct_reply_queued_status">送信待ち · 再接続後に送信されます</string>
     <string name="notif_direct_reply_you">お問い合わせ</string>
     <string name="notif_fallback_conference">カンファレンス</string>
     <string name="notif_fallback_group">グループ</string>

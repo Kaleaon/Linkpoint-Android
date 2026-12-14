@@ -264,8 +264,9 @@ class UiLocalizationCoverageTest {
 
     @Test
     fun coreSurfacesUseStringResourcesAndDebugEnablesPseudoLocales() {
+        val navModelSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/NavigationModel.kt").readText()
         val rootSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
-        assertTrue("Root Tab enum must expose @StringRes labelRes", rootSrc.contains("val labelRes: Int"))
+        assertTrue("NavDestination enum must expose @StringRes labelRes", navModelSrc.contains("val labelRes: Int"))
         assertTrue("Root must resolve strings via stringResource", rootSrc.contains("stringResource("))
 
         val graphicsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt").readText()

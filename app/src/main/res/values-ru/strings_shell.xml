@@ -48,6 +48,10 @@
     </plurals>
     <string name="dest_grid_console_title">Консоль грида</string>
     <string name="dest_grid_console_warn_count">ПРЕДУПР.: %1$d</string>
+    <string name="dest_guide_empty_body">%1$s не публикует URL путеводителя. Используйте Поиск по гриду или Телепорт для исследования регионов.</string>
+    <string name="dest_guide_empty_title">Нет путеводителя</string>
+    <string name="dest_guide_open_grid_search">Поиск по гриду</string>
+    <string name="dest_guide_open_teleport">Телепорт</string>
     <string name="dest_offline_grid_account_login_url">URL входа: %1$s</string>
     <string name="dest_offline_grid_account_not_running">Запустите локальный регион во вкладке «Статус», чтобы получить рабочий URL входа.</string>
     <string name="dest_offline_grid_account_subtitle">Данные подключения и активный профиль грида</string>
@@ -120,6 +124,8 @@
     <string name="more_calendar_subtitle">Создание и экспорт приглашений в мире</string>
     <string name="more_controls_label">Управление и клавиши</string>
     <string name="more_controls_subtitle">Джойстик движения, камера и горячие клавиши</string>
+    <string name="more_destinations_label">Путеводитель</string>
+    <string name="more_destinations_subtitle">Подборка интересных мест грида</string>
     <string name="more_developer_settings_label">Настройки разработчика</string>
     <string name="more_diagnostics_label">Диагностика и отчёты об ошибках</string>
     <string name="more_diagnostics_subtitle">Состояние соединения, журналы и отчёты</string>
@@ -407,6 +413,7 @@
     <string name="shell_login_read_the_terms_of_service">Прочитать Условия использования %1$s</string>
     <string name="shell_login_region_region_x_y_z">Регион, Регион/x/y/z или SLurl</string>
     <string name="shell_login_remember_name">Запомнить моё имя на этом устройстве</string>
+    <string name="shell_login_remove_account_cd">Удалить сохранённый аккаунт %1$s</string>
     <string name="shell_login_reset_password">Сбросить пароль</string>
     <string name="shell_login_save_password_encrypted">Сохранить пароль (зашифровано)</string>
     <string name="shell_login_saved_accounts">Сохранённые аккаунты</string>
@@ -542,7 +549,12 @@
     <string name="shell_root_split_cockpit_tools_cd">Переключить инструмент панели</string>
     <string name="shell_root_switch_alt_account">Сменить альт-аккаунт</string>
     <string name="shell_root_teleport">Телепортироваться</string>
+    <string name="shell_root_teleport_blocked_disconnected">Телепортация недоступна при отключении или переподключении.</string>
+    <string name="shell_root_teleport_blocked_rlva">Телепортация заблокирована активными ограничениями RLVa.</string>
     <string name="shell_root_teleport_history">История телепортов</string>
+    <string name="shell_root_teleport_open_map">Открыть на карте</string>
+    <string name="shell_root_teleport_save_recent">Сохранить в историю</string>
+    <string name="shell_root_teleport_saved_recent">Сохранено</string>
     <string name="shell_root_teleport_to_slurl">Телепортироваться по SLurl?</string>
     <string name="shell_root_theme_and_layout">Тема и макет</string>
     <string name="shell_root_tp_back">ТП назад</string>

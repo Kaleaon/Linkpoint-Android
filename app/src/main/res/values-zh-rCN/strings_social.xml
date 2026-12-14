@@ -31,11 +31,18 @@
     <string name="chat_open_profile_cd">打开配置文件</string>
     <string name="chat_previous_session_divider">上次会话</string>
     <string name="chat_previous_session_full_log">完整日志</string>
+    <string name="chat_queue_full_error">发件箱已满。请等待重新连接或取消已排队的消息。</string>
+    <string name="chat_queued_cancel">取消</string>
+    <string name="chat_queued_failed">发送失败</string>
+    <string name="chat_queued_sending">正在发送…</string>
+    <string name="chat_queued_will_send_on_reconnect">已排队 · 重新连接后将发送</string>
     <string name="notif_action_reply">答复</string>
     <string name="notif_channel_group_chat_desc">Linkpoint 在后台运行时收到的群组聊天消息和群组公告</string>
     <string name="notif_channel_group_chat_name">群组聊天与公告</string>
     <string name="notif_channel_inventory_offers_desc">Linkpoint 在后台运行时收到的物品、物体和地标赠送</string>
     <string name="notif_channel_inventory_offers_name">物品栏赠送</string>
+    <string name="notif_channel_keyword_alerts_desc">当 Linkpoint 在后台运行时，受监控的聊天频道出现自定义关键词时发送高优先级提醒</string>
+    <string name="notif_channel_keyword_alerts_name">关键词提醒</string>
     <string name="notif_channel_local_chat_desc">Linkpoint 在后台运行时的附近本地聊天消息</string>
     <string name="notif_channel_local_chat_name">本地聊天</string>
     <string name="notif_channel_private_im_desc">Linkpoint 在后台运行时的直接私信和脚本物体私信</string>
@@ -48,6 +55,8 @@
     <string name="notif_dialog_message_fallback">脚本菜单等待响应</string>
     <string name="notif_direct_reply_disconnected_action">重新连接</string>
     <string name="notif_direct_reply_disconnected_text">未发送回复 —— 已断开 。 连接 。</string>
+    <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
+    <string name="notif_direct_reply_queued_status">已排队 · 重新连接后将发送</string>
     <string name="notif_direct_reply_you">你个</string>
     <string name="notif_fallback_conference">会议</string>
     <string name="notif_fallback_group">群组</string>

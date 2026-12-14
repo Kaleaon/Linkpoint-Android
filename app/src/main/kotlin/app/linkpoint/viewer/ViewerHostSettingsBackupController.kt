@@ -129,6 +129,7 @@ internal class ViewerHostSettingsBackupController(
 
         // Grids & Navigation
         host.customGrids.value = prefs.loadCustomGrids()
+        host.refreshActiveGrid()
         host.savedAccounts.value = prefs.loadSavedAccounts()
         host.autoReconnect.value = prefs.autoReconnect
         host.keepWifiOn.value = prefs.keepWifiOn
@@ -143,6 +144,7 @@ internal class ViewerHostSettingsBackupController(
         host.notifyInventoryOffers.value = prefs.notifyInventoryOffers
         host.notifyWorldAlerts.value = prefs.notifyWorldAlerts
         host.notifyIncomingVoiceCalls.value = prefs.notifyIncomingVoiceCalls
+        host.keywordAlertConfig.value = prefs.loadKeywordAlertConfig()
         syncNotificationTonesFromPrefs()
         host.rlvaEnabled.value = prefs.rlvaEnabled
         host.rlvaOwnerVerificationMode.value = prefs.rlvaOwnerVerificationMode

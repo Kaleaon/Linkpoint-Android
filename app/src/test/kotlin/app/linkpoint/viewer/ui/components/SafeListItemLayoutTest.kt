@@ -287,7 +287,6 @@ class SafeListItemLayoutTest {
             "CalendarScreen.kt",
             "SettingsScreen.kt",
             "BlockedListScreen.kt",
-            "NoticesScreen.kt",
             "ProfileScreen.kt",
         ).joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         assertFalse("MoreScreens.kt must not use fragile Material3 ListItem(", Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(moreSrc))

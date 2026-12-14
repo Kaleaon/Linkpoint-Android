@@ -28,6 +28,7 @@
     <string name="commerce_buy_land_subtitle">%1$s · %2$s m2</string>
     <string name="commerce_buy_land_title">Acheter un terrain</string>
     <string name="commerce_grid_search_activate_tag">Activer l\'étiquette</string>
+    <string name="commerce_grid_search_apply_filters">Appliquer les filtres</string>
     <string name="commerce_grid_search_cancel">Annuler</string>
     <string name="commerce_grid_search_category_any">Toutes</string>
     <string name="commerce_grid_search_category_chip">Catégorie : %1$s</string>
@@ -41,7 +42,9 @@
     <string name="commerce_grid_search_group_chat">Chat de groupe</string>
     <string name="commerce_grid_search_host_profile">Profil de l\'hôte</string>
     <string name="commerce_grid_search_invite_only">Inviter seulement</string>
+    <string name="commerce_grid_search_joining_group">Adhésion…</string>
     <string name="commerce_grid_search_joining_has_a_membership_fee">L\'adhésion à %1$s a des frais d\'adhésion de L$%2$s. Appuyez sur Confirmer Rejoindre pour poursuivre.</string>
+    <string name="commerce_grid_search_loading">Chargement</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>
     <string name="commerce_grid_search_maturity_adult">Adulte (A)</string>
     <string name="commerce_grid_search_maturity_g_short">G</string>
@@ -64,6 +67,7 @@
     <string name="commerce_grid_search_region_dialog_subtitle">Limiter les résultats de recherche de lieux à une région spécifique</string>
     <string name="commerce_grid_search_region_dialog_title">Filtrer par région</string>
     <string name="commerce_grid_search_region_input_label">Nom de la région</string>
+    <string name="commerce_grid_search_reset_filters">Réinitialiser</string>
     <string name="commerce_grid_search_search">Recherche %1$s</string>
     <string name="commerce_grid_search_show_on_map">Afficher sur la carte</string>
     <string name="commerce_grid_search_teleport">Téléportation</string>

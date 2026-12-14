@@ -28,6 +28,7 @@
     <string name="commerce_buy_land_subtitle">%1$s · %2$s м²</string>
     <string name="commerce_buy_land_title">Купить землю</string>
     <string name="commerce_grid_search_activate_tag">Активировать тег</string>
+    <string name="commerce_grid_search_apply_filters">Применить фильтры</string>
     <string name="commerce_grid_search_cancel">Отмена</string>
     <string name="commerce_grid_search_category_any">Любая</string>
     <string name="commerce_grid_search_category_chip">Категория: %1$s</string>
@@ -41,7 +42,9 @@
     <string name="commerce_grid_search_group_chat">Чат группы</string>
     <string name="commerce_grid_search_host_profile">Профиль организатора</string>
     <string name="commerce_grid_search_invite_only">Только по приглашению</string>
+    <string name="commerce_grid_search_joining_group">Вступление…</string>
     <string name="commerce_grid_search_joining_has_a_membership_fee">Вступление в %1$s стоит L$%2$s. Нажмите «Подтвердить вступление», чтобы продолжить.</string>
+    <string name="commerce_grid_search_loading">Загрузка</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>
     <string name="commerce_grid_search_maturity_adult">Взрослый (A)</string>
     <string name="commerce_grid_search_maturity_g_short">G</string>
@@ -64,6 +67,7 @@
     <string name="commerce_grid_search_region_dialog_subtitle">Ограничить результаты поиска мест конкретным регионом симулятора</string>
     <string name="commerce_grid_search_region_dialog_title">Фильтр по региону</string>
     <string name="commerce_grid_search_region_input_label">Название региона</string>
+    <string name="commerce_grid_search_reset_filters">Сбросить</string>
     <string name="commerce_grid_search_search">Поиск: %1$s</string>
     <string name="commerce_grid_search_show_on_map">Показать на карте</string>
     <string name="commerce_grid_search_teleport">Телепорт</string>

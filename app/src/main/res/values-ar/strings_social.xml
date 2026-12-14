@@ -46,11 +46,18 @@
     <string name="chat_open_profile_cd">نبذة مفتوحة</string>
     <string name="chat_previous_session_divider">الجلسة السابقة</string>
     <string name="chat_previous_session_full_log">السجل الكامل</string>
+    <string name="chat_queue_full_error">صندوق الصادر ممتلئ. انتظر إعادة الاتصال أو ألغِ رسالة في قائمة الانتظار.</string>
+    <string name="chat_queued_cancel">إلغاء</string>
+    <string name="chat_queued_failed">فشل الإرسال</string>
+    <string name="chat_queued_sending">جارٍ الإرسال…</string>
+    <string name="chat_queued_will_send_on_reconnect">في قائمة الانتظار · سيتم الإرسال عند إعادة الاتصال</string>
     <string name="notif_action_reply">الرد</string>
     <string name="notif_channel_group_chat_desc">رسائل دردشة المجموعة الواردة وإشعارات المجموعة أثناء عمل Linkpoint في الخلفية</string>
     <string name="notif_channel_group_chat_name">دردشة المجموعة والإشعارات</string>
     <string name="notif_channel_inventory_offers_desc">عناصر المخزون والكائنات وعروض المعالم الواردة أثناء عمل Linkpoint في الخلفية</string>
     <string name="notif_channel_inventory_offers_name">عروض المخزون</string>
+    <string name="notif_channel_keyword_alerts_desc">تنبيهات عالية الأولوية عند ظهور الكلمات المفتاحية المخصصة في قنوات الدردشة المراقبة أثناء عمل Linkpoint في الخلفية</string>
+    <string name="notif_channel_keyword_alerts_name">تنبيهات الكلمات المفتاحية</string>
     <string name="notif_channel_local_chat_desc">رسائل الدردشة المحلية القريبة أثناء عمل Linkpoint في الخلفية</string>
     <string name="notif_channel_local_chat_name">الدردشة المحلية</string>
     <string name="notif_channel_private_im_desc">الرسائل الفورية المباشرة ورسائل الكائنات المبرمجة أثناء عمل Linkpoint في الخلفية</string>
@@ -68,6 +75,8 @@
     <string name="notif_dialog_message_fallback">قائمة برنامج نصي بانتظار الرد</string>
     <string name="notif_direct_reply_disconnected_action">إعادة الاتصال</string>
     <string name="notif_direct_reply_disconnected_text">الرد لم يُرسَل - مُنقطع -</string>
+    <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
+    <string name="notif_direct_reply_queued_status">في قائمة الانتظار · سيتم الإرسال عند إعادة الاتصال</string>
     <string name="notif_direct_reply_you">أنت</string>
     <string name="notif_fallback_conference">مؤتمر</string>
     <string name="notif_fallback_group">مجموعة</string>

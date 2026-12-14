@@ -40,6 +40,10 @@
     </plurals>
     <string name="dest_grid_console_title">Netzkonsole</string>
     <string name="dest_grid_console_warn_count">WARNUNGEN: %1$d</string>
+    <string name="dest_guide_empty_body">%1$s veröffentlicht keine Reiseführer-URL. Nutze die Grid-Suche oder Teleport, um Regionen zu erkunden.</string>
+    <string name="dest_guide_empty_title">Kein Reiseführer</string>
+    <string name="dest_guide_open_grid_search">Grid-Suche</string>
+    <string name="dest_guide_open_teleport">Teleport</string>
     <string name="dest_offline_grid_account_login_url">Anmelde-URL: %1$s</string>
     <string name="dest_offline_grid_account_not_running">Starten Sie die lokale Region unter Status, um eine Live-Login-URL zu generieren.</string>
     <string name="dest_offline_grid_account_subtitle">Verbindungsberechtigungen und aktives Netzprofil</string>
@@ -112,6 +116,8 @@
     <string name="more_calendar_subtitle">Erstellen und Exportieren von In-World-Einladungen</string>
     <string name="more_controls_label">Steuerungen und Schlüsselbindungen</string>
     <string name="more_controls_subtitle">Uhrwerkpad, Kamera und Abkürzungen</string>
+    <string name="more_destinations_label">Reiseziele</string>
+    <string name="more_destinations_subtitle">Kuratierter Reiseführer des Grids</string>
     <string name="more_developer_settings_label">Entwicklereinstellungen</string>
     <string name="more_diagnostics_label">Diagnose &amp; Bug Reports</string>
     <string name="more_diagnostics_subtitle">Verbindungszustand, Protokolle und Berichte</string>
@@ -395,6 +401,7 @@
     <string name="shell_login_read_the_terms_of_service">Lesen Sie die %1$s Nutzungsbedingungen</string>
     <string name="shell_login_region_region_x_y_z">Region, Region/x/y/z oder SLurl</string>
     <string name="shell_login_remember_name">Meinen Namen auf diesem Gerät merken</string>
+    <string name="shell_login_remove_account_cd">Gespeichertes Konto %1$s entfernen</string>
     <string name="shell_login_reset_password">Passwort zurücksetzen</string>
     <string name="shell_login_save_password_encrypted">Passwort speichern (verschlüsselt)</string>
     <string name="shell_login_saved_accounts">Gespeicherte Konten</string>
@@ -526,7 +533,12 @@
     <string name="shell_root_split_cockpit_tools_cd">Cockpit-Werkzeug wechseln</string>
     <string name="shell_root_switch_alt_account">Switch-Alt-Konto</string>
     <string name="shell_root_teleport">Teleport</string>
+    <string name="shell_root_teleport_blocked_disconnected">Teleport nicht verfügbar, während die Verbindung getrennt ist oder wiederhergestellt wird.</string>
+    <string name="shell_root_teleport_blocked_rlva">Teleport durch aktive RLVa-Standortbeschränkungen blockiert.</string>
     <string name="shell_root_teleport_history">Teleportgeschichte</string>
+    <string name="shell_root_teleport_open_map">Auf Karte öffnen</string>
+    <string name="shell_root_teleport_save_recent">In Verlauf speichern</string>
+    <string name="shell_root_teleport_saved_recent">Gespeichert</string>
     <string name="shell_root_teleport_to_slurl">Teleportieren nach SLurl?</string>
     <string name="shell_root_theme_and_layout">Thema und Layout</string>
     <string name="shell_root_tp_back">TP zurück</string>

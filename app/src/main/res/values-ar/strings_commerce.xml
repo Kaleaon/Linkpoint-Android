@@ -28,6 +28,7 @@
     <string name="commerce_buy_land_subtitle">%1$s ; %2$s m2</string>
     <string name="commerce_buy_land_title">شراء أرض</string>
     <string name="commerce_grid_search_activate_tag">النشاط التافه</string>
+    <string name="commerce_grid_search_apply_filters">تطبيق الفلاتر</string>
     <string name="commerce_grid_search_cancel">إلغاء</string>
     <string name="commerce_grid_search_category_any">أي فئة</string>
     <string name="commerce_grid_search_category_chip">الفئة: %1$s</string>
@@ -41,7 +42,9 @@
     <string name="commerce_grid_search_group_chat">دردشة المجموعة</string>
     <string name="commerce_grid_search_host_profile">Profile</string>
     <string name="commerce_grid_search_invite_only">دعوة فقط</string>
+    <string name="commerce_grid_search_joining_group">جارٍ الانضمام…</string>
     <string name="commerce_grid_search_joining_has_a_membership_fee">يتطلب الانضمام إلى %1$s رسوم عضوية قدرها L$%2$s. اضغط على تأكيد الانضمام للمتابعة.</string>
+    <string name="commerce_grid_search_loading">جارٍ التحميل</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>
     <string name="commerce_grid_search_maturity_adult">للبالغين (A)</string>
     <string name="commerce_grid_search_maturity_g_short">G</string>
@@ -64,6 +67,7 @@
     <string name="commerce_grid_search_region_dialog_subtitle">حصر نتائج البحث عن الأماكن في منطقة محاكي محددة</string>
     <string name="commerce_grid_search_region_dialog_title">التصفية حسب المنطقة</string>
     <string name="commerce_grid_search_region_input_label">اسم المنطقة</string>
+    <string name="commerce_grid_search_reset_filters">إعادة تعيين</string>
     <string name="commerce_grid_search_search">البحث %1$s</string>
     <string name="commerce_grid_search_show_on_map">عرض على الخريطة</string>
     <string name="commerce_grid_search_teleport">انتقال فوري</string>

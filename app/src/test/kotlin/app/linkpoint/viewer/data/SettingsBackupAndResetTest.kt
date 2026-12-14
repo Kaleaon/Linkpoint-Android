@@ -218,6 +218,13 @@ class SettingsBackupAndResetTest {
         )
         sourcePrefs.masterVolume = 0.45f
         sourcePrefs.voiceNoiseSuppressionLevel = 3
+        val customHudLayout = HudOverlayLayoutSettings(
+            globalScale = 1.35f,
+            horizontalPadding = 0.08f,
+            topPadding = 0.12f,
+            bottomPadding = 0.16f,
+        )
+        sourcePrefs.hudOverlayLayoutSettings = customHudLayout
         val customGrid = Grid(
             key = "mycustomgrid",
             label = "My Custom Grid",
@@ -284,6 +291,7 @@ class SettingsBackupAndResetTest {
         assertEquals("Sunset Pier", targetPrefs.loadCameraBookmarks().single().name)
         assertEquals(0.45f, targetPrefs.masterVolume, 0.001f)
         assertEquals(3, targetPrefs.voiceNoiseSuppressionLevel)
+        assertEquals(customHudLayout, targetPrefs.hudOverlayLayoutSettings)
         assertEquals("mycustomgrid", targetPrefs.loadCustomGrids().single().key)
         assertFalse(targetPrefs.autoReconnect)
         assertTrue(targetPrefs.loadAoProfile("agni_jane").enabled)
@@ -334,6 +342,13 @@ class SettingsBackupAndResetTest {
         prefs.paletteKey = "pipboy"
         prefs.drawDistanceMeters = 240f
         prefs.masterVolume = 0.2f
+        val customHudLayout = HudOverlayLayoutSettings(
+            globalScale = 1.25f,
+            horizontalPadding = 0.06f,
+            topPadding = 0.10f,
+            bottomPadding = 0.14f,
+        )
+        prefs.hudOverlayLayoutSettings = customHudLayout
         prefs.rlvaEnabled = true
         prefs.developerModeEnabled = true
 
@@ -343,16 +358,30 @@ class SettingsBackupAndResetTest {
         assertEquals(defaultDrawDistance, prefs.drawDistanceMeters, 0.001f) // back to default
         assertEquals("pipboy", prefs.paletteKey) // untouched
         assertEquals(0.2f, prefs.masterVolume, 0.001f) // untouched
+        assertEquals(customHudLayout, prefs.hudOverlayLayoutSettings) // untouched
 
         // Undo scoped reset
         prefs.restoreSettingsRollback(scopedRollback)
         assertEquals(240f, prefs.drawDistanceMeters, 0.001f)
+
+        // Scoped reset: only Controls & Audio
+        val controlsRollback = prefs.resetSettingsCategories(setOf(SettingsCategory.CONTROLS_AUDIO))
+        assertEquals(1.0f, prefs.masterVolume, 0.001f)
+        assertEquals(HudOverlayLayoutSettings.DEFAULT, prefs.hudOverlayLayoutSettings)
+        assertEquals("pipboy", prefs.paletteKey) // untouched
+        assertEquals(240f, prefs.drawDistanceMeters, 0.001f) // untouched
+
+        // Undo Controls & Audio scoped reset
+        prefs.restoreSettingsRollback(controlsRollback)
+        assertEquals(0.2f, prefs.masterVolume, 0.001f)
+        assertEquals(customHudLayout, prefs.hudOverlayLayoutSettings)
 
         // Global reset: all 6 categories
         val globalRollback = prefs.resetSettingsCategories(SettingsCategory.entries.toSet())
         assertEquals("ink", prefs.paletteKey)
         assertEquals(defaultDrawDistance, prefs.drawDistanceMeters, 0.001f)
         assertEquals(1.0f, prefs.masterVolume, 0.001f)
+        assertEquals(HudOverlayLayoutSettings.DEFAULT, prefs.hudOverlayLayoutSettings)
         assertFalse(prefs.rlvaEnabled)
         assertFalse(prefs.developerModeEnabled)
 
@@ -366,6 +395,7 @@ class SettingsBackupAndResetTest {
         assertEquals("pipboy", prefs.paletteKey)
         assertEquals(240f, prefs.drawDistanceMeters, 0.001f)
         assertEquals(0.2f, prefs.masterVolume, 0.001f)
+        assertEquals(customHudLayout, prefs.hudOverlayLayoutSettings)
         assertTrue(prefs.rlvaEnabled)
         assertTrue(prefs.developerModeEnabled)
     }

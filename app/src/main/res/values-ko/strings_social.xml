@@ -31,11 +31,18 @@
     <string name="chat_open_profile_cd">관련 상품</string>
     <string name="chat_previous_session_divider">이전 세션</string>
     <string name="chat_previous_session_full_log">전체 로그</string>
+    <string name="chat_queue_full_error">보낼 메시지함이 가득 찼습니다. 다시 연결될 때까지 기다리거나 대기 중인 메시지를 취소하세요.</string>
+    <string name="chat_queued_cancel">취소</string>
+    <string name="chat_queued_failed">전송 실패</string>
+    <string name="chat_queued_sending">전송 중…</string>
+    <string name="chat_queued_will_send_on_reconnect">대기 중 · 다시 연결되면 전송됩니다</string>
     <string name="notif_action_reply">이름 *</string>
     <string name="notif_channel_group_chat_desc">Linkpoint가 백그라운드에 있을 때 수신되는 그룹 채팅 메시지 및 그룹 공지</string>
     <string name="notif_channel_group_chat_name">그룹 채팅 및 공지</string>
     <string name="notif_channel_inventory_offers_desc">Linkpoint가 백그라운드에 있을 때 수신되는 인벤토리 항목, 오브젝트 및 랜드마크 제안</string>
     <string name="notif_channel_inventory_offers_name">인벤토리 제안</string>
+    <string name="notif_channel_keyword_alerts_desc">Linkpoint가 백그라운드에 있을 때 감시 중인 채팅 채널에 사용자 지정 키워드가 나타나면 높은 우선순위로 알립니다</string>
+    <string name="notif_channel_keyword_alerts_name">키워드 알림</string>
     <string name="notif_channel_local_chat_desc">Linkpoint가 백그라운드에 있을 때의 주변 로컬 채팅 메시지</string>
     <string name="notif_channel_local_chat_name">로컬 채팅</string>
     <string name="notif_channel_private_im_desc">Linkpoint가 백그라운드에 있을 때의 직접 IM 및 스크립트 오브젝트 IM</string>
@@ -48,6 +55,8 @@
     <string name="notif_dialog_message_fallback">스크립트 메뉴가 응답을 기다리는 중</string>
     <string name="notif_direct_reply_disconnected_action">연결하기</string>
     <string name="notif_direct_reply_disconnected_text">대답은 전송되지 않습니다 - 분리. 다시 연결 탭.</string>
+    <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
+    <string name="notif_direct_reply_queued_status">대기 중 · 다시 연결되면 전송됩니다</string>
     <string name="notif_direct_reply_you">나</string>
     <string name="notif_fallback_conference">컨퍼런스</string>
     <string name="notif_fallback_group">그룹</string>

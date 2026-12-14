@@ -35,17 +35,17 @@ class MoreNavigationAndConsolidationTest {
         stack = MoreRouteStack.push(stack, Route.DIAGNOSTICS)
         assertEquals(listOf(Route.SETTINGS, Route.DEVELOPER_SETTINGS, Route.DIAGNOSTICS), stack)
 
-        val step1 = MoreRouteStack.stepBack(stack, returnTab = null)
+        val step1 = MoreRouteStack.stepBack(stack, returnDestination = null)
         assertEquals(listOf(Route.SETTINGS, Route.DEVELOPER_SETTINGS), step1.stack)
-        assertNull(step1.restoredTab)
+        assertNull(step1.restoredDestination)
 
-        val step2 = MoreRouteStack.stepBack(step1.stack, returnTab = null)
+        val step2 = MoreRouteStack.stepBack(step1.stack, returnDestination = null)
         assertEquals(listOf(Route.SETTINGS), step2.stack)
-        assertNull(step2.restoredTab)
+        assertNull(step2.restoredDestination)
 
-        val step3 = MoreRouteStack.stepBack(step2.stack, returnTab = null)
+        val step3 = MoreRouteStack.stepBack(step2.stack, returnDestination = null)
         assertTrue(step3.stack.isEmpty())
-        assertNull(step3.restoredTab)
+        assertNull(step3.restoredDestination)
     }
 
     @Test
@@ -53,13 +53,13 @@ class MoreNavigationAndConsolidationTest {
         var stack = listOf(Route.SETTINGS)
         stack = MoreRouteStack.push(stack, Route.DEVELOPER_SETTINGS)
 
-        val backToSettings = MoreRouteStack.stepBack(stack, returnTab = Tab.WORLD)
+        val backToSettings = MoreRouteStack.stepBack(stack, returnDestination = NavDestination.WORLD)
         assertEquals(listOf(Route.SETTINGS), backToSettings.stack)
-        assertNull("Intermediate Back must stay on Settings, not jump to World", backToSettings.restoredTab)
+        assertNull("Intermediate Back must stay on Settings, not jump to World", backToSettings.restoredDestination)
 
-        val backToWorld = MoreRouteStack.stepBack(backToSettings.stack, returnTab = Tab.WORLD)
+        val backToWorld = MoreRouteStack.stepBack(backToSettings.stack, returnDestination = NavDestination.WORLD)
         assertTrue(backToWorld.stack.isEmpty())
-        assertEquals(Tab.WORLD, backToWorld.restoredTab)
+        assertEquals(NavDestination.WORLD, backToWorld.restoredDestination)
     }
 
     @Test
@@ -74,9 +74,9 @@ class MoreNavigationAndConsolidationTest {
         val decoded = MoreRouteStack.decode(encoded + "UNKNOWN_REMOVED_ROUTE", Route.entries)
         assertEquals(multi, decoded)
 
-        val emptyStep = MoreRouteStack.stepBack(emptyList<Route>(), returnTab = Tab.WORLD)
+        val emptyStep = MoreRouteStack.stepBack(emptyList<Route>(), returnDestination = NavDestination.WORLD)
         assertTrue(emptyStep.stack.isEmpty())
-        assertNull(emptyStep.restoredTab)
+        assertNull(emptyStep.restoredDestination)
     }
 
     @Test
@@ -100,8 +100,8 @@ class MoreNavigationAndConsolidationTest {
         assertTrue("MoreScreen must use saveable backStack instead of single-slot returnScreen", moreSrc.contains("var backStack by rememberSaveable("))
         assertFalse("MoreScreen must not retain single-slot returnScreen", moreSrc.contains("returnScreen"))
         assertTrue("MoreScreen must expose return tab chip", moreSrc.contains("more_return_tab_chip"))
-        assertTrue("Root must track returnTab for World -> Graphics Settings return", rootSrc.contains("var returnTab by rememberSaveable"))
-        assertTrue("Root onOpenGraphicsSettings must store Tab.WORLD", rootSrc.contains("returnTab = Tab.WORLD"))
+        assertTrue("Root must track returnDestination for World -> Graphics Settings return", rootSrc.contains("var returnDestination by rememberSaveable"))
+        assertTrue("Root onOpenGraphicsSettings must store NavDestination.WORLD", rootSrc.contains("returnDestination = NavDestination.WORLD"))
     }
 
     @Test
@@ -175,5 +175,45 @@ class MoreNavigationAndConsolidationTest {
         assertTrue("AreaSearchPanel must support sitOn", areaSrc.contains("session.sitOn(") && areaSrc.contains("area_search_sit_"))
         assertTrue("AreaSearchPanel must support standUp", areaSrc.contains("session.standUp()") && areaSrc.contains("area_search_stand_"))
         assertTrue("AreaSearchPanel must open ObjectDetailsDialog", areaSrc.contains("ObjectDetailsDialog(") && areaSrc.contains("area_search_inspect_"))
+    }
+
+    @Test
+    fun areaSearchResultRowUsesEventSeatForSitStandAndOverflowMenuForSecondaryActions() {
+        val areaSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt")
+        val rowStart = areaSrc.indexOf("private fun AreaSearchResultRow(")
+        assertTrue("AreaSearchResultRow must exist in AreaSearchPanel.kt", rowStart >= 0)
+        val rowSrc = areaSrc.substring(rowStart)
+
+        assertTrue(
+            "AreaSearchResultRow must use Icons.Filled.EventSeat for sit and stand controls",
+            rowSrc.contains("Icons.Filled.EventSeat") &&
+                rowSrc.indexOf("Icons.Filled.EventSeat") != rowSrc.lastIndexOf("Icons.Filled.EventSeat"),
+        )
+        assertTrue(
+            "AreaSearchResultRow must render DropdownMenu with Icons.Filled.MoreVert for secondary actions",
+            rowSrc.contains("Icons.Filled.MoreVert") &&
+                rowSrc.contains("DropdownMenu(") &&
+                rowSrc.contains("DropdownMenuItem(") &&
+                rowSrc.contains("area_search_more_"),
+        )
+        assertTrue(
+            "AreaSearchResultRow must render primary actions as labeled 48dp ThemedHudChip controls",
+            rowSrc.contains("ThemedHudChip(") && rowSrc.contains("minHeight = 48.dp"),
+        )
+        for (tag in listOf(
+            "area_search_row_",
+            "area_search_touch_",
+            "area_search_sit_",
+            "area_search_stand_",
+            "area_search_inspect_",
+            "area_search_profile_btn",
+            "area_search_more_",
+        )) {
+            assertTrue("AreaSearchResultRow must preserve testTag $tag", rowSrc.contains(tag))
+        }
+        assertTrue(
+            "AreaSearchResultRow must hide overflow trigger when no secondary actions exist",
+            rowSrc.contains("hasOverflowActions"),
+        )
     }
 }

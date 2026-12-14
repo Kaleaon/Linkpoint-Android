@@ -37,11 +37,18 @@
     <string name="chat_open_profile_cd">Ouvrir le profil</string>
     <string name="chat_previous_session_divider">Session précédente</string>
     <string name="chat_previous_session_full_log">Journal complet</string>
+    <string name="chat_queue_full_error">La boîte d\'envoi est pleine. Attendez la reconnexion ou annulez un message en attente.</string>
+    <string name="chat_queued_cancel">Annuler</string>
+    <string name="chat_queued_failed">Échec de l\'envoi</string>
+    <string name="chat_queued_sending">Envoi…</string>
+    <string name="chat_queued_will_send_on_reconnect">En file d\'attente · envoi à la reconnexion</string>
     <string name="notif_action_reply">Réponse</string>
     <string name="notif_channel_group_chat_desc">Messages de chat de groupe et avis de groupe entrants lorsque Linkpoint est en arrière-plan</string>
     <string name="notif_channel_group_chat_name">Chat de groupe et avis</string>
     <string name="notif_channel_inventory_offers_desc">Articles d\'inventaire, objets et repères reçus lorsque Linkpoint est en arrière-plan</string>
     <string name="notif_channel_inventory_offers_name">Offres d\'inventaire</string>
+    <string name="notif_channel_keyword_alerts_desc">Alertes haute priorité lorsque des mots-clés personnalisés apparaissent dans les canaux de discussion surveillés en arrière-plan</string>
+    <string name="notif_channel_keyword_alerts_name">Alertes de mots-clés</string>
     <string name="notif_channel_local_chat_desc">Messages de chat local à proximité lorsque Linkpoint est en arrière-plan</string>
     <string name="notif_channel_local_chat_name">Chat local</string>
     <string name="notif_channel_private_im_desc">Messages instantanés directs et d\'objets scriptés lorsque Linkpoint est en arrière-plan</string>
@@ -56,6 +63,8 @@
     <string name="notif_dialog_message_fallback">Menu de script en attente de réponse</string>
     <string name="notif_direct_reply_disconnected_action">Reconnecter</string>
     <string name="notif_direct_reply_disconnected_text">Réponse non envoyée — déconnectée. Appuyez sur pour se reconnecter.</string>
+    <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
+    <string name="notif_direct_reply_queued_status">En file d\'attente · envoi à la reconnexion</string>
     <string name="notif_direct_reply_you">Toi</string>
     <string name="notif_fallback_conference">Conférence</string>
     <string name="notif_fallback_group">Groupe</string>

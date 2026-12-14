@@ -27,6 +27,7 @@
     <string name="commerce_buy_land_subtitle">%1$s · %2$s m²</string>
     <string name="commerce_buy_land_title">Buy Land</string>
     <string name="commerce_grid_search_activate_tag">Activate Tag</string>
+    <string name="commerce_grid_search_apply_filters">Apply Filters</string>
     <string name="commerce_grid_search_cancel">Cancel</string>
     <string name="commerce_grid_search_category_any">Any</string>
     <string name="commerce_grid_search_category_chip">Category: %1$s</string>
@@ -40,7 +41,9 @@
     <string name="commerce_grid_search_group_chat">Group Chat</string>
     <string name="commerce_grid_search_host_profile">Host Profile</string>
     <string name="commerce_grid_search_invite_only">Invite Only</string>
+    <string name="commerce_grid_search_joining_group">Joining…</string>
     <string name="commerce_grid_search_joining_has_a_membership_fee">Joining %1$s has a membership fee of L$%2$s. Tap Confirm Join to proceed.</string>
+    <string name="commerce_grid_search_loading">Loading</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>
     <string name="commerce_grid_search_maturity_adult">Adult (A)</string>
     <string name="commerce_grid_search_maturity_g_short">G</string>
@@ -63,6 +66,7 @@
     <string name="commerce_grid_search_region_dialog_subtitle">Limit Places search results to a specific simulator region</string>
     <string name="commerce_grid_search_region_dialog_title">Filter by Region</string>
     <string name="commerce_grid_search_region_input_label">Region name</string>
+    <string name="commerce_grid_search_reset_filters">Reset</string>
     <string name="commerce_grid_search_search">Search %1$s</string>
     <string name="commerce_grid_search_show_on_map">Show on Map</string>
     <string name="commerce_grid_search_teleport">Teleport</string>

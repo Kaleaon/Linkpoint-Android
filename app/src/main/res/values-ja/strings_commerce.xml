@@ -28,6 +28,7 @@
     <string name="commerce_buy_land_subtitle">%1$s・%2$s m2</string>
     <string name="commerce_buy_land_title">土地購入</string>
     <string name="commerce_grid_search_activate_tag">タグをアクティブにする</string>
+    <string name="commerce_grid_search_apply_filters">フィルターを適用</string>
     <string name="commerce_grid_search_cancel">キャンセル</string>
     <string name="commerce_grid_search_category_any">すべて</string>
     <string name="commerce_grid_search_category_chip">カテゴリ: %1$s</string>
@@ -41,7 +42,9 @@
     <string name="commerce_grid_search_group_chat">グループチャット</string>
     <string name="commerce_grid_search_host_profile">ホストプロフィール</string>
     <string name="commerce_grid_search_invite_only">招待状のみ</string>
+    <string name="commerce_grid_search_joining_group">参加中…</string>
     <string name="commerce_grid_search_joining_has_a_membership_fee">%1$s に入会すると、L$%2$s の会員料が加算されます。 タップ 確認 参加する 続行します。</string>
+    <string name="commerce_grid_search_loading">読み込み中</string>
     <string name="commerce_grid_search_maturity_a_short">A</string>
     <string name="commerce_grid_search_maturity_adult">アダルト (A)</string>
     <string name="commerce_grid_search_maturity_g_short">G</string>
@@ -64,6 +67,7 @@
     <string name="commerce_grid_search_region_dialog_subtitle">場所の検索結果を特定のシミュレーターリージョンに限定します</string>
     <string name="commerce_grid_search_region_dialog_title">リージョンで絞り込み</string>
     <string name="commerce_grid_search_region_input_label">リージョン名</string>
+    <string name="commerce_grid_search_reset_filters">リセット</string>
     <string name="commerce_grid_search_search">%1$sを検索する</string>
     <string name="commerce_grid_search_show_on_map">地図で表示</string>
     <string name="commerce_grid_search_teleport">テレポート</string>
