@@ -1,7 +1,9 @@
+        vec3 worldNormal = getWorldNormalVector();
+        vec3 postAdd = vec3(0.0);
         // Spot-light projector postLighting term (design §6, E-3 material
         // pass, session 246; pinned spotLightF.glsl + deferredUtil.glsl at
-        // cf58687). Added as Filament's postLightingColor after the lit BRDF
-        // and before tone mapping.
+        // cf58687). Accumulated into postAdd and written to postLightingColor
+        // after the lit BRDF and before tone mapping.
         if (materialParams.uUseProjector > 0.5) {
             vec3 projPos = getWorldPosition();
             vec3 projToCenter = projPos - materialParams.uProjCenter;
@@ -29,7 +31,7 @@
                     float projAtten = 1.0 - clamp((projDistN + materialParams.uProjFalloff) / (1.0 + materialParams.uProjFalloff), 0.0, 1.0);
                     float projDistAtten = projAtten * projAtten * 2.0;
                     vec3 projL = normalize(materialParams.uProjOrigin - projPos);
-                    float projNl = max(dot(material.normal, projL), 0.0);
+                    float projNl = max(dot(worldNormal, projL), 0.0);
                     // Dedicated 512x512 reversed-Z depth shadow map with 2x2 PCF
                     // comparison; falls back to uProjShadow (1.0) when shadows
                     // are disabled or Battery Saver is active.
@@ -64,16 +66,16 @@
                     projAmbDa = min(projAmbDa, 1.0 - projNl);
                     vec3 projAmb = projAmbDa * materialParams.uProjColor * projAmbRgb * 3.25
                         * (material.baseColor.rgb / 3.14159265);
-                    material.postLightingColor = vec4(projDiffuse + projAmb, 1.0);
+                    postAdd += projDiffuse + projAmb;
                 }
             }
         }
         // Analytic amblit term (design §6, E-6 remainder, session 262; pinned
         // softenLightF.glsl:174 + atmosphericsFuncs.glsl:137-144, :154-159, :164
-        // at cf58687): accumulates into postLightingColor (+=) after the
-        // projector assignment above so it never overwrites the projector term.
-        float amblitDot = min(abs(dot(material.normal, materialParams.uAmblitLightDir)), 1.0) * 0.5;
+        // at cf58687): accumulates into postAdd alongside the projector term
+        // using worldNormal before writing postLightingColor.
+        float amblitDot = min(abs(dot(worldNormal, materialParams.uAmblitLightDir)), 1.0) * 0.5;
         float amblitFactor = 1.0 - amblitDot * amblitDot;
         vec3 amblitTerm = materialParams.uAmblitGrey * amblitFactor * materialParams.uAmblitWeight
             * (material.baseColor.rgb / 3.14159265);
-        material.postLightingColor += vec4(amblitTerm, 0.0);
+        postAdd += amblitTerm;

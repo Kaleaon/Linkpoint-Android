@@ -8,6 +8,7 @@ material {
     name : prim_lit,
     shadingModel : lit,
     blending : opaque,
+    postLightingBlending : add,
     parameters : [
 //!include pbr_lit_params.glsl
     ],
@@ -24,5 +25,6 @@ fragment {
         emissive += c.rgb * materialParams.uGlow;
         material.emissive = vec4(emissive, 0.0);
 //!include pbr_lit_normal_and_post.glsl
+        material.postLightingColor = vec4(postAdd, 0.0);
     }
 }

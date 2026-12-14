@@ -9,6 +9,7 @@ material {
     shadingModel : lit,
     blending : masked,
     maskThreshold : 0.5,
+    postLightingBlending : transparent,
     parameters : [
 //!include pbr_water_fog_params.glsl
 //!include pbr_lit_params.glsl
@@ -26,10 +27,21 @@ fragment {
         emissive += c.rgb * materialParams.uGlow;
         material.emissive = vec4(emissive, 0.0);
 //!include pbr_lit_normal_and_post.glsl
-    }
-
-    void postLighting(inout vec4 color, vec2 uv) {
+        // Water fog (design §6, underwater bullet; session 247, E-4):
+        // getWaterFogViewNoClip + applyWaterFogViewLinear (waterFogF.glsl:40-73,
+        // :103-110), ported to world space and applied through Filament's
+        // postLightingBlending : transparent (`post.rgb + lit.rgb * (1 - post.a)`).
+        // Above water, alpha 0.0 yields `lit + postAdd`; underwater, alpha
+        // `clamp(1.0 - D, 0.0, 1.0)` yields `(lit + postAdd) * D + fogAdd`.
+        vec3 fragPos = getWorldPosition();
+        if (fragPos.z > materialParams.uWaterHeight) {
+            material.postLightingColor = vec4(postAdd, 0.0);
+        } else {
 //!include pbr_water_fog.glsl
-        color.rgb = color.rgb * D + srgbToLinear(materialParams.uWaterFogColor) * L;
+            material.postLightingColor = vec4(
+                postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L,
+                clamp(1.0 - D, 0.0, 1.0)
+            );
+        }
     }
 }

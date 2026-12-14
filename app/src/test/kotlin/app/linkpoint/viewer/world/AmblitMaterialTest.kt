@@ -59,7 +59,7 @@ class AmblitMaterialTest {
     private val lit = listOf("prim_lit.mat", "prim_lit_mask.mat", "prim_lit_blend.mat")
 
     @Test
-    fun bothLitMaterialsDeclareTheAmblitUniforms() {
+    fun allStaticLitMaterialsDeclareTheAmblitUniforms() {
         for (name in lit) {
             val src = mat(name)
             assertTrue("$name: uAmblitGrey must be declared", src.contains("{ type : float,  name : uAmblitGrey }"))
@@ -72,32 +72,33 @@ class AmblitMaterialTest {
     }
 
     @Test
-    fun amblitTermAccumulatesAfterTheProjectorAssignment() {
+    fun amblitTermAccumulatesAfterTheProjectorTerm() {
         for (name in lit) {
             val src = mat(name)
-            val projector = src.indexOf("material.postLightingColor = vec4(projDiffuse + projAmb, 1.0);")
-            assertTrue("$name: the projector term must still assign postLightingColor", projector >= 0)
-            val amblit = src.indexOf("material.postLightingColor += vec4(amblitTerm, 0.0);")
-            assertTrue("$name: the amblit term must accumulate into postLightingColor", amblit >= 0)
-            assertTrue("$name: the amblit accumulation must come AFTER the projector assignment", amblit > projector)
-            // And there is exactly one plain assignment — the projector's — so
-            // nothing else overwrites the slot the amblit accumulates into.
-            assertTrue(
-                "$name: postLightingColor must be assigned exactly once (the projector)",
-                src.split("material.postLightingColor =").size == 2,
-            )
+            val postAddInit = src.indexOf("vec3 postAdd = vec3(0.0);")
+            assertTrue("$name: postAdd must be initialized to zero", postAddInit >= 0)
+            val projector = src.indexOf("postAdd += projDiffuse + projAmb;")
+            assertTrue("$name: the projector term must accumulate into postAdd", projector > postAddInit)
+            val amblit = src.indexOf("postAdd += amblitTerm;")
+            assertTrue("$name: the amblit term must accumulate into postAdd", amblit > projector)
+            val postLightingWrite = src.indexOf("material.postLightingColor =", amblit)
+            assertTrue("$name: postLightingColor must be written after amblit accumulation", postLightingWrite > amblit)
         }
     }
 
     @Test
-    fun amblitTermUsesTheViewerNormalFactorAndBaseColorOverPi() {
+    fun amblitTermUsesWorldNormalAndBaseColorOverPi() {
         for (name in lit) {
             val src = mat(name)
+            val prepareIdx = src.indexOf("prepareMaterial(material);")
+            val worldNormalIdx = src.indexOf("vec3 worldNormal = getWorldNormalVector();")
+            assertTrue("$name: getWorldNormalVector must follow prepareMaterial", worldNormalIdx > prepareIdx && prepareIdx >= 0)
             assertTrue(
-                "$name: the normal factor must be ambientLighting (min(|dot|,1)*0.5, squared, 1-that)",
-                src.contains("float amblitDot = min(abs(dot(material.normal, materialParams.uAmblitLightDir)), 1.0) * 0.5;") &&
+                "$name: the normal factor must be ambientLighting (min(|dot|,1)*0.5, squared, 1-that) using worldNormal",
+                src.contains("float amblitDot = min(abs(dot(worldNormal, materialParams.uAmblitLightDir)), 1.0) * 0.5;") &&
                     src.contains("float amblitFactor = 1.0 - amblitDot * amblitDot;"),
             )
+            assertFalse("$name: amblitDot must not dot tangent-space material.normal", src.contains("dot(material.normal, materialParams.uAmblitLightDir)"))
             assertTrue(
                 "$name: the term must be grey * factor * weight * baseColor/pi",
                 src.contains("vec3 amblitTerm = materialParams.uAmblitGrey * amblitFactor * materialParams.uAmblitWeight") &&
@@ -112,12 +113,12 @@ class AmblitMaterialTest {
             val src = mat(name)
             // The amblit block must not write material.emissive (that feeds the
             // bloom threshold) or material.ambientOcclusion (that already
-            // carries the ORM occlusion) — it only touches postLightingColor.
+            // carries the ORM occlusion) — it only touches postAdd / postLightingColor.
             // Anchor on the block's first line (the parameter comment above
             // shares its title, so it cannot anchor the block).
             val start = src.indexOf("float amblitDot = ")
             assertTrue("$name: the amblit block must exist", start >= 0)
-            val end = src.indexOf("material.postLightingColor += vec4(amblitTerm, 0.0);", start)
+            val end = src.indexOf("postAdd += amblitTerm;", start)
             assertTrue("$name: the amblit accumulation must exist", end >= 0)
             val block = src.substring(start, end)
             assertFalse("$name: the amblit block must not touch material.emissive", block.contains("material.emissive"))

@@ -11,6 +11,7 @@ material {
     blending : transparent,
     depthWrite : false,
     transparency : default,
+    postLightingBlending : add,
     parameters : [
 //!include pbr_water_fog_params.glsl
 //!include pbr_lit_params.glsl
@@ -29,11 +30,22 @@ fragment {
 //!include pbr_lit_channels.glsl
         emissive += c.rgb * c.a * materialParams.uGlow;
         material.emissive = vec4(emissive, 0.0);
-//!include pbr_lit_normal_and_post.glsl
-    }
-
-    void postLighting(inout vec4 color, vec2 uv) {
+        // Water fog for translucent PBR: scale diffuse baseColor, emissive,
+        // and dielectric reflectance by transmittance D before lighting so
+        // translucent alpha stays intact, then add premultiplied fog in-scatter
+        // via postLightingColor (alpha 0.0 under postLightingBlending : add).
+        vec3 waterFogAdd = vec3(0.0);
+        vec3 fragPos = getWorldPosition();
+        if (fragPos.z > materialParams.uWaterHeight) {
+            // Above water: no underwater attenuation or in-scatter.
+        } else {
 //!include pbr_water_fog.glsl
-        color.rgb = color.rgb * D + srgbToLinear(materialParams.uWaterFogColor) * L * color.a;
+            material.baseColor.rgb *= D;
+            material.emissive.rgb *= D;
+            material.reflectance = 0.5 * sqrt(D);
+            waterFogAdd = srgbToLinear(materialParams.uWaterFogColor) * L * c.a;
+        }
+//!include pbr_lit_normal_and_post.glsl
+        material.postLightingColor = vec4(postAdd + waterFogAdd, 0.0);
     }
 }

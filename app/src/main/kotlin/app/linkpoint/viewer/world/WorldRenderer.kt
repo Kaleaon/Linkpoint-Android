@@ -486,6 +486,9 @@ class WorldRenderer(
     private val weatherRenderer = WeatherRenderer(engine, scene, materials)
     private var studioSkybox: Skybox? = null
     private var appliedStudioBackdrop: StudioBackdropMode = StudioBackdropMode.WORLD
+    private val linearPassThroughColorGrading: ColorGrading = ColorGrading.Builder()
+        .toneMapper(ToneMapper.Linear())
+        .build(engine)
     private var appliedColorGrading: ColorGrading? = null
     private var appliedCinematicGrade: ResolvedCinematicGrade? = null
     private var appliedColorGradingProfile: WorldRenderOptimization.ColorGradingOutputProfile? = null
@@ -673,6 +676,7 @@ class WorldRenderer(
     private var stereoRefractionWidth: Int = 0
     private var stereoRefractionHeight: Int = 0
     private var appliedPostProcessPlan: FilamentPostProcessPlan? = null
+    private var appliedViewQualityPlan: FilamentViewQualityPlan? = null
     private var appliedQualityPostOptions: WorldRenderOptimization.QualityPostOptionsProfile? = null
     private var appliedQualityPostRequiresPost: Boolean = false
     private var appliedViewFogPlan: FilamentViewFogPlan? = null
@@ -1246,7 +1250,10 @@ class WorldRenderer(
         view.setLayerEnabled(WaterRenderLayers.WATER_LAYER, true)
         view.shadowType = View.ShadowType.PCF
         view.isShadowingEnabled = sunShadowsEnabled(shadowDetail)
-        view.isPostProcessingEnabled = false // materials already output display-ready colour; syncGlow turns it on (with LINEAR tone mapping) iff glow is on, so bloom can run
+        view.colorGrading = linearPassThroughColorGrading
+        view.isPostProcessingEnabled = true
+        view.antiAliasing = View.AntiAliasing.FXAA
+        view.dithering = View.Dithering.TEMPORAL
         scene.skybox = reflections.activeSkybox
         LightManager.Builder(LightManager.Type.DIRECTIONAL)
             .color(lighting.lightColor[0], lighting.lightColor[1], lighting.lightColor[2])
@@ -5132,7 +5139,7 @@ class WorldRenderer(
         appliedQualityPostRequiresPost = qualityRequiresPost
         appliedPostFxCapped = capOptionalPostFx
 
-        val needsPost = (plan.bloomEnabled && plan.postProcessingEnabled) || grade.active || qualityRequiresPost
+        val postRequiredByPasses = (plan.bloomEnabled && plan.postProcessingEnabled) || grade.active || qualityRequiresPost
         val bloom = View.BloomOptions()
         if (plan.bloomEnabled && plan.postProcessingEnabled) {
             bloom.enabled = true
@@ -5153,7 +5160,7 @@ class WorldRenderer(
         view.setBloomOptions(bloom)
 
         val dof = View.DepthOfFieldOptions()
-        dof.enabled = grade.dofEnabled && needsPost && !capOptionalPostFx
+        dof.enabled = grade.dofEnabled && postRequiredByPasses && !capOptionalPostFx
         if (dof.enabled) {
             dof.cocScale = grade.dofCocScale
             camera.setFocusDistance(grade.dofFocusDistanceMeters)
@@ -5161,12 +5168,12 @@ class WorldRenderer(
         view.setDepthOfFieldOptions(dof)
 
         val oldGrading = appliedColorGrading
-        if (needsPost) {
+        if (grade.active) {
             val toneMapper: ToneMapper = when (grade.toneMapper) {
                 ToneMapperCurve.LINEAR -> ToneMapper.Linear()
                 ToneMapperCurve.ACES -> ToneMapper.ACES()
                 ToneMapperCurve.FILMIC -> ToneMapper.Filmic()
-                ToneMapperCurve.NEUTRAL -> ToneMapper.Linear()
+                ToneMapperCurve.NEUTRAL -> ToneMapper.Generic()
             }
             val threeWay = CinematicLook.threeWayWeights(grade)
             val lutQuality = when (colorGradingProfile.lutQuality) {
@@ -5199,40 +5206,84 @@ class WorldRenderer(
             if (oldGrading != null) {
                 engine.destroyColorGrading(oldGrading)
             }
-            view.isPostProcessingEnabled = true
         } else {
-            view.colorGrading = null
-            view.dithering = View.Dithering.NONE
+            view.colorGrading = linearPassThroughColorGrading
             appliedColorGrading = null
             if (oldGrading != null) {
                 engine.destroyColorGrading(oldGrading)
             }
-            view.isPostProcessingEnabled = false
         }
+        view.isPostProcessingEnabled = true
         qualityPostDirty = true
     }
 
     /**
-     * Dirty-tracked synchronization of Filament 1.81.1 anti-aliasing (`FXAA`/`TAA`/`MSAA 4x`),
-     * Screen-Space Ambient Occlusion (`AmbientOcclusionOptions`), and Screen-Space Reflections
-     * (`ScreenSpaceReflectionsOptions`), respecting Battery Saver and thermal throttling.
+     * Dirty-tracked synchronization of Filament 1.81.1 anti-aliasing (`FXAA`/`TAA`/`MSAA`),
+     * temporal dithering, shadow filtering (`PCF`/`DPCF`/`PCSS`), Screen-Space Ambient Occlusion
+     * (`AmbientOcclusionOptions`), and Screen-Space Reflections (`ScreenSpaceReflectionsOptions`),
+     * respecting Battery Saver, GPU load step-down, and thermal throttling.
      */
     private fun syncQualityPostOptions() {
         val thermalThrottling = displayPowerMonitor.telemetry.value.powerState.thermalThrottling
+        val gpuOverloaded = vsyncController.isSteppedDownForLoad
+        val effectiveTier = WorldRenderOptimization.nearestPresetLevel(
+            GraphicsQualitySnapshot(
+                drawDistanceMeters = drawDistanceMeters,
+                maxDrawnObjects = maxDrawnObjects,
+                lodFactor = lodFactor,
+                dynamicResolutionEnabled = dynamicResolutionEnabled,
+                shadowDetail = shadowDetail,
+                shadowResolutionScale = shadowResolutionScale,
+                glowOn = glowOn,
+                dynamicSkyIbl = dynamicSkyIbl,
+                gpuSkinningEnabled = gpuSkinningEnabled,
+                vramBudgetMb = 256,
+                maxAvatarComplexity = 120_000,
+                antiAliasingMode = antiAliasingMode,
+                ssaoQuality = ssaoQuality,
+                ssrEnabled = ssrEnabled,
+            ),
+        )
+        val viewQuality = FilamentRenderPolicy.resolveViewQuality(
+            presetLevel = effectiveTier,
+            dynamicSkyIbl = dynamicSkyIbl,
+            batterySaver = batterySaverEnabled,
+            gpuOverloaded = gpuOverloaded,
+            thermalThrottling = thermalThrottling,
+        )
         val profile = WorldRenderOptimization.resolveQualityPostOptions(
             antiAliasingMode = antiAliasingMode,
             ssaoQuality = ssaoQuality,
             ssrEnabled = ssrEnabled,
             dynamicSkyIbl = dynamicSkyIbl,
-            postProcessingActive = view.isPostProcessingEnabled,
+            postProcessingActive = true,
             batterySaverEnabled = batterySaverEnabled,
-            thermalThrottling = thermalThrottling,
+            thermalThrottling = thermalThrottling || gpuOverloaded,
         )
-        if (!qualityPostDirty && appliedQualityPostOptions == profile) return
+        if (!qualityPostDirty && appliedViewQualityPlan == viewQuality && appliedQualityPostOptions == profile) return
         qualityPostDirty = false
+        appliedViewQualityPlan = viewQuality
         appliedQualityPostOptions = profile
 
-        view.antiAliasing = if (profile.fxaaEnabled) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
+        view.dithering = when (viewQuality.dithering) {
+            FilamentDithering.TEMPORAL -> View.Dithering.TEMPORAL
+            FilamentDithering.NONE -> View.Dithering.NONE
+        }
+        view.shadowType = when (viewQuality.shadowType) {
+            FilamentShadowType.PCF -> View.ShadowType.PCF
+
+            // View.ShadowType.DPCF is deprecated in Filament 1.81.1; use non-deprecated PCFd.
+            FilamentShadowType.DPCF -> View.ShadowType.PCFd
+
+            FilamentShadowType.PCSS -> View.ShadowType.PCSS
+        }
+
+        val useFxaa = profile.fxaaEnabled || (
+            !profile.taaEnabled &&
+                antiAliasingMode != AntiAliasingMode.NONE &&
+                viewQuality.antiAliasing == FilamentAntiAliasing.FXAA
+            )
+        view.antiAliasing = if (useFxaa) View.AntiAliasing.FXAA else View.AntiAliasing.NONE
 
         val taa = View.TemporalAntiAliasingOptions()
         taa.enabled = profile.taaEnabled
@@ -5241,9 +5292,18 @@ class WorldRenderer(
         }
         view.temporalAntiAliasingOptions = taa
 
+        val throttled = batterySaverEnabled || thermalThrottling || gpuOverloaded
+        val effectiveMsaaSamples = if (throttled) {
+            1
+        } else {
+            maxOf(
+                profile.msaaSampleCount,
+                if (antiAliasingMode != AntiAliasingMode.NONE) viewQuality.msaaSampleCount else 1,
+            )
+        }
         val msaa = View.MultiSampleAntiAliasingOptions()
-        msaa.enabled = profile.msaaSampleCount > 1
-        msaa.sampleCount = profile.msaaSampleCount
+        msaa.enabled = effectiveMsaaSamples > 1
+        msaa.sampleCount = effectiveMsaaSamples
         view.multiSampleAntiAliasingOptions = msaa
 
         val ao = View.AmbientOcclusionOptions()
@@ -5253,11 +5313,11 @@ class WorldRenderer(
             ao.radius = profile.ssaoRadius
             ao.intensity = profile.ssaoIntensity
             ao.bilateralThreshold = profile.ssaoBilateralThreshold
-            ao.quality = when (profile.ssaoQuality) {
-                SsaoQuality.LOW -> View.QualityLevel.LOW
-                SsaoQuality.MEDIUM -> View.QualityLevel.MEDIUM
-                SsaoQuality.HIGH -> View.QualityLevel.HIGH
-                SsaoQuality.OFF -> View.QualityLevel.LOW
+            ao.quality = when {
+                profile.ssaoQuality == SsaoQuality.HIGH && viewQuality.ssaoQuality == FilamentQualityLevel.ULTRA -> View.QualityLevel.ULTRA
+                profile.ssaoQuality == SsaoQuality.HIGH -> View.QualityLevel.HIGH
+                profile.ssaoQuality == SsaoQuality.MEDIUM -> View.QualityLevel.MEDIUM
+                else -> View.QualityLevel.LOW
             }
         }
         view.ambientOcclusionOptions = ao
@@ -5915,6 +5975,7 @@ class WorldRenderer(
         view.colorGrading = null
         appliedColorGrading?.let { engine.destroyColorGrading(it) }
         appliedColorGrading = null
+        engine.destroyColorGrading(linearPassThroughColorGrading)
         waterPrimRenderer.destroy()
         refractionPass.destroy()
         refractionPassLeft?.destroy()
