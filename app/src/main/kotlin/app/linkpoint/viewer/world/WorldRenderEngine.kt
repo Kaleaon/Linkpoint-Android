@@ -237,5 +237,6 @@ interface WorldRenderEngine {
     fun stop()
     fun trimMemory(aggressive: Boolean)
     fun trimMemory(tier: MemoryTrimTier) = trimMemory(tier.isAggressive)
+    fun invalidateGpuCaches(flushTextures: Boolean = true, flushGeometry: Boolean = true)
     fun destroy()
 }
