@@ -993,6 +993,7 @@ class ViewerHost(
                 channel = channel?.toNotificationChannel(),
             )
         },
+        keywordMatcherProvider = ::currentKeywordMatcher,
     )
 
     /** Coordinates live simulator alert toasts, modal alert dialogs, and queued `LoadURL` modals. */
@@ -1277,6 +1278,28 @@ class ViewerHost(
     val notifyWorldAlerts = MutableStateFlow(prefs.notifyWorldAlerts)
     val notifyIncomingVoiceCalls = MutableStateFlow(prefs.notifyIncomingVoiceCalls)
     val notifyChatBubbles = MutableStateFlow(prefs.notifyChatBubbles)
+    val keywordAlertConfig = MutableStateFlow(prefs.loadKeywordAlertConfig())
+
+    @Volatile
+    private var cachedKeywordMatcherKey: Pair<KeywordAlertConfig, String?>? = null
+
+    @Volatile
+    private var cachedKeywordMatcher: KeywordAlertMatcher? = null
+
+    /** Returns a cached, precompiled [KeywordAlertMatcher] for the active config and avatar name. */
+    fun currentKeywordMatcher(): KeywordAlertMatcher {
+        val cfg = keywordAlertConfig.value
+        val avatarName = session.selfName
+        val key = cfg to avatarName
+        val existing = cachedKeywordMatcher
+        if (existing != null && cachedKeywordMatcherKey == key) {
+            return existing
+        }
+        val compiled = KeywordAlertMatcher.compile(cfg, avatarName)
+        cachedKeywordMatcherKey = key
+        cachedKeywordMatcher = compiled
+        return compiled
+    }
 
     /** Optional auto-send after voice dictation completes in WorldChatBar (default off). */
     val autoSendDictatedChat = MutableStateFlow(prefs.autoSendDictatedChat)
@@ -1383,6 +1406,7 @@ class ViewerHost(
             )
         },
         notifyChatBubbles = notifyChatBubbles,
+        keywordMatcherProvider = ::currentKeywordMatcher,
     )
 
     /** Called from Activity.onStart() to keep foreground state and AgentPause/AgentResume in sync. */
@@ -4305,6 +4329,38 @@ class ViewerHost(
         prefs.notifyChatBubbles = on
         notifyChatBubbles.value = on
     }
+    fun setKeywordAlertsEnabled(enabled: Boolean) {
+        prefs.keywordAlertsEnabled = enabled
+        keywordAlertConfig.update { it.copy(enabled = enabled) }
+    }
+    fun setKeywordAlertsList(rawKeywords: String) {
+        prefs.keywordAlertsList = rawKeywords
+        keywordAlertConfig.update { it.copy(rawKeywords = rawKeywords) }
+    }
+    fun setKeywordAlertsIncludeAvatarName(include: Boolean) {
+        prefs.keywordAlertsIncludeAvatarName = include
+        keywordAlertConfig.update { it.copy(includeAvatarName = include) }
+    }
+    fun setKeywordAlertsWholeWords(wholeWords: Boolean) {
+        prefs.keywordAlertsWholeWords = wholeWords
+        keywordAlertConfig.update { it.copy(wholeWordsOnly = wholeWords) }
+    }
+    fun setKeywordAlertsWatchLocal(watch: Boolean) {
+        prefs.keywordAlertsWatchLocal = watch
+        keywordAlertConfig.update { it.copy(watchLocalChat = watch) }
+    }
+    fun setKeywordAlertsWatchPrivateIm(watch: Boolean) {
+        prefs.keywordAlertsWatchPrivateIm = watch
+        keywordAlertConfig.update { it.copy(watchPrivateIm = watch) }
+    }
+    fun setKeywordAlertsWatchGroup(watch: Boolean) {
+        prefs.keywordAlertsWatchGroup = watch
+        keywordAlertConfig.update { it.copy(watchGroupChat = watch) }
+    }
+    fun setKeywordAlertsHighlightStyle(style: KeywordHighlightStyle) {
+        prefs.keywordAlertsHighlightStyle = style
+        keywordAlertConfig.update { it.copy(highlightStyle = style) }
+    }
     fun setAutoSendDictatedChat(on: Boolean) {
         prefs.autoSendDictatedChat = on
         autoSendDictatedChat.value = on
@@ -5281,6 +5337,7 @@ class ViewerHost(
         notifyInventoryOffers.value = prefs.notifyInventoryOffers
         notifyWorldAlerts.value = prefs.notifyWorldAlerts
         notifyIncomingVoiceCalls.value = prefs.notifyIncomingVoiceCalls
+        keywordAlertConfig.value = prefs.loadKeywordAlertConfig()
         syncNotificationTonesFromPrefs()
         rlvaEnabled.value = prefs.rlvaEnabled
         rlvaOwnerVerificationMode.value = prefs.rlvaOwnerVerificationMode

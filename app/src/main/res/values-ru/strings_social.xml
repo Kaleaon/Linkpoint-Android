@@ -493,4 +493,6 @@
     <string name="social_alt_switch_biometric_subtitle">Подтвердите личность, чтобы войти как %1$s</string>
     <string name="social_alt_switch_biometric_cancelled">Биометрическая разблокировка отменена. Смена аккаунта прервана.</string>
     <string name="social_alt_switch_biometric_failed">Ошибка биометрической разблокировки: %1$s</string>
+    <string name="notif_channel_keyword_alerts_name">Уведомления по ключевым словам</string>
+    <string name="notif_channel_keyword_alerts_desc">Уведомления высокого приоритета при появлении заданных ключевых слов в отслеживаемых каналах чата в фоновом режиме</string>
 </resources>
