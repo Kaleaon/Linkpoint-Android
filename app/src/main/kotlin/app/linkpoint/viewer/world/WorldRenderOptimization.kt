@@ -4,8 +4,10 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
+import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedAlphaKind
 import app.linkpoint.core.scene.ResolvedFaceAlpha
 import app.linkpoint.core.scene.SimObject
@@ -591,8 +593,10 @@ object WorldRenderOptimization {
         postProcessingActive: Boolean = true,
         batterySaverEnabled: Boolean = false,
         thermalThrottling: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): QualityPostOptionsProfile {
-        val throttled = batterySaverEnabled || thermalThrottling
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        val throttled = batterySaverEnabled || thermalThrottling || !tierPolicy.allowHeavyPostAndAa
         val effectiveSsao = if (throttled) SsaoQuality.OFF else ssaoQuality
         val effectiveSsr = !throttled && ssrEnabled && dynamicSkyIbl
 
@@ -651,6 +655,39 @@ object WorldRenderOptimization {
             requiresPostProcessing = requiresPost,
         )
     }
+
+    /**
+     * Resolve a single consistent Filament view dithering mode shared between `syncGlow()` and
+     * `syncQualityPostOptions()` so a constrained or throttled `NONE` setting is never overwritten
+     * back to `TEMPORAL`.
+     */
+    fun resolveViewDithering(
+        viewQualityDithering: FilamentDithering,
+        colorGradingTemporalDitheringEnabled: Boolean,
+    ): FilamentDithering = if (
+        viewQualityDithering == FilamentDithering.TEMPORAL && colorGradingTemporalDitheringEnabled
+    ) {
+        FilamentDithering.TEMPORAL
+    } else {
+        FilamentDithering.NONE
+    }
+
+    /**
+     * Resolve whether Filament's main View post-processing stage should be enabled for the active
+     * pass and view configuration (bloom, color grading, depth of field, TAA/SSR, or view-level
+     * features such as dynamic resolution, FXAA, or temporal dithering that require post-processing).
+     */
+    fun resolveMainViewPostProcessingEnabled(
+        bloomEnabled: Boolean,
+        colorGradingActive: Boolean,
+        dofEnabled: Boolean,
+        taaOrSsrRequired: Boolean,
+        filamentViewRequiresPostProcessing: Boolean,
+    ): Boolean = bloomEnabled ||
+        colorGradingActive ||
+        dofEnabled ||
+        taaOrSsrRequired ||
+        filamentViewRequiresPostProcessing
 
     fun clampDrawDistance(meters: Float): Float = meters.coerceIn(MIN_DRAW_DISTANCE_METERS, MAX_DRAW_DISTANCE_METERS)
 
@@ -747,20 +784,24 @@ object WorldRenderOptimization {
         thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
         governorMaxScale: Float = 1.0f,
         governorMinScale: Float? = null,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): RenderResolutionProfile {
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        val tierConstrained = tierPolicy.forceDynamicResolution
         val clampedGovMax = governorMaxScale.coerceIn(0.50f, 1.0f)
         val baseMin = dynamicResolutionMinScale(drawDistanceMeters, maxDrawnObjects)
+        val tierBaseMin = if (tierConstrained) minOf(baseMin, tierPolicy.dynamicResMinScale) else baseMin
         return when {
             pictureInPictureMode -> RenderResolutionProfile(
                 enabled = true,
                 minScale = PIP_MIN_RES_SCALE,
-                maxScale = PIP_MAX_RES_SCALE,
+                maxScale = minOf(PIP_MAX_RES_SCALE, tierPolicy.dynamicResMaxScale),
                 highQualityUpscaling = false,
                 capOptionalPostFx = true,
             )
 
             batterySaverEnabled || thermalTier == ThermalHeadroomTier.THROTTLED -> {
-                val effectiveMax = minOf(THERMAL_PROTECT_MAX_RES_SCALE, clampedGovMax)
+                val effectiveMax = minOf(THERMAL_PROTECT_MAX_RES_SCALE, clampedGovMax, tierPolicy.dynamicResMaxScale)
                 val effectiveMin = minOf(
                     THERMAL_PROTECT_MIN_RES_SCALE,
                     governorMinScale?.coerceIn(0.50f, effectiveMax) ?: THERMAL_PROTECT_MIN_RES_SCALE,
@@ -775,17 +816,33 @@ object WorldRenderOptimization {
             }
 
             thermalTier == ThermalHeadroomTier.PRE_THROTTLE -> {
-                val effectiveMax = minOf(THERMAL_PRE_THROTTLE_MAX_RES_SCALE, clampedGovMax)
+                val effectiveMax = minOf(THERMAL_PRE_THROTTLE_MAX_RES_SCALE, clampedGovMax, tierPolicy.dynamicResMaxScale)
                 val effectiveMin = minOf(
-                    baseMin,
-                    governorMinScale?.coerceIn(0.50f, effectiveMax) ?: baseMin,
+                    tierBaseMin,
+                    governorMinScale?.coerceIn(0.50f, effectiveMax) ?: tierBaseMin,
                 ).coerceAtMost(effectiveMax)
                 RenderResolutionProfile(
                     enabled = true,
                     minScale = effectiveMin,
                     maxScale = effectiveMax,
-                    highQualityUpscaling = effectiveMax > THERMAL_PROTECT_MAX_RES_SCALE,
+                    highQualityUpscaling = tierPolicy.allowHighQualityUpscaling &&
+                        effectiveMax > THERMAL_PROTECT_MAX_RES_SCALE,
                     capOptionalPostFx = true,
+                )
+            }
+
+            tierConstrained -> {
+                val effectiveMax = minOf(clampedGovMax, tierPolicy.dynamicResMaxScale)
+                val effectiveMin = minOf(
+                    tierBaseMin,
+                    governorMinScale?.coerceIn(0.50f, effectiveMax) ?: tierBaseMin,
+                ).coerceAtMost(effectiveMax)
+                RenderResolutionProfile(
+                    enabled = true,
+                    minScale = effectiveMin,
+                    maxScale = effectiveMax,
+                    highQualityUpscaling = tierPolicy.allowHighQualityUpscaling,
+                    capOptionalPostFx = tierPolicy.capOptionalPostFx,
                 )
             }
 

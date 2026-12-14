@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.env.AuroraAtmosphereFrame
 import app.linkpoint.core.env.AuroraRenderSettings
@@ -200,13 +201,15 @@ object FilamentRenderPolicy {
         batterySaver: Boolean = false,
         gpuOverloaded: Boolean = false,
         thermalThrottling: Boolean = false,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): FilamentViewQualityPlan {
-        val throttled = batterySaver || gpuOverloaded || thermalThrottling
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        val throttled = batterySaver || gpuOverloaded || thermalThrottling || !tierPolicy.allowHeavyPostAndAa
         val tier = presetLevel.coerceIn(0, 6)
         if (throttled) {
             return FilamentViewQualityPlan(
                 antiAliasing = FilamentAntiAliasing.FXAA,
-                dithering = FilamentDithering.TEMPORAL,
+                dithering = tierPolicy.dithering,
                 msaaEnabled = false,
                 msaaSampleCount = 1,
                 ssaoEnabled = false,
@@ -413,7 +416,10 @@ object FilamentRenderPolicy {
         shadowDetail: Int,
         batterySaver: Boolean,
         gpuOverloaded: Boolean,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): Boolean {
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        if (!tierPolicy.allowWaterRefraction) return false
         if (!showWater || isolatedObject || isUnderwater) return false
         if (batterySaver || gpuOverloaded) return false
         // Low preset (shadowDetail == 0) uses fast analytic water unless custom water prims are present.
@@ -629,8 +635,10 @@ object FilamentRenderPolicy {
         gpuOverloaded: Boolean = false,
         batterySaver: Boolean = false,
         cascadeReduction: Int = 0,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): Int {
         if (shadowDetail <= 0) return 0
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
         val baseCascades = when (shadowDetail) {
             1 -> 2
             2 -> 3
@@ -642,11 +650,12 @@ object FilamentRenderPolicy {
             else -> baseCascades
         }
         val safeReduction = cascadeReduction.coerceAtLeast(0)
-        return if (safeReduction > 0) {
+        val resolved = if (safeReduction > 0) {
             minOf(reduced, (baseCascades - safeReduction).coerceAtLeast(1))
         } else {
             reduced
         }
+        return resolved.coerceAtMost(tierPolicy.maxSunShadowCascades)
     }
 
     /**
@@ -656,11 +665,16 @@ object FilamentRenderPolicy {
         shadowDetail: Int,
         gpuOverloaded: Boolean = false,
         batterySaver: Boolean = false,
-    ): Int = when {
-        gpuOverloaded || batterySaver -> 1024
-        shadowDetail <= 1 -> 1024
-        shadowDetail == 2 -> 1536
-        else -> 2048
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): Int {
+        val tierPolicy = RenderTierPolicy.forTier(deviceTier)
+        val base = when {
+            gpuOverloaded || batterySaver -> 1024
+            shadowDetail <= 1 -> 1024
+            shadowDetail == 2 -> 1536
+            else -> 2048
+        }
+        return base.coerceAtMost(tierPolicy.maxShadowMapSize)
     }
 
     /** Filament's `LightManager.ShadowOptions.setCascadeSplitPositions` always reads 3 floats (`float[3]`). */
