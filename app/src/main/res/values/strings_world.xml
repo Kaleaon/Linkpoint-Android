@@ -209,6 +209,11 @@
     <string name="world_places_clear_history">Clear History</string>
     <string name="world_places_no_favorites_chip">Pin favorites in Places</string>
     <string name="world_map_teleport_to">Teleport to %1$s</string>
+    <string name="world_map_coord_x">X</string>
+    <string name="world_map_coord_y">Y</string>
+    <string name="world_map_coord_z">Z</string>
+    <string name="world_map_ground_default_hint">Ground default (%1$d m)</string>
+    <string name="world_map_same_region_altitude_hint">Current altitude (%1$d m)</string>
     <string name="world_map_back">Back</string>
     <string name="world_map_fwd">Fwd</string>
     <string name="world_map_teleport_home">Teleport Home</string>
@@ -235,6 +240,17 @@
     <string name="world_phototools_lightning_activity">Lightning Activity</string>
     <string name="world_phototools_cinematic_look_studio">Cinematic Look &amp; Studio</string>
     <string name="world_phototools_reset_look">Reset Look</string>
+    <string name="world_phototools_white_balance">White Balance</string>
+    <string name="world_phototools_temperature">Temperature</string>
+    <string name="world_phototools_tint">Tint</string>
+    <string name="world_phototools_three_way_color_grading">3-Way Color Grading</string>
+    <string name="world_phototools_shadows">Shadows</string>
+    <string name="world_phototools_midtones">Midtones</string>
+    <string name="world_phototools_highlights">Highlights</string>
+    <string name="world_phototools_saved_looks">Saved Looks</string>
+    <string name="world_phototools_look_name">Look Name</string>
+    <string name="world_phototools_save_look">Save Look</string>
+    <string name="world_phototools_delete_look">Delete Look</string>
     <string name="world_phototools_fov">Field of View (FOV)</string>
     <string name="world_phototools_camera_roll">Camera Roll</string>
     <string name="world_phototools_save_preset">Save Preset</string>
@@ -313,6 +329,13 @@
     <string name="world_world_chat_bar_local_chat">Local Chat</string>
     <string name="world_world_chat_bar_full_chat">Full Chat</string>
     <string name="world_world_chat_bar_no_nearby_chat_yet">No nearby chat yet.</string>
+    <string name="world_chat_history_show_cd">Show recent local chat</string>
+    <string name="world_chat_history_hide_cd">Hide recent local chat</string>
+    <plurals name="world_chat_history_show_unread_cd">
+        <item quantity="one">Show recent local chat, %1$d unread message</item>
+        <item quantity="other">Show recent local chat, %1$d unread messages</item>
+    </plurals>
+    <string name="world_chat_toast_open_history_action">Open recent local chat</string>
     <string name="world_world_diagnostics_inspect">Inspect</string>
     <string name="world_world_minimap_tap_walk_hold_tp">Tap: Walk · Hold: TP</string>
     <string name="world_world_performance_perf_fps">PERF [%1$s] · %2$s/%3$s FPS · %4$s</string>
@@ -396,6 +419,9 @@
     <string name="world_cam_section_hover">Hover Height</string>
     <string name="world_quick_prefs_thumbstick_section">Thumbstick Placement</string>
     <string name="world_quick_prefs_joystick_horizontal_section">Joystick Horizontal</string>
+    <string name="world_quick_prefs_labels_section">Labels &amp; Nameplates</string>
+    <string name="world_quick_prefs_hover_text">Hover Text</string>
+    <string name="world_quick_prefs_avatar_nameplates">Avatar Nameplates</string>
     <string name="world_joystick_mode_turn">Turn</string>
     <string name="world_joystick_mode_strafe">Strafe</string>
     <string name="world_always_run_on_cd">Always Run enabled. Tap to walk</string>
@@ -476,4 +502,22 @@
     <string name="world_quick_prefs_audio_offers">Offers</string>
     <string name="world_quick_prefs_audio_world">World</string>
     <string name="world_quick_prefs_audio_camera">Camera</string>
+    <string name="world_quick_prefs_subtitle">Routines · Presence · Lighting · Graphics</string>
+    <string name="world_tools_quick_routines">Quick Routines</string>
+    <string name="quick_routines_section_title">Quick Routines</string>
+    <string name="quick_routines_mcp_card_summary">One-tap multi-step automation running locally without starting the MCP server.</string>
+    <plurals name="quick_routines_step_count">
+        <item quantity="one">%1$d step</item>
+        <item quantity="other">%1$d steps</item>
+    </plurals>
+    <plurals name="quick_routines_step_count_running">
+        <item quantity="one">%1$d step · Running</item>
+        <item quantity="other">%1$d steps · Running</item>
+    </plurals>
+    <string name="quick_routines_running_banner">Running %1$s · Step %2$d of %3$d: %4$s</string>
+    <string name="quick_routines_stop_button">Stop</string>
+    <string name="quick_routines_dismiss_button">Dismiss</string>
+    <string name="quick_routines_failed_banner">%1$s failed at step %2$d (%3$s): %4$s</string>
+    <string name="quick_routines_cancelled_banner">%1$s stopped (%2$s)</string>
+    <string name="quick_routines_kill_switch_notice">Quick Routines are paused while the Emergency Kill Switch is engaged.</string>
 </resources>
