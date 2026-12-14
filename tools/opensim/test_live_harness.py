@@ -132,7 +132,7 @@ class LiveHarnessTest(unittest.TestCase):
 
     def test_gradle_passes_no_daemon_and_jvm_only(self):
         with mock.patch.object(live.subprocess, "call", return_value=0) as mock_call:
-            rc = live.gradle(":core:test", "--rerun", env={"OPENSIM_LOGIN_URL": "http://127.0.0.1:9002/"})
+            rc = live.gradle(":core:liveTest", "--rerun", env={"OPENSIM_LOGIN_URL": "http://127.0.0.1:9002/"})
 
         self.assertEqual(rc, 0)
         mock_call.assert_called_once()
@@ -141,7 +141,7 @@ class LiveHarnessTest(unittest.TestCase):
         self.assertEqual(cmd[0], os.path.join(live.ROOT, "gradlew"))
         self.assertIn("--no-daemon", cmd)
         self.assertIn("-Plinkpoint.jvmOnly=true", cmd)
-        self.assertEqual(cmd[-2:], [":core:test", "--rerun"])
+        self.assertEqual(cmd[-2:], [":core:liveTest", "--rerun"])
         self.assertEqual(kwargs["cwd"], live.ROOT)
         self.assertEqual(kwargs["env"]["OPENSIM_LOGIN_URL"], "http://127.0.0.1:9002/")
 
@@ -316,6 +316,15 @@ class LiveHarnessTest(unittest.TestCase):
 
 
 class ReportJunitTest(unittest.TestCase):
+    def test_defaults_results_dir_to_live_test_reports(self):
+        with mock.patch.object(report_junit._shared, "main", return_value=0) as mock_shared_main:
+            rc = report_junit.main([])
+
+        self.assertEqual(rc, 0)
+        shared_argv = mock_shared_main.call_args[0][0]
+        idx = shared_argv.index("--results-dir")
+        self.assertEqual(shared_argv[idx + 1], "core/build/test-results/liveTest")
+
     def test_parses_failures_emits_annotations_and_writes_summary_with_log_tail(self):
         with tempfile.TemporaryDirectory() as tmp:
             results = os.path.join(tmp, "results")

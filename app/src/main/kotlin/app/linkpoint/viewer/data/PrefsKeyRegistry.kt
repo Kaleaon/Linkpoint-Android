@@ -272,6 +272,9 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("mcp_relay_url", SettingsCategory.ADVANCED_STORAGE, PrefValueType.STRING))
         add(ExactPrefKeySpec("mcp_port", SettingsCategory.ADVANCED_STORAGE, PrefValueType.INT))
         add(ExactPrefKeySpec("mcp_tool_permissions", SettingsCategory.ADVANCED_STORAGE, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_BIOMETRIC_PAYMENT_CONFIRM, SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_BIOMETRIC_PAYMENT_THRESHOLD, SettingsCategory.ADVANCED_STORAGE, PrefValueType.INT))
+        add(ExactPrefKeySpec(Prefs.KEY_BIOMETRIC_SAVED_ACCOUNT_UNLOCK, SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
     }
 
     /** Allowlisted dynamic prefixes for per-grid, per-account, or per-avatar preference keys. */

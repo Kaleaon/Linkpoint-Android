@@ -77,9 +77,15 @@ import app.linkpoint.core.login.Grid
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.ChatHistoryHydrator
+import app.linkpoint.viewer.data.ChatLogNavigationTarget
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.security.BiometricAuthResult
+import app.linkpoint.viewer.security.BiometricGate
+import app.linkpoint.viewer.security.BiometricGatePolicy
+import app.linkpoint.viewer.security.GateDecision
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -104,6 +110,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import java.util.UUID
 
 private val chatLogTimeFmt: DateTimeFormatter =
     DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
@@ -130,21 +137,21 @@ fun PresenceStatusChip(
     val shape = MaterialTheme.shapes.small
     val (container, content, border) = when (presence.status) {
         PresenceStatus.ONLINE -> Triple(
-            cs.primaryContainer.copy(alpha = 0.55f),
+            cs.primaryContainer,
+            cs.onPrimaryContainer,
             cs.primary,
-            cs.primary.copy(alpha = 0.55f),
         )
 
         PresenceStatus.AWAY -> Triple(
-            cs.tertiaryContainer.copy(alpha = 0.7f),
+            cs.tertiaryContainer,
             cs.onTertiaryContainer,
-            cs.tertiary.copy(alpha = 0.65f),
+            cs.tertiary,
         )
 
         PresenceStatus.BUSY -> Triple(
-            cs.errorContainer.copy(alpha = 0.75f),
+            cs.errorContainer,
             cs.onErrorContainer,
-            cs.error.copy(alpha = 0.7f),
+            cs.error,
         )
     }
 
@@ -323,12 +330,19 @@ fun PresenceSettingsDialog(
 fun ChatLogHistorySheet(
     host: ViewerHost,
     onDismiss: () -> Unit,
+    onOpenLocal: (() -> Unit)? = null,
+    onOpenIm: ((peerId: UUID, peerName: String) -> Unit)? = null,
+    onOpenGroup: ((groupId: UUID, groupName: String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val logsEnabled by host.chatLogsEnabled.collectAsState()
+    val knownNames by host.session.knownNames.collectAsState()
+    val friends by host.session.friends.collectAsState()
+    val groups by host.session.groups.collectAsState()
+    val selfId = host.session.selfId
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var allRecords by remember { mutableStateOf<List<ChatLogRecord>>(emptyList()) }
@@ -589,11 +603,47 @@ fun ChatLogHistorySheet(
                             items = filtered,
                             key = { "${it.timestampMs}_${it.channelKey}_${it.senderName}_${it.message.hashCode()}" },
                         ) { entry ->
+                            val navTarget =
+                                remember(entry, selfId, knownNames, friends, groups) {
+                                    ChatHistoryHydrator.resolveNavigationTarget(
+                                        record = entry,
+                                        selfId = selfId,
+                                        knownNames = knownNames,
+                                        friends = friends,
+                                        groups = groups,
+                                    )
+                                }
+                            val canNavigate =
+                                when (navTarget) {
+                                    is ChatLogNavigationTarget.Local -> onOpenLocal != null
+                                    is ChatLogNavigationTarget.Im -> onOpenIm != null
+                                    is ChatLogNavigationTarget.Group -> onOpenGroup != null
+                                    null -> false
+                                }
+                            val openLabel = stringResource(R.string.social_presence_and_logs_open_conversation)
                             Surface(
                                 shape = MaterialTheme.shapes.medium,
                                 color = cs.surfaceContainerHigh.copy(alpha = 0.65f),
                                 border = BorderStroke(layout.borderWidth, cs.outlineVariant.copy(alpha = 0.45f)),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .clickable(
+                                        enabled = canNavigate,
+                                        role = Role.Button,
+                                        onClickLabel = openLabel,
+                                        onClick = {
+                                            when (val target = navTarget) {
+                                                is ChatLogNavigationTarget.Local -> onOpenLocal?.invoke()
+                                                is ChatLogNavigationTarget.Im -> onOpenIm?.invoke(target.peerId, target.peerName)
+                                                is ChatLogNavigationTarget.Group -> onOpenGroup?.invoke(target.groupId, target.groupName)
+                                                null -> Unit
+                                            }
+                                        },
+                                    )
+                                    .testTag("chat_log_card_${entry.channelKey}"),
                             ) {
                                 Column(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -702,11 +752,14 @@ fun AltAccountSwitcherDialog(
     val accounts by host.savedAccounts.collectAsState()
     val customGrids by host.customGrids.collectAsState()
     val presence by host.session.presenceConfig.collectAsState()
+    val biometricUnlockEnabled by host.biometricSavedAccountUnlockEnabled.collectAsState()
+    val context = LocalContext.current
     val activeGrid = host.prefs.gridKey
     val activeName = host.activeAccountLabel()
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     var pendingRemoveProfile by remember { mutableStateOf<Pair<SavedAccountProfile, String>?>(null) }
+    var biometricSwitchError by remember { mutableStateOf<String?>(null) }
 
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
@@ -763,6 +816,17 @@ fun AltAccountSwitcherDialog(
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.5f))
                 ThemedSectionTitle("Saved Accounts")
 
+                biometricSwitchError?.let { errText ->
+                    Text(
+                        text = errText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.error,
+                        modifier = Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("alt_switch_biometric_error"),
+                    )
+                }
+
                 if (accounts.isEmpty()) {
                     Text(
                         text = stringResource(R.string.social_presence_and_logs_sign_in_with_remember_checked),
@@ -784,10 +848,10 @@ fun AltAccountSwitcherDialog(
                             val gridLabel = Grid.byKey(profile.gridKey, customGrids).label
                             val hasSavedPwd =
                                 host.prefs
-                                    .savedPassword(
+                                    .hasSavedPassword(
                                         profile.gridKey,
                                         profile.residentName,
-                                    ).isNotEmpty()
+                                    )
                             SavedAccountRow(
                                 profile = profile,
                                 gridLabel = gridLabel,
@@ -796,8 +860,53 @@ fun AltAccountSwitcherDialog(
                                 cardShape = MaterialTheme.shapes.medium,
                                 borderWidth = layout.borderWidth,
                                 onSwitch = {
-                                    onDismiss()
-                                    host.switchToSavedAccount(profile)
+                                    biometricSwitchError = null
+                                    val decision = BiometricGatePolicy.evaluateSavedAccountGate(
+                                        enabled = biometricUnlockEnabled,
+                                        hasSavedCredential = hasSavedPwd,
+                                        capability = BiometricGate.capability(context),
+                                    )
+                                    when (decision) {
+                                        GateDecision.AllowDirectly,
+                                        is GateDecision.FallbackUnavailable,
+                                        -> {
+                                            onDismiss()
+                                            host.switchToSavedAccount(profile)
+                                        }
+
+                                        GateDecision.RequirePrompt -> {
+                                            BiometricGate.authenticate(
+                                                context = context,
+                                                title = context.getString(R.string.social_alt_switch_biometric_title),
+                                                subtitle = context.getString(
+                                                    R.string.social_alt_switch_biometric_subtitle,
+                                                    profile.residentName,
+                                                ),
+                                            ) { authResult ->
+                                                when (authResult) {
+                                                    BiometricAuthResult.Succeeded,
+                                                    is BiometricAuthResult.NotAvailable,
+                                                    -> {
+                                                        onDismiss()
+                                                        host.switchToSavedAccount(profile)
+                                                    }
+
+                                                    BiometricAuthResult.Cancelled -> {
+                                                        biometricSwitchError = context.getString(
+                                                            R.string.social_alt_switch_biometric_cancelled,
+                                                        )
+                                                    }
+
+                                                    is BiometricAuthResult.Failed -> {
+                                                        biometricSwitchError = context.getString(
+                                                            R.string.social_alt_switch_biometric_failed,
+                                                            authResult.message,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                 },
                                 onRemove = { pendingRemoveProfile = profile to gridLabel },
                             )

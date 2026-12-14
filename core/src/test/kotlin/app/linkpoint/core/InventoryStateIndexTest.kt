@@ -5,17 +5,18 @@ import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.tools.RlvaEngine
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.system.measureNanoTime
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 class InventoryStateIndexTest {
 
@@ -371,5 +372,69 @@ class InventoryStateIndexTest {
             "Expected indexed 20k-item queries to complete well under 250 ms, but took %.2f ms".format(elapsedMs),
             elapsedMs < 250.0,
         )
+    }
+
+    @Test
+    fun `destinationValidationError and eligibleMoveTargets reject Current Outfit, Trash, missing folders, and self subtrees`() {
+        val rootId = UUID(0, 1)
+        val userFolderId = UUID(0, 2)
+        val userSubfolderId = UUID(0, 3)
+        val trashId = UUID(0, 14)
+        val trashSubfolderId = UUID(0, 114)
+        val cofId = UUID(0, 46)
+        val cofSubfolderId = UUID(0, 146)
+        val missingFolderId = UUID(0, 999)
+
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, UUID(0, 0), "My Inventory", typeDefault = 8, version = 1),
+                userFolderId to InventoryFolder(userFolderId, rootId, "Projects", typeDefault = -1, version = 1),
+                userSubfolderId to InventoryFolder(userSubfolderId, userFolderId, "Drafts", typeDefault = -1, version = 1),
+                trashId to InventoryFolder(trashId, rootId, "Trash", typeDefault = 14, version = 1),
+                trashSubfolderId to InventoryFolder(trashSubfolderId, trashId, "Old", typeDefault = -1, version = 1),
+                cofId to InventoryFolder(cofId, rootId, "Current Outfit", typeDefault = 46, version = 1),
+                cofSubfolderId to InventoryFolder(cofSubfolderId, cofId, "Nested COF", typeDefault = -1, version = 1),
+            ),
+        )
+
+        assertTrue(inv.isInCurrentOutfit(cofId))
+        assertTrue(inv.isInCurrentOutfit(cofSubfolderId))
+        assertFalse(inv.isInCurrentOutfit(rootId))
+        assertFalse(inv.isInCurrentOutfit(userFolderId))
+        assertFalse(inv.isInCurrentOutfit(missingFolderId))
+
+        // Valid destinations pass
+        assertNull(inv.destinationValidationError(rootId))
+        assertTrue(inv.isValidDestinationFolder(userFolderId))
+        assertTrue(inv.isValidDestinationFolder(userSubfolderId))
+
+        // Unknown / missing folder ID is rejected
+        assertNotNull(inv.destinationValidationError(missingFolderId))
+        assertFalse(inv.isValidDestinationFolder(missingFolderId))
+
+        // Current Outfit and its descendants are always rejected, even when allowTrash = true
+        assertNotNull(inv.destinationValidationError(cofId))
+        assertNotNull(inv.destinationValidationError(cofSubfolderId))
+        assertFalse(inv.isValidDestinationFolder(cofId, allowTrash = true))
+        assertFalse(inv.isValidDestinationFolder(cofSubfolderId, allowTrash = true))
+
+        // Trash and its descendants are rejected by default, allowed only when allowTrash = true
+        assertNotNull(inv.destinationValidationError(trashId))
+        assertNotNull(inv.destinationValidationError(trashSubfolderId))
+        assertTrue(inv.isValidDestinationFolder(trashId, allowTrash = true))
+        assertTrue(inv.isValidDestinationFolder(trashSubfolderId, allowTrash = true))
+
+        // Moving a folder into itself or its descendant is rejected
+        assertNotNull(inv.destinationValidationError(userFolderId, movingFolderId = userFolderId))
+        assertNotNull(inv.destinationValidationError(userSubfolderId, movingFolderId = userFolderId))
+        assertTrue(inv.isValidDestinationFolder(rootId, movingFolderId = userFolderId))
+
+        // eligibleMoveTargets excludes Current Outfit, Current Outfit subtree, Trash, Trash subtree, and movingFolderId subtree
+        val targetsForItem = inv.eligibleMoveTargets().map { it.id }.toSet()
+        assertEquals(setOf(rootId, userFolderId, userSubfolderId), targetsForItem)
+
+        val targetsForProjects = inv.eligibleMoveTargets(movingFolderId = userFolderId).map { it.id }.toSet()
+        assertEquals(setOf(rootId), targetsForProjects)
     }
 }

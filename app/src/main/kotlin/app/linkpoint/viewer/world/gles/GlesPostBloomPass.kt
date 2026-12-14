@@ -11,6 +11,94 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
+ * Color-attachment format descriptor probed by [GlesOffscreenFormatPolicy] when allocating
+ * offscreen scene, bloom, and DoF framebuffers.
+ */
+internal data class GlesColorTargetSpec(
+    val internalFormat: Int,
+    val format: Int,
+    val type: Int,
+    val isHdrFloat: Boolean,
+    val label: String,
+)
+
+/**
+ * Pure-Kotlin format selection policy for [GlesPostBloomPass] offscreen depth renderbuffers
+ * and color textures so JVM unit tests can verify ES 3.0 HDR/24-bit preference and ES 2.0 /
+ * driver-rejection fallbacks without an active EGL context.
+ */
+internal object GlesOffscreenFormatPolicy {
+    const val GL_DEPTH_COMPONENT24: Int = 0x81A6
+    const val GL_DEPTH_COMPONENT16: Int = 0x81A5
+    const val GL_RGBA16F: Int = 0x881A
+    const val GL_R11F_G11F_B10F: Int = 0x8C3A
+    const val GL_RGBA8: Int = 0x8058
+    const val GL_RGBA: Int = 0x1908
+    const val GL_RGB: Int = 0x1907
+    const val GL_HALF_FLOAT: Int = 0x140B
+    const val GL_UNSIGNED_INT_10F_11F_11F_REV: Int = 0x8C3B
+    const val GL_UNSIGNED_BYTE: Int = 0x1401
+
+    val SPEC_RGBA16F: GlesColorTargetSpec =
+        GlesColorTargetSpec(
+            internalFormat = GL_RGBA16F,
+            format = GL_RGBA,
+            type = GL_HALF_FLOAT,
+            isHdrFloat = true,
+            label = "RGBA16F",
+        )
+
+    val SPEC_R11F_G11F_B10F: GlesColorTargetSpec =
+        GlesColorTargetSpec(
+            internalFormat = GL_R11F_G11F_B10F,
+            format = GL_RGB,
+            type = GL_UNSIGNED_INT_10F_11F_11F_REV,
+            isHdrFloat = true,
+            label = "R11F_G11F_B10F",
+        )
+
+    val SPEC_RGBA8: GlesColorTargetSpec =
+        GlesColorTargetSpec(
+            internalFormat = GL_RGBA8,
+            format = GL_RGBA,
+            type = GL_UNSIGNED_BYTE,
+            isHdrFloat = false,
+            label = "RGBA8",
+        )
+
+    val SPEC_RGBA_ES2: GlesColorTargetSpec =
+        GlesColorTargetSpec(
+            internalFormat = GL_RGBA,
+            format = GL_RGBA,
+            type = GL_UNSIGNED_BYTE,
+            isHdrFloat = false,
+            label = "RGBA",
+        )
+
+    fun depthRenderbufferFormats(isEs3: Boolean): List<Int> = if (isEs3) {
+        listOf(GL_DEPTH_COMPONENT24, GL_DEPTH_COMPONENT16)
+    } else {
+        listOf(GL_DEPTH_COMPONENT16)
+    }
+
+    fun colorTargetCandidates(isEs3: Boolean): List<GlesColorTargetSpec> = if (isEs3) {
+        listOf(SPEC_RGBA16F, SPEC_R11F_G11F_B10F, SPEC_RGBA8)
+    } else {
+        listOf(SPEC_RGBA_ES2)
+    }
+
+    fun selectDepthRenderbufferFormat(
+        isEs3: Boolean,
+        isSupported: (Int) -> Boolean,
+    ): Int? = depthRenderbufferFormats(isEs3).firstOrNull(isSupported)
+
+    fun selectColorTarget(
+        isEs3: Boolean,
+        isSupported: (GlesColorTargetSpec) -> Boolean,
+    ): GlesColorTargetSpec? = colorTargetCandidates(isEs3).firstOrNull(isSupported)
+}
+
+/**
  * Pure-Kotlin resolved uniform snapshot for [GlesPostBloomPass] and `POST_BLOOM` shader composite.
  * Exposed as `internal` so JVM unit tests can verify every [ResolvedCinematicGrade] field and
  * ES 2.0 / `fboBroken` / Battery Saver fallbacks without an active EGL context.
@@ -123,8 +211,11 @@ internal class GlesPostBloomPass(
     private var depthTexAllocated = false
     private var depthTexUnsupported = false
     private var activeOffscreen = false
+    private var activeColorTarget: GlesColorTargetSpec =
+        if (isEs3) GlesOffscreenFormatPolicy.SPEC_RGBA8 else GlesOffscreenFormatPolicy.SPEC_RGBA_ES2
 
     val isOffscreenActive: Boolean get() = activeOffscreen
+    val isHdrColorTargetActive: Boolean get() = activeColorTarget.isHdrFloat
     val isDepthTexReady: Boolean get() = depthTexAllocated && sceneDepthTex != 0 && dofFboA != 0 && dofFboB != 0
 
     fun initGpuResources() {
@@ -218,7 +309,9 @@ internal class GlesPostBloomPass(
 
         drawQuad(program)
 
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glEnable(GLES20.GL_CULL_FACE)
         GLES20.glDepthMask(true)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
     }
@@ -397,9 +490,6 @@ internal class GlesPostBloomPass(
         val halfW = (width / 2).coerceAtLeast(1)
         val halfH = (height / 2).coerceAtLeast(1)
 
-        sceneColorTex = createColorTexture(width, height)
-        if (sceneColorTex == 0) return false
-
         val fbos = IntArray(3)
         GLES20.glGenFramebuffers(3, fbos, 0)
         sceneFbo = fbos[0]
@@ -407,13 +497,36 @@ internal class GlesPostBloomPass(
         bloomFboB = fbos[2]
 
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, sceneFbo)
-        GLES20.glFramebufferTexture2D(
-            GLES20.GL_FRAMEBUFFER,
-            GLES20.GL_COLOR_ATTACHMENT0,
-            GLES20.GL_TEXTURE_2D,
-            sceneColorTex,
-            0,
-        )
+        var chosenColorSpec: GlesColorTargetSpec? = null
+        for (spec in GlesOffscreenFormatPolicy.colorTargetCandidates(isEs3)) {
+            val candidateTex = createColorTexture(width, height, spec)
+            if (candidateTex == 0) continue
+            GLES20.glFramebufferTexture2D(
+                GLES20.GL_FRAMEBUFFER,
+                GLES20.GL_COLOR_ATTACHMENT0,
+                GLES20.GL_TEXTURE_2D,
+                candidateTex,
+                0,
+            )
+            if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE) {
+                sceneColorTex = candidateTex
+                chosenColorSpec = spec
+                break
+            }
+            GLES20.glFramebufferTexture2D(
+                GLES20.GL_FRAMEBUFFER,
+                GLES20.GL_COLOR_ATTACHMENT0,
+                GLES20.GL_TEXTURE_2D,
+                0,
+                0,
+            )
+            GLES20.glDeleteTextures(1, intArrayOf(candidateTex), 0)
+        }
+        if (sceneColorTex == 0 || chosenColorSpec == null) {
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            return false
+        }
+        activeColorTarget = chosenColorSpec
 
         var depthAttached = false
         if (wantDepthTex && isEs3 && !depthTexUnsupported) {
@@ -452,23 +565,35 @@ internal class GlesPostBloomPass(
             val rbs = IntArray(1)
             GLES20.glGenRenderbuffers(1, rbs, 0)
             sceneDepthRb = rbs[0]
-            GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, sceneDepthRb)
-            GLES20.glRenderbufferStorage(GLES20.GL_RENDERBUFFER, GLES20.GL_DEPTH_COMPONENT16, width, height)
-            GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, 0)
-            GLES20.glFramebufferRenderbuffer(
-                GLES20.GL_FRAMEBUFFER,
-                GLES20.GL_DEPTH_ATTACHMENT,
-                GLES20.GL_RENDERBUFFER,
-                sceneDepthRb,
-            )
-            if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) != GLES20.GL_FRAMEBUFFER_COMPLETE) {
+            if (sceneDepthRb == 0) {
+                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+                return false
+            }
+            val depthOk =
+                GlesOffscreenFormatPolicy.selectDepthRenderbufferFormat(isEs3) { depthFormat ->
+                    while (GLES20.glGetError() != GLES20.GL_NO_ERROR) {
+                        // Drain prior GL error state before probing depth renderbuffer precision.
+                    }
+                    GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, sceneDepthRb)
+                    GLES20.glRenderbufferStorage(GLES20.GL_RENDERBUFFER, depthFormat, width, height)
+                    GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, 0)
+                    if (GLES20.glGetError() != GLES20.GL_NO_ERROR) return@selectDepthRenderbufferFormat false
+                    GLES20.glFramebufferRenderbuffer(
+                        GLES20.GL_FRAMEBUFFER,
+                        GLES20.GL_DEPTH_ATTACHMENT,
+                        GLES20.GL_RENDERBUFFER,
+                        sceneDepthRb,
+                    )
+                    GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) == GLES20.GL_FRAMEBUFFER_COMPLETE
+                } != null
+            if (!depthOk) {
                 GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
                 return false
             }
         }
 
-        bloomTexA = createColorTexture(halfW, halfH)
-        bloomTexB = createColorTexture(halfW, halfH)
+        bloomTexA = createColorTexture(halfW, halfH, chosenColorSpec)
+        bloomTexB = createColorTexture(halfW, halfH, chosenColorSpec)
         if (bloomTexA == 0 || bloomTexB == 0) return false
 
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, bloomFboA)
@@ -519,8 +644,8 @@ internal class GlesPostBloomPass(
         GLES20.glGenFramebuffers(2, fbos, 0)
         dofFboA = fbos[0]
         dofFboB = fbos[1]
-        dofTexA = createColorTexture(halfW, halfH)
-        dofTexB = createColorTexture(halfW, halfH)
+        dofTexA = createColorTexture(halfW, halfH, activeColorTarget)
+        dofTexB = createColorTexture(halfW, halfH, activeColorTarget)
         if (dofFboA == 0 || dofFboB == 0 || dofTexA == 0 || dofTexB == 0) return false
 
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, dofFboA)
@@ -604,28 +729,38 @@ internal class GlesPostBloomPass(
     private fun createColorTexture(
         width: Int,
         height: Int,
+        spec: GlesColorTargetSpec = activeColorTarget,
     ): Int {
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
         val tex = ids[0]
         if (tex == 0) return 0
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tex)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        while (GLES20.glGetError() != GLES20.GL_NO_ERROR) {
+            // Drain prior GL error state before probing color attachment format support.
+        }
         GLES20.glTexImage2D(
             GLES20.GL_TEXTURE_2D,
             0,
-            GLES20.GL_RGBA,
+            spec.internalFormat,
             width,
             height,
             0,
-            GLES20.GL_RGBA,
-            GLES20.GL_UNSIGNED_BYTE,
+            spec.format,
+            spec.type,
             null,
         )
+        val failed = GLES20.glGetError() != GLES20.GL_NO_ERROR
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        if (failed) {
+            GLES20.glDeleteTextures(1, intArrayOf(tex), 0)
+            return 0
+        }
         return tex
     }
 
@@ -674,13 +809,12 @@ internal class GlesPostBloomPass(
         const val TONE_MAPPER_FILMIC: Int = 2
         const val TONE_MAPPER_LINEAR: Int = 3
 
-        fun toneMapperId(curve: ToneMapperCurve): Int =
-            when (curve) {
-                ToneMapperCurve.NEUTRAL -> TONE_MAPPER_NEUTRAL
-                ToneMapperCurve.ACES -> TONE_MAPPER_ACES
-                ToneMapperCurve.FILMIC -> TONE_MAPPER_FILMIC
-                ToneMapperCurve.LINEAR -> TONE_MAPPER_LINEAR
-            }
+        fun toneMapperId(curve: ToneMapperCurve): Int = when (curve) {
+            ToneMapperCurve.NEUTRAL -> TONE_MAPPER_NEUTRAL
+            ToneMapperCurve.ACES -> TONE_MAPPER_ACES
+            ToneMapperCurve.FILMIC -> TONE_MAPPER_FILMIC
+            ToneMapperCurve.LINEAR -> TONE_MAPPER_LINEAR
+        }
 
         fun resolveUniforms(
             frame: AuroraAtmosphereFrame,
