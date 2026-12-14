@@ -166,6 +166,7 @@ class InventoryPermissionsAndPropertiesTest {
             AisHttpResponse(200, """{"item_id":"$itemId"}""")
         }
         val aisClient = AisClient(transport, "http://grid.example/ais")
+        val groupUuid = UUID.fromString("30000000-0000-4000-8000-000000000077")
         val update = InventoryItemPropertiesUpdate(
             description = "New vendor notes",
             nextOwnerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER,
@@ -173,6 +174,8 @@ class InventoryPermissionsAndPropertiesTest {
             everyoneMask = 0L,
             saleType = InventorySaleType.COPY,
             salePrice = 150,
+            groupId = groupUuid,
+            groupOwned = false,
         )
         val updatedItem = InventoryItem(
             id = itemId,
@@ -182,6 +185,7 @@ class InventoryPermissionsAndPropertiesTest {
             invType = 6,
             description = "New vendor notes",
             assetId = null,
+            groupId = groupUuid,
             nextOwnerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER,
             groupMask = InventoryPermissions.PERM_COPY,
             everyoneMask = 0L,
@@ -211,24 +215,29 @@ class InventoryPermissionsAndPropertiesTest {
         assertEquals("PATCH", calls[0].first)
         assertEquals("http://grid.example/ais/item/$itemId", calls[0].second)
         assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, calls[0].third.second["Content-Type"])
-        val parsedBody = Llsd.parseXml(calls[0].third.first!!).asLlsdMap()!!
-        assertEquals("New vendor notes", parsedBody["desc"])
-        val perms = parsedBody["permissions"].asLlsdMap()!!
-        assertEquals((InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER).toInt(), perms["next_owner_mask"])
-        assertEquals(InventoryPermissions.PERM_COPY.toInt(), perms["group_mask"])
-        assertEquals(0, perms["everyone_mask"])
-        val saleInfo = parsedBody["sale_info"].asLlsdMap()!!
-        assertEquals(2, saleInfo["sale_type"])
+        val body = calls[0].third.first!!
+        assertTrue(body.contains("<key>group_id</key><uuid>$groupUuid</uuid>"))
+        val parsed = Llsd.parseXml(body).asLlsdMap()!!
+        assertEquals("New vendor notes", parsed["desc"])
+        val permissions = parsed["permissions"].asLlsdMap()!!
+        assertEquals((InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER).toInt(), permissions["next_owner_mask"])
+        assertEquals(InventoryPermissions.PERM_COPY.toInt(), permissions["group_mask"])
+        assertEquals(0, permissions["everyone_mask"])
+        assertEquals(groupUuid, permissions["group_id"])
+        assertEquals(false, permissions["is_owner_group"])
+        val saleInfo = parsed["sale_info"].asLlsdMap()!!
+        assertEquals(InventorySaleType.COPY, saleInfo["sale_type"])
         assertEquals(150, saleInfo["sale_price"])
         assertTrue(udpPackets.isEmpty())
 
-        // Fallback to UDP when AISv3 returns 405
+        // Fallback to UDP when AISv3 returns 405 without disabling AISv3 for later calls
         val fallbackAis = AisClient(
             OkHttpAisTransport { _, _, _, _ -> AisHttpResponse(405, "Method Not Allowed") },
             "http://grid.example/ais",
         )
         val fallbackRepo = InventoryRepository(fallbackAis, udpSource)
         assertEquals(itemId.toString(), fallbackRepo.updateItemProperties(updatedItem, update))
+        assertFalse(fallbackRepo.isAisDisabled)
         assertEquals(1, udpPackets.size)
         assertEquals(itemId, udpPackets[0].id)
         assertTrue(udpSource.operationLog.any { it.contains("UDP:UpdateInventoryItem") })

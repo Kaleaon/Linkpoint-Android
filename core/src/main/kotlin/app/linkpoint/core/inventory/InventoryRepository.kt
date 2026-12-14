@@ -69,7 +69,7 @@ class InventoryRepository(
     private val unsupportedOperations: EnumSet<AisOperation> = EnumSet.noneOf(AisOperation::class.java)
 
     val isAisDisabled: Boolean
-        get() = synchronized(breakerLock) {
+        get() = aisClient == null || synchronized(breakerLock) {
             isBreakerOpenLocked(clockMs())
         }
 
@@ -178,27 +178,27 @@ class InventoryRepository(
         itemIds: List<String>,
         maxConcurrency: Int = 6,
         parentFolderId: String? = null,
-    ): List<Boolean> = deleteItemsInternal(
+    ): List<Boolean> = deleteItemsBatch(
         itemIds = itemIds,
         maxConcurrency = maxConcurrency,
         parentFolderId = parentFolderId,
-        aisDelete = { ais, itemId ->
-            AisMutationResult(value = ais.deleteItem(itemId), categoryVersions = emptyMap(), usedAis = true)
-        },
-    ).value
+    ) { ais, itemId ->
+        AisMutationResult(value = ais.deleteItem(itemId), categoryVersions = emptyMap(), usedAis = true)
+    }.value
 
     suspend fun deleteItemsWithVersions(
         itemIds: List<String>,
         maxConcurrency: Int = 6,
         parentFolderId: String? = null,
-    ): AisMutationResult<List<Boolean>> = deleteItemsInternal(
+    ): AisMutationResult<List<Boolean>> = deleteItemsBatch(
         itemIds = itemIds,
         maxConcurrency = maxConcurrency,
         parentFolderId = parentFolderId,
-        aisDelete = { ais, itemId -> ais.deleteItemWithVersions(itemId) },
-    )
+    ) { ais, itemId ->
+        ais.deleteItemWithVersions(itemId)
+    }
 
-    private suspend fun deleteItemsInternal(
+    private suspend fun deleteItemsBatch(
         itemIds: List<String>,
         maxConcurrency: Int,
         parentFolderId: String?,

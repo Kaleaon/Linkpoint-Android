@@ -282,6 +282,62 @@ class InventoryRepositoryTest {
     }
 
     @Test
+    fun testCopyItemRoutesDirectlyToUdpWithoutCallingAisOrDisablingIt() = runBlocking {
+        var aisCalls = 0
+        val ais = object : AisOperations {
+            override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
+            override suspend fun moveCategory(folderId: String, targetFolderId: String): String {
+                aisCalls++
+                return "ais-moved-$folderId"
+            }
+            override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = parentId
+            override suspend fun deleteFolder(folderId: String): Boolean = true
+            override suspend fun deleteItem(itemId: String): Boolean = true
+            override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
+            override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String = throw AssertionError("InventoryRepository.copyItem must route directly to UDP without calling AIS")
+        }
+        val mutatedFolders = mutableListOf<String>()
+        val repository = InventoryRepository(ais, udpDataSource, onUdpFolderMutated = { mutatedFolders += it })
+
+        val copiedId = repository.copyItem("item-42", "folder-target", "Jacket Copy")
+        assertNull("UDP copyItem without packetSender must return null instead of fabricating an ID", copiedId)
+        assertEquals(listOf("folder-target"), mutatedFolders)
+        assertEquals(1, udpDataSource.operationLog.size)
+        assertTrue(udpDataSource.operationLog.single().contains("UDP:CopyInventoryItem"))
+        assertFalse(repository.isAisDisabled)
+
+        // Subsequent mutations still use AISv3.
+        assertEquals("ais-moved-folder-1", repository.moveCategory("folder-1", "folder-2"))
+        assertEquals(1, aisCalls)
+        assertEquals(1, udpDataSource.operationLog.size)
+    }
+
+    @Test
+    fun testDeleteItemsWithVersionsPropagates401And403WithoutUdpFallback() = runBlocking {
+        for (authStatus in listOf(401, 403)) {
+            val localUdp = UdpInventoryDataSource()
+            val ais = object : AisOperations {
+                override suspend fun copyCategory(folderId: String, targetFolderId: String): String = folderId
+                override suspend fun moveCategory(folderId: String, targetFolderId: String): String = folderId
+                override suspend fun createFolder(parentId: String, name: String, folderType: Int): String = parentId
+                override suspend fun deleteFolder(folderId: String): Boolean = true
+                override suspend fun deleteItem(itemId: String): Boolean = throw AisHttpException(authStatus, "HTTP $authStatus")
+                override suspend fun postInventory(folderId: String, jsonPayload: String): String = folderId
+            }
+
+            val repository = InventoryRepository(ais, localUdp)
+            try {
+                repository.deleteItemsWithVersions(listOf("item-1", "item-2"))
+                fail("Expected HTTP $authStatus to propagate")
+            } catch (e: AisHttpException) {
+                assertEquals(authStatus, e.statusCode)
+            }
+            assertTrue("HTTP $authStatus must not fall back to UDP", localUdp.operationLog.isEmpty())
+            assertFalse(repository.isAisDisabled)
+        }
+    }
+
+    @Test
     fun testDeleteItemsWithVersionsIsolatesPerItemIoFailureAndPreservesCategoryVersions() = runBlocking {
         val udp = UdpInventoryDataSource()
         val mutatedFolders = mutableListOf<String>()
@@ -1044,23 +1100,36 @@ class InventoryRepositoryTest {
         }
         assertEquals(serverCopyUuid, udpRepo.copyItem(itemUuid, folderUuid, "Copied"))
 
-        // 3. AIS response omitting a new ID or echoing itemId/targetFolderId returns null.
-        val aisResponses = ArrayDeque(
-            listOf(
-                AisHttpResponse(200, "{}"),
-                AisHttpResponse(200, ""),
-                AisHttpResponse(200, """{"item_id":"$itemUuid"}"""),
-                AisHttpResponse(200, """{"category_id":"$folderUuid"}"""),
-                AisHttpResponse(200, """{"_embedded":{"items":[{"item_id":"$serverCopyUuid"}]}}"""),
-            ),
-        )
+        // 3. Even when AIS is configured, copyItem routes directly to UDP without hitting AIS transport
+        // and still enforces server-confirmed non-echoed copy UUIDs.
+        var aisCalls = 0
         val aisClient = AisClient(
-            OkHttpAisTransport { _, _, _, _ -> aisResponses.removeFirst() },
+            OkHttpAisTransport { _, _, _, _ ->
+                aisCalls++
+                throw AssertionError("copyItem must not invoke AIS transport")
+            },
             "http://grid.example/ais",
         )
-        repeat(4) {
-            assertNull(aisClient.copyItem(itemUuid, folderUuid))
+        val aisNoSenderRepo = InventoryRepository(aisClient, UdpInventoryDataSource(packetSender = null))
+        assertNull(aisNoSenderRepo.copyItem(itemUuid, folderUuid))
+        assertEquals(0, aisCalls)
+
+        val aisSenderResults = ArrayDeque(listOf(null, "", itemUuid, folderUuid, serverCopyUuid))
+        val aisUdpSender = object : UdpInventoryPacketSender {
+            override fun createFolder(folderId: java.util.UUID, parentId: java.util.UUID, name: String, folderType: Int) = Unit
+            override fun updateFolder(folderId: java.util.UUID, parentId: java.util.UUID, name: String, folderType: Int) = Unit
+            override fun moveFolder(folderId: java.util.UUID, targetFolderId: java.util.UUID) = Unit
+            override fun removeFolder(folderId: java.util.UUID) = Unit
+            override fun purgeFolder(folderId: java.util.UUID) = Unit
+            override fun moveItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String) = Unit
+            override suspend fun copyItem(itemId: java.util.UUID, targetFolderId: java.util.UUID, newName: String): String? = aisSenderResults.removeFirst()
+            override fun removeItem(itemId: java.util.UUID) = Unit
         }
-        assertEquals(serverCopyUuid, aisClient.copyItem(itemUuid, folderUuid))
+        val aisRepo = InventoryRepository(aisClient, UdpInventoryDataSource(packetSender = aisUdpSender))
+        repeat(4) {
+            assertNull(aisRepo.copyItem(itemUuid, folderUuid))
+        }
+        assertEquals(serverCopyUuid, aisRepo.copyItem(itemUuid, folderUuid))
+        assertEquals(0, aisCalls)
     }
 }

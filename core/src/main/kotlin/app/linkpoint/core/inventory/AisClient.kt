@@ -362,32 +362,29 @@ class AisClient(
         itemId: String,
         update: InventoryItemPropertiesUpdate,
     ): String {
-        val fields = LinkedHashMap<String, Any>().apply {
-            update.name?.let { put("name", it) }
-            update.description?.let { put("desc", it) }
-            if (
-                update.nextOwnerMask != null ||
-                update.groupMask != null ||
-                update.everyoneMask != null ||
-                update.groupId != null ||
-                update.groupOwned != null
-            ) {
-                val permissions = LinkedHashMap<String, Any>().apply {
-                    update.nextOwnerMask?.let { put("next_owner_mask", it) }
-                    update.groupMask?.let { put("group_mask", it) }
-                    update.everyoneMask?.let { put("everyone_mask", it) }
-                    update.groupId?.let { put("group_id", it) }
-                    update.groupOwned?.let { put("is_owner_group", it) }
-                }
-                put("permissions", permissions)
-            }
-            if (update.saleType != null || update.salePrice != null) {
-                val saleInfo = LinkedHashMap<String, Any>().apply {
-                    update.saleType?.let { put("sale_type", it) }
-                    update.salePrice?.let { put("sale_price", it) }
-                }
-                put("sale_info", saleInfo)
-            }
+        val fields = LinkedHashMap<String, Any>()
+        update.name?.let { fields["name"] = it }
+        update.description?.let { fields["desc"] = it }
+        if (
+            update.nextOwnerMask != null ||
+            update.groupMask != null ||
+            update.everyoneMask != null ||
+            update.groupId != null ||
+            update.groupOwned != null
+        ) {
+            val permissions = LinkedHashMap<String, Any>()
+            update.nextOwnerMask?.let { permissions["next_owner_mask"] = it }
+            update.groupMask?.let { permissions["group_mask"] = it }
+            update.everyoneMask?.let { permissions["everyone_mask"] = it }
+            update.groupId?.let { permissions["group_id"] = it }
+            update.groupOwned?.let { permissions["is_owner_group"] = it }
+            fields["permissions"] = permissions
+        }
+        if (update.saleType != null || update.salePrice != null) {
+            val saleInfo = LinkedHashMap<String, Any>()
+            update.saleType?.let { saleInfo["sale_type"] = it }
+            update.salePrice?.let { saleInfo["sale_price"] = it }
+            fields["sale_info"] = saleInfo
         }
         val bodyPayload = Llsd.toXml(fields)
         val response =
@@ -403,9 +400,9 @@ class AisClient(
 
     override suspend fun moveItem(itemId: String, targetFolderId: String, newName: String): String {
         val fields = LinkedHashMap<String, Any>().apply {
-            put("parent_id", parseUuidOrString(targetFolderId))
+            this["parent_id"] = parseUuidOrString(targetFolderId)
             if (newName.isNotBlank()) {
-                put("name", newName)
+                this["name"] = newName
             }
         }
         val bodyPayload = Llsd.toXml(fields)
@@ -419,23 +416,10 @@ class AisClient(
         return extractIdFromResponse(response.body, itemId)
     }
 
-    override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String? {
-        val response = transport.execute(
-            method = "COPY",
-            url = "$baseUrl/item/$itemId",
-            headers = mapOf("Destination" to "$baseUrl/category/$targetFolderId"),
-        )
-        notifyFolderVersions(response.body, targetFolderId)
-        val copiedId = extractIdFromResponse(response.body, "").takeIf {
-            it.isNotBlank() &&
-                !it.equals(itemId, ignoreCase = true) &&
-                !it.equals(targetFolderId, ignoreCase = true)
-        } ?: return null
-        if (newName.isNotBlank()) {
-            renameItem(copiedId, newName)
-        }
-        return copiedId
-    }
+    override suspend fun copyItem(itemId: String, targetFolderId: String, newName: String): String? = throw AisCapabilityUnavailableException(
+        501,
+        "AISv3 does not support copying inventory items ($itemId -> $targetFolderId).",
+    )
 
     override suspend fun deleteFolder(folderId: String): Boolean {
         val response = transport.execute(
