@@ -87,6 +87,7 @@ class BackgroundAssetCacheEngine(
 
     private data class WriteRequest(
         val generation: Long,
+        val dirGeneration: Long,
         val bucket: CacheBucket,
         val cache: DiskByteCache,
         val key: String,
@@ -120,6 +121,8 @@ class BackgroundAssetCacheEngine(
 
     @Volatile private var indexedSignal: CompletableDeferred<Unit> = CompletableDeferred()
 
+    @Volatile internal var beforeDiskWrite: ((CacheBucket, String) -> Unit)? = null
+
     /**
      * Attach non-blocking write-behind hooks to every managed [DiskByteCache] and start the
      * background writer and periodic disk-space auto-purge monitor.
@@ -134,11 +137,19 @@ class BackgroundAssetCacheEngine(
                 try {
                     // Drop stale writes queued before a grid switch or full cache clear so they never land in the new grid.
                     if (req.generation != cacheGeneration.get()) continue
-                    req.cache.putImmediate(req.key, req.data, req.timestampMs)
-                    completedWrites.incrementAndGet()
-                    bytesWrittenTotal.addAndGet(req.data.size.toLong())
-                    if (req.bucket == CacheBucket.GLTF_ASSETS) {
-                        gltfCachedTotal.incrementAndGet()
+                    beforeDiskWrite?.invoke(req.bucket, req.key)
+                    val committed = req.cache.putImmediate(
+                        key = req.key,
+                        data = req.data,
+                        timestampMs = req.timestampMs,
+                        expectedDirGeneration = req.dirGeneration,
+                    )
+                    if (committed) {
+                        completedWrites.incrementAndGet()
+                        bytesWrittenTotal.addAndGet(req.data.size.toLong())
+                        if (req.bucket == CacheBucket.GLTF_ASSETS) {
+                            gltfCachedTotal.incrementAndGet()
+                        }
                     }
                 } finally {
                     if (pendingWrites.remove(pk, req.data)) {
@@ -442,11 +453,12 @@ class BackgroundAssetCacheEngine(
         if (pendingWriteBytes.get() + payloadSize > MAX_PENDING_WRITE_BYTES) return false
         val copy = data.copyOf()
         val generation = cacheGeneration.get()
+        val dirGeneration = cache.dirGeneration()
         val pk = PendingKey(generation, bucket, key)
         val previous = pendingWrites.put(pk, copy)
         if (previous != null) pendingWriteBytes.addAndGet(-previous.size.toLong())
         pendingWriteBytes.addAndGet(payloadSize)
-        val sent = writeQueue.trySend(WriteRequest(generation, bucket, cache, key, copy, timestampMs))
+        val sent = writeQueue.trySend(WriteRequest(generation, dirGeneration, bucket, cache, key, copy, timestampMs))
         if (sent.isSuccess) {
             publishTelemetry()
             return true
