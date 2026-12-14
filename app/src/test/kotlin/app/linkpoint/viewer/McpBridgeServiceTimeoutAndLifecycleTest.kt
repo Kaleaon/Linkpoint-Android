@@ -25,6 +25,7 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import javax.xml.parsers.DocumentBuilderFactory
 
@@ -33,7 +34,7 @@ class McpBridgeServiceTimeoutAndLifecycleTest {
     private class FakeMcpBridgeService(
         private var currentTimeMs: Long = 1_000_000L,
         workerDispatcher: CoroutineDispatcher = Dispatchers.IO,
-        private val nextRequest: StartRequest = StartRequest(
+        var nextRequest: StartRequest = StartRequest(
             action = null,
             enabled = true,
             accessScope = McpAccessScope.LOOPBACK,
@@ -47,6 +48,7 @@ class McpBridgeServiceTimeoutAndLifecycleTest {
         ),
         private val wifiIpv4Provider: () -> String? = { "192.168.1.50" },
         private val serverFactory: ((McpPolicyController, McpSessionBridge, String, String, String, Int, McpAccessScope, Set<String>, String?) -> McpLocalServer)? = null,
+        private val onBeforeActivate: (() -> Unit)? = null,
     ) : McpBridgeService() {
         override val ioDispatcher: CoroutineDispatcher = workerDispatcher
 
@@ -93,6 +95,15 @@ class McpBridgeServiceTimeoutAndLifecycleTest {
         override fun updateNotification(text: String) {
             lastNotificationText = text
             runningLatch.countDown()
+        }
+
+        override fun formatModeLabelSafe(
+            accessScope: McpAccessScope,
+            endpointUrl: String,
+            activeRelayUrl: String?,
+        ): String {
+            onBeforeActivate?.invoke()
+            return super.formatModeLabelSafe(accessScope, endpointUrl, activeRelayUrl)
         }
 
         override fun resolveWifiIpv4Address(): String? {
@@ -423,8 +434,242 @@ class McpBridgeServiceTimeoutAndLifecycleTest {
 
             assertNull("Late-returning MCP server must not be installed after timeout", service.server)
             assertEquals(McpRuntimeStatus.Stopped, McpRuntime.status.value)
+            assertFalse("Idle watchdog must not be active after timeout during startup", service.hasActiveIdleWatchdog())
         } finally {
             allowFinish.countDown()
+            dispatcher.close()
+            val _ = executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `onDestroy after server installation leaves Stopped status, null server, and no active idle watchdog`() {
+        val afterServerInstalled = CountDownLatch(1)
+        val allowActivate = CountDownLatch(1)
+        val executor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "mcp-bridge-destroy-race-io").apply { isDaemon = true }
+        }
+        val dispatcher = executor.asCoroutineDispatcher()
+        try {
+            McpRuntime.policyController = McpPolicyController()
+            McpRuntime.sessionBridge = noOpBridge
+            val service = FakeMcpBridgeService(
+                workerDispatcher = dispatcher,
+                onBeforeActivate = {
+                    afterServerInstalled.countDown()
+                    val _ = allowActivate.await(5, TimeUnit.SECONDS)
+                },
+            )
+
+            assertEquals(Service.START_NOT_STICKY, service.onStartCommand(Intent(), 0, 51))
+            assertTrue(afterServerInstalled.await(5, TimeUnit.SECONDS))
+            assertNotNull("Server should be installed before activation pause", service.server)
+
+            service.onDestroy()
+            allowActivate.countDown()
+
+            val drained = CountDownLatch(1)
+            executor.execute { drained.countDown() }
+            assertTrue(drained.await(5, TimeUnit.SECONDS))
+
+            assertNull("Server must remain null after onDestroy", service.server)
+            assertEquals(McpRuntimeStatus.Stopped, McpRuntime.status.value)
+            assertFalse("Idle watchdog must not be leaked after onDestroy", service.hasActiveIdleWatchdog())
+            assertNull("Stale running notification must not be posted after onDestroy", service.lastNotificationText)
+        } finally {
+            allowActivate.countDown()
+            dispatcher.close()
+            val _ = executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `onTimeout after server installation leaves Stopped status, null server, and no active idle watchdog`() {
+        val afterServerInstalled = CountDownLatch(1)
+        val allowActivate = CountDownLatch(1)
+        val executor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "mcp-bridge-timeout-race-io").apply { isDaemon = true }
+        }
+        val dispatcher = executor.asCoroutineDispatcher()
+        try {
+            McpRuntime.policyController = McpPolicyController()
+            McpRuntime.sessionBridge = noOpBridge
+            val service = FakeMcpBridgeService(
+                workerDispatcher = dispatcher,
+                onBeforeActivate = {
+                    afterServerInstalled.countDown()
+                    val _ = allowActivate.await(5, TimeUnit.SECONDS)
+                },
+            )
+
+            assertEquals(Service.START_NOT_STICKY, service.onStartCommand(Intent(), 0, 52))
+            assertTrue(afterServerInstalled.await(5, TimeUnit.SECONDS))
+            assertNotNull("Server should be installed before activation pause", service.server)
+
+            service.onTimeout(52, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            allowActivate.countDown()
+
+            val drained = CountDownLatch(1)
+            executor.execute { drained.countDown() }
+            assertTrue(drained.await(5, TimeUnit.SECONDS))
+
+            assertNull("Server must remain null after onTimeout", service.server)
+            assertEquals(McpRuntimeStatus.Stopped, McpRuntime.status.value)
+            assertFalse("Idle watchdog must not be leaked after onTimeout", service.hasActiveIdleWatchdog())
+            assertNull("Stale running notification must not be posted after onTimeout", service.lastNotificationText)
+        } finally {
+            allowActivate.countDown()
+            dispatcher.close()
+            val _ = executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `stop intent after server installation leaves Stopped status, null server, and no active idle watchdog`() {
+        val afterServerInstalled = CountDownLatch(1)
+        val allowActivate = CountDownLatch(1)
+        val executor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "mcp-bridge-stop-race-io").apply { isDaemon = true }
+        }
+        val dispatcher = executor.asCoroutineDispatcher()
+        try {
+            McpRuntime.policyController = McpPolicyController()
+            McpRuntime.sessionBridge = noOpBridge
+            val service = FakeMcpBridgeService(
+                workerDispatcher = dispatcher,
+                onBeforeActivate = {
+                    afterServerInstalled.countDown()
+                    val _ = allowActivate.await(5, TimeUnit.SECONDS)
+                },
+            )
+
+            assertEquals(Service.START_NOT_STICKY, service.onStartCommand(Intent(), 0, 53))
+            assertTrue(afterServerInstalled.await(5, TimeUnit.SECONDS))
+            assertNotNull("Server should be installed before activation pause", service.server)
+
+            service.nextRequest = service.nextRequest.copy(enabled = false)
+            assertEquals(Service.START_NOT_STICKY, service.onStartCommand(Intent(), 0, 54))
+            allowActivate.countDown()
+
+            val drained = CountDownLatch(1)
+            executor.execute { drained.countDown() }
+            assertTrue(drained.await(5, TimeUnit.SECONDS))
+
+            assertNull("Server must remain null after stop intent", service.server)
+            assertEquals(McpRuntimeStatus.Stopped, McpRuntime.status.value)
+            assertFalse("Idle watchdog must not be leaked after stop intent", service.hasActiveIdleWatchdog())
+            assertNull("Stale running notification must not be posted after stop intent", service.lastNotificationText)
+        } finally {
+            allowActivate.countDown()
+            dispatcher.close()
+            val _ = executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `rapid restart ignores failure from superseded startup generation and keeps active watchdog`() {
+        val gen1Entered = CountDownLatch(1)
+        val allowGen1Fail = CountDownLatch(1)
+        val gen1Done = CountDownLatch(1)
+        val invocation = AtomicInteger(0)
+        val pool = Executors.newFixedThreadPool(2) { r ->
+            Thread(r, "mcp-bridge-restart-io").apply { isDaemon = true }
+        }
+        val dispatcher = pool.asCoroutineDispatcher()
+        McpRuntime.policyController = McpPolicyController()
+        McpRuntime.sessionBridge = noOpBridge
+        val service = FakeMcpBridgeService(
+            workerDispatcher = dispatcher,
+            serverFactory = { policy, bridge, token, _, _, _, _, _, _ ->
+                if (invocation.incrementAndGet() == 1) {
+                    gen1Entered.countDown()
+                    val _ = allowGen1Fail.await(5, TimeUnit.SECONDS)
+                    try {
+                        throw IllegalStateException("superseded mcp generation failed")
+                    } finally {
+                        gen1Done.countDown()
+                    }
+                }
+                McpLocalServer(
+                    policy = policy,
+                    bridge = bridge,
+                    bearerToken = token,
+                    advertisedHost = "127.0.0.1",
+                    bindAddress = "127.0.0.1",
+                    port = 0,
+                ).start()
+            },
+        )
+        try {
+            assertEquals(Service.START_NOT_STICKY, service.onStartCommand(Intent(), 0, 61))
+            assertTrue(gen1Entered.await(5, TimeUnit.SECONDS))
+
+            assertEquals(Service.START_NOT_STICKY, service.onStartCommand(Intent(), 0, 62))
+            assertTrue("Newer generation should finish starting", service.runningLatch.await(5, TimeUnit.SECONDS))
+            val activeStatus = McpRuntime.status.value
+            val activeServer = service.server
+            assertTrue("Expected Running status from newer generation, got $activeStatus", activeStatus is McpRuntimeStatus.Running)
+            assertNotNull(activeServer)
+            assertTrue("Idle watchdog should be active for newer generation", service.hasActiveIdleWatchdog())
+
+            allowGen1Fail.countDown()
+            assertTrue(gen1Done.await(5, TimeUnit.SECONDS))
+
+            val barrier = CountDownLatch(2)
+            repeat(2) { pool.execute { barrier.countDown() } }
+            assertTrue(barrier.await(5, TimeUnit.SECONDS))
+
+            assertEquals("Superseded failure must not overwrite active Running status", activeStatus, McpRuntime.status.value)
+            assertEquals("Superseded failure must not clear active server", activeServer, service.server)
+            assertTrue("Superseded failure must not stop active watchdog", service.hasActiveIdleWatchdog())
+
+            service.onDestroy()
+            assertNull(service.server)
+            assertFalse(service.hasActiveIdleWatchdog())
+            assertEquals(McpRuntimeStatus.Stopped, McpRuntime.status.value)
+        } finally {
+            allowGen1Fail.countDown()
+            service.onDestroy()
+            dispatcher.close()
+            val _ = pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `evaluateIdleWatchdogNow self-shutdown completes without deadlock and clears active watchdog`() {
+        val executor = Executors.newSingleThreadExecutor { r ->
+            Thread(r, "mcp-bridge-watchdog-self-io").apply { isDaemon = true }
+        }
+        val dispatcher = executor.asCoroutineDispatcher()
+        McpRuntime.policyController = McpPolicyController()
+        McpRuntime.sessionBridge = noOpBridge
+        val service = FakeMcpBridgeService(
+            currentTimeMs = 10_000L,
+            workerDispatcher = dispatcher,
+            serverFactory = { policy, bridge, token, _, _, _, _, _, _ ->
+                McpLocalServer(
+                    policy = policy,
+                    bridge = bridge,
+                    bearerToken = token,
+                    advertisedHost = "127.0.0.1",
+                    bindAddress = "127.0.0.1",
+                    port = 0,
+                    clock = { 10_000L },
+                ).start()
+            },
+        )
+        try {
+            assertEquals(Service.START_NOT_STICKY, service.onStartCommand(Intent(), 0, 71))
+            assertTrue("Expected MCP server to start", service.runningLatch.await(5, TimeUnit.SECONDS))
+            assertTrue("Expected idle watchdog to be active after start", service.hasActiveIdleWatchdog())
+
+            service.advanceTimeMs(McpBridgeService.IDLE_DISCONNECTED_TIMEOUT_MS + 1_000L)
+            assertTrue(service.evaluateIdleWatchdogNow())
+            assertNull(service.server)
+            assertEquals(McpRuntimeStatus.Stopped, McpRuntime.status.value)
+            assertFalse("Idle watchdog must be cleared after self-shutdown", service.hasActiveIdleWatchdog())
+        } finally {
+            service.onDestroy()
             dispatcher.close()
             val _ = executor.shutdownNow()
         }
