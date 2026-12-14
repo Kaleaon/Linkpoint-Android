@@ -563,7 +563,7 @@
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA und SSR werden angehalten, während Battery Saver aktiv ist.</string>
     <string name="world_phototools_quality_gles_note">Filament PBR wird für SSAO, TAA/MSAA und SSR-Überschreibungen benötigt.</string>
     <string name="world_quick_prefs_audio_section">Audio &amp; Signaltöne</string>
-    <string name="world_quick_prefs_audio_master_mute">Alle stumm</string>
+    <string name="world_quick_prefs_audio_master_mute">Welt-Audio stummschalten</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>
     <string name="world_quick_prefs_audio_im_groups">IM &amp; Gruppen</string>
     <string name="world_quick_prefs_audio_offers">Angebote</string>
@@ -646,4 +646,14 @@
     <string name="hud_layout_reset_button">HUD-Layout zurücksetzen</string>
     <string name="hud_layout_preview_cd">Vorschau des HUD-Overlay-Layouts mit Skalierung %1$d%% und Abstand horizontal %2$d%%, oben %3$d%%, unten %4$d%%</string>
     <string name="world_hud_menu_scale_padding">Globale Skalierung &amp; Abstand…</string>
+    <string name="world_quick_prefs_audio_ui_chimes">UI-Klänge</string>
+    <string name="teleport_failed_with_reason">Teleport fehlgeschlagen: %1$s</string>
+    <string name="teleport_error_no_host">Teleportziel konnte nicht gefunden werden. Die Region ist möglicherweise offline oder existiert nicht mehr.</string>
+    <string name="teleport_error_landmark_not_found">Das Ziel der Landmarke konnte nicht gefunden werden.</string>
+    <string name="teleport_error_region_full">Die Zielregion ist voll.</string>
+    <string name="teleport_error_access_denied">Der Zugang zum Teleportziel ist eingeschränkt.</string>
+    <string name="teleport_error_maturity_restricted">Die Altersfreigabe-Einstellungen Ihres Kontos erlauben keinen Zugang zu diesem Ziel.</string>
+    <string name="teleport_error_payment_info_required">Für dieses Ziel müssen Zahlungsinformationen hinterlegt sein.</string>
+    <string name="teleport_error_in_progress">Ein anderer Teleport ist bereits im Gange.</string>
+    <string name="teleport_error_cancelled">Teleport wurde abgebrochen.</string>
 </resources>

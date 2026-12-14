@@ -569,7 +569,7 @@
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA, et SSR sont interrompus pendant que le programme d\'économie de batterie est actif.</string>
     <string name="world_phototools_quality_gles_note">Filament PBR est nécessaire pour les dépassements SSAO, TAA/MSAA et SSR.</string>
     <string name="world_quick_prefs_audio_section">Audio et signaux</string>
-    <string name="world_quick_prefs_audio_master_mute">Tout couper</string>
+    <string name="world_quick_prefs_audio_master_mute">Couper l\'audio du monde</string>
     <string name="world_quick_prefs_audio_chat">Chat</string>
     <string name="world_quick_prefs_audio_im_groups">MI et groupes</string>
     <string name="world_quick_prefs_audio_offers">Offres</string>
@@ -657,4 +657,14 @@
     <string name="hud_layout_reset_button">Réinitialiser la disposition HUD</string>
     <string name="hud_layout_preview_cd">Aperçu de la disposition des superpositions HUD affichant une échelle de %1$d%% et des marges horizontale %2$d%%, supérieure %3$d%% et inférieure %4$d%%</string>
     <string name="world_hud_menu_scale_padding">Échelle globale et marges…</string>
+    <string name="world_quick_prefs_audio_ui_chimes">Carillons de l\'interface</string>
+    <string name="teleport_failed_with_reason">Échec de la téléportation : %1$s</string>
+    <string name="teleport_error_no_host">Impossible de localiser la destination de téléportation. La région est peut-être hors ligne ou n\'existe plus.</string>
+    <string name="teleport_error_landmark_not_found">La destination du repère est introuvable.</string>
+    <string name="teleport_error_region_full">La région de destination est pleine.</string>
+    <string name="teleport_error_access_denied">L\'accès à la destination de téléportation est restreint.</string>
+    <string name="teleport_error_maturity_restricted">Les paramètres de maturité de votre compte n\'autorisent pas l\'accès à cette destination.</string>
+    <string name="teleport_error_payment_info_required">La destination nécessite des informations de paiement enregistrées.</string>
+    <string name="teleport_error_in_progress">Une autre téléportation est déjà en cours.</string>
+    <string name="teleport_error_cancelled">La téléportation a été annulée.</string>
 </resources>

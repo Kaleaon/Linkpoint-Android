@@ -557,7 +557,7 @@
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA 및 SSR은 배터리저장기가 활성화된 동안 일시적으로 일시적으로 일시적으로 일시적으로 일시적으로 일시적으로 일시적으로 일시적으로 일시적으로 중지됩니다.</string>
     <string name="world_phototools_quality_gles_note">Filament PBR는 SSAO, TAA/MSAA 및 SSR overrides에 필요합니다.</string>
     <string name="world_quick_prefs_audio_section">오디오 및 차임</string>
-    <string name="world_quick_prefs_audio_master_mute">모두 음소거</string>
+    <string name="world_quick_prefs_audio_master_mute">월드 오디오 음소거</string>
     <string name="world_quick_prefs_audio_chat">채팅</string>
     <string name="world_quick_prefs_audio_im_groups">IM 및 그룹</string>
     <string name="world_quick_prefs_audio_offers">제안</string>
@@ -635,4 +635,14 @@
     <string name="hud_layout_reset_button">HUD 레이아웃 초기화</string>
     <string name="hud_layout_preview_cd">배율 %1$d%%, 가로 여백 %2$d%%, 상단 여백 %3$d%%, 하단 여백 %4$d%%를 표시하는 HUD 오버레이 레이아웃 미리보기</string>
     <string name="world_hud_menu_scale_padding">전체 배율 및 여백…</string>
+    <string name="world_quick_prefs_audio_ui_chimes">UI 효과음</string>
+    <string name="teleport_failed_with_reason">텔레포트 실패: %1$s</string>
+    <string name="teleport_error_no_host">텔레포트 목적지를 찾을 수 없습니다. 리전이 오프라인이거나 더 이상 존재하지 않을 수 있습니다.</string>
+    <string name="teleport_error_landmark_not_found">랜드마크 목적지를 찾을 수 없습니다.</string>
+    <string name="teleport_error_region_full">목적지 리전이 가득 찼습니다.</string>
+    <string name="teleport_error_access_denied">텔레포트 목적지 접근이 제한되어 있습니다.</string>
+    <string name="teleport_error_maturity_restricted">계정 연령 등급 설정으로 인해 이 목적지에 접근할 수 없습니다.</string>
+    <string name="teleport_error_payment_info_required">이 목적지는 결제 정보 등록이 필요합니다.</string>
+    <string name="teleport_error_in_progress">다른 텔레포트가 이미 진행 중입니다.</string>
+    <string name="teleport_error_cancelled">텔레포트가 취소되었습니다.</string>
 </resources>

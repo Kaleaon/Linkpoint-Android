@@ -693,4 +693,11 @@
         <item quantity="many">%1$d categorias de configurações redefinidas para os padrões</item>
         <item quantity="other">%1$d categorias de configurações redefinidas para os padrões</item>
     </plurals>
+    <string name="frame_rate_cap_title">Limite de taxa de quadros</string>
+    <string name="frame_rate_cap_summary">Limita os FPS da visualização de forma independente da Economia de bateria sem reduzir a resolução ou os efeitos visuais. Limites de energia mais baixos continuam tendo prioridade.</string>
+    <string name="frame_rate_cap_auto">Auto</string>
+    <string name="frame_rate_cap_24">24 FPS</string>
+    <string name="frame_rate_cap_30">30 FPS</string>
+    <string name="frame_rate_cap_45">45 FPS</string>
+    <string name="frame_rate_cap_60">60 FPS</string>
 </resources>

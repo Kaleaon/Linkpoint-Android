@@ -677,4 +677,11 @@
         <item quantity="one">%1$d Einstellungskategorie auf Standardwerte zurückgesetzt</item>
         <item quantity="other">%1$d Einstellungskategorien auf Standardwerte zurückgesetzt</item>
     </plurals>
+    <string name="frame_rate_cap_title">Bildratenlimit</string>
+    <string name="frame_rate_cap_summary">Begrenzt die Viewport-FPS unabhängig vom Energiesparmodus, ohne Renderauflösung oder visuelle Effekte zu verringern. Niedrigere Energiegrenzen haben weiterhin Vorrang.</string>
+    <string name="frame_rate_cap_auto">Auto</string>
+    <string name="frame_rate_cap_24">24 FPS</string>
+    <string name="frame_rate_cap_30">30 FPS</string>
+    <string name="frame_rate_cap_45">45 FPS</string>
+    <string name="frame_rate_cap_60">60 FPS</string>
 </resources>
