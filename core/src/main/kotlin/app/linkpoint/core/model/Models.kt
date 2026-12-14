@@ -3030,8 +3030,7 @@ data class SimTelemetry(
     }
 
     /** Age of the sample, or null when there is no sample or the timestamp is in the future. */
-    fun ageMs(nowMs: Long): Long? =
-        if (updatedAtMs > 0L && nowMs >= updatedAtMs) nowMs - updatedAtMs else null
+    fun ageMs(nowMs: Long): Long? = if (updatedAtMs > 0L && nowMs >= updatedAtMs) nowMs - updatedAtMs else null
 
     /** "updated Ns/Nm/Nh/Nd ago" (floored); unknown age is stated, never invented. */
     fun ageLabel(nowMs: Long): String {
@@ -3072,8 +3071,10 @@ data class SimTelemetry(
             ?.let { "source: SimStats from $it" } ?: "source: unknown"
         val suffix = when (freshness(nowMs)) {
             SimStatsFreshness.LIVE -> "SIMSTATS·LIVE | ${ageLabel(nowMs)} | $source"
+
             SimStatsFreshness.STALE ->
                 "SIMSTATS·STALE (last-known) | last update ${lastUpdateLabel() ?: "unknown"} | ${ageLabel(nowMs)} | $source"
+
             SimStatsFreshness.NO_SAMPLE -> "SIMSTATS·NO SAMPLE | $source"
         }
         return formatSnapshot(regionName) + " | " + suffix
