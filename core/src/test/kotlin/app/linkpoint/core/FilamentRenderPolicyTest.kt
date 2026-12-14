@@ -12,12 +12,14 @@ import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FilamentShadowType
+import app.linkpoint.core.scene.SpotProjector
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterAabb
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class FilamentRenderPolicyTest {
 
@@ -944,6 +946,194 @@ class FilamentRenderPolicyTest {
                 currentPose = basePose,
                 moderateLoad = true,
                 waterVisibilityChanged = true,
+            ),
+        )
+    }
+
+    private fun sampleProjector(
+        localId: Long = 100L,
+        origin: Vec3 = Vec3(10f, 20f, 5f),
+        axis: Vec3 = Vec3(0f, 1f, 0f),
+        up: Vec3 = Vec3(0f, 0f, 1f),
+        tanHalfFov: Float = 0.57735f,
+        aspect: Float = 1f,
+        near: Float = 0.5f,
+        far: Float = 20f,
+    ): SpotProjector = SpotProjector(
+        localId = localId,
+        texture = UUID(1L, 2L),
+        origin = origin,
+        axis = axis,
+        right = Vec3(1f, 0f, 0f),
+        up = up,
+        tanHalfFov = tanHalfFov,
+        aspect = aspect,
+        near = near,
+        far = far,
+        range = far - near,
+        focus = 0f,
+        ambiance = 0f,
+        projLod = 8f,
+        colorR = 1f,
+        colorG = 1f,
+        colorB = 1f,
+        falloff = 0.5f,
+        size = 20f,
+        center = origin + axis * near,
+    )
+
+    @Test
+    fun `shouldRedrawProjectorShadowPass skips stationary frames and redraws on pose, scene, motion, avatar, or stale cap`() {
+        val base = sampleProjector()
+
+        // Invalid target, inactive previous frame, or null previous projector must redraw immediately.
+        assertTrue(
+            FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
+                hasValidTarget = false,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = 0,
+                previousProjector = base,
+                currentProjector = base,
+                structuralVersionChanged = false,
+                hasSceneMotion = false,
+                avatarMoved = false,
+            ),
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = false,
+                framesSinceLastRedraw = 0,
+                previousProjector = base,
+                currentProjector = base,
+                structuralVersionChanged = false,
+                hasSceneMotion = false,
+                avatarMoved = false,
+            ),
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = 0,
+                previousProjector = null,
+                currentProjector = base,
+                structuralVersionChanged = false,
+                hasSceneMotion = false,
+                avatarMoved = false,
+            ),
+        )
+
+        // Stationary frames skip redraws until framesSinceLastRedraw reaches PROJECTOR_SHADOW_MAX_STALE_FRAMES.
+        val staleCap = FilamentRenderPolicy.PROJECTOR_SHADOW_MAX_STALE_FRAMES
+        for (frame in 0 until staleCap) {
+            assertFalse(
+                "Stationary frame $frame (below stale cap $staleCap) must skip redraw",
+                FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
+                    hasValidTarget = true,
+                    wasActivePreviousFrame = true,
+                    framesSinceLastRedraw = frame,
+                    previousProjector = base,
+                    currentProjector = base,
+                    structuralVersionChanged = false,
+                    hasSceneMotion = false,
+                    avatarMoved = false,
+                ),
+            )
+        }
+        assertTrue(
+            "Reaching stale-frame cap ($staleCap) must trigger a refresh redraw",
+            FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = staleCap,
+                previousProjector = base,
+                currentProjector = base,
+                structuralVersionChanged = false,
+                hasSceneMotion = false,
+                avatarMoved = false,
+            ),
+        )
+
+        // Pure photometric changes (color, focus, ambiance) do not alter depth and do not force a redraw.
+        assertFalse(
+            FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = 0,
+                previousProjector = base,
+                currentProjector = base.copy(colorR = 0.2f, focus = 0.8f, ambiance = 0.4f),
+                structuralVersionChanged = false,
+                hasSceneMotion = false,
+                avatarMoved = false,
+            ),
+        )
+
+        // Projector origin, axis, up, frustum, or localId changes must trigger a redraw immediately.
+        val poseVariants = listOf(
+            "different localId" to base.copy(localId = 101L),
+            "moved origin" to base.copy(origin = Vec3(10.05f, 20f, 5f)),
+            "rotated axis" to base.copy(axis = Vec3(0.05f, 1f, 0f).normalized()),
+            "rolled up" to base.copy(up = Vec3(0.05f, 0f, 1f).normalized()),
+            "changed tanHalfFov" to base.copy(tanHalfFov = base.tanHalfFov + 0.01f),
+            "changed aspect" to base.copy(aspect = 1.25f),
+            "changed near" to base.copy(near = 0.6f),
+            "changed far" to base.copy(far = 25f),
+        )
+        for ((label, changed) in poseVariants) {
+            assertTrue(
+                "Projector change ($label) must trigger shadow redraw",
+                FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
+                    hasValidTarget = true,
+                    wasActivePreviousFrame = true,
+                    framesSinceLastRedraw = 0,
+                    previousProjector = base,
+                    currentProjector = changed,
+                    structuralVersionChanged = false,
+                    hasSceneMotion = false,
+                    avatarMoved = false,
+                ),
+            )
+        }
+
+        // Structural version advance, motion batch, or avatar movement must trigger a redraw immediately.
+        assertTrue(
+            "Structural version change must trigger shadow redraw",
+            FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = 0,
+                previousProjector = base,
+                currentProjector = base,
+                structuralVersionChanged = true,
+                hasSceneMotion = false,
+                avatarMoved = false,
+            ),
+        )
+        assertTrue(
+            "Non-empty motion batch must trigger shadow redraw",
+            FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = 0,
+                previousProjector = base,
+                currentProjector = base,
+                structuralVersionChanged = false,
+                hasSceneMotion = true,
+                avatarMoved = false,
+            ),
+        )
+        assertTrue(
+            "Avatar movement must trigger shadow redraw",
+            FilamentRenderPolicy.shouldRedrawProjectorShadowPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = 0,
+                previousProjector = base,
+                currentProjector = base,
+                structuralVersionChanged = false,
+                hasSceneMotion = false,
+                avatarMoved = true,
             ),
         )
     }
