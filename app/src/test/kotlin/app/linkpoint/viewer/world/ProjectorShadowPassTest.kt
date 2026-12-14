@@ -809,5 +809,13 @@ class ProjectorShadowPassTest {
             "Disabling shadows or unbinding projector must invalidate projectorShadowTargetValid",
             doFrameBody.contains("projectorShadowTargetValid = false"),
         )
+        assertTrue(
+            "doFrame must pass moderateLoad from currentBudget.tier to shouldRedrawProjectorShadowPass",
+            doFrameBody.contains("moderateLoad = currentBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL"),
+        )
+        assertTrue(
+            "syncLights must cache projector FrustumCuller via FrustumCuller.fromSpotProjector",
+            src.contains("FrustumCuller.fromSpotProjector("),
+        )
     }
 }
