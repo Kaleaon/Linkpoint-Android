@@ -1167,7 +1167,15 @@ class SharedTextureCacheCoordinatorTest {
             assertEquals(oneTexBytes * 2L, coordinator.textureBytesUsed)
             assertEquals(1, backend.destroyEvents.count { it.kind == "evicted" && it.id == ids[1] })
 
-            // AGGRESSIVE while foregrounded (protectActiveFrame = true): preserves ids[3] used in current frame.
+            // AGGRESSIVE while foregrounded (protectActiveFrame = true):
+            // ids[2] is still in usedLastFrame and ids[3] is in usedThisFrame, so both survive.
+            coordinator.trimMemory(MemoryTrimTier.AGGRESSIVE, protectActiveFrame = true)
+            assertEquals(oneTexBytes * 2L, coordinator.textureBytesUsed)
+            assertNotNull(coordinator.peekResident(ids[2]))
+            assertNotNull(coordinator.peekResident(ids[3]))
+
+            // Advance one frame: ids[3] moves into usedLastFrame and stays protected; ids[2] is evicted.
+            coordinator.beginFrameBudget()
             coordinator.trimMemory(MemoryTrimTier.AGGRESSIVE, protectActiveFrame = true)
             assertEquals(oneTexBytes, coordinator.textureBytesUsed)
             assertEquals(1, backend.destroyEvents.count { it.kind == "evicted" && it.id == ids[2] })
@@ -1181,6 +1189,216 @@ class SharedTextureCacheCoordinatorTest {
             assertEquals(0L, coordinator.mediaTextureBytesUsed)
             assertEquals(4, backend.destroyEvents.count { it.kind == "evicted" })
             assertEquals(1, backend.destroyEvents.count { it.kind == "pruned_media" && it.id == freshMediaId })
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `collectActiveTextureIds is skipped under budget and invoked once per over-budget eviction or protected trim`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            val activeSceneTextures = LinkedHashSet<UUID>()
+            var collectorInvocations = 0
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
+                    collectActiveTextureIds = {
+                        collectorInvocations++
+                        activeSceneTextures
+                    },
+                )
+
+            val texData = sampleTexture(16)
+            val oneTexBytes = TextureEviction.gpuBytes(texData)
+            coordinator.budgetBytes = oneTexBytes * 4L
+
+            val primId = UUID.randomUUID()
+            val attachmentId = UUID.randomUUID()
+            val hudId = UUID.randomUUID()
+            val terrainId = UUID.randomUUID()
+            val offscreenId = UUID.randomUUID()
+            val incomingId = UUID.randomUUID()
+            for (id in listOf(primId, attachmentId, hudId, terrainId, offscreenId, incomingId)) {
+                pool.putTexture(id, texData)
+            }
+
+            // Under-budget uploads must NOT invoke collectActiveTextureIds.
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(primId, colorSpace = TextureColorSpace.SRGB))
+            assertNotNull(coordinator.get(attachmentId, colorSpace = TextureColorSpace.SRGB))
+            assertNotNull(coordinator.get(hudId, colorSpace = TextureColorSpace.LINEAR))
+            assertNotNull(coordinator.get(terrainId, colorSpace = TextureColorSpace.LINEAR))
+            assertEquals("Steady-state under-budget uploads must not invoke collector", 0, collectorInvocations)
+
+            // Under-budget trimMemory (MODERATE = 3 tex, currently 4 tex -> over target; let's test <= target first).
+            coordinator.budgetBytes = oneTexBytes * 8L
+            coordinator.trimMemory(MemoryTrimTier.MODERATE, protectActiveFrame = true) // target 6 >= 4
+            assertEquals("Trim when already within target must not invoke collector", 0, collectorInvocations)
+
+            // Mark prim, attachment, HUD, and terrain textures as actively bound in scene.
+            activeSceneTextures += listOf(primId, attachmentId, hudId, terrainId)
+
+            // Upload an offscreen texture, then advance two frames so none are in usedThisFrame/usedLastFrame.
+            coordinator.budgetBytes = oneTexBytes * 5L
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(offscreenId))
+            assertEquals(0, collectorInvocations)
+            coordinator.beginFrameBudget()
+            coordinator.beginFrameBudget()
+
+            // Over-budget upload: collector invoked once; offscreenId is evicted while bound scene textures survive.
+            assertNotNull(coordinator.get(incomingId))
+            assertEquals(1, collectorInvocations)
+            assertNull(coordinator.peekResident(offscreenId))
+            assertNotNull(coordinator.peekResident(primId, TextureColorSpace.SRGB))
+            assertNotNull(coordinator.peekResident(attachmentId, TextureColorSpace.SRGB))
+            assertNotNull(coordinator.peekResident(hudId, TextureColorSpace.LINEAR))
+            assertNotNull(coordinator.peekResident(terrainId, TextureColorSpace.LINEAR))
+            assertEquals(1, backend.destroyEvents.size)
+            assertEquals(offscreenId, backend.destroyEvents.single().id)
+
+            // Foreground AGGRESSIVE trim: collector invoked once; incomingId (after aging out) is evicted,
+            // while all 4 bound scene textures survive with zero destroyEvictedTexture callbacks on them.
+            coordinator.beginFrameBudget()
+            coordinator.beginFrameBudget()
+            coordinator.trimMemory(MemoryTrimTier.AGGRESSIVE, protectActiveFrame = true)
+            assertEquals(2, collectorInvocations)
+            assertNull(coordinator.peekResident(incomingId))
+            assertNotNull(coordinator.peekResident(primId, TextureColorSpace.SRGB))
+            assertNotNull(coordinator.peekResident(attachmentId, TextureColorSpace.SRGB))
+            assertNotNull(coordinator.peekResident(hudId, TextureColorSpace.LINEAR))
+            assertNotNull(coordinator.peekResident(terrainId, TextureColorSpace.LINEAR))
+            assertEquals(oneTexBytes * 4L, coordinator.textureBytesUsed)
+
+            // Stopped/background AGGRESSIVE trim (protectActiveFrame = false):
+            // bypasses collector and evicts all textures to 0 bytes.
+            coordinator.trimMemory(MemoryTrimTier.AGGRESSIVE, protectActiveFrame = false)
+            assertEquals("Background aggressive trim must not invoke collector", 2, collectorInvocations)
+            assertEquals(0L, coordinator.textureBytesUsed)
+            assertNull(coordinator.peekResident(primId, TextureColorSpace.SRGB))
+            assertNull(coordinator.peekResident(attachmentId, TextureColorSpace.SRGB))
+            assertNull(coordinator.peekResident(hudId, TextureColorSpace.LINEAR))
+            assertNull(coordinator.peekResident(terrainId, TextureColorSpace.LINEAR))
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `touch on unbind orders eviction by least-recently-unbound`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
+                )
+
+            val texData = sampleTexture(16)
+            val oneTexBytes = TextureEviction.gpuBytes(texData)
+            coordinator.budgetBytes = oneTexBytes * 2L
+
+            val firstLoadedLastUnbound = UUID.randomUUID()
+            val secondLoadedFirstUnbound = UUID.randomUUID()
+            val incoming = UUID.randomUUID()
+            pool.putTexture(firstLoadedLastUnbound, texData)
+            pool.putTexture(secondLoadedFirstUnbound, texData)
+            pool.putTexture(incoming, texData)
+
+            // Frame 1: load A (SRGB). Frame 2: load B (LINEAR).
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(firstLoadedLastUnbound, colorSpace = TextureColorSpace.SRGB))
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(secondLoadedFirstUnbound, colorSpace = TextureColorSpace.LINEAR))
+
+            // Frame 5: B leaves the scene first -> touch(B).
+            coordinator.beginFrameBudget()
+            coordinator.beginFrameBudget()
+            coordinator.beginFrameBudget()
+            coordinator.touch(secondLoadedFirstUnbound)
+
+            // Frame 6: A leaves the scene later -> touch(A) moves A behind B at the LRU tail.
+            coordinator.beginFrameBudget()
+            coordinator.touch(firstLoadedLastUnbound)
+
+            // Advance past the 2-frame protection window and upload incoming -> B must evict before A.
+            coordinator.beginFrameBudget()
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(incoming))
+
+            assertNull(coordinator.peekResident(secondLoadedFirstUnbound, TextureColorSpace.LINEAR))
+            assertNotNull(coordinator.peekResident(firstLoadedLastUnbound, TextureColorSpace.SRGB))
+            assertNotNull(coordinator.peekResident(incoming))
+            assertEquals(listOf(secondLoadedFirstUnbound), backend.destroyEvents.map { it.id })
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `frame start drainPriorityQueue and foreground trim protect previous frame textures without collector`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            // No collectActiveTextureIds (mirrors GlesTextureCache / GlesWorldRenderer).
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
+                )
+
+            val texData = sampleTexture(16)
+            val oneTexBytes = TextureEviction.gpuBytes(texData)
+            coordinator.budgetBytes = oneTexBytes * 2L
+
+            val oldId = UUID.randomUUID()
+            val lastFrameId = UUID.randomUUID()
+            val queuedId = UUID.randomUUID()
+            pool.putTexture(oldId, texData)
+            pool.putTexture(lastFrameId, texData)
+            pool.putTexture(queuedId, texData)
+
+            // Frame 1: upload oldId.
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(oldId))
+            // Frame 2: upload lastFrameId.
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(lastFrameId))
+
+            // Frame 3 start: beginFrameBudget() moves lastFrameId into usedLastFrame before drain/trim.
+            pool.enqueueReadyForGpuIfPooled(queuedId, PriorityTextureLoadQueue.TIER_WORLD_NEAR, 1f, highPriority = false)
+            coordinator.beginFrameBudget()
+            coordinator.trimMemory(MemoryTrimTier.AGGRESSIVE, protectActiveFrame = true)
+            assertNull("Old texture outside 2-frame window should be trimmed", coordinator.peekResident(oldId))
+            assertNotNull("Previous frame texture must survive frame-start trim", coordinator.peekResident(lastFrameId))
+
+            // Drain priority queue at frame start: lastFrameId remains protected even if budget is tight.
+            coordinator.budgetBytes = oneTexBytes
+            assertEquals(setOf(queuedId), coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 8))
+            assertNotNull("Previous frame texture must survive frame-start priority drain", coordinator.peekResident(lastFrameId))
+            assertNotNull("Incoming texture is still admitted when all residents are protected", coordinator.peekResident(queuedId))
         } finally {
             pool.shutdown()
             scope.cancel()
