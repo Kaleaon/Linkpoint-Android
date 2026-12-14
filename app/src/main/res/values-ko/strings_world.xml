@@ -628,4 +628,7 @@
     <string name="teleport_error_payment_info_required">이 목적지는 결제 정보 등록이 필요합니다.</string>
     <string name="teleport_error_in_progress">다른 텔레포트가 이미 진행 중입니다.</string>
     <string name="teleport_error_cancelled">텔레포트가 취소되었습니다.</string>
+    <string name="world_planet_leave">나가기</string>
+    <string name="world_planet_leave_confirm_title">월드를 나가시겠습니까?</string>
+    <string name="world_planet_leave_confirm_message">%1$s에서 나가고 로그인 화면으로 돌아가시겠습니까?</string>
 </resources>
