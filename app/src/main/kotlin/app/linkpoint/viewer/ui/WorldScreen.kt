@@ -5254,7 +5254,7 @@ private fun WorldScopedPerformanceMonitorOverlay(
 }
 
 @Composable
-private fun BoxScope.WorldMinimapHud(
+internal fun BoxScope.WorldMinimapHud(
     host: ViewerHost,
     miniMapState: MiniMapState,
     cameraYawFlow: StateFlow<Float>,
@@ -5327,7 +5327,7 @@ private fun BoxScope.WorldMinimapHud(
 }
 
 @Composable
-private fun WorldAutopilotTopBanner(
+internal fun WorldAutopilotTopBanner(
     host: ViewerHost,
     waypoint: WaypointTarget?,
     autoPilotState: AutoPilotState,

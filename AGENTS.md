@@ -12,7 +12,7 @@ published APKs and report they work well).
 Pull requests and GitHub Merge Queue runs are verified by `.github/workflows/ci.yml` (`pull_request`, `merge_group`, and `workflow_dispatch`, skipping SDK and Gradle steps on docs-only PRs while still reporting passing checks) and `.github/workflows/opensim-live.yml` (`OpenSim Live Gate`), and code pushes to `main` are verified and published once by `.github/workflows/publish.yml` (skipping Markdown and `docs/` pushes). Required status checks for `main` are `verify / Core & MockGrid JVM Tests`, `verify / Android App Unit Tests & Lint`, `verify / Android App Debug & Release APKs`, `verify / Android App Instrumentation & JNI Tests`, and `OpenSim Live Gate` (see `docs/AUTO-PUBLISH.md` for the `refs/heads/main` ruleset command). Run the same verification suite locally before committing or opening a PR:
 
 - Repository guardrails & local tooling scripts:
-  - Unified repository guardrails (verifies existence, on-disk execute bits, and Git index mode `100755` for `gradlew`, `.githooks/pre-commit`, `.githooks/pre-push`, `tools/compile_materials.sh`, `tools/ci/setup_filament_matc.sh`, `tools/ci/check_pinned_actions.sh`, `tools/ci/check_repo_guardrails.sh`, and `tools/ci/apply_main_ruleset.sh`, runs the action-pinning check, and validates `.github/dependabot.yml` and `.github/rulesets/main-protection.json`): `./tools/ci/check_repo_guardrails.sh`
+  - Unified repository guardrails (verifies existence, on-disk execute bits, and Git index mode `100755` for `gradlew`, `.githooks/pre-commit`, `.githooks/pre-push`, `tools/compile_materials.sh`, `tools/ci/setup_filament_matc.sh`, `tools/ci/check_pinned_actions.sh`, `tools/ci/check_repo_guardrails.sh`, `tools/ci/apply_main_ruleset.sh`, `tools/ci/check_source_scraping_tests.py`, runs the action-pinning check, enforces the `.kt` source-scraping test ratchet allowlist in `tools/ci/source_scraping_test_allowlist.txt`, and validates `.github/dependabot.yml` and `.github/rulesets/main-protection.json`): `./tools/ci/check_repo_guardrails.sh`
   - CI helper unit tests (verifies the shared read-only JUnit reporter in `tools/ci/report_junit.py`): `python3 -m unittest discover -s tools/ci`
   - GitHub Actions SHA-pinning check (verifies all external `uses:` references in `.github/workflows/*.yml` are pinned to 40-character commit SHAs): `./tools/ci/check_pinned_actions.sh`
   - Filament material compiler (compiles `materials/*.mat` into `app/src/main/assets/materials/*.filamat` using Filament `matc`): `MATC=/path/to/matc ./tools/compile_materials.sh` (or `./tools/compile_materials.sh` when `matc` is on `PATH`)
@@ -62,6 +62,15 @@ The `:installGitHooks` task runs automatically on local Gradle builds (`:core:co
 - Do not claim rendering works without running it: only compile-verification exists for `app/.../world/`.
 - Do not suppress or baseline `RestrictedApi` or other `Error`/`Fatal` Android Lint checks; fix errors directly and keep `compileSdk = 37` and `targetSdk = 37` aligned with `app/build.gradle.kts`.
 - Do not `pkill -f` a pattern that appears in your own command line (it kills your shell); use `pkill -x name` or PIDs.
+
+## Testing policy (behavioral tests over source scraping)
+
+- Do **not** write new unit tests under `app/src/test/kotlin/` that call `readText()` or `readLines()` on production `.kt` files or assert literal modifier/padding substrings. `./tools/ci/check_repo_guardrails.sh` runs `./tools/ci/check_source_scraping_tests.py` in the unconditional CI `preflight` job and rejects unlisted `.kt` source-scraping tests as well as increases above any legacy file's ceiling in `tools/ci/source_scraping_test_allowlist.txt`.
+- Write behavioral tests instead:
+  - Pure-Kotlin state/layout tests for coordinators, slot solvers, and reducers (for example `WorldHudCoordinatorTest.kt`).
+  - Offline Robolectric Compose UI tests using `@RunWith(RobolectricTestRunner::class)`, `@Config(sdk = [35], application = TestLinkpointApp::class)`, and `createComposeRule()` to assert rendered `testTag`s, `>= 48.dp` touch targets, layout bounds, and interactive callbacks (see `app/src/test/kotlin/app/linkpoint/viewer/ui/CoreScreensComposeRobolectricTest.kt`, `PredictiveBackComposeRobolectricTest.kt`, and `WorldHudOverlaysComposeRobolectricTest.kt`).
+- Tests that read non-Kotlin assets (XML string catalogs, `.mat` shaders, or `build.gradle.kts`) are automatically exempt.
+- When migrating an allowlisted test away from `.kt` source scraping, remove its now-stale entry from `tools/ci/source_scraping_test_allowlist.txt` in the same pull request (stale entries fail `./tools/ci/check_repo_guardrails.sh` to lock in progress).
 
 ## Environment notes (learned the hard way)
 
