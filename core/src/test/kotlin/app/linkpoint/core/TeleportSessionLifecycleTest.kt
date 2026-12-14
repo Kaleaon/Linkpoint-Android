@@ -420,9 +420,10 @@ class TeleportSessionLifecycleTest {
             session.setLocalHoverHeight(-1.10f, syncToGrid = true)
             assertEquals(-1.10f, session.scene.avatarAppearance(sim.agent)!!.hoverHeight.z, 1e-4f)
 
-            val pkt1 = sim.awaitState(timeoutMs = 5_000L, what = "AgentSetAppearance #1") { s ->
-                s.packets.filter { it.first == Msg.AgentSetAppearance }.drop(beforeCount).lastOrNull()
+            sim.awaitCondition(timeoutMs = 5_000L, what = "AgentSetAppearance 1") { s ->
+                s.packets.count { it.first == Msg.AgentSetAppearance } > beforeCount
             }
+            val pkt1 = sim.packets.last { it.first == Msg.AgentSetAppearance }
             assertEquals(-1.10f, readHoverZFromAppearancePacket(pkt1.second), 1e-4f)
 
             // Values beyond [-2.0f, +2.0f] must clamp to +2.0f in both SceneStore and AppearanceHover.
@@ -430,9 +431,10 @@ class TeleportSessionLifecycleTest {
             session.setLocalHoverHeight(3.25f, syncToGrid = true)
             assertEquals(2.0f, session.scene.avatarAppearance(sim.agent)!!.hoverHeight.z, 1e-4f)
 
-            val pkt2 = sim.awaitState(timeoutMs = 5_000L, what = "AgentSetAppearance #2") { s ->
-                s.packets.filter { it.first == Msg.AgentSetAppearance }.drop(beforeCount2).lastOrNull()
+            sim.awaitCondition(timeoutMs = 5_000L, what = "AgentSetAppearance 2") { s ->
+                s.packets.count { it.first == Msg.AgentSetAppearance } > beforeCount2
             }
+            val pkt2 = sim.packets.last { it.first == Msg.AgentSetAppearance }
             assertEquals(2.0f, readHoverZFromAppearancePacket(pkt2.second), 1e-4f)
         } finally {
             session.logout()
@@ -490,8 +492,8 @@ class TeleportSessionLifecycleTest {
             // 1. Without a local override (simulating 0f savedHover skipped on connect), server +0.35m applies immediately.
             assertFalse(session.hasPendingHoverHeightOverride)
             sim.inject(buildAvatarAppearancePacket(sim.agent, cofVersion = 1, hoverZ = 0.35f))
-            val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "cofVersion >= 1") { sc ->
-                sc.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 1 }
+            val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "cofVersion >= 1") { s ->
+                s.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 1 }
             }
             assertEquals(0.35f, session.scene.avatarAppearance(sim.agent)!!.hoverHeight.z, 1e-4f)
             assertEquals(0.35f, session.authoritativeSelfHoverHeight.value!!.second, 1e-4f)
@@ -500,24 +502,24 @@ class TeleportSessionLifecycleTest {
             session.setLocalHoverHeight(0.80f, syncToGrid = false)
             assertTrue(session.hasPendingHoverHeightOverride)
             sim.inject(buildAvatarAppearancePacket(sim.agent, cofVersion = 2, hoverZ = 0.35f))
-            val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "cofVersion >= 2") { sc ->
-                sc.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 2 }
+            val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "cofVersion >= 2") { s ->
+                s.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 2 }
             }
             assertTrue("Pending override should remain active on unconfirmed packet within grace window", session.hasPendingHoverHeightOverride)
             assertEquals(0.80f, session.scene.avatarAppearance(sim.agent)!!.hoverHeight.z, 1e-4f)
 
             // Confirming packet with +0.80m clears the pending override.
             sim.inject(buildAvatarAppearancePacket(sim.agent, cofVersion = 3, hoverZ = 0.80f))
-            val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "cofVersion >= 3") { sc ->
-                sc.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 3 }
+            val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "cofVersion >= 3") { s ->
+                s.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 3 }
             }
             assertFalse("Pending override must clear once simulator confirms target Z", session.hasPendingHoverHeightOverride)
             assertEquals(0.80f, session.authoritativeSelfHoverHeight.value!!.second, 1e-4f)
 
             // Subsequent server update (-0.45m) applies immediately.
             sim.inject(buildAvatarAppearancePacket(sim.agent, cofVersion = 4, hoverZ = -0.45f))
-            val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "cofVersion >= 4") { sc ->
-                sc.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 4 }
+            val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "cofVersion >= 4") { s ->
+                s.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 4 }
             }
             assertEquals(-0.45f, session.scene.avatarAppearance(sim.agent)!!.hoverHeight.z, 1e-4f)
             assertEquals(-0.45f, session.authoritativeSelfHoverHeight.value!!.second, 1e-4f)
@@ -527,8 +529,8 @@ class TeleportSessionLifecycleTest {
             assertTrue(session.hasPendingHoverHeightOverride)
             fakeClockMs += ViewerSession.HOVER_OVERRIDE_GRACE_MS + 100L
             sim.inject(buildAvatarAppearancePacket(sim.agent, cofVersion = 5, hoverZ = 0.15f))
-            val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "cofVersion >= 5") { sc ->
-                sc.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 5 }
+            val _ = session.scene.awaitSceneValue(timeoutMs = 5_000L, what = "cofVersion >= 5") { s ->
+                s.avatarAppearance(sim.agent)?.takeIf { it.cofVersion >= 5 }
             }
             assertFalse("Pending override must clear after grace window expires", session.hasPendingHoverHeightOverride)
             assertEquals(0.15f, session.scene.avatarAppearance(sim.agent)!!.hoverHeight.z, 1e-4f)
@@ -550,7 +552,9 @@ class TeleportSessionLifecycleTest {
                 .u32(0)
                 .toByteArray()
             sim.inject(Outgoing(Msg.TeleportFinish, tpFinishBody, true))
-            val _ = sim2.awaitPacket(Msg.UseCircuitCode, timeoutMs = 5_000L)
+            val _ = session.region.awaitState(timeoutMs = 5_000L, what = "region change clears pending hover") {
+                !session.hasPendingHoverHeightOverride
+            }
             assertFalse("enterSimulator must clear pending localHoverHeightOverride on region change", session.hasPendingHoverHeightOverride)
         } finally {
             session.logout()

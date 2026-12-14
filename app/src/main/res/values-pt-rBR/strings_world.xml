@@ -618,10 +618,10 @@
     <string name="world_sound_world_audio_master">Áudio principal do mundo</string>
     <string name="world_sound_world_audio_muted">ÁUDIO DO MUNDO SILENCIADO</string>
     <string name="world_sound_world_master_percent">Principal do mundo %1$d%%</string>
-    <string name="world_sound_unmute_world_audio">Ativar áudio do mundo</string>
+    <string name="world_sound_unmute_world_audio">Reativar áudio do mundo</string>
     <string name="world_sound_mute_world_audio">Silenciar áudio do mundo</string>
     <string name="world_sound_world_master_volume">Volume principal do mundo</string>
-    <string name="world_sound_world_master_note">Silencia som 3D, música e mídia do terreno. Os toques da interface continuam independentes.</string>
+    <string name="world_sound_world_master_note">Silencia som 3D, música e mídia do terreno. Os toques da interface permanecem independentes.</string>
     <string name="world_sound_stereo_test">Teste estéreo E→D</string>
     <string name="world_world_chat_bar_dictate_start">Ditar chat local</string>
     <string name="world_world_chat_bar_dictate_stop">Parar ditado por voz</string>
@@ -629,5 +629,11 @@
     <string name="world_world_chat_bar_dictate_state_idle">Inativo</string>
     <string name="world_world_chat_bar_dictate_listening">Ouvindo para o chat local…</string>
     <string name="world_world_chat_bar_dictate_listening_voice_muted">Ouvindo… Voz espacial silenciada temporariamente</string>
-    <string name="world_world_chat_bar_dictate_permission_denied">A permissão do microfone é necessária para o ditado por voz.</string>
+    <string name="world_world_chat_bar_dictate_permission_denied">A permissão de microfone é necessária para o ditado por voz.</string>
+    <string name="world_quick_prefs_camera_motion_section">Movimento da câmera</string>
+    <string name="world_quick_prefs_gyro_look_title">Visão por giroscópio</string>
+    <string name="world_quick_prefs_gyro_look_summary">Incline o telefone para olhar ao redor no modo portátil</string>
+    <string name="world_quick_prefs_gyro_unavailable">Sensor de rotação indisponível neste dispositivo</string>
+    <string name="world_quick_prefs_gyro_paused_stereo">Pausado enquanto o rastreamento de cabeça VR estéreo está ativo</string>
+    <string name="world_gyro_recenter_chip">Recentralizar giroscópio</string>
 </resources>

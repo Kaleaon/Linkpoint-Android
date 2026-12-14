@@ -184,7 +184,7 @@ class LandmarkResolutionTest {
                 ),
             )
 
-            val snap1 = session.resolvedFavoriteLandmarks.awaitState(timeoutMs = 3_000L, what = "1 resolved favorite") {
+            val snap1 = session.resolvedFavoriteLandmarks.awaitState(timeoutMs = 3_000L, what = "1 favorite landmark") {
                 it.items.size == 1
             }
             assertTrue(snap1.loaded)
@@ -208,7 +208,7 @@ class LandmarkResolutionTest {
                     loaded = setOf(rootId, favId),
                 ),
             )
-            val snap2 = session.resolvedFavoriteLandmarks.awaitState(timeoutMs = 3_000L, what = "2 resolved favorites") {
+            val snap2 = session.resolvedFavoriteLandmarks.awaitState(timeoutMs = 3_000L, what = "2 favorite landmarks") {
                 it.items.size == 2
             }
             assertTrue(snap2.loaded)
@@ -225,7 +225,7 @@ class LandmarkResolutionTest {
                     loaded = setOf(rootId, favId),
                 ),
             )
-            val snap3 = session.resolvedFavoriteLandmarks.awaitState(timeoutMs = 3_000L, what = "empty resolved favorites") {
+            val snap3 = session.resolvedFavoriteLandmarks.awaitState(timeoutMs = 3_000L, what = "empty favorite landmarks") {
                 it.items.isEmpty()
             }
             assertTrue(snap3.loaded)
@@ -287,7 +287,7 @@ class LandmarkResolutionTest {
 
             // Once ViewerAsset arrives, the good landmark resolves while the 404 landmark is skipped cleanly.
             setSessionCapabilities(session, mapOf("ViewerAsset" to "https://sim.example/cap/viewer_asset"))
-            val snap = session.resolvedFavoriteLandmarks.awaitState(timeoutMs = 3_000L, what = "resolved favorite landmark") {
+            val snap = session.resolvedFavoriteLandmarks.awaitState(timeoutMs = 3_000L, what = "resolved good landmark") {
                 it.items.isNotEmpty()
             }
             assertTrue(snap.loaded)

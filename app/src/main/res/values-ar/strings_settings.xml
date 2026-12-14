@@ -519,19 +519,19 @@
     <string name="sound_ui_preview_shutter">الغالق</string>
     <string name="settings_outfits_appearance_layers_header">الطبقات</string>
     <plurals name="settings_outfits_appearance_layers_active_count">
-        <item quantity="zero">%1$d نشطة</item>
-        <item quantity="one">%1$d نشطة</item>
-        <item quantity="two">%1$d نشطتان</item>
+        <item quantity="zero">%1$d نشط</item>
+        <item quantity="one">%1$d نشط</item>
+        <item quantity="two">%1$d نشطان</item>
         <item quantity="few">%1$d نشطة</item>
-        <item quantity="many">%1$d نشطة</item>
-        <item quantity="other">%1$d نشطة</item>
+        <item quantity="many">%1$d نشطاً</item>
+        <item quantity="other">%1$d نشط</item>
     </plurals>
     <string name="settings_notifications_panel_subtitle_blocked">محظورة في إعدادات Android</string>
     <string name="settings_notifications_blocked_title">إشعارات Android متوقفة</string>
-    <string name="settings_notifications_blocked_body">لا يمكن ظهور الرسائل الفورية في الخلفية وتنبيهات العالم والمكالمات الصوتية الواردة حتى يتم تفعيل الإشعارات لتطبيق Linkpoint.</string>
+    <string name="settings_notifications_blocked_body">لا يمكن ظهور الرسائل الفورية في الخلفية وتنبيهات العالم والمكالمات الصوتية الواردة حتى يتم تفعيل الإشعارات لـ Linkpoint.</string>
     <string name="settings_notifications_allow_button">السماح بالإشعارات</string>
     <string name="settings_notifications_open_settings_button">فتح إعدادات Android</string>
     <string name="settings_auto_send_dictated_chat_title">إرسال الرسائل المُملاة تلقائياً</string>
-    <string name="settings_auto_send_dictated_chat_summary_on">مفعّل — يُرسل الإملاء الصوتي في شريط الدردشة ثلاثي الأبعاد فور انتهاء التعرّف</string>
+    <string name="settings_auto_send_dictated_chat_summary_on">مفعّل — يُرسل الإملاء الصوتي في شريط الدردشة ثلاثية الأبعاد فوراً عند انتهاء التعرف</string>
     <string name="settings_auto_send_dictated_chat_summary_off">متوقف — يبقى النص المُملى في شريط الدردشة لمراجعته قبل الإرسال</string>
 </resources>
