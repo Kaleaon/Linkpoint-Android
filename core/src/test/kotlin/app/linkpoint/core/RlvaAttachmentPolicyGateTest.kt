@@ -268,6 +268,13 @@ class RlvaAttachmentPolicyGateTest {
                         extraFolders = listOf(InventoryFolder(outfitId, rootId, "Casual Outfit", -1, 1)),
                     ),
                 )
+                sim.inject(
+                    simAgentWearablesUpdate(
+                        sim.agent,
+                        serialNum = 1L,
+                        wearables = emptyList(),
+                    ),
+                )
                 val collarItem = InventoryItem(collarItemId, rootId, "RLV Collar", 6, 6, "", UUID.randomUUID())
                 val hudItem = InventoryItem(hudItemId, rootId, "Combat HUD", 6, 6, "", UUID.randomUUID())
                 val watchItem = InventoryItem(watchItemId, rootId, "Wrist Watch", 6, 6, "", UUID.randomUUID())

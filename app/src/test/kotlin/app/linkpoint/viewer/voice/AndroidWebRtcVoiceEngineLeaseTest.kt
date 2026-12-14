@@ -207,18 +207,36 @@ class AndroidWebRtcVoiceEngineLeaseTest {
             var voiceRequests = 0
             var voiceAbandons = 0
             var mediaRequests = 0
-            override fun requestVoiceFocus(onFocusChange: (Int) -> Unit): Int {
+            private val activeVoiceTokens = LinkedHashSet<Long>()
+            private val activeMediaTokens = LinkedHashSet<Long>()
+
+            override fun requestVoiceFocus(
+                token: Long,
+                onFocusChange: (Int) -> Unit,
+            ): Int {
                 voiceRequests++
+                val _ = activeVoiceTokens.add(token)
                 return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
             }
-            override fun abandonVoiceFocus() {
-                voiceAbandons++
+
+            override fun abandonVoiceFocus(token: Long) {
+                if (activeVoiceTokens.remove(token)) {
+                    voiceAbandons++
+                }
             }
-            override fun requestMediaFocus(onFocusChange: (Int) -> Unit): Int {
+
+            override fun requestMediaFocus(
+                token: Long,
+                onFocusChange: (Int) -> Unit,
+            ): Int {
                 mediaRequests++
+                val _ = activeMediaTokens.add(token)
                 return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
             }
-            override fun abandonMediaFocus() = Unit
+
+            override fun abandonMediaFocus(token: Long) {
+                val _ = activeMediaTokens.remove(token)
+            }
         }
         val coordinator = AppAudioFocusCoordinator(coordinatorBridge)
         assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))

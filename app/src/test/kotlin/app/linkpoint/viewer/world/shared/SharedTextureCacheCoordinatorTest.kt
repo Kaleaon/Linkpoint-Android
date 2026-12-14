@@ -907,6 +907,70 @@ class SharedTextureCacheCoordinatorTest {
     }
 
     @Test
+    fun `applyBudgetBytes and enforceBudget evict non-active resident textures immediately without waiting for upload`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
+                )
+
+            val texData = sampleTexture(32)
+            val oneTexBytes = TextureEviction.gpuBytes(texData)
+            coordinator.budgetBytes = oneTexBytes * 4L
+
+            val id1 = UUID.randomUUID()
+            val id2 = UUID.randomUUID()
+            val id3 = UUID.randomUUID()
+            val idActive = UUID.randomUUID()
+            for (id in listOf(id1, id2, id3, idActive)) pool.putTexture(id, texData)
+
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(id1))
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(id2))
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(id3))
+            // Advance past the 2-frame protection window for id3 before touching idActive.
+            coordinator.beginFrameBudget()
+            coordinator.beginFrameBudget()
+            assertNotNull(coordinator.get(idActive))
+            assertEquals(oneTexBytes * 4L, coordinator.textureBytesUsed)
+
+            // idActive was touched in the current frame; applyBudgetBytes to 1 texture must evict
+            // id1, id2, id3 immediately without any new upload while preserving idActive.
+            coordinator.applyBudgetBytes(oneTexBytes)
+
+            assertEquals(oneTexBytes, coordinator.budgetBytes)
+            assertNull("oldest non-active texture id1 must be evicted immediately", coordinator.peekResident(id1))
+            assertNull("non-active texture id2 must be evicted immediately", coordinator.peekResident(id2))
+            assertNull("non-active texture id3 must be evicted immediately", coordinator.peekResident(id3))
+            assertNotNull("texture touched this frame must stay protected", coordinator.peekResident(idActive))
+            assertEquals(oneTexBytes, coordinator.textureBytesUsed)
+            assertEquals(3, backend.destroyEvents.count { it.kind == "evicted" })
+
+            // After aging past the 2-frame protection window, lowering budgetBytes + enforceBudget() evicts idActive too.
+            coordinator.beginFrameBudget()
+            coordinator.beginFrameBudget()
+            coordinator.budgetBytes = 0L
+            coordinator.enforceBudget()
+            assertNull(coordinator.peekResident(idActive))
+            assertEquals(0L, coordinator.textureBytesUsed)
+            assertEquals(4, backend.destroyEvents.count { it.kind == "evicted" })
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun `flushCachedTextures evicts all asset textures via destroyEvictedTexture, preserves media, and resets residency`() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val pool = SharedRenderResourcePool()

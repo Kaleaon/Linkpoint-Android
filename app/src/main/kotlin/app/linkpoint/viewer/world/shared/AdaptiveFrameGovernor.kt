@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.viewer.world.AdaptiveVSyncController
@@ -18,6 +19,7 @@ import app.linkpoint.viewer.world.ThermalPressure
 class AdaptiveFrameGovernor(
     private val stepDownThresholdFrames: Int = DEFAULT_STEP_DOWN_FRAMES,
     private val stepUpThresholdFrames: Int = DEFAULT_STEP_UP_FRAMES,
+    private val deviceTier: DeviceTier = DeviceTier.STANDARD,
 ) {
     enum class BudgetTier(val level: Int, val label: String) {
         FULL(0, "Full"),
@@ -65,20 +67,26 @@ class AdaptiveFrameGovernor(
         )
     }
 
-    private var currentTier: BudgetTier = BudgetTier.FULL
+    private val initialTier: BudgetTier = if (deviceTier == DeviceTier.CONSTRAINED) {
+        BudgetTier.BALANCED
+    } else {
+        BudgetTier.FULL
+    }
+
+    private var currentTier: BudgetTier = initialTier
     private var emaFrameMs: Float = 16.0f
     private var overloadedFrames: Int = 0
     private var healthyFrames: Int = 0
 
-    @Volatile var currentSnapshot: BudgetSnapshot = snapshotFor(BudgetTier.FULL, 16.0f, 16.67f)
+    @Volatile var currentSnapshot: BudgetSnapshot = snapshotFor(initialTier, 16.0f, 16.67f)
         private set
 
     fun reset() {
-        currentTier = BudgetTier.FULL
+        currentTier = initialTier
         emaFrameMs = 16.0f
         overloadedFrames = 0
         healthyFrames = 0
-        currentSnapshot = snapshotFor(BudgetTier.FULL, 16.0f, 16.67f)
+        currentSnapshot = snapshotFor(initialTier, 16.0f, 16.67f)
     }
 
     /**
@@ -110,7 +118,9 @@ class AdaptiveFrameGovernor(
             return snap
         }
 
-        val maxAllowedTier = if (thermalPressure == ThermalPressure.ELEVATED) {
+        val maxAllowedTier = if (
+            deviceTier == DeviceTier.CONSTRAINED || thermalPressure == ThermalPressure.ELEVATED
+        ) {
             BudgetTier.BALANCED
         } else {
             BudgetTier.FULL

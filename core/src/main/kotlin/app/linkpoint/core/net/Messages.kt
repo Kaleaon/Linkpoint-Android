@@ -361,6 +361,30 @@ sealed class Incoming {
         val url: String,
     ) : Incoming()
 
+    /** ScriptTeleportRequest (Low 195): an object script's `llMapDestination` world-map request. */
+    data class ScriptTeleportRequest(
+        val objectName: String,
+        val simName: String,
+        val simPosition: FloatArray,
+        val lookAt: FloatArray,
+    ) : Incoming() {
+        override fun equals(other: Any?): Boolean = this === other || (
+            other is ScriptTeleportRequest &&
+                objectName == other.objectName &&
+                simName == other.simName &&
+                simPosition.contentEquals(other.simPosition) &&
+                lookAt.contentEquals(other.lookAt)
+            )
+
+        override fun hashCode(): Int {
+            var result = objectName.hashCode()
+            result = 31 * result + simName.hashCode()
+            result = 31 * result + simPosition.contentHashCode()
+            result = 31 * result + lookAt.contentHashCode()
+            return result
+        }
+    }
+
     /**
      * SimulatorViewerTimeMessage (Low 150): the simulator's space-time counter plus the sun's
      * direction, phase and angular velocity. The official viewer (design §6) keeps only
@@ -5187,6 +5211,21 @@ object Messages {
                 message = r.str1(),
                 url = r.str1(),
             )
+
+            Msg.ScriptTeleportRequest -> {
+                val objectName = r.str1()
+                val simName = r.str1()
+                if (r.remaining < 24) {
+                    Incoming.Unhandled(id)
+                } else {
+                    Incoming.ScriptTeleportRequest(
+                        objectName = objectName,
+                        simName = simName,
+                        simPosition = r.vec3(),
+                        lookAt = r.vec3(),
+                    )
+                }
+            }
 
             Msg.LogoutReply -> Incoming.LogoutReply
 

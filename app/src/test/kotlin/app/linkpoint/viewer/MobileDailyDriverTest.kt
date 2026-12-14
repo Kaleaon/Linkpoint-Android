@@ -120,7 +120,7 @@ class MobileDailyDriverTest {
     }
 
     @Test
-    fun `ChatLogStore trims long UTF-8 lines to 3 MiB target and skips rewrites until 4 MiB`() {
+    fun `ChatLogStore prunes oversized legacy transcript and appends to active segment without rewriting`() {
         val tempDir: File = createTempDirectory("linkpoint_chat_logs_trim_long_test").toFile()
         try {
             val store = ChatLogStore(tempDir)
@@ -129,7 +129,7 @@ class MobileDailyDriverTest {
             accountDir.mkdirs()
             val logFile = File(accountDir, "transcript.log")
 
-            // Build >4.3 MiB of ~650-byte UTF-8 lines (fewer than 8,000 lines, averaging >524 bytes)
+            // Build >4.3 MiB of ~650-byte UTF-8 lines in a legacy transcript.log
             val utf8Padding = "こんにちは世界🌍—".repeat(28) // multi-byte UTF-8 (~616 bytes)
             val initialCount = 7_200
             logFile.bufferedWriter(Charsets.UTF_8).use { writer ->
@@ -147,11 +147,11 @@ class MobileDailyDriverTest {
                 }
             }
             assertTrue(
-                "Pre-trim file should exceed MAX_LOG_BYTES",
-                logFile.length() > ChatLogStore.MAX_LOG_BYTES,
+                "Pre-prune legacy file should exceed DEFAULT_MAX_LOG_BYTES",
+                logFile.length() > ChatLogStore.DEFAULT_MAX_LOG_BYTES,
             )
 
-            // Trigger trim via append
+            // Trigger segment creation and pruning via append
             val triggerRecord = ChatLogRecord(
                 timestampMs = 1_700_000_000_000L + initialCount,
                 channelKey = ChatLogStore.CHANNEL_LOCAL,
@@ -162,28 +162,25 @@ class MobileDailyDriverTest {
             )
             store.append(account, triggerRecord)
 
-            val trimmedLength = logFile.length()
+            assertFalse("Oversized legacy transcript.log should be pruned", logFile.exists())
+            assertFalse("Temp file must not be created", File(accountDir, "transcript.log.tmp").exists())
+            val activeSegment = store.logFilesForAccount(account).single()
             assertTrue(
-                "Trimmed file ($trimmedLength bytes) must be <= TRIM_TARGET_BYTES (${ChatLogStore.TRIM_TARGET_BYTES})",
-                trimmedLength <= ChatLogStore.TRIM_TARGET_BYTES,
+                "Total bytes on disk must be <= DEFAULT_MAX_LOG_BYTES",
+                store.totalBytesOnDisk(account) <= ChatLogStore.DEFAULT_MAX_LOG_BYTES,
             )
-            assertFalse("Temp file must not remain after trim", File(accountDir, "transcript.log.tmp").exists())
 
             val loaded = store.loadAll(account)
-            val rawLineCount = logFile.useLines(Charsets.UTF_8) { it.count() }
+            val rawLineCount = activeSegment.useLines(Charsets.UTF_8) { it.count() }
             assertEquals("Every retained line must decode cleanly as valid UTF-8 TSV", rawLineCount, loaded.size)
-            assertTrue(loaded.size in 1..ChatLogStore.MAX_RETAINED_LINES)
             assertEquals(triggerRecord, loaded.last())
-            for (i in 1 until loaded.size) {
-                assertTrue("Retained records must stay chronological", loaded[i].timestampMs > loaded[i - 1].timestampMs)
-            }
 
-            // Subsequent appends should NOT rewrite the file while below MAX_LOG_BYTES
+            // Subsequent appends should append directly to the active segment without rewriting it
             val fileKeyBefore = java.nio.file.Files.readAttributes(
-                logFile.toPath(),
+                activeSegment.toPath(),
                 java.nio.file.attribute.BasicFileAttributes::class.java,
             ).fileKey()
-            var prevSize = trimmedLength
+            var prevSize = activeSegment.length()
             for (i in 1..50) {
                 store.append(
                     account,
@@ -196,13 +193,16 @@ class MobileDailyDriverTest {
                         outgoing = false,
                     ),
                 )
-                val curSize = logFile.length()
-                assertTrue("File size should grow without rewriting while < 4 MiB", curSize > prevSize)
-                assertTrue("File size should remain below MAX_LOG_BYTES during hysteresis window", curSize < ChatLogStore.MAX_LOG_BYTES)
+                val curSize = activeSegment.length()
+                assertTrue("Active segment should grow without rewriting while < segment cap", curSize > prevSize)
+                assertTrue(
+                    "Total bytes should remain below DEFAULT_MAX_LOG_BYTES",
+                    store.totalBytesOnDisk(account) < ChatLogStore.DEFAULT_MAX_LOG_BYTES,
+                )
                 prevSize = curSize
             }
             val fileKeyAfter = java.nio.file.Files.readAttributes(
-                logFile.toPath(),
+                activeSegment.toPath(),
                 java.nio.file.attribute.BasicFileAttributes::class.java,
             ).fileKey()
             assertEquals("Inode/fileKey must remain unchanged when no rewrite occurs", fileKeyBefore, fileKeyAfter)
@@ -212,7 +212,7 @@ class MobileDailyDriverTest {
     }
 
     @Test
-    fun `ChatLogStore trims short lines to MAX_RETAINED_LINES when file exceeds 4 MiB`() {
+    fun `ChatLogStore bounds on-disk size when legacy transcript exceeds 4 MiB`() {
         val tempDir: File = createTempDirectory("linkpoint_chat_logs_trim_short_test").toFile()
         try {
             val store = ChatLogStore(tempDir)
@@ -249,7 +249,7 @@ class MobileDailyDriverTest {
                     writer.write('\n'.code)
                 }
             }
-            assertTrue(logFile.length() > ChatLogStore.MAX_LOG_BYTES)
+            assertTrue(logFile.length() > ChatLogStore.DEFAULT_MAX_LOG_BYTES)
 
             val newest = ChatLogRecord(
                 timestampMs = 1_700_001_008_200L,
@@ -261,10 +261,9 @@ class MobileDailyDriverTest {
             )
             store.append(account, newest)
 
-            assertTrue(logFile.length() <= ChatLogStore.TRIM_TARGET_BYTES)
+            assertTrue(store.totalBytesOnDisk(account) <= ChatLogStore.DEFAULT_MAX_LOG_BYTES)
             val loaded = store.loadAll(account)
-            assertEquals(ChatLogStore.MAX_RETAINED_LINES, loaded.size)
-            assertEquals("short-201", loaded.first().message)
+            assertEquals(1, loaded.size)
             assertEquals("short-final", loaded.last().message)
         } finally {
             tempDir.deleteRecursively()
@@ -272,7 +271,7 @@ class MobileDailyDriverTest {
     }
 
     @Test
-    fun `ChatLogStore preserves a single newest line that exceeds TRIM_TARGET_BYTES`() {
+    fun `ChatLogStore preserves a single newest line that exceeds segment size`() {
         val tempDir: File = createTempDirectory("linkpoint_chat_logs_trim_oversized_single_test").toFile()
         try {
             val store = ChatLogStore(tempDir)
@@ -298,7 +297,7 @@ class MobileDailyDriverTest {
                 }
             }
 
-            // Append a single newest line larger than TRIM_TARGET_BYTES (3 MiB)
+            // Append a single newest line larger than 3 MiB
             val hugeMessage = "START-" + "あいうえお".repeat(220_000) + "-END" // ~3.3 MB UTF-8
             val hugeRecord = ChatLogRecord(
                 timestampMs = 1_700_002_000_000L,

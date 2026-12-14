@@ -155,6 +155,7 @@ import app.linkpoint.viewer.data.CameraBookmarkCodec
 import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
+import app.linkpoint.viewer.data.ChatLogWindow
 import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.HudOverlayPaddingPreset
@@ -214,6 +215,8 @@ import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
+import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
+import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -540,6 +543,7 @@ class ScreenSubViewRegistry(
                 SubViewEntry(id = "recent", label = "Recent", shortLabel = "RECENT", code = "02"),
                 SubViewEntry(id = "worn", label = "Worn", shortLabel = "WORN", code = "03"),
                 SubViewEntry(id = "inbox", label = "Inbox", shortLabel = "INBOX", code = "04"),
+                SubViewEntry(id = "library", label = "Library", shortLabel = "LIB", code = "05"),
             ),
             SCREEN_PROFILE to listOf(
                 SubViewEntry(id = "2nd_life", label = "2nd Life", shortLabel = "2ND LIFE", code = "01"),
@@ -819,6 +823,11 @@ class ViewerHost(
         endpointPolicy = endpointPolicy,
         initialDisplayNameFormat = prefs.displayNameFormat,
         deviceTier = deviceTier,
+        maxChatEntries = prefs.deviceTierDefaults.maxChatEntries,
+        maxGroupChatPerSession = prefs.deviceTierDefaults.maxGroupChatEntriesPerSession,
+        maxRetainedGroupChatSessions = prefs.deviceTierDefaults.maxRetainedGroupChatSessions,
+        maxRetainedConferenceChatSessions = prefs.deviceTierDefaults.maxRetainedConferenceChatSessions,
+        maxTotalGroupAndConferenceChatEntries = prefs.deviceTierDefaults.maxTotalGroupAndConferenceChatEntries,
     )
 
     /** Shared appearance draft state hoisted across AppearanceEditorTab and BodyShapeStudioSheet. */
@@ -1223,7 +1232,10 @@ class ViewerHost(
             }.getOrDefault(false)
         },
     )
-    val chatLogStore = ChatLogStore(File(app.filesDir, "chat_logs"))
+    val chatLogStore = ChatLogStore(
+        rootDir = File(app.filesDir, "chat_logs"),
+        maxLogBytes = prefs.deviceTierDefaults.chatLogMaxBytes,
+    )
     private var chatHydrationJob: kotlinx.coroutines.Job? = null
     private val aoController = ClientAoController()
     val aoProfile = MutableStateFlow(AoProfile())
@@ -1875,13 +1887,23 @@ class ViewerHost(
         enabled = prefs.predictiveTexturePreloading
     }
 
+    /** Physical RAM and low-RAM capability snapshot probed once for unified renderer/fetcher cache ceilings. */
+    val deviceMemoryProfile: DeviceMemoryProfile = RenderBackendProbe.detectDeviceMemoryProfile(app)
+
     /** Session-scoped texture, geometry, and pre-packed vertex/index pool preserved across backend swaps. */
-    val sharedRenderPool = SharedRenderResourcePool().apply {
-        configureDeviceMemory(
+    val sharedRenderPool = SharedRenderResourcePool().also { pool ->
+        pool.configureDeviceMemory(
             totalMemBytes = deviceCapabilityProfile.totalRamBytes,
             isLowRamDevice = deviceCapabilityProfile.isLowRamDevice,
         )
-        applyBudgetProfile(memoryBudgetProfile)
+        val budget = RenderMemoryBudget.forVramBudgetMb(prefs.vramBudgetMb, deviceMemoryProfile)
+        pool.applyBudget(budget)
+        meshes.updateCacheLimits(
+            maxRawCacheBytes = budget.maxRawMeshCacheBytes,
+            maxDecodedEntries = budget.maxDecodedMeshEntries,
+        )
+        materials.updateCacheLimits(budget.maxMaterialCacheBytes)
+        sculpts.updateCacheLimits(budget.maxSculptCacheBytes)
     }
 
     /** Live predictive mipmap preloading telemetry for Settings and diagnostics. */
@@ -2702,6 +2724,11 @@ class ViewerHost(
                 }
                 prefs.saveCachedFavoriteLandmarks(gridKey, residentName, cached)
                 cachedFavoritesRevision.value += 1L
+            }
+        }
+        scope.launch {
+            session.scriptTeleportRequests.collect { request ->
+                handleScriptTeleportRequest(request)
             }
         }
         scope.launch {
@@ -3907,7 +3934,7 @@ class ViewerHost(
      * [backgroundNotifications].
      */
     private fun startGroupNoticeChatLogging() {
-        scope.launch {
+        scope.launch(Dispatchers.IO) {
             val seenNoticeIds = HashSet<UUID>()
             var firstEmission = true
             session.groupNotices.collect { notices ->
@@ -4206,6 +4233,11 @@ class ViewerHost(
     fun openLocationOnMap(dest: SlurlDestination) {
         pendingMapDestination.value = dest
         requestAppNavigation(tab = "MAP")
+    }
+
+    /** Route a decoded `ScriptTeleportRequest` (`Low 195`) event to the World Map without auto-teleporting. */
+    internal fun handleScriptTeleportRequest(request: app.linkpoint.core.model.ScriptTeleportRequestEvent) {
+        openLocationOnMap(request.toSlurlDestination())
     }
 
     /** Query [friendId]'s live global position (`FindAgent`) and switch to the Map tab. */
@@ -4881,14 +4913,21 @@ class ViewerHost(
         session.setRlvaTrustedOwners(updated)
     }
 
+    private fun applyRenderMemoryBudget(requestedVramMb: Int) {
+        val budget = RenderMemoryBudget.forVramBudgetMb(requestedVramMb, deviceMemoryProfile)
+        sharedRenderPool.applyBudget(budget)
+        meshes.updateCacheLimits(
+            maxRawCacheBytes = budget.maxRawMeshCacheBytes,
+            maxDecodedEntries = budget.maxDecodedMeshEntries,
+        )
+        materials.updateCacheLimits(budget.maxMaterialCacheBytes)
+        sculpts.updateCacheLimits(budget.maxSculptCacheBytes)
+    }
+
     fun setVramBudgetMb(mb: Int) {
         prefs.vramBudgetMb = mb
         vramBudgetMb.value = prefs.vramBudgetMb
-        sharedRenderPool.updateVramBudgetMb(
-            vramBudgetMb = prefs.vramBudgetMb,
-            maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
-            totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
-        )
+        applyRenderMemoryBudget(prefs.vramBudgetMb)
     }
 
     fun setMaxTextureDimension(dimension: Int) {
@@ -5158,7 +5197,8 @@ class ViewerHost(
      * Persists [toneUri] for [channel], increments its Android notification channel revision
      * counter, creates the new versioned channel preserving OS customizations, and deletes the
      * prior channel ID so API 26+ devices immediately play the new tone. Returns early without
-     * rotating when the normalized tone matches the currently active tone.
+     * rotating when the normalized tone matches the currently active tone and the OS channel
+     * sound has not been overridden.
      */
     fun setNotificationTone(channel: BackgroundNotificationChannel, toneUri: String?) {
         val cleanUri = normalizeNotificationToneUri(toneUri)
@@ -5168,11 +5208,20 @@ class ViewerHost(
             prefs.notificationToneUri(channel.channelId)
         }
         val currentUri = normalizeNotificationToneUri(currentRaw)
-        if (cleanUri == currentUri) return
         val previousRevision = (
             notificationChannelRevisions.value[channel]
                 ?: prefs.notificationChannelRevision(channel.channelId)
             ).coerceAtLeast(1)
+        if (
+            cleanUri == currentUri &&
+            backgroundNotifications.currentChannelSoundMatches(
+                channel = channel,
+                revision = previousRevision,
+                expectedToneUri = cleanUri,
+            )
+        ) {
+            return
+        }
         val nextRevision = previousRevision + 1
         prefs.setNotificationToneUri(channel.channelId, cleanUri)
         prefs.setNotificationChannelRevision(channel.channelId, nextRevision)
@@ -6099,11 +6148,7 @@ class ViewerHost(
         ssaoQuality.value = prefs.ssaoQuality
         ssrEnabled.value = prefs.ssrEnabled
         vramBudgetMb.value = prefs.vramBudgetMb
-        sharedRenderPool.updateVramBudgetMb(
-            vramBudgetMb = prefs.vramBudgetMb,
-            maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
-            totalDeviceRamBytes = memoryBudgetProfile.totalDeviceRamBytes,
-        )
+        applyRenderMemoryBudget(prefs.vramBudgetMb)
         maxTextureDimension.value = prefs.maxTextureDimension
         val prevTexDim = textures.maxDimension
         textures.updateMaxDimension(prefs.maxTextureDimension)
@@ -6807,8 +6852,45 @@ class ViewerHost(
         chatTranslationWifiOnly.value = wifiOnly
     }
 
+    fun defaultChatLogDisplayWindow(): Int = if (deviceTier == DeviceTier.CONSTRAINED) {
+        ChatLogStore.CONSTRAINED_DISPLAY_WINDOW
+    } else {
+        ChatLogStore.DEFAULT_DISPLAY_WINDOW
+    }
+
     suspend fun loadChatLogs(): List<ChatLogRecord> = withContext(Dispatchers.IO) {
         chatLogStore.loadAll(activeAccountKey(), legacyActiveAccountKey())
+    }
+
+    suspend fun loadChatLogWindow(
+        query: String = "",
+        channelKey: String = ChatLogStore.CHANNEL_ALL,
+        limit: Int = defaultChatLogDisplayWindow(),
+    ): ChatLogWindow = withContext(Dispatchers.IO) {
+        chatLogStore.loadWindow(
+            accountKey = activeAccountKey(),
+            query = query,
+            channelKey = channelKey,
+            limit = limit,
+            legacyAccountKey = legacyActiveAccountKey(),
+        )
+    }
+
+    suspend fun exportChatLogsToStream(
+        output: java.io.OutputStream,
+        query: String = "",
+        channelKey: String = ChatLogStore.CHANNEL_ALL,
+        channelLabel: String = "All Channels",
+    ): Int = withContext(Dispatchers.IO) {
+        chatLogStore.exportPlainText(
+            accountKey = activeAccountKey(),
+            output = output,
+            accountLabel = activeAccountLabel(),
+            query = query,
+            channelKey = channelKey,
+            channelLabel = channelLabel,
+            legacyAccountKey = legacyActiveAccountKey(),
+        )
     }
 
     suspend fun clearChatLogs() = withContext(Dispatchers.IO) {

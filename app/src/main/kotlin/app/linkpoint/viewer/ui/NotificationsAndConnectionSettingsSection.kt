@@ -6,8 +6,6 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.media.AudioAttributes
-import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
@@ -130,11 +128,17 @@ internal fun KeywordAlertsSettingsPanel(
         resolveNotificationToneTitle(ctx, storedTone, defaultToneLabel, silentToneLabel)
     }
 
-    var activePreviewRingtone by remember { mutableStateOf<Ringtone?>(null) }
-    DisposableEffect(Unit) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) {
+                host.stopNotificationTonePreview()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
-            val _ = runCatching { activePreviewRingtone?.stop() }
-            activePreviewRingtone = null
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            host.stopNotificationTonePreview()
         }
     }
 
@@ -162,6 +166,7 @@ internal fun KeywordAlertsSettingsPanel(
     val previewCd = stringResource(R.string.sound_notif_preview_cd, keywordAlertsTitle)
 
     fun launchTonePicker() {
+        host.stopNotificationTonePreview()
         val defaultUri = runCatching {
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         }.getOrNull() ?: Settings.System.DEFAULT_NOTIFICATION_URI
@@ -184,28 +189,7 @@ internal fun KeywordAlertsSettingsPanel(
     }
 
     fun previewTone() {
-        val _ = runCatching { activePreviewRingtone?.stop() }
-        activePreviewRingtone = null
-        if (isSilent) return
-        val defaultUri = runCatching {
-            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        }.getOrNull()
-        val requestedUri = storedTone?.takeIf { it.isNotBlank() }?.let { raw ->
-            runCatching { raw.toUri() }.getOrNull()
-        }
-        val ringtone = runCatching {
-            requestedUri?.let { RingtoneManager.getRingtone(ctx, it) }
-        }.getOrNull() ?: runCatching {
-            defaultUri?.let { RingtoneManager.getRingtone(ctx, it) }
-        }.getOrNull() ?: return
-        val _ = runCatching {
-            ringtone.audioAttributes = AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                .build()
-            ringtone.play()
-            activePreviewRingtone = ringtone
-        }
+        val _ = host.previewNotificationTone(channel)
     }
 
     fun openChannelSettings() {
