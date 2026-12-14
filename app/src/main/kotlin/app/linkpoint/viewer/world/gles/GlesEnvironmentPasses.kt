@@ -77,6 +77,8 @@ internal class GlesEnvironmentPasses(
     private var terrainLastBuildNanos = 0L
     private val detailGlIds = IntArray(4)
     private val detailApplied = BooleanArray(4)
+    private val detailIds = arrayOfNulls<UUID>(4)
+    private val detailIsPreview = BooleanArray(4)
 
     // ---- Water ----
     private var waterVbo = 0
@@ -187,15 +189,14 @@ internal class GlesEnvironmentPasses(
         nowNanos: Long,
     ) {
         if (info != null) {
-            for (i in 0..3) {
-                val id = info.detailTextureIds[i]
-                if (id == FaceAppearance.NULL_ID) continue
-                val tex = textures.get(id)
-                if (tex != null) {
-                    detailGlIds[i] = tex.glId
-                    detailApplied[i] = true
-                }
-            }
+            reconcileGlesTerrainDetailSlots(
+                detailTextureIds = info.detailTextureIds,
+                detailGlIds = detailGlIds,
+                detailApplied = detailApplied,
+                detailIds = detailIds,
+                detailIsPreview = detailIsPreview,
+                resolveTexture = { id -> textures.get(id)?.let { it.glId to it.isPreviewMip } },
+            )
         }
         if (h.version == terrainShownVersion || h.patchCount == 0) return
         if (nowNanos - terrainLastBuildNanos < 1_000_000_000L && !h.isComplete) return
@@ -1171,6 +1172,23 @@ internal class GlesEnvironmentPasses(
         GLES20.glDepthMask(true)
     }
 
+    fun onBeforeDestroyTexture(
+        oldGlId: Int,
+        replacementGlId: Int?,
+    ) {
+        handleGlesTerrainDetailTextureDestroy(
+            oldGlId = oldGlId,
+            replacementGlId = replacementGlId,
+            detailGlIds = detailGlIds,
+            detailApplied = detailApplied,
+            detailIds = detailIds,
+            detailIsPreview = detailIsPreview,
+        )
+        if (oldGlId != 0 && waterNormalGlId == oldGlId) {
+            waterNormalGlId = replacementGlId?.takeIf { it != 0 } ?: 0
+        }
+    }
+
     fun destroy() {
         destroyShadowResources()
         terrainMesh?.destroy()
@@ -1179,6 +1197,13 @@ internal class GlesEnvironmentPasses(
             GLES20.glDeleteTextures(1, intArrayOf(terrainCompTex), 0)
             terrainCompTex = 0
         }
+        for (i in 0..3) {
+            detailGlIds[i] = 0
+            detailApplied[i] = false
+            detailIds[i] = null
+            detailIsPreview[i] = false
+        }
+        waterNormalGlId = 0
         val bufs =
             intArrayOf(skyVbo, skyIbo, waterVbo, waterIbo, particleVbo, particleIbo, weatherVbo, weatherIbo)
                 .filter {
@@ -1715,4 +1740,69 @@ internal class GlesHudPass(
     }
 
     fun destroy() = clearMembers()
+}
+
+internal fun reconcileGlesTerrainDetailSlots(
+    detailTextureIds: List<UUID>,
+    detailGlIds: IntArray,
+    detailApplied: BooleanArray,
+    detailIds: Array<UUID?>,
+    detailIsPreview: BooleanArray,
+    resolveTexture: (UUID) -> Pair<Int, Boolean>?,
+) {
+    for (i in 0..3) {
+        val id = detailTextureIds.getOrNull(i) ?: FaceAppearance.NULL_ID
+        if (id == FaceAppearance.NULL_ID) {
+            detailGlIds[i] = 0
+            detailApplied[i] = false
+            detailIds[i] = null
+            detailIsPreview[i] = false
+            continue
+        }
+        if (detailIds[i] != id) {
+            detailGlIds[i] = 0
+            detailApplied[i] = false
+            detailIds[i] = id
+            detailIsPreview[i] = false
+        }
+        if (detailApplied[i] && detailGlIds[i] != 0 && !detailIsPreview[i]) continue
+        val resolved = resolveTexture(id)
+        if (resolved == null || resolved.first == 0) {
+            detailGlIds[i] = 0
+            detailApplied[i] = false
+            detailIsPreview[i] = false
+            continue
+        }
+        val (glId, isPreview) = resolved
+        detailGlIds[i] = glId
+        detailApplied[i] = true
+        detailIds[i] = id
+        detailIsPreview[i] = isPreview
+    }
+}
+
+internal fun handleGlesTerrainDetailTextureDestroy(
+    oldGlId: Int,
+    replacementGlId: Int?,
+    detailGlIds: IntArray,
+    detailApplied: BooleanArray,
+    detailIds: Array<UUID?>,
+    detailIsPreview: BooleanArray,
+) {
+    if (oldGlId == 0) return
+    val validReplacement = replacementGlId?.takeIf { it != 0 }
+    for (i in 0..3) {
+        if (detailGlIds[i] == oldGlId) {
+            if (validReplacement != null) {
+                detailGlIds[i] = validReplacement
+                detailApplied[i] = true
+                detailIsPreview[i] = false
+            } else {
+                detailGlIds[i] = 0
+                detailApplied[i] = false
+                detailIds[i] = null
+                detailIsPreview[i] = false
+            }
+        }
+    }
 }

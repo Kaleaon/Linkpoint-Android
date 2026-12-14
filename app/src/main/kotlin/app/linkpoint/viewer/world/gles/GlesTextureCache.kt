@@ -41,6 +41,13 @@ internal class GlesTextureCache(
     private val uploadPool = sharedPool?.textureStagingPool ?: NativeBufferPool(maxTotalRetainedBytes = 8L * 1024L * 1024L)
     private var preferCompactOpaqueRgb565: Boolean = false
 
+    /**
+     * Invoked immediately before [deleteGlTexture] is called for a live GL texture (preview-mip
+     * promotion, LRU eviction, or media texture replacement/pruning) so passes holding cached
+     * GL texture IDs can rebind or clear them before deletion.
+     */
+    var onBeforeDestroyTexture: ((textureId: UUID, oldGlId: Int, replacementGlId: Int?) -> Unit)? = null
+
     init {
         fetcher.configureCompression(TextureCompressionProfile.UNCOMPRESSED, null)
     }
@@ -61,10 +68,26 @@ internal class GlesTextureCache(
             }
         }
 
-        override fun destroyPromotedPreview(id: UUID, oldTexture: GlesTexture, replacement: GlesTexture) = deleteGlTexture(oldTexture.glId)
-        override fun destroyReplacedMedia(id: UUID, oldTexture: GlesTexture, replacement: GlesTexture) = deleteGlTexture(oldTexture.glId)
-        override fun destroyPrunedMedia(id: UUID, oldTexture: GlesTexture) = deleteGlTexture(oldTexture.glId)
-        override fun destroyEvictedTexture(id: UUID, oldTexture: GlesTexture) = deleteGlTexture(oldTexture.glId)
+        override fun destroyPromotedPreview(id: UUID, oldTexture: GlesTexture, replacement: GlesTexture) {
+            onBeforeDestroyTexture?.invoke(id, oldTexture.glId, replacement.glId.takeIf { it != 0 })
+            deleteGlTexture(oldTexture.glId)
+        }
+
+        override fun destroyReplacedMedia(id: UUID, oldTexture: GlesTexture, replacement: GlesTexture) {
+            onBeforeDestroyTexture?.invoke(id, oldTexture.glId, replacement.glId.takeIf { it != 0 })
+            deleteGlTexture(oldTexture.glId)
+        }
+
+        override fun destroyPrunedMedia(id: UUID, oldTexture: GlesTexture) {
+            onBeforeDestroyTexture?.invoke(id, oldTexture.glId, null)
+            deleteGlTexture(oldTexture.glId)
+        }
+
+        override fun destroyEvictedTexture(id: UUID, oldTexture: GlesTexture) {
+            onBeforeDestroyTexture?.invoke(id, oldTexture.glId, null)
+            deleteGlTexture(oldTexture.glId)
+        }
+
         override fun destroyOnTeardown(texture: GlesTexture) = deleteGlTexture(texture.glId)
     }
 

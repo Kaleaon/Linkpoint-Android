@@ -1,0 +1,87 @@
+package app.linkpoint.viewer.world
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Pins the lit Filament terrain material (`materials/terrain.mat`) and confirms manual single-light
+ * uniforms and vertex varyings were removed so terrain receives Filament's scene lighting, sun/spot
+ * shadows, and IBL.
+ */
+class TerrainMaterialTest {
+
+    private fun materialsDir(): File {
+        val prop = System.getProperty("linkpoint.materials.dir")
+        val candidates = listOfNotNull(
+            prop?.let { File(it) },
+            File("materials"),
+            File("../materials"),
+        )
+        return candidates.firstOrNull { it.isDirectory }
+            ?: throw AssertionError("materials dir not found; tried: ${candidates.joinToString()}")
+    }
+
+    private fun worldFile(name: String): String {
+        val candidates = listOf(
+            File("src/main/kotlin/app/linkpoint/viewer/world/$name"),
+            File("app/src/main/kotlin/app/linkpoint/viewer/world/$name"),
+        )
+        val f = candidates.firstOrNull { it.isFile }
+            ?: throw AssertionError("$name not found; tried: ${candidates.joinToString()}")
+        return f.readText()
+    }
+
+    private fun terrainMat(): String {
+        val f = File(materialsDir(), "terrain.mat")
+        assertTrue("terrain.mat missing under ${materialsDir()}", f.isFile)
+        return f.readText()
+    }
+
+    @Test
+    fun terrainMaterialUsesLitShadingAndMattePbrParameters() {
+        val src = terrainMat()
+        assertTrue("terrain.mat must use shadingModel : lit", src.contains("shadingModel : lit"))
+        assertFalse("terrain.mat must not use shadingModel : unlit", src.contains("shadingModel : unlit"))
+        assertTrue("terrain.mat must require uv0 and tangents", src.contains("requires : [ uv0, tangents ]"))
+        assertTrue("terrain.mat must set matte roughness 0.95", src.contains("material.roughness = 0.95;"))
+        assertTrue("terrain.mat must set dielectric metallic 0.0", src.contains("material.metallic = 0.0;"))
+    }
+
+    @Test
+    fun terrainMaterialDecodesBlendedAlbedoFromSrgbToLinear() {
+        val src = terrainMat()
+        assertTrue("terrain.mat must define srgbToLinear helper", src.contains("vec3 srgbToLinear(vec3 c)"))
+        assertTrue("srgbToLinear must use 0.04045 threshold", src.contains("0.04045"))
+        assertTrue("srgbToLinear must use 12.92 low-range divisor", src.contains("12.92"))
+        assertTrue("srgbToLinear must use 0.055 / 1.055 high-range curve", src.contains("0.055") && src.contains("1.055"))
+        assertTrue("srgbToLinear must use 2.4 exponent", src.contains("2.4"))
+        assertTrue(
+            "terrain.mat must decode blended albedo into material.baseColor",
+            src.contains("material.baseColor = vec4(srgbToLinear(albedo), 1.0);"),
+        )
+    }
+
+    @Test
+    fun terrainMaterialRemovesManualLightUniformsAndVertexBlock() {
+        val src = terrainMat()
+        assertFalse("terrain.mat must not declare uLightPos", src.contains("uLightPos"))
+        assertFalse("terrain.mat must not declare uLightColor", src.contains("uLightColor"))
+        assertFalse("terrain.mat must not declare uAmbientColor", src.contains("uAmbientColor"))
+        assertFalse("terrain.mat must not declare custom variables block", src.contains("variables :"))
+        assertFalse("terrain.mat must not declare a vertex shader block", src.contains("vertex {"))
+    }
+
+    @Test
+    fun filamentRenderersNoLongerPushManualTerrainLightUniforms() {
+        val terrainKt = worldFile("Terrain.kt")
+        assertFalse("Terrain.kt must not write uLightPos", terrainKt.contains("\"uLightPos\""))
+        assertFalse("Terrain.kt must not write uLightColor", terrainKt.contains("\"uLightColor\""))
+        assertFalse("Terrain.kt must not write uAmbientColor", terrainKt.contains("\"uAmbientColor\""))
+        assertFalse("Terrain.kt must not expose setLight", terrainKt.contains("fun setLight("))
+
+        val worldRendererKt = worldFile("WorldRenderer.kt")
+        assertFalse("WorldRenderer.kt must not call terrain.setLight", worldRendererKt.contains("terrain.setLight("))
+    }
+}
