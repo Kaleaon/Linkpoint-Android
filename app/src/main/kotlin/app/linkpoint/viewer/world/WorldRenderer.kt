@@ -910,10 +910,17 @@ class WorldRenderer(
 
     /** Configure GPU texture VRAM cap in megabytes. */
     override fun setVramBudgetMb(mb: Int) {
-        // Heap-clamped like the CPU pools: an unclamped 256MB GPU budget on a
-        // 256MB-heap device is the LMK shape of issue #37.
-        gpuTextures.budgetBytes = effectiveVramBudgetMb(mb, Runtime.getRuntime().maxMemory()).toLong() * 1024L * 1024L
-        sharedPool.updateVramBudgetMb(mb)
+        // Heap- and physical-RAM-clamped like the CPU pools: an unclamped 256MB GPU budget on a
+        // 256MB-heap or 2–4 GB physical-RAM device is the LMK shape of issue #37.
+        val (totalMemBytes, isLowRam) = DeviceCapabilityProbe.probeMemory(context)
+        gpuTextures.budgetBytes = effectiveVramBudgetMb(
+            requestedMb = mb,
+            maxHeapBytes = Runtime.getRuntime().maxMemory(),
+            totalMemBytes = totalMemBytes,
+            isLowRamDevice = isLowRam,
+        ).toLong() * 1024L * 1024L
+        sharedPool.configureDeviceMemory(totalMemBytes, isLowRam)
+        sharedPool.updateVramBudgetMb(mb, totalMemBytes, isLowRam)
     }
 
     /** Configure max avatar complexity (ARC) and per-avatar JellyDoll overrides. */

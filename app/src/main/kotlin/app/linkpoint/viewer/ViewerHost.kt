@@ -161,6 +161,7 @@ import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
 import app.linkpoint.viewer.data.StreamingCacheController
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.data.bootstrapFirstLaunchGraphicsPreset
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
@@ -186,6 +187,8 @@ import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.CapturedSnapshot
+import app.linkpoint.viewer.world.DeviceCapabilityProbe
+import app.linkpoint.viewer.world.DeviceCapabilityProfile
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
@@ -1191,6 +1194,13 @@ class ViewerHost(
     /** Active per-pack [LpLayoutState] managed by [LpLayoutPackSwitcher] and persisted via `mergeSave`. */
     val layoutState: StateFlow<LpLayoutState> = layoutPackController.layoutState
 
+    /** Hardware capability profile probed at startup without opening EGL or Vulkan. */
+    val deviceCapabilityProfile: DeviceCapabilityProfile = DeviceCapabilityProbe.probe(app)
+
+    init {
+        val _ = bootstrapFirstLaunchGraphicsPreset(prefs, recommendedGraphicsPreset)
+    }
+
     /** Dynamic-sky IBL flag (design §6): on by default; Settings → Graphics toggles it. */
     val dynamicSkyIbl = MutableStateFlow(prefs.dynamicSkyIbl)
 
@@ -1716,6 +1726,10 @@ class ViewerHost(
 
     /** Session-scoped texture, geometry, and pre-packed vertex/index pool preserved across backend swaps. */
     val sharedRenderPool = SharedRenderResourcePool().apply {
+        configureDeviceMemory(
+            totalMemBytes = deviceCapabilityProfile.totalRamBytes,
+            isLowRamDevice = deviceCapabilityProfile.isLowRamDevice,
+        )
         updateVramBudgetMb(prefs.vramBudgetMb)
     }
 
@@ -5246,6 +5260,10 @@ class ViewerHost(
         antiAliasingMode = antiAliasingMode.value,
         ssaoQuality = ssaoQuality.value,
         ssrEnabled = ssrEnabled.value,
+        keepWorldSceneInBackground = keepWorldSceneInBackground.value,
+        predictiveTexturePreloading = predictiveTexturePreloading.value,
+        auroraGodRaysEnabled = auroraSettings.value.godRaysEnabled,
+        auroraSkyEnabled = auroraSettings.value.skyAuroraEnabled,
     )
 
     fun applyGraphicsSnapshot(snapshot: GraphicsQualitySnapshot) {
@@ -5266,6 +5284,10 @@ class ViewerHost(
         setAntiAliasingMode(s.antiAliasingMode)
         setSsaoQuality(s.ssaoQuality)
         setSsrEnabled(s.ssrEnabled)
+        setKeepWorldSceneInBackground(s.keepWorldSceneInBackground)
+        setPredictiveTexturePreloading(s.predictiveTexturePreloading)
+        setAuroraGodRaysEnabled(s.auroraGodRaysEnabled)
+        setAuroraSkyEnabled(s.auroraSkyEnabled)
     }
 
     fun applyGraphicsPreset(preset: GraphicsPreset) {
