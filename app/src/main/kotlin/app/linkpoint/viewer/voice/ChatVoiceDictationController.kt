@@ -255,17 +255,12 @@ class ChatVoiceDictationController(
 
     private var client: SpeechRecognizerClient? = null
     private var voiceMicTemporarilyMuted = false
+    private var stopRequested = false
     private var sequenceCounter = 0L
 
     private val callback = object : SpeechRecognitionCallback {
         override fun onReadyForSpeech() {
-            val current = _state.value
-            if (current !is DictationState.Listening) {
-                _state.value = DictationState.Listening(
-                    partialText = "",
-                    voiceMicTemporarilyMuted = voiceMicTemporarilyMuted,
-                )
-            }
+            if (_state.value !is DictationState.Listening) return
         }
 
         override fun onPartialResults(text: String) {
@@ -279,6 +274,8 @@ class ChatVoiceDictationController(
         }
 
         override fun onResults(text: String) {
+            if (_state.value !is DictationState.Listening) return
+            stopRequested = false
             restoreVoiceMicIfNeeded()
             val trimmed = text.trim()
             if (trimmed.isEmpty()) {
@@ -297,11 +294,9 @@ class ChatVoiceDictationController(
         }
 
         override fun onError(errorCode: Int) {
+            if (_state.value !is DictationState.Listening) return
+            stopRequested = false
             restoreVoiceMicIfNeeded()
-            // ERROR_CLIENT often fires when cancel() is triggered programmatically; stay Idle if not listening.
-            if (errorCode == SpeechRecognizer.ERROR_CLIENT && _state.value is DictationState.Idle) {
-                return
-            }
             _state.value = DictationState.Error(
                 errorCode = errorCode,
                 message = mapErrorMessage(errorCode),
@@ -314,6 +309,7 @@ class ChatVoiceDictationController(
     /** Begins listening for speech, temporarily muting live spatial voice if needed. */
     fun startListening(languageTag: String? = null) {
         if (_state.value is DictationState.Listening) return
+        stopRequested = false
 
         if (voiceMicCoordinator?.isVoiceMicLive() == true) {
             voiceMicCoordinator.setVoiceMicMuted(true)
@@ -344,9 +340,15 @@ class ChatVoiceDictationController(
     /**
      * Signals the recognizer to finish capturing audio and emit any final transcript.
      * If no speech has been captured yet, the recognizer will deliver either a result or an error.
+     * A second call while still listening escalates to [cancel] in case the service is unresponsive.
      */
     fun stopListening() {
         if (_state.value !is DictationState.Listening) return
+        if (stopRequested) {
+            cancel()
+            return
+        }
+        stopRequested = true
         try {
             client?.stopListening()
         } catch (_: RuntimeException) {
@@ -357,6 +359,7 @@ class ChatVoiceDictationController(
     /** Immediately aborts any active dictation session and restores spatial voice mic state. */
     fun cancel() {
         val wasListening = _state.value is DictationState.Listening
+        stopRequested = false
         _state.value = DictationState.Idle
         restoreVoiceMicIfNeeded()
         if (wasListening) {
@@ -376,6 +379,7 @@ class ChatVoiceDictationController(
 
     /** Releases the underlying [SpeechRecognizerClient] and restores any muted voice state. */
     fun release() {
+        stopRequested = false
         _state.value = DictationState.Idle
         restoreVoiceMicIfNeeded()
         val active = client

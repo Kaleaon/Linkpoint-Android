@@ -727,7 +727,7 @@ fun WorldChatBar(
     var inputFocused by remember { mutableStateOf(false) }
     var commandError by rememberSaveable { mutableStateOf<String?>(null) }
     var dictationBaseText by rememberSaveable { mutableStateOf("") }
-    var lastHandledDictationSeq by remember { mutableLongStateOf(0L) }
+    var lastHandledDictationSeq by remember(dictationController) { mutableLongStateOf(0L) }
 
     val coalescer = remember { ChatAnnouncementCoalescer() }
     var liveChatAnnouncement by remember { mutableStateOf("") }

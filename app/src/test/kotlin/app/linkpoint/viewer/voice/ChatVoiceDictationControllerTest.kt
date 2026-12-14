@@ -275,4 +275,93 @@ class ChatVoiceDictationControllerTest {
         controller.onDestroy(owner)
         assertEquals(1, client.destroyCalls)
     }
+
+    @Test
+    fun lateCallbacksAfterCancelAreIgnoredAndKeepStateIdle() {
+        val client = FakeSpeechRecognizerClient()
+        val controller = ChatVoiceDictationController(clientFactory = { client })
+
+        controller.startListening()
+        controller.cancel()
+        assertEquals(DictationState.Idle, controller.state.value)
+
+        client.activeCallback?.onReadyForSpeech()
+        assertEquals("Late onReadyForSpeech after cancel must stay Idle", DictationState.Idle, controller.state.value)
+
+        client.activeCallback?.onPartialResults("stale partial")
+        assertEquals("Late onPartialResults after cancel must stay Idle", DictationState.Idle, controller.state.value)
+
+        client.activeCallback?.onResults("stale final transcript")
+        assertEquals("Late onResults after cancel must stay Idle", DictationState.Idle, controller.state.value)
+
+        client.activeCallback?.onError(SpeechRecognizer.ERROR_NO_MATCH)
+        assertEquals("Late onError after cancel must stay Idle", DictationState.Idle, controller.state.value)
+
+        client.activeCallback?.onError(SpeechRecognizer.ERROR_CLIENT)
+        assertEquals("Late ERROR_CLIENT after cancel must stay Idle", DictationState.Idle, controller.state.value)
+    }
+
+    @Test
+    fun trailingErrorOrCallbacksAfterOnResultsDoNotClobberCompletedResult() {
+        val client = FakeSpeechRecognizerClient()
+        val controller = ChatVoiceDictationController(clientFactory = { client })
+
+        controller.startListening()
+        client.activeCallback?.onResults("Hello world")
+        val completed = controller.state.value as DictationState.Result
+        assertEquals("Hello world", completed.finalText)
+
+        client.activeCallback?.onError(SpeechRecognizer.ERROR_NO_MATCH)
+        assertEquals(
+            "Trailing onError after onResults must not clobber completed Result",
+            completed,
+            controller.state.value,
+        )
+
+        client.activeCallback?.onReadyForSpeech()
+        assertEquals(completed, controller.state.value)
+
+        client.activeCallback?.onResults("Duplicate transcript")
+        assertEquals(
+            "Duplicate onResults after completion must be ignored",
+            completed,
+            controller.state.value,
+        )
+    }
+
+    @Test
+    fun secondStopListeningEscalatesToCancelAndResetsForNextSession() {
+        val client = FakeSpeechRecognizerClient()
+        val voiceMic = FakeVoiceMicCoordinator(sessionActive = true, muted = false)
+        val controller = ChatVoiceDictationController(
+            clientFactory = { client },
+            voiceMicCoordinator = voiceMic,
+        )
+
+        controller.startListening()
+        assertTrue(voiceMic.muted)
+
+        // First stopListening delegates to recognizer
+        controller.stopListening()
+        assertEquals(1, client.stopCalls)
+        assertEquals(0, client.cancelCalls)
+        assertTrue(controller.state.value is DictationState.Listening)
+
+        // Second stopListening while still listening escalates to cancel()
+        controller.stopListening()
+        assertEquals(1, client.stopCalls)
+        assertEquals(1, client.cancelCalls)
+        assertEquals(DictationState.Idle, controller.state.value)
+        assertFalse("Escalated cancel must restore temporarily muted voice mic", voiceMic.muted)
+
+        // Subsequent session starts with stopRequested reset, so first stop delegates cleanly again
+        controller.startListening()
+        controller.stopListening()
+        assertEquals(2, client.stopCalls)
+        assertEquals(1, client.cancelCalls)
+        assertTrue(controller.state.value is DictationState.Listening)
+
+        client.activeCallback?.onResults("Completed after stop")
+        assertTrue(controller.state.value is DictationState.Result)
+    }
 }
