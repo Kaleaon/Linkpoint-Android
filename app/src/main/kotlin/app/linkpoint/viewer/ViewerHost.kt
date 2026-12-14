@@ -1452,6 +1452,18 @@ class ViewerHost(
     /** True while at least one UI Activity is started; message notifications post only when false. */
     val appInForeground: StateFlow<Boolean> = lifecycleTracker.appInForeground
 
+    private val autoReconnectController = AutoReconnectController(
+        scope = scope,
+        networkMonitor = networkMonitor,
+        maxAttempts = ReconnectBackoff.MAX_ATTEMPTS,
+        baseDelayMs = ReconnectBackoff.BASE_DELAY_MS,
+        maxDelayMs = ReconnectBackoff.MAX_DELAY_MS,
+        delayCalculator = { attempt -> ReconnectBackoff.computeDelayMs(attempt - 1) },
+    )
+
+    /** Observable bounded exponential-backoff auto-reconnect state for UI banners and ViewerService. */
+    val autoReconnectState: StateFlow<AutoReconnectState> = autoReconnectController.state
+
     /** Channel-separated, InboxStyle background notification manager with deep-link routing. */
     val backgroundNotifications = BackgroundNotificationManager(
         context = app,
@@ -1471,6 +1483,23 @@ class ViewerHost(
         },
         notifyChatBubbles = notifyChatBubbles,
         keywordMatcherProvider = ::currentKeywordMatcher,
+        autoReconnectState = autoReconnectState,
+        willAutoReconnect = {
+            val reconnectAlreadyScheduled =
+                isAutoReconnectActive() &&
+                    userWantsConnected &&
+                    autoReconnect.value &&
+                    !userInitiatedLogout &&
+                    !lastDisconnectWasKick
+            val canStartAutoReconnect =
+                wasConnected &&
+                    userWantsConnected &&
+                    autoReconnect.value &&
+                    !userInitiatedLogout &&
+                    !lastDisconnectWasKick &&
+                    canAutoReconnect()
+            reconnectAlreadyScheduled || canStartAutoReconnect
+        },
     )
 
     /** Called from Activity.onStart() to keep foreground state and AgentPause/AgentResume in sync. */
@@ -1680,17 +1709,6 @@ class ViewerHost(
     @Volatile private var wasConnected = false
 
     @Volatile private var lastDisconnectWasKick = false
-    private val autoReconnectController = AutoReconnectController(
-        scope = scope,
-        networkMonitor = networkMonitor,
-        maxAttempts = ReconnectBackoff.MAX_ATTEMPTS,
-        baseDelayMs = ReconnectBackoff.BASE_DELAY_MS,
-        maxDelayMs = ReconnectBackoff.MAX_DELAY_MS,
-        delayCalculator = { attempt -> ReconnectBackoff.computeDelayMs(attempt - 1) },
-    )
-
-    /** Observable bounded exponential-backoff auto-reconnect state for UI banners and ViewerService. */
-    val autoReconnectState: StateFlow<AutoReconnectState> = autoReconnectController.state
 
     /** Active 3D rendering backend (Filament PBR or Lumiya-inspired OpenGL ES 3.0/2.0). */
     val renderEngineBackend = MutableStateFlow(
@@ -1819,6 +1837,9 @@ class ViewerHost(
 
     /** Set when the resident starts or opens an ad-hoc conference; ChatScreen opens it in Messages. */
     val conferenceTarget = MutableStateFlow<Pair<UUID, String>?>(null)
+
+    /** In-memory per-thread chat drafts preserved across tabs, threads, rotations, and reconnects. */
+    val chatDrafts = ChatDraftStore()
 
     /** One-shot request to open ChatScreen on a specific sub-tab (`0` = Local, `1` = Messages, `2` = Groups). */
     val chatTabTarget = MutableStateFlow<Pair<Long, Int>?>(null)
@@ -2167,9 +2188,11 @@ class ViewerHost(
                             localHoverHeight.value = if (kotlin.math.abs(serverHover) < 0.004f) 0f else serverHover
                         }
                     }
-                    aoProfile.value = prefs.loadAoProfile(activeAccountKey())
+                    val accountKey = activeAccountKey()
+                    chatDrafts.bindAccount(accountKey)
+                    aoProfile.value = prefs.loadAoProfile(accountKey)
                     assetBlacklistStore.loadPermanent(
-                        entries = prefs.loadAssetBlacklist(activeAccountKey()),
+                        entries = prefs.loadAssetBlacklist(accountKey),
                         clearTemporary = true,
                         selfAvatarId = session.selfId,
                     )
@@ -2229,6 +2252,7 @@ class ViewerHost(
                     } else if (SessionLifecycleTracker.shouldStopService(st, willAutoReconnect, explicitDisconnect = userInitiatedLogout)) {
                         stopSessionForegroundService()
                     }
+                    val wasUserInitiatedLogout = userInitiatedLogout
                     userInitiatedLogout = false
                     lastDisconnectWasKick = false
                     hoverSyncJob?.cancel()
@@ -2252,7 +2276,13 @@ class ViewerHost(
                     assetBlacklistStore.clearTemporary()
                     pendingMapRegionQuery.value = null
                     if (!willAutoReconnect) {
-                        clearSessionNotifications()
+                        if (wasUserInitiatedLogout) {
+                            clearSessionNotifications()
+                        } else {
+                            backgroundNotifications.failPendingDirectRepliesAfter {
+                                clearSessionNotifications()
+                            }
+                        }
                     }
                     uiSoundPolicy.resetCooldowns()
                     silencedIncomingCallId.value = null
@@ -2525,7 +2555,9 @@ class ViewerHost(
                             userWantsConnected = false
                             autoReconnectController.cancel()
                             stopViewerService()
-                            clearSessionNotifications()
+                            backgroundNotifications.failPendingDirectRepliesAfter {
+                                clearSessionNotifications()
+                            }
                             session.clearReconnectSnapshot()
                         }
                         if (!userInitiatedLogout) {
@@ -3529,12 +3561,16 @@ class ViewerHost(
                         loginUiState = { loginUi.value },
                         onNeedsMfa = {
                             stopViewerService()
-                            clearSessionNotifications()
+                            backgroundNotifications.failPendingDirectRepliesAfter {
+                                clearSessionNotifications()
+                            }
                             session.clearReconnectSnapshot()
                         },
                         onPermanentFailure = {
                             stopViewerService()
-                            clearSessionNotifications()
+                            backgroundNotifications.failPendingDirectRepliesAfter {
+                                clearSessionNotifications()
+                            }
                             session.clearReconnectSnapshot()
                         },
                         onTimeoutCleanup = {
@@ -3551,7 +3587,9 @@ class ViewerHost(
                 if (session.state.value == ConnectionState.DISCONNECTED) {
                     stopViewerService()
                 }
-                clearSessionNotifications()
+                backgroundNotifications.failPendingDirectRepliesAfter {
+                    clearSessionNotifications()
+                }
                 session.clearReconnectSnapshot()
             },
         )
@@ -3661,6 +3699,7 @@ class ViewerHost(
         if (userInitiated) {
             userInitiatedLogout = true
             lastDisconnectNotice.value = null
+            chatDrafts.clearAll()
         }
         quickRoutineRunner.stop("Session ended")
         outboundChatQueue.clear()
