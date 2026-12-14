@@ -235,10 +235,11 @@ fun QuickPrefsDrawer(
                     Triple(UiSoundCategory.CAMERA_AND_UI, R.string.world_quick_prefs_audio_camera, "camera_ui"),
                 )
                 for ((category, labelRes, tagSuffix) in quickAudioCategories) {
-                    val enabled = audioCfg.isCategoryEnabled(category)
+                    val categoryEnabled = audioCfg.isCategoryEnabled(category)
                     ThemedChip(
-                        selected = enabled && audioCfg.uiSoundsOn,
-                        onClick = { host.setAudio { it.withCategoryEnabled(category, !enabled) } },
+                        selected = categoryEnabled && audioCfg.uiSoundsOn,
+                        enabled = audioCfg.uiSoundsOn,
+                        onClick = { host.setAudio { it.withCategoryEnabled(category, !categoryEnabled) } },
                         label = { Text(stringResource(labelRes)) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)

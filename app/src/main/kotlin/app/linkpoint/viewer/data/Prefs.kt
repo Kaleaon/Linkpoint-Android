@@ -17,6 +17,7 @@ import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.KeywordAlertConfig
 import app.linkpoint.viewer.KeywordHighlightStyle
+import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.SsaoQuality
@@ -30,7 +31,9 @@ class Prefs(
 ) {
     constructor(
         context: Context,
-        deviceTierDefaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
+        deviceTierDefaults: DeviceTierDefaults =
+            ((context as? LinkpointApp) ?: (context.applicationContext as? LinkpointApp))?.deviceTierDefaults
+                ?: DeviceTierDefaults.STANDARD,
         defaultKeepWorldSceneInBackground: Boolean =
             deviceTierDefaults.keepWorldSceneInBackground && resolveDefaultKeepWorldSceneInBackground(context),
     ) : this(
@@ -49,14 +52,19 @@ class Prefs(
     /** Persisted BCP-47 language tag, or empty string for System default. */
     var appLanguageTag: String
         get() = sp.getString(KEY_APP_LANGUAGE_TAG, "") ?: ""
-        set(v) = sp.edit { putString(KEY_APP_LANGUAGE_TAG, v) }
+        set(v) = sp.edit {
+            putString(KEY_APP_LANGUAGE_TAG, v)
+            remove(KEY_APP_LOCALE_TAGS)
+        }
 
-    /** Persisted BCP-47 language tags for per-app locale wrapping on API 26–32 (empty = system default). */
-    var appLocaleTags: String
+    /** Read-only legacy BCP-47 language tags key kept only for one-time migration and backup fallback. */
+    val appLocaleTags: String
         get() = sp.getString(KEY_APP_LOCALE_TAGS, "") ?: ""
-        set(v) = sp.edit { putString(KEY_APP_LOCALE_TAGS, v) }
 
-    /** Whether legacy Prefs locale selection has been migrated to Android 13+ platform LocaleManager. */
+    /**
+     * One-time sentinel recording whether any legacy stored language tag has already been
+     * reconciled with platform [android.app.LocaleManager] on Android 13+ (API 33+).
+     */
     var appLocaleMigratedToPlatform: Boolean
         get() = sp.getBoolean(KEY_APP_LOCALE_MIGRATED_TO_PLATFORM, false)
         set(v) = sp.edit { putBoolean(KEY_APP_LOCALE_MIGRATED_TO_PLATFORM, v) }
@@ -70,6 +78,11 @@ class Prefs(
     var glassEffectsEnabled: Boolean
         get() = sp.getBoolean("glass_effects_enabled", deviceTierDefaults.glassEffectsEnabled)
         set(v) = sp.edit { putBoolean("glass_effects_enabled", v) }
+
+    /** Semantic Large Type typography scale (18sp body / 14sp small labels across all layout packs). */
+    var largeTypeEnabled: Boolean
+        get() = sp.getBoolean("large_type_enabled", false)
+        set(v) = sp.edit { putBoolean("large_type_enabled", v) }
     var gridKey: String
         get() {
             val stored = sp.getString("grid", "agni") ?: "agni"
@@ -456,9 +469,15 @@ class Prefs(
             }
         }
 
-        fun readAppLanguageTag(context: Context): String = context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE)
-            .getString(KEY_APP_LANGUAGE_TAG, "")
-            .orEmpty()
+        fun readAppLanguageTag(context: Context): String {
+            val sp = context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE)
+            val canonical = sp.getString(KEY_APP_LANGUAGE_TAG, "").orEmpty()
+            if (canonical.isNotBlank()) {
+                return app.linkpoint.viewer.locale.AppLocaleController.normalizeStoredTag(canonical)
+            }
+            val legacy = sp.getString(KEY_APP_LOCALE_TAGS, "").orEmpty()
+            return app.linkpoint.viewer.locale.AppLocaleController.normalizeStoredTag(legacy)
+        }
     }
 
     fun loadCustomGrids(): List<Grid> = Grid.decodeCustomList(sp.getString("custom_grids", null))
@@ -608,6 +627,21 @@ class Prefs(
         get() = sp.getInt("vram_budget_mb", deviceTierDefaults.vramBudgetMb).coerceIn(64, 1024)
         set(v) = sp.edit { putInt("vram_budget_mb", v.coerceIn(64, 1024)) }
 
+    /** Maximum decoded texture dimension in pixels ({128, 256, 512, 1024}, default 512). */
+    var maxTextureDimension: Int
+        get() = app.linkpoint.viewer.world.WorldRenderOptimization.clampMaxTextureDimension(
+            sp.getInt(
+                "max_texture_dimension",
+                app.linkpoint.viewer.world.WorldRenderOptimization.DEFAULT_MAX_TEXTURE_DIMENSION,
+            ),
+        )
+        set(v) = sp.edit {
+            putInt(
+                "max_texture_dimension",
+                app.linkpoint.viewer.world.WorldRenderOptimization.clampMaxTextureDimension(v),
+            )
+        }
+
     /** Max avatar render complexity (ARC) before JellyDoll fallback (20k..350k, default 120k). */
     var maxAvatarComplexity: Int
         get() = sp.getInt("max_avatar_complexity", deviceTierDefaults.maxAvatarComplexity)
@@ -729,6 +763,7 @@ class Prefs(
             putBoolean("dynamic_sky_ibl", s.dynamicSkyIbl)
             putBoolean("gpu_skinning_enabled", s.gpuSkinningEnabled)
             putInt("vram_budget_mb", s.vramBudgetMb)
+            putInt("max_texture_dimension", s.maxTextureDimension)
             putInt("max_avatar_complexity", s.maxAvatarComplexity)
             putString("anti_aliasing_mode", s.antiAliasingMode.key)
             putString("ssao_quality", s.ssaoQuality.key)
@@ -1283,6 +1318,41 @@ class Prefs(
         get() = sp.getBoolean("chat_logs_enabled", true)
         set(v) = sp.edit { putBoolean("chat_logs_enabled", v) }
 
+    /** Target BCP-47 language code for on-device chat translation (defaults to device locale or "en"). */
+    var chatTranslationTargetLanguage: String
+        get() {
+            val stored = sp.getString("chat_translation_target_lang", null)
+            return app.linkpoint.core.chat.SupportedTranslationLanguages.normalizeCode(stored)
+                ?: app.linkpoint.core.chat.SupportedTranslationLanguages.normalizeCode(java.util.Locale.getDefault().language)
+                ?: "en"
+        }
+        set(v) {
+            val normalized = app.linkpoint.core.chat.SupportedTranslationLanguages.normalizeCode(v) ?: "en"
+            sp.edit { putString("chat_translation_target_lang", normalized) }
+        }
+
+    /** Automatically translate incoming foreign-language local chat messages inline. */
+    var chatTranslationLocalAuto: Boolean
+        get() = sp.getBoolean("chat_translation_local_auto", false)
+        set(v) = sp.edit { putBoolean("chat_translation_local_auto", v) }
+
+    /** Comma-separated conversation IDs (e.g. `im:<uuid>`, `group:<uuid>`) with auto-translate enabled. */
+    var chatTranslationAutoThreadIds: Set<String>
+        get() {
+            val raw = sp.getString("chat_translation_auto_threads", "") ?: ""
+            if (raw.isBlank()) return emptySet()
+            return raw.split(',').mapNotNull { it.trim().takeIf { id -> id.isNotEmpty() } }.toSet()
+        }
+        set(v) {
+            val serialized = v.mapNotNull { it.trim().takeIf { id -> id.isNotEmpty() } }.sorted().joinToString(",")
+            sp.edit { putString("chat_translation_auto_threads", serialized) }
+        }
+
+    /** Require an unmetered Wi-Fi connection before automatically downloading ~30 MB ML Kit language packs. */
+    var chatTranslationWifiOnly: Boolean
+        get() = sp.getBoolean("chat_translation_wifi_only", true)
+        set(v) = sp.edit { putBoolean("chat_translation_wifi_only", v) }
+
     /** Resident display name presentation format (`display_only`, `display_and_username`, `legacy_only`). */
     var displayNameFormat: app.linkpoint.core.model.DisplayNameFormat
         get() = app.linkpoint.core.model.DisplayNameFormat.fromKey(
@@ -1632,10 +1702,32 @@ class Prefs(
             categories = appliedCategories,
             previousValues = captureSettingsSnapshot(appliedCategories),
         )
-        if (validatedEntries.isNotEmpty()) {
+        // Map legacy app_locale_tags backup entries into the canonical app_language_tag key
+        // so old backups import cleanly without keeping dual locale keys in SharedPreferences.
+        val legacyLocaleEntry = validatedEntries.remove(KEY_APP_LOCALE_TAGS) as? TypedPrefValue.StringVal
+        var clearLegacyLocaleKey = legacyLocaleEntry != null
+        if (legacyLocaleEntry != null) {
+            val existingCanonical = (validatedEntries[KEY_APP_LANGUAGE_TAG] as? TypedPrefValue.StringVal)?.value
+            if (existingCanonical.isNullOrBlank()) {
+                val mappedTag = app.linkpoint.viewer.locale.AppLocaleController.normalizeStoredTag(legacyLocaleEntry.value)
+                validatedEntries[KEY_APP_LANGUAGE_TAG] = TypedPrefValue.StringVal(mappedTag)
+            }
+        } else if (KEY_APP_LANGUAGE_TAG in validatedEntries) {
+            val canonicalRaw = (validatedEntries[KEY_APP_LANGUAGE_TAG] as? TypedPrefValue.StringVal)?.value
+            if (canonicalRaw != null) {
+                validatedEntries[KEY_APP_LANGUAGE_TAG] = TypedPrefValue.StringVal(
+                    app.linkpoint.viewer.locale.AppLocaleController.normalizeStoredTag(canonicalRaw),
+                )
+            }
+            clearLegacyLocaleKey = true
+        }
+        if (validatedEntries.isNotEmpty() || clearLegacyLocaleKey) {
             sp.edit {
                 for ((key, typed) in validatedEntries) {
                     writeTypedPref(key, typed)
+                }
+                if (clearLegacyLocaleKey) {
+                    remove(KEY_APP_LOCALE_TAGS)
                 }
             }
         }
@@ -1780,6 +1872,7 @@ private val GRAPHICS_PERSISTED_KEYS: List<String> = listOf(
     "dynamic_sky_ibl",
     "gpu_skinning_enabled",
     "vram_budget_mb",
+    "max_texture_dimension",
     "max_avatar_complexity",
     "anti_aliasing_mode",
     "ssao_quality",

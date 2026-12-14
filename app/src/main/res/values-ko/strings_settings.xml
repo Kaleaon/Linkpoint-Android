@@ -281,6 +281,10 @@
     <string name="settings_reduce_motion">감소 모션</string>
     <string name="settings_reduce_motion_enabled_summary">Enabled — 장식적인 브랜딩 및 복구 애니메이션은 즉시 정적 프레임에 스냅</string>
     <string name="settings_reduce_motion_disabled_summary">Android가 애니메이션 설정을 제거; Linkpoint의 비 정신적 동작을 비활성화하기 위해 켜기</string>
+    <string name="settings_large_type_title">큰 글씨</string>
+    <string name="settings_large_type_summary_on">사용 중 — 모든 레이아웃 팩에서 본문을 18sp로, 작은 레이블을 14sp로 확대합니다</string>
+    <string name="settings_large_type_summary_off">기본 글꼴 크기 — 켜면 모든 레이아웃 팩에서 18sp 본문과 14sp 작은 레이블을 사용합니다</string>
+    <string name="settings_large_type_badge_on">큰 글씨: 켜짐</string>
     <string name="settings_lovense_panel_title">Lovense Haptics (표준 API)</string>
     <string name="settings_lovense_subtitle_disabled">장애인 (opt-in)</string>
     <string name="settings_lovense_subtitle_paused">Paused · Panic 정지 활동</string>
@@ -519,6 +523,27 @@
     <string name="settings_security_biometric_account_title">저장된 계정 생체 인식 잠금 해제</string>
     <string name="settings_security_biometric_account_summary_on">사용 — 저장된 계정 자동 입력 또는 로그인 전에 지문, 얼굴 인식 또는 기기 인증이 필요합니다</string>
     <string name="settings_security_biometric_account_summary_off">끔 — 생체 인식 확인 없이 저장된 계정이 자동 입력되고 전환됩니다</string>
+    <plurals name="settings_chat_translation_subtitle">
+        <item quantity="other">대상: %1$s · 오프라인 팩 %2$d개 설치됨</item>
+    </plurals>
+    <string name="settings_chat_translation_title">기기 내 채팅 번역</string>
+    <string name="settings_chat_translation_target_action">번역 대상 언어: %1$s</string>
+    <string name="settings_chat_translation_local_auto_title">로컬 채팅 자동 번역</string>
+    <string name="settings_chat_translation_local_auto_summary">수신된 외국어 로컬 채팅 메시지를 기기에서 자동으로 인라인 번역합니다</string>
+    <string name="settings_chat_translation_wifi_only_title">Wi-Fi에서만 언어 팩 다운로드</string>
+    <string name="settings_chat_translation_wifi_only_summary">모바일 데이터나 종량제 연결에서 오프라인 번역 모델(~30MB)을 다운로드하기 전에 확인합니다</string>
+    <string name="settings_chat_translation_downloaded_packs_header">다운로드된 오프라인 팩</string>
+    <string name="settings_chat_translation_manage_packs_action">오프라인 언어 팩 관리</string>
+    <string name="settings_chat_translation_picker_title">번역 대상 언어</string>
+    <string name="settings_chat_translation_picker_subtitle">ML Kit를 통해 기기에서 안전하게 실행됨(59개 언어)</string>
+    <string name="settings_chat_translation_search_hint">언어 또는 코드 검색…</string>
+    <string name="settings_chat_translation_packs_title">오프라인 언어 팩</string>
+    <string name="settings_chat_translation_packs_subtitle">~30MB 기기 내 번역 모델 다운로드 또는 삭제</string>
+    <string name="settings_chat_translation_pack_downloading">다운로드 중…</string>
+    <string name="settings_chat_translation_pack_downloaded">다운로드됨 · 오프라인 사용 가능</string>
+    <string name="settings_chat_translation_pack_size_hint">~30MB 오프라인 팩</string>
+    <string name="settings_chat_translation_pack_download">다운로드</string>
+    <string name="settings_chat_translation_pack_delete">삭제</string>
     <string name="settings_estate_tools_sell_land">토지 판매</string>
     <string name="settings_estate_tools_edit_sale">판매 편집</string>
     <string name="settings_estate_tools_abandon_land">토지 포기</string>
@@ -554,7 +579,7 @@
     <string name="settings_keyword_alerts_enable_title">키워드 알림 사용</string>
     <string name="settings_keyword_alerts_enable_summary">채팅에 사용자 지정 단어가 나타나면 알림</string>
     <string name="settings_keyword_alerts_input_label">키워드</string>
-    <string name="settings_keyword_alerts_input_placeholder">Kalea, music, event, teleport</string>
+    <string name="settings_keyword_alerts_input_placeholder">Kalea, 음악, 이벤트, 텔레포트</string>
     <string name="settings_keyword_alerts_input_hint">쉼표 또는 줄바꿈으로 키워드를 구분하세요</string>
     <string name="settings_keyword_alerts_include_avatar_title">내 아바타 이름 포함</string>
     <string name="settings_keyword_alerts_whole_words_title">전체 단어만 일치</string>
@@ -566,7 +591,7 @@
     <string name="settings_keyword_highlight_alert">경고</string>
     <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
     <string name="settings_keyword_alerts_preview_time">오후 7:14</string>
-    <string name="settings_keyword_alerts_preview_body">Hey Kalea, the live music event starts at the plaza in five minutes!</string>
+    <string name="settings_keyword_alerts_preview_body">안녕 Kalea, 광장에서 라이브 음악 이벤트가 5분 뒤에 시작해!</string>
     <string name="settings_maturity_title">계정 등급</string>
     <string name="settings_maturity_subtitle_current_max">%1$s · 최대 %2$s 허용</string>
     <string name="settings_maturity_subtitle_current_only">현재: %1$s</string>
@@ -583,4 +608,10 @@
     <string name="settings_maturity_sync_failed">계정 등급을 업데이트할 수 없습니다: %1$s</string>
     <string name="settings_maturity_notice_disconnected">서버와 동기화된 계정 등급을 보거나 변경하려면 그리드에 연결하세요.</string>
     <string name="settings_maturity_notice_unsupported">이 그리드는 등급 설정 변경을 지원하지 않습니다.</string>
+    <string name="settings_cache_cached_grids_title">캐시된 그리드</string>
+    <plurals name="settings_cache_cached_grids_subtitle">
+        <item quantity="other">%2$d개 그리드에 %1$s 저장됨</item>
+    </plurals>
+    <string name="settings_cache_cached_grids_active_badge">활성</string>
+    <string name="settings_cache_cached_grids_clear_inactive_body">%1$s(%2$s)의 디스크 캐시 파일을 삭제합니다. 활성 그리드와 다른 캐시된 그리드는 그대로 유지됩니다.</string>
 </resources>

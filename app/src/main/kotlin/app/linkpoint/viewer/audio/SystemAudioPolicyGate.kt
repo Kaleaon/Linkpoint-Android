@@ -1,9 +1,18 @@
 package app.linkpoint.viewer.audio
 
 import android.app.NotificationManager
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.database.ContentObserver
 import android.media.AudioManager
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import androidx.annotation.RequiresApi
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import java.util.concurrent.Executor
@@ -48,6 +57,21 @@ class SystemAudioPolicyGate internal constructor(
     /** True when system touch/UI sound effects are enabled ([Settings.System.SOUND_EFFECTS_ENABLED]). */
     fun isSoundEffectsEnabled(): Boolean = runCatching { bridge.isSoundEffectsEnabled() }.getOrDefault(true)
 
+    /** Registers OS audio policy observers (idempotent and exception-safe). */
+    fun startObserving() {
+        val _ = runCatching { bridge.startObserving() }
+    }
+
+    /** Unregisters OS audio policy observers (idempotent and exception-safe). */
+    fun stopObserving() {
+        val _ = runCatching { bridge.stopObserving() }
+    }
+
+    /** Schedules an asynchronous background refresh of the cached OS audio policy snapshot. */
+    fun warmUpAsync() {
+        val _ = runCatching { bridge.warmUpAsync() }
+    }
+
     /** Invalidates any cached OS audio policy state so subsequent checks query fresh system state. */
     fun invalidateCachedState() {
         val _ = runCatching { bridge.invalidateCachedState() }
@@ -78,13 +102,10 @@ class SystemAudioPolicyGate internal constructor(
     /**
      * Evaluates OS policy for foreground incoming voice call ringtones.
      * Strictly enforces OS Silent, Vibrate, Do Not Disturb, and suppresses ringing during active
-     * cellular or VoIP calls.
+     * cellular, VoIP, or ringtone audio modes.
      */
     fun allowsIncomingRingtone(): Boolean {
-        val mode = audioMode()
-        if (mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION) {
-            return false
-        }
+        if (!isAudioModeNormal()) return false
         if (!isRingerModeAudible()) return false
         if (!isInterruptionFilterAllowed()) return false
         return true
@@ -96,6 +117,9 @@ class SystemAudioPolicyGate internal constructor(
         fun getCurrentInterruptionFilter(): Int
         fun isSoundEffectsEnabled(): Boolean
         fun invalidateCachedState() = Unit
+        fun startObserving() = Unit
+        fun stopObserving() = Unit
+        fun warmUpAsync() = Unit
     }
 
     internal class AndroidPolicyBridge private constructor(
@@ -106,12 +130,148 @@ class SystemAudioPolicyGate internal constructor(
         private val clockMs: () -> Long,
         private val ttlMs: Long,
         private val refreshExecutor: Executor,
+        private val sdkInt: Int,
+        private val observerHandle: ObserverHandle,
     ) : PolicyBridge {
+        internal interface ObserverHandle {
+            fun register(
+                onPolicyChanged: () -> Unit,
+                onAudioModeChanged: (Int) -> Unit,
+            )
+
+            fun unregister()
+        }
+
+        private object NoOpObserverHandle : ObserverHandle {
+            override fun register(
+                onPolicyChanged: () -> Unit,
+                onAudioModeChanged: (Int) -> Unit,
+            ) = Unit
+
+            override fun unregister() = Unit
+        }
+
+        @RequiresApi(Build.VERSION_CODES.S)
+        private object Api31ModeChangedBridge {
+            fun register(
+                audioManager: AudioManager,
+                executor: Executor,
+                onModeChanged: (Int) -> Unit,
+            ): AudioManager.OnModeChangedListener {
+                val listener = AudioManager.OnModeChangedListener { mode -> onModeChanged(mode) }
+                audioManager.addOnModeChangedListener(executor, listener)
+                return listener
+            }
+
+            fun unregister(
+                audioManager: AudioManager,
+                listener: AudioManager.OnModeChangedListener,
+            ) {
+                audioManager.removeOnModeChangedListener(listener)
+            }
+        }
+
+        private class AndroidObserverHandle(
+            private val appContext: Context,
+            private val audioManager: AudioManager?,
+            private val refreshExecutor: Executor,
+            private val sdkInt: Int,
+        ) : ObserverHandle {
+            private var policyReceiver: BroadcastReceiver? = null
+            private var soundEffectsObserver: ContentObserver? = null
+            private var unregisterModeListener: (() -> Unit)? = null
+
+            override fun register(
+                onPolicyChanged: () -> Unit,
+                onAudioModeChanged: (Int) -> Unit,
+            ) {
+                val receiver = object : BroadcastReceiver() {
+                    override fun onReceive(context: Context?, intent: Intent?) {
+                        val action = intent?.action
+                        if (
+                            action == AudioManager.RINGER_MODE_CHANGED_ACTION ||
+                            action == NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED
+                        ) {
+                            onPolicyChanged()
+                        }
+                    }
+                }
+                val filter = IntentFilter().apply {
+                    addAction(AudioManager.RINGER_MODE_CHANGED_ACTION)
+                    addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
+                }
+                val receiverRegistered = runCatching {
+                    val _ = ContextCompat.registerReceiver(
+                        appContext,
+                        receiver,
+                        filter,
+                        ContextCompat.RECEIVER_NOT_EXPORTED,
+                    )
+                }.isSuccess
+                if (receiverRegistered) {
+                    policyReceiver = receiver
+                }
+
+                val soundEffectsUri = runCatching {
+                    Settings.System.getUriFor(Settings.System.SOUND_EFFECTS_ENABLED)
+                }.getOrNull()
+                if (soundEffectsUri != null) {
+                    val handler = runCatching { Looper.getMainLooper()?.let(::Handler) }.getOrNull()
+                    val observer = object : ContentObserver(handler) {
+                        override fun onChange(selfChange: Boolean) {
+                            onPolicyChanged()
+                        }
+                    }
+                    val observerRegistered = runCatching {
+                        appContext.contentResolver.registerContentObserver(soundEffectsUri, false, observer)
+                    }.isSuccess
+                    if (observerRegistered) {
+                        soundEffectsObserver = observer
+                    }
+                }
+
+                val manager = audioManager
+                if (sdkInt >= Build.VERSION_CODES.S && manager != null) {
+                    val _ = runCatching {
+                        val listener = Api31ModeChangedBridge.register(
+                            audioManager = manager,
+                            executor = refreshExecutor,
+                            onModeChanged = onAudioModeChanged,
+                        )
+                        unregisterModeListener = {
+                            Api31ModeChangedBridge.unregister(manager, listener)
+                        }
+                    }
+                }
+            }
+
+            override fun unregister() {
+                val receiver = policyReceiver
+                policyReceiver = null
+                if (receiver != null) {
+                    val _ = runCatching { appContext.unregisterReceiver(receiver) }
+                }
+
+                val observer = soundEffectsObserver
+                soundEffectsObserver = null
+                if (observer != null) {
+                    val _ = runCatching { appContext.contentResolver.unregisterContentObserver(observer) }
+                }
+
+                val unregisterMode = unregisterModeListener
+                unregisterModeListener = null
+                if (unregisterMode != null) {
+                    val _ = runCatching { unregisterMode() }
+                }
+            }
+        }
+
         constructor(
             appContext: Context,
             clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
             ttlMs: Long = DEFAULT_STATE_CACHE_TTL_MS,
             refreshExecutor: Executor = Dispatchers.IO.asExecutor(),
+            sdkInt: Int = Build.VERSION.SDK_INT,
         ) : this(
             audioManager = runCatching { appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }.getOrNull(),
             notificationManager = runCatching {
@@ -121,6 +281,7 @@ class SystemAudioPolicyGate internal constructor(
             clockMs = clockMs,
             ttlMs = ttlMs,
             refreshExecutor = refreshExecutor,
+            sdkInt = sdkInt,
         )
 
         private constructor(
@@ -130,6 +291,7 @@ class SystemAudioPolicyGate internal constructor(
             clockMs: () -> Long,
             ttlMs: Long,
             refreshExecutor: Executor,
+            sdkInt: Int,
         ) : this(
             audioModeProvider = {
                 runCatching { audioManager?.mode ?: AudioManager.MODE_NORMAL }
@@ -154,6 +316,13 @@ class SystemAudioPolicyGate internal constructor(
             clockMs = clockMs,
             ttlMs = ttlMs,
             refreshExecutor = refreshExecutor,
+            sdkInt = sdkInt,
+            observerHandle = AndroidObserverHandle(
+                appContext = appContext,
+                audioManager = audioManager,
+                refreshExecutor = refreshExecutor,
+                sdkInt = sdkInt,
+            ),
         )
 
         internal constructor(
@@ -164,6 +333,8 @@ class SystemAudioPolicyGate internal constructor(
             clockMs: () -> Long = { System.nanoTime() / 1_000_000L },
             ttlMs: Long = DEFAULT_STATE_CACHE_TTL_MS,
             refreshExecutor: Executor = Dispatchers.IO.asExecutor(),
+            sdkInt: Int = Build.VERSION.SDK_INT,
+            observerHandle: ObserverHandle = NoOpObserverHandle,
             @Suppress("UNUSED_PARAMETER")
             testMarker: Unit = Unit,
         ) : this(
@@ -174,6 +345,8 @@ class SystemAudioPolicyGate internal constructor(
             clockMs = clockMs,
             ttlMs = ttlMs,
             refreshExecutor = refreshExecutor,
+            sdkInt = sdkInt,
+            observerHandle = observerHandle,
         )
 
         private data class CachedAudioState(
@@ -187,56 +360,102 @@ class SystemAudioPolicyGate internal constructor(
         private val cachedState = AtomicReference<CachedAudioState?>(null)
         private val cacheGeneration = AtomicLong(0L)
         private val refreshInFlight = AtomicBoolean(false)
+        private val refreshPending = AtomicBoolean(false)
+        private val observerLock = Any()
+        private var observing: Boolean = false
 
-        override fun getAudioMode(): Int = getOrRefreshState().audioMode
+        override fun getAudioMode(): Int = getOrRefreshState(checkLegacyAudioModeTtl = true).audioMode
 
-        override fun getRingerMode(): Int = getOrRefreshState().ringerMode
+        override fun getRingerMode(): Int = getOrRefreshState(checkLegacyAudioModeTtl = false).ringerMode
 
-        override fun getCurrentInterruptionFilter(): Int = getOrRefreshState().interruptionFilter
+        override fun getCurrentInterruptionFilter(): Int = getOrRefreshState(checkLegacyAudioModeTtl = false).interruptionFilter
 
-        override fun isSoundEffectsEnabled(): Boolean = getOrRefreshState().soundEffectsEnabled
+        override fun isSoundEffectsEnabled(): Boolean = getOrRefreshState(checkLegacyAudioModeTtl = false).soundEffectsEnabled
+
+        override fun startObserving() {
+            synchronized(observerLock) {
+                if (observing) return
+                observing = true
+                val registered = runCatching {
+                    observerHandle.register(
+                        onPolicyChanged = { triggerBackgroundRefresh() },
+                        onAudioModeChanged = { mode -> onAudioModeChanged(mode) },
+                    )
+                }.isSuccess
+                if (!registered) {
+                    observing = false
+                }
+            }
+        }
+
+        override fun stopObserving() {
+            synchronized(observerLock) {
+                if (!observing) return
+                observing = false
+                val _ = runCatching { observerHandle.unregister() }
+            }
+        }
+
+        override fun warmUpAsync() {
+            triggerBackgroundRefresh()
+        }
 
         override fun invalidateCachedState() {
             val _ = cacheGeneration.incrementAndGet()
             cachedState.set(null)
         }
 
-        private fun getOrRefreshState(): CachedAudioState {
-            val now = clockMs()
-            val current = cachedState.get()
-            if (current != null) {
-                if (now - current.fetchedAtMs >= ttlMs) {
-                    triggerBackgroundRefresh()
-                }
-                return current
+        private fun onAudioModeChanged(mode: Int) {
+            val updated = cachedState.updateAndGet { current ->
+                current?.copy(audioMode = mode)
             }
-            return refreshSynchronously()
+            if (updated == null) {
+                triggerBackgroundRefresh()
+            }
         }
 
-        private fun refreshSynchronously(): CachedAudioState {
-            val generation = cacheGeneration.get()
-            val snapshot = querySnapshot(clockMs())
-            if (cacheGeneration.get() == generation) {
-                cachedState.set(snapshot)
+        private fun getOrRefreshState(checkLegacyAudioModeTtl: Boolean): CachedAudioState {
+            val current = cachedState.get()
+            if (current == null) {
+                triggerBackgroundRefresh()
+                return FAIL_CLOSED_STATE
             }
-            return snapshot
+            if (
+                checkLegacyAudioModeTtl &&
+                sdkInt < Build.VERSION_CODES.S &&
+                clockMs() - current.fetchedAtMs >= ttlMs
+            ) {
+                triggerBackgroundRefresh()
+            }
+            return current
         }
 
         private fun triggerBackgroundRefresh() {
+            refreshPending.set(true)
+            drainBackgroundRefresh()
+        }
+
+        private fun drainBackgroundRefresh() {
             if (!refreshInFlight.compareAndSet(false, true)) return
-            val generation = cacheGeneration.get()
             try {
                 refreshExecutor.execute {
                     try {
-                        val snapshot = querySnapshot(clockMs())
-                        if (cacheGeneration.get() == generation) {
-                            cachedState.set(snapshot)
+                        while (refreshPending.getAndSet(false)) {
+                            val generation = cacheGeneration.get()
+                            val snapshot = querySnapshot(clockMs())
+                            if (cacheGeneration.get() == generation) {
+                                cachedState.set(snapshot)
+                            }
                         }
                     } finally {
                         refreshInFlight.set(false)
+                        if (refreshPending.get()) {
+                            drainBackgroundRefresh()
+                        }
                     }
                 }
             } catch (_: Exception) {
+                refreshPending.set(false)
                 refreshInFlight.set(false)
             }
         }
@@ -249,6 +468,16 @@ class SystemAudioPolicyGate internal constructor(
             soundEffectsEnabled = runCatching { soundEffectsEnabledProvider() }.getOrDefault(true),
             fetchedAtMs = fetchedAtMs,
         )
+
+        private companion object {
+            val FAIL_CLOSED_STATE = CachedAudioState(
+                audioMode = AudioManager.MODE_IN_COMMUNICATION,
+                ringerMode = AudioManager.RINGER_MODE_SILENT,
+                interruptionFilter = NotificationManager.INTERRUPTION_FILTER_NONE,
+                soundEffectsEnabled = false,
+                fetchedAtMs = 0L,
+            )
+        }
     }
 
     companion object {

@@ -717,6 +717,8 @@
         <item quantity="many">%1$d catégories de paramètres réinitialisées par défaut</item>
         <item quantity="other">%1$d catégories de paramètres réinitialisées par défaut</item>
     </plurals>
+    <string name="settings_graphics_max_texture_res_title">Résolution maximale des textures</string>
+    <string name="settings_graphics_max_texture_res_summary">Limite la taille décodée des textures du monde et des avatars (selon les limites du GPU) pour équilibrer netteté et mémoire</string>
     <string name="frame_rate_cap_title">Limite d\'images par seconde</string>
     <string name="frame_rate_cap_summary">Plafonne les FPS de la vue indépendamment de l\'économiseur de batterie sans réduire la résolution ni les effets visuels. Les limites d\'énergie plus basses restent prioritaires.</string>
     <string name="frame_rate_cap_auto">Auto</string>
