@@ -382,4 +382,93 @@ class FilamentRendererSafetyTest {
             body.contains("FilamentRenderPolicy.selectCascadeSplitPositions(options.splitFractions, clampedCascades)"),
         )
     }
+
+    // ---- 4. Skybox ownership, Studio Backdrop sync, and teardown detachment --------------------
+
+    @Test
+    fun `studio backdrop exit restores live reflections activeSkybox instead of stale field`() {
+        val reflectionsSrc = readWorldFile("ReflectionsManager.kt")
+        val worldSrc = readWorldFile("WorldRenderer.kt")
+
+        assertTrue(
+            "ReflectionsManager exposes read-only activeSkybox",
+            reflectionsSrc.contains("val activeSkybox: Skybox? get() = skybox"),
+        )
+        assertFalse(
+            "WorldRenderer must not retain a mutable skybox field that goes stale after cubemap replacement",
+            Regex("""private\s+var\s+skybox\b""").containsMatchIn(worldSrc),
+        )
+        assertTrue(
+            "WorldRenderer.init attaches reflections.activeSkybox",
+            worldSrc.contains("scene.skybox = reflections.activeSkybox"),
+        )
+        assertTrue(
+            "WorldRenderer updates flat skybox colour via reflections.activeSkybox",
+            worldSrc.contains("if (!reflections.installed) reflections.activeSkybox?.setColor(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f)"),
+        )
+
+        val backdropStart = worldSrc.indexOf("private fun syncStudioBackdrop(")
+        val backdropEnd = worldSrc.indexOf("private fun syncGlow(")
+        assertTrue("syncStudioBackdrop located", backdropStart in 0 until backdropEnd)
+        val backdropBody = worldSrc.substring(backdropStart, backdropEnd)
+        val restoreIndex = backdropBody.indexOf("scene.skybox = reflections.activeSkybox")
+        val destroyPrevIndex = backdropBody.lastIndexOf("if (prev != null) engine.destroySkybox(prev)")
+        assertTrue(
+            "syncStudioBackdrop restores reflections.activeSkybox before destroying studioSkybox",
+            restoreIndex in 0 until destroyPrevIndex,
+        )
+    }
+
+    @Test
+    fun `environment sync guards scene skybox writes while studio backdrop overrides world sky`() {
+        val reflectionsSrc = readWorldFile("ReflectionsManager.kt")
+        val worldSrc = readWorldFile("WorldRenderer.kt")
+
+        val updateStart = reflectionsSrc.indexOf("fun update(")
+        val updateEnd = reflectionsSrc.indexOf("fun destroyRetired(")
+        assertTrue("ReflectionsManager.update located", updateStart in 0 until updateEnd)
+        val updateBody = reflectionsSrc.substring(updateStart, updateEnd)
+        assertTrue("ReflectionsManager.update accepts attachToScene", updateBody.contains("attachToScene: Boolean = true"))
+        assertTrue(
+            "ReflectionsManager.update guards scene.skybox write with attachToScene",
+            Regex("""if\s*\(\s*attachToScene\s*\)\s*\{\s*scene\.skybox\s*=\s*newSkybox\s*\}""").containsMatchIn(updateBody),
+        )
+
+        val uninstallStart = reflectionsSrc.indexOf("fun uninstall(")
+        val uninstallEnd = reflectionsSrc.indexOf("private fun buildTexture(")
+        assertTrue("ReflectionsManager.uninstall located", uninstallStart in 0 until uninstallEnd)
+        val uninstallBody = reflectionsSrc.substring(uninstallStart, uninstallEnd)
+        assertTrue("ReflectionsManager.uninstall accepts attachToScene", uninstallBody.contains("attachToScene: Boolean = true"))
+        assertTrue(
+            "ReflectionsManager.uninstall guards scene.skybox write with attachToScene",
+            Regex("""if\s*\(\s*attachToScene\s*\)\s*\{\s*scene\.skybox\s*=\s*flat\s*\}""").containsMatchIn(uninstallBody),
+        )
+
+        val syncEnvStart = worldSrc.indexOf("private fun syncEnvironment(")
+        val syncEnvEnd = worldSrc.indexOf("private fun syncSunShadows(")
+        assertTrue("syncEnvironment located", syncEnvStart in 0 until syncEnvEnd)
+        val syncEnvBody = worldSrc.substring(syncEnvStart, syncEnvEnd)
+        assertTrue(
+            "syncEnvironment passes attachToScene = !appliedStudioBackdrop.overridesWorldSky to reflections.uninstall",
+            syncEnvBody.contains("reflections.uninstall(engine, scene, lighting.sky, attachToScene = !appliedStudioBackdrop.overridesWorldSky)"),
+        )
+        assertTrue(
+            "syncEnvironment passes attachToScene = !appliedStudioBackdrop.overridesWorldSky to reflections.update",
+            syncEnvBody.contains("reflections.update(engine, scene, sample, lighting.ambient, attachToScene = !appliedStudioBackdrop.overridesWorldSky)"),
+        )
+    }
+
+    @Test
+    fun `worldRenderer destroy detaches scene skybox before destroying studioSkybox`() {
+        val worldSrc = readWorldFile("WorldRenderer.kt")
+        val destroyStart = worldSrc.indexOf("override fun destroy()")
+        assertTrue("WorldRenderer.destroy located", destroyStart >= 0)
+        val destroyBody = worldSrc.substring(destroyStart)
+
+        val detachSkyboxAt = destroyBody.indexOf("scene.skybox = null")
+        val destroyStudioAt = destroyBody.indexOf("studioSkybox?.let { engine.destroySkybox(it) }")
+        val reflectionsDestroyAt = destroyBody.indexOf("reflections.destroy(engine, scene)")
+        assertTrue("scene.skybox = null precedes studioSkybox destruction", detachSkyboxAt in 0 until destroyStudioAt)
+        assertTrue("studioSkybox destruction precedes reflections.destroy", destroyStudioAt in 0 until reflectionsDestroyAt)
+    }
 }

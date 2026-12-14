@@ -255,12 +255,6 @@ class WorldRenderer(
     private val gpuTextures = GpuTextures(engine, textureFetcher, sharedPool)
     private val textureFetcherRef = textureFetcher
     val lighting = Lighting()
-    private var skybox: Skybox = Skybox.Builder().color(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f).build(engine)
-    // The flat-colour skybox above is the background until the first cubemap skybox
-    // installs; ReflectionsManager owns its destruction from here on (WorldRenderer
-    // only keeps calling setColor on it while reflections.installed is false). The
-    // var (not val): turning the dynamic-sky flag off replaces it with the fresh
-    // flat skybox ReflectionsManager.uninstall returns.
 
     internal class Drawn(
         val entity: Int,
@@ -491,7 +485,9 @@ class WorldRenderer(
     private var waterHiddenLocalIds: Set<Long> = emptySet()
     private val avatarRenderer = AvatarRenderer(engine, animFetcher, sharedPool)
     private val ibl = IndirectLightManager()
-    private val reflections = ReflectionsManager(skybox)
+    private val reflections = ReflectionsManager(
+        Skybox.Builder().color(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f).build(engine),
+    )
 
     /**
      * The directional sun light for the lit material (design §6, Lumiya P3 s31 splice,
@@ -996,7 +992,7 @@ class WorldRenderer(
         view.shadowType = View.ShadowType.PCF
         view.isShadowingEnabled = sunShadowsEnabled(shadowDetail)
         view.isPostProcessingEnabled = false // materials already output display-ready colour; syncGlow turns it on (with LINEAR tone mapping) iff glow is on, so bloom can run
-        scene.skybox = skybox
+        scene.skybox = reflections.activeSkybox
         LightManager.Builder(LightManager.Type.DIRECTIONAL)
             .color(lighting.lightColor[0], lighting.lightColor[1], lighting.lightColor[2])
             .intensity(SUN_INTENSITY)
@@ -4121,7 +4117,7 @@ class WorldRenderer(
             bindWaterEnvironmentMap(null)
             if (ibl.installed || reflections.installed) {
                 ibl.destroy(engine, scene)
-                skybox = reflections.uninstall(engine, scene, lighting.sky)
+                reflections.uninstall(engine, scene, lighting.sky, attachToScene = !appliedStudioBackdrop.overridesWorldSky)
             }
         } else {
             // Dynamic-sky IBL (Lumiya P3 s31 splice, step 3): regenerate the reflections
@@ -4130,7 +4126,9 @@ class WorldRenderer(
             // Both rebuilds are fingerprint-gated on the same sample, so a still sky costs
             // nothing here; the flat-colour skybox keeps its setColor only until the first
             // cubemap skybox installs.
-            if (reflections.update(engine, scene, sample, lighting.ambient)) stats = stats.copy(reflectionsRebuilds = reflections.rebuilds)
+            if (reflections.update(engine, scene, sample, lighting.ambient, attachToScene = !appliedStudioBackdrop.overridesWorldSky)) {
+                stats = stats.copy(reflectionsRebuilds = reflections.rebuilds)
+            }
             // Water reflection env (design §6, W-3): the same cubemap feeds
             // water.mat's uEnvironmentMap — the region water and every
             // prim-water instance, in the same sync — bound after the
@@ -4196,7 +4194,7 @@ class WorldRenderer(
             lm.setDirection(sunInst, -lighting.lightDir[0], -lighting.lightDir[1], -lighting.lightDir[2])
             lm.setColor(sunInst, lighting.lightColor[0], lighting.lightColor[1], lighting.lightColor[2])
         }
-        if (!reflections.installed) skybox.setColor(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f)
+        if (!reflections.installed) reflections.activeSkybox?.setColor(lighting.sky[0], lighting.sky[1], lighting.sky[2], 1f)
     }
 
     /**
@@ -4314,7 +4312,7 @@ class WorldRenderer(
         } else {
             val prev = studioSkybox
             studioSkybox = null
-            scene.skybox = skybox
+            scene.skybox = reflections.activeSkybox
             if (prev != null) engine.destroySkybox(prev)
         }
     }
@@ -5106,6 +5104,7 @@ class WorldRenderer(
         terrain.destroy()
         environmentRenderer.destroy()
         weatherRenderer.destroy()
+        scene.skybox = null
         studioSkybox?.let { engine.destroySkybox(it) }
         studioSkybox = null
         view.colorGrading = null
