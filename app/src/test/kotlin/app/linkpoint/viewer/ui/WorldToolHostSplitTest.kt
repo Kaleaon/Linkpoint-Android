@@ -196,7 +196,7 @@ class WorldToolHostSplitTest {
     fun sharedMediaSheetComposesOutsideBottomCenterHudGuardAndStaysZenGated() {
         val worldSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
         val bottomCenterGuard =
-            "if (!zenMode && (isSeated || banner != null || pick != null || dockedToolActive)) {"
+            "if (!zenMode && (isSeated || banner != null || pick != null || dockedViewportHostActive)) {"
         val bottomCenterBlock = extractBalancedBraceBlock(worldSrc, bottomCenterGuard)
 
         assertFalse(
