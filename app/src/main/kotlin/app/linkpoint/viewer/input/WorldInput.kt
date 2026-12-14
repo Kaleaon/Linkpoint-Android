@@ -617,6 +617,11 @@ data class InputAxesState(
     val zoomDelta: Float = 0f,
     val zoomDeltaWithoutRightTrigger: Float = 0f,
     val primaryFire: Boolean = false,
+    /**
+     * Contextual Mouselook / script button-capture primary-fire fallback for the default
+     * `KEYCODE_BUTTON_R2` -> [WorldAction.ZOOM_IN] binding. Always `false` when R2 is unbound
+     * or rebound to another action (explicit [WorldAction.PRIMARY_FIRE] bindings use [primaryFire]).
+     */
     val rightTriggerPressed: Boolean = false,
     val hardwareActive: Boolean = false,
 )
@@ -1437,7 +1442,8 @@ class WorldInputController(
         }
 
         val primaryFire = WorldAction.PRIMARY_FIRE in heldActions
-        val rightTriggerPressed = r2AxisHeld || KeyEvent.KEYCODE_BUTTON_R2 in digitalHeldPadButtons || rightTrigger >= 0.55f
+        val rightTriggerPressed = r2Action == WorldAction.ZOOM_IN &&
+            (r2AxisHeld || KeyEvent.KEYCODE_BUTTON_R2 in digitalHeldPadButtons || rightTrigger >= 0.55f)
         synchronized(hardwareActiveLock) {
             val isHardwareActive = computeHardwareActive()
             _hardwareActive.value = isHardwareActive
