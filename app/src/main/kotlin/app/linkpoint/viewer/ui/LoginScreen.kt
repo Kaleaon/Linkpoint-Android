@@ -2656,32 +2656,45 @@ fun LoginScreen(host: ViewerHost) {
                     .padding(bottom = 12.dp),
             )
 
-            if (wideLayout) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().widthIn(max = 1100.dp),
-                    horizontalArrangement = Arrangement.spacedBy(18.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    loginFormCard(Modifier.weight(0.95f))
-                    GridSplashPanel(
-                        host = host,
-                        grid = grid,
-                        selectedDestination = selectedDest,
-                        onSelectDestination = { dest ->
-                            selectedDest = dest
-                            customStartMode = true
-                            customStartInput = dest.toCoordinatePath()
-                            start = dest.toStartLocationUri()
-                        },
-                        onClearDestination = {
-                            selectedDest = null
-                            customStartMode = false
-                            customStartInput = ""
-                            start = "last"
-                        },
-                        modifier = Modifier.weight(1.05f),
-                    )
+            val supportsGridSplash = grid.kind != DestinationKind.LINKPOINT_WORLD
+            LaunchedEffect(supportsGridSplash) {
+                if (!supportsGridSplash) {
+                    compactPane = CompactLoginPane.SIGN_IN
                 }
+            }
+
+            if (wideLayout) {
+                if (supportsGridSplash) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().widthIn(max = 1100.dp),
+                        horizontalArrangement = Arrangement.spacedBy(18.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        loginFormCard(Modifier.weight(0.95f))
+                        GridSplashPanel(
+                            host = host,
+                            grid = grid,
+                            selectedDestination = selectedDest,
+                            onSelectDestination = { dest ->
+                                selectedDest = dest
+                                customStartMode = true
+                                customStartInput = dest.toCoordinatePath()
+                                start = dest.toStartLocationUri()
+                            },
+                            onClearDestination = {
+                                selectedDest = null
+                                customStartMode = false
+                                customStartInput = ""
+                                start = "last"
+                            },
+                            modifier = Modifier.weight(1.05f),
+                        )
+                    }
+                } else {
+                    loginFormCard(Modifier.fillMaxWidth().widthIn(max = 520.dp))
+                }
+            } else if (!supportsGridSplash) {
+                loginFormCard(Modifier.fillMaxWidth().widthIn(max = 520.dp))
             } else {
                 // Compact phones: clean switch between Sign In and live Grid Splash / Destinations
                 Row(
