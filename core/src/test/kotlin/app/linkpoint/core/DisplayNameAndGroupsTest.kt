@@ -15,8 +15,6 @@ import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireWriter
-import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,6 +22,8 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 
 class DisplayNameAndGroupsTest {
 
@@ -356,5 +356,67 @@ class DisplayNameAndGroupsTest {
         assertEquals(group2, reply.groups[1].groupId)
         assertEquals("Bay City Residents", reply.groups[1].groupName)
         assertNull(reply.groups[1].insigniaId)
+    }
+
+    @Test
+    fun displayNameCacheEvictsExpiredThenEarliestExpiringWhenOverCapacity() = runTest {
+        var nowMs = 1_700_000_000_000L
+        val idExpired = UUID(0L, 1L)
+        val idSoon = UUID(0L, 2L)
+        val idMid = UUID(0L, 3L)
+        val idLate = UUID(0L, 4L)
+        val idUpdate = UUID(0L, 5L)
+
+        val cache = DisplayNameCache(
+            http = ScriptedHttp { HttpResponse(404, ByteArray(0)) },
+            capabilityUrl = { null },
+            onFallbackUdp = {},
+            clock = { nowMs },
+            delayFn = {},
+            defaultTtlMs = 60_000L,
+            maxEntries = 3,
+        )
+
+        cache.putConfirmed(
+            AvatarName.fromLegacy(idExpired, "Expired", "User", expiresAtMs = nowMs + 10_000L),
+        )
+        cache.putConfirmed(
+            AvatarName.fromLegacy(idSoon, "Soon", "User", expiresAtMs = nowMs + 20_000L),
+        )
+        cache.putConfirmed(
+            AvatarName.fromLegacy(idMid, "Mid", "User", expiresAtMs = nowMs + 40_000L),
+        )
+
+        // Advance past idExpired's TTL while staying at capacity: get() returns null but does NOT delete it.
+        nowMs += 15_000L
+        assertNull(cache.get(idExpired))
+        assertNotNull("Stale entry must remain for getEvenIfExpired() while under capacity", cache.getEvenIfExpired(idExpired))
+
+        // Adding a 4th entry via seedFromLegacyName pushes size > 3 -> expired entry is evicted first.
+        cache.seedFromLegacyName(idLate, "Late", "User")
+        assertEquals(3, cache.snapshot().size)
+        assertNull("Expired entry must be evicted first", cache.getEvenIfExpired(idExpired))
+        assertNotNull(cache.get(idSoon))
+        assertNotNull(cache.get(idMid))
+        assertNotNull(cache.get(idLate))
+
+        // Adding a 5th entry via onDisplayNameUpdate when none are expired -> earliest expiresAtMs (idSoon) is evicted.
+        cache.onDisplayNameUpdate(
+            mapOf(
+                "agent" to mapOf(
+                    "id" to idUpdate,
+                    "username" to "updated.resident",
+                    "display_name" to "Updated User",
+                    "legacy_first_name" to "Updated",
+                    "legacy_last_name" to "Resident",
+                    "is_display_name_default" to false,
+                ),
+            ),
+        )
+        assertEquals(3, cache.snapshot().size)
+        assertNull("Earliest-expiring entry must be evicted when over capacity", cache.getEvenIfExpired(idSoon))
+        assertNotNull(cache.get(idMid))
+        assertNotNull(cache.get(idLate))
+        assertNotNull(cache.get(idUpdate))
     }
 }
