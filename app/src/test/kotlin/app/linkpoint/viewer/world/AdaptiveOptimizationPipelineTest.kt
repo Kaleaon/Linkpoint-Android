@@ -1382,4 +1382,93 @@ class AdaptiveOptimizationPipelineTest {
         assertTrue(StaticInstancingPolicy.hasAnyReferencedTexture(referenced, setOf(unrelatedTex, batchTexB)))
         assertTrue(StaticInstancingPolicy.hasAnyReferencedTexture(referenced, setOf(batchTexA)))
     }
+
+    @Test
+    fun `static instancing policy excludes prims with non-zero kinematics`() {
+        val staticPrim =
+            SimObject(
+                localId = 42L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 128f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+            )
+        assertTrue(
+            StaticInstancingPolicy.isEligibleForStaticInstancing(
+                o = staticPrim,
+                hasOwnerAvatar = false,
+                hasAttachRoot = false,
+                isWaterHidden = false,
+            ),
+        )
+        assertFalse(
+            StaticInstancingPolicy.isEligibleForStaticInstancing(
+                o = staticPrim.copy(velocity = Vec3(1.5f, 0f, 0f)),
+                hasOwnerAvatar = false,
+                hasAttachRoot = false,
+                isWaterHidden = false,
+            ),
+        )
+        assertFalse(
+            StaticInstancingPolicy.isEligibleForStaticInstancing(
+                o = staticPrim.copy(acceleration = Vec3(0f, -9.8f, 0f)),
+                hasOwnerAvatar = false,
+                hasAttachRoot = false,
+                isWaterHidden = false,
+            ),
+        )
+        assertFalse(
+            StaticInstancingPolicy.isEligibleForStaticInstancing(
+                o = staticPrim.copy(angularVelocity = Vec3(0f, 0f, 0.5f)),
+                hasOwnerAvatar = false,
+                hasAttachRoot = false,
+                isWaterHidden = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `static instancing recomputes union bounding boxes and marks shadow motion dirty on transform updates`() {
+        val localHalf = Vec3(0.5f, 0.5f, 0.5f)
+        val radii = floatArrayOf(
+            StaticInstancingPolicy.computeBoundRadius(1f, 1f, 1f, localHalf),
+            StaticInstancingPolicy.computeBoundRadius(2f, 2f, 2f, localHalf),
+        )
+        val transforms = FloatArray(2 * 16)
+        Geometry.transform(10f, 20f, 30f, 0f, 0f, 0f, 1f, 1f, 1f, 1f, out = FloatArray(16)).copyInto(transforms, 0)
+        Geometry.transform(14f, 20f, 30f, 0f, 0f, 0f, 1f, 2f, 2f, 2f, out = FloatArray(16)).copyInto(transforms, 16)
+
+        val initial = StaticInstancingPolicy.computeUnionBounds(transforms, radii, count = 2)
+        // Member 0: x in [10 - r0, 10 + r0], member 1: x in [14 - r1, 14 + r1]
+        val expectedMinX = minOf(10f - radii[0], 14f - radii[1])
+        val expectedMaxX = maxOf(10f + radii[0], 14f + radii[1])
+        assertEquals((expectedMinX + expectedMaxX) * 0.5f, initial[0], 1e-4f)
+        assertEquals((expectedMaxX - expectedMinX) * 0.5f, initial[3], 1e-4f)
+
+        // Move member 1 far away and verify union bounds expand to enclose its new position.
+        Geometry.transform(110f, 20f, 30f, 0f, 0f, 0f, 1f, 2f, 2f, 2f, out = FloatArray(16)).copyInto(transforms, 16)
+        val moved = StaticInstancingPolicy.computeUnionBounds(transforms, radii, count = 2)
+        val movedMinX = minOf(10f - radii[0], 110f - radii[1])
+        val movedMaxX = maxOf(10f + radii[0], 110f + radii[1])
+        assertEquals((movedMinX + movedMaxX) * 0.5f, moved[0], 1e-4f)
+        assertEquals((movedMaxX - movedMinX) * 0.5f, moved[3], 1e-4f)
+        assertTrue(moved[0] + moved[3] >= 110f + radii[1] - 1e-4f)
+
+        val filamentSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        assertTrue(filamentSource.contains("if (o.hasNonZeroKinematics()) return false"))
+        assertTrue(filamentSource.contains("val memberBoundRadii: FloatArray"))
+        assertTrue(filamentSource.contains("var boundsDirty: Boolean = false"))
+        assertTrue(filamentSource.contains("if (transformsChanged || existing.boundsDirty)"))
+        assertTrue(
+            filamentSource.contains(
+                "if (staticInstancePool.updateMemberTransform(localId, o, wt.first, wt.second)) {\n                    projectorShadowSceneMotionDirty = true",
+            ),
+        )
+        assertTrue(
+            filamentSource.contains(
+                "existing.boundsDirty = true\n                        projectorShadowSceneMotionDirty = true",
+            ),
+        )
+    }
 }

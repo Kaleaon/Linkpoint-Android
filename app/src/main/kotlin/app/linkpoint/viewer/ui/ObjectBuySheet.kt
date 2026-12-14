@@ -6,14 +6,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Close
@@ -54,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.BuyObjectResult
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.scene.PickHit
@@ -91,6 +95,12 @@ object ObjectBuySheetLogic {
     fun remainingBalance(balance: Int?, price: Int): Int? = balance?.let { it - price }
 
     fun isUnaffordable(balance: Int?, price: Int): Boolean = price > 0 && balance != null && balance < price
+
+    fun shouldOfferBuyLinden(
+        unaffordable: Boolean,
+        insufficientBalanceError: Boolean,
+        buyCurrencyUrl: String?,
+    ): Boolean = !buyCurrencyUrl.isNullOrBlank() && (unaffordable || insufficientBalanceError)
 
     fun requiresVerifiedBalance(price: Int): Boolean = price > 0
 
@@ -186,18 +196,27 @@ fun ObjectBuySheet(
     modifier: Modifier = Modifier,
 ) {
     val session = host.session
-    val resources = LocalContext.current.resources
+    val context = LocalContext.current
+    val resources = context.resources
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val scope = rememberCoroutineScope()
     val balance by session.balance.collectAsState()
     val taskInventories by session.taskInventories.collectAsState()
+    val customGrids by host.customGrids.collectAsState()
+    val activeGrid = remember(host.prefs.gridKey, customGrids) {
+        Grid.byKey(host.prefs.gridKey, customGrids)
+    }
+    val buyCurrencyUrl = remember(activeGrid.buyCurrencyUrl) {
+        BuyLandModalDefaults.validatedHttpsUrl(activeGrid.buyCurrencyUrl)
+    }
     val obj = hit.obj
     val targetId = hit.fullId ?: obj.fullId
     val contents = targetId?.let { taskInventories[it] }
 
     var submitting by remember(obj.localId) { mutableStateOf(false) }
     var feedbackError by remember(obj.localId) { mutableStateOf<String?>(null) }
+    var insufficientBalanceError by remember(obj.localId) { mutableStateOf(false) }
     var loadAttempt by remember(obj.localId, targetId) { mutableIntStateOf(0) }
     var contentsError by remember(obj.localId, targetId) { mutableStateOf<String?>(null) }
     var balanceError by remember(obj.localId, targetId) { mutableStateOf<String?>(null) }
@@ -256,6 +275,16 @@ fun ObjectBuySheet(
     val price = props.salePrice.coerceAtLeast(0)
     val remaining = ObjectBuySheetLogic.remainingBalance(balance, price)
     val unaffordable = ObjectBuySheetLogic.isUnaffordable(balance, price)
+    val offerBuyLinden = ObjectBuySheetLogic.shouldOfferBuyLinden(
+        unaffordable = unaffordable,
+        insufficientBalanceError = insufficientBalanceError,
+        buyCurrencyUrl = buyCurrencyUrl,
+    )
+    LaunchedEffect(balance, price) {
+        if (!ObjectBuySheetLogic.isUnaffordable(balance, price)) {
+            insufficientBalanceError = false
+        }
+    }
     val canConfirm = ObjectBuySheetLogic.canConfirmPurchase(
         price = price,
         saleType = props.saleType,
@@ -619,16 +648,38 @@ fun ObjectBuySheet(
                             .linkpointPoliteStatus()
                             .testTag("object_buy_insufficient_balance"),
                     ) {
-                        Text(
-                            text = stringResource(
-                                R.string.commerce_object_buy_insufficient_balance,
-                                priceFormatted,
-                                balanceFormatted,
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onErrorContainer,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        )
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.commerce_object_buy_insufficient_balance,
+                                    priceFormatted,
+                                    balanceFormatted,
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onErrorContainer,
+                            )
+                            if (offerBuyLinden && buyCurrencyUrl != null) {
+                                ThemedButton(
+                                    onClick = { launchValidatedHttpsUrl(context, buyCurrencyUrl) },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("object_buy_buy_l_button"),
+                                ) {
+                                    Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
+                                    Spacer(Modifier.width(4.dp))
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -641,6 +692,25 @@ fun ObjectBuySheet(
                             .padding(top = 8.dp)
                             .linkpointPoliteStatus(),
                     )
+                    if (!unaffordable && offerBuyLinden && buyCurrencyUrl != null) {
+                        ThemedButton(
+                            onClick = { launchValidatedHttpsUrl(context, buyCurrencyUrl) },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("object_buy_buy_l_button"),
+                        ) {
+                            Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
                 }
             }
 
@@ -681,6 +751,7 @@ fun ObjectBuySheet(
                         if (!canConfirm) return@ThemedButton
                         submitting = true
                         feedbackError = null
+                        insufficientBalanceError = false
                         scope.launch {
                             try {
                                 when (
@@ -704,6 +775,7 @@ fun ObjectBuySheet(
                                     }
 
                                     is BuyObjectResult.InsufficientBalance -> {
+                                        insufficientBalanceError = true
                                         feedbackError = resources.getString(
                                             R.string.commerce_object_buy_insufficient_balance_short,
                                             result.balance,

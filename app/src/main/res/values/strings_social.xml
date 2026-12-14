@@ -467,4 +467,13 @@
     <string name="social_alt_switch_biometric_subtitle">Verify your identity to sign in as %1$s</string>
     <string name="social_alt_switch_biometric_cancelled">Biometric unlock cancelled. Account switch aborted.</string>
     <string name="social_alt_switch_biometric_failed">Biometric unlock failed: %1$s</string>
+    <string name="chat_queued_will_send_on_reconnect">Queued · will send on reconnect</string>
+    <string name="chat_queued_sending">Sending…</string>
+    <string name="chat_queued_failed">Failed to send</string>
+    <string name="chat_queued_cancel">Cancel</string>
+    <string name="chat_queue_full_error">Outbox is full. Wait for reconnect or cancel a queued message.</string>
+    <string name="notif_direct_reply_queued_status">Queued · will send on reconnect</string>
+    <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
+    <string name="notif_channel_keyword_alerts_name">Keyword Alerts</string>
+    <string name="notif_channel_keyword_alerts_desc">High-priority alerts when custom keywords appear in watched chat channels while Linkpoint is in the background</string>
 </resources>

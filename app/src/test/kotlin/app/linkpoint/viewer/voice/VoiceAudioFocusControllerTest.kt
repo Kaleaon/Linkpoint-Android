@@ -648,6 +648,109 @@ class VoiceAudioFocusControllerTest {
     }
 
     @Test
+    fun permanentFocusLossNotifiesSuspensionBeforeRestoringNormalMode() {
+        val events = mutableListOf<String>()
+        val bridge = object : VoiceAudioFocusController.AudioBridge by FakeAudioBridge(
+            initialMode = AudioManager.MODE_NORMAL,
+        ) {
+            private var focusListener: ((Int) -> Unit)? = null
+
+            override fun requestAudioFocus(onFocusChange: (Int) -> Unit): Int {
+                focusListener = onFocusChange
+                return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            }
+
+            override fun setMode(mode: Int) {
+                events += "setMode:$mode"
+            }
+
+            override fun clearCommunicationDevice() {
+                events += "clearCommDevice"
+            }
+
+            override fun abandonAudioFocus(externalLoss: Boolean) {
+                events += "abandonFocus:$externalLoss"
+                focusListener = null
+            }
+
+            fun dispatchFocusChange(change: Int) {
+                focusListener?.invoke(change)
+            }
+        }
+        val controller = VoiceAudioFocusController(
+            bridge = bridge,
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            onFocusSuspended = { events += "onFocusSuspended" },
+            onFocusRestored = { events += "onFocusRestored" },
+            onFocusLostPermanently = { events += "onFocusLostPermanently" },
+        )
+        assertTrue(controller.acquire())
+        events.clear()
+
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+
+        assertTrue(controller.isFocusMuted)
+        assertFalse(controller.isAcquired)
+        val suspendIdx = events.indexOf("onFocusSuspended")
+        val modeNormalIdx = events.indexOf("setMode:${AudioManager.MODE_NORMAL}")
+        val lostIdx = events.indexOf("onFocusLostPermanently")
+        assertTrue("Expected onFocusSuspended before setMode(MODE_NORMAL), got $events", suspendIdx in 0 until modeNormalIdx)
+        assertTrue("Expected setMode(MODE_NORMAL) before onFocusLostPermanently, got $events", modeNormalIdx in 0 until lostIdx)
+    }
+
+    @Test
+    fun focusGainRestoresCommunicationModeAndRoutingBeforeNotifyingRestored() {
+        val events = mutableListOf<String>()
+        val bridge = object : VoiceAudioFocusController.AudioBridge by FakeAudioBridge(
+            initialMode = AudioManager.MODE_NORMAL,
+        ) {
+            private var focusListener: ((Int) -> Unit)? = null
+
+            override fun requestAudioFocus(onFocusChange: (Int) -> Unit): Int {
+                focusListener = onFocusChange
+                return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+            }
+
+            override fun setMode(mode: Int) {
+                events += "setMode:$mode"
+            }
+
+            override fun getAvailableCommunicationDeviceTypes(): List<Int> = listOf(AudioDeviceInfo.TYPE_BUILTIN_EARPIECE)
+
+            override fun setCommunicationDeviceByType(type: Int): Boolean {
+                events += "setCommDevice:$type"
+                return true
+            }
+
+            fun dispatchFocusChange(change: Int) {
+                focusListener?.invoke(change)
+            }
+        }
+        val controller = VoiceAudioFocusController(
+            bridge = bridge,
+            sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+            onFocusSuspended = { events += "onFocusSuspended" },
+            onFocusRestored = { events += "onFocusRestored" },
+        )
+        assertTrue(controller.acquire())
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+        events.clear()
+
+        bridge.dispatchFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+
+        assertFalse(controller.isFocusMuted)
+        assertEquals(
+            listOf(
+                "setMode:${AudioManager.MODE_IN_COMMUNICATION}",
+                "setCommDevice:${AudioDeviceInfo.TYPE_BUILTIN_EARPIECE}",
+                "onFocusRestored",
+            ),
+            events,
+        )
+        controller.release()
+    }
+
+    @Test
     fun viewerHostHandoverWiresVoiceAndParcelAudioReconnect() {
         val rootDir = listOf(File("."), File("..")).first {
             File(it, "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").exists()

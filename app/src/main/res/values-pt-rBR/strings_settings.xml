@@ -99,6 +99,12 @@
     <string name="settings_graphics_settings_save_custom_graphics_profiles_e">Salvar perfis gráficos personalizados (por exemplo, clube, vela, fotografia) para trocar em uma torneira.</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">Troque entre Filament PBR e Linkpoint Lumiya-inspirado OpenGL ES 3.0 motor (com automático ES 2.0 retorno).</string>
     <string name="settings_graphics_settings_reset_graphics_to_recommended">Reset Gráficos para Recomendado (%1$s)</string>
+    <string name="settings_graphics_settings_reset_graphics_to_recommended_cd">Redefinir qualidade gráfica para a predefinição recomendada %1$s</string>
+    <string name="settings_graphics_settings_detected_tier">Nível do dispositivo detectado: %1$s · Recomendado: %2$s</string>
+    <string name="settings_graphics_tier_low_ram">Pouca RAM</string>
+    <string name="settings_graphics_tier_budget">Básico</string>
+    <string name="settings_graphics_tier_mid_range">Intermediário</string>
+    <string name="settings_graphics_tier_high_end">Avançado</string>
     <string name="settings_graphics_settings_save_graphics_preset">Salvar os gráficos predefinidos</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">Guarde sua atual distância de desenho, LOD, Sombras, Glow, Sky, VRAM, e ARC como uma predefinição reutilizável.</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">Nome predefinido (por exemplo, clube, foto)</string>
@@ -527,4 +533,24 @@
     <string name="settings_security_biometric_account_title">Desbloqueio biométrico de contas salvas</string>
     <string name="settings_security_biometric_account_summary_on">Ativo — exige confirmação por digital, rosto ou credencial do dispositivo antes de preencher ou entrar em contas salvas</string>
     <string name="settings_security_biometric_account_summary_off">Desativado — contas salvas são preenchidas e alternadas sem confirmação biométrica</string>
+    <string name="sound_notif_channel_keyword_alerts_title">Alertas de palavras-chave</string>
+    <string name="sound_notif_channel_keyword_alerts_desc">Palavras-chave no chat (ignora canais silenciados)</string>
+    <string name="settings_keyword_alerts_title">Alertas de palavras-chave</string>
+    <string name="settings_keyword_alerts_subtitle">Destaque menções e ignore canais silenciados</string>
+    <string name="settings_keyword_alerts_enable_title">Ativar alertas de palavras-chave</string>
+    <string name="settings_keyword_alerts_enable_summary">Alertar quando palavras personalizadas aparecerem no chat</string>
+    <string name="settings_keyword_alerts_input_label">Palavras-chave</string>
+    <string name="settings_keyword_alerts_input_placeholder">Kalea, music, event, teleport</string>
+    <string name="settings_keyword_alerts_input_hint">Separe palavras-chave com vírgulas ou quebras de linha</string>
+    <string name="settings_keyword_alerts_include_avatar_title">Incluir o nome do meu avatar</string>
+    <string name="settings_keyword_alerts_whole_words_title">Corresponder apenas palavras inteiras</string>
+    <string name="settings_keyword_alerts_watch_channels_label">Monitorar canais</string>
+    <string name="settings_keyword_alerts_highlight_style_label">Cor de destaque</string>
+    <string name="settings_keyword_highlight_amber">Âmbar</string>
+    <string name="settings_keyword_highlight_primary">Primária</string>
+    <string name="settings_keyword_highlight_tertiary">Terciária</string>
+    <string name="settings_keyword_highlight_alert">Alerta</string>
+    <string name="settings_keyword_alerts_preview_sender">Aria Vance</string>
+    <string name="settings_keyword_alerts_preview_time">19:14</string>
+    <string name="settings_keyword_alerts_preview_body">Hey Kalea, the live music event starts at the plaza in five minutes!</string>
 </resources>
