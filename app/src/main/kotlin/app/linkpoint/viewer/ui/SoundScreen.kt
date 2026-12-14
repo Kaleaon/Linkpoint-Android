@@ -479,21 +479,21 @@ fun SoundScreen(host: ViewerHost) {
                     ) {
                         ThemedHudChip(
                             label = "Stereo L→R Test",
-                            onClick = { host.uiSounds.play(UiSoundEffect.STEREO_TEST) },
+                            onClick = { host.uiSounds.play(UiSoundEffect.STEREO_TEST, userInitiated = true) },
                             enabled = cfg.effectiveUiOn,
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_stereo"),
                         )
                         ThemedHudChip(
                             label = "IM Chime",
-                            onClick = { host.uiSounds.play(UiSoundEffect.IM_RECEIVED) },
+                            onClick = { host.uiSounds.play(UiSoundEffect.IM_RECEIVED, userInitiated = true) },
                             enabled = cfg.effectiveUiOn,
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_im"),
                         )
                         ThemedHudChip(
                             label = "Teleport",
-                            onClick = { host.uiSounds.play(UiSoundEffect.TELEPORT) },
+                            onClick = { host.uiSounds.play(UiSoundEffect.TELEPORT, userInitiated = true) },
                             enabled = cfg.effectiveUiOn,
                             playInteractionSound = false,
                             modifier = Modifier.testTag("sound_test_tp"),

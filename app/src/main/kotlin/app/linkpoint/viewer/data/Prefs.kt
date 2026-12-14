@@ -201,6 +201,16 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("glow_on", app.linkpoint.core.scene.GLOW_DEFAULT)
         set(v) = sp.edit { putBoolean("glow_on", v) }
 
+    /** Show projected in-world `llSetText` object hover text labels over the 3D viewport. */
+    var showHoverText: Boolean
+        get() = sp.getBoolean("show_hover_text", true)
+        set(v) = sp.edit { putBoolean("show_hover_text", v) }
+
+    /** Show projected nearby avatar nameplates over the 3D viewport (still gated by RLVa `shownames`). */
+    var showAvatarNameplates: Boolean
+        get() = sp.getBoolean("show_avatar_nameplates", true)
+        set(v) = sp.edit { putBoolean("show_avatar_nameplates", v) }
+
     var antiAliasingMode: AntiAliasingMode
         get() = AntiAliasingMode.byKey(sp.getString("anti_aliasing_mode", AntiAliasingMode.DEFAULT.key))
         set(v) = sp.edit { putString("anti_aliasing_mode", v.key) }
@@ -662,6 +672,18 @@ class Prefs(private val sp: SharedPreferences) {
      */
     val unacknowledgedCrashId: String?
         get() = sp.getString("bug_unacknowledged_crash_id", null)?.takeIf { it.isNotBlank() }
+
+    fun setUnacknowledgedCrashId(reportId: String?) {
+        val normalized = reportId?.takeIf { it.isNotBlank() }
+        if (normalized == unacknowledgedCrashId) return
+        sp.edit {
+            if (normalized == null) {
+                remove("bug_unacknowledged_crash_id")
+            } else {
+                putString("bug_unacknowledged_crash_id", normalized)
+            }
+        }
+    }
 
     @android.annotation.SuppressLint("ApplySharedPref")
     fun setUnacknowledgedCrashIdSync(reportId: String?) {
