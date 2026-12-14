@@ -2661,7 +2661,10 @@ class ViewerSession(
             _rlvaRestrictions.value = rlva.activeRestrictions()
             _rlvaVisionSphere.value = rlva.visionSphereState()
         }
-        scene.clear()
+        synchronized(sitStateLock) {
+            scene.clear()
+            resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
+        }
         heightmap.clear()
         _terrainVersion.value = heightmap.version
         _nearby.value = emptyList()
@@ -2680,7 +2683,6 @@ class ViewerSession(
         mediaFrameQueue.clear()
         startedGroupSessions.clear()
         resetInventoryRepository()
-        resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
 
         if (initialPosition != null && initialPosition.size >= 3) {
             _agentPosition.value = Vec3(initialPosition[0], initialPosition[1], initialPosition[2])
@@ -9144,18 +9146,20 @@ class ViewerSession(
 
     private fun standUpInternal() {
         lovense.onSafetyStop("Stand up")
-        cancelPendingSit(stopWalkToSitAutoPilot = true)
-        pendingGroundSitAfterStand = false
-        _sitCamera.value = null
-        val now = monotonicClock()
-        pendingSitState = false
-        pendingSitUntilMs = now + sitTransitionGraceMs
-        sitOnGroundLatchUntilMs = 0L
-        standUpLatchUntilMs = monotonicLatchDeadline(STAND_UP_LATCH_MS)
-        _isSeated.value = false
-        _isGroundSitting.value = false
-        if (_locomotion.value.isSeated || _locomotion.value.isGroundSitting) {
-            _locomotion.update { it.copy(isSeated = false, isGroundSitting = false) }
+        synchronized(sitStateLock) {
+            cancelPendingSit(stopWalkToSitAutoPilot = true)
+            pendingGroundSitAfterStand = false
+            _sitCamera.value = null
+            val now = monotonicClock()
+            pendingSitState = false
+            pendingSitUntilMs = now + sitTransitionGraceMs
+            sitOnGroundLatchUntilMs = 0L
+            standUpLatchUntilMs = monotonicLatchDeadline(STAND_UP_LATCH_MS)
+            _isSeated.value = false
+            _isGroundSitting.value = false
+            if (_locomotion.value.isSeated || _locomotion.value.isGroundSitting) {
+                _locomotion.update { it.copy(isSeated = false, isGroundSitting = false) }
+            }
         }
         sendAgentUpdate()
         agentUpdateWake.trySend(Unit)
@@ -21554,6 +21558,8 @@ class ViewerSession(
 
     @Volatile private var bodyYaw = 0f
 
+    private val sitStateLock = Any()
+
     @Volatile private var pendingSitState: Boolean? = null
 
     @Volatile private var pendingSitUntilMs = 0L
@@ -21740,18 +21746,25 @@ class ViewerSession(
                 }
             }
         }
-        pendingSitRequest = null
-        pendingSitState = null
-        pendingSitUntilMs = 0L
-        pendingGroundSitAfterStand = false
-        standUpLatchUntilMs = 0L
-        sitOnGroundLatchUntilMs = 0L
-        if (clearSeatedState) {
-            _sitCamera.value = null
-            _isSeated.value = false
-            _isGroundSitting.value = false
-            if (_locomotion.value.isSeated || _locomotion.value.isGroundSitting) {
-                _locomotion.update { it.copy(isSeated = false, isGroundSitting = false) }
+        synchronized(sitStateLock) {
+            pendingSitRequest = null
+            pendingGroundSitAfterStand = false
+            standUpLatchUntilMs = 0L
+            sitOnGroundLatchUntilMs = 0L
+            if (!clearSeatedState && (_isSeated.value || _sitCamera.value != null)) {
+                pendingSitUntilMs = monotonicClock() + sitTransitionGraceMs
+                pendingSitState = true
+            } else {
+                pendingSitState = null
+                pendingSitUntilMs = 0L
+                if (clearSeatedState) {
+                    _sitCamera.value = null
+                    _isSeated.value = false
+                    _isGroundSitting.value = false
+                    if (_locomotion.value.isSeated || _locomotion.value.isGroundSitting) {
+                        _locomotion.update { it.copy(isSeated = false, isGroundSitting = false) }
+                    }
+                }
             }
         }
         if (clearFlight) {
@@ -22044,52 +22057,64 @@ class ViewerSession(
         if (req != null && now >= req.deadlineMs) {
             cancelPendingSit(stopWalkToSitAutoPilot = true)
         }
-        val me = scene.findByFullId(agentId)
-        val parented = me != null && me.parentId != 0L
-        val groundSitAnim = AvatarAnimations.isGroundSitting(scene.avatarAppearance(agentId)?.animations.orEmpty())
-        val simSeated = parented || groundSitAnim
-        val simGroundSitting = !parented && groundSitAnim
-        val pending = pendingSitState
-        if (pending != null) {
-            if (simSeated == pending) {
-                pendingSitState = null
-                if (!simSeated) {
+        var shouldStartGroundSit = false
+        val me = synchronized(sitStateLock) {
+            val self = scene.findByFullId(agentId)
+            val parented = self != null && self.parentId != 0L
+            val groundSitAnim = AvatarAnimations.isGroundSitting(scene.avatarAppearance(agentId)?.animations.orEmpty())
+            val simSeated = parented || groundSitAnim
+            val simGroundSitting = !parented && groundSitAnim
+            val pending = pendingSitState
+            if (self == null && pending == true && now < pendingSitUntilMs) {
+                // Keep seated state and sit camera intact while waiting for the destination
+                // simulator to stream our avatar object during a region crossing grace window.
+            } else if (pending != null) {
+                if (simSeated == pending) {
+                    pendingSitState = null
+                    pendingSitUntilMs = 0L
+                    if (!simSeated) {
+                        standUpLatchUntilMs = 0L
+                    }
+                    if (!parented) {
+                        _sitCamera.value = null
+                    }
+                    if (simGroundSitting) {
+                        sitOnGroundLatchUntilMs = 0L
+                    }
+                    _isSeated.value = simSeated
+                    _isGroundSitting.value = simGroundSitting
+                } else if (now >= pendingSitUntilMs) {
+                    pendingSitState = null
+                    pendingSitUntilMs = 0L
+                    pendingGroundSitAfterStand = false
+                    standUpLatchUntilMs = 0L
+                    sitOnGroundLatchUntilMs = 0L
+                    if (!parented) {
+                        _sitCamera.value = null
+                    }
+                    _isSeated.value = simSeated
+                    _isGroundSitting.value = simGroundSitting
+                }
+            } else {
+                if (!simSeated && standUpLatchUntilMs != 0L) {
                     standUpLatchUntilMs = 0L
                 }
-                if (!parented) {
-                    _sitCamera.value = null
-                }
-                if (simGroundSitting) {
+                if (sitOnGroundLatchUntilMs != 0L) {
                     sitOnGroundLatchUntilMs = 0L
                 }
-                _isSeated.value = simSeated
-                _isGroundSitting.value = simGroundSitting
-            } else if (now >= pendingSitUntilMs) {
-                pendingSitState = null
-                pendingGroundSitAfterStand = false
-                standUpLatchUntilMs = 0L
-                sitOnGroundLatchUntilMs = 0L
-                if (!parented) {
+                if (!parented && _sitCamera.value != null) {
                     _sitCamera.value = null
                 }
                 _isSeated.value = simSeated
                 _isGroundSitting.value = simGroundSitting
             }
-        } else {
-            if (!simSeated && standUpLatchUntilMs != 0L) {
-                standUpLatchUntilMs = 0L
+            if (pendingGroundSitAfterStand && !simSeated) {
+                pendingGroundSitAfterStand = false
+                shouldStartGroundSit = true
             }
-            if (sitOnGroundLatchUntilMs != 0L) {
-                sitOnGroundLatchUntilMs = 0L
-            }
-            if (!parented && _sitCamera.value != null) {
-                _sitCamera.value = null
-            }
-            _isSeated.value = simSeated
-            _isGroundSitting.value = simGroundSitting
+            self
         }
-        if (pendingGroundSitAfterStand && !simSeated) {
-            pendingGroundSitAfterStand = false
+        if (shouldStartGroundSit) {
             if (_state.value == ConnectionState.CONNECTED && rlva.canSit()) {
                 beginGroundSitLatch()
             }
