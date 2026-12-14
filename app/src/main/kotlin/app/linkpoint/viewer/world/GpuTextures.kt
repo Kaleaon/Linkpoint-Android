@@ -199,6 +199,16 @@ class GpuTextures(
             coordinator.budgetBytes = value
         }
 
+    /**
+     * Lazy on-demand collector of texture UUIDs currently bound to active scene surfaces.
+     * Invoked only when an upload exceeds [budgetBytes] or during a foreground [trimMemory] pass.
+     */
+    var collectActiveTextureIds: (() -> Set<UUID>)?
+        get() = coordinator.collectActiveTextureIds
+        set(value) {
+            coordinator.collectActiveTextureIds = value
+        }
+
     /** Exact GPU bytes currently held (sum of the uploaded mip chains). */
     val textureBytesUsed: Long get() = coordinator.textureBytesUsed
 
@@ -313,6 +323,11 @@ class GpuTextures(
     ): GpuTexture? = coordinator.get(id, highPriority, targetMaxDimension, colorSpace, allowCompactRgb565)
 
     fun failed(id: UUID): Boolean = coordinator.failed(id)
+
+    /** Refresh the LRU timestamp of any resident variant of [id] when unbound from a surface. */
+    fun touch(id: UUID) {
+        coordinator.touch(id)
+    }
 
     /**
      * Upload one decoded media frame into its texture (design §6, Phase 5
