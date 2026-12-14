@@ -308,6 +308,23 @@ sealed class LoginUi {
     data class Failed(val message: String, val code: String = "login_failed") : LoginUi()
 }
 
+/**
+ * Process-local in-memory login form credential draft preserved across Activity recreation
+ * (such as runtime language changes) without writing plaintext passwords to Android
+ * `savedInstanceState` bundles or `Prefs`.
+ */
+data class LoginFormDraft(
+    val accountKey: String = "",
+    val password: String = "",
+    val passwordVisible: Boolean = false,
+    val passwordEditedManually: Boolean = false,
+    val unlockedAccountKey: String? = null,
+) {
+    fun matchesAccount(currentAccountKey: String): Boolean = accountKey.isNotEmpty() && accountKey == currentAccountKey
+
+    fun hasRestorableState(): Boolean = password.isNotEmpty() || passwordVisible || passwordEditedManually || unlockedAccountKey != null
+}
+
 /** Persistent post-disconnect alert shown on [app.linkpoint.viewer.ui.LoginScreen] after an unexpected drop. */
 data class DisconnectNotice(
     val reason: String,
@@ -954,6 +971,36 @@ class ViewerHost(
         notificationPresentation.dismissWebLinkCaution(markRead = markRead)
     }
     val loginUi = MutableStateFlow<LoginUi>(LoginUi.Idle)
+
+    /**
+     * In-memory login credential draft preserved across Activity recreation (e.g. locale changes).
+     * Never persisted to `savedInstanceState` bundles or `Prefs`.
+     */
+    @Volatile
+    private var loginFormDraft: LoginFormDraft? = null
+
+    fun currentLoginFormDraft(accountKey: String): LoginFormDraft? = loginFormDraft?.takeIf { it.matchesAccount(accountKey) }
+
+    fun updateLoginFormDraft(
+        accountKey: String,
+        password: String,
+        passwordVisible: Boolean,
+        passwordEditedManually: Boolean,
+        unlockedAccountKey: String?,
+    ) {
+        val draft = LoginFormDraft(
+            accountKey = accountKey,
+            password = password,
+            passwordVisible = passwordVisible,
+            passwordEditedManually = passwordEditedManually,
+            unlockedAccountKey = unlockedAccountKey,
+        )
+        loginFormDraft = draft.takeIf { it.hasRestorableState() }
+    }
+
+    fun clearLoginFormDraft() {
+        loginFormDraft = null
+    }
 
     /** Last unexpected disconnect reason preserved across the transition back to LoginScreen. */
     val lastDisconnectNotice = MutableStateFlow<DisconnectNotice?>(null)
@@ -2819,6 +2866,7 @@ class ViewerHost(
                 switchActiveGridCache(grid)
                 recentTeleportLocations.value = prefs.loadRecentTeleportLocations(grid.key)
                 session.connect(result, grid)
+                clearLoginFormDraft()
                 loginUi.value = LoginUi.Idle
             } catch (e: kotlinx.coroutines.CancellationException) {
                 loginUi.value = LoginUi.Idle
