@@ -461,12 +461,12 @@ fun SoundScreen(host: ViewerHost) {
                     ) {
                         ThemedHudChip(
                             label = stringResource(R.string.world_sound_im_chime),
-                            onClick = { host.uiSounds.play(UiSoundEffect.IM_RECEIVED) },
+                            onClick = { host.uiSounds.play(UiSoundEffect.IM_RECEIVED, userInitiated = true) },
                             modifier = Modifier.testTag("sound_test_im"),
                         )
                         ThemedHudChip(
                             label = stringResource(R.string.world_sound_teleport),
-                            onClick = { host.uiSounds.play(UiSoundEffect.TELEPORT) },
+                            onClick = { host.uiSounds.play(UiSoundEffect.TELEPORT, userInitiated = true) },
                             modifier = Modifier.testTag("sound_test_tp"),
                         )
                     }
