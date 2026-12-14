@@ -68,6 +68,7 @@ class InventoryRepository(
     private enum class AisErrorKind {
         RESOURCE_ERROR,
         UNSUPPORTED_OPERATION,
+        CAPABILITY_GONE,
         SERVICE_FAULT,
         PROPAGATE,
     }
@@ -443,6 +444,19 @@ class InventoryRepository(
                         }
                     }
 
+                    AisErrorKind.CAPABILITY_GONE -> {
+                        recordCapabilityGone(permit.isProbe)
+                        usedUdp = true
+                        fallbackRemainingToUdp = true
+                        try {
+                            createLinkChunkOverUdp(folderId, chunk, createdIds)
+                        } catch (udpErr: CancellationException) {
+                            throw udpErr
+                        } catch (udpErr: Throwable) {
+                            throwCreateLinksError(udpErr, createdIds, mergedVersions, usedUdp = true, totalSize = links.size)
+                        }
+                    }
+
                     AisErrorKind.SERVICE_FAULT -> {
                         recordServiceFault(permit.isProbe)
                         usedUdp = true
@@ -530,6 +544,11 @@ class InventoryRepository(
                 DeleteItemOutcome.FallbackToUdp
             }
 
+            AisErrorKind.CAPABILITY_GONE -> {
+                recordCapabilityGone(isProbe)
+                DeleteItemOutcome.FallbackToUdp
+            }
+
             AisErrorKind.SERVICE_FAULT -> {
                 recordServiceFault(isProbe)
                 DeleteItemOutcome.FallbackToUdp
@@ -614,6 +633,7 @@ class InventoryRepository(
         is AisHttpException -> when (error.statusCode) {
             400, 404 -> AisErrorKind.RESOURCE_ERROR
             405, 501, 415 -> AisErrorKind.UNSUPPORTED_OPERATION
+            410 -> AisErrorKind.CAPABILITY_GONE
             408, 429, in 500..599 -> AisErrorKind.SERVICE_FAULT
             else -> AisErrorKind.PROPAGATE
         }
@@ -691,6 +711,17 @@ class InventoryRepository(
         }
     }
 
+    private fun recordCapabilityGone(isProbe: Boolean) {
+        synchronized(breakerLock) {
+            breakerState = BreakerState.OPEN
+            openedAtMs = clockMs()
+            consecutiveServiceFaults = failureThreshold
+            if (isProbe || probeInFlight) {
+                probeInFlight = false
+            }
+        }
+    }
+
     private fun recordServiceFault(isProbe: Boolean) {
         synchronized(breakerLock) {
             if (isProbe) {
@@ -738,6 +769,11 @@ class InventoryRepository(
 
                 AisErrorKind.UNSUPPORTED_OPERATION -> {
                     recordOperationUnsupported(operation, permit.isProbe)
+                    udpCall()
+                }
+
+                AisErrorKind.CAPABILITY_GONE -> {
+                    recordCapabilityGone(permit.isProbe)
                     udpCall()
                 }
 

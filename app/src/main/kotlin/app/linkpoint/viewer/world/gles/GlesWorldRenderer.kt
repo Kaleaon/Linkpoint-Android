@@ -83,6 +83,7 @@ import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.BoundedGpuGeometryCache
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.DevicePowerState
+import app.linkpoint.viewer.world.DrawnRetentionPolicy
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.Geometry
 import app.linkpoint.viewer.world.HudLayoutTransform
@@ -1423,35 +1424,50 @@ class GlesWorldRenderer(
                 }
             val sig = objectSignature(o, lod, ownerAv?.localId ?: 0L, maxBonesSupported)
 
-            var d = drawn[o.localId]
-            if (d != null && d.signature != sig) {
-                d.destroy()
-                drawn.remove(o.localId)
-                dynamicDrawnIndex.remove(o.localId)
-                readyAttachmentsVersion++
-                d = null
-                drawSetMutated = true
-            }
-
+            val existing = drawn[o.localId]
+            val d =
+                DrawnRetentionPolicy.resolveDrawn(
+                    existing = existing,
+                    signatureMatches = existing != null && existing.signature == sig,
+                    created = created,
+                    maxCreatePerSync = budget.maxCreatePerSync,
+                    onCapDeferred = { forceSync = true },
+                    buildReplacement = {
+                        buildDrawnObject(
+                            o,
+                            sig,
+                            lod,
+                            ownerAv,
+                            attachRoot,
+                            selfLocalId,
+                            canGpuSkin,
+                            maxBonesSupported,
+                        ).also { built ->
+                            if (built == null) {
+                                val s = o.sculpt
+                                if (s?.kind == SculptKind.MESH) {
+                                    if (meshes.failure(s.assetId) != null) meshesFailed++ else meshesPending++
+                                }
+                            }
+                        }
+                    },
+                    onReplace = { old, replacement ->
+                        drawn[o.localId] = replacement
+                        if (old != null) {
+                            old.destroy()
+                            dynamicDrawnIndex.remove(o.localId)
+                        }
+                        dynamicDrawnIndex.register(o, replacement)
+                        readyAttachmentsVersion++
+                        created++
+                        drawSetMutated = true
+                    },
+                )
             if (d == null) {
                 if (created >= budget.maxCreatePerSync) {
                     keep += o.localId
-                    forceSync = true
-                    continue
                 }
-                d = buildDrawnObject(o, sig, lod, ownerAv, attachRoot, selfLocalId, canGpuSkin, maxBonesSupported)
-                if (d == null) {
-                    val s = o.sculpt
-                    if (s?.kind == SculptKind.MESH) {
-                        if (meshes.failure(s.assetId) != null) meshesFailed++ else meshesPending++
-                    }
-                    continue
-                }
-                drawn[o.localId] = d
-                dynamicDrawnIndex.register(o, d)
-                readyAttachmentsVersion++
-                created++
-                drawSetMutated = true
+                continue
             }
 
             keep += o.localId
