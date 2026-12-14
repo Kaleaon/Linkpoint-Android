@@ -48,9 +48,9 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.components.SliderValueUnit
-import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
@@ -1086,27 +1086,9 @@ internal fun GraphicsSettingsPanel(
 
     if (showSavePresetDialog) {
         val sanitized = SavedGraphicsPresetCodec.sanitizeName(newPresetName)
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.settings_graphics_settings_save_graphics_preset),
             onDismissRequest = { showSavePresetDialog = false },
-            title = { Text(stringResource(R.string.settings_graphics_settings_save_graphics_preset)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = stringResource(R.string.settings_graphics_settings_store_your_current_draw_distance),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                    )
-                    ThemedTextField(
-                        value = newPresetName,
-                        onValueChange = { newPresetName = it.take(SavedGraphicsPresetCodec.MAX_PRESET_NAME_LENGTH) },
-                        label = { Text(stringResource(R.string.settings_graphics_settings_preset_name_e_g_clubbing)) },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("settings_save_preset_input"),
-                    )
-                }
-            },
             confirmButton = {
                 ThemedButton(
                     onClick = {
@@ -1130,6 +1112,21 @@ internal fun GraphicsSettingsPanel(
                     Text(stringResource(R.string.settings_cache_settings_cancel))
                 }
             },
-        )
+        ) {
+            Text(
+                text = stringResource(R.string.settings_graphics_settings_store_your_current_draw_distance),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+            ThemedTextField(
+                value = newPresetName,
+                onValueChange = { newPresetName = it.take(SavedGraphicsPresetCodec.MAX_PRESET_NAME_LENGTH) },
+                label = { Text(stringResource(R.string.settings_graphics_settings_preset_name_e_g_clubbing)) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_save_preset_input"),
+            )
+        }
     }
 }

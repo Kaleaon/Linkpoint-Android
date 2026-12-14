@@ -365,7 +365,7 @@ class BuildStudioTextureLogicTest {
         assertTrue(buildSrc.contains("cs.onPrimaryContainer"))
 
         // Picker modal guards & accessibility
-        assertTrue(pickerSrc.contains("ModalBottomSheet("))
+        assertTrue(pickerSrc.contains("ThemedBottomSheet("))
         assertTrue(pickerSrc.contains(".worldTextInputFocus(host.worldInput)"))
         assertTrue(pickerSrc.contains("defaultMinSize(minHeight = 48.dp)"))
         assertFalse(pickerSrc.contains("CircularProgressIndicator"))

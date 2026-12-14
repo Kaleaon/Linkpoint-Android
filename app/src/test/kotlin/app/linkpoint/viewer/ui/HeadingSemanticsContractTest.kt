@@ -103,8 +103,8 @@ class HeadingSemanticsContractTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/components/ConfirmDestructiveDialog.kt",
         )
         assertTrue(
-            "ConfirmDestructiveDialog must delegate to ThemedAlertDialog",
-            confirmDestructive.contains("ThemedAlertDialog("),
+            "ConfirmDestructiveDialog must delegate to ThemedDialog or ThemedAlertDialog",
+            confirmDestructive.contains("ThemedDialog(") || confirmDestructive.contains("ThemedAlertDialog("),
         )
         assertFalse(
             "ConfirmDestructiveDialog must not invoke raw AlertDialog(",

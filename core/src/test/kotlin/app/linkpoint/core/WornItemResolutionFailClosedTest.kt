@@ -180,6 +180,8 @@ class WornItemResolutionFailClosedTest {
         val derived = UdpAssetUploader.deriveAssetId(txId, secureId)
         val reply = WireWriter().uuid(derived).u8(assetType).bool(true).toByteArray()
         sim.inject(Outgoing(Msg.AssetUploadComplete, reply, true))
+        val updateBody = sim.awaitPacket(Msg.UpdateInventoryItem)
+        sim.inject(buildUpdateCreateInventoryItemConfirmation(sim.agent, updateBody, derived))
     }
 
     private fun llsdItemMap(

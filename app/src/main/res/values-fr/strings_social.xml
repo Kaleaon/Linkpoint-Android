@@ -302,8 +302,10 @@
     <string name="social_voice_incoming_call_title">Appel vocal entrant</string>
     <string name="social_voice_incoming_group_call_title">Appel vocal de groupe entrant</string>
     <string name="social_voice_incoming_call_from">À partir de %1$s</string>
+    <string name="social_voice_incoming_ringing_status">Sonnerie via la sonnerie de l’appareil</string>
     <string name="social_voice_call_accept">Accepter</string>
     <string name="social_voice_call_decline">Refuser</string>
+    <string name="social_voice_call_silence">Silencieux</string>
     <string name="social_info_detach">Détache</string>
     <string name="social_info_add_layer">Ajouter un calque</string>
     <string name="social_info_copy_to_folder">Copier dans le dossier…</string>

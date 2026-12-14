@@ -302,8 +302,10 @@
     <string name="social_voice_incoming_call_title">Chamada de voz chegando</string>
     <string name="social_voice_incoming_group_call_title">Chamada de voz do grupo chegando.</string>
     <string name="social_voice_incoming_call_from">De %1$s</string>
+    <string name="social_voice_incoming_ringing_status">Tocando pelo toque do dispositivo</string>
     <string name="social_voice_call_accept">Aceitar</string>
     <string name="social_voice_call_decline">Declínio</string>
+    <string name="social_voice_call_silence">Silenciar</string>
     <string name="social_info_detach">Desanexar</string>
     <string name="social_info_add_layer">Adicionar Camada</string>
     <string name="social_info_copy_to_folder">Copiar para a pasta…</string>

@@ -44,7 +44,6 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SaveAs
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ViewInAr
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -95,11 +94,11 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SliderValueUnit
-import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
@@ -226,6 +225,52 @@ internal suspend fun executeShapeSyncAction(
         throw e
     } catch (e: Exception) {
         e.message?.takeIf { it.isNotBlank() } ?: "Shape sync failed."
+    }
+}
+
+/**
+ * Outcome of an in-place wearable save action at the UI boundary: [saved] is true only when
+ * the confirmed save completes without throwing or transitioning [AppearanceSyncState] to `Failed`.
+ */
+internal data class WearableSaveUiOutcome(
+    val saved: Boolean,
+    val errorMessage: String? = null,
+)
+
+/**
+ * Runs an in-place wearable save action at the UI boundary so metadata hydration errors,
+ * unconfirmed simulator updates, or failed appearance sync states surface an error banner
+ * instead of a false "Saved" status while still propagating [CancellationException].
+ */
+internal suspend fun executeWearableInPlaceSave(
+    isConnected: Boolean,
+    disconnectedError: String = "Disconnected from grid. Reconnect to save your wearable.",
+    clearSyncStatus: () -> Unit = {},
+    currentSyncState: () -> AppearanceSyncState = { AppearanceSyncState.Idle },
+    action: suspend () -> Unit,
+): WearableSaveUiOutcome {
+    if (!isConnected) {
+        return WearableSaveUiOutcome(saved = false, errorMessage = disconnectedError)
+    }
+    clearSyncStatus()
+    return try {
+        action()
+        val failed = currentSyncState() as? AppearanceSyncState.Failed
+        if (failed != null) {
+            WearableSaveUiOutcome(
+                saved = false,
+                errorMessage = failed.message.takeIf { it.isNotBlank() } ?: "Could not save wearable",
+            )
+        } else {
+            WearableSaveUiOutcome(saved = true)
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        WearableSaveUiOutcome(
+            saved = false,
+            errorMessage = e.message?.takeIf { it.isNotBlank() } ?: "Could not save wearable",
+        )
     }
 }
 
@@ -1033,10 +1078,9 @@ private fun OutfitsAndWornTab(
 
     val pendingDelete = deleteTarget
     if (pendingDelete != null) {
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.settings_outfits_appearance_delete, pendingDelete.name),
             onDismissRequest = { deleteTarget = null },
-            title = { Text(stringResource(R.string.settings_outfits_appearance_delete, pendingDelete.name)) },
-            text = { Text(stringResource(R.string.settings_outfits_appearance_removes_this_outfit_folder_and)) },
             confirmButton = {
                 ThemedButton(
                     onClick = {
@@ -1066,36 +1110,24 @@ private fun OutfitsAndWornTab(
                     deleteTarget = null
                 }, variant = ThemedButtonVariant.TEXT) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
             },
-        )
+        ) {
+            Text(stringResource(R.string.settings_outfits_appearance_removes_this_outfit_folder_and))
+        }
     }
 
     val pendingStrip = confirmStripAction
     if (pendingStrip != null) {
         val isClothes = pendingStrip == QuickStripAction.REMOVE_ALL_CLOTHES
-        ThemedAlertDialog(
+        ThemedDialog(
+            title =
+            stringResource(
+                if (isClothes) {
+                    R.string.outfits_remove_all_clothes_confirm_title
+                } else {
+                    R.string.outfits_detach_all_confirm_title
+                },
+            ),
             onDismissRequest = { confirmStripAction = null },
-            title = {
-                Text(
-                    stringResource(
-                        if (isClothes) {
-                            R.string.outfits_remove_all_clothes_confirm_title
-                        } else {
-                            R.string.outfits_detach_all_confirm_title
-                        },
-                    ),
-                )
-            },
-            text = {
-                Text(
-                    stringResource(
-                        if (isClothes) {
-                            R.string.outfits_remove_all_clothes_confirm_body
-                        } else {
-                            R.string.outfits_detach_all_confirm_body
-                        },
-                    ),
-                )
-            },
             confirmButton = {
                 ThemedButton(
                     onClick = {
@@ -1128,7 +1160,17 @@ private fun OutfitsAndWornTab(
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                 ) { Text(stringResource(R.string.settings_cache_settings_cancel)) }
             },
-        )
+        ) {
+            Text(
+                stringResource(
+                    if (isClothes) {
+                        R.string.outfits_remove_all_clothes_confirm_body
+                    } else {
+                        R.string.outfits_detach_all_confirm_body
+                    },
+                ),
+            )
+        }
     }
 }
 
@@ -1807,27 +1849,31 @@ private fun AppearanceEditorTab(
                                     statusMessage = null
                                     scope.launch {
                                         try {
-                                            host.session.saveWearableInPlace(
-                                                wearableType = selectedSlot,
-                                                wearable = wearableToSave,
-                                                visualParams = params,
-                                                itemId = wornItemId,
-                                            )
-                                            val latestSync = host.session.appearanceSyncState.value
-                                            if (latestSync is AppearanceSyncState.Failed) {
-                                                errorMessage = latestSync.message
-                                            } else {
+                                            val outcome =
+                                                executeWearableInPlaceSave(
+                                                    isConnected = isConnected,
+                                                    disconnectedError = disconnectedMessage,
+                                                    clearSyncStatus = host.session::clearAppearanceSyncStatus,
+                                                    currentSyncState = { host.session.appearanceSyncState.value },
+                                                ) {
+                                                    val _ =
+                                                        host.session.saveWearableInPlace(
+                                                            wearableType = selectedSlot,
+                                                            wearable = wearableToSave,
+                                                            visualParams = params,
+                                                            itemId = wornItemId,
+                                                        )
+                                                }
+                                            if (outcome.saved) {
                                                 host.appearanceDraft.onWearableSaved(
                                                     slot = selectedSlot,
                                                     savedWearable = wearableToSave,
                                                     itemId = wornItemId,
                                                 )
                                                 statusMessage = "Saved $wearableDisplayName"
+                                            } else {
+                                                errorMessage = outcome.errorMessage ?: "Could not save wearable"
                                             }
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (e: Exception) {
-                                            errorMessage = e.message ?: "Could not save wearable"
                                         } finally {
                                             savingWearable = false
                                         }
@@ -2370,26 +2416,9 @@ private fun AppearanceEditorTab(
     }
 
     if (showSaveCopyDialog) {
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.settings_outfits_appearance_save_copy_dialog_title, selectedSlot.label),
             onDismissRequest = { showSaveCopyDialog = false },
-            title = {
-                Text(
-                    stringResource(R.string.settings_outfits_appearance_save_copy_dialog_title, selectedSlot.label),
-                )
-            },
-            text = {
-                ThemedTextField(
-                    value = copyNameDraft,
-                    onValueChange = { copyNameDraft = it.take(63) },
-                    label = { Text(stringResource(R.string.settings_outfits_appearance_wearable_name_label)) },
-                    singleLine = true,
-                    modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("appearance_copy_name_input"),
-                )
-            },
             confirmButton = {
                 ThemedButton(
                     enabled = !savingWearable && !isSyncActive && activeWearable != null,
@@ -2447,70 +2476,27 @@ private fun AppearanceEditorTab(
                     Text(stringResource(R.string.settings_cache_settings_cancel))
                 }
             },
-        )
+        ) {
+            ThemedTextField(
+                value = copyNameDraft,
+                onValueChange = { copyNameDraft = it.take(63) },
+                label = { Text(stringResource(R.string.settings_outfits_appearance_wearable_name_label)) },
+                singleLine = true,
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("appearance_copy_name_input"),
+            )
+        }
     }
 
     val activeTextureSlot = pickingTextureSlot
     if (activeTextureSlot != null) {
-        ThemedAlertDialog(
+        ThemedDialog(
+            title = stringResource(R.string.settings_outfits_appearance_pick_texture_title, activeTextureSlot.label),
             onDismissRequest = { pickingTextureSlot = null },
-            title = {
-                Text(
-                    stringResource(R.string.settings_outfits_appearance_pick_texture_title, activeTextureSlot.label),
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (inventoryTextures.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.settings_outfits_appearance_no_inventory_textures),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                        )
-                    } else {
-                        LazyColumn(modifier = Modifier.height(220.dp)) {
-                            items(inventoryTextures, key = { it.id }) { texItem ->
-                                SafeListItem(
-                                    headlineContent = {
-                                        Text(
-                                            texItem.name,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    },
-                                    supportingContent = {
-                                        Text(
-                                            texItem.assetId.toString().take(8),
-                                            style = MaterialTheme.typography.labelSmall,
-                                        )
-                                    },
-                                    modifier =
-                                    Modifier.clickable(role = Role.Button) {
-                                        val chosenUuid = texItem.assetId ?: return@clickable
-                                        val wearable = activeWearable ?: return@clickable
-                                        applyPreview(
-                                            wearable.withTexture(activeTextureSlot.teIndex, chosenUuid),
-                                            params,
-                                        )
-                                        pickingTextureSlot = null
-                                    },
-                                )
-                            }
-                        }
-                    }
-                    ThemedTextField(
-                        value = manualTextureUuid,
-                        onValueChange = { manualTextureUuid = it.trim() },
-                        label = { Text(stringResource(R.string.settings_outfits_appearance_texture_uuid_label)) },
-                        singleLine = true,
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .worldTextInputFocus(host.worldInput)
-                            .testTag("appearance_texture_uuid_input"),
-                    )
-                }
-            },
+            scrollableBody = false,
             confirmButton = {
                 ThemedButton(
                     enabled = activeWearable != null && runCatching { UUID.fromString(manualTextureUuid) }.isSuccess,
@@ -2552,6 +2538,57 @@ private fun AppearanceEditorTab(
                     }
                 }
             },
-        )
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (inventoryTextures.isEmpty()) {
+                    Text(
+                        text = stringResource(R.string.settings_outfits_appearance_no_inventory_textures),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                } else {
+                    LazyColumn(modifier = Modifier.height(220.dp)) {
+                        items(inventoryTextures, key = { it.id }) { texItem ->
+                            SafeListItem(
+                                headlineContent = {
+                                    Text(
+                                        texItem.name,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                supportingContent = {
+                                    Text(
+                                        texItem.assetId.toString().take(8),
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                },
+                                modifier =
+                                Modifier.clickable(role = Role.Button) {
+                                    val chosenUuid = texItem.assetId ?: return@clickable
+                                    val wearable = activeWearable ?: return@clickable
+                                    applyPreview(
+                                        wearable.withTexture(activeTextureSlot.teIndex, chosenUuid),
+                                        params,
+                                    )
+                                    pickingTextureSlot = null
+                                },
+                            )
+                        }
+                    }
+                }
+                ThemedTextField(
+                    value = manualTextureUuid,
+                    onValueChange = { manualTextureUuid = it.trim() },
+                    label = { Text(stringResource(R.string.settings_outfits_appearance_texture_uuid_label)) },
+                    singleLine = true,
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("appearance_texture_uuid_input"),
+                )
+            }
+        }
     }
 }
