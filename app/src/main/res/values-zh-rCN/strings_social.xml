@@ -378,4 +378,22 @@
     <string name="social_alt_switch_biometric_subtitle">验证您的身份以登录 %1$s</string>
     <string name="social_alt_switch_biometric_cancelled">已取消生物识别解锁。账号切换已中止。</string>
     <string name="social_alt_switch_biometric_failed">生物识别解锁失败：%1$s</string>
+    <string name="chat_conference_invite_title">会议邀请</string>
+    <string name="chat_conference_invite_from">来自 %1$s 的邀请</string>
+    <string name="chat_conference_join">加入</string>
+    <string name="chat_conference_decline">拒绝</string>
+    <string name="chat_conference_leave">离开</string>
+    <string name="chat_conference_roster">参与者</string>
+    <string name="chat_conference_roster_title">会议参与者</string>
+    <string name="chat_conference_roster_empty">尚未列出参与者。</string>
+    <string name="chat_conference_empty_transcript">此会议中尚无消息。</string>
+    <string name="chat_conference_tap_to_open">点击打开会议</string>
+    <string name="social_conference_select">会议</string>
+    <string name="social_conference_cancel">取消</string>
+    <string name="social_conference_selected_hint">选择 2 位或更多居民</string>
+    <string name="social_conference_start">开始会议</string>
+    <string name="social_conference_start_count">开始会议 (%1$d)</string>
+    <plurals name="chat_conference_participant_count">
+        <item quantity="other">%1$d 位参与者</item>
+    </plurals>
 </resources>

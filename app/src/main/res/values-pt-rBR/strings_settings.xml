@@ -493,11 +493,24 @@
     <string name="sound_ui_category_camera_title">Câmera e interface</string>
     <string name="sound_ui_category_camera_summary">Cliques do obturador em capturas 2D e 360°</string>
     <string name="sound_ui_preview_section">Testar sinais</string>
-    <string name="sound_ui_preview_stereo">Teste estéreo E→D</string>
     <string name="sound_ui_preview_chat">Chat local</string>
     <string name="sound_ui_preview_im">Sinal de MI</string>
     <string name="sound_ui_preview_offer">Oferta</string>
     <string name="sound_ui_preview_payment">Pagamento</string>
     <string name="sound_ui_preview_teleport">Teleporte</string>
     <string name="sound_ui_preview_shutter">Obturador</string>
+    <string name="settings_outfits_appearance_layers_header">Camadas</string>
+    <plurals name="settings_outfits_appearance_layers_active_count">
+        <item quantity="one">%1$d ativa</item>
+        <item quantity="many">%1$d ativas</item>
+        <item quantity="other">%1$d ativas</item>
+    </plurals>
+    <string name="settings_notifications_panel_subtitle_blocked">Bloqueadas nas configurações do Android</string>
+    <string name="settings_notifications_blocked_title">As notificações do Android estão desativadas</string>
+    <string name="settings_notifications_blocked_body">MIs em segundo plano, alertas do mundo e chamadas de voz recebidas não podem aparecer até que as notificações estejam ativadas para o Linkpoint.</string>
+    <string name="settings_notifications_allow_button">Permitir notificações</string>
+    <string name="settings_notifications_open_settings_button">Abrir configurações do Android</string>
+    <string name="settings_auto_send_dictated_chat_title">Enviar mensagens ditadas automaticamente</string>
+    <string name="settings_auto_send_dictated_chat_summary_on">Ativado — o ditado por voz na barra de chat 3D é enviado imediatamente quando o reconhecimento termina</string>
+    <string name="settings_auto_send_dictated_chat_summary_off">Desativado — o texto ditado permanece na barra de chat para revisão antes de enviar</string>
 </resources>
