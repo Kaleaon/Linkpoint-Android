@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
@@ -13,9 +14,11 @@ import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.tools.LandmarkParser
 import app.linkpoint.core.tools.MapTiles
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,7 +29,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 class LandmarkResolutionTest {
 
@@ -298,5 +303,247 @@ class LandmarkResolutionTest {
             session.logout()
         }
         scope.cancel()
+    }
+
+    @Test
+    fun fetchAssetTextPopulatesUnifiedCacheHitForFetchLandmarkAssetWithZeroExtraHttpCalls() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-landmark-unified-cache").toFile()
+        val diskCache = DiskByteCache(dir, initialMaxBytes = 4L * 1024L * 1024L)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val assetId = UUID.randomUUID()
+        val legacyAssetId = UUID.randomUUID()
+        val handle = MapTiles.regionHandle(1004, 1007)
+        val legacyHandle = MapTiles.regionHandle(1012, 1015)
+        val payload = "Landmark version 2\nlocal_pos 64.0 128.0 32.0\nregion_handle $handle".toByteArray()
+        val legacyPayload = "Landmark version 2\nlocal_pos 90.0 45.0 21.0\nregion_handle $legacyHandle".toByteArray()
+        val httpCalls = AtomicInteger(0)
+
+        val http = FakeHttp { url, _ ->
+            val _ = httpCalls.incrementAndGet()
+            if (url.contains("landmark_id=$assetId")) {
+                HttpResponse(200, payload)
+            } else {
+                HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        try {
+            FakeSim().use { sim ->
+                val session = ViewerSession(
+                    http = http,
+                    scope = scope,
+                    assetDiskCache = diskCache,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
+                session.connect(makeLogin(sim))
+                setSessionCapabilities(session, mapOf("ViewerAsset" to "https://sim.example/cap/viewer_asset"))
+
+                val rawText = session.fetchAssetText(assetId, ViewerSession.FT_LANDMARK)
+                assertTrue(rawText.contains("region_handle $handle"))
+                assertEquals(1, httpCalls.get())
+                assertNotNull(
+                    "Canonical landmark_id_<uuid> cache key should be populated",
+                    diskCache.get("landmark_id_$assetId"),
+                )
+                assertNull(
+                    "Legacy landmark_<uuid> key should not be written",
+                    diskCache.get("landmark_$assetId"),
+                )
+
+                val parsed = session.fetchLandmarkAsset(assetId)
+                assertNotNull(parsed)
+                assertEquals(1004, parsed!!.gridX)
+                assertEquals(1007, parsed.gridY)
+                assertEquals(64f, parsed.localX, 0.01f)
+                assertEquals(128f, parsed.localY, 0.01f)
+                assertEquals(32f, parsed.localZ, 0.01f)
+                assertEquals("fetchLandmarkAsset should hit unified disk cache with zero extra HTTP calls", 1, httpCalls.get())
+
+                // Read-only fallback to legacy landmark_<uuid> cache entry.
+                diskCache.put("landmark_$legacyAssetId", legacyPayload)
+                val legacyText = session.fetchAssetText(legacyAssetId, ViewerSession.FT_LANDMARK)
+                assertTrue(legacyText.contains("region_handle $legacyHandle"))
+                val legacyParsed = session.fetchLandmarkAsset(legacyAssetId)
+                assertNotNull(legacyParsed)
+                assertEquals(1012, legacyParsed!!.gridX)
+                assertEquals(1015, legacyParsed.gridY)
+                assertEquals("Legacy cache fallback should not trigger HTTP requests", 1, httpCalls.get())
+
+                session.logout()
+            }
+        } finally {
+            scope.cancel()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun concurrentFetchAssetTextAndFetchLandmarkAssetDeduplicateInFlightHttpRequest() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val assetId = UUID.randomUUID()
+        val handle = MapTiles.regionHandle(1020, 1025)
+        val payload = "Landmark version 2\nlocal_pos 50.0 75.0 28.0\nregion_handle $handle".toByteArray()
+        val httpCalls = AtomicInteger(0)
+        val firstRequestStarted = CompletableDeferred<Unit>()
+        val releaseHttp = CompletableDeferred<Unit>()
+
+        val http = FakeHttp { url, _ ->
+            val _ = httpCalls.incrementAndGet()
+            val _ = firstRequestStarted.complete(Unit)
+            releaseHttp.await()
+            if (url.contains("landmark_id=$assetId")) {
+                HttpResponse(200, payload)
+            } else {
+                HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        try {
+            FakeSim().use { sim ->
+                val session = ViewerSession(
+                    http = http,
+                    scope = scope,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
+                session.connect(makeLogin(sim))
+                setSessionCapabilities(session, mapOf("ViewerAsset" to "https://sim.example/cap/viewer_asset"))
+
+                val textDeferred = async(Dispatchers.IO) {
+                    session.fetchAssetText(assetId, ViewerSession.FT_LANDMARK)
+                }
+                firstRequestStarted.await()
+                val assetDeferred = async(Dispatchers.IO) {
+                    session.fetchLandmarkAsset(assetId)
+                }
+                // Allow the second caller to join the in-flight deduplication map.
+                delay(50)
+                val _ = releaseHttp.complete(Unit)
+
+                val rawText = textDeferred.await()
+                val parsed = assetDeferred.await()
+
+                assertTrue(rawText.contains("region_handle $handle"))
+                assertNotNull(parsed)
+                assertEquals(1020, parsed!!.gridX)
+                assertEquals(1025, parsed.gridY)
+                assertEquals(
+                    "Concurrent fetchAssetText and fetchLandmarkAsset should share one HTTP request",
+                    1,
+                    httpCalls.get(),
+                )
+
+                session.logout()
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun favoriteLandmarksResolveInParallelPreservingOrderWithoutStallingBehindOfflineRegion() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val rootId = UUID.randomUUID()
+        val favId = UUID.randomUUID()
+
+        val totalCount = 20
+        val offlineIndex = 0
+        val items = ArrayList<InventoryItem>(totalCount)
+        val payloadsByAsset = HashMap<UUID, ByteArray>(totalCount)
+        val onlineBlocks = ArrayList<MapBlockInfo>(totalCount - 1)
+
+        for (i in 0 until totalCount) {
+            val gridX = 1100 + i
+            val gridY = 1200 + i
+            val handle = MapTiles.regionHandle(gridX, gridY)
+            val assetId = UUID.randomUUID()
+            items += InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = favId,
+                name = "Favorite ${i.toString().padStart(2, '0')}",
+                description = "",
+                assetType = ViewerSession.FT_LANDMARK,
+                invType = ViewerSession.FT_LANDMARK,
+                assetId = assetId,
+            )
+            payloadsByAsset[assetId] =
+                "Landmark version 2\nlocal_pos 128.0 128.0 25.0\nregion_handle $handle".toByteArray()
+            if (i != offlineIndex) {
+                onlineBlocks += MapBlockInfo(gridX, gridY, "Region$i", 13, 0L, 20, 2, Messages.NULL_UUID)
+            }
+        }
+
+        val activeHttp = AtomicInteger(0)
+        val peakHttp = AtomicInteger(0)
+        val http = FakeHttp { url, _ ->
+            val current = activeHttp.incrementAndGet()
+            peakHttp.accumulateAndGet(current, ::maxOf)
+            try {
+                delay(80)
+                val matched = payloadsByAsset.entries.firstOrNull { (id, _) -> url.contains("landmark_id=$id") }
+                if (matched != null) {
+                    HttpResponse(200, matched.value)
+                } else {
+                    HttpResponse(404, ByteArray(0))
+                }
+            } finally {
+                val _ = activeHttp.decrementAndGet()
+            }
+        }
+
+        try {
+            FakeSim().use { sim ->
+                val folders = listOf(
+                    InventoryFolder(rootId, Messages.NULL_UUID, "My Inventory", 8, 1),
+                    InventoryFolder(favId, rootId, "Favorites", ViewerSession.FT_FAVORITES, 1),
+                )
+                val session = ViewerSession(
+                    http = http,
+                    scope = scope,
+                    endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                )
+                session.connect(makeLogin(sim, folders = folders, rootId = rootId))
+                setSessionCapabilities(session, mapOf("ViewerAsset" to "https://sim.example/cap/viewer_asset"))
+                sim.inject(mapBlockReplyPacket(sim.agent, onlineBlocks))
+                delay(50)
+
+                val startNs = System.nanoTime()
+                setSessionInventory(
+                    session,
+                    InventoryState(
+                        rootId = rootId,
+                        folders = folders.associateBy { it.id },
+                        items = mapOf(favId to items),
+                        loaded = setOf(rootId, favId),
+                    ),
+                )
+
+                val snap = session.resolvedFavoriteLandmarks.awaitState(
+                    timeoutMs = 6_000L,
+                    what = "19 online favorite landmarks resolved in parallel",
+                ) { it.loaded && it.items.size == totalCount - 1 }
+                val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+
+                val expectedOrder = items.drop(1).map { it.name }
+                assertEquals(
+                    "Resolved favorites must preserve original inventory order",
+                    expectedOrder,
+                    snap.items.map { it.name },
+                )
+                assertTrue(
+                    "Expected bounded parallel HTTP concurrency in 2..${ViewerSession.LANDMARK_FETCH_CONCURRENCY}, got ${peakHttp.get()}",
+                    peakHttp.get() in 2..ViewerSession.LANDMARK_FETCH_CONCURRENCY,
+                )
+                // Serial execution takes >= 20 * 80 ms + 3,000 ms = 4,600 ms.
+                // Parallel execution with concurrency 6 finishes in ~3,100 ms.
+                assertTrue(
+                    "Expected parallel resolution without stalling behind offline region (< 4,000 ms), took $elapsedMs ms",
+                    elapsedMs < 4_000L,
+                )
+
+                session.logout()
+            }
+        } finally {
+            scope.cancel()
+        }
     }
 }

@@ -58,8 +58,8 @@ class ThemedModalChromeContractTest {
     }
 
     @Test
-    fun modalChromeTokensMeetWcagAaAcrossAll62PalettesBy21LayoutPacks() {
-        assertEquals(62, Palettes.ALL.size)
+    fun modalChromeTokensMeetWcagAaAcrossAll64PalettesBy21LayoutPacks() {
+        assertEquals(64, Palettes.ALL.size)
         assertEquals(21, LayoutPacks.ALL.size)
         val typography = Typography()
 
@@ -166,7 +166,7 @@ class ThemedModalChromeContractTest {
                     }
                 }
 
-                CardStyle.RULE, CardStyle.QUIET, CardStyle.SOFT, CardStyle.TONAL -> {
+                CardStyle.RULE, CardStyle.QUIET, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> {
                     assertTrue("${pack.key} must use RoundedCornerShape", shape is RoundedCornerShape)
                     assertEquals("${pack.key} must use rounded pill handle", SheetDragHandleStyle.ROUNDED_PILL, handle)
                 }

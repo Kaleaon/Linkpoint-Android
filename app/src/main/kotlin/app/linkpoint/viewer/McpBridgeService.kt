@@ -167,8 +167,8 @@ open class McpBridgeService : Service() {
         }
 
         persistStartPrefs(request)
-        cancelIdleWatchdog()
         cancelStartupAndStopServerAndRelay()
+        cancelIdleWatchdog()
         killSwitchEngaged = false
         activeInstance = this
         McpRuntime.updateStatus(McpRuntimeStatus.Starting)
@@ -269,15 +269,14 @@ open class McpBridgeService : Service() {
                         return@launch
                     }
                     activeRelayUrl = rawRelayUrl.trim()
-                } else {
-                    McpRuntime.updateRelayState(
-                        McpRelayConnectionState(
-                            statusText = localizedString(
-                                R.string.mcp_bridge_relay_off,
-                                localizedScopeLabelSafe(accessScope),
-                            ),
-                        ),
+                }
+                val relayOffStatusText = if (accessScope != McpAccessScope.INTERNET_RELAY) {
+                    localizedString(
+                        R.string.mcp_bridge_relay_off,
+                        localizedScopeLabelSafe(accessScope),
                     )
+                } else {
+                    null
                 }
 
                 val lanFlag = accessScope == McpAccessScope.LAN || accessScope == McpAccessScope.REMOTE_PUBLIC
@@ -286,29 +285,57 @@ open class McpBridgeService : Service() {
                 } else {
                     ep.mcpUrl
                 }
-                McpRuntime.updateStatus(
-                    McpRuntimeStatus.Running(
-                        endpointUrl = ep.mcpUrl,
-                        lanEnabled = lanFlag,
-                        port = ep.port,
-                        scope = accessScope,
-                        localLoopbackUrl = localUrl,
-                        publicEndpointUrl = validatedPublicUrl,
-                        relayUrl = activeRelayUrl,
-                        tlsEnabled = ep.tlsEnabled,
-                        tlsCertFingerprintSha256 = ep.tlsCertSha256Fingerprint,
-                    ),
+                val runningStatus = McpRuntimeStatus.Running(
+                    endpointUrl = ep.mcpUrl,
+                    lanEnabled = lanFlag,
+                    port = ep.port,
+                    scope = accessScope,
+                    localLoopbackUrl = localUrl,
+                    publicEndpointUrl = validatedPublicUrl,
+                    relayUrl = activeRelayUrl,
+                    tlsEnabled = ep.tlsEnabled,
+                    tlsCertFingerprintSha256 = ep.tlsCertSha256Fingerprint,
                 )
-                updateNotification(formatModeLabelSafe(accessScope, ep.mcpUrl, activeRelayUrl))
-                startIdleWatchdog()
+                val modeLabel = formatModeLabelSafe(accessScope, ep.mcpUrl, activeRelayUrl)
+                var previousWatchdog: Pair<ScheduledFuture<*>?, ScheduledExecutorService?>? = null
+                val activated = synchronized(serverLock) {
+                    if (!isActive || isDestroyed || startupGeneration.get() != generation || server !== instance) {
+                        false
+                    } else {
+                        if (relayOffStatusText != null) {
+                            McpRuntime.updateRelayState(McpRelayConnectionState(statusText = relayOffStatusText))
+                        }
+                        McpRuntime.updateStatus(runningStatus)
+                        previousWatchdog = startIdleWatchdogLocked()
+                        true
+                    }
+                }
+                val displaced = previousWatchdog
+                if (displaced != null) {
+                    val _ = runCatching { displaced.first?.cancel(false) }
+                    val _ = runCatching { displaced.second?.shutdown() }
+                }
+                if (!activated) {
+                    return@launch
+                }
+                if (isActive && !isDestroyed && startupGeneration.get() == generation) {
+                    updateNotification(modeLabel)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (!isActive || isDestroyed || startupGeneration.get() != generation) return@launch
-                McpRuntime.updateStatus(
-                    McpRuntimeStatus.Failed(e.message ?: localizedString(R.string.mcp_bridge_error_start_failed)),
-                )
-                shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = false, startId = startId)
+                val errorMessage = e.message ?: localizedString(R.string.mcp_bridge_error_start_failed)
+                val shouldFail = synchronized(serverLock) {
+                    if (!isActive || isDestroyed || startupGeneration.get() != generation) {
+                        false
+                    } else {
+                        McpRuntime.updateStatus(McpRuntimeStatus.Failed(errorMessage))
+                        true
+                    }
+                }
+                if (shouldFail) {
+                    shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = false, startId = startId)
+                }
             }
         }
         return START_NOT_STICKY
@@ -341,8 +368,8 @@ open class McpBridgeService : Service() {
         }
         killSwitchEngaged = false
         isDestroyed = true
-        cancelIdleWatchdog()
         cancelStartupAndStopServerAndRelay()
+        cancelIdleWatchdog()
         serviceJob.cancel()
         stopForegroundNotification()
         if (McpRuntime.status.value !is McpRuntimeStatus.Failed) {
@@ -366,7 +393,7 @@ open class McpBridgeService : Service() {
         .getOrNull()
         .orEmpty()
 
-    private fun formatModeLabelSafe(
+    internal open fun formatModeLabelSafe(
         accessScope: McpAccessScope,
         endpointUrl: String,
         activeRelayUrl: String?,
@@ -394,8 +421,8 @@ open class McpBridgeService : Service() {
         updateStatusToStopped: Boolean,
         startId: Int? = null,
     ) {
-        cancelIdleWatchdog()
         cancelStartupAndStopServerAndRelay()
+        cancelIdleWatchdog()
         if (clearEnabledPref) {
             setMcpEnabledPref(false)
         }
@@ -503,8 +530,8 @@ open class McpBridgeService : Service() {
         publicEndpointUrl = publicEndpointUrl,
     ).start()
 
-    private fun startIdleWatchdog() {
-        cancelIdleWatchdog()
+    private fun startIdleWatchdogLocked(): Pair<ScheduledFuture<*>?, ScheduledExecutorService?> {
+        val previous = idleWatchdogFuture to idleWatchdogExecutor
         val executor = Executors.newSingleThreadScheduledExecutor { r ->
             Thread(r, "linkpoint-mcp-idle-watchdog").apply { isDaemon = true }
         }
@@ -515,13 +542,24 @@ open class McpBridgeService : Service() {
             IDLE_WATCHDOG_CHECK_INTERVAL_MS,
             TimeUnit.MILLISECONDS,
         )
+        return previous
     }
 
     private fun cancelIdleWatchdog() {
-        val _ = runCatching { idleWatchdogFuture?.cancel(false) }
-        idleWatchdogFuture = null
-        val _ = runCatching { idleWatchdogExecutor?.shutdown() }
-        idleWatchdogExecutor = null
+        val (future, executor) = synchronized(serverLock) {
+            val f = idleWatchdogFuture
+            val e = idleWatchdogExecutor
+            idleWatchdogFuture = null
+            idleWatchdogExecutor = null
+            f to e
+        }
+        val _ = runCatching { future?.cancel(false) }
+        val _ = runCatching { executor?.shutdown() }
+    }
+
+    internal fun hasActiveIdleWatchdog(): Boolean = synchronized(serverLock) {
+        idleWatchdogExecutor?.let { !it.isShutdown } == true ||
+            idleWatchdogFuture?.let { !it.isCancelled && !it.isDone } == true
     }
 
     /**

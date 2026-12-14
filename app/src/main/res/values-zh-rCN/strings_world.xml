@@ -587,7 +587,8 @@
     <string name="world_confirm_derender_perm_message">从您的 3D 视图中永久隐藏“%1$s”，并将其加入本地资产黑名单，直到您将其移除。</string>
     <string name="world_confirm_derender_perm_action">取消渲染（永久）</string>
     <string name="world_quick_prefs_audio_section">音频与提示音</string>
-    <string name="world_quick_prefs_audio_master_mute">全部静音</string>
+    <string name="world_quick_prefs_audio_master_mute">静音世界音频</string>
+    <string name="world_quick_prefs_audio_ui_chimes">界面提示音</string>
     <string name="world_quick_prefs_audio_chat">聊天</string>
     <string name="world_quick_prefs_audio_im_groups">IM 与群组</string>
     <string name="world_quick_prefs_audio_offers">赠送</string>
@@ -618,4 +619,13 @@
     <string name="world_tool_dock_detent_peek">仅显示标题栏</string>
     <string name="world_tool_dock_detent_compact">紧凑高度</string>
     <string name="world_tool_dock_detent_expanded">展开高度</string>
+    <string name="teleport_failed_with_reason">传送失败：%1$s</string>
+    <string name="teleport_error_no_host">无法定位传送目的地。该区域可能已离线或不再存在。</string>
+    <string name="teleport_error_landmark_not_found">无法找到该地标目的地。</string>
+    <string name="teleport_error_region_full">目标区域已满。</string>
+    <string name="teleport_error_access_denied">无法访问该传送目的地。</string>
+    <string name="teleport_error_maturity_restricted">您的账号分级设置不允许访问此目的地。</string>
+    <string name="teleport_error_payment_info_required">此目的地需要绑定付款信息。</string>
+    <string name="teleport_error_in_progress">另一项传送已在进行中。</string>
+    <string name="teleport_error_cancelled">传送已取消。</string>
 </resources>
