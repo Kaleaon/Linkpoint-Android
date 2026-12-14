@@ -671,6 +671,7 @@ data class InventoryState(
      * [items]. Returns the original [item] if it is not a link or its target is not loaded yet.
      */
     fun resolveItem(item: InventoryItem): InventoryItem {
+        if (item.assetType != 24) return item
         var cur = item
         val visited = HashSet<UUID>()
         while (cur.assetType == 24 && visited.add(cur.id)) {
@@ -1038,9 +1039,10 @@ data class InventoryState(
     }
 
     /**
-     * Searches across all loaded items in all loaded folders matching [query] by name or description.
-     * Excludes items inside Trash unless [includeTrash] is true, and optionally filters by [assetTypes]
-     * using [effectiveAssetType] so `AT_LINK` items match their target type.
+     * Searches across all loaded items in all loaded folders matching [query] by raw or resolved
+     * `AT_LINK` target name or description. Excludes items inside Trash unless [includeTrash] is
+     * true, and optionally filters by [assetTypes] using [effectiveAssetType] so `AT_LINK` items
+     * match their target type.
      */
     fun searchItems(
         query: String,
@@ -1057,9 +1059,13 @@ data class InventoryState(
             for (item in folderItems) {
                 if (trashId != null && isInSubtree(item.parentId, trashId)) continue
                 if (!assetTypes.isNullOrEmpty() && effectiveAssetType(item) !in assetTypes) continue
-                if ((item.name.contains(q, ignoreCase = true) || item.description.contains(q, ignoreCase = true)) &&
-                    seen.add(item.id)
-                ) {
+                val resolved = resolveItem(item)
+                val matchesQuery =
+                    item.name.contains(q, ignoreCase = true) ||
+                        item.description.contains(q, ignoreCase = true) ||
+                        resolved.name.contains(q, ignoreCase = true) ||
+                        resolved.description.contains(q, ignoreCase = true)
+                if (matchesQuery && seen.add(item.id)) {
                     matches.add(item)
                 }
             }

@@ -85,6 +85,8 @@ class AppearanceBakeCoordinator(
     private val regionGeneration = AtomicLong(0L)
     private val mutationMutex = Mutex()
     private val cofVersionStale = AtomicBoolean(false)
+    internal val isCofVersionStale: Boolean
+        get() = cofVersionStale.get()
 
     private val scheduleLock = Any()
     private var pendingMutations = 0

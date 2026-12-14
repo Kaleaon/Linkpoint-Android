@@ -16460,10 +16460,26 @@ class ViewerSession(
             current = fetched
         }
     }
+
+    /** Summary of folders loaded and explicitly rejected in a `FetchInventoryDescendents2` batch fetch. */
+    data class InventoryBatchFetchResult(
+        val loadedIds: Set<UUID> = emptySet(),
+        val badFolderIds: Set<UUID> = emptySet(),
+    )
+
+    private data class UdpFolderFetchResult(
+        val folders: List<InventoryFolder>,
+        val items: List<InventoryItem>,
+        val version: Int?,
+        val descendents: Int?,
+    )
+
     private class PendingUdpFolderFetch {
-        val folders = ArrayList<InventoryFolder>()
-        val items = ArrayList<InventoryItem>()
-        val deferred = CompletableDeferred<Pair<List<InventoryFolder>, List<InventoryItem>>>()
+        val folders = LinkedHashMap<UUID, InventoryFolder>()
+        val items = LinkedHashMap<UUID, InventoryItem>()
+        var version: Int? = null
+        var descendents: Int? = null
+        val deferred = CompletableDeferred<UdpFolderFetchResult>()
     }
 
     private val pendingUdpFolderFetches = java.util.concurrent.ConcurrentHashMap<UUID, PendingUdpFolderFetch>()
@@ -16472,11 +16488,26 @@ class ViewerSession(
         val pending = pendingUdpFolderFetches[m.folderId]
         if (pending != null) {
             val completed = synchronized(pending) {
-                pending.folders.addAll(m.folders)
-                pending.items.addAll(m.items)
-                val totalReceived = pending.folders.size + pending.items.size
-                if (m.descendents <= 0 || totalReceived >= m.descendents) {
-                    pending.folders.toList() to pending.items.toList()
+                for (folder in m.folders) {
+                    if (folder.id != Messages.NULL_UUID) {
+                        pending.folders[folder.id] = folder
+                    }
+                }
+                for (item in m.items) {
+                    if (item.id != Messages.NULL_UUID) {
+                        pending.items[item.id] = item
+                    }
+                }
+                pending.version = m.version
+                pending.descendents = m.descendents
+                val totalUnique = pending.folders.size + pending.items.size
+                if (m.descendents <= 0 || totalUnique >= m.descendents) {
+                    UdpFolderFetchResult(
+                        folders = pending.folders.values.toList(),
+                        items = pending.items.values.toList(),
+                        version = pending.version,
+                        descendents = pending.descendents,
+                    )
                 } else {
                     null
                 }
@@ -16498,7 +16529,8 @@ class ViewerSession(
             if (existing != null) {
                 if (!force) {
                     existing.await()
-                    return
+                    if (folderId in _inventory.value.loaded) return
+                    continue
                 }
                 // A forced refresh waits for any in-flight fetch to settle before starting a fresh one.
                 try {
@@ -16542,15 +16574,15 @@ class ViewerSession(
             return
         }
         for (chunk in uniqueIds.chunked(INVENTORY_FETCH_BATCH_SIZE)) {
-            val returnedIds = fetchInventoryFolderBatch(cap, chunk, throwOnSingleBadFolder = chunk.size == 1)
-            val missingIds = chunk.filter { it !in returnedIds }
+            val batchResult = fetchInventoryFolderBatch(cap, chunk, throwOnSingleBadFolder = chunk.size == 1)
+            val missingIds = chunk.filter { it !in batchResult.loadedIds }
             if (missingIds.isNotEmpty()) {
                 if (chunk.size == 1) {
                     throw java.io.IOException("Inventory service did not return the requested folder.")
                 }
                 for (missingId in missingIds) {
-                    val retryReturned = fetchInventoryFolderBatch(cap, listOf(missingId), throwOnSingleBadFolder = true)
-                    if (missingId !in retryReturned) {
+                    val retryResult = fetchInventoryFolderBatch(cap, listOf(missingId), throwOnSingleBadFolder = true)
+                    if (missingId !in retryResult.loadedIds) {
                         throw java.io.IOException("Inventory service did not return the requested folder.")
                     }
                 }
@@ -16559,39 +16591,98 @@ class ViewerSession(
     }
 
     /**
-     * Fetch one or more inventory folders through `FetchInventoryDescendents2` in bounded batches.
+     * Fetch one or more inventory folders through `FetchInventoryDescendents2` in bounded batches,
+     * coordinating with [inFlightFolderFetches] so concurrent manual folder opens and background
+     * crawl batches do not duplicate network requests for the same folder.
      * When [requireAllRequested] is true, retries omitted folders individually and throws if any
      * requested folder is still missing; when false, performs a best-effort batch fetch without
-     * failing on omitted folders.
+     * failing on omitted folders and returns the loaded and reported bad folder IDs.
      */
     suspend fun fetchInventoryFoldersBatch(
         folderIds: List<UUID>,
         requireAllRequested: Boolean = false,
-    ) {
-        if (requireAllRequested) {
-            fetchInventoryFolders(folderIds)
-            return
-        }
+    ): InventoryBatchFetchResult {
         val uniqueIds = folderIds.distinct()
-        if (uniqueIds.isEmpty()) return
+        if (uniqueIds.isEmpty()) return InventoryBatchFetchResult()
         requireConnected()
-        val cap = _capabilities.value["FetchInventoryDescendents2"]?.takeIf { it.isNotBlank() }
-        if (cap == null) {
-            for (folderId in uniqueIds) {
-                fetchInventoryFolderViaUdp(folderId)
+
+        val ownedDeferreds = LinkedHashMap<UUID, CompletableDeferred<Unit>>()
+        val awaitedExisting = LinkedHashMap<UUID, CompletableDeferred<Unit>>()
+        for (folderId in uniqueIds) {
+            val deferred = CompletableDeferred<Unit>()
+            val existing = inFlightFolderFetches.putIfAbsent(folderId, deferred)
+            if (existing != null) {
+                awaitedExisting[folderId] = existing
+            } else {
+                ownedDeferreds[folderId] = deferred
             }
-            return
         }
-        for (chunk in uniqueIds.chunked(INVENTORY_FETCH_BATCH_SIZE)) {
-            fetchInventoryFolderBatch(cap, chunk, throwOnSingleBadFolder = false)
+
+        val loadedIds = LinkedHashSet<UUID>()
+        val badFolderIds = LinkedHashSet<UUID>()
+        val toFetch = ownedDeferreds.keys.toList()
+        if (toFetch.isNotEmpty()) {
+            try {
+                if (requireAllRequested) {
+                    fetchInventoryFolders(toFetch)
+                    loadedIds.addAll(toFetch)
+                } else {
+                    val cap = _capabilities.value["FetchInventoryDescendents2"]?.takeIf { it.isNotBlank() }
+                    if (cap == null) {
+                        for (folderId in toFetch) {
+                            fetchInventoryFolderViaUdp(folderId)
+                            loadedIds += folderId
+                        }
+                    } else {
+                        for (chunk in toFetch.chunked(INVENTORY_FETCH_BATCH_SIZE)) {
+                            val chunkResult = fetchInventoryFolderBatch(cap, chunk, throwOnSingleBadFolder = false)
+                            loadedIds.addAll(chunkResult.loadedIds)
+                            badFolderIds.addAll(chunkResult.badFolderIds)
+                        }
+                    }
+                }
+                for (deferred in ownedDeferreds.values) {
+                    deferred.complete(Unit)
+                }
+            } catch (t: Throwable) {
+                for (deferred in ownedDeferreds.values) {
+                    deferred.completeExceptionally(t)
+                }
+                throw t
+            } finally {
+                for ((folderId, deferred) in ownedDeferreds) {
+                    inFlightFolderFetches.remove(folderId, deferred)
+                }
+            }
         }
+
+        for ((folderId, existing) in awaitedExisting) {
+            try {
+                existing.await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                if (requireAllRequested) throw t
+            }
+            if (folderId in _inventory.value.loaded) {
+                loadedIds += folderId
+            } else if (requireAllRequested) {
+                fetchInventoryFolder(folderId)
+                loadedIds += folderId
+            }
+        }
+
+        return InventoryBatchFetchResult(
+            loadedIds = loadedIds,
+            badFolderIds = badFolderIds,
+        )
     }
 
     private suspend fun fetchInventoryFolderBatch(
         cap: String,
         requestedIds: List<UUID>,
         throwOnSingleBadFolder: Boolean = false,
-    ): Set<UUID> {
+    ): InventoryBatchFetchResult {
         val folderRequests = requestedIds.map { folderId ->
             mapOf(
                 "folder_id" to folderId,
@@ -16608,13 +16699,13 @@ class ViewerSession(
             for (folderId in requestedIds) {
                 fetchInventoryFolderViaUdp(folderId)
             }
-            return requestedIds.toSet()
+            return InventoryBatchFetchResult(loadedIds = requestedIds.toSet())
         }
         if (!r.ok) {
             for (folderId in requestedIds) {
                 fetchInventoryFolderViaUdp(folderId)
             }
-            return requestedIds.toSet()
+            return InventoryBatchFetchResult(loadedIds = requestedIds.toSet())
         }
         val response = try {
             Llsd.parseXml(r.body).asLlsdMap()
@@ -16722,6 +16813,7 @@ class ViewerSession(
             )
         }
         val returnedIds = newItems.keys.toSet()
+        val badFolderIds = badFolderErrors.keys.toSet()
         if (requestedIds.none { it in returnedIds }) {
             if (throwOnSingleBadFolder && requestedIds.size == 1) {
                 val badReason = badFolderErrors[requestedIds[0]]
@@ -16729,7 +16821,7 @@ class ViewerSession(
                     throw java.io.IOException("Inventory service reported bad folder: $badReason")
                 }
             }
-            return emptySet()
+            return InventoryBatchFetchResult(loadedIds = emptySet(), badFolderIds = badFolderIds)
         }
         applyFetchedInventoryFolders(
             folderUpdates = folderUpdates,
@@ -16740,7 +16832,7 @@ class ViewerSession(
             skippedRecords = skippedRecords,
             refreshedParents = returnedIds,
         )
-        return returnedIds
+        return InventoryBatchFetchResult(loadedIds = returnedIds, badFolderIds = badFolderIds)
     }
 
     private suspend fun fetchInventoryFolderViaUdp(folderId: UUID) {
@@ -16762,13 +16854,23 @@ class ViewerSession(
                     ),
                 )
             }
-            val (folders, items) = withTimeoutOrNull(udpFolderFetchTimeoutMs) { activeFetch.deferred.await() }
+            val udpResult = withTimeoutOrNull(udpFolderFetchTimeoutMs) { activeFetch.deferred.await() }
                 ?: throw java.io.IOException("Timed out waiting for UDP InventoryDescendents for folder $folderId")
-            val validFolders = folders.filter { it.parentId == folderId }
-            val validItems = items.filter { it.parentId == folderId }.sortedBy { it.name.lowercase() }
+            val validFolders = udpResult.folders.filter { it.parentId == folderId }
+            val validItems = udpResult.items.filter { it.parentId == folderId }.sortedBy { it.name.lowercase() }
+            val fetchedVersions = udpResult.version?.let { mapOf(folderId to it) } ?: emptyMap()
+            val fetchedMeta = mapOf(
+                folderId to FetchedFolderMeta(
+                    version = udpResult.version,
+                    descendents = udpResult.descendents,
+                    returnedCount = validFolders.size + validItems.size,
+                ),
+            )
             applyFetchedInventoryFolders(
                 folderUpdates = validFolders,
                 newItems = mapOf(folderId to validItems),
+                fetchedFolderVersions = fetchedVersions,
+                fetchedFolderMeta = fetchedMeta,
                 refreshedParents = setOf(folderId),
             )
         } finally {
@@ -17002,13 +17104,18 @@ class ViewerSession(
         val effectiveBatchSize = batchSize.coerceIn(1, 8)
         val effectiveConcurrency = maxConcurrentBatches.coerceIn(1, 2)
         inventoryCrawlJob = scope.launch {
-            val attempted = HashSet<UUID>()
+            val attemptCounts = HashMap<UUID, Int>()
+            val badFolders = HashSet<UUID>()
             try {
                 while (isActive && _state.value == ConnectionState.CONNECTED) {
                     val snapshot = _inventory.value
                     val unloaded = snapshot.folders.values
                         .asSequence()
-                        .filter { it.id !in snapshot.loaded && it.id !in attempted }
+                        .filter {
+                            it.id !in snapshot.loaded &&
+                                it.id !in badFolders &&
+                                (attemptCounts[it.id] ?: 0) < MAX_INVENTORY_CRAWL_ATTEMPTS
+                        }
                         .sortedWith(
                             compareBy<InventoryFolder> {
                                 when {
@@ -17035,21 +17142,36 @@ class ViewerSession(
                     )
                     if (unloaded.isEmpty()) break
                     val waveBatches = unloaded.chunked(effectiveBatchSize).take(effectiveConcurrency)
-                    waveBatches.forEach { attempted.addAll(it) }
-                    coroutineScope {
+                    val waveResults = coroutineScope {
                         waveBatches.map { batch ->
                             async {
-                                try {
+                                val result = try {
                                     fetchInventoryFoldersBatch(batch, requireAllRequested = false)
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (_: Exception) {
-                                    // Best-effort background crawl: skip failed batch and continue.
+                                    // Best-effort background crawl: record failed attempt and continue.
+                                    null
                                 }
+                                batch to result
                             }
                         }.awaitAll()
                     }
                     val updated = _inventory.value
+                    for ((batch, result) in waveResults) {
+                        if (result != null) {
+                            badFolders.addAll(result.badFolderIds)
+                        }
+                        for (folderId in batch) {
+                            if (folderId in badFolders) continue
+                            val loaded = folderId in updated.loaded || (result != null && folderId in result.loadedIds)
+                            if (loaded) {
+                                attemptCounts.remove(folderId)
+                            } else {
+                                attemptCounts[folderId] = (attemptCounts[folderId] ?: 0) + 1
+                            }
+                        }
+                    }
                     _inventoryCrawlProgress.value = InventoryCrawlProgress(
                         isCrawling = true,
                         loadedFolders = updated.loaded.size,
@@ -19224,6 +19346,9 @@ class ViewerSession(
 
         /** Maximum number of folder IDs batched into a single `FetchInventoryDescendents2` POST. */
         const val INVENTORY_FETCH_BATCH_SIZE = 12
+
+        /** Maximum per-folder crawl attempts before giving up on a persistently omitted/failing folder. */
+        const val MAX_INVENTORY_CRAWL_ATTEMPTS = 3
 
         /** Inter-packet pacing delay (ms) for sequential bulk UDP inventory operations. */
         const val UDP_BULK_THROTTLE_MS = 50L
