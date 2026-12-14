@@ -210,6 +210,9 @@ object Msg {
     /** ForceScriptControlRelease: Low 192, NotTrusted, Unencoded (message_template.msg). Forces simulator to release all script-captured controls for this agent. */
     val ForceScriptControlRelease = low(192)
 
+    /** RevokePermissions: Low 193, NotTrusted, Unencoded (message_template.msg). Revokes granted LSL runtime permissions from an object. */
+    val RevokePermissions = low(193)
+
     /** ScriptControlChange: Low 193, Trusted, Unencoded (message_template.msg). Simulator notification of script-captured controls and pass-through behavior. */
     val ScriptControlChange = low(193)
 
