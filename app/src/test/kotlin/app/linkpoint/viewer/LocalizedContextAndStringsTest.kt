@@ -417,9 +417,11 @@ class LocalizedContextAndStringsTest {
             assertTrue("Missing preserved channel ID $expectedId", allSources.contains(expectedId))
         }
 
-        // Verify MainActivity stays on ComponentActivity and appcompat is not added.
+        // Verify MainActivity does not migrate to AppCompatActivity and appcompat is not added.
         val mainActivitySrc = File(mainSrc, "MainActivity.kt").readText()
-        assertTrue(mainActivitySrc.contains("ComponentActivity"))
+        assertTrue(
+            mainActivitySrc.contains("ComponentActivity") || mainActivitySrc.contains("FragmentActivity"),
+        )
         assertFalse(mainActivitySrc.contains("AppCompatActivity"))
         val appBuildGradle = File(repoRoot, "app/build.gradle.kts").readText()
         assertFalse(appBuildGradle.contains("appcompat"))

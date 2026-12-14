@@ -257,6 +257,9 @@ class MaterialFetcher(
     /** Reactive stream of [completionVersion] for UI observers (e.g. BoM hidden classic slots). */
     val completionRevision: kotlinx.coroutines.flow.StateFlow<Long> get() = cache.completionRevision
 
+    /** Number of material downloads currently in flight. */
+    val pending: Int get() = cache.pending
+
     /** The parsed material if it has arrived, null while pending, failed or unavailable. */
     fun peek(id: UUID): GltfMaterial? = cache.peek(id)
 

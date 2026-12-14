@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
@@ -42,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -49,6 +52,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 
 /** Semantic visual emphasis variants for [ThemedButton]. */
@@ -80,12 +84,17 @@ fun ThemedButton(
     content: @Composable RowScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
+    val performUiAudio = rememberUiAudioPerformer()
     val resolvedShape = shape ?: look.buttonShape
     val sizedModifier = modifier.minimumInteractiveComponentSize()
+    val wrappedOnClick = {
+        performUiAudio(UiInteractionSound.BUTTON_TAP)
+        onClick()
+    }
 
     when (variant) {
         ThemedButtonVariant.PRIMARY -> Button(
-            onClick = onClick,
+            onClick = wrappedOnClick,
             modifier = sizedModifier,
             enabled = enabled,
             shape = resolvedShape,
@@ -100,7 +109,7 @@ fun ThemedButton(
         )
 
         ThemedButtonVariant.TONAL -> FilledTonalButton(
-            onClick = onClick,
+            onClick = wrappedOnClick,
             modifier = sizedModifier,
             enabled = enabled,
             shape = resolvedShape,
@@ -115,7 +124,7 @@ fun ThemedButton(
         )
 
         ThemedButtonVariant.OUTLINED -> OutlinedButton(
-            onClick = onClick,
+            onClick = wrappedOnClick,
             modifier = sizedModifier,
             enabled = enabled,
             shape = resolvedShape,
@@ -129,7 +138,7 @@ fun ThemedButton(
         )
 
         ThemedButtonVariant.TEXT -> TextButton(
-            onClick = onClick,
+            onClick = wrappedOnClick,
             modifier = sizedModifier,
             enabled = enabled,
             shape = resolvedShape,
@@ -230,6 +239,71 @@ fun ThemedTextField(
 }
 
 /**
+ * Accessible look-driven modal dialog wrapper replacing raw Material 3 `AlertDialog` across
+ * screens. Wraps [title] with `Modifier.semantics { heading() }` for TalkBack heading navigation
+ * (WCAG 2.2 SC 1.3.1, SC 2.4.6), enforces 48dp minimum action button heights, and applies
+ * [LocalLinkpointLook.current.panelShape] by default.
+ */
+@Composable
+fun ThemedAlertDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    icon: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+    shape: Shape? = null,
+    containerColor: Color = AlertDialogDefaults.containerColor,
+    iconContentColor: Color = AlertDialogDefaults.iconContentColor,
+    titleContentColor: Color = AlertDialogDefaults.titleContentColor,
+    textContentColor: Color = AlertDialogDefaults.textContentColor,
+    tonalElevation: Dp = AlertDialogDefaults.TonalElevation,
+    properties: DialogProperties = DialogProperties(),
+) {
+    val look = LocalLinkpointLook.current
+    val resolvedShape = shape ?: look.panelShape
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        confirmButton = {
+            Box(
+                modifier = Modifier.defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
+                contentAlignment = Alignment.Center,
+            ) {
+                confirmButton()
+            }
+        },
+        modifier = modifier,
+        dismissButton = dismissButton?.let { dismissContent ->
+            {
+                Box(
+                    modifier = Modifier.defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    dismissContent()
+                }
+            }
+        },
+        icon = icon,
+        title = title?.let { titleContent ->
+            {
+                Box(modifier = Modifier.semantics { heading() }) {
+                    titleContent()
+                }
+            }
+        },
+        text = text,
+        shape = resolvedShape,
+        containerColor = containerColor,
+        iconContentColor = iconContentColor,
+        titleContentColor = titleContentColor,
+        textContentColor = textContentColor,
+        tonalElevation = tonalElevation,
+        properties = properties,
+    )
+}
+
+/**
  * Semantic look-driven chip wrapper replacing raw Material 3 `FilterChip` and `AssistChip` across
  * screen files. Applies [LocalLinkpointLook] chip shape, border, and WCAG-verified active/inactive
  * colors while preserving >= 48dp minimum touch target size.
@@ -245,13 +319,17 @@ fun ThemedChip(
     shape: Shape? = null,
 ) {
     val look = LocalLinkpointLook.current
+    val performUiAudio = rememberUiAudioPerformer()
     val resolvedShape = shape ?: look.chipShape
     val sizedModifier = modifier.minimumInteractiveComponentSize()
 
     if (selected != null) {
         FilterChip(
             selected = selected,
-            onClick = onClick,
+            onClick = {
+                performUiAudio(UiInteractionSound.SELECTION_TICK)
+                onClick()
+            },
             label = label,
             modifier = sizedModifier,
             enabled = enabled,
@@ -276,7 +354,10 @@ fun ThemedChip(
         )
     } else {
         AssistChip(
-            onClick = onClick,
+            onClick = {
+                performUiAudio(UiInteractionSound.BUTTON_TAP)
+                onClick()
+            },
             label = label,
             modifier = sizedModifier,
             enabled = enabled,
@@ -314,6 +395,7 @@ fun ThemedSwitch(
     }
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
+    val performUiAudio = rememberUiAudioPerformer()
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -324,6 +406,7 @@ fun ThemedSwitch(
                 onValueChange = { next ->
                     LinkpointHaptics.performToggle(view, next, hapticsEnabled)
                     onCheckedChange(next)
+                    LinkpointUiAudio.performToggle(performUiAudio, next)
                 },
             ),
         contentAlignment = Alignment.Center,

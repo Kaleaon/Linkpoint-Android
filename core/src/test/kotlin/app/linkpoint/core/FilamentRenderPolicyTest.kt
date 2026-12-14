@@ -593,6 +593,11 @@ class FilamentRenderPolicyTest {
         assertEquals(1, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 1, gpuOverloaded = true))
         assertEquals(2, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 2, gpuOverloaded = true))
         assertEquals(2, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3, batterySaver = true))
+        assertEquals(3, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3, cascadeReduction = 1))
+        assertEquals(2, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 3, cascadeReduction = 2))
+        assertEquals(1, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 2, cascadeReduction = 2))
+        assertEquals(1, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 1, cascadeReduction = 2))
+        assertEquals(0, FilamentRenderPolicy.resolveSunCascadeCount(shadowDetail = 0, cascadeReduction = 2))
 
         assertEquals(1024, FilamentRenderPolicy.resolveShadowMapMaxSize(shadowDetail = 1))
         assertEquals(1536, FilamentRenderPolicy.resolveShadowMapMaxSize(shadowDetail = 2))
@@ -703,5 +708,150 @@ class FilamentRenderPolicyTest {
         assertTrue("Mid near-camera fade should be strictly between 0 and 1, got $mid", mid in 0.2f..0.8f)
         assertEquals(1f, FilamentRenderPolicy.particleNearCameraAlphaFactor(1.15f), 1e-5f)
         assertEquals(1f, FilamentRenderPolicy.particleNearCameraAlphaFactor(10f), 1e-5f)
+    }
+
+    @Test
+    fun `refraction pass throttling skips redundant stationary draws and cuts steady-motion draws by at least half`() {
+        val basePose = CameraPose(
+            eye = Vec3(128f, 128f, 25f),
+            center = Vec3(138f, 128f, 23f),
+            fovYDegrees = 60f,
+        )
+
+        // Initial invalid target or inactive previous frame must redraw immediately.
+        assertTrue(
+            FilamentRenderPolicy.shouldRedrawRefractionPass(
+                hasValidTarget = false,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = 0,
+                previousPose = basePose,
+                currentPose = basePose,
+                moderateLoad = false,
+            ),
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldRedrawRefractionPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = false,
+                framesSinceLastRedraw = 0,
+                previousPose = basePose,
+                currentPose = basePose,
+                moderateLoad = false,
+            ),
+        )
+
+        // Stationary camera skips redundant offscreen redraws until periodic stale refresh.
+        var stationaryRedraws = 0
+        var sinceRedraw = 0
+        for (frame in 0 until 24) {
+            val redraw = FilamentRenderPolicy.shouldRedrawRefractionPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = sinceRedraw,
+                previousPose = basePose,
+                currentPose = basePose,
+                moderateLoad = false,
+            )
+            if (redraw) {
+                stationaryRedraws++
+                sinceRedraw = 0
+            } else {
+                sinceRedraw++
+            }
+        }
+        assertTrue(
+            "Stationary camera should redraw at most twice in 24 frames, got $stationaryRedraws",
+            stationaryRedraws <= 2,
+        )
+
+        // Steady camera motion (0.25m/frame) cuts offscreen draw frequency by at least half.
+        var steadyNormalRedraws = 0
+        var lastPose = basePose
+        sinceRedraw = 0
+        for (frame in 1..20) {
+            val pose = CameraPose(
+                eye = Vec3(128f + frame * 0.25f, 128f, 25f),
+                center = Vec3(138f + frame * 0.25f, 128f, 23f),
+                fovYDegrees = 60f,
+            )
+            val redraw = FilamentRenderPolicy.shouldRedrawRefractionPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = sinceRedraw,
+                previousPose = lastPose,
+                currentPose = pose,
+                moderateLoad = false,
+            )
+            if (redraw) {
+                steadyNormalRedraws++
+                lastPose = pose
+                sinceRedraw = 0
+            } else {
+                sinceRedraw++
+            }
+        }
+        assertTrue(
+            "Steady camera motion must cut refraction redraws by at least half (<= 10/20), got $steadyNormalRedraws",
+            steadyNormalRedraws in 1..10,
+        )
+
+        // Moderate load throttles even further (cadence 3 -> <= 7/20).
+        var steadyModerateRedraws = 0
+        lastPose = basePose
+        sinceRedraw = 0
+        for (frame in 1..20) {
+            val pose = CameraPose(
+                eye = Vec3(128f + frame * 0.25f, 128f, 25f),
+                center = Vec3(138f + frame * 0.25f, 128f, 23f),
+                fovYDegrees = 60f,
+            )
+            val redraw = FilamentRenderPolicy.shouldRedrawRefractionPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = sinceRedraw,
+                previousPose = lastPose,
+                currentPose = pose,
+                moderateLoad = true,
+            )
+            if (redraw) {
+                steadyModerateRedraws++
+                lastPose = pose
+                sinceRedraw = 0
+            } else {
+                sinceRedraw++
+            }
+        }
+        assertTrue(
+            "Moderate load must further reduce refraction redraws (<= 7/20), got $steadyModerateRedraws",
+            steadyModerateRedraws in 1..7,
+        )
+
+        // Large camera snap or water visibility change bypasses cadence throttling.
+        val snappedPose = CameraPose(
+            eye = Vec3(135f, 128f, 25f),
+            center = Vec3(145f, 128f, 23f),
+            fovYDegrees = 60f,
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldRedrawRefractionPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = 0,
+                previousPose = basePose,
+                currentPose = snappedPose,
+                moderateLoad = true,
+            ),
+        )
+        assertTrue(
+            FilamentRenderPolicy.shouldRedrawRefractionPass(
+                hasValidTarget = true,
+                wasActivePreviousFrame = true,
+                framesSinceLastRedraw = 0,
+                previousPose = basePose,
+                currentPose = basePose,
+                moderateLoad = true,
+                waterVisibilityChanged = true,
+            ),
+        )
     }
 }
