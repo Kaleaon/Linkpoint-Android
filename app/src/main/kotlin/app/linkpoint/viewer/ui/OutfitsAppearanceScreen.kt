@@ -161,19 +161,25 @@ internal suspend fun projectInventoryTexturesOffMainThread(
 
 /**
  * Resolve the worn attachment point label (e.g. `"Chest"` or `"HUD Top Right"`) for a COF
- * attachment item by correlating its inventory UUID against live scene objects via `AttachItemID`.
- * Falls back to [fallback] (`"Attachment"`) when the scene object has not arrived yet.
+ * attachment item by correlating its inventory UUID against live scene objects via `AttachItemID`,
+ * with an optional [resolveTrackedPointId] fallback backed by `WornAttachmentTracker`.
+ * Falls back to [fallback] (`"Attachment"`) when neither source has a point ID yet.
  */
 internal fun resolveWornAttachmentLabel(
     item: InventoryItem,
     scene: SceneStore,
     fallback: String,
+    resolveTrackedPointId: ((UUID) -> Int?)? = null,
 ): String {
     val targetId = item.assetId ?: item.id
     val liveObj =
         scene.findByAttachItemId(targetId)
             ?: if (item.id != targetId) scene.findByAttachItemId(item.id) else null
-    val pt = liveObj?.attachmentPoint ?: 0
+    val pt =
+        liveObj?.attachmentPoint?.takeIf { it > 0 }
+            ?: resolveTrackedPointId?.invoke(targetId)?.takeIf { it > 0 }
+            ?: (if (item.id != targetId) resolveTrackedPointId?.invoke(item.id)?.takeIf { it > 0 } else null)
+            ?: 0
     return if (pt > 0) AttachmentPoints.nameOf(pt) else fallback
 }
 
@@ -480,10 +486,16 @@ private fun OutfitsAndWornTab(
         remember(wornWearablesList, searchQuery) {
             InventoryActionLogic.filterWornWearables(wornWearablesList, searchQuery)
         }
+    val structuralRevision by host.session.scene.structuralRevision.collectAsState()
     val filteredWornAttachments =
-        remember(wornAttachments, searchQuery, attachmentFallbackLabel) {
+        remember(wornAttachments, searchQuery, attachmentFallbackLabel, structuralRevision) {
             InventoryActionLogic.filterWornAttachments(wornAttachments, searchQuery) { item ->
-                resolveWornAttachmentLabel(item, host.session.scene, attachmentFallbackLabel)
+                resolveWornAttachmentLabel(
+                    item = item,
+                    scene = host.session.scene,
+                    fallback = attachmentFallbackLabel,
+                    resolveTrackedPointId = host.session::resolveAttachmentPointId,
+                )
             }
         }
     val filteredCurrentlyWornCount = filteredWornWearables.size + filteredWornAttachments.size
@@ -1053,7 +1065,15 @@ private fun OutfitsAndWornTab(
         }
         items(filteredWornAttachments, key = { "worn_${it.id}" }) { item ->
             val fallbackLabel = attachmentFallbackLabel
-            val resolvedSlotLabel = resolveWornAttachmentLabel(item, host.session.scene, fallbackLabel)
+            val resolvedSlotLabel =
+                remember(item, fallbackLabel, structuralRevision) {
+                    resolveWornAttachmentLabel(
+                        item = item,
+                        scene = host.session.scene,
+                        fallback = fallbackLabel,
+                        resolveTrackedPointId = host.session::resolveAttachmentPointId,
+                    )
+                }
             val resolvedPointName = if (resolvedSlotLabel != fallbackLabel) resolvedSlotLabel.lowercase() else ""
             Surface(
                 shape = MaterialTheme.shapes.small,
