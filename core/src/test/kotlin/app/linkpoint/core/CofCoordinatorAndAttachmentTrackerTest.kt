@@ -434,9 +434,10 @@ class CofCoordinatorAndAttachmentTrackerTest {
             try {
                 session.connect(buildLogin(sim, rootId, cofId, myOutfitsId, outfitId))
                 val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
-                sim.activitySignal.awaitCondition(what = "initial AgentSetAppearance") {
-                    sim.appearanceCount.isNotEmpty()
+                sim.activitySignal.awaitCondition(what = "initial connect UDP:APPEARANCE") {
+                    sim.events.any { it.startsWith("UDP:APPEARANCE:") }
                 }
+                val appearanceCountBeforeShape = sim.events.count { it.startsWith("UDP:APPEARANCE:") }
                 sim.inject(
                     simAgentWearablesUpdate(
                         agentId = sim.agent,
@@ -446,6 +447,9 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     ),
                 )
                 val _ = session.wornWearables.awaitState(what = "SHAPE worn") { it.containsKey(WearableType.SHAPE) }
+                sim.activitySignal.awaitCondition(what = "initial UDP:APPEARANCE after SHAPE wearable update") {
+                    sim.events.count { it.startsWith("UDP:APPEARANCE:") } > appearanceCountBeforeShape
+                }
 
                 // 1) wearItem on unloaded COF -> fetches COF, creates link, THEN syncs appearance.
                 markFolderUnloaded(session, cofId)
@@ -477,6 +481,7 @@ class CofCoordinatorAndAttachmentTrackerTest {
                 assertTrue("takeOffWearable must run syncAppearanceToGrid after COF delete: ${sim.events}", takeOffDelIdx in 0 until takeOffAppearIdx)
 
                 // 3) takeOffWearableItem on unloaded COF -> fetches COF, deletes link, THEN syncs appearance.
+                val appearanceCountBeforePants = sim.events.count { it.startsWith("UDP:APPEARANCE:") }
                 sim.inject(
                     simAgentWearablesUpdate(
                         agentId = sim.agent,
@@ -489,6 +494,9 @@ class CofCoordinatorAndAttachmentTrackerTest {
                     session.wornWearables.awaitState(what = "PANTS worn") {
                         it[WearableType.PANTS]?.firstOrNull()?.itemId == pantsItem.id
                     }
+                sim.activitySignal.awaitCondition(what = "UDP:APPEARANCE after PANTS wearable update") {
+                    sim.events.count { it.startsWith("UDP:APPEARANCE:") } > appearanceCountBeforePants
+                }
                 markFolderUnloaded(session, cofId)
                 sim.events.clear()
                 assertTrue(session.takeOffWearableItem(pantsItem.id))

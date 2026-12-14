@@ -28,7 +28,7 @@ class PaletteDef(
 )
 
 object Palettes {
-    /** All 62 palettes: 43 canonical palettes from linkpoint-design + 19 Android extras. */
+    /** All 64 palettes: 45 canonical palettes from linkpoint-design + 19 Android extras. */
     val ALL: List<PaletteDef> = CanonicalPalettes.ALL + AndroidExtensionPalettes.ALL
 
     private val byKeyMap: Map<String, PaletteDef> = ALL.associateBy { it.key }
@@ -36,7 +36,7 @@ object Palettes {
     /** Canonical palette keys sourced from linkpoint-design. */
     val CANONICAL_KEYS: Set<String> = CanonicalPalettes.CANONICAL_KEYS
 
-    /** Canonical key aliases (e.g. `pipboy` -> `pipboy_green`). */
+    /** Canonical key aliases (e.g. `pipboy` -> `pipboy_green`, `lcars-blue` -> `lcars_blue`). */
     val ALIASES: Map<String, String> = CanonicalPalettes.ALIASES
 
     fun isCanonical(key: String?): Boolean {
@@ -46,7 +46,7 @@ object Palettes {
 
     /** Resolves a palette key or canonical alias to a registered Android palette key, or null if unknown. */
     fun resolveKey(key: String?): String? {
-        val raw = key?.takeIf { it.isNotBlank() } ?: return null
+        val raw = key?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: return null
         val mapped = ALIASES[raw] ?: raw
         return mapped.takeIf { byKeyMap.containsKey(it) }
     }

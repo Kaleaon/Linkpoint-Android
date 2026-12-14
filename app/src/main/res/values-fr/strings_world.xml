@@ -650,4 +650,7 @@
     <string name="teleport_error_payment_info_required">La destination nécessite des informations de paiement enregistrées.</string>
     <string name="teleport_error_in_progress">Une autre téléportation est déjà en cours.</string>
     <string name="teleport_error_cancelled">La téléportation a été annulée.</string>
+    <string name="world_planet_leave">Quitter</string>
+    <string name="world_planet_leave_confirm_title">Quitter le monde ?</string>
+    <string name="world_planet_leave_confirm_message">Quitter %1$s et revenir à l\'écran de connexion ?</string>
 </resources>
