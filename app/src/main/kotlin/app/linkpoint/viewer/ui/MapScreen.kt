@@ -1129,7 +1129,7 @@ fun MapScreen(host: ViewerHost) {
                                 )
                             },
                             modifier = Modifier
-                                .size(32.dp)
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .testTag("map_refresh_blocks_button"),
                         ) {
                             Icon(

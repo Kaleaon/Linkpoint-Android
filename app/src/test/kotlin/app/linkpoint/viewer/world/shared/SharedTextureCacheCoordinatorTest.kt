@@ -8,6 +8,7 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
+import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.world.TextureUploadBudget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1112,6 +1113,74 @@ class SharedTextureCacheCoordinatorTest {
             assertNotNull(coordinator.get(idEvictor2))
             assertNull(coordinator.peekResident(idTarget, TextureColorSpace.LINEAR))
             assertFalse("Evicting the last resident variant must remove queuedHints", coordinator.hasQueuedHints(idTarget))
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `trimMemory evicts GPU textures to tiered budget fractions and prunes stale media`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            var nowMs = 10_000L
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
+                    clockMs = { nowMs },
+                )
+
+            val texData = sampleTexture(16)
+            val oneTexBytes = TextureEviction.gpuBytes(texData)
+            coordinator.budgetBytes = oneTexBytes * 4L
+
+            val ids = List(4) { UUID.randomUUID() }
+            for (id in ids) {
+                pool.putTexture(id, texData)
+                coordinator.beginFrameBudget()
+                assertNotNull(coordinator.get(id))
+            }
+            assertEquals(oneTexBytes * 4L, coordinator.textureBytesUsed)
+
+            // Add a media texture and advance clock past MAX_INACTIVE_MS so it becomes stale.
+            val staleMediaId = UUID.randomUUID()
+            assertTrue(coordinator.updateMediaFrame(staleMediaId, mediaFrame(8, 8), 0xFF000000.toInt(), clearFirst = true))
+            assertTrue(coordinator.mediaTextureBytesUsed > 0L)
+            nowMs += ObjectMediaPlayback.MAX_INACTIVE_MS + 1_000L
+
+            // MODERATE (75% of 4 textures = 3 textures): evicts 1 oldest texture and prunes stale media.
+            coordinator.trimMemory(MemoryTrimTier.MODERATE, protectActiveFrame = true)
+            assertEquals(oneTexBytes * 3L, coordinator.textureBytesUsed)
+            assertEquals(1, backend.destroyEvents.count { it.kind == "evicted" && it.id == ids[0] })
+            assertEquals(0L, coordinator.mediaTextureBytesUsed)
+            assertEquals(1, backend.destroyEvents.count { it.kind == "pruned_media" && it.id == staleMediaId })
+
+            // NORMAL (50% of 4 textures = 2 textures): evicts 1 more oldest texture.
+            coordinator.trimMemory(MemoryTrimTier.NORMAL, protectActiveFrame = true)
+            assertEquals(oneTexBytes * 2L, coordinator.textureBytesUsed)
+            assertEquals(1, backend.destroyEvents.count { it.kind == "evicted" && it.id == ids[1] })
+
+            // AGGRESSIVE while foregrounded (protectActiveFrame = true): preserves ids[3] used in current frame.
+            coordinator.trimMemory(MemoryTrimTier.AGGRESSIVE, protectActiveFrame = true)
+            assertEquals(oneTexBytes, coordinator.textureBytesUsed)
+            assertEquals(1, backend.destroyEvents.count { it.kind == "evicted" && it.id == ids[2] })
+            assertNotNull(coordinator.peekResident(ids[3]))
+
+            // AGGRESSIVE while stopped/backgrounded (protectActiveFrame = false): evicts all textures + fresh media.
+            val freshMediaId = UUID.randomUUID()
+            assertTrue(coordinator.updateMediaFrame(freshMediaId, mediaFrame(8, 8), 0xFF000000.toInt(), clearFirst = true))
+            coordinator.trimMemory(MemoryTrimTier.AGGRESSIVE, protectActiveFrame = false)
+            assertEquals(0L, coordinator.textureBytesUsed)
+            assertEquals(0L, coordinator.mediaTextureBytesUsed)
+            assertEquals(4, backend.destroyEvents.count { it.kind == "evicted" })
+            assertEquals(1, backend.destroyEvents.count { it.kind == "pruned_media" && it.id == freshMediaId })
         } finally {
             pool.shutdown()
             scope.cancel()

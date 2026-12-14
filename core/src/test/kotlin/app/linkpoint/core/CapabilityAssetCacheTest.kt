@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.net.CapabilityAssetCache
@@ -15,22 +16,27 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class CapabilityAssetCacheTest {
     private data class RecordedGet(
@@ -402,6 +408,278 @@ class CapabilityAssetCacheTest {
             assertEquals(128, full.height)
         } finally {
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun requestIsolatesDiskCacheIoOntoIoDispatcherAndDecodesOnComputeDispatcher() = runBlocking {
+        val tempDir = Files.createTempDirectory("cap-cache-io-isolation").toFile()
+        val computeSeq = AtomicInteger(0)
+        val ioSeq = AtomicInteger(0)
+        val computeDispatcher = Executors.newFixedThreadPool(2) { r ->
+            Thread(r, "cap-compute-${computeSeq.incrementAndGet()}").apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+        val ioDispatcher = Executors.newFixedThreadPool(2) { r ->
+            Thread(r, "cap-io-${ioSeq.incrementAndGet()}").apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + computeDispatcher)
+        try {
+            val callerThread = Thread.currentThread().name
+            val diskReadThreads = CopyOnWriteArrayList<String>()
+            val diskWriteThreads = CopyOnWriteArrayList<String>()
+            val decodeThreads = CopyOnWriteArrayList<String>()
+
+            val disk = DiskByteCache(tempDir, 1024L * 1024L)
+            disk.pendingReader = {
+                diskReadThreads += Thread.currentThread().name
+                null
+            }
+            disk.backgroundWriter = { _, _, _ ->
+                diskWriteThreads += Thread.currentThread().name
+                false
+            }
+
+            val id = UUID.randomUUID()
+            val httpCalls = AtomicInteger(0)
+            val http = RecordingHttp {
+                httpCalls.incrementAndGet()
+                HttpResponse(200, "mesh-payload".toByteArray(Charsets.UTF_8))
+            }
+
+            val coldCache = CapabilityAssetCache(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/cap/GetMesh2" },
+                queryParam = "mesh_id",
+                label = "Mesh",
+                maxConcurrent = 4,
+                dispatcher = computeDispatcher,
+                ioDispatcher = ioDispatcher,
+                diskCache = disk,
+                cacheKeyPrefix = "mesh",
+            ) { bytes ->
+                decodeThreads += Thread.currentThread().name
+                bytes.toString(Charsets.UTF_8)
+            }
+
+            val coldDeferred = coldCache.request(id)!!
+            assertFalse(
+                "request() must not invoke DiskByteCache on caller thread",
+                callerThread in diskReadThreads || callerThread in diskWriteThreads,
+            )
+            assertEquals("mesh-payload", coldDeferred.await().getOrThrow())
+            assertEquals(1, httpCalls.get())
+            assertTrue("diskCache.get must run on ioDispatcher: $diskReadThreads", diskReadThreads.isNotEmpty() && diskReadThreads.all { it.startsWith("cap-io-") })
+            assertTrue("diskCache.put must run on ioDispatcher: $diskWriteThreads", diskWriteThreads.isNotEmpty() && diskWriteThreads.all { it.startsWith("cap-io-") })
+            assertTrue("decode must run on computeDispatcher: $decodeThreads", decodeThreads.isNotEmpty() && decodeThreads.all { it.startsWith("cap-compute-") })
+
+            diskReadThreads.clear()
+            diskWriteThreads.clear()
+            decodeThreads.clear()
+
+            val warmCache = CapabilityAssetCache(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/cap/GetMesh2" },
+                queryParam = "mesh_id",
+                label = "Mesh",
+                maxConcurrent = 4,
+                dispatcher = computeDispatcher,
+                ioDispatcher = ioDispatcher,
+                diskCache = disk,
+                cacheKeyPrefix = "mesh",
+            ) { bytes ->
+                decodeThreads += Thread.currentThread().name
+                bytes.toString(Charsets.UTF_8)
+            }
+
+            val warmDeferred = warmCache.request(id)!!
+            assertFalse(
+                "warm request() must not invoke DiskByteCache on caller thread",
+                callerThread in diskReadThreads,
+            )
+            assertEquals("mesh-payload", warmDeferred.await().getOrThrow())
+            assertEquals("warm cache hit must not perform HTTP download", 1, httpCalls.get())
+            assertTrue("warm diskCache.get must run on ioDispatcher: $diskReadThreads", diskReadThreads.isNotEmpty() && diskReadThreads.all { it.startsWith("cap-io-") })
+            assertTrue("warm hit must not write to diskCache", diskWriteThreads.isEmpty())
+            assertTrue("warm decode must run on computeDispatcher: $decodeThreads", decodeThreads.isNotEmpty() && decodeThreads.all { it.startsWith("cap-compute-") })
+        } finally {
+            scope.cancel()
+            computeDispatcher.close()
+            ioDispatcher.close()
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun requestWithNullCapabilityDoesNotProbeDiskOnCallerThreadAndRetriesAfterMiss() = runBlocking {
+        val tempDir = Files.createTempDirectory("cap-cache-null-cap").toFile()
+        val computeDispatcher = Executors.newFixedThreadPool(2) { r ->
+            Thread(r, "nullcap-compute").apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+        val ioDispatcher = Executors.newFixedThreadPool(2) { r ->
+            Thread(r, "nullcap-io").apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + computeDispatcher)
+        try {
+            val callerThread = Thread.currentThread().name
+            val diskReadThreads = CopyOnWriteArrayList<String>()
+            val disk = DiskByteCache(tempDir, 1024L * 1024L, eagerScan = false)
+            val cachedId = UUID.randomUUID()
+            val missingId = UUID.randomUUID()
+            disk.put("mesh_$cachedId", "cached-mesh".toByteArray(Charsets.UTF_8))
+
+            disk.pendingReader = {
+                diskReadThreads += Thread.currentThread().name
+                null
+            }
+
+            val capabilityUrl = AtomicReference<String?>(null)
+            val httpCalls = AtomicInteger(0)
+            val http = RecordingHttp {
+                httpCalls.incrementAndGet()
+                HttpResponse(200, "downloaded-mesh".toByteArray(Charsets.UTF_8))
+            }
+
+            val cache = CapabilityAssetCache(
+                http = http,
+                scope = scope,
+                capability = { capabilityUrl.get() },
+                queryParam = "mesh_id",
+                label = "Mesh",
+                maxConcurrent = 4,
+                dispatcher = computeDispatcher,
+                ioDispatcher = ioDispatcher,
+                diskCache = disk,
+                cacheKeyPrefix = "mesh",
+            ) { bytes -> bytes.toString(Charsets.UTF_8) }
+
+            // 1. Warm hit with cap == null loads asynchronously on ioDispatcher without probing caller thread.
+            val hitDeferred = cache.request(cachedId)
+            assertNotNull("request with enabled diskCache must not return null when cap == null", hitDeferred)
+            assertFalse("request must not probe DiskByteCache on caller thread", callerThread in diskReadThreads)
+            assertEquals("cached-mesh", hitDeferred!!.await().getOrThrow())
+            assertEquals(0, httpCalls.get())
+            assertTrue(
+                "diskCache.get must run on ioDispatcher: $diskReadThreads",
+                diskReadThreads.isNotEmpty() && diskReadThreads.all { it.startsWith("nullcap-io") },
+            )
+
+            // 2. Disk miss with cap == null fails without poisoning cache[missingId].
+            val missDeferred = cache.request(missingId)
+            assertNotNull(missDeferred)
+            val missResult = missDeferred!!.await()
+            assertTrue("disk miss with null capability must fail", missResult.isFailure)
+            assertNull("cache[id] must not be poisoned after null-capability disk miss", cache.failure(missingId))
+            assertNull(cache.peek(missingId))
+            assertEquals(0, httpCalls.get())
+
+            // 3. Once capability arrives, subsequent request downloads normally.
+            capabilityUrl.set("https://sim.example/cap/GetMesh2")
+            val retryDeferred = cache.request(missingId)
+            assertNotNull(retryDeferred)
+            assertEquals("downloaded-mesh", retryDeferred!!.await().getOrThrow())
+            assertEquals("downloaded-mesh", cache.peek(missingId))
+            assertEquals(1, httpCalls.get())
+
+            // 4. When cap == null and diskCache is disabled (or null), request returns null immediately.
+            capabilityUrl.set(null)
+            disk.enabled = false
+            assertNull(cache.request(UUID.randomUUID()))
+
+            val noDiskCache = CapabilityAssetCache(
+                http = http,
+                scope = scope,
+                capability = { null },
+                queryParam = "mesh_id",
+                label = "Mesh",
+                dispatcher = computeDispatcher,
+                ioDispatcher = ioDispatcher,
+                diskCache = null,
+            ) { bytes -> bytes.toString(Charsets.UTF_8) }
+            assertNull(noDiskCache.request(UUID.randomUUID()))
+        } finally {
+            scope.cancel()
+            computeDispatcher.close()
+            ioDispatcher.close()
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun warmCacheBurstDoesNotStarveBoundedComputeDispatcher() = runBlocking {
+        val tempDir = Files.createTempDirectory("cap-cache-starvation").toFile()
+        val computeSeq = AtomicInteger(0)
+        val ioSeq = AtomicInteger(0)
+        val computeDispatcher = Executors.newFixedThreadPool(2) { r ->
+            Thread(r, "bounded-compute-${computeSeq.incrementAndGet()}").apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+        val ioDispatcher = Executors.newFixedThreadPool(6) { r ->
+            Thread(r, "bounded-io-${ioSeq.incrementAndGet()}").apply { isDaemon = true }
+        }.asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + computeDispatcher)
+        try {
+            val disk = DiskByteCache(tempDir, 2L * 1024L * 1024L)
+            val ids = List(12) { UUID.randomUUID() }
+            val payload = ByteArray(4096) { 0x2A }
+            for (id in ids) {
+                disk.put("mesh_$id", payload)
+            }
+
+            val ioEntered = CountDownLatch(6)
+            val releaseIo = CountDownLatch(1)
+            val diskReadThreads = CopyOnWriteArrayList<String>()
+            val decodeThreads = CopyOnWriteArrayList<String>()
+
+            disk.pendingReader = {
+                diskReadThreads += Thread.currentThread().name
+                ioEntered.countDown()
+                assertTrue("releaseIo latch timed out", releaseIo.await(5, TimeUnit.SECONDS))
+                null
+            }
+
+            val http = RecordingHttp { HttpResponse(500, ByteArray(0)) }
+            val cache = CapabilityAssetCache(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/cap/GetMesh2" },
+                queryParam = "mesh_id",
+                label = "Mesh",
+                maxConcurrent = 6,
+                dispatcher = computeDispatcher,
+                ioDispatcher = ioDispatcher,
+                diskCache = disk,
+                cacheKeyPrefix = "mesh",
+            ) { bytes ->
+                decodeThreads += Thread.currentThread().name
+                bytes.size
+            }
+
+            val burst = ids.map { id -> cache.request(id)!! }
+            assertTrue("all 6 concurrent disk reads should enter ioDispatcher", ioEntered.await(5, TimeUnit.SECONDS))
+
+            // While all 6 disk reads are blocked on ioDispatcher, CPU tasks on the 2-thread compute pool must run freely.
+            val cpuResults = withTimeout(5_000) {
+                List(8) { index ->
+                    scope.async(computeDispatcher) {
+                        var acc = index.toLong()
+                        for (i in 1..10_000) acc += i
+                        acc
+                    }
+                }.map { it.await() }
+            }
+            assertEquals(8, cpuResults.size)
+
+            releaseIo.countDown()
+            val decodedSizes = withTimeout(5_000) { burst.map { it.await().getOrThrow() } }
+            assertEquals(List(12) { 4096 }, decodedSizes)
+            assertTrue("all disk reads must run on ioDispatcher: $diskReadThreads", diskReadThreads.all { it.startsWith("bounded-io-") })
+            assertTrue("all decodes must run on computeDispatcher: $decodeThreads", decodeThreads.size == 12 && decodeThreads.all { it.startsWith("bounded-compute-") })
+        } finally {
+            scope.cancel()
+            computeDispatcher.close()
+            ioDispatcher.close()
+            tempDir.deleteRecursively()
         }
     }
 }

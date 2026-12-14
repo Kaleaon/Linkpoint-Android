@@ -425,7 +425,9 @@ class AnimFetcher(
 
     fun failure(id: UUID): Throwable? = cache.failure(id)
 
-    fun trimMemory() = cache.trimMemory()
+    fun trimMemory() {
+        cache.trimMemory()
+    }
 
     fun clear() {
         cache.clear()
