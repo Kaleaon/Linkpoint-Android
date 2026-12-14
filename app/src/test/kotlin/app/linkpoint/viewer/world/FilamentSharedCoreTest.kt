@@ -194,6 +194,18 @@ class FilamentSharedCoreTest {
         assertNotEquals(masked, maskedGlow)
         assertNotEquals(opaqueA, blended)
         assertNotEquals(masked, blended)
+
+        val opaqueNormalKhr = LitMaterialKey.ofOpaque(faceA, 10L, pbr, xform, 1L, shiftedXform, 2L, xform, 3L, xform)
+        val opaqueMrKhr = LitMaterialKey.ofOpaque(faceA, 10L, pbr, xform, 1L, xform, 2L, shiftedXform, 3L, xform)
+        val opaqueEmissiveKhr = LitMaterialKey.ofOpaque(faceA, 10L, pbr, xform, 1L, xform, 2L, xform, 3L, shiftedXform)
+        val opaqueWithMaps = LitMaterialKey.ofOpaque(faceA, 10L, pbr, xform, 1L, xform, 2L, xform, 3L, xform)
+        val maskedBaseKhr = LitMaterialKey.ofMasked(faceA, 10L, pbr, shiftedXform, 0L, xform, 0L, xform, 0L, xform, cutoff = 0.5f)
+        val blendedEmissiveKhr = LitMaterialKey.ofBlend(faceA, 10L, pbr, xform, 0L, xform, 0L, xform, 0L, shiftedXform)
+        assertNotEquals(opaqueWithMaps, opaqueNormalKhr)
+        assertNotEquals(opaqueWithMaps, opaqueMrKhr)
+        assertNotEquals(opaqueWithMaps, opaqueEmissiveKhr)
+        assertNotEquals(masked, maskedBaseKhr)
+        assertNotEquals(blended, blendedEmissiveKhr)
     }
 
     @Test
@@ -675,6 +687,26 @@ class FilamentSharedCoreTest {
                 glesRenderer.contains("baseColorResolver = ::resolveBaseColorNoFetch") &&
                 glesRenderer.contains(").isNotEmpty()") &&
                 glesRenderer.contains("retainedDrawCache.invalidate()"),
+        )
+    }
+
+    @Test
+    fun worldRendererTracksMaterialCompletionsAndFlexiOwnerAvatarIds() {
+        val worldRenderer = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        assertTrue(
+            "WorldRenderer must track lastMaterialCompletionVersion in doFrame and reset it in destroy",
+            worldRenderer.contains("private var lastMaterialCompletionVersion = -1L") &&
+                worldRenderer.contains("materialVer != lastMaterialCompletionVersion") &&
+                worldRenderer.contains("lastMaterialCompletionVersion = materialVer"),
+        )
+        assertTrue(
+            "WorldRenderer must refresh hidden classic BoM slots on material completion changes and track pending materials",
+            worldRenderer.contains("readyAttachmentsVersion != readyVersionBeforeSync || currentMaterialVersion != materialVersionBeforeSync") &&
+                worldRenderer.contains("materialFetcher.pending > 0"),
+        )
+        assertTrue(
+            "WorldRenderer flexible prim buildDrawn must forward ownerAvatarLocalId",
+            worldRenderer.contains("baseFlexMesh = baseFaces,\n                        ownerAvatarLocalId = c.ownerAvatar?.localId"),
         )
     }
 

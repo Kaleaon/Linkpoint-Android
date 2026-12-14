@@ -10,12 +10,14 @@ import app.linkpoint.core.net.WireWriter
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PredictiveTexturePreloader
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.gles.GlesDrawItem
@@ -28,6 +30,7 @@ import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor.BudgetTier
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
+import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import com.google.android.filament.Engine
 import kotlinx.coroutines.CoroutineScope
@@ -877,5 +880,172 @@ class AdaptiveOptimizationPipelineTest {
         } finally {
             worker.shutdown()
         }
+    }
+
+    @Test
+    fun `background frame prep worker rejects cached snapshot on in-place camera rotation and guards zero forward`() {
+        val scene = SceneStore()
+        scene.putForTest(
+            SimObject(
+                localId = 1L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 136f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+            ),
+        )
+        val worker = BackgroundFramePrepWorker("test-rotation-prep")
+        try {
+            val cam = Vec3(128f, 120f, 25f)
+            val filter = RenderDebugFilter()
+            val forwardNorth = Vec3(0f, 1f, 0f)
+            val culler =
+                FrustumCuller.fromCamera(
+                    CameraPose(cam, Vec3(128f, 140f, 25f), fovYDegrees = 60f),
+                    aspect = 1.5f,
+                    near = 0.1f,
+                    far = 64f,
+                )
+            worker.schedule(
+                scene = scene,
+                camPos = cam,
+                drawDistanceMeters = 64f,
+                culler = culler,
+                filter = filter,
+                selfLocalId = null,
+                isMouselook = false,
+                waterHiddenLocalIds = emptySet(),
+                isJellyDolledSnapshot = emptySet(),
+                camForward = forwardNorth,
+            )
+            assertTrue(worker.awaitIdleForTest(3_000L))
+
+            // Rotate camera in place by ~10 degrees (cos(10°) ≈ 0.9848 < 0.9975): must miss!
+            val rotated10Deg = Vec3(0.1736f, 0.9848f, 0f)
+            assertNull(
+                "In-place camera rotation beyond threshold must invalidate prepared scene",
+                worker.consumeIfFresh(
+                    sceneVersion = scene.structuralVersion,
+                    camPos = cam,
+                    drawDistanceMeters = 64f,
+                    isMouselook = false,
+                    filter = filter,
+                    selfLocalId = null,
+                    camForward = rotated10Deg,
+                ),
+            )
+
+            // Small rotation (~1 degree, cos(1°) ≈ 0.99985 >= 0.9975): still hits the same snapshot!
+            val rotated1Deg = Vec3(0.01745f, 0.99985f, 0f)
+            val hit =
+                worker.consumeIfFresh(
+                    sceneVersion = scene.structuralVersion,
+                    camPos = cam,
+                    drawDistanceMeters = 64f,
+                    isMouselook = false,
+                    filter = filter,
+                    selfLocalId = null,
+                    camForward = rotated1Deg,
+                )
+            assertNotNull("Tiny rotation within tolerance should reuse prepared scene", hit)
+
+            // Degenerate pose where center == eye must produce a finite normalized default forward.
+            val degenerate = BackgroundFramePrepWorker.cameraForwardFromPose(
+                CameraPose(eye = cam, center = cam, fovYDegrees = 60f),
+            )
+            assertTrue(degenerate.x.isFinite() && degenerate.y.isFinite() && degenerate.z.isFinite())
+            assertEquals(1f, degenerate.dot(degenerate), 1e-4f)
+        } finally {
+            worker.shutdown()
+        }
+    }
+
+    @Test
+    fun `static instancing policy batches identical static prims and excludes dynamic objects`() {
+        val staticPrim =
+            SimObject(
+                localId = 1L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(128f, 128f, 25f),
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+            )
+        assertTrue(
+            StaticInstancingPolicy.isEligibleForStaticInstancing(
+                o = staticPrim,
+                hasOwnerAvatar = false,
+                hasAttachRoot = false,
+                isWaterHidden = false,
+            ),
+        )
+        assertFalse(
+            StaticInstancingPolicy.isEligibleForStaticInstancing(
+                o = staticPrim,
+                hasOwnerAvatar = true,
+                hasAttachRoot = true,
+                isWaterHidden = false,
+            ),
+        )
+        assertFalse(
+            StaticInstancingPolicy.isEligibleForStaticInstancing(
+                o = staticPrim,
+                hasOwnerAvatar = false,
+                hasAttachRoot = false,
+                isWaterHidden = true,
+            ),
+        )
+        assertFalse(
+            StaticInstancingPolicy.isEligibleForStaticInstancing(
+                o = staticPrim.copy(isAnimesh = true),
+                hasOwnerAvatar = false,
+                hasAttachRoot = false,
+                isWaterHidden = false,
+            ),
+        )
+        assertFalse(
+            StaticInstancingPolicy.isEligibleForStaticInstancing(
+                o = staticPrim.copy(flexible = FlexibleParams(softness = 2, gravity = 0.3f, drag = 2f, wind = 0f, tension = 1f, force = Vec3.ZERO)),
+                hasOwnerAvatar = false,
+                hasAttachRoot = false,
+                isWaterHidden = false,
+            ),
+        )
+        assertFalse(
+            StaticInstancingPolicy.isEligibleForStaticInstancing(
+                o = staticPrim.copy(textureAnim = TextureAnimParams(mode = TextureAnimParams.ANIM_ON, face = -1, sizeX = 1, sizeY = 1, start = 0f, length = 1f, rate = 1f)),
+                hasOwnerAvatar = false,
+                hasAttachRoot = false,
+                isWaterHidden = false,
+            ),
+        )
+        assertFalse(
+            StaticInstancingPolicy.isEligibleForStaticInstancing(
+                o = staticPrim.copy(mediaTextureIds = listOf(UUID.randomUUID())),
+                hasOwnerAvatar = false,
+                hasAttachRoot = false,
+                isWaterHidden = false,
+            ),
+        )
+
+        val keyA = StaticInstanceBatchKey(SharedGeometryKey.Prim(staticPrim.params, 0), materialSignature = 11, castShadows = true, renderPriority = 4)
+        val keyB = StaticInstanceBatchKey(SharedGeometryKey.Prim(staticPrim.params, 0), materialSignature = 22, castShadows = true, renderPriority = 4)
+        val (batches, singletons) =
+            StaticInstancingPolicy.partitionBatches(
+                listOf(keyA to 1L, keyA to 2L, keyB to 3L),
+            )
+        assertEquals(1, batches.size)
+        assertEquals(listOf(1L, 2L), batches[0].second)
+        assertEquals(listOf(3L), singletons)
+
+        val filamentSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        assertTrue(filamentSource.contains("facesFor(o, dist, lodOverride = meshLod)"))
+        assertTrue(filamentSource.contains("InstanceBuffer.Builder("))
+        assertTrue(filamentSource.contains("b.instances(count, instanceBuffer)"))
+        assertTrue(filamentSource.contains("camForward = camForward"))
+        val glesSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        assertTrue(glesSource.contains("camForward = camForward"))
+        assertTrue(glesSource.contains("currentLod = drawn[o.localId]?.meshLod"))
     }
 }
