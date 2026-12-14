@@ -37,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -140,8 +141,7 @@ internal fun rememberAdaptiveRailWidth(
 internal interface AdaptiveCompactNavBarScope : RowScope {
     val isScrollable: Boolean
 
-    @Composable
-    fun adaptiveItemModifier(
+    fun Modifier.adaptiveItemModifier(
         selected: Boolean,
         minScrollItemWidth: Dp = 48.dp,
     ): Modifier
@@ -170,23 +170,22 @@ internal fun AdaptiveCompactNavBar(
         horizontalArrangement = if (isScrollable) scrollHorizontalArrangement else horizontalArrangement,
         verticalAlignment = verticalAlignment,
     ) {
-        val navScope = object : AdaptiveCompactNavBarScope, RowScope by this {
+        val rowScope: RowScope = this
+        val navScope = object : AdaptiveCompactNavBarScope, RowScope by rowScope {
             override val isScrollable: Boolean = isScrollable
 
-            @Composable
-            override fun adaptiveItemModifier(
+            override fun Modifier.adaptiveItemModifier(
                 selected: Boolean,
                 minScrollItemWidth: Dp,
-            ): Modifier {
+            ): Modifier = composed {
                 val bringIntoViewRequester = remember { BringIntoViewRequester() }
                 LaunchedEffect(selected, isScrollable) {
                     if (isScrollable && selected) {
                         bringIntoViewRequester.bringIntoView()
                     }
                 }
-                return if (isScrollable) {
-                    Modifier
-                        .defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
+                if (isScrollable) {
+                    defaultMinSize(minWidth = minScrollItemWidth, minHeight = 48.dp)
                         .bringIntoViewRequester(bringIntoViewRequester)
                         .onFocusChanged { focusState ->
                             if (focusState.isFocused) {
@@ -194,9 +193,9 @@ internal fun AdaptiveCompactNavBar(
                             }
                         }
                 } else {
-                    Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
+                    with(rowScope) {
+                        weight(1f).defaultMinSize(minHeight = 48.dp)
+                    }
                 }
             }
         }
