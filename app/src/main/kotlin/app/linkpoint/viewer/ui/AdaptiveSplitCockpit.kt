@@ -240,6 +240,7 @@ fun AdaptiveSplitCockpitPane(
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
+    val windowPosture = LocalWindowPosture.current
     val activePeopleHubTab by host.activePeopleHubTab.collectAsState()
     val cockpitSubViewKey = resolveSplitCockpitSubViewKey(
         pane = selected,
@@ -252,7 +253,13 @@ fun AdaptiveSplitCockpitPane(
         accentColor = cs.primary,
         onClose = onCollapse,
         closeTestTag = "split_cockpit_collapse",
-        closeContentDescription = stringResource(R.string.shell_root_split_cockpit_collapse),
+        closeContentDescription = stringResource(
+            if (windowPosture.isTabletop) {
+                R.string.shell_root_collapse_bottom_cockpit
+            } else {
+                R.string.shell_root_collapse_side_cockpit
+            },
+        ),
         fillHeight = true,
         bodyPaddingOverride = PaddingValues(0.dp),
         bodySpacingOverride = 0.dp,

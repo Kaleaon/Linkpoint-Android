@@ -183,6 +183,7 @@ import app.linkpoint.viewer.world.VSyncMode
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -1609,7 +1610,14 @@ class ViewerHost(
                 requestAnim = { animations.request(it) },
             ),
         )
-        worldInput.refreshConnectedGamepads()
+        try {
+            worldInput.refreshConnectedGamepads()
+        } catch (t: Throwable) {
+            val _ = bugReporter.captureException(
+                throwable = t,
+                title = "Gamepad input init failed",
+            )
+        }
         connectivityObserver.refreshNow()
         bugReporter.networkOnlineProvider = { networkMonitor.isOnline.value }
         bugReporter.contextProvider = {
@@ -1675,7 +1683,14 @@ class ViewerHost(
                 }
             },
         ).start()
-        backgroundNotifications.start()
+        try {
+            backgroundNotifications.start()
+        } catch (t: Throwable) {
+            val _ = bugReporter.captureException(
+                throwable = t,
+                title = "Background notification init failed",
+            )
+        }
         startGroupNoticeChatLogging()
         bindForegroundLifecycle(scope, appInForeground, session)
         scope.launch {
@@ -2372,7 +2387,16 @@ class ViewerHost(
             ) { accounts, landmarks ->
                 accounts to landmarks
             }.collect { (accounts, landmarks) ->
-                LauncherShortcutPublisher.publish(app, accounts, landmarks)
+                try {
+                    LauncherShortcutPublisher.publish(app, accounts, landmarks)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    val _ = bugReporter.captureException(
+                        throwable = t,
+                        title = "Launcher shortcut sync failed",
+                    )
+                }
             }
         }
     }
