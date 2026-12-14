@@ -149,7 +149,9 @@ jobs:
 
       - name: Prepare big real-world OAR archive
         if: needs.changes.outputs.big_oar == 'true' && steps.restore-big-oar.outputs.cache-hit != 'true'
-        timeout-minutes: 15
+        timeout-minutes: 25
+        env:
+          OPENSIM_BIG_OAR_MIRROR_URLS: ${{ vars.OPENSIM_BIG_OAR_MIRROR_URLS }}
         run: python3 tools/opensim/live.py --prepare-big-oar
 
       - name: Save big real-world OAR archive and index to cache
@@ -163,9 +165,10 @@ jobs:
 
       - name: Run OpenSim live test suite
         id: run-opensim-live
-        timeout-minutes: ${{ needs.changes.outputs.big_oar == 'true' && 105 || 50 }}
+        timeout-minutes: ${{ needs.changes.outputs.big_oar == 'true' && 95 || 50 }}
         env:
           BIG_OAR: ${{ needs.changes.outputs.big_oar }}
+          OPENSIM_BIG_OAR_MIRROR_URLS: ${{ vars.OPENSIM_BIG_OAR_MIRROR_URLS }}
         run: |
           if [ "$BIG_OAR" = "true" ]; then
             python3 tools/opensim/live.py --big

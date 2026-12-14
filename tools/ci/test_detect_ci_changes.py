@@ -143,7 +143,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertFalse(flags["app_build"])
         self.assertFalse(flags["app_instrumentation"])
 
-    def test_core_main_triggers_core_mockgrid_app_and_app_build_without_matc(self) -> None:
+    def test_core_main_triggers_core_mockgrid_app_and_app_build_without_matc_or_instrumentation(self) -> None:
         flags = detector.classify_changed_files(["core/src/main/kotlin/app/linkpoint/core/Protocol.kt"])
         self.assertEqual(
             flags,
@@ -157,7 +157,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app": True,
                 "filament_matc": False,
                 "app_build": True,
-                "app_instrumentation": True,
+                "app_instrumentation": False,
                 "opensim": True,
             },
         )
@@ -228,7 +228,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             },
         )
 
-    def test_app_main_ui_runs_spotless_app_tests_release_build_and_instrumentation_but_skips_core_mockgrid_and_matc(self) -> None:
+    def test_app_main_ui_runs_spotless_app_tests_and_release_build_but_skips_core_mockgrid_matc_and_instrumentation(self) -> None:
         flags = detector.classify_changed_files(["app/src/main/kotlin/app/linkpoint/viewer/ui/Hud.kt"])
         self.assertEqual(
             flags,
@@ -242,12 +242,12 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app": True,
                 "filament_matc": False,
                 "app_build": True,
-                "app_instrumentation": True,
+                "app_instrumentation": False,
                 "opensim": False,
             },
         )
 
-    def test_app_xml_resource_only_skips_jvm_gradle_and_matc_but_runs_app_release_build_and_instrumentation(self) -> None:
+    def test_app_xml_resource_only_skips_jvm_gradle_matc_and_instrumentation_but_runs_app_and_release_build(self) -> None:
         flags = detector.classify_changed_files(["app/src/main/res/values/strings.xml"])
         self.assertEqual(
             flags,
@@ -261,7 +261,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app": True,
                 "filament_matc": False,
                 "app_build": True,
-                "app_instrumentation": True,
+                "app_instrumentation": False,
                 "opensim": False,
             },
         )
@@ -274,7 +274,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertFalse(flags["jvm_gradle"])
         self.assertFalse(flags["filament_matc"])
 
-    def test_materials_triggers_app_matc_release_build_and_instrumentation_without_core_or_mockgrid(self) -> None:
+    def test_materials_triggers_app_matc_and_release_build_without_core_mockgrid_or_instrumentation(self) -> None:
         flags = detector.classify_changed_files(["materials/prim_lit.mat"])
         self.assertEqual(
             flags,
@@ -288,17 +288,46 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "app": True,
                 "filament_matc": True,
                 "app_build": True,
-                "app_instrumentation": True,
+                "app_instrumentation": False,
                 "opensim": False,
             },
         )
 
-    def test_compiled_filamat_asset_triggers_matc(self) -> None:
+    def test_compiled_filamat_asset_triggers_matc_without_instrumentation(self) -> None:
         flags = detector.classify_changed_files(["app/src/main/assets/materials/prim_lit.filamat"])
         self.assertTrue(flags["app"])
         self.assertTrue(flags["filament_matc"])
         self.assertTrue(flags["app_build"])
-        self.assertTrue(flags["app_instrumentation"])
+        self.assertFalse(flags["app_instrumentation"])
+
+    def test_manifest_jni_and_component_paths_trigger_instrumentation(self) -> None:
+        instrumentation_paths = [
+            "app/src/main/AndroidManifest.xml",
+            "app/src/main/res/xml/file_paths.xml",
+            "app/src/main/cpp/texcomp_jni.cpp",
+            "app/build.gradle.kts",
+            "app/src/main/kotlin/app/linkpoint/viewer/LinkpointApp.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/MainActivity.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/ViewerService.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/LocalGridService.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/McpBridgeService.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/notifications/ChatDirectReplyReceiver.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/tiles/LinkpointQuickSettingsTiles.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/voice/VoiceCallActionReceiver.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/world/NativeTextureCompressor.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/voice/NativeVoiceApmBridge.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/voice/LinkpointAudioProcessingFactory.kt",
+        ]
+        for path in instrumentation_paths:
+            with self.subTest(path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertTrue(flags["app"], flags)
+                self.assertTrue(flags["app_build"], flags)
+                self.assertTrue(flags["app_instrumentation"], flags)
+                self.assertFalse(flags["core"], flags)
+                self.assertFalse(flags["mockgrid"], flags)
+                self.assertFalse(flags["filament_matc"], flags)
 
     def test_shared_gradle_and_ci_files_trigger_all_modules(self) -> None:
         shared_files = [
