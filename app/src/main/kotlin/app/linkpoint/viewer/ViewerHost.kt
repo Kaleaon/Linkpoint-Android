@@ -2675,7 +2675,10 @@ class ViewerHost(
                 requestAppNavigation(tab = "CHAT")
                 backgroundNotifications.clearLocalChat()
             },
-            openChatTab = { requestAppNavigation(tab = "CHAT") },
+            openChatTab = { tabMode ->
+                chatTabTarget.value = (++chatNavSeq) to tabMode
+                requestAppNavigation(tab = "CHAT")
+            },
             openWorldAlerts = { openNotificationDrawer() },
         )
         if (deepLink.reconnect) {
@@ -5140,7 +5143,7 @@ internal fun applyNotificationDeepLink(
     openPrivateIm: (targetId: UUID, label: String) -> Unit,
     openGroupChat: (groupId: UUID, label: String, showNotices: Boolean) -> Unit,
     openLocalChat: () -> Unit,
-    openChatTab: () -> Unit,
+    openChatTab: (tabMode: Int) -> Unit,
     openWorldAlerts: () -> Unit,
 ) {
     when (deepLink.destination) {
@@ -5152,7 +5155,7 @@ internal fun applyNotificationDeepLink(
                     ?: "Resident"
                 openPrivateIm(targetId, label)
             } else {
-                openChatTab()
+                openChatTab(1)
             }
         }
 
@@ -5164,7 +5167,7 @@ internal fun applyNotificationDeepLink(
                     ?: "Group"
                 openGroupChat(groupId, label, deepLink.showNotices)
             } else {
-                openChatTab()
+                openChatTab(2)
             }
         }
 
