@@ -129,6 +129,8 @@
     <string name="settings_mcp_control_center_copy_token">Copy Token</string>
     <string name="settings_mcp_control_center_copy_client_config">Copy Client Config</string>
     <string name="settings_mcp_control_center_rotate_token">Rotate Token</string>
+    <string name="settings_mcp_control_center_approval_timeout_title">Approval Prompt Timeout</string>
+    <string name="settings_mcp_control_center_approval_timeout_summary">Default time an agent action prompt stays open before safely timing out. Active prompts can also be extended by 45s up to 10 times.</string>
     <string name="settings_mcp_control_center_quick_permission_profiles">Quick Permission Profiles</string>
     <string name="settings_mcp_control_center_switch_quickly_between_locked_down">Switch quickly between locked-down read-only governance and unattended Full App Control &amp; E2E Testing (World Building always stays Ask).</string>
     <string name="settings_mcp_control_center_safety_floor_world_building_tools">Safety floor: World Building tools always require explicit confirmation when enabled.</string>
@@ -138,6 +140,7 @@
     <string name="settings_mcp_hud_untrusted_relay_identity">Relay-supplied client name is unverified — confirm the action and arguments carefully.</string>
     <string name="settings_mcp_hud_approve">Approve</string>
     <string name="settings_mcp_hud_deny">Deny</string>
+    <string name="settings_mcp_hud_extend">Extend +45s</string>
     <string name="settings_mcp_hud_allow_for_session">Allow For Session</string>
     <string name="settings_mcp_hud_kill_switch">Kill Switch</string>
     <string name="settings_outfit_bom_dialogs_save_current_outfit">Save Current Outfit</string>

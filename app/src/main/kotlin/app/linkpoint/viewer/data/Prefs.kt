@@ -120,6 +120,9 @@ class Prefs(private val sp: SharedPreferences) {
     var earsAtCamera: Boolean
         get() = sp.getBoolean("ears_at_camera", true)
         set(v) = sp.edit { putBoolean("ears_at_camera", v) }
+    var headTrackedSpatialAudio: Boolean
+        get() = sp.getBoolean("head_tracked_spatial_audio", true)
+        set(v) = sp.edit { putBoolean("head_tracked_spatial_audio", v) }
     var voicePttEnabled: Boolean
         get() = sp.getBoolean("voice_ptt_enabled", false)
         set(v) = sp.edit { putBoolean("voice_ptt_enabled", v) }
@@ -1094,6 +1097,24 @@ class Prefs(private val sp: SharedPreferences) {
     var mcpPort: Int
         get() = sp.getInt("mcp_port", app.linkpoint.core.mcp.McpLocalServer.DEFAULT_PORT).coerceIn(1024, 65535)
         set(v) = sp.edit { putInt("mcp_port", v.coerceIn(1024, 65535)) }
+
+    var mcpApprovalTimeoutMs: Long
+        get() = sp.getLong(
+            "mcp_approval_timeout_ms",
+            app.linkpoint.core.mcp.McpPolicyController.DEFAULT_APPROVAL_TIMEOUT_MS,
+        ).coerceIn(
+            app.linkpoint.core.mcp.McpPolicyController.MIN_APPROVAL_TIMEOUT_MS,
+            app.linkpoint.core.mcp.McpPolicyController.MAX_APPROVAL_TIMEOUT_MS,
+        )
+        set(v) = sp.edit {
+            putLong(
+                "mcp_approval_timeout_ms",
+                v.coerceIn(
+                    app.linkpoint.core.mcp.McpPolicyController.MIN_APPROVAL_TIMEOUT_MS,
+                    app.linkpoint.core.mcp.McpPolicyController.MAX_APPROVAL_TIMEOUT_MS,
+                ),
+            )
+        }
 
     val mcpBearerToken: String
         get() {

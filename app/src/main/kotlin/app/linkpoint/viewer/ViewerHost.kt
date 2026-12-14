@@ -1488,7 +1488,7 @@ class ViewerHost(
     val pendingCameraPreset = MutableStateFlow<Pair<Long, String>?>(null)
 
     /** Local MCP Server governance, approval queue, audit trail, and Kill Switch. */
-    val mcpPolicy = McpPolicyController().apply {
+    val mcpPolicy = McpPolicyController(approvalTimeoutMs = prefs.mcpApprovalTimeoutMs).apply {
         applyPersistedPermissions(prefs.loadMcpToolPermissions())
     }
     private val mcpBridge = McpSessionBridgeImpl(this)
@@ -1500,6 +1500,7 @@ class ViewerHost(
     val mcpPendingApprovals = mcpPolicy.pendingApprovals
     val mcpAuditLog = mcpPolicy.auditLog
     val mcpKillSwitchEngaged = mcpPolicy.killSwitchEngaged
+    val mcpApprovalTimeoutMs: StateFlow<Long> = mcpPolicy.approvalTimeoutMs
     val mcpAccessScope = MutableStateFlow(prefs.mcpAccessScope)
     val mcpLanEnabled = MutableStateFlow(
         prefs.mcpAccessScope == McpAccessScope.LAN || prefs.mcpAccessScope == McpAccessScope.REMOTE_PUBLIC,
@@ -3421,6 +3422,7 @@ class ViewerHost(
         prefs.uiInteractionSoundsOn = n.uiInteractionSoundsOn
         prefs.uiPackAudioThemeEnabled = n.uiPackAudioThemeEnabled
         prefs.earsAtCamera = n.earsAtCamera
+        prefs.headTrackedSpatialAudio = n.headTrackedSpatialAudio
         audioSettings.value = n
     }
 
@@ -4063,7 +4065,16 @@ class ViewerHost(
     }
 
     fun resolveMcpApproval(requestId: String, choice: McpApprovalChoice) {
-        mcpPolicy.resolveApproval(requestId, choice)
+        val _ = mcpPolicy.resolveApproval(requestId, choice)
+    }
+
+    fun extendMcpApproval(requestId: String) {
+        val _ = mcpPolicy.extendApproval(requestId)
+    }
+
+    fun setMcpApprovalTimeoutMs(timeoutMs: Long) {
+        mcpPolicy.setApprovalTimeoutMs(timeoutMs)
+        prefs.mcpApprovalTimeoutMs = mcpPolicy.approvalTimeoutMs.value
     }
 
     fun triggerMcpKillSwitch(source: String = "HUD") {

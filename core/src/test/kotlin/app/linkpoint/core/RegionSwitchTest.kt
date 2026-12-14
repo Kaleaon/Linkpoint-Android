@@ -51,9 +51,9 @@ class RegionSwitchTest {
 
     /** Seed capabilities and event queues for any number of fake simulators, keyed by a name. */
     private class Caps {
-        val queues = HashMap<String, ConcurrentLinkedQueue<Map<String, Any?>>>()
+        val queues = java.util.concurrent.ConcurrentHashMap<String, ConcurrentLinkedQueue<Map<String, Any?>>>()
 
-        fun queue(sim: String) = queues.getOrPut(sim) { ConcurrentLinkedQueue() }
+        fun queue(sim: String) = queues.computeIfAbsent(sim) { ConcurrentLinkedQueue() }
 
         fun seed(sim: String) = "http://caps.test/$sim/seed"
 
@@ -141,7 +141,10 @@ class RegionSwitchTest {
                     ViewerSession(
                         caps.http(),
                         scope,
+                        eventQueueBaseBackoffMs = 20L,
                         endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                        eventQueueMinHeldPollMs = 0L,
+                        arrivalGraceMs = 0L,
                     )
                 val notices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
                 scope.launch { s.notices.collect { notices += it } }
@@ -211,7 +214,7 @@ class RegionSwitchTest {
                 }
             assertNotNull(ex)
             assertTrue(ex!!.message!!.contains("Nowhere"))
-            delay(300) // a stray request would have reached the fake by now
+            delay(50) // a stray request would have reached the fake by now
             assertTrue(origin.teleportRequests.isEmpty())
             assertEquals(ConnectionState.CONNECTED, s.state.value)
             s.logout()
@@ -228,7 +231,9 @@ class RegionSwitchTest {
                     ViewerSession(
                         caps.http(),
                         scope,
+                        eventQueueBaseBackoffMs = 20L,
                         endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                        eventQueueMinHeldPollMs = 0L,
                     )
                 s.connect(login(west, caps.seed("west")))
                 eventually { s.region.value?.takeIf { it.name == "West" } }
@@ -303,7 +308,10 @@ class RegionSwitchTest {
                     ViewerSession(
                         caps.http(),
                         scope,
+                        eventQueueBaseBackoffMs = 20L,
                         endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                        eventQueueMinHeldPollMs = 0L,
+                        arrivalGraceMs = 0L,
                     )
                 s.connect(login(origin, caps.seed("origin")))
                 eventually { s.region.value?.takeIf { it.name == "Origin" } }
@@ -355,7 +363,7 @@ class RegionSwitchTest {
             val offer = eventually { s.offers.value.firstOrNull() }
             s.declineOffer(offer)
             assertTrue(s.offers.value.isEmpty())
-            delay(300)
+            delay(50)
             assertTrue(origin.lureRequests.isEmpty())
             s.logout()
             scope.cancel()
@@ -371,7 +379,10 @@ class RegionSwitchTest {
                     ViewerSession(
                         caps.http(),
                         scope,
+                        eventQueueBaseBackoffMs = 20L,
                         endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                        eventQueueMinHeldPollMs = 0L,
+                        arrivalGraceMs = 0L,
                     )
                 s.connect(login(away, caps.seed("away")))
                 eventually { s.region.value?.takeIf { it.name == "Away" } }
@@ -409,6 +420,7 @@ class RegionSwitchTest {
             val notices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
             scope.launch(start = CoroutineStart.UNDISPATCHED) { s.notices.collect { notices += it } }
             s.connect(login(origin, caps.seed("origin")))
+            eventually { s.region.value?.takeIf { it.name == "Origin" } }
             origin.inject(
                 Outgoing(
                     Msg.TeleportFailed,
@@ -460,7 +472,9 @@ class RegionSwitchTest {
                     ViewerSession(
                         caps.http(),
                         scope,
+                        eventQueueBaseBackoffMs = 20L,
                         endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                        eventQueueMinHeldPollMs = 0L,
                     )
                 s.connect(login(west, caps.seed("west")))
                 eventually { s.region.value?.takeIf { it.name == "West" } }
@@ -470,7 +484,8 @@ class RegionSwitchTest {
                 caps.queue("west").add(enableSimulator(east))
                 caps.queue("west").add(enableSimulator(east))
                 eventually { east.received.firstOrNull { it == Msg.UseCircuitCode } }
-                delay(300)
+                eventually { if (caps.queue("west").isEmpty()) true else null }
+                delay(50)
                 assertEquals(1, east.circuitCodeCount)
                 assertFalse(
                     "a child circuit is not a region entry",
@@ -500,14 +515,17 @@ class RegionSwitchTest {
                     ViewerSession(
                         caps.http(),
                         scope,
+                        eventQueueBaseBackoffMs = 20L,
+                        pingIntervalMs = 100L,
                         endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                        eventQueueMinHeldPollMs = 0L,
                     )
                 s.connect(login(west, caps.seed("west")))
                 caps.queue("west").add(enableSimulator(east))
                 eventually { east.received.firstOrNull { it == Msg.UseCircuitCode } }
                 s.logout()
                 val before = east.received.size
-                delay(1500) // a leaked child circuit would keep acking/pinging
+                delay(250) // a leaked child circuit would keep acking/pinging
                 assertTrue("the child circuit should be closed", east.received.size - before <= 1)
                 scope.cancel()
             }
@@ -576,6 +594,7 @@ class RegionSwitchTest {
                     ViewerSession(
                         http = caps.http(),
                         scope = scope,
+                        eventQueueBaseBackoffMs = 20L,
                         monotonicClock = { nowMs.get() },
                         settleDelay = { ms ->
                             if (ms == 50L) {
@@ -584,6 +603,7 @@ class RegionSwitchTest {
                             }
                         },
                         endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                        eventQueueMinHeldPollMs = 0L,
                     )
                 s.connect(login(west, caps.seed("west")))
                 nowMs.addAndGet(3_000L) // past the arrival grace period, so only the neighbour matters
@@ -651,8 +671,12 @@ class RegionSwitchTest {
                     ViewerSession(
                         caps.http(),
                         scope,
-                        handshakeTimeoutMs = 700,
+                        handshakeTimeoutMs = 250,
+                        eventQueueBaseBackoffMs = 20L,
                         endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                        eventQueueMinHeldPollMs = 0L,
+                        arrivalGraceMs = 0L,
+                        teleportRetryDelayMs = 50L,
                     )
                 val notices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
                 scope.launch(start = CoroutineStart.UNDISPATCHED) { s.notices.collect { notices += it } }
@@ -683,7 +707,7 @@ class RegionSwitchTest {
                         true,
                     ),
                 )
-                delay(400)
+                delay(100)
                 assertTrue(
                     "a stale failure must not be shown as an error: $notices",
                     notices.none { it is ViewerNotice.Error },
@@ -724,8 +748,12 @@ class RegionSwitchTest {
                     ViewerSession(
                         caps.http(),
                         scope,
-                        handshakeTimeoutMs = 600,
+                        handshakeTimeoutMs = 250,
+                        eventQueueBaseBackoffMs = 20L,
                         endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+                        eventQueueMinHeldPollMs = 0L,
+                        arrivalGraceMs = 0L,
+                        teleportRetryDelayMs = 50L,
                     )
                 val notices = java.util.concurrent.CopyOnWriteArrayList<ViewerNotice>()
                 scope.launch(start = CoroutineStart.UNDISPATCHED) { s.notices.collect { notices += it } }
@@ -738,7 +766,7 @@ class RegionSwitchTest {
                 caps.queue("away").add(simEvent("TeleportFinish", "Info", home, caps.seed("home")))
                 val err = eventually(12_000) { notices.filterIsInstance<ViewerNotice.Error>().firstOrNull() }
                 assertTrue(err.text, err.text.startsWith("Teleport failed:"))
-                delay(1500)
+                delay(200)
                 assertEquals("no third request", 2, away.landmarkRequests.size)
                 assertEquals("Away", s.region.value?.name)
                 s.logout()
@@ -766,7 +794,9 @@ class RegionSwitchTest {
                 val s = ViewerSession(
                     caps.http(),
                     scope,
+                    eventQueueBaseBackoffMs = 20L,
                     endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    eventQueueMinHeldPollMs = 0L,
                 )
                 try {
                     s.connect(login(west, caps.seed("west")))
@@ -832,7 +862,9 @@ class RegionSwitchTest {
                 val s = ViewerSession(
                     caps.http(),
                     scope,
+                    eventQueueBaseBackoffMs = 20L,
                     endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                    eventQueueMinHeldPollMs = 0L,
                 )
                 try {
                     s.connect(login(origin, caps.seed("origin")))
