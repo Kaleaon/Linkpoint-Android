@@ -83,6 +83,18 @@ APP_BUILD_RE = re.compile(
     r")"
 )
 
+APP_INSTRUMENTATION_RE = re.compile(
+    r"^("
+    r"app/src/main/"
+    r"|app/src/androidTest/"
+    r"|app/build\.gradle"
+    r"|core/src/main/"
+    r"|core/build\.gradle"
+    r"|materials/"
+    r"|\.github/actions/setup-android-(sdk|gmd)/"
+    r")"
+)
+
 ALL_TRUE_FLAGS: dict[str, bool] = {
     "code": True,
     "spotless": True,
@@ -93,6 +105,7 @@ ALL_TRUE_FLAGS: dict[str, bool] = {
     "app": True,
     "filament_matc": True,
     "app_build": True,
+    "app_instrumentation": True,
 }
 
 
@@ -113,6 +126,7 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
     app = shared_build or any(APP_TEST_AND_LINT_RE.search(path) for path in non_doc_files)
     filament_matc = any(FILAMENT_MATC_RE.search(path) for path in non_doc_files)
     app_build = shared_build or any(APP_BUILD_RE.search(path) for path in non_doc_files)
+    app_instrumentation = shared_build or any(APP_INSTRUMENTATION_RE.search(path) for path in non_doc_files)
 
     return {
         "code": True,
@@ -124,6 +138,7 @@ def classify_changed_files(changed_files: Iterable[str]) -> dict[str, bool]:
         "app": app,
         "filament_matc": filament_matc,
         "app_build": app_build,
+        "app_instrumentation": app_instrumentation,
     }
 
 
@@ -201,6 +216,14 @@ def format_job_summary(job: str, flags: dict[str, bool], reason: str) -> str:
             lines.append("No production app, core main, material, or build changes detected; skipping Android SDK and release APK build.")
         else:
             lines.append("Running Android SDK setup and release APK build.")
+    elif job == "app-instrumentation":
+        if not flags["app_instrumentation"]:
+            lines.append(
+                "No app runtime, instrumentation test, core main, material, or build changes detected; "
+                "skipping Android Managed Device instrumentation tests."
+            )
+        else:
+            lines.append("Running Android SDK/GMD setup and Gradle Managed Device instrumentation tests.")
     return "\n".join(lines)
 
 
@@ -222,7 +245,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--job",
-        choices=("core-and-mockgrid", "app-test-and-lint", "app-build"),
+        choices=("core-and-mockgrid", "app-test-and-lint", "app-build", "app-instrumentation"),
         default="",
         help="Optional job name for tailored skip/run log output.",
     )
