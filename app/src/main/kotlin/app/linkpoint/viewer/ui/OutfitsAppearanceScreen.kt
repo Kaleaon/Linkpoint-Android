@@ -59,6 +59,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -113,9 +114,50 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.abs
+
+internal data class InventoryTextureProjection(
+    val textures: List<InventoryItem> = emptyList(),
+    val nameByAssetId: Map<UUID, String> = emptyMap(),
+)
+
+internal fun projectInventoryTextures(
+    items: Map<UUID, List<InventoryItem>>,
+): InventoryTextureProjection {
+    if (items.isEmpty()) return InventoryTextureProjection()
+    val seen = HashSet<UUID>()
+    val textures = ArrayList<InventoryItem>()
+    for (folderItems in items.values) {
+        for (item in folderItems) {
+            val assetId = item.assetId ?: continue
+            if (item.assetType == 0 && seen.add(assetId)) {
+                textures.add(item)
+            }
+        }
+    }
+    textures.sortWith(compareBy<InventoryItem> { it.name.lowercase() })
+    val nameByAssetId = HashMap<UUID, String>((textures.size * 4) / 3 + 1)
+    for (item in textures) {
+        val assetId = item.assetId ?: continue
+        nameByAssetId[assetId] = item.name
+    }
+    return InventoryTextureProjection(
+        textures = textures,
+        nameByAssetId = nameByAssetId,
+    )
+}
+
+internal suspend fun projectInventoryTexturesOffMainThread(
+    items: Map<UUID, List<InventoryItem>>,
+    dispatcher: CoroutineDispatcher = Dispatchers.Default,
+): InventoryTextureProjection = withContext(dispatcher) {
+    projectInventoryTextures(items)
+}
 
 /**
  * Resolve the worn attachment point label (e.g. `"Chest"` or `"HUD Top Right"`) for a COF
@@ -1433,20 +1475,14 @@ private fun AppearanceEditorTab(
             )
         }
     val textureSlots = remember(selectedSlot) { VisualParams.textureSlotsFor(selectedSlot) }
-    val inventoryTextures =
-        remember(inv.items) {
-            inv.items.values
-                .asSequence()
-                .flatten()
-                .filter { it.assetType == 0 && it.assetId != null }
-                .distinctBy { it.assetId }
-                .sortedBy { it.name.lowercase() }
-                .toList()
-        }
-    val textureNameByAssetId =
-        remember(inventoryTextures) {
-            inventoryTextures.associate { it.assetId!! to it.name }
-        }
+    val textureProjection by produceState(
+        initialValue = InventoryTextureProjection(),
+        key1 = inv.items,
+    ) {
+        value = projectInventoryTexturesOffMainThread(inv.items, Dispatchers.Default)
+    }
+    val inventoryTextures = textureProjection.textures
+    val textureNameByAssetId = textureProjection.nameByAssetId
 
     val wearableDisplayName =
         activeWearable?.name?.takeIf { it.isNotBlank() }

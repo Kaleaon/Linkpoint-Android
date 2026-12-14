@@ -227,6 +227,12 @@ data class InventorySelectionState(
         val pruned = selectedIds.intersect(validIds)
         return if (pruned.size == selectedIds.size) this else copy(selectedIds = pruned)
     }
+
+    fun retainValid(isValid: (UUID) -> Boolean): InventorySelectionState {
+        if (selectedIds.isEmpty()) return this
+        val pruned = selectedIds.filterTo(LinkedHashSet(selectedIds.size), isValid)
+        return if (pruned.size == selectedIds.size) this else copy(selectedIds = pruned)
+    }
 }
 
 /**
@@ -1116,6 +1122,16 @@ object InventoryActionLogic {
     /**
      * Resolves [selectedIds] to concrete [InventoryTarget]s present in [state], preserving order.
      */
+    fun pruneSelection(
+        selectionState: InventorySelectionState,
+        state: InventoryState,
+    ): InventorySelectionState {
+        if (selectionState.selectedIds.isEmpty()) return selectionState
+        return selectionState.retainValid { id ->
+            id in state.folders || state.findItem(id) != null
+        }
+    }
+
     fun resolveSelectedTargets(
         state: InventoryState,
         selectedIds: Set<UUID>,
