@@ -2080,7 +2080,7 @@ private fun GroupsChat(
     }
 }
 
-private data class TranscriptMessage(
+internal data class TranscriptMessage(
     val id: Long,
     val timestampMs: Long,
     val outgoing: Boolean,
@@ -2092,7 +2092,7 @@ private data class TranscriptMessage(
     val isHistorical: Boolean,
 )
 
-private fun ChatEntry.toTranscriptMessage(): TranscriptMessage {
+internal fun ChatEntry.toTranscriptMessage(): TranscriptMessage {
     val senderHeader = AccessibleControlsDefaults.formatChatSenderHeader(this)
     val sanitizedSenderId =
         if (kind == ChatKind.SYSTEM) {
@@ -2113,7 +2113,7 @@ private fun ChatEntry.toTranscriptMessage(): TranscriptMessage {
     )
 }
 
-private fun GroupChatEntry.toTranscriptMessage(): TranscriptMessage {
+internal fun GroupChatEntry.toTranscriptMessage(): TranscriptMessage {
     val trimmedSender = fromName.trim()
     return TranscriptMessage(
         id = id,
@@ -2128,14 +2128,31 @@ private fun GroupChatEntry.toTranscriptMessage(): TranscriptMessage {
     )
 }
 
+internal fun ConferenceChatEntry.toTranscriptMessage(): TranscriptMessage {
+    val trimmedSender = fromName.trim()
+    return TranscriptMessage(
+        id = id,
+        timestampMs = timestampMs,
+        outgoing = outgoing,
+        senderHeader = AccessibleControlsDefaults.formatChatSenderHeader(fromName = fromName, outgoing = outgoing),
+        bodyText = text,
+        senderId = fromId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID },
+        actionSenderName = trimmedSender.ifBlank { if (outgoing) "You" else "Resident" },
+        isObject = false,
+        isHistorical = false,
+    )
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TranscriptList(
+internal fun TranscriptList(
     messages: List<TranscriptMessage>,
     emptyMessage: String,
     clipboardLabel: String,
     rowTestTagPrefix: String,
     modifier: Modifier = Modifier,
+    readOnly: Boolean = false,
+    onCopiedMessage: ((String) -> Unit)? = null,
     selfId: UUID? = null,
     mutedIds: Set<UUID> = emptySet(),
     pendingLures: List<PendingOffer.Lure> = emptyList(),
@@ -2163,16 +2180,18 @@ private fun TranscriptList(
         if (totalItems > 0) state.animateScrollToItem(totalItems - 1)
     }
 
-    actionTarget?.let { target ->
-        ChatMessageActionSheet(
-            target = target,
-            onDismiss = { actionTarget = null },
-            onOpenProfile = { id, name -> onOpenProfile?.invoke(id, name) },
-            onCopyMessage = { body -> copyTextToClipboard(context, clipboardLabel, body) },
-            onToggleBlock = { id, name, isObject, currentlyMuted ->
-                onToggleBlock?.invoke(id, name, isObject, currentlyMuted)
-            },
-        )
+    if (!readOnly) {
+        actionTarget?.let { target ->
+            ChatMessageActionSheet(
+                target = target,
+                onDismiss = { actionTarget = null },
+                onOpenProfile = { id, name -> onOpenProfile?.invoke(id, name) },
+                onCopyMessage = { body -> copyTextToClipboard(context, clipboardLabel, body) },
+                onToggleBlock = { id, name, isObject, currentlyMuted ->
+                    onToggleBlock?.invoke(id, name, isObject, currentlyMuted)
+                },
+            )
+        }
     }
 
     if (messages.isEmpty() && pendingLures.isEmpty()) {
@@ -2196,19 +2215,30 @@ private fun TranscriptList(
                     .atZone(ZoneId.systemDefault())
                     .format(chatTimeFmt.withLocale(Locale.getDefault()))
             val senderId = msg.senderId
-            val canBlock = onToggleBlock != null && !msg.outgoing && senderId != null && senderId != selfId
+            val canBlock = !readOnly && onToggleBlock != null && !msg.outgoing && senderId != null && senderId != selfId
             val isMuted = senderId != null && senderId in mutedIds
-            val landmarks = remember(msg.bodyText) { extractSlurlDestinations(msg.bodyText) }
+            val landmarks = remember(msg.bodyText, readOnly) {
+                if (readOnly) emptyList() else extractSlurlDestinations(msg.bodyText)
+            }
+            val copyMessage = {
+                if (copyTextToClipboard(context, clipboardLabel, msg.bodyText)) {
+                    onCopiedMessage?.invoke(msg.bodyText)
+                }
+            }
             val openActions = {
-                actionTarget = ChatMessageActionTarget(
-                    senderId = senderId,
-                    senderName = msg.actionSenderName,
-                    bodyText = msg.bodyText,
-                    isOutgoing = msg.outgoing,
-                    isObject = msg.isObject,
-                    canBlock = canBlock,
-                    isMuted = isMuted,
-                )
+                if (readOnly) {
+                    copyMessage()
+                } else {
+                    actionTarget = ChatMessageActionTarget(
+                        senderId = senderId,
+                        senderName = msg.actionSenderName,
+                        bodyText = msg.bodyText,
+                        isOutgoing = msg.outgoing,
+                        isObject = msg.isObject,
+                        canBlock = canBlock,
+                        isMuted = isMuted,
+                    )
+                }
             }
             val bubbleBg = when {
                 msg.isHistorical && msg.outgoing -> cs.primaryContainer.copy(alpha = 0.12f)
@@ -2278,22 +2308,30 @@ private fun TranscriptList(
                         modifier = Modifier.padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        LinkifiedMessageText(
-                            messageId = msg.id,
-                            rawText = msg.bodyText,
-                            onLinkClick = { uri -> onLinkClick?.invoke(uri, msg.senderHeader) },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = bodyColor,
-                            resolveAgentName = resolveAgentName,
-                            resolveGroupName = resolveGroupName,
-                        )
-                        for (dest in landmarks) {
-                            LandmarkCard(
-                                destination = dest,
-                                onTeleport = { onTeleportLandmark?.invoke(dest) },
-                                onViewOnMap = { onViewLandmarkOnMap?.invoke(dest) },
-                                onSave = { onSaveLandmark?.invoke(dest) },
+                        if (readOnly) {
+                            Text(
+                                text = msg.bodyText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = bodyColor,
                             )
+                        } else {
+                            LinkifiedMessageText(
+                                messageId = msg.id,
+                                rawText = msg.bodyText,
+                                onLinkClick = { uri -> onLinkClick?.invoke(uri, msg.senderHeader) },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = bodyColor,
+                                resolveAgentName = resolveAgentName,
+                                resolveGroupName = resolveGroupName,
+                            )
+                            for (dest in landmarks) {
+                                LandmarkCard(
+                                    destination = dest,
+                                    onTeleport = { onTeleportLandmark?.invoke(dest) },
+                                    onViewOnMap = { onViewLandmarkOnMap?.invoke(dest) },
+                                    onSave = { onSaveLandmark?.invoke(dest) },
+                                )
+                            }
                         }
                     }
                 }

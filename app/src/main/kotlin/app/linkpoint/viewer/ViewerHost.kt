@@ -51,8 +51,11 @@ import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.model.AutoPilotState
+import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.LoadUrlValidationResult
 import app.linkpoint.core.model.LoadUrlValidator
@@ -348,6 +351,14 @@ data class DisconnectNotice(
         }
     }
 }
+
+internal fun hasRetainedLiveChat(
+    chat: List<ChatEntry>,
+    groupChat: Map<java.util.UUID, List<GroupChatEntry>>,
+    conferenceChat: Map<java.util.UUID, List<ConferenceChatEntry>>,
+): Boolean = chat.any { !it.isHistorical } ||
+    groupChat.values.any { entries -> entries.any { !it.isHistorical } } ||
+    conferenceChat.values.any { it.isNotEmpty() }
 
 /** One sub-view entry inside a screen's CSUB sub-view list. */
 data class SubViewEntry(
@@ -1022,6 +1033,17 @@ class ViewerHost(
 
     /** Last unexpected disconnect reason preserved across the transition back to LoginScreen. */
     val lastDisconnectNotice = MutableStateFlow<DisconnectNotice?>(null)
+
+    /** True when an unexpected disconnect notice is active and live session chat remains in memory. */
+    val hasRetainedDisconnectChat: kotlinx.coroutines.flow.StateFlow<Boolean> =
+        kotlinx.coroutines.flow.combine(
+            lastDisconnectNotice,
+            session.chat,
+            session.groupChat,
+            session.conferenceChat,
+        ) { notice, chat, groupChat, conferenceChat ->
+            notice != null && hasRetainedLiveChat(chat, groupChat, conferenceChat)
+        }.stateIn(scope, SharingStarted.Eagerly, false)
     private var loginJob: kotlinx.coroutines.Job? = null
 
     @Volatile private var lastKnownRegionName: String? = null
@@ -2959,8 +2981,13 @@ class ViewerHost(
         }
     }
 
+    fun clearRetainedChat() {
+        session.clearRetainedChat()
+    }
+
     fun dismissDisconnectNotice() {
         lastDisconnectNotice.value = null
+        session.clearRetainedChat()
     }
 
     /** Manually retries pending recovery tasks and requests coordinated transport recovery if active. */
@@ -3460,6 +3487,7 @@ class ViewerHost(
         retainedSecret = ""
         retainedRemember = false
         autoReconnectController.cancel()
+        session.clearRetainedChat()
         clearSessionTransientState(userInitiated = true)
         scope.launch {
             session.logout()
