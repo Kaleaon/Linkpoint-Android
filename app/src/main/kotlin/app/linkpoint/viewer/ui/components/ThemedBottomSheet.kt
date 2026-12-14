@@ -21,6 +21,12 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -87,7 +93,7 @@ internal fun sheetTopShapeFor(pack: LayoutPack): Shape = when (pack.look.card) {
         bottomEnd = 0.dp,
     )
 
-    CardStyle.SOFT, CardStyle.TONAL -> RoundedCornerShape(
+    CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL -> RoundedCornerShape(
         topStart = pack.cornerLarge,
         topEnd = pack.cornerLarge,
         bottomStart = 0.dp,
@@ -98,19 +104,24 @@ internal fun sheetTopShapeFor(pack: LayoutPack): Shape = when (pack.look.card) {
 /**
  * Pure, JVM-testable resolver for the pack-native drag handle indicator across all 21 packs.
  */
-internal fun sheetDragHandleStyleFor(pack: LayoutPack): SheetDragHandleStyle = when {
-    pack.look.card == CardStyle.CAP -> SheetDragHandleStyle.LCARS_DUAL_CAPSULE
+internal fun sheetDragHandleStyleFor(pack: LayoutPack): SheetDragHandleStyle = when (pack.look.card) {
+    CardStyle.CAP -> SheetDragHandleStyle.LCARS_DUAL_CAPSULE
 
-    pack.look.card == CardStyle.CHAMFER -> SheetDragHandleStyle.CHAMFERED_BAR
+    CardStyle.CHAMFER -> SheetDragHandleStyle.CHAMFERED_BAR
 
-    pack.navChrome == NavChrome.PIP_BOY || pack.navChrome == NavChrome.BOTTOM_TERMINAL ->
-        SheetDragHandleStyle.TERMINAL_RULE
+    CardStyle.FLAT -> SheetDragHandleStyle.SHARP_BAR
 
-    pack.look.card == CardStyle.FLAT ||
-        (pack.look.card == CardStyle.BOX && pack.cornerSmall == 0.dp) ->
-        SheetDragHandleStyle.SHARP_BAR
+    CardStyle.BOX -> when {
+        pack.navChrome == NavChrome.PIP_BOY || pack.navChrome == NavChrome.BOTTOM_TERMINAL ->
+            SheetDragHandleStyle.TERMINAL_RULE
 
-    else -> SheetDragHandleStyle.ROUNDED_PILL
+        pack.cornerSmall == 0.dp -> SheetDragHandleStyle.SHARP_BAR
+
+        else -> SheetDragHandleStyle.ROUNDED_PILL
+    }
+
+    CardStyle.RULE, CardStyle.QUIET, CardStyle.SOFT, CardStyle.BEVEL, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL ->
+        SheetDragHandleStyle.ROUNDED_PILL
 }
 
 /**
@@ -210,12 +221,38 @@ fun ThemedBottomSheet(
     scrollableBody: Boolean = false,
     showDragHandle: Boolean = true,
     paneTitleText: String? = title,
+    playTransitionSound: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val resolvedLook = LocalLinkpointLook.current
+    val performUiAudio = rememberUiAudioPerformer()
+    var openCueEmitted by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (playTransitionSound && !openCueEmitted) {
+            openCueEmitted = true
+            performUiAudio(UiInteractionSound.DRAWER_OPEN)
+        }
+    }
+    var closeCueEmitted by remember { mutableStateOf(false) }
+    val emitCloseOnce: () -> Unit = {
+        if (playTransitionSound && !closeCueEmitted) {
+            closeCueEmitted = true
+            performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+        }
+    }
+    val handleDismissRequest: () -> Unit = {
+        emitCloseOnce()
+        onDismissRequest()
+    }
+    val handleClose: (() -> Unit)? = onClose?.let { closeAction ->
+        {
+            emitCloseOnce()
+            closeAction()
+        }
+    }
     val tokens = modalChromeTokens(
         pack = pack,
         accentColor = accentColor,
@@ -228,7 +265,7 @@ fun ThemedBottomSheet(
     val dragHandleStyle = sheetDragHandleStyleFor(pack)
 
     ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
+        onDismissRequest = handleDismissRequest,
         sheetState = sheetState,
         shape = RectangleShape,
         containerColor = Color.Transparent,
@@ -291,7 +328,8 @@ fun ThemedBottomSheet(
                         title = title,
                         subtitle = subtitle,
                         accentColor = accentColor,
-                        onClose = onClose,
+                        onClose = handleClose,
+                        playCloseSound = !playTransitionSound,
                         closeTestTag = closeTestTag,
                         closeContentDescription = closeContentDescription,
                         headerActions = headerActions,
