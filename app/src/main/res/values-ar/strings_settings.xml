@@ -492,6 +492,7 @@
     <string name="sound_notif_channel_local_chat_desc">الدردشة القريبة</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · النغمة: %2$s</string>
     <string name="sound_notif_tone_default">افتراضي النظام</string>
+    <string name="sound_notif_tone_silent">صامت</string>
     <string name="sound_notif_choose_tone">اختر نغمة</string>
     <string name="sound_notif_preview">معاينة</string>
     <string name="sound_notif_preview_cd">معاينة %1$s</string>

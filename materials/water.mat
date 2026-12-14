@@ -317,13 +317,14 @@ fragment {
             // (1-gloss)*reflection_lods, bound as uReflectionLod. The
             // class2 form has no lod; the trunk applies the class3 formula
             // to its single roughness-mipped cubemap (see WaterGlint.kt).
-            skyReflection = toneMapSky(textureLod(materialParams_uEnvironmentMap, reflectDir, materialParams.uReflectionLod).rgb);
+            skyReflection = textureLod(materialParams_uEnvironmentMap, reflectDir, materialParams.uReflectionLod).rgb;
         } else {
-            skyReflection = toneMapSky(atmosphereColor(reflectDir));
+            skyReflection = atmosphereColor(reflectDir);
         }
-        // refracted colour: the water's fog tint, lit by what reaches the surface
-        vec3 refracted = pow(clamp(materialParams.uFogColor
-            * (materialParams.uSurfaceAmbient + materialParams.uLightColor * 0.6) * 1.6, 0.0, 1.0), vec3(1.0 / 2.2));
+        // refracted colour: the water's linearised fog tint, lit by what reaches the surface
+        vec3 fogLinear = pow(materialParams.uFogColor, vec3(2.2));
+        vec3 refracted = clamp(fogLinear
+            * (materialParams.uSurfaceAmbient + materialParams.uLightColor * 0.6) * 1.6, 0.0, 1.0);
         // Screen-space refraction (Killer Frost water prims, spec §3 R/D/P;
         // Phase 5 track, step (c)+(d)): a trunk choice — the spec gives the
         // keys and ranges but no formulas, and the resolved plan comes from
@@ -372,9 +373,9 @@ fragment {
             }
             float refractOff = materialParams.uRefractionOffset;
             float refractDisp = materialParams.uRefractionDispersion;
-            vec2 uvR = clamp(refractUv + offsetDir * refractOff * (1.0 + refractDisp), vec2(0.002), vec2(0.998));
-            vec2 uvG = clamp(refractUv + offsetDir * refractOff, vec2(0.002), vec2(0.998));
-            vec2 uvB = clamp(refractUv + offsetDir * refractOff * (1.0 - refractDisp), vec2(0.002), vec2(0.998));
+            vec2 uvR = uvToRenderTargetUV(clamp(refractUv + offsetDir * refractOff * (1.0 + refractDisp), vec2(0.002), vec2(0.998)));
+            vec2 uvG = uvToRenderTargetUV(clamp(refractUv + offsetDir * refractOff, vec2(0.002), vec2(0.998)));
+            vec2 uvB = uvToRenderTargetUV(clamp(refractUv + offsetDir * refractOff * (1.0 - refractDisp), vec2(0.002), vec2(0.998)));
             vec3 sampled;
             sampled.r = texture(materialParams_uRefractionMap, uvR).r;
             sampled.g = texture(materialParams_uRefractionMap, uvG).g;

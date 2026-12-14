@@ -375,6 +375,25 @@ class Prefs(private val sp: SharedPreferences) {
         internal const val KEY_NOTIFY_REVISION_PREFIX = "notify_channel_rev_"
         internal const val KEY_NOTIFY_CHAT_BUBBLES = "notify_chat_bubbles"
 
+        /** Tri-state notification tone sentinel representing an explicitly silent channel. */
+        const val NOTIFICATION_TONE_SILENT = "silent"
+
+        /** Returns `true` when [uri] represents the explicit silent notification tone sentinel. */
+        fun isSilentNotificationTone(uri: String?): Boolean = uri?.trim().equals(NOTIFICATION_TONE_SILENT, ignoreCase = true)
+
+        /**
+         * Normalizes a notification tone selection into its tri-state representation:
+         * `null` for Default (absent/blank), [NOTIFICATION_TONE_SILENT] for Silent, or a trimmed custom URI.
+         */
+        fun normalizeNotificationToneUri(uri: String?): String? {
+            val clean = uri?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            return if (clean.equals(NOTIFICATION_TONE_SILENT, ignoreCase = true)) {
+                NOTIFICATION_TONE_SILENT
+            } else {
+                clean
+            }
+        }
+
         fun readAppLanguageTag(context: Context): String = context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE)
             .getString(KEY_APP_LANGUAGE_TAG, "")
             .orEmpty()
@@ -932,12 +951,19 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("notification_permission_requested", false)
         set(v) = sp.edit { putBoolean("notification_permission_requested", v) }
 
-    /** Custom notification tone URI for [channelId], or `null` for the system default notification sound. */
-    fun notificationToneUri(channelId: String): String? = sp.getString("$KEY_NOTIFY_TONE_PREFIX$channelId", null)?.takeIf { it.isNotBlank() }
+    /**
+     * Tri-state notification tone selection for [channelId]:
+     * `null` for system default, [NOTIFICATION_TONE_SILENT] for silent, or a custom URI string.
+     */
+    fun notificationToneUri(channelId: String): String? = normalizeNotificationToneUri(sp.getString("$KEY_NOTIFY_TONE_PREFIX$channelId", null))
 
-    /** Persists a custom notification tone URI for [channelId], or clears it back to system default when `null`/blank. */
+    /**
+     * Persists a tri-state notification tone selection for [channelId]:
+     * clears back to system default when `null`/blank, persists [NOTIFICATION_TONE_SILENT] for silent,
+     * or stores a custom URI string.
+     */
     fun setNotificationToneUri(channelId: String, uri: String?) {
-        val clean = uri?.trim()?.takeIf { it.isNotEmpty() }
+        val clean = normalizeNotificationToneUri(uri)
         sp.edit {
             if (clean == null) {
                 remove("$KEY_NOTIFY_TONE_PREFIX$channelId")
@@ -1067,6 +1093,24 @@ class Prefs(private val sp: SharedPreferences) {
     var thumbstickPlacement: ThumbstickPlacement
         get() = ThumbstickPlacement.fromKey(sp.getString("thumbstick_placement", null))
         set(v) = sp.edit { putString("thumbstick_placement", v.name) }
+
+    /** Global HUD overlay scale (0.50..1.75) and viewport edge padding (0.00..0.30) settings. */
+    var hudOverlayLayoutSettings: HudOverlayLayoutSettings
+        get() = HudOverlayLayoutSettings(
+            globalScale = sp.getFloat("hud_global_scale", HudOverlayLayoutSettings.DEFAULT_GLOBAL_SCALE),
+            horizontalPadding = sp.getFloat("hud_padding_horizontal", HudOverlayLayoutSettings.DEFAULT_PADDING),
+            topPadding = sp.getFloat("hud_padding_top", HudOverlayLayoutSettings.DEFAULT_PADDING),
+            bottomPadding = sp.getFloat("hud_padding_bottom", HudOverlayLayoutSettings.DEFAULT_PADDING),
+        ).normalized()
+        set(v) {
+            val normalized = v.normalized()
+            sp.edit {
+                putFloat("hud_global_scale", normalized.globalScale)
+                putFloat("hud_padding_horizontal", normalized.horizontalPadding)
+                putFloat("hud_padding_top", normalized.topPadding)
+                putFloat("hud_padding_bottom", normalized.bottomPadding)
+            }
+        }
 
     /** Persist incoming/outgoing local chat, IMs, and group messages to app-private chat logs. */
     var chatLogsEnabled: Boolean

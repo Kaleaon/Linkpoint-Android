@@ -462,6 +462,7 @@
     <string name="sound_notif_channel_local_chat_desc">附近聊天</string>
     <string name="sound_notif_channel_summary_with_tone">%1$s · 提示音：%2$s</string>
     <string name="sound_notif_tone_default">系统默认</string>
+    <string name="sound_notif_tone_silent">静音</string>
     <string name="sound_notif_choose_tone">选择提示音</string>
     <string name="sound_notif_preview">试听</string>
     <string name="sound_notif_preview_cd">试听 %1$s</string>

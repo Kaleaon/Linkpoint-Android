@@ -1117,8 +1117,14 @@ private fun Messages(
         Row(
             modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            IconButton({ openId = null }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            IconButton(
+                onClick = { openId = null },
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.chat_action_back_cd))
+            }
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -1204,6 +1210,8 @@ private fun Messages(
                     Text(
                         text = if (blocked) stringResource(R.string.chat_action_unblock) else stringResource(R.string.chat_action_block),
                         color = if (blocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }
@@ -1443,50 +1451,61 @@ private fun ConferenceConversationView(
     }
 
     Column(modifier = modifier.testTag("conference_session_view")) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(end = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.chat_action_back_cd))
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.chat_action_back_cd))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = conference.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = pluralStringResource(
+                            R.plurals.chat_conference_participant_count,
+                            conference.participantIds.size,
+                            conference.participantIds.size,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = conference.title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemedHudChip(
+                    label = stringResource(R.string.chat_conference_roster),
+                    icon = Icons.Filled.Groups,
+                    checked = showRoster,
+                    onClick = { showRoster = true },
+                    modifier = Modifier.testTag("conference_roster_button"),
                 )
-                Text(
-                    text = pluralStringResource(
-                        R.plurals.chat_conference_participant_count,
-                        conference.participantIds.size,
-                        conference.participantIds.size,
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                ThemedHudChip(
+                    label = stringResource(R.string.chat_conference_leave),
+                    icon = Icons.AutoMirrored.Filled.ExitToApp,
+                    accent = MaterialTheme.colorScheme.error,
+                    onClick = onLeave,
+                    modifier = Modifier.testTag("conference_leave_button"),
                 )
             }
-            ThemedHudChip(
-                label = stringResource(R.string.chat_conference_roster),
-                icon = Icons.Filled.Groups,
-                checked = showRoster,
-                onClick = { showRoster = true },
-                modifier = Modifier.testTag("conference_roster_button"),
-            )
-            ThemedHudChip(
-                label = stringResource(R.string.chat_conference_leave),
-                icon = Icons.AutoMirrored.Filled.ExitToApp,
-                accent = MaterialTheme.colorScheme.error,
-                onClick = onLeave,
-                modifier = Modifier.testTag("conference_leave_button"),
-            )
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
@@ -1522,7 +1541,7 @@ private fun ConferenceConversationView(
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
@@ -1538,6 +1557,8 @@ private fun ConferenceConversationView(
                                     text = ts,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                             Text(
@@ -1989,116 +2010,138 @@ private fun GroupsChat(
         }
 
         Column(Modifier.weight(1f).fillMaxWidth().testTag("group_session_view")) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                IconButton(
-                    onClick = { openGroupId = null },
-                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.chat_action_back_cd))
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = resolvedGroupName,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.linkpointHeading(),
-                    )
-                    Text(
-                        text = if (gid in activeSessions) {
-                            stringResource(R.string.chat_group_session_active)
-                        } else {
-                            stringResource(R.string.chat_group_session_starting)
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.linkpointPoliteStatus(),
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        val hasMic = ContextCompat.checkSelfPermission(
-                            groupCtx,
-                            Manifest.permission.RECORD_AUDIO,
-                        ) == PackageManager.PERMISSION_GRANTED
-                        if (hasMic) {
-                            groupScope.launch {
-                                try {
-                                    host.session.startVoiceCall(
-                                        sessionId = gid,
-                                        label = resolvedGroupName,
-                                        isGroupCall = true,
-                                    )
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (_: Exception) {
-                                }
-                            }
-                        } else {
-                            groupMicPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                        }
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("group_voice_call_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Call,
-                        contentDescription = stringResource(R.string.social_voice_start_call_cd, resolvedGroupName),
-                    )
-                }
-                ThemedHudChip(
-                    label = stringResource(R.string.social_chat_roster),
-                    icon = Icons.Filled.Groups,
-                    checked = showRoster,
-                    onClick = { showRoster = !showRoster },
-                    modifier = Modifier.testTag("group_roster_toggle"),
-                )
-                AutoTranslateHeaderChip(
-                    enabled = groupAutoTranslate,
-                    targetLanguage = targetLang,
-                    detectedSourceLanguage = detectedSourceLang,
-                    onToggle = { host.toggleChatTranslationThreadAuto(groupConversationId) },
-                    testTag = "group_auto_translate_chip",
-                )
-                ThemedButton(
-                    onClick = { showNotices = !showNotices },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("group_session_notices_toggle"),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(pluralStringResource(R.plurals.chat_group_notices_button, sessionNotices.size, sessionNotices.size))
-                }
-                if (gid in activeSessions) {
-                    ThemedButton(
-                        enabled = isConnected,
+                    IconButton(
+                        onClick = { openGroupId = null },
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.chat_action_back_cd))
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = resolvedGroupName,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.linkpointHeading(),
+                        )
+                        Text(
+                            text = if (gid in activeSessions) {
+                                stringResource(R.string.chat_group_session_active)
+                            } else {
+                                stringResource(R.string.chat_group_session_starting)
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.linkpointPoliteStatus(),
+                        )
+                    }
+                    IconButton(
                         onClick = {
-                            if (runConnectedSessionAction(
-                                    session = host.session,
-                                    disconnectedMessage = disconnectedMsg,
-                                    onDisconnected = { groupError = it },
-                                ) {
-                                    host.session.leaveGroupSession(gid)
+                            val hasMic = ContextCompat.checkSelfPermission(
+                                groupCtx,
+                                Manifest.permission.RECORD_AUDIO,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasMic) {
+                                groupScope.launch {
+                                    try {
+                                        host.session.startVoiceCall(
+                                            sessionId = gid,
+                                            label = resolvedGroupName,
+                                            isGroupCall = true,
+                                        )
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (_: Exception) {
+                                    }
                                 }
-                            ) {
-                                openGroupId = null
+                            } else {
+                                groupMicPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             }
                         },
                         modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("group_session_leave_button"),
-                        variant = ThemedButtonVariant.TEXT,
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("group_voice_call_button"),
                     ) {
-                        Text(stringResource(R.string.social_chat_leave))
+                        Icon(
+                            imageVector = Icons.Filled.Call,
+                            contentDescription = stringResource(R.string.social_voice_start_call_cd, resolvedGroupName),
+                        )
                     }
                 }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedHudChip(
+                        label = stringResource(R.string.social_chat_roster),
+                        icon = Icons.Filled.Groups,
+                        checked = showRoster,
+                        onClick = { showRoster = !showRoster },
+                        modifier = Modifier.testTag("group_roster_toggle"),
+                    )
+                    AutoTranslateHeaderChip(
+                        enabled = groupAutoTranslate,
+                        targetLanguage = targetLang,
+                        detectedSourceLanguage = detectedSourceLang,
+                        onToggle = { host.toggleChatTranslationThreadAuto(groupConversationId) },
+                        testTag = "group_auto_translate_chip",
+                    )
+                    ThemedButton(
+                        onClick = { showNotices = !showNotices },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("group_session_notices_toggle"),
+                        variant = ThemedButtonVariant.TEXT,
+                    ) {
+                        Icon(Icons.Filled.Campaign, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = pluralStringResource(R.plurals.chat_group_notices_button, sessionNotices.size, sessionNotices.size),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                    if (gid in activeSessions) {
+                        ThemedButton(
+                            enabled = isConnected,
+                            onClick = {
+                                if (runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { groupError = it },
+                                    ) {
+                                        host.session.leaveGroupSession(gid)
+                                    }
+                                ) {
+                                    openGroupId = null
+                                }
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("group_session_leave_button"),
+                            variant = ThemedButtonVariant.TEXT,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.social_chat_leave),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
 
             if (showNotices) {
@@ -2485,7 +2528,9 @@ private fun TranscriptList(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = if (msg.outgoing) Arrangement.End else Arrangement.Start,
                     modifier = Modifier
+                        .fillMaxWidth()
                         .padding(horizontal = 4.dp)
                         .semantics(mergeDescendants = true) {},
                 ) {
@@ -2494,12 +2539,17 @@ private fun TranscriptList(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = senderColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = "· $time",
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
                 Surface(
