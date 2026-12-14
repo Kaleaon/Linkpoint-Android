@@ -721,4 +721,9 @@
     <string name="frame_rate_cap_60">60 FPS</string>
     <string name="diagnostics_copy_system_info">Copia informazioni di sistema</string>
     <string name="diagnostics_system_info_copied">Informazioni di sistema copiate negli appunti.</string>
+    <string name="media_notification_channel">Audio del terreno</string>
+    <string name="media_action_play">Riproduci</string>
+    <string name="media_action_pause">Pausa</string>
+    <string name="media_action_stop">Ferma</string>
+    <string name="media_default_title">Audio del terreno</string>
 </resources>

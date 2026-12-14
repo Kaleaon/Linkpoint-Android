@@ -538,9 +538,9 @@ private fun OutfitsAndWornTab(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_save_as_button"),
                     )
                     ThemedHudChip(
-                        label = "BoM Layers",
+                        label = stringResource(R.string.bom_layer_cat_bom),
                         icon = Icons.Filled.Layers,
-                        accessibilityLabel = "Open BoM & Clothing Layer Manager",
+                        accessibilityLabel = stringResource(R.string.bom_layer_open_manager_cd),
                         onClick = onOpenLayerManager,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("outfits_tab_layers"),
                     )

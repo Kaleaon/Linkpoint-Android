@@ -716,4 +716,15 @@
     <string name="teleport_maturity_raise_and_retry">Повысить рейтинг и повторить</string>
     <string name="teleport_maturity_raising">Обновление рейтинга…</string>
     <string name="teleport_maturity_settings">Настройки рейтинга</string>
+    <string name="world_area_search_action_focus">Фокус</string>
+    <string name="world_area_search_action_beacon">Маяк</string>
+    <string name="world_area_search_action_clear_beacon">Сбросить маяк</string>
+    <string name="world_area_search_action_touch">Коснуться</string>
+    <string name="world_area_search_action_sit">Сесть</string>
+    <string name="world_area_search_action_stand">Встать</string>
+    <string name="world_area_search_action_more">Ещё действия</string>
+    <string name="world_area_search_action_inspect">Осмотреть объект</string>
+    <string name="world_area_search_action_owner_profile">Профиль владельца</string>
+    <string name="world_area_search_action_resident_profile">Профиль резидента</string>
+    <string name="world_area_search_action_pay">Заплатить L$</string>
 </resources>

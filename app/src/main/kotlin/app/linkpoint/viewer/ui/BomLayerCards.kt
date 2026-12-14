@@ -23,11 +23,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.WearableCategory
 import app.linkpoint.core.model.WornWearable
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import java.util.UUID
 
@@ -54,23 +57,33 @@ internal fun BomChannelInspectorCard(diag: BomChannelDiagnostic) {
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = if (diag.isHiddenClassic) "Mesh BoM Active (Classic Hidden)" else "No BoM Mesh Bound",
+                    text = stringResource(
+                        if (diag.isHiddenClassic) {
+                            R.string.bom_layer_channel_mesh_active
+                        } else {
+                            R.string.bom_layer_channel_no_mesh_bound
+                        },
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = if (diag.isHiddenClassic) cs.primary else cs.onSurfaceVariant,
                 )
             }
             Text(
-                text = diag.resolvedTextureId?.let { "Baked texture: ${it.toString().take(8)}…" }
-                    ?: "Baked texture: Pending / Classic fallback",
+                text = diag.resolvedTextureId?.let {
+                    stringResource(R.string.bom_layer_channel_baked_texture, it.toString().take(8))
+                } ?: stringResource(R.string.bom_layer_channel_baked_texture_pending),
                 style = MaterialTheme.typography.labelSmall,
                 color = cs.onSurfaceVariant,
             )
             val stackText = if (diag.contributingLayers.isEmpty()) {
-                "Composite stack: None"
+                stringResource(R.string.bom_layer_channel_composite_none)
             } else {
-                "Composite (Skin -> Top): " + diag.contributingLayers.joinToString(" -> ") { layer ->
-                    layer.name.ifBlank { layer.wearableType.label }
-                }
+                stringResource(
+                    R.string.bom_layer_channel_composite_stack,
+                    diag.contributingLayers.joinToString(" → ") { layer ->
+                        layer.name.ifBlank { layer.wearableType.label }
+                    },
+                )
             }
             Text(
                 text = stackText,
@@ -97,9 +110,15 @@ internal fun WearableSlotStackCard(
         WearableCategory.BODY_PART -> cs.tertiary
     }
     val channelCaption = when {
-        slot.isBodyPart && stack.targetBakeLabels.isEmpty() -> "Required base body part"
+        slot.isBodyPart && stack.targetBakeLabels.isEmpty() -> stringResource(R.string.bom_layer_slot_required_body_part)
+
         stack.targetBakeLabels.isEmpty() -> slot.category.label
-        else -> "${slot.category.label} · Bakes: ${stack.targetBakeLabels.joinToString(", ")}"
+
+        else -> stringResource(
+            R.string.bom_layer_slot_category_bakes,
+            slot.category.label,
+            stack.targetBakeLabels.joinToString(", "),
+        )
     }
 
     Surface(
@@ -131,7 +150,7 @@ internal fun WearableSlotStackCard(
                             color = categoryAccent.copy(alpha = 0.16f),
                         ) {
                             Text(
-                                text = if (stack.layers.size > 1) "${stack.layers.size} layers" else "1 layer",
+                                text = pluralStringResource(R.plurals.bom_layer_count, stack.layers.size, stack.layers.size),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = categoryAccent,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -156,14 +175,16 @@ internal fun WearableSlotStackCard(
                     ) {
                         Icon(
                             Icons.Filled.DeleteSweep,
-                            contentDescription = "Clear all ${slot.label} layers",
+                            contentDescription = stringResource(R.string.bom_layer_clear_slot_cd, slot.label),
                             tint = cs.error,
                             modifier = Modifier.size(18.dp),
                         )
                     }
                 }
                 ThemedHudChip(
-                    label = if (stack.allowsStacking) "Layer" else "Swap",
+                    label = stringResource(
+                        if (stack.allowsStacking) R.string.bom_layer_action_layer else R.string.bom_layer_action_swap,
+                    ),
                     icon = Icons.Filled.Add,
                     onClick = onAddLayer,
                     modifier = Modifier.testTag("bom_add_slot_${slot.rlvaName}"),
@@ -186,7 +207,12 @@ internal fun WearableSlotStackCard(
                             color = cs.surfaceContainerHighest,
                         ) {
                             Text(
-                                text = BomLayerManagerLogic.layerOrderBadge(idx, stack.layers.size),
+                                text = when {
+                                    stack.layers.size <= 1 -> stringResource(R.string.bom_layer_order_single)
+                                    idx == 0 -> stringResource(R.string.bom_layer_order_base)
+                                    idx == stack.layers.lastIndex -> stringResource(R.string.bom_layer_order_top, "#${idx + 1}")
+                                    else -> "#${idx + 1}"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Medium,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
@@ -209,7 +235,7 @@ internal fun WearableSlotStackCard(
                             ) {
                                 Icon(
                                     Icons.Filled.ArrowDownward,
-                                    contentDescription = "Move ${layer.name} down toward base",
+                                    contentDescription = stringResource(R.string.bom_layer_move_down_cd, layer.name),
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -222,7 +248,7 @@ internal fun WearableSlotStackCard(
                             ) {
                                 Icon(
                                     Icons.Filled.ArrowUpward,
-                                    contentDescription = "Move ${layer.name} up toward top",
+                                    contentDescription = stringResource(R.string.bom_layer_move_up_cd, layer.name),
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -236,7 +262,7 @@ internal fun WearableSlotStackCard(
                             ) {
                                 Icon(
                                     Icons.Filled.RemoveCircleOutline,
-                                    contentDescription = "Take off ${layer.name}",
+                                    contentDescription = stringResource(R.string.bom_layer_take_off_cd, layer.name),
                                     tint = cs.error,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -289,7 +315,7 @@ internal fun AttachmentSummaryRow(
             }
             if (summary.detachItemId != null) {
                 ThemedHudChip(
-                    label = "Detach",
+                    label = stringResource(R.string.bom_layer_detach),
                     icon = Icons.Filled.RemoveCircleOutline,
                     onClick = onDetach,
                     modifier = Modifier.testTag("bom_detach_${summary.detachItemId}"),

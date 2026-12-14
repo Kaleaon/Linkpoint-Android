@@ -705,4 +705,15 @@
     <string name="teleport_maturity_raise_and_retry">Aumenta classificazione e riprova</string>
     <string name="teleport_maturity_raising">Aggiornamento classificazione…</string>
     <string name="teleport_maturity_settings">Impostazioni classificazione</string>
+    <string name="world_area_search_action_focus">Metti a fuoco</string>
+    <string name="world_area_search_action_beacon">Segnale</string>
+    <string name="world_area_search_action_clear_beacon">Rimuovi segnale</string>
+    <string name="world_area_search_action_touch">Tocca</string>
+    <string name="world_area_search_action_sit">Siediti</string>
+    <string name="world_area_search_action_stand">Alzati</string>
+    <string name="world_area_search_action_more">Altre azioni</string>
+    <string name="world_area_search_action_inspect">Ispeziona oggetto</string>
+    <string name="world_area_search_action_owner_profile">Profilo proprietario</string>
+    <string name="world_area_search_action_resident_profile">Profilo residente</string>
+    <string name="world_area_search_action_pay">Paga L$</string>
 </resources>
