@@ -118,6 +118,7 @@ import app.linkpoint.core.tools.Ics
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
+import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -1154,10 +1155,10 @@ fun InventoryScreen(host: ViewerHost) {
                             enabled = !mutationBusy,
                             onClick = {
                                 clearActiveSelection()
-                                baseFilterState = baseFilterState.copy(assetFilter = assetFilter)
-                                if (assetFilter == InventoryAssetFilter.ALL) {
-                                    selectedAssetTypes = emptySet()
-                                }
+                                val next = InventoryChipFilterSelection(baseFilterState, selectedAssetTypes)
+                                    .selectAssetFilter(assetFilter)
+                                baseFilterState = next.filterState
+                                selectedAssetTypes = next.selectedAssetTypes
                             },
                             label = { Text(stringResource(labelRes)) },
                             leadingIcon = if (selected && assetFilter != InventoryAssetFilter.ALL) {
@@ -1182,11 +1183,10 @@ fun InventoryScreen(host: ViewerHost) {
                             enabled = !mutationBusy,
                             onClick = {
                                 clearActiveSelection()
-                                selectedAssetTypes = if (selected) {
-                                    selectedAssetTypes - chip.assetType
-                                } else {
-                                    selectedAssetTypes + chip.assetType
-                                }
+                                val next = InventoryChipFilterSelection(baseFilterState, selectedAssetTypes)
+                                    .toggleExtraAssetType(chip.assetType)
+                                baseFilterState = next.filterState
+                                selectedAssetTypes = next.selectedAssetTypes
                             },
                             label = { Text(chip.label, maxLines = 1) },
                             leadingIcon = if (selected) {
@@ -1610,8 +1610,10 @@ fun InventoryScreen(host: ViewerHost) {
             onOutfitNotice = { message -> outfitNotice = message },
             onOutfitError = { message -> error = message },
             onUnpackBox = { item ->
-                activeSheetTarget = null
-                host.unpackBoxItem(item)
+                if (host.unpackProgress.value !is UnpackProgressState.Working) {
+                    activeSheetTarget = null
+                    host.unpackBoxItem(item)
+                }
             },
             onRezItem = { item ->
                 activeSheetTarget = null
@@ -2982,6 +2984,8 @@ private fun InventoryActionBottomSheet(
     val activeGestures by host.session.activeGestures.collectAsState()
     val parcel by host.session.parcel.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val unpackProgress by host.unpackProgress.collectAsState()
+    val unpackRunning = unpackProgress is UnpackProgressState.Working
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
     val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && !host.session.rlva.canSetEnvironment()
@@ -3333,13 +3337,20 @@ private fun InventoryActionBottomSheet(
                                 )
                             }
                             if (caps.canUseItemActions && inv.effectiveAssetType(item) == InventoryActionLogic.ASSET_OBJECT) {
+                                val workingUnpack = unpackProgress as? UnpackProgressState.Working
                                 SafeListItem(
                                     headlineContent = { Text(stringResource(R.string.social_info_unpack_box_rez_copy_contents)) },
-                                    supportingContent = { Text(stringResource(R.string.social_info_rezzes_box_copies_contents_into)) },
+                                    supportingContent = {
+                                        Text(
+                                            workingUnpack?.stepLabel
+                                                ?: stringResource(R.string.social_info_rezzes_box_copies_contents_into),
+                                        )
+                                    },
                                     leadingContent = { Icon(Icons.Filled.Unarchive, contentDescription = null) },
                                     modifier = Modifier
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .clickable(role = Role.Button) { onUnpackBox(resolved) }
+                                        .alpha(if (unpackRunning) 0.5f else 1f)
+                                        .clickable(enabled = !unpackRunning, role = Role.Button) { onUnpackBox(resolved) }
                                         .testTag("inventory_sheet_unpack_box"),
                                 )
                             }
