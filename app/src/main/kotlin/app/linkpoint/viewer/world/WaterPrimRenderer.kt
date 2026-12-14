@@ -223,8 +223,7 @@ class WaterPrimRenderer(
      * the effect on — the region/parcel EEP water has no such toggle to
      * fall back to.
      */
-    private fun isUnderwaterEffect(entry: Entry): Boolean =
-        entry.underwater && entry.plan.params.underwaterEffect != false
+    private fun isUnderwaterEffect(entry: Entry): Boolean = entry.underwater && entry.plan.params.underwaterEffect != false
 
     /**
      * Reconcile the drawn water prims with the current plans and push the
@@ -293,7 +292,10 @@ class WaterPrimRenderer(
     private fun syncWall(pw: PrimWater, entry: Entry, light: Lighting) {
         val walls = entry.walls
         if (walls.indexCount == 0 || walls.indexCount > 65535) {
-            pw.wall?.let { destroyWall(it); pw.wall = null }
+            pw.wall?.let {
+                destroyWall(it)
+                pw.wall = null
+            }
             return
         }
         var wall = pw.wall
@@ -301,16 +303,28 @@ class WaterPrimRenderer(
             wall = createWall(entry, light)
             pw.wall = wall
         } else if (!walls.positions.contentEquals(wall.positions)) {
-            wall.gpuFace.destroy(engine)
-            wall.gpuFace = uploadWalls(walls)
             val inst = engine.renderableManager.getInstance(wall.entity)
+            val newFace = uploadWalls(walls)
             if (inst != 0) {
-                engine.renderableManager.setGeometryAt(
-                    inst, 0, RenderableManager.PrimitiveType.TRIANGLES,
-                    wall.gpuFace.vb, wall.gpuFace.ib, 0, walls.indexCount,
-                )
+                try {
+                    engine.renderableManager.setGeometryAt(
+                        inst,
+                        0,
+                        RenderableManager.PrimitiveType.TRIANGLES,
+                        newFace.vb,
+                        newFace.ib,
+                        0,
+                        walls.indexCount,
+                    )
+                } catch (e: Throwable) {
+                    newFace.destroy(engine)
+                    throw e
+                }
             }
+            val oldFace = wall.gpuFace
+            wall.gpuFace = newFace
             wall.positions = walls.positions
+            oldFace.destroy(engine)
         }
         updateWallUniforms(wall, entry, light)
     }
@@ -395,33 +409,68 @@ class WaterPrimRenderer(
     private fun rebuildGeometry(pw: PrimWater, geometry: WaterPrimRender.SurfaceGeometry) {
         val inst = engine.renderableManager.getInstance(pw.entity)
         if (inst != 0) {
-            pw.vb?.let { engine.destroyVertexBuffer(it) }
-            pw.ib?.let { engine.destroyIndexBuffer(it) }
             val (vb, ib) = buildBuffers(geometry)
-            pw.vb = vb; pw.ib = ib
-            engine.renderableManager.setGeometryAt(inst, 0, RenderableManager.PrimitiveType.TRIANGLES, vb, ib, 0, geometry.indexCount)
+            try {
+                engine.renderableManager.setGeometryAt(
+                    inst,
+                    0,
+                    RenderableManager.PrimitiveType.TRIANGLES,
+                    vb,
+                    ib,
+                    0,
+                    geometry.indexCount,
+                )
+            } catch (e: Throwable) {
+                engine.destroyVertexBuffer(vb)
+                engine.destroyIndexBuffer(ib)
+                throw e
+            }
             // No setBoundingBox on RenderableManager: the entity is built
             // with culling(false), so the stale box is never consulted.
+            val oldVb = pw.vb
+            val oldIb = pw.ib
+            pw.vb = vb
+            pw.ib = ib
+            pw.positions = geometry.positions
+            oldVb?.let { engine.destroyVertexBuffer(it) }
+            oldIb?.let { engine.destroyIndexBuffer(it) }
+        } else {
+            pw.positions = geometry.positions
         }
-        pw.positions = geometry.positions
     }
 
     private fun buildBuffers(geometry: WaterPrimRender.SurfaceGeometry): Pair<VertexBuffer, IndexBuffer> {
         val vb = VertexBuffer.Builder().bufferCount(1).vertexCount(geometry.indexCount)
             .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, 12).build(engine)
-        val vd = ByteBuffer.allocateDirect(geometry.positions.size * 4).order(ByteOrder.nativeOrder())
-            .also { b -> geometry.positions.forEach { b.putFloat(it) }; b.flip() }
-        vb.setBufferAt(engine, 0, vd)
-        val ib = IndexBuffer.Builder().indexCount(geometry.indexCount).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
-        val id = ByteBuffer.allocateDirect(geometry.indexCount * 2).order(ByteOrder.nativeOrder())
-            .also { b -> for (i in 0 until geometry.indexCount) b.putShort(i.toShort()); b.flip() }
-        ib.setBuffer(engine, id)
-        return vb to ib
+        var ib: IndexBuffer? = null
+        try {
+            val vd = ByteBuffer.allocateDirect(geometry.positions.size * 4).order(ByteOrder.nativeOrder())
+                .also { b ->
+                    geometry.positions.forEach { b.putFloat(it) }
+                    b.flip()
+                }
+            vb.setBufferAt(engine, 0, vd)
+            val builtIb = IndexBuffer.Builder().indexCount(geometry.indexCount).bufferType(IndexBuffer.Builder.IndexType.USHORT).build(engine)
+            ib = builtIb
+            val id = ByteBuffer.allocateDirect(geometry.indexCount * 2).order(ByteOrder.nativeOrder())
+                .also { b ->
+                    for (i in 0 until geometry.indexCount) b.putShort(i.toShort())
+                    b.flip()
+                }
+            builtIb.setBuffer(engine, id)
+            return vb to builtIb
+        } catch (e: Throwable) {
+            ib?.let { engine.destroyIndexBuffer(it) }
+            engine.destroyVertexBuffer(vb)
+            throw e
+        }
     }
 
     private fun footprintBounds(positions: FloatArray, waterLevel: Float): Box {
-        var minX = Float.MAX_VALUE; var minY = Float.MAX_VALUE
-        var maxX = -Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
+        var minX = Float.MAX_VALUE
+        var minY = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE
+        var maxY = -Float.MAX_VALUE
         for (i in positions.indices step 3) {
             if (positions[i] < minX) minX = positions[i]
             if (positions[i] > maxX) maxX = positions[i]
@@ -432,13 +481,16 @@ class WaterPrimRenderer(
     }
 
     private fun computeWorldAabb(positions: FloatArray, waterLevel: Float, wallPositions: FloatArray): WaterAabb {
-        var minX = Float.MAX_VALUE; var minY = Float.MAX_VALUE
-        var maxX = -Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
+        var minX = Float.MAX_VALUE
+        var minY = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE
+        var maxY = -Float.MAX_VALUE
         var minZ = waterLevel - FilamentRenderPolicy.REGION_WATER_SLAB_HALF_Z_METERS
         var maxZ = waterLevel + FilamentRenderPolicy.REGION_WATER_SLAB_HALF_Z_METERS
         var i = 0
         while (i + 2 < positions.size) {
-            val x = positions[i]; val y = positions[i + 1]
+            val x = positions[i]
+            val y = positions[i + 1]
             if (x < minX) minX = x
             if (x > maxX) maxX = x
             if (y < minY) minY = y
@@ -447,7 +499,9 @@ class WaterPrimRenderer(
         }
         var w = 0
         while (w + 2 < wallPositions.size) {
-            val x = wallPositions[w]; val y = wallPositions[w + 1]; val z = wallPositions[w + 2]
+            val x = wallPositions[w]
+            val y = wallPositions[w + 1]
+            val z = wallPositions[w + 2]
             if (x < minX) minX = x
             if (x > maxX) maxX = x
             if (y < minY) minY = y
@@ -474,8 +528,12 @@ class WaterPrimRenderer(
         val p = entry.plan.params
         val c = p.colour
         val wind = WaterPrimWind.resolve(
-            p.largeWaveDirection, p.smallWaveDirection, entry.rotation,
-            p.windSpeed, p.windRotation, p.timeScale,
+            p.largeWaveDirection,
+            p.smallWaveDirection,
+            entry.rotation,
+            p.windSpeed,
+            p.windRotation,
+            p.timeScale,
         )
         val ns = p.waveletNormalScale
         pw.water.update(
@@ -519,7 +577,10 @@ class WaterPrimRenderer(
     }
 
     private fun destroyPrim(pw: PrimWater) {
-        pw.wall?.let { destroyWall(it); pw.wall = null }
+        pw.wall?.let {
+            destroyWall(it)
+            pw.wall = null
+        }
         scene.remove(pw.entity)
         engine.destroyEntity(pw.entity)
         EntityManager.get().destroy(pw.entity)
