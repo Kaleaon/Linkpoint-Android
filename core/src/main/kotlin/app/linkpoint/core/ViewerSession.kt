@@ -10,7 +10,9 @@ import app.linkpoint.core.env.EnvironmentSelection
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParcelEnvironment
 import app.linkpoint.core.env.ParcelEnvironmentTracker
+import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.env.RegionEnvironment
+import app.linkpoint.core.env.SettingsAssetFetcher
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.Water
 import app.linkpoint.core.group.GroupAdminController
@@ -1108,6 +1110,14 @@ class ViewerSession(
 
     /** The settings asset the installed fixed sky came from, if any — the shell compares it against the known skies for the menu check-marks. */
     val fixedSkyAssetId: StateFlow<UUID?> = _fixedSkyAssetId
+
+    /** Cached EEP Settings asset (`AssetType = 56`) fetcher backed by `ViewerAsset` (`?settings_id=<uuid>`). */
+    val settingsAssets: SettingsAssetFetcher = SettingsAssetFetcher(
+        http = http,
+        scope = scope,
+        capability = { _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() } },
+        diskCache = assetDiskCache,
+    )
 
     /**
      * Install a fixed sky/water pair as the viewer-local environment (W-5: the viewer's
@@ -16056,13 +16066,14 @@ class ViewerSession(
         parcelLocalId: Int? = null,
         dayLength: Double = 14400.0,
         dayCycleOverride: Map<String, Any?>? = null,
+        dayOffset: Double = 0.0,
     ) {
         requireConnected()
         val cap = _capabilities.value["ExtEnvironment"]
             ?: throw java.io.IOException("This region does not advertise ExtEnvironment")
         val targetUrl = ParcelEnvironment.environmentUrl(cap, parcelLocalId)
         val dayCycle = dayCycleOverride ?: EnvironmentSerializer.singleFrameDayCycle(sky, water)
-        val payload = EnvironmentSerializer.extEnvironmentPayload(dayCycle, dayLength = dayLength, dayOffset = 0.0)
+        val payload = EnvironmentSerializer.extEnvironmentPayload(dayCycle, dayLength = dayLength, dayOffset = dayOffset)
         val xmlBytes = EnvironmentSerializer.toSettingsAssetXml(payload).toByteArray(Charsets.UTF_8)
         val resp = http.put(targetUrl, xmlBytes, "application/llsd+xml", mapOf("Accept" to "application/llsd+xml"), 30_000)
         if (!resp.ok) throw java.io.IOException("ExtEnvironment update failed (HTTP ${resp.status})")
@@ -16074,6 +16085,96 @@ class ViewerSession(
             _environment.value = updated
         }
         system(if (parcelLocalId != null) "Applied EEP environment to parcel" else "Applied EEP environment to region")
+    }
+
+    /** Fetch and parse an EEP Settings asset (`AssetType = 56`) using the cached `ViewerAsset` fetcher. */
+    suspend fun fetchSettingsAsset(assetId: UUID): ParsedEnvironmentSettings = settingsAssets.fetch(assetId)
+
+    /**
+     * Fetch and apply an inventory EEP Settings asset (`AssetType = 56`) locally:
+     * - Sky assets preserve the currently active Water.
+     * - Water assets preserve the currently active Sky.
+     * - Day Cycle assets install a local animated [RegionEnvironment] carrying [assetId].
+     *
+     * Respects RLVa environment locks (`rlva.canSetEnvironment()`); returns `null` when restricted.
+     */
+    suspend fun applySettingsAssetLocally(assetId: UUID): ParsedEnvironmentSettings? {
+        if (!rlva.canSetEnvironment()) {
+            _notices.tryEmit(ViewerNotice.Error("Environment changes are restricted by RLVa"))
+            return null
+        }
+        val parsed = settingsAssets.fetch(assetId)
+        if (!rlva.canSetEnvironment()) {
+            _notices.tryEmit(ViewerNotice.Error("Environment changes are restricted by RLVa"))
+            return null
+        }
+        val currentSample = _environment.value.sample(System.currentTimeMillis() / 1000.0)
+        when (parsed) {
+            is ParsedEnvironmentSettings.SkySettings -> {
+                setFixedEnvironment(parsed.sky, currentSample.water, assetId)
+            }
+
+            is ParsedEnvironmentSettings.WaterSettings -> {
+                setFixedEnvironment(currentSample.sky, parsed.water, assetId)
+            }
+
+            is ParsedEnvironmentSettings.DayCycleSettings -> {
+                val localDay = RegionEnvironment(
+                    cycle = parsed.dayCycle,
+                    dayLength = parsed.dayLength,
+                    dayOffset = parsed.dayOffset,
+                    fixed = null,
+                    fixedAssetId = assetId,
+                )
+                localEnvironment = localDay
+                _environmentSelection.value = EnvironmentSelection.LOCAL
+                _fixedSkyAssetId.value = assetId
+                _environment.value = localDay
+            }
+        }
+        return parsed
+    }
+
+    /**
+     * Fetch and push an inventory EEP Settings asset (`AssetType = 56`) to the current parcel
+     * (when [parcelLocalId] is non-null) or region via HTTP `PUT` to `ExtEnvironment`.
+     */
+    suspend fun applySettingsAssetToGrid(
+        assetId: UUID,
+        parcelLocalId: Int? = null,
+    ): ParsedEnvironmentSettings {
+        requireConnected()
+        val parsed = settingsAssets.fetch(assetId)
+        val currentSample = _environment.value.sample(System.currentTimeMillis() / 1000.0)
+        when (parsed) {
+            is ParsedEnvironmentSettings.SkySettings -> {
+                applyEnvironmentToGrid(
+                    sky = parsed.sky,
+                    water = currentSample.water,
+                    parcelLocalId = parcelLocalId,
+                )
+            }
+
+            is ParsedEnvironmentSettings.WaterSettings -> {
+                applyEnvironmentToGrid(
+                    sky = currentSample.sky,
+                    water = parsed.water,
+                    parcelLocalId = parcelLocalId,
+                )
+            }
+
+            is ParsedEnvironmentSettings.DayCycleSettings -> {
+                applyEnvironmentToGrid(
+                    sky = currentSample.sky,
+                    water = currentSample.water,
+                    parcelLocalId = parcelLocalId,
+                    dayLength = parsed.dayLength,
+                    dayCycleOverride = parsed.dayCycle,
+                    dayOffset = parsed.dayOffset,
+                )
+            }
+        }
+        return parsed
     }
 
     // ---- Build Studio, Prim Shape, TextureEntry, Task Inventory, & LSL Script Editor -----------
@@ -21250,6 +21351,7 @@ class ViewerSession(
         pendingUdpFolderFetches.clear()
         _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
         environmentBaseUrl = null
+        settingsAssets.clear()
         rlvaSharedEffectsChannel?.close()
         rlvaSharedEffectsChannel = null
         jobs.forEach { it.cancel() }

@@ -54,12 +54,14 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RemoveCircleOutline
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
@@ -69,6 +71,7 @@ import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
@@ -1079,6 +1082,7 @@ fun InventoryScreen(host: ViewerHost) {
                     InventoryAssetFilter.NOTECARDS to R.string.inventory_filter_notecards,
                     InventoryAssetFilter.TEXTURES to R.string.inventory_filter_textures,
                     InventoryAssetFilter.ANIMATIONS to R.string.inventory_filter_animations,
+                    InventoryAssetFilter.SETTINGS to R.string.inventory_filter_settings,
                 )
                 items(assetChipItems, key = { "asset_${it.first.name}" }) { (assetFilter, labelRes) ->
                     val selected = filterState.assetFilter == assetFilter && (assetFilter != InventoryAssetFilter.ALL || selectedAssetTypes.isEmpty())
@@ -1482,6 +1486,8 @@ fun InventoryScreen(host: ViewerHost) {
         }
     }
 
+    var confirmApplySettingsParcel by remember { mutableStateOf<InventoryItem?>(null) }
+
     // Long-press / More contextual ModalBottomSheet for folders & items
     activeSheetTarget?.let { target ->
         InventoryActionBottomSheet(
@@ -1606,7 +1612,106 @@ fun InventoryScreen(host: ViewerHost) {
                 activeSheetTarget = null
                 confirmEmptyTrash = true
             },
+            onApplySettingsLocally = { item ->
+                activeSheetTarget = null
+                uiScope.launch {
+                    try {
+                        val applied = host.applyInventorySettingsLocally(item)
+                        outfitNotice = if (applied != null) {
+                            "Applied \"${item.name}\" locally."
+                        } else {
+                            "Environment changes are restricted by RLVa."
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        outfitNotice = e.message ?: "Could not apply Settings asset."
+                    }
+                }
+            },
+            onApplySettingsToParcelRequest = { item ->
+                activeSheetTarget = null
+                confirmApplySettingsParcel = item
+            },
+            onOpenSettingsInEepEditor = { item ->
+                activeSheetTarget = null
+                if (!host.session.rlva.canSetEnvironment()) {
+                    outfitNotice = "Environment changes are restricted by RLVa."
+                } else {
+                    host.openEepEditorWithSettingsItem(item)
+                }
+            },
+            onUseSharedEnvironment = {
+                activeSheetTarget = null
+                if (!host.session.rlva.canSetEnvironment()) {
+                    outfitNotice = "Environment changes are restricted by RLVa."
+                } else {
+                    host.useSharedEnvironment()
+                    outfitNotice = "Restored shared region/parcel environment."
+                }
+            },
         )
+    }
+
+    confirmApplySettingsParcel?.let { settingsItem ->
+        val parcel by host.session.parcel.collectAsState()
+        val parcelName = parcel?.name?.takeIf { it.isNotBlank() } ?: "Current Parcel"
+        ThemedDialog(
+            title = stringResource(R.string.inventory_settings_confirm_parcel_title),
+            onDismissRequest = { confirmApplySettingsParcel = null },
+            dismissButton = {
+                ThemedButton(
+                    onClick = { confirmApplySettingsParcel = null },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("inventory_settings_parcel_cancel"),
+                ) {
+                    Text(stringResource(R.string.world_eep_editor_confirm_cancel))
+                }
+            },
+            confirmButton = {
+                ThemedButton(
+                    onClick = {
+                        val targetParcelId = parcel?.localId
+                        confirmApplySettingsParcel = null
+                        val resolved = inv.resolveItem(settingsItem)
+                        val assetId = resolved.assetId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+                        if (targetParcelId == null) {
+                            outfitNotice = "No active parcel found."
+                        } else if (assetId == null) {
+                            outfitNotice = "This Settings item has no valid asset UUID."
+                        } else {
+                            uiScope.launch {
+                                try {
+                                    val _ = host.session.applySettingsAssetToGrid(assetId, parcelLocalId = targetParcelId)
+                                    host.setPhototoolsSkyPreset(preset = "Region", activeAssetId = null)
+                                    outfitNotice = "Applied \"${settingsItem.name}\" to $parcelName."
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    outfitNotice = e.message ?: "Parcel EEP update failed."
+                                }
+                            }
+                        }
+                    },
+                    variant = ThemedButtonVariant.PRIMARY,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("inventory_settings_parcel_confirm"),
+                ) {
+                    Text(stringResource(R.string.world_eep_editor_confirm_apply))
+                }
+            },
+        ) {
+            Text(
+                stringResource(
+                    R.string.inventory_settings_confirm_parcel_body,
+                    settingsItem.name,
+                    parcelName,
+                ),
+            )
+        }
     }
 
     // Share Item / Folder Resident Picker Dialog
@@ -2663,6 +2768,8 @@ private fun ItemRow(
 
         InventoryActionLogic.ASSET_LINK_FOLDER -> Icons.Filled.Folder
 
+        InventoryActionLogic.ASSET_SETTINGS -> Icons.Filled.WbSunny
+
         else -> null
     }
     SafeListItem(
@@ -2788,11 +2895,21 @@ private fun InventoryActionBottomSheet(
     onMoveToTrash: (InventoryTarget) -> Unit,
     onDeletePermanentlyRequest: (InventoryTarget) -> Unit,
     onEmptyTrashRequest: () -> Unit,
+    onApplySettingsLocally: (InventoryItem) -> Unit = {},
+    onApplySettingsToParcelRequest: (InventoryItem) -> Unit = {},
+    onOpenSettingsInEepEditor: (InventoryItem) -> Unit = {},
+    onUseSharedEnvironment: () -> Unit = {},
 ) {
     val caps = remember(inv, target) { InventoryActionLogic.capabilitiesFor(inv, target) }
     val wornWearables by host.session.wornWearables.collectAsState()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsState()
     val activeGestures by host.session.activeGestures.collectAsState()
+    val parcel by host.session.parcel.collectAsState()
+    val rlvaEnabled by host.rlvaEnabled.collectAsState()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
+        rlvaEnabled && !host.session.rlva.canSetEnvironment()
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     val wornHeaderEntry = (target as? InventoryTarget.Item)?.let { t ->
@@ -2826,6 +2943,8 @@ private fun InventoryActionBottomSheet(
             InventoryActionLogic.ASSET_OBJECT,
             InventoryActionLogic.ASSET_MESH,
             -> Icons.Filled.Checkroom
+
+            InventoryActionLogic.ASSET_SETTINGS -> Icons.Filled.WbSunny
 
             else -> Icons.Filled.Inventory2
         }
@@ -3345,6 +3464,77 @@ private fun InventoryActionBottomSheet(
                                                 .onFailure { onOutfitNotice(it.message ?: "Not connected to Second Life.") }
                                         }
                                         .testTag("inventory_sheet_deactivate_gesture"),
+                                )
+                            }
+                        }
+
+                        InventoryActionLogic.ASSET_SETTINGS -> {
+                            if (caps.canUseItemActions) {
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.inventory_settings_apply_local)) },
+                                    supportingContent = {
+                                        Text(
+                                            stringResource(
+                                                if (envLockedByRlva) {
+                                                    R.string.world_phototools_sky_env_locked_rlva
+                                                } else {
+                                                    R.string.inventory_settings_apply_local_desc
+                                                },
+                                            ),
+                                        )
+                                    },
+                                    leadingContent = {
+                                        Icon(
+                                            Icons.Filled.WbSunny,
+                                            contentDescription = null,
+                                            tint = if (envLockedByRlva) {
+                                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                            } else {
+                                                MaterialTheme.colorScheme.primary
+                                            },
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(enabled = !envLockedByRlva, role = Role.Button) {
+                                            onApplySettingsLocally(resolved)
+                                        }
+                                        .testTag("inventory_sheet_settings_apply_local"),
+                                )
+                                if (parcel != null) {
+                                    SafeListItem(
+                                        headlineContent = { Text(stringResource(R.string.inventory_settings_apply_parcel)) },
+                                        supportingContent = { Text(stringResource(R.string.inventory_settings_apply_parcel_desc)) },
+                                        leadingContent = { Icon(Icons.Filled.LocationOn, contentDescription = null) },
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .clickable(role = Role.Button) {
+                                                onApplySettingsToParcelRequest(resolved)
+                                            }
+                                            .testTag("inventory_sheet_settings_apply_parcel"),
+                                    )
+                                }
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.inventory_settings_open_eep)) },
+                                    supportingContent = { Text(stringResource(R.string.inventory_settings_open_eep_desc)) },
+                                    leadingContent = { Icon(Icons.Filled.Tune, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(enabled = !envLockedByRlva, role = Role.Button) {
+                                            onOpenSettingsInEepEditor(resolved)
+                                        }
+                                        .testTag("inventory_sheet_settings_open_eep"),
+                                )
+                                SafeListItem(
+                                    headlineContent = { Text(stringResource(R.string.inventory_settings_use_shared)) },
+                                    supportingContent = { Text(stringResource(R.string.inventory_settings_use_shared_desc)) },
+                                    leadingContent = { Icon(Icons.Filled.Restore, contentDescription = null) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(enabled = !envLockedByRlva, role = Role.Button) {
+                                            onUseSharedEnvironment()
+                                        }
+                                        .testTag("inventory_sheet_settings_use_shared"),
                                 )
                             }
                         }

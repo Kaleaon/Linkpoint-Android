@@ -1,8 +1,154 @@
 package app.linkpoint.core.env
 
 import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.asLlsdList
+import app.linkpoint.core.llsd.asLlsdMap
 import kotlin.math.asin
 import kotlin.math.atan2
+
+/** Kind of EEP Settings asset (`AssetType = 56`). */
+enum class EnvironmentSettingsKind {
+    SKY,
+    WATER,
+    DAY_CYCLE,
+}
+
+/** Typed result of parsing an EEP Settings LLSD XML asset (`LLSettingsSky`, `LLSettingsWater`, or `LLSettingsDayCycle`). */
+sealed interface ParsedEnvironmentSettings {
+    val name: String
+    val kind: EnvironmentSettingsKind
+
+    data class SkySettings(
+        override val name: String,
+        val sky: Sky,
+    ) : ParsedEnvironmentSettings {
+        override val kind: EnvironmentSettingsKind get() = EnvironmentSettingsKind.SKY
+    }
+
+    data class WaterSettings(
+        override val name: String,
+        val water: Water,
+    ) : ParsedEnvironmentSettings {
+        override val kind: EnvironmentSettingsKind get() = EnvironmentSettingsKind.WATER
+    }
+
+    data class DayCycleSettings(
+        override val name: String,
+        val dayCycle: Map<String, Any?>,
+        val dayLength: Double = 14400.0,
+        val dayOffset: Double = 57600.0,
+    ) : ParsedEnvironmentSettings {
+        override val kind: EnvironmentSettingsKind get() = EnvironmentSettingsKind.DAY_CYCLE
+    }
+}
+
+/**
+ * Parses Second Life / OpenSim EEP Settings LLSD XML (`AssetType = 56`) into typed
+ * [ParsedEnvironmentSettings] models using [Env.normalizeSky] and [Env.normalizeWater].
+ */
+object EnvironmentSettingsParser {
+
+    fun parse(bytes: ByteArray): ParsedEnvironmentSettings {
+        if (bytes.isEmpty()) throw IllegalArgumentException("EEP settings payload is empty")
+        return parseXml(bytes.toString(Charsets.UTF_8))
+    }
+
+    fun parseXml(xml: String): ParsedEnvironmentSettings {
+        val trimmed = xml.trim()
+        if (trimmed.isEmpty() || !trimmed.startsWith("<")) {
+            throw IllegalArgumentException("Invalid EEP settings XML")
+        }
+        val parsed = try {
+            Llsd.parseXml(trimmed)
+        } catch (e: Exception) {
+            throw IllegalArgumentException("Malformed EEP settings XML: ${e.message ?: "parse error"}", e)
+        }
+        val root = parsed.asLlsdMap()
+            ?: throw IllegalArgumentException("EEP settings XML must contain a top-level LLSD map")
+        if (root.isEmpty()) {
+            throw IllegalArgumentException("EEP settings LLSD map is empty")
+        }
+
+        // Unwrap ExtEnvironment envelope if present (`environment` -> `day_cycle`).
+        val envEnvelope = root["environment"].asLlsdMap()
+        if (envEnvelope != null && envEnvelope["day_cycle"].asLlsdMap() != null) {
+            val cycle = envEnvelope["day_cycle"].asLlsdMap()!!
+            val dayLength = positiveFinite(envEnvelope["day_length"], 14400.0)
+            val dayOffset = finiteOrDefault(envEnvelope["day_offset"], 57600.0)
+            return parseDayCycle(cycle, dayLength = dayLength, dayOffset = dayOffset)
+        }
+
+        val rawType = (root["type"] as? String)?.trim()?.lowercase()
+        val inferredType = rawType ?: inferType(root)
+            ?: throw IllegalArgumentException("Unrecognized EEP settings payload (missing type and known keys)")
+
+        return when (inferredType) {
+            "sky" -> {
+                if (rawType == "sky" && root.size == 1) {
+                    throw IllegalArgumentException("EEP sky settings payload has no parameters")
+                }
+                val name = (root["name"] as? String)?.takeIf { it.isNotBlank() } ?: "Linkpoint Sky"
+                ParsedEnvironmentSettings.SkySettings(name = name, sky = Env.normalizeSky(root))
+            }
+
+            "water" -> {
+                if (rawType == "water" && root.size == 1) {
+                    throw IllegalArgumentException("EEP water settings payload has no parameters")
+                }
+                val name = (root["name"] as? String)?.takeIf { it.isNotBlank() } ?: "Linkpoint Water"
+                ParsedEnvironmentSettings.WaterSettings(name = name, water = Env.normalizeWater(root))
+            }
+
+            "daycycle", "day_cycle" -> {
+                val dayLength = positiveFinite(root["day_length"], 14400.0)
+                val dayOffset = finiteOrDefault(root["day_offset"], 57600.0)
+                parseDayCycle(root, dayLength = dayLength, dayOffset = dayOffset)
+            }
+
+            else -> throw IllegalArgumentException("Unsupported EEP settings type: $inferredType")
+        }
+    }
+
+    private fun parseDayCycle(
+        cycle: Map<String, Any?>,
+        dayLength: Double,
+        dayOffset: Double,
+    ): ParsedEnvironmentSettings.DayCycleSettings {
+        val frames = cycle["frames"].asLlsdMap()
+        val tracks = cycle["tracks"].asLlsdList()
+        val hasFrames = frames != null && frames.isNotEmpty()
+        val hasTrackEntries = tracks != null && tracks.any { track ->
+            track.asLlsdList()?.isNotEmpty() == true
+        }
+        if (!hasFrames && !hasTrackEntries) {
+            throw IllegalArgumentException("EEP day cycle settings payload has no frames or tracks")
+        }
+        val name = (cycle["name"] as? String)?.takeIf { it.isNotBlank() } ?: "Linkpoint Day Cycle"
+        return ParsedEnvironmentSettings.DayCycleSettings(
+            name = name,
+            dayCycle = cycle,
+            dayLength = dayLength,
+            dayOffset = dayOffset,
+        )
+    }
+
+    private fun inferType(root: Map<String, Any?>): String? = when {
+        root["tracks"].asLlsdList() != null && root["frames"].asLlsdMap() != null -> "daycycle"
+        root.containsKey("water_fog_color") || root.containsKey("waterFogColor") || root.containsKey("water_fog_density") -> "water"
+        root.containsKey("sunlight_color") || root.containsKey("sunlightColor") || root.containsKey("blue_horizon") || root.containsKey("blueHorizon") -> "sky"
+        else -> null
+    }
+
+    private fun positiveFinite(value: Any?, fallback: Double): Double {
+        val d = (value as? Number)?.toDouble() ?: (value as? String)?.toDoubleOrNull()
+        return if (d != null && d.isFinite() && d > 0.0) d else fallback
+    }
+
+    private fun finiteOrDefault(value: Any?, fallback: Double): Double {
+        val d = (value as? Number)?.toDouble() ?: (value as? String)?.toDoubleOrNull()
+        return if (d != null && d.isFinite()) d else fallback
+    }
+}
 
 /**
  * Serializes [Sky], [Water], and day cycles to LLSD XML (`LLSettingsSky` / `LLSettingsWater` /
