@@ -339,7 +339,7 @@ class ShellErgonomicsAndA11yContractTest {
         // 1. Split cockpit reopen button uses themed ThemedHudChip with 48dp touch target, not FilledTonalIconButton.
         val reopenBlock =
             rootSrc
-                .substringAfter("if (!isZen && availWidth >= 840.dp && !splitCockpitEnabled)")
+                .substringAfter("if (!isZen && canSplit && !splitCockpitEnabled)")
                 .substringBefore("NavDestination.INVENTORY ->")
         assertTrue("Reopen control must use ThemedHudChip", reopenBlock.contains("ThemedHudChip("))
         assertFalse("Reopen control must not use unthemed FilledTonalIconButton", reopenBlock.contains("FilledTonalIconButton("))

@@ -19,7 +19,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -46,6 +45,7 @@ class InventoryGiveAndFilterTest {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 150 }
         val agent: UUID = UUID.fromString("11111111-2222-3333-4444-555555555555")
         val imsReceived = CopyOnWriteArrayList<Incoming.InstantMessage>()
+        val imsSignal = TestSignal()
 
         @Volatile private var running = true
 
@@ -101,7 +101,10 @@ class InventoryGiveAndFilterTest {
 
                     Msg.ImprovedInstantMessage -> {
                         val parsed = Messages.parse(Msg.ImprovedInstantMessage, pkt.body)
-                        if (parsed is Incoming.InstantMessage) imsReceived += parsed
+                        if (parsed is Incoming.InstantMessage) {
+                            imsReceived += parsed
+                            imsSignal.signal()
+                        }
                     }
 
                     Msg.LogoutRequest -> {
@@ -177,15 +180,6 @@ class InventoryGiveAndFilterTest {
         override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
 
         override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = HttpResponse(404, ByteArray(0))
-    }
-
-    private suspend fun <T> eventually(timeoutMs: Long = 5_000L, check: () -> T?): T {
-        val deadline = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < deadline) {
-            check()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("Condition was not satisfied within ${timeoutMs}ms")
     }
 
     @Test
@@ -387,24 +381,20 @@ class InventoryGiveAndFilterTest {
                 ownerMask = InventoryItem.PERM_COPY or InventoryItem.PERM_TRANSFER,
             )
 
-            eventually {
-                val inv = session.inventory.value
-                if (inv.findItem(copyableId) != null &&
+            val _ = session.inventory.awaitState(timeoutMs = 5_000L, what = "all 4 inventory items") { inv ->
+                inv.findItem(copyableId) != null &&
                     inv.findItem(noCopyId) != null &&
                     inv.findItem(noTransferId) != null &&
                     inv.findItem(trashedId) != null
-                ) {
-                    Unit
-                } else {
-                    null
-                }
             }
 
             // 1. Copyable + transferable item sends INVENTORY_OFFERED and stays in inventory
             val copyableItem = session.inventory.value.findItem(copyableId)!!
             session.giveInventoryItem(copyableItem, recipient)
 
-            val firstIm = eventually { sim.imsReceived.firstOrNull { it.sessionId == copyableId } }
+            val firstIm = sim.imsSignal.awaitValue(timeoutMs = 5_000L, what = "copyable inventory offer IM") {
+                sim.imsReceived.firstOrNull { it.sessionId == copyableId }
+            }
             assertEquals(ImDialog.INVENTORY_OFFERED, firstIm.dialog)
             assertEquals("Welcome Hub", firstIm.message)
             assertEquals("Tester Resident", firstIm.fromName)
@@ -418,7 +408,9 @@ class InventoryGiveAndFilterTest {
             val noCopyItem = session.inventory.value.findItem(noCopyId)!!
             session.giveInventoryItem(noCopyItem, recipient)
 
-            val secondIm = eventually { sim.imsReceived.firstOrNull { it.sessionId == noCopyId } }
+            val secondIm = sim.imsSignal.awaitValue(timeoutMs = 5_000L, what = "no-copy inventory offer IM") {
+                sim.imsReceived.firstOrNull { it.sessionId == noCopyId }
+            }
             assertEquals(ImDialog.INVENTORY_OFFERED, secondIm.dialog)
             assertEquals("Rare Gacha Box", secondIm.message)
             assertArrayEquals(

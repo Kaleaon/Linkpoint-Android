@@ -25,8 +25,8 @@ class StackedWearablesUiContractTest {
             src.contains("wornWearables.entries") && src.contains(".flatMap { it.value }"),
         )
         assertTrue(
-            "OutfitsAndWornTab must call takeOffWearableItem(worn.itemId) for per-layer removal",
-            src.contains("host.session.takeOffWearableItem(worn.itemId)"),
+            "OutfitsAndWornTab must call takeOffWearableItemResult(worn.itemId) for per-layer removal",
+            src.contains("host.session.takeOffWearableItemResult(worn.itemId)"),
         )
         assertFalse(
             "OutfitsAppearanceScreen should no longer call whole-slot takeOffWearable from per-item rows",
@@ -53,12 +53,12 @@ class StackedWearablesUiContractTest {
         )
         assertTrue(
             "InventoryActionBottomSheet must pass replace = false for Add Layer and replace = true for Wear (Replace)",
-            src.contains("host.session.wearItem(item, replace = false)") &&
-                src.contains("host.session.wearItem(item, replace = true)"),
+            src.contains("host.session.wearItemResult(item, replace = false)") &&
+                src.contains("host.session.wearItemResult(item, replace = true)"),
         )
         assertTrue(
-            "InventoryActionBottomSheet must call takeOffWearableItem(wornEntry.itemId) for per-item removal",
-            src.contains("host.session.takeOffWearableItem(wornEntry.itemId)"),
+            "InventoryActionBottomSheet must call takeOffWearableItemResult(wornEntry.itemId) for per-item removal",
+            src.contains("host.session.takeOffWearableItemResult(wornEntry.itemId)"),
         )
     }
 }

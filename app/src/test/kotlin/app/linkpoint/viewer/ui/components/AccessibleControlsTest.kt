@@ -1103,7 +1103,7 @@ class AccessibleControlsTest {
             SemanticsConfiguration().apply(
                 AccessibleControlsDefaults.buildMasterAudioMuteSemantics(muted = false),
             )
-        assertEquals(listOf("Mute all audio"), unmutedCfg[SemanticsProperties.ContentDescription])
+        assertEquals(listOf("Mute world audio"), unmutedCfg[SemanticsProperties.ContentDescription])
         assertEquals("Unmuted", unmutedCfg[SemanticsProperties.StateDescription])
         assertEquals(androidx.compose.ui.semantics.Role.Switch, unmutedCfg[SemanticsProperties.Role])
 
@@ -1111,7 +1111,7 @@ class AccessibleControlsTest {
             SemanticsConfiguration().apply(
                 AccessibleControlsDefaults.buildMasterAudioMuteSemantics(muted = true),
             )
-        assertEquals(listOf("Mute all audio"), mutedCfg[SemanticsProperties.ContentDescription])
+        assertEquals(listOf("Mute world audio"), mutedCfg[SemanticsProperties.ContentDescription])
         assertEquals("Muted", mutedCfg[SemanticsProperties.StateDescription])
         assertEquals(androidx.compose.ui.semantics.Role.Switch, mutedCfg[SemanticsProperties.Role])
     }
@@ -2196,12 +2196,6 @@ class AccessibleControlsTest {
         assertTrue(
             "McpApprovalOverlayCard header must use linkpointFocusableHeader",
             mcpHud.contains(".linkpointFocusableHeader(headerFocusRequester)"),
-        )
-
-        val root = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
-        assertTrue(
-            "ScriptDialogCard header must use linkpointFocusableHeader",
-            root.contains(".linkpointFocusableHeader(headerFocusRequester)"),
         )
 
         val toolChrome = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt").readText()

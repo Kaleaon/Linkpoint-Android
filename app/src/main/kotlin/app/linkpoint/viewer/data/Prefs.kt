@@ -149,6 +149,9 @@ class Prefs(private val sp: SharedPreferences) {
     var voicePttToggleMode: Boolean
         get() = sp.getBoolean("voice_ptt_toggle_mode", false)
         set(v) = sp.edit { putBoolean("voice_ptt_toggle_mode", v) }
+    var autoSendDictatedChat: Boolean
+        get() = sp.getBoolean("auto_send_dictated_chat", false)
+        set(v) = sp.edit { putBoolean("auto_send_dictated_chat", v) }
     var customMusicUrl: String
         get() = sp.getString("custom_music_url", "") ?: ""
         set(v) = sp.edit { putString("custom_music_url", v.trim()) }
@@ -359,7 +362,10 @@ class Prefs(private val sp: SharedPreferences) {
         internal const val KEY_NOTIFY_PRIVATE_IM = "notify_private_im"
         internal const val KEY_NOTIFY_GROUP_CHAT = "notify_group_chat"
         internal const val KEY_NOTIFY_LOCAL_CHAT = "notify_local_chat"
+        internal const val KEY_NOTIFY_INVENTORY_OFFERS = "notify_inventory_offers"
         internal const val KEY_NOTIFY_WORLD_ALERTS = "notify_world_alerts"
+        internal const val KEY_NOTIFY_TONE_PREFIX = "notify_tone_"
+        internal const val KEY_NOTIFY_REVISION_PREFIX = "notify_channel_rev_"
         internal const val KEY_NOTIFY_CHAT_BUBBLES = "notify_chat_bubbles"
     }
 
@@ -385,12 +391,14 @@ class Prefs(private val sp: SharedPreferences) {
         val muteCrcPrefix = "mute_crc_${gridScope}_"
         val notifPrefix = "notifications_${gridScope}_"
         val safeTpKey = "recent_teleports_${cleanKey.replace(Regex("[^a-z0-9._-]"), "_").ifBlank { "default" }}"
+        val cachedFavPrefix = "cached_favorites_${ChatLogStore.sanitizeKey(cleanKey)}_"
         val matchingKeys = sp.all.keys.filter { storedKey ->
             storedKey.startsWith(mfaPrefix) ||
                 storedKey.startsWith(pwdPrefix) ||
                 storedKey.startsWith(muteRawPrefix) ||
                 storedKey.startsWith(muteCrcPrefix) ||
                 storedKey.startsWith(notifPrefix) ||
+                storedKey.startsWith(cachedFavPrefix) ||
                 storedKey == safeTpKey
         }
         val resetGrid = gridKey == cleanKey
@@ -888,10 +896,38 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean(KEY_NOTIFY_LOCAL_CHAT, false)
         set(v) = sp.edit { putBoolean(KEY_NOTIFY_LOCAL_CHAT, v) }
 
-    /** Post notifications for world alerts (lures, offers, script dialogs, alerts) while backgrounded. */
+    /** Post notifications for incoming inventory offers while backgrounded. */
+    var notifyInventoryOffers: Boolean
+        get() = sp.getBoolean(KEY_NOTIFY_INVENTORY_OFFERS, true)
+        set(v) = sp.edit { putBoolean(KEY_NOTIFY_INVENTORY_OFFERS, v) }
+
+    /** Post notifications for world alerts (lures, friend requests, script dialogs, alerts) while backgrounded. */
     var notifyWorldAlerts: Boolean
         get() = sp.getBoolean(KEY_NOTIFY_WORLD_ALERTS, true)
         set(v) = sp.edit { putBoolean(KEY_NOTIFY_WORLD_ALERTS, v) }
+
+    /** Custom notification tone URI for [channelId], or `null` for the system default notification sound. */
+    fun notificationToneUri(channelId: String): String? = sp.getString("$KEY_NOTIFY_TONE_PREFIX$channelId", null)?.takeIf { it.isNotBlank() }
+
+    /** Persists a custom notification tone URI for [channelId], or clears it back to system default when `null`/blank. */
+    fun setNotificationToneUri(channelId: String, uri: String?) {
+        val clean = uri?.trim()?.takeIf { it.isNotEmpty() }
+        sp.edit {
+            if (clean == null) {
+                remove("$KEY_NOTIFY_TONE_PREFIX$channelId")
+            } else {
+                putString("$KEY_NOTIFY_TONE_PREFIX$channelId", clean)
+            }
+        }
+    }
+
+    /** Active Android NotificationChannel revision counter (>= 1) for [channelId], incremented on tone changes. */
+    fun notificationChannelRevision(channelId: String): Int = sp.getInt("$KEY_NOTIFY_REVISION_PREFIX$channelId", 1).coerceAtLeast(1)
+
+    /** Persists the active Android NotificationChannel revision counter (>= 1) for [channelId]. */
+    fun setNotificationChannelRevision(channelId: String, revision: Int) {
+        sp.edit { putInt("$KEY_NOTIFY_REVISION_PREFIX$channelId", revision.coerceAtLeast(1)) }
+    }
 
     /** Publish Android Conversation Shortcuts and BubbleMetadata for Private IM and Group Chat notifications (API 30+). */
     var notifyChatBubbles: Boolean
@@ -983,11 +1019,12 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("aurora_progressive_avatar_streaming", true)
         set(v) = sp.edit { putBoolean("aurora_progressive_avatar_streaming", v) }
 
-    /** Saved quick hover-height offset in meters (`-0.50..+0.50`) per avatar UUID. */
-    fun avatarHoverHeight(avatarId: UUID): Float = sp.getFloat("avatar_hover_z_$avatarId", 0f).coerceIn(-0.5f, 0.5f)
+    /** Saved quick hover-height offset in meters (`-2.00..+2.00`) per avatar UUID. */
+    fun avatarHoverHeight(avatarId: UUID): Float = sp.getFloat("avatar_hover_z_$avatarId", 0f).coerceIn(-2.0f, 2.0f)
 
     fun setAvatarHoverHeight(avatarId: UUID, zMeters: Float) {
-        sp.edit { putFloat("avatar_hover_z_$avatarId", zMeters.coerceIn(-0.5f, 0.5f)) }
+        val clamped = if (zMeters.isFinite()) zMeters.coerceIn(-2.0f, 2.0f) else 0f
+        sp.edit { putFloat("avatar_hover_z_$avatarId", clamped) }
     }
 
     /** On-screen World movement pad mode (`DPAD` or `JOYSTICK`). */
@@ -1076,8 +1113,50 @@ class Prefs(private val sp: SharedPreferences) {
     fun removeSavedAccount(gridKey: String, residentName: String): List<SavedAccountProfile> {
         val targetId = SavedAccountProfile(gridKey, gridKey, residentName).normalizedIdentity()
         val updated = loadSavedAccounts().filterNot { it.normalizedIdentity() == targetId }
-        sp.edit { putString("saved_account_profiles", SavedAccountCodec.encode(updated)) }
+        val favKey = cachedFavoritesStorageKey(gridKey, residentName)
+        sp.edit {
+            putString("saved_account_profiles", SavedAccountCodec.encode(updated))
+            if (favKey != null) {
+                remove(favKey)
+            }
+        }
         return updated
+    }
+
+    private fun cachedFavoritesStorageKey(gridKey: String, residentName: String): String? {
+        val cleanGrid = gridKey.trim().lowercase(java.util.Locale.US)
+        val cleanName = residentName.trim()
+        if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
+        val safeGrid = ChatLogStore.sanitizeKey(cleanGrid)
+        val accountHash = AccountKey.of(cleanGrid, cleanName)
+        return "cached_favorites_${safeGrid}_$accountHash"
+    }
+
+    /** Per-account cached favorite landmarks resolved during connected sessions for LoginScreen. */
+    fun loadCachedFavoriteLandmarks(gridKey: String, residentName: String): List<CachedFavoriteLandmark> {
+        val key = cachedFavoritesStorageKey(gridKey, residentName) ?: return emptyList()
+        return CachedFavoriteLandmarkCodec.decode(sp.getString(key, null))
+    }
+
+    fun saveCachedFavoriteLandmarks(
+        gridKey: String,
+        residentName: String,
+        landmarks: List<CachedFavoriteLandmark>,
+    ) {
+        val key = cachedFavoritesStorageKey(gridKey, residentName) ?: return
+        val encoded = CachedFavoriteLandmarkCodec.encode(landmarks)
+        sp.edit {
+            if (encoded.isEmpty()) {
+                remove(key)
+            } else {
+                putString(key, encoded)
+            }
+        }
+    }
+
+    fun clearCachedFavoriteLandmarks(gridKey: String, residentName: String) {
+        val key = cachedFavoritesStorageKey(gridKey, residentName) ?: return
+        sp.edit { remove(key) }
     }
 
     // ---- Local MCP Server & Phase 1 Studio Preferences ----

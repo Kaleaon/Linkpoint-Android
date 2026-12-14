@@ -73,7 +73,7 @@ data class ConnectionNotificationStrings(
     val statusReconnecting: String = "Reconnecting…",
     val statusDisconnecting: String = "Disconnecting…",
     val statusDisconnected: String = "Disconnected",
-    val statusAudioMuted: String = "Audio muted",
+    val statusAudioMuted: String = "World audio muted",
     val statusVoiceActive: String = "Voice active",
     val statusMusicPlaying: String = "Music playing",
 ) {

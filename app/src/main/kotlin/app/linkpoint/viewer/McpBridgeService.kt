@@ -549,7 +549,7 @@ open class McpBridgeService : Service() {
     }
 
     internal open fun stopForegroundNotification() {
-        val _ = runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
+        val _ = runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
     }
 
     internal open fun requestStopSelf() {

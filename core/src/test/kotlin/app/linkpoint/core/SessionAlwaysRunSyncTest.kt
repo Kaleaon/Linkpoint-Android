@@ -5,7 +5,6 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.WireReader
-import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,6 +15,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 
 class SessionAlwaysRunSyncTest {
 
@@ -38,24 +38,14 @@ class SessionAlwaysRunSyncTest {
         raw = emptyMap(),
     )
 
-    private fun alwaysRunFlags(sim: FakeSim): List<Boolean> =
-        sim.packets
-            .filter { it.first == Msg.SetAlwaysRun }
-            .map { (_, body) ->
-                val r = WireReader(body)
-                r.uuid() // agentId
-                r.uuid() // sessionId
-                r.bool()
-            }
-
-    private suspend fun <T> eventually(timeoutMs: Long = 5000, f: () -> T?): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
+    private fun alwaysRunFlags(sim: FakeSim): List<Boolean> = sim.packets
+        .filter { it.first == Msg.SetAlwaysRun }
+        .map { (_, body) ->
+            val r = WireReader(body)
+            r.uuid() // agentId
+            r.uuid() // sessionId
+            r.bool()
         }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
-    }
 
     @Test
     fun transientFastMovementSyncsSetAlwaysRunOnTransitionsWithoutOverwritingUserPreference() = runBlocking {
@@ -78,7 +68,7 @@ class SessionAlwaysRunSyncTest {
                 repeat(4) {
                     session.setMovement(forward = 1, strafe = 0, fast = true)
                 }
-                eventually { alwaysRunFlags(sim).takeIf { it.isNotEmpty() } }
+                val _ = sim.awaitState(what = "1st SetAlwaysRun") { alwaysRunFlags(it).takeIf { f -> f.isNotEmpty() } }
                 delay(80)
                 assertEquals(listOf(true), alwaysRunFlags(sim))
                 assertFalse("Transient fast movement must not overwrite persistent alwaysRun", session.alwaysRun.value)
@@ -88,16 +78,16 @@ class SessionAlwaysRunSyncTest {
                 repeat(3) {
                     session.setMovement(forward = 1, strafe = 0, fast = false)
                 }
-                eventually { alwaysRunFlags(sim).takeIf { it.size >= 2 } }
+                val _ = sim.awaitState(what = "2nd SetAlwaysRun") { alwaysRunFlags(it).takeIf { f -> f.size >= 2 } }
                 delay(80)
                 assertEquals(listOf(true, false), alwaysRunFlags(sim))
                 assertFalse(session.locomotion.value.isRunning)
 
                 // Stopping movement while fast=true still clears transient run state.
                 session.setMovement(forward = 1, strafe = 0, fast = true)
-                eventually { alwaysRunFlags(sim).takeIf { it.size >= 3 } }
+                val _ = sim.awaitState(what = "3rd SetAlwaysRun") { alwaysRunFlags(it).takeIf { f -> f.size >= 3 } }
                 session.setMovement(forward = 0, strafe = 0, fast = true)
-                eventually { alwaysRunFlags(sim).takeIf { it.size >= 4 } }
+                val _ = sim.awaitState(what = "4th SetAlwaysRun") { alwaysRunFlags(it).takeIf { f -> f.size >= 4 } }
                 delay(80)
                 assertEquals(listOf(true, false, true, false), alwaysRunFlags(sim))
             } finally {
@@ -118,7 +108,7 @@ class SessionAlwaysRunSyncTest {
 
                 // Enable persistent Always Run -> sends SetAlwaysRun(true) once.
                 session.setAlwaysRun(true)
-                eventually { alwaysRunFlags(sim).takeIf { it.size == 1 } }
+                val _ = sim.awaitState(what = "persistent SetAlwaysRun(true)") { alwaysRunFlags(it).takeIf { f -> f.size == 1 } }
                 assertEquals(listOf(true), alwaysRunFlags(sim))
                 assertTrue(session.alwaysRun.value)
 
@@ -131,13 +121,13 @@ class SessionAlwaysRunSyncTest {
 
                 // Turn off persistent Always Run -> sends SetAlwaysRun(false) once.
                 session.setAlwaysRun(false)
-                eventually { alwaysRunFlags(sim).takeIf { it.size == 2 } }
+                val _ = sim.awaitState(what = "persistent SetAlwaysRun(false)") { alwaysRunFlags(it).takeIf { f -> f.size == 2 } }
                 assertEquals(listOf(true, false), alwaysRunFlags(sim))
                 assertFalse(session.alwaysRun.value)
 
                 // Start transient run, then logout -> transient run state is cleared on disconnect.
                 session.setMovement(forward = 1, strafe = 0, fast = true)
-                eventually { alwaysRunFlags(sim).takeIf { it.size == 3 } }
+                val _ = sim.awaitState(what = "transient SetAlwaysRun(true)") { alwaysRunFlags(it).takeIf { f -> f.size == 3 } }
                 session.logout()
                 assertEquals(ConnectionState.DISCONNECTED, session.state.value)
 
