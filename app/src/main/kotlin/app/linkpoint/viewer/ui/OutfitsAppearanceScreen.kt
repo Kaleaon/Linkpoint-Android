@@ -873,7 +873,10 @@ private fun AppearanceEditorTab(
     val wearableLoadFailed = slotLoadState is WearableLoadState.LoadFailed
     val activeWearable = editorState.activeWearableFor(selectedSlot)
     val isSlotDirty = editorState.isSlotDirty(selectedSlot)
-    val canModify = wornEntry != null && host.session.canModifyWearable(selectedSlot)
+    val canModify =
+        wornEntry != null &&
+            host.session.canModifyWearable(selectedSlot) &&
+            (activeWearable?.permissions?.isModifiable != false)
     val canSaveInPlace =
         BodyShapeEditorLogic.canSaveWearableInPlace(
             loadState = slotLoadState,

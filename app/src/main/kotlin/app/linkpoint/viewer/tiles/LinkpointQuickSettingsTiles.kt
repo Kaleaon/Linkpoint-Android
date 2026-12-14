@@ -7,6 +7,7 @@ import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import androidx.annotation.DrawableRes
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.R
@@ -128,10 +129,11 @@ internal fun handleVoiceMuteTileClick(
 /** Pure click handler for the Away / Busy tile; returns the target [PresenceStatus] or `null` if offline. */
 internal fun handleAwayTileClick(
     snapshot: SessionPresenceSnapshot,
+    isSessionConnected: Boolean = true,
     onSetPresenceStatus: (PresenceStatus) -> Unit,
 ): PresenceStatus? {
     val normalized = snapshot.normalized()
-    if (!normalized.connected) return null
+    if (!normalized.connected || !isSessionConnected) return null
     val next = nextAwayToggleStatus(normalized.presenceStatus)
     onSetPresenceStatus(next)
     return next
@@ -154,10 +156,7 @@ internal fun requestQuickSettingsTilesRefresh(context: Context) {
     }
 }
 
-private fun TileService.resolveEffectiveSnapshot(): SessionPresenceSnapshot {
-    if (!ViewerService.isRunning) return SessionPresenceSnapshot.OFFLINE
-    return SessionPresenceStore.read(this)
-}
+private fun TileService.resolveEffectiveSnapshot(): SessionPresenceSnapshot = SessionPresenceStore.readEffective(this, ViewerService.isRunning)
 
 private fun TileService.resolveViewerHost(): ViewerHost? = (application as? LinkpointApp)?.let { app ->
     runCatching { app.host }.getOrNull()
@@ -220,7 +219,11 @@ class LinkpointAwayTileService : TileService() {
         super.onClick()
         val current = resolveEffectiveSnapshot()
         val host = resolveViewerHost()
-        val nextStatus = handleAwayTileClick(current) { target ->
+        val liveConnected = host?.session?.state?.value == ConnectionState.CONNECTED
+        val nextStatus = handleAwayTileClick(
+            snapshot = current,
+            isSessionConnected = liveConnected,
+        ) { target ->
             host?.setPresenceStatus(target)
         }
         if (nextStatus != null) {
@@ -228,6 +231,9 @@ class LinkpointAwayTileService : TileService() {
             val _ = SessionPresenceStore.publish(this, updated, forceImmediate = true)
             qsTile?.applyModel(this, mapAwayTileState(updated))
         } else {
+            if (!liveConnected && current.connected) {
+                val _ = SessionPresenceStore.publish(this, SessionPresenceSnapshot.OFFLINE, forceImmediate = true)
+            }
             syncTile()
         }
     }

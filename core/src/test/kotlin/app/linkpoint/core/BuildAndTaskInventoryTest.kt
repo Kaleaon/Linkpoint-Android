@@ -192,6 +192,55 @@ class BuildAndTaskInventoryTest {
     }
 
     @Test
+    fun taskInventoryParserExtractsNextOwnerMaskFromSecondLifeFormat() {
+        val copyItemId = UUID.randomUUID()
+        val noCopyItemId = UUID.randomUUID()
+        val raw = """
+            inv_object	0
+            {
+            	obj_id	00000000-0000-0000-0000-000000000001
+            }
+            inv_item	0
+            {
+            	item_id	$copyItemId
+            	parent_id	00000000-0000-0000-0000-000000000001
+            	type	object
+            	inv_type	object
+            	name	Copyable Jacket|
+            	permissions 0
+            	{
+            		base_mask	7fffffff
+            		owner_mask	0008e000
+            		group_mask	00000000
+            		everyone_mask	00000000
+            		next_owner_mask	0000c000
+            	}
+            }
+            inv_item	0
+            {
+            	item_id	$noCopyItemId
+            	parent_id	00000000-0000-0000-0000-000000000001
+            	type	object
+            	inv_type	object
+            	name	No-Copy Hat|
+            	permissions 0
+            	{
+            		base_mask	7fffffff
+            		owner_mask	00082000
+            		next_owner_mask	00002000
+            	}
+            }
+        """.trimIndent()
+
+        val byId = TaskInventoryParser.parse(raw).associateBy { it.itemId }
+        assertEquals(2, byId.size)
+        assertEquals(0x0008e000L, byId.getValue(copyItemId).ownerMask)
+        assertEquals(0x0000c000L, byId.getValue(copyItemId).nextOwnerMask)
+        assertEquals(0x00082000L, byId.getValue(noCopyItemId).ownerMask)
+        assertEquals(0x00002000L, byId.getValue(noCopyItemId).nextOwnerMask)
+    }
+
+    @Test
     fun objectBuildAndTaskInventoryMessagesEncodeAndDecode() {
         val agentId = UUID.randomUUID()
         val sessionId = UUID.randomUUID()
