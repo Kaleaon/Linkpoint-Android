@@ -1773,6 +1773,62 @@ class AppearanceBakeCoordinatorTest {
     }
 
     @Test
+    fun requestLegacySyncIfNotSsaSkipsWhenSsaEnabledAndDispatchesWhenDisabled() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val ssaPosts = AtomicInteger(0)
+        val legacyCalls = CopyOnWriteArrayList<Pair<Boolean, Set<Int>>>()
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ) = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                ssaPosts.incrementAndGet()
+                return HttpResponse(200, Llsd.toXml(mapOf("success" to true, "cof_version" to 1)).toByteArray())
+            }
+        }
+        val coordinator = AppearanceBakeCoordinator(
+            http = http,
+            scope = scope,
+            cofVersionProvider = { 1 },
+            refreshCof = { 1 },
+            sendLegacyAppearance = {},
+            isConnected = { true },
+            debounceMs = 20L,
+            onLegacyAppearanceWithIndices = { isRebake, indices ->
+                legacyCalls += isRebake to indices
+            },
+        )
+        try {
+            // When SSA is enabled, requestLegacySyncIfNotSsa must trigger neither SSA nor legacy sync.
+            coordinator.configureRegion(updateAvatarAppearanceUrl = "http://sim.test/caps/update-appearance", centralBakeVersion = 1)
+            coordinator.requestLegacySyncIfNotSsa()
+            delay(80L)
+            assertEquals("SSA bake must not run on legacy-only sync", 0, ssaPosts.get())
+            assertTrue("Legacy sync must not run while SSA is enabled", legacyCalls.isEmpty())
+
+            // When SSA is disabled, requestLegacySyncIfNotSsa dispatches immediately.
+            coordinator.configureRegion(updateAvatarAppearanceUrl = null, centralBakeVersion = 0)
+            coordinator.requestLegacySyncIfNotSsa()
+            assertEquals(listOf(false to emptySet<Int>()), legacyCalls.toList())
+            assertEquals(0, ssaPosts.get())
+        } finally {
+            coordinator.onDisconnected()
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun onRegionChangingAndDisconnectCancelInFlightBakeAndEmitIdle() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val states = CopyOnWriteArrayList<AppearanceSyncState>()
