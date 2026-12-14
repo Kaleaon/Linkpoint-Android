@@ -168,6 +168,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
@@ -211,10 +212,16 @@ fun LinkpointApp(host: ViewerHost) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 val state by host.session.state.collectAsState()
                 val isInPip by host.isInPictureInPictureMode.collectAsState()
-                when (state) {
-                    ConnectionState.DISCONNECTED -> LoginScreen(host)
-                    ConnectionState.CONNECTING, ConnectionState.LOGGING_OUT -> ConnectingScreen(host, state)
-                    ConnectionState.CONNECTED, ConnectionState.RECONNECTING -> Main(host, state, isInPip)
+                val worldSession by host.worldSession.collectAsState()
+                when {
+                    worldSession != null -> PlanetScreen(host, worldSession!!)
+
+                    state == ConnectionState.DISCONNECTED -> LoginScreen(host)
+
+                    state == ConnectionState.CONNECTING || state == ConnectionState.LOGGING_OUT ->
+                        ConnectingScreen(host, state)
+
+                    else -> Main(host, state, isInPip)
                 }
                 if (state != ConnectionState.DISCONNECTED && !isInPip) {
                     CrashDetectedDialog(host)
@@ -548,15 +555,10 @@ private fun Main(
                             activeWorldToolName = shellActiveWorldTool,
                             activePeopleHubTab = shellActivePeopleHubTab,
                         )
-                        if (!isZen &&
-                            shellSubViewKey != null &&
-                            shellSubViewKey != ScreenSubViewRegistry.SCREEN_WORLD &&
-                            shellSubViewKey != ScreenSubViewRegistry.SCREEN_BUILD
-                        ) {
+                        if (!isZen) {
                             SubViewBarHost(
                                 host = host,
                                 screenKey = shellSubViewKey,
-                                hideOnLcars = true,
                             )
                         }
                         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -1743,6 +1745,7 @@ internal fun HeaderActionIcons(
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.linkpointHeading(),
                         )
                         Text(
                             text = "$gridLabel · ${presenceStatus.label} · $balance",
@@ -2673,7 +2676,7 @@ private fun LcarsSplitFrameShell(
                                 activeWorldToolName = activeWorldToolName,
                                 activePeopleHubTab = activePeopleHubTab,
                             )
-                            val subEntries = if (subViewKey != null) {
+                            val subEntries = if (subViewKey != null && ScreenSubViewRegistry.hasLiveShellConsumer(subViewKey)) {
                                 host.subViews.entriesFor(subViewKey)
                             } else {
                                 emptyList()
@@ -2811,6 +2814,7 @@ private fun MetroPivotShell(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
     ShellScaffoldFrame(
         state = state,
         containerColor = cs.background,
@@ -2872,7 +2876,7 @@ private fun MetroPivotShell(
                                     lineHeight = 34.sp,
                                     fontWeight = FontWeight.Light,
                                     letterSpacing = (-0.5).sp,
-                                    color = if (active) cs.onBackground else cs.onBackground.copy(alpha = 0.36f),
+                                    color = if (active) cs.onBackground else lp.mutedTabOnBackground,
                                     maxLines = 1,
                                 )
                                 LinkpointBadge(
@@ -3705,34 +3709,46 @@ fun ScriptDialogCard(host: ViewerHost) {
 }
 
 /**
- * Reusable sub-view bar host shared by the top-level shell and [AdaptiveSplitCockpitPane].
- * Preserves localized labels, unread badges, and `testTag` contracts for every
- * [ScreenSubViewRegistry] screen key.
+ * Shared segmented sub-view bar host used by both the main shell and [AdaptiveSplitCockpitPane].
+ * Only renders when [screenKey] is in [ScreenSubViewRegistry.LIVE_SHELL_SCREENS] so screens with
+ * local tabs or single-list layouts never display inert or duplicate bars.
  */
 @Composable
 internal fun SubViewBarHost(
     host: ViewerHost,
-    screenKey: String,
+    screenKey: String?,
     modifier: Modifier = Modifier,
     hideOnLcars: Boolean = true,
 ) {
+    if (screenKey == null || !ScreenSubViewRegistry.hasLiveShellConsumer(screenKey)) return
     val subEntries = remember(screenKey) { host.subViews.entriesFor(screenKey) }
     if (subEntries.isEmpty()) return
+
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
     val activeSubId = subViewSelections[screenKey] ?: subEntries.first().id
-    val session = host.session
-    val chatUnread by session.chatUnreadState.collectAsState()
-    val unreadNotices by session.unreadNoticeCount.collectAsState()
-    val unreadLocal = chatUnread.localCount
-    val unreadImTotal = chatUnread.imTotal
-    val unreadGroupTotal = chatUnread.groupTotal + unreadNotices
+    val isChat = screenKey == ScreenSubViewRegistry.SCREEN_CHAT
+    val unreadLocal: Int
+    val unreadImTotal: Int
+    val unreadGroupTotal: Int
+    if (isChat) {
+        val chatUnread by host.session.chatUnreadState.collectAsState()
+        val unreadNotices by host.session.unreadNoticeCount.collectAsState()
+        unreadLocal = chatUnread.localCount
+        unreadImTotal = chatUnread.imTotal
+        unreadGroupTotal = chatUnread.groupTotal + unreadNotices
+    } else {
+        unreadLocal = 0
+        unreadImTotal = 0
+        unreadGroupTotal = 0
+    }
+
     ThemedSegmentedSubViewBar(
         entries = subEntries,
         selectedId = activeSubId,
         onSelect = { selected ->
             host.subViews.select(screenKey, selected)
-            if (screenKey == ScreenSubViewRegistry.SCREEN_CHAT && selected == "local") {
-                session.markLocalChatRead()
+            if (isChat && selected == "local") {
+                host.session.markLocalChatRead()
             }
         },
         modifier = modifier,
@@ -3754,7 +3770,7 @@ internal fun SubViewBarHost(
             }
         },
         badgeCountProvider = { entry ->
-            if (screenKey == ScreenSubViewRegistry.SCREEN_CHAT) {
+            if (isChat) {
                 when (entry.id) {
                     "local" -> unreadLocal
                     "im" -> unreadImTotal
@@ -3765,7 +3781,7 @@ internal fun SubViewBarHost(
             }
         },
         badgeTagProvider = { entry ->
-            if (screenKey == ScreenSubViewRegistry.SCREEN_CHAT) {
+            if (isChat) {
                 when (entry.id) {
                     "local" -> "chat_tab_local_badge"
                     "im" -> "chat_tab_messages_badge"
@@ -3815,6 +3831,7 @@ internal fun resolveSubViewKey(
     NavDestination.FRIENDS -> when (activePeopleHubTab) {
         PeopleHubTab.NEARBY.name -> ScreenSubViewRegistry.SCREEN_RADAR
         PeopleHubTab.GROUPS.name -> ScreenSubViewRegistry.SCREEN_GROUPS
+        PeopleHubTab.CONTACTS.name -> null
         else -> ScreenSubViewRegistry.SCREEN_PEOPLE
     }
 

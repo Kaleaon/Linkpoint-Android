@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -195,6 +196,35 @@ internal fun shouldRouteChatTriggerToDockedCockpit(
 ): Boolean = currentTab == Tab.WORLD && splitCockpitAvailable
 
 /**
+ * Resolves the live [ScreenSubViewRegistry] key for the active docked [SplitCockpitPane],
+ * returning `null` for panes that own their own tabs or have no sub-views.
+ */
+internal fun resolveSplitCockpitSubViewKey(
+    pane: SplitCockpitPane,
+    activePeopleHubTab: String? = null,
+): String? = when (pane) {
+    SplitCockpitPane.CHAT -> ScreenSubViewRegistry.SCREEN_CHAT
+
+    SplitCockpitPane.PEOPLE -> when (activePeopleHubTab) {
+        PeopleHubTab.NEARBY.name -> ScreenSubViewRegistry.SCREEN_RADAR
+        PeopleHubTab.GROUPS.name, PeopleHubTab.CONTACTS.name -> null
+        else -> ScreenSubViewRegistry.SCREEN_PEOPLE
+    }
+
+    SplitCockpitPane.MAP -> ScreenSubViewRegistry.SCREEN_MAP
+
+    SplitCockpitPane.OUTFITS -> ScreenSubViewRegistry.SCREEN_OUTFITS
+
+    SplitCockpitPane.INVENTORY,
+    SplitCockpitPane.SEARCH,
+    SplitCockpitPane.VOICE,
+    SplitCockpitPane.OBJECTS,
+    SplitCockpitPane.PARCEL,
+    SplitCockpitPane.SOUND,
+    -> null
+}
+
+/**
  * Adaptive Tablet & Foldable Split-Screen Cockpit supporting pane docked beside the live 3D
  * `WorldScreen`. Wrapped in [ThemedToolPanel] and driven by [LocalLinkpointLook] so all 21
  * Linkpoint Layout Packs render native borders, headers, dividers, and embedded sub-view bars.
@@ -211,7 +241,10 @@ fun AdaptiveSplitCockpitPane(
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val activePeopleHubTab by host.activePeopleHubTab.collectAsState()
-    val subViewKey = selected.toSubViewScreenKey(activePeopleHubTab)
+    val cockpitSubViewKey = resolveSplitCockpitSubViewKey(
+        pane = selected,
+        activePeopleHubTab = activePeopleHubTab,
+    )
     var toolsMenuExpanded by remember { mutableStateOf(false) }
 
     ThemedToolPanel(
@@ -332,12 +365,13 @@ fun AdaptiveSplitCockpitPane(
         },
         modifier = modifier.testTag("adaptive_split_cockpit_pane"),
     ) {
-        if (subViewKey != null) {
+        if (ScreenSubViewRegistry.hasLiveShellConsumer(cockpitSubViewKey)) {
             SubViewBarHost(
                 host = host,
-                screenKey = subViewKey,
+                screenKey = cockpitSubViewKey,
                 hideOnLcars = false,
             )
+            HorizontalDivider(color = cs.outlineVariant)
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (selected) {
