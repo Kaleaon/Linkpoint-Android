@@ -769,8 +769,24 @@ class SessionFlightStateTest {
             AvatarAnimations.inferPostureState(listOf(jump)),
         )
         assertEquals(
-            AvatarAnimations.InferredPostureState(isJumping = true),
+            AvatarAnimations.InferredPostureState(isPreJumping = true),
             AvatarAnimations.inferPostureState(listOf(preJump)),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(isLanding = true),
+            AvatarAnimations.inferPostureState(listOf(UUID.fromString("7a17b059-12b2-41b1-570a-186368b6aa6f"))),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(isSoftLanding = true),
+            AvatarAnimations.inferPostureState(listOf(UUID.fromString("f4f00d6e-b9fe-9292-f4cb-0ae06ea58d57"))),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(isFlyingSlow = true),
+            AvatarAnimations.inferPostureState(listOf(UUID.fromString("2b5a38b2-5e00-3a97-a495-4c826bc443e6"))),
+        )
+        assertEquals(
+            AvatarAnimations.InferredPostureState(isTyping = true),
+            AvatarAnimations.inferPostureState(listOf(AvatarAnimations.TYPE_ANIM_ID)),
         )
         assertEquals(
             AvatarAnimations.InferredPostureState(isCrouching = true),

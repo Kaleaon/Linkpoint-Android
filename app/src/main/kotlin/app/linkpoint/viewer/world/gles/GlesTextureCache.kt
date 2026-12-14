@@ -10,6 +10,7 @@ import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.image.TextureOps
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
+import app.linkpoint.core.scene.PredictiveTextureUsageHint
 import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.world.NativeBufferPool
 import app.linkpoint.viewer.world.NativeTextureCompressor
@@ -210,6 +211,7 @@ internal class GlesTextureCache(
         maxUploadsPerFrame = MAX_UPLOADS_PER_FRAME,
         maxPreloadUploadsPerFrame = MAX_PRELOAD_UPLOADS_PER_FRAME,
         maxUploadBytesPerFrame = MAX_UPLOAD_BYTES_PER_FRAME,
+        forceLinearColorSpace = true,
     )
     val uploadsDeferredThisFrame: Boolean
         get() = coordinator.uploadsDeferredThisFrame
@@ -309,7 +311,18 @@ internal class GlesTextureCache(
         resident: Boolean,
     ) = coordinator.markResidentFullForTest(id, resident)
 
+    /** Record a predictive prefetch hint (normalized to [TextureColorSpace.LINEAR] on OpenGL ES). */
+    fun recordPrefetchHint(
+        id: UUID,
+        usageHint: PredictiveTextureUsageHint,
+    ) = coordinator.recordPrefetchHint(id, usageHint)
+
     fun warmPreviewMip(id: UUID): Boolean = coordinator.warmPreviewMip(id)
+
+    fun warmPreviewMip(
+        id: UUID,
+        usageHint: PredictiveTextureUsageHint,
+    ): Boolean = coordinator.warmPreviewMip(id, usageHint)
 
     fun get(
         id: UUID,

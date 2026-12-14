@@ -4,7 +4,34 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.Locale
 import java.util.UUID
+
+/** Normalized grid and account identity scoping queued chat and direct replies to a single session. */
+data class ChatSessionScope(
+    val gridKey: String,
+    val accountId: UUID,
+) {
+    val normalizedGridKey: String
+        get() = OutboundChatQueue.normalizeGridKey(gridKey).orEmpty()
+
+    fun matches(other: ChatSessionScope?): Boolean {
+        if (other == null) return false
+        val leftGrid = OutboundChatQueue.normalizeGridKey(gridKey) ?: return false
+        val rightGrid = OutboundChatQueue.normalizeGridKey(other.gridKey) ?: return false
+        return leftGrid == rightGrid && accountId == other.accountId
+    }
+
+    companion object {
+        fun normalizeGridKey(raw: String?): String? = OutboundChatQueue.normalizeGridKey(raw)
+
+        fun ofOrNull(gridKey: String?, accountId: UUID?): ChatSessionScope? {
+            val normalizedGrid = OutboundChatQueue.normalizeGridKey(gridKey) ?: return null
+            val resolvedAccount = accountId ?: return null
+            return ChatSessionScope(gridKey = normalizedGrid, accountId = resolvedAccount)
+        }
+    }
+}
 
 /** Typed destination for a queued outbound text chat or IM message. */
 sealed interface OutboundChatTarget {
@@ -39,6 +66,8 @@ data class QueuedChatMessage(
     val target: OutboundChatTarget,
     val text: String,
     val enqueuedAtMs: Long,
+    val gridKey: String? = null,
+    val accountId: UUID? = null,
     val status: QueuedChatStatus = QueuedChatStatus.PENDING,
     val failureReason: String? = null,
 )
@@ -49,6 +78,7 @@ data class OutboundChatFlushReport(
     val failedIds: List<String> = emptyList(),
     val expiredIds: List<String> = emptyList(),
     val discardedRegionMismatchIds: List<String> = emptyList(),
+    val discardedScopeMismatchIds: List<String> = emptyList(),
     val deferredCount: Int = 0,
 )
 
@@ -82,12 +112,19 @@ class OutboundChatQueue(
     val pendingMessages: StateFlow<List<QueuedChatMessage>> = _pendingMessages.asStateFlow()
 
     /**
-     * Enqueues a trimmed, non-blank message. Prunes expired pending entries first and rejects
-     * (returns `null`) if [text] is blank or the queue is already at [maxItems].
+     * Enqueues a trimmed, non-blank message tagged with optional [gridKey] and [accountId]
+     * session scope. Prunes expired pending entries first and rejects (returns `null`) if [text]
+     * is blank or the queue is already at [maxItems].
      */
-    fun enqueue(target: OutboundChatTarget, text: String): QueuedChatMessage? {
+    fun enqueue(
+        target: OutboundChatTarget,
+        text: String,
+        gridKey: String? = null,
+        accountId: UUID? = null,
+    ): QueuedChatMessage? {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return null
+        val normalizedGridKey = normalizeGridKey(gridKey)
         val now = clock()
         synchronized(lock) {
             pruneExpiredLocked(now)
@@ -97,6 +134,8 @@ class OutboundChatQueue(
                 target = target,
                 text = trimmed,
                 enqueuedAtMs = now,
+                gridKey = normalizedGridKey,
+                accountId = accountId,
                 status = QueuedChatStatus.PENDING,
             )
             entries.add(entry)
@@ -140,6 +179,9 @@ class OutboundChatQueue(
      * Flushes all [QueuedChatStatus.PENDING] items in strict FIFO order without duplicate dispatch.
      *
      * - Expired items (age > [ttlMs]) are discarded and reported in [OutboundChatFlushReport.expiredIds].
+     * - Items whose recorded [QueuedChatMessage.gridKey] or [QueuedChatMessage.accountId] does not
+     *   match [currentGridKey] / [currentAccountId] are discarded and reported in
+     *   [OutboundChatFlushReport.discardedScopeMismatchIds].
      * - Queued [OutboundChatTarget.LocalChat] items whose recorded `regionName` does not match
      *   [currentRegionName] (case-insensitive) are discarded as stale and reported in
      *   [OutboundChatFlushReport.discardedRegionMismatchIds].
@@ -150,14 +192,18 @@ class OutboundChatQueue(
      */
     fun flush(
         currentRegionName: String? = null,
+        currentGridKey: String? = null,
+        currentAccountId: UUID? = null,
         isStillConnected: () -> Boolean = { true },
         dispatch: (QueuedChatMessage) -> Unit,
     ): OutboundChatFlushReport {
         val normalizedRegion = currentRegionName?.trim()?.takeIf { it.isNotEmpty() }
+        val normalizedGridKey = normalizeGridKey(currentGridKey)
         val sentIds = mutableListOf<String>()
         val failedIds = mutableListOf<String>()
         val expiredIds = mutableListOf<String>()
         val discardedRegionIds = mutableListOf<String>()
+        val discardedScopeIds = mutableListOf<String>()
 
         synchronized(flushLock) {
             while (true) {
@@ -173,7 +219,12 @@ class OutboundChatQueue(
                         null
                     } else {
                         val candidate = entries[idx]
-                        if (isStaleLocalChatForRegion(candidate.target, normalizedRegion)) {
+                        if (isScopeMismatch(candidate, normalizedGridKey, currentAccountId)) {
+                            entries.removeAt(idx)
+                            discardedScopeIds += candidate.clientId
+                            publishLocked()
+                            SKIPPED_SENTINEL
+                        } else if (isStaleLocalChatForRegion(candidate.target, normalizedRegion)) {
                             entries.removeAt(idx)
                             discardedRegionIds += candidate.clientId
                             publishLocked()
@@ -238,9 +289,30 @@ class OutboundChatQueue(
                 failedIds = failedIds,
                 expiredIds = expiredIds,
                 discardedRegionMismatchIds = discardedRegionIds,
+                discardedScopeMismatchIds = discardedScopeIds,
                 deferredCount = remainingPending,
             )
         }
+    }
+
+    private fun isScopeMismatch(
+        entry: QueuedChatMessage,
+        normalizedCurrentGridKey: String?,
+        currentAccountId: UUID?,
+    ): Boolean {
+        val entryGrid = normalizeGridKey(entry.gridKey)
+        val entryAccount = entry.accountId
+        if (normalizedCurrentGridKey != null || entryGrid != null) {
+            if (entryGrid == null || normalizedCurrentGridKey == null || entryGrid != normalizedCurrentGridKey) {
+                return true
+            }
+        }
+        if (currentAccountId != null || entryAccount != null) {
+            if (entryAccount == null || currentAccountId == null || entryAccount != currentAccountId) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun isStaleLocalChatForRegion(target: OutboundChatTarget, currentRegion: String?): Boolean {
@@ -278,6 +350,9 @@ class OutboundChatQueue(
     companion object {
         const val DEFAULT_MAX_ITEMS = 50
         const val DEFAULT_TTL_MS = 5 * 60_000L
+
+        /** Normalizes a grid key for case- and whitespace-insensitive session comparison. */
+        fun normalizeGridKey(raw: String?): String? = raw?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
 
         private val SKIPPED_SENTINEL = QueuedChatMessage(
             clientId = "",

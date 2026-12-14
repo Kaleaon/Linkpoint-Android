@@ -113,6 +113,41 @@ class AdaptiveOptimizationPipelineTest {
         assertFalse(saver.allowProjectorPrefetch)
         assertEquals(0.0f, saver.weatherDropScale, 0.001f)
         assertEquals(4.0f, saver.weatherShelterCheckIntervalScale, 0.001f)
+        assertFalse(saver.allowOptionalPostFx)
+        assertFalse(saver.allowDynamicIblRebuilds)
+
+        val saverPolicy = saver.toFilamentPowerLoadPolicy(batterySaverEnabled = true)
+        assertTrue(saverPolicy.isConstrained)
+        assertFalse(saverPolicy.allowOptionalPostFx)
+        assertFalse(saverPolicy.allowWaterRefraction)
+        assertFalse(saverPolicy.allowDynamicIblRebuilds)
+        assertFalse(saverPolicy.allowHighViewQuality)
+
+        // Restoring normal headroom recovers FULL budget and unconstrained power policy.
+        repeat(24) {
+            val _ = gov.recordFrameTimeNanos(8_000_000L, targetFps = 60f, batterySaverEnabled = false)
+        }
+        val recovered = gov.currentSnapshot
+        assertEquals(BudgetTier.FULL, recovered.tier)
+        assertTrue(recovered.allowOptionalPostFx)
+        assertTrue(recovered.allowDynamicIblRebuilds)
+        assertTrue(recovered.allowWaterRefraction)
+        val recoveredPolicy = recovered.toFilamentPowerLoadPolicy()
+        assertFalse(recoveredPolicy.isConstrained)
+        assertTrue(recoveredPolicy.allowOptionalPostFx)
+        assertTrue(recoveredPolicy.allowWaterRefraction)
+        assertTrue(recoveredPolicy.allowDynamicIblRebuilds)
+
+        // GPU overload or non-normal thermal throttling constrains even a FULL budget snapshot.
+        val gpuConstrained = recovered.toFilamentPowerLoadPolicy(gpuOverloaded = true)
+        assertFalse(gpuConstrained.allowOptionalPostFx)
+        assertFalse(gpuConstrained.allowWaterRefraction)
+        assertFalse(gpuConstrained.allowDynamicIblRebuilds)
+
+        val thermalConstrained = recovered.toFilamentPowerLoadPolicy(thermalThrottling = true)
+        assertFalse(thermalConstrained.allowOptionalPostFx)
+        assertFalse(thermalConstrained.allowWaterRefraction)
+        assertFalse(thermalConstrained.allowDynamicIblRebuilds)
     }
 
     @Test
@@ -1819,13 +1854,16 @@ class AdaptiveOptimizationPipelineTest {
         assertTrue(filamentSource.contains("var boundsDirty: Boolean = false"))
         assertTrue(filamentSource.contains("if (transformsChanged || existing.boundsDirty)"))
         assertTrue(
+            filamentSource.contains("if (staticInstancePool.updateMemberTransform(localId, o, wt.first, wt.second))"),
+        )
+        assertTrue(
             filamentSource.contains(
-                "if (staticInstancePool.updateMemberTransform(localId, o, wt.first, wt.second)) {\n                    projectorShadowSceneMotionDirty = true",
+                "projFrustum.intersectsSphere(pos.x, pos.y, pos.z, newR)\n                    )\n            ) {\n                projectorShadowSceneMotionDirty = true",
             ),
         )
         assertTrue(
             filamentSource.contains(
-                "existing.boundsDirty = true\n                        projectorShadowSceneMotionDirty = true",
+                "existing.boundsDirty = true\n                        if (batchIntersectsProjector) {\n                            projectorShadowSceneMotionDirty = true",
             ),
         )
     }

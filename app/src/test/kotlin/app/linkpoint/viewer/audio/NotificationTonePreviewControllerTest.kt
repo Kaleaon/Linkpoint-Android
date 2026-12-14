@@ -38,50 +38,75 @@ class NotificationTonePreviewControllerTest {
         var mediaAbandonCount = 0
         var nextTonePreviewResult = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
 
-        private var tonePreviewListener: ((Int) -> Unit)? = null
+        private val activeVoiceTokens = LinkedHashSet<Long>()
+        private val activeRingtoneTokens = LinkedHashSet<Long>()
+        private val activeTonePreviewListeners = LinkedHashMap<Long, (Int) -> Unit>()
+        private val activeMediaTokens = LinkedHashSet<Long>()
 
-        override fun requestVoiceFocus(onFocusChange: (Int) -> Unit): Int {
+        override fun requestVoiceFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int {
             voiceRequestCount++
+            val _ = activeVoiceTokens.add(token)
             return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         }
 
-        override fun abandonVoiceFocus() {
-            voiceAbandonCount++
+        override fun abandonVoiceFocus(token: Long) {
+            if (activeVoiceTokens.remove(token)) {
+                voiceAbandonCount++
+            }
         }
 
-        override fun requestRingtoneFocus(onFocusChange: (Int) -> Unit): Int {
+        override fun requestRingtoneFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int {
             ringtoneRequestCount++
+            val _ = activeRingtoneTokens.add(token)
             return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         }
 
-        override fun abandonRingtoneFocus() {
-            ringtoneAbandonCount++
+        override fun abandonRingtoneFocus(token: Long) {
+            if (activeRingtoneTokens.remove(token)) {
+                ringtoneAbandonCount++
+            }
         }
 
-        override fun requestTonePreviewFocus(onFocusChange: (Int) -> Unit): Int {
+        override fun requestTonePreviewFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int {
             tonePreviewRequestCount++
             if (nextTonePreviewResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-                tonePreviewListener = onFocusChange
+                val _ = activeTonePreviewListeners.put(token, onFocusChange)
             }
             return nextTonePreviewResult
         }
 
-        override fun abandonTonePreviewFocus() {
-            tonePreviewAbandonCount++
-            tonePreviewListener = null
+        override fun abandonTonePreviewFocus(token: Long) {
+            if (activeTonePreviewListeners.remove(token) != null) {
+                tonePreviewAbandonCount++
+            }
         }
 
-        override fun requestMediaFocus(onFocusChange: (Int) -> Unit): Int {
+        override fun requestMediaFocus(
+            token: Long,
+            onFocusChange: (Int) -> Unit,
+        ): Int {
             mediaRequestCount++
+            val _ = activeMediaTokens.add(token)
             return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         }
 
-        override fun abandonMediaFocus() {
-            mediaAbandonCount++
+        override fun abandonMediaFocus(token: Long) {
+            if (activeMediaTokens.remove(token)) {
+                mediaAbandonCount++
+            }
         }
 
         fun dispatchTonePreviewFocusLoss(change: Int) {
-            tonePreviewListener?.invoke(change)
+            activeTonePreviewListeners.values.lastOrNull()?.invoke(change)
         }
     }
 
@@ -91,20 +116,33 @@ class NotificationTonePreviewControllerTest {
         var lastPlayedUri: String? = null
         var currentlyPlaying = false
         var playResult = true
+        val activeTokens = LinkedHashMap<Long, String?>()
+        val stoppedTokens = mutableListOf<Long>()
+        var onPlay: ((Long, String?) -> Unit)? = null
 
-        override fun play(uriString: String?): Boolean {
+        override fun play(
+            token: Long,
+            uriString: String?,
+        ): Boolean {
             playCalls++
             lastPlayedUri = uriString
-            currentlyPlaying = playResult
+            onPlay?.invoke(token, uriString)
+            if (playResult) {
+                val _ = activeTokens.put(token, uriString)
+                currentlyPlaying = true
+            }
             return playResult
         }
 
-        override fun stop() {
-            stopCalls++
-            currentlyPlaying = false
+        override fun stop(token: Long) {
+            stoppedTokens += token
+            if (activeTokens.remove(token) != null) {
+                stopCalls++
+                currentlyPlaying = activeTokens.isNotEmpty()
+            }
         }
 
-        override fun isPlaying(): Boolean = currentlyPlaying
+        override fun isPlaying(token: Long): Boolean = currentlyPlaying && token in activeTokens
     }
 
     @Test
@@ -289,5 +327,82 @@ class NotificationTonePreviewControllerTest {
         assertEquals(0, playerBridge.playCalls)
         assertEquals(0, focusBridge.tonePreviewRequestCount)
         assertEquals(MediaFocusState.GAINED, coordinator.mediaFocusState.value)
+    }
+
+    @Test
+    fun externalPermanentFocusLossDuringPreviewStopsPreviewAndKeepsParcelMediaPausedUntilRecovery() = runTest {
+        val policyBridge = FakePolicyBridge()
+        val focusBridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(focusBridge)
+        val playerBridge = FakeTonePreviewBridge()
+        val controller = NotificationTonePreviewController(
+            scope = this,
+            policyGate = SystemAudioPolicyGate(policyBridge),
+            audioFocusCoordinator = coordinator,
+            isAppInForeground = { true },
+            isVoiceOrRingingActive = { false },
+            bridge = playerBridge,
+        )
+
+        assertEquals(MediaFocusState.GAINED, coordinator.setMediaPlaybackWanted(true))
+        assertEquals(1, focusBridge.mediaRequestCount)
+
+        assertTrue(controller.preview("content://tone/external-loss"))
+        assertTrue(controller.isPreviewing.value)
+        assertEquals(MediaFocusState.DUCKED, coordinator.mediaFocusState.value)
+
+        // External app takes AUDIOFOCUS_LOSS -> preview stops and parcel media stays PAUSED.
+        focusBridge.dispatchTonePreviewFocusLoss(AudioManager.AUDIOFOCUS_LOSS)
+        assertFalse(controller.isPreviewing.value)
+        assertFalse(coordinator.isTonePreviewFocusActive)
+        assertFalse(coordinator.isMediaFocusHeld)
+        assertEquals(MediaFocusState.PAUSED, coordinator.mediaFocusState.value)
+        assertEquals(1, focusBridge.mediaRequestCount)
+        assertEquals(1, playerBridge.stopCalls)
+
+        // Explicit user recovery restores parcel media focus.
+        assertEquals(MediaFocusState.GAINED, coordinator.requestMediaFocusRecovery())
+        assertEquals(2, focusBridge.mediaRequestCount)
+        assertTrue(coordinator.isMediaFocusHeld)
+    }
+
+    @Test
+    fun supersededPreviewOrphanCleanupDoesNotStopNewerPreviewOrAbandonNewerFocus() = runTest {
+        val policyBridge = FakePolicyBridge()
+        val focusBridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(focusBridge)
+        val playerBridge = FakeTonePreviewBridge()
+        val controller = NotificationTonePreviewController(
+            scope = this,
+            policyGate = SystemAudioPolicyGate(policyBridge),
+            audioFocusCoordinator = coordinator,
+            isAppInForeground = { true },
+            isVoiceOrRingingActive = { false },
+            bridge = playerBridge,
+        )
+
+        var nestedStarted = false
+        var firstToken = -1L
+        playerBridge.onPlay = { token, uri ->
+            if (uri == "content://tone/first") {
+                firstToken = token
+                // Simulate a newer preview() interleaving while the first preview is in bridge.play().
+                nestedStarted = controller.preview("content://tone/second")
+            }
+        }
+
+        val firstResult = controller.preview("content://tone/first")
+        assertFalse(firstResult)
+        assertTrue(nestedStarted)
+        assertTrue(controller.isPreviewing.value)
+        assertTrue(coordinator.isTonePreviewFocusActive)
+        assertFalse(firstToken in playerBridge.activeTokens)
+        assertEquals(1, playerBridge.activeTokens.size)
+        assertEquals("content://tone/second", playerBridge.activeTokens.values.single())
+
+        controller.stop()
+        assertFalse(controller.isPreviewing.value)
+        assertFalse(coordinator.isTonePreviewFocusActive)
+        assertTrue(playerBridge.activeTokens.isEmpty())
     }
 }

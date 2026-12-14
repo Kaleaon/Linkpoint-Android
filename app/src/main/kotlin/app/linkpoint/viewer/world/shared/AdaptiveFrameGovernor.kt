@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
+import app.linkpoint.core.scene.FilamentPowerLoadPolicy
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.ThermalPressure
 
@@ -48,7 +50,24 @@ class AdaptiveFrameGovernor(
         val allowProjectorPrefetch: Boolean = true,
         val weatherDropScale: Float = 1.0f,
         val weatherShelterCheckIntervalScale: Float = 1.0f,
-    )
+        val allowOptionalPostFx: Boolean = tier != BudgetTier.CONSERVE,
+        val allowDynamicIblRebuilds: Boolean = tier != BudgetTier.CONSERVE,
+    ) {
+        /**
+         * Combine this governor snapshot's budget tier with live Battery Saver, thermal throttling,
+         * and GPU load step-down signals into the shared [FilamentPowerLoadPolicy].
+         */
+        fun toFilamentPowerLoadPolicy(
+            batterySaverEnabled: Boolean = false,
+            thermalThrottling: Boolean = false,
+            gpuOverloaded: Boolean = false,
+        ): FilamentPowerLoadPolicy = FilamentRenderPolicy.resolvePowerLoadPolicy(
+            batterySaverEnabled = batterySaverEnabled,
+            gpuOverloaded = gpuOverloaded,
+            thermalThrottling = thermalThrottling,
+            conserveMode = tier == BudgetTier.CONSERVE,
+        )
+    }
 
     private var currentTier: BudgetTier = BudgetTier.FULL
     private var emaFrameMs: Float = 16.0f
@@ -169,6 +188,8 @@ class AdaptiveFrameGovernor(
             allowProjectorPrefetch = true,
             weatherDropScale = 1.0f,
             weatherShelterCheckIntervalScale = 1.0f,
+            allowOptionalPostFx = true,
+            allowDynamicIblRebuilds = true,
         )
 
         BudgetTier.BALANCED -> BudgetSnapshot(
@@ -196,6 +217,8 @@ class AdaptiveFrameGovernor(
             allowProjectorPrefetch = true,
             weatherDropScale = 0.5f,
             weatherShelterCheckIntervalScale = 2.0f,
+            allowOptionalPostFx = true,
+            allowDynamicIblRebuilds = true,
         )
 
         BudgetTier.CONSERVE -> BudgetSnapshot(
@@ -223,6 +246,8 @@ class AdaptiveFrameGovernor(
             allowProjectorPrefetch = false,
             weatherDropScale = 0.0f,
             weatherShelterCheckIntervalScale = 4.0f,
+            allowOptionalPostFx = false,
+            allowDynamicIblRebuilds = false,
         )
     }
 

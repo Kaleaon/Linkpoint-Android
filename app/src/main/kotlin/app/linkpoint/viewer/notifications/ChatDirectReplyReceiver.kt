@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
+import app.linkpoint.core.ChatSessionScope
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.Messages
@@ -91,6 +92,9 @@ sealed interface DirectReplyTarget {
     }
 }
 
+/** Pure-Kotlin session scope (normalized grid key + account UUID) for direct-reply verification. */
+typealias DirectReplySessionScope = ChatSessionScope
+
 /**
  * Parsed inline direct-reply request extracted from a notification broadcast [Intent].
  *
@@ -104,13 +108,19 @@ data class DirectReplyRequest(
     val notificationId: Int,
     val channelId: String,
     val groupKey: String,
-)
+    val gridKey: String? = null,
+    val accountId: UUID? = null,
+) {
+    val sessionScope: DirectReplySessionScope?
+        get() = DirectReplySessionScope.ofOrNull(gridKey, accountId)
+}
 
 /** Outcome of dispatching a [DirectReplyRequest]. */
 sealed interface DirectReplyOutcome {
     data class Sent(val request: DirectReplyRequest) : DirectReplyOutcome
     data class Queued(val request: DirectReplyRequest, val clientId: String = "") : DirectReplyOutcome
     data class Disconnected(val request: DirectReplyRequest) : DirectReplyOutcome
+    data class StaleSession(val request: DirectReplyRequest) : DirectReplyOutcome
     data object Ignored : DirectReplyOutcome
 }
 
@@ -130,6 +140,8 @@ object ChatDirectReply {
     const val EXTRA_NOTIFICATION_ID = "linkpoint_direct_reply_notification_id"
     const val EXTRA_CHANNEL_ID = "linkpoint_direct_reply_channel_id"
     const val EXTRA_GROUP_KEY = "linkpoint_direct_reply_group_key"
+    const val EXTRA_GRID_KEY = "linkpoint_direct_reply_grid_key"
+    const val EXTRA_ACCOUNT_ID = "linkpoint_direct_reply_account_id"
 
     const val TYPE_PRIVATE_IM = "private_im"
     const val TYPE_GROUP_CHAT = "group_chat"
@@ -163,10 +175,14 @@ object ChatDirectReply {
         notificationId: Int,
         channelId: String,
         groupKey: String,
+        gridKey: String? = null,
+        accountId: UUID? = null,
     ): Map<String, Any> = buildMap {
         put(EXTRA_NOTIFICATION_ID, notificationId)
         put(EXTRA_CHANNEL_ID, channelId)
         put(EXTRA_GROUP_KEY, groupKey)
+        DirectReplySessionScope.normalizeGridKey(gridKey)?.let { put(EXTRA_GRID_KEY, it) }
+        accountId?.let { put(EXTRA_ACCOUNT_ID, it.toString()) }
         when (target) {
             is DirectReplyTarget.PrivateIm -> {
                 put(EXTRA_TARGET_TYPE, TYPE_PRIVATE_IM)
@@ -194,6 +210,8 @@ object ChatDirectReply {
         channelId: String?,
         groupKey: String?,
         rawReplyText: CharSequence?,
+        gridKey: String? = null,
+        accountId: String? = null,
     ): DirectReplyRequest? {
         val replyText = sanitizeReplyText(rawReplyText) ?: return null
         val target = when (targetType) {
@@ -233,6 +251,8 @@ object ChatDirectReply {
             notificationId = resolvedNotifId,
             channelId = resolvedChannel,
             groupKey = resolvedGroupKey,
+            gridKey = DirectReplySessionScope.normalizeGridKey(gridKey),
+            accountId = parseUuidOrNull(accountId),
         )
     }
 
@@ -258,6 +278,8 @@ object ChatDirectReply {
             channelId = intent.getStringExtra(EXTRA_CHANNEL_ID),
             groupKey = intent.getStringExtra(EXTRA_GROUP_KEY),
             rawReplyText = extractReplyText(intent),
+            gridKey = intent.getStringExtra(EXTRA_GRID_KEY),
+            accountId = intent.getStringExtra(EXTRA_ACCOUNT_ID),
         )
     }
 
@@ -268,11 +290,13 @@ object ChatDirectReply {
         notificationId: Int,
         channelId: String,
         groupKey: String,
+        gridKey: String? = null,
+        accountId: UUID? = null,
     ): Intent {
         val intent = Intent(context, ChatDirectReplyReceiver::class.java).apply {
             action = ACTION_DIRECT_REPLY
         }
-        for ((key, value) in toExtrasMap(target, notificationId, channelId, groupKey)) {
+        for ((key, value) in toExtrasMap(target, notificationId, channelId, groupKey, gridKey, accountId)) {
             when (value) {
                 is String -> intent.putExtra(key, value)
                 is Int -> intent.putExtra(key, value)
@@ -288,6 +312,8 @@ object ChatDirectReply {
         notificationId: Int,
         channelId: String,
         groupKey: String,
+        gridKey: String? = null,
+        accountId: UUID? = null,
     ): PendingIntent? {
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
@@ -297,7 +323,7 @@ object ChatDirectReply {
         return PendingIntent.getBroadcast(
             context,
             requestCodeFor(target, notificationId),
-            createReplyIntent(context, target, notificationId, channelId, groupKey),
+            createReplyIntent(context, target, notificationId, channelId, groupKey, gridKey, accountId),
             flags,
         )
     }
@@ -309,6 +335,8 @@ object ChatDirectReply {
         notificationId: Int,
         channelId: String,
         groupKey: String,
+        gridKey: String? = null,
+        accountId: UUID? = null,
     ): NotificationCompat.Action? {
         val pendingIntent = createReplyPendingIntent(
             context = context,
@@ -316,6 +344,8 @@ object ChatDirectReply {
             notificationId = notificationId,
             channelId = channelId,
             groupKey = groupKey,
+            gridKey = gridKey,
+            accountId = accountId,
         ) ?: return null
         val localized = LocalizedContextProvider.wrap(context)
         val replyLabel = localized.getString(R.string.notif_action_reply)
@@ -360,12 +390,24 @@ class ChatDirectReplyDispatcher(
     private val enqueuePrivateIm: (peerId: UUID, text: String, peerName: String?, sessionId: UUID?) -> String? = { _, _, _, _ -> null },
     private val enqueueGroupChat: (groupId: UUID, text: String, groupName: String?) -> String? = { _, _, _ -> null },
     private val onReplyQueued: (DirectReplyRequest, String) -> Unit = { _, _ -> },
+    private val activeSessionScope: (() -> DirectReplySessionScope?)? = null,
+    private val onReplyStaleSession: ((DirectReplyRequest) -> Unit)? = null,
     private val isReconnecting: () -> Boolean = { false },
     private val onReplyBuffered: (DirectReplyRequest) -> Unit = { onReplyDisconnected(it) },
 ) {
     fun dispatch(request: DirectReplyRequest?): DirectReplyOutcome {
         if (request == null) return DirectReplyOutcome.Ignored
-        if (!isConnected()) {
+        val connected = isConnected()
+        if (!connected && !canQueueWhileReconnecting() && !isReconnecting()) {
+            onReplyDisconnected(request)
+            return DirectReplyOutcome.Disconnected(request)
+        }
+        if (!matchesActiveSessionScope(request)) {
+            val staleHandler = onReplyStaleSession ?: onReplyDisconnected
+            staleHandler(request)
+            return DirectReplyOutcome.StaleSession(request)
+        }
+        if (!connected) {
             return tryQueueOrDisconnect(request)
         }
         val dispatched = try {
@@ -395,6 +437,13 @@ class ChatDirectReplyDispatcher(
         return DirectReplyOutcome.Sent(request)
     }
 
+    private fun matchesActiveSessionScope(request: DirectReplyRequest): Boolean {
+        val scopeProvider = activeSessionScope ?: return true
+        val requestScope = request.sessionScope ?: return false
+        val liveScope = scopeProvider() ?: return false
+        return requestScope.matches(liveScope)
+    }
+
     private fun resolveRequestForQueue(request: DirectReplyRequest): DirectReplyRequest {
         val target = request.target
         if (target is DirectReplyTarget.PrivateIm && target.peerId == null) {
@@ -408,6 +457,11 @@ class ChatDirectReplyDispatcher(
 
     private fun tryQueueOrDisconnect(request: DirectReplyRequest): DirectReplyOutcome {
         if (canQueueWhileReconnecting()) {
+            if (!matchesActiveSessionScope(request)) {
+                val staleHandler = onReplyStaleSession ?: onReplyDisconnected
+                staleHandler(request)
+                return DirectReplyOutcome.StaleSession(request)
+            }
             val queuedId = when (val target = request.target) {
                 is DirectReplyTarget.PrivateIm -> {
                     val resolvedPeerId = target.peerId
@@ -445,6 +499,11 @@ class ChatDirectReplyDispatcher(
             return DirectReplyOutcome.Disconnected(request)
         }
         if (isReconnecting()) {
+            if (!matchesActiveSessionScope(request)) {
+                val staleHandler = onReplyStaleSession ?: onReplyDisconnected
+                staleHandler(request)
+                return DirectReplyOutcome.StaleSession(request)
+            }
             val queuedRequest = resolveRequestForQueue(request)
             onReplyBuffered(queuedRequest)
             return DirectReplyOutcome.Queued(queuedRequest)
@@ -475,6 +534,7 @@ class ChatDirectReplyReceiver : BroadcastReceiver() {
                 )
             },
             isChatBubblesEnabled = { host?.notifyChatBubbles?.value ?: prefs.notifyChatBubbles },
+            sessionScopeProvider = { host?.activeDirectReplySessionScope() },
         )
         val nowMs = System.currentTimeMillis()
         val selfName = localizedContext.getString(R.string.notif_direct_reply_you)
@@ -571,6 +631,14 @@ class ChatDirectReplyReceiver : BroadcastReceiver() {
                         senderName = selfName,
                         timestampMs = nowMs,
                     )
+                }
+            },
+            activeSessionScope = { host?.activeDirectReplySessionScope() },
+            onReplyStaleSession = { req ->
+                if (host != null) {
+                    host.backgroundNotifications.onDirectReplyStaleSession(req)
+                } else {
+                    poster.postDirectReplyStaleSession(req)
                 }
             },
         )

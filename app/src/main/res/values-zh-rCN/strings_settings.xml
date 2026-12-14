@@ -523,6 +523,27 @@
     <string name="settings_security_biometric_account_title">生物识别解锁已保存账号</string>
     <string name="settings_security_biometric_account_summary_on">已开启 — 自动填充或登录已保存账号前需要指纹、面容或设备凭据确认</string>
     <string name="settings_security_biometric_account_summary_off">已关闭 — 已保存账号无需生物识别确认即可自动填充和切换</string>
+    <plurals name="settings_chat_translation_subtitle">
+        <item quantity="other">目标语言：%1$s · 已安装 %2$d 个离线包</item>
+    </plurals>
+    <string name="settings_chat_translation_title">设备端聊天翻译</string>
+    <string name="settings_chat_translation_target_action">目标语言：%1$s</string>
+    <string name="settings_chat_translation_local_auto_title">自动翻译本地聊天</string>
+    <string name="settings_chat_translation_local_auto_summary">在设备端自动内联翻译收到的外语附近聊天消息</string>
+    <string name="settings_chat_translation_wifi_only_title">仅在 Wi-Fi 下下载语言包</string>
+    <string name="settings_chat_translation_wifi_only_summary">在移动网络或按流量计费连接下下载离线翻译模型（约 30 MB）前先提示</string>
+    <string name="settings_chat_translation_downloaded_packs_header">已下载的离线语言包</string>
+    <string name="settings_chat_translation_manage_packs_action">管理离线语言包</string>
+    <string name="settings_chat_translation_picker_title">翻译目标语言</string>
+    <string name="settings_chat_translation_picker_subtitle">通过 ML Kit 在设备本地私密运行（59 种语言）</string>
+    <string name="settings_chat_translation_search_hint">搜索语言或代码…</string>
+    <string name="settings_chat_translation_packs_title">离线语言包</string>
+    <string name="settings_chat_translation_packs_subtitle">下载或删除约 30 MB 的设备端翻译模型</string>
+    <string name="settings_chat_translation_pack_downloading">正在下载…</string>
+    <string name="settings_chat_translation_pack_downloaded">已下载 · 可离线使用</string>
+    <string name="settings_chat_translation_pack_size_hint">约 30 MB 离线包</string>
+    <string name="settings_chat_translation_pack_download">下载</string>
+    <string name="settings_chat_translation_pack_delete">删除</string>
     <string name="settings_estate_tools_sell_land">出售土地</string>
     <string name="settings_estate_tools_edit_sale">编辑出售</string>
     <string name="settings_estate_tools_abandon_land">放弃土地</string>

@@ -270,6 +270,10 @@ class DeviceTierTest {
         assertEquals(2, constrained.maxGlesLocalLights)
         assertEquals(256, constrained.maxParticles)
         assertEquals(256, constrained.maxWeatherDrops)
+        assertFalse(constrained.inventoryAutoCrawlAllFolders)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_INVENTORY_MAX_LOADED_ITEMS, constrained.inventoryMaxLoadedItems)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_INVENTORY_MAX_LOADED_FOLDERS, constrained.inventoryMaxLoadedFolders)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_INVENTORY_MAX_KNOWN_IDS, constrained.inventoryMaxKnownIds)
 
         for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
             val defaults = DeviceTierDefaults.forTier(tier)
@@ -290,6 +294,7 @@ class DeviceTierTest {
             assertTrue(defaults.crtEffectsEnabled)
             assertTrue(defaults.glassEffectsEnabled)
             assertEquals(AssetCacheManager.DEFAULT_TOTAL_CACHE_MB, defaults.cacheTotalLimitMb)
+            assertTrue(defaults.inventoryAutoCrawlAllFolders)
         }
         assertEquals("mid", DeviceTierDefaults.STANDARD.recommendedGraphicsPresetKey)
         assertEquals(16, DeviceTierDefaults.STANDARD.maxFilamentLocalLights)
@@ -302,5 +307,11 @@ class DeviceTierTest {
         assertEquals(8, DeviceTierDefaults.HIGH_END.maxGlesLocalLights)
         assertEquals(1536, DeviceTierDefaults.HIGH_END.maxParticles)
         assertEquals(1024, DeviceTierDefaults.HIGH_END.maxWeatherDrops)
+        assertTrue(DeviceTierDefaults.CONSTRAINED.inventoryMaxLoadedItems < DeviceTierDefaults.STANDARD.inventoryMaxLoadedItems)
+        assertTrue(DeviceTierDefaults.STANDARD.inventoryMaxLoadedItems < DeviceTierDefaults.HIGH_END.inventoryMaxLoadedItems)
+        assertTrue(DeviceTierDefaults.CONSTRAINED.inventoryMaxLoadedFolders < DeviceTierDefaults.STANDARD.inventoryMaxLoadedFolders)
+        assertTrue(DeviceTierDefaults.STANDARD.inventoryMaxLoadedFolders < DeviceTierDefaults.HIGH_END.inventoryMaxLoadedFolders)
+        assertTrue(DeviceTierDefaults.CONSTRAINED.inventoryMaxKnownIds < DeviceTierDefaults.STANDARD.inventoryMaxKnownIds)
+        assertTrue(DeviceTierDefaults.STANDARD.inventoryMaxKnownIds < DeviceTierDefaults.HIGH_END.inventoryMaxKnownIds)
     }
 }
