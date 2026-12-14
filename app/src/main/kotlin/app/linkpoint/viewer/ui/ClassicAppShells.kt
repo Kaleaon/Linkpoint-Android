@@ -757,7 +757,7 @@ internal fun PspXmbShell(
                             ShellBadgedTabIcon(
                                 destination = dest,
                                 badgeCount = maxOf(state.badgeCount(dest), dest.badgeCount(LocalTabBadges.current)),
-                                tint = if (active) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.72f),
+                                tint = if (active) cs.primary else cs.onSurfaceVariant,
                                 iconSize = if (active) 24.dp else 19.dp,
                                 active = active,
                             )
@@ -800,7 +800,7 @@ internal fun PspXmbShell(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(cs.background.copy(alpha = 0.68f))
+                            .background(cs.surfaceContainerLow)
                             .navigationBarsPadding()
                             .testTag("shell_psp_xmb_crossbar"),
                     ) {
@@ -835,7 +835,7 @@ internal fun PspXmbShell(
                                         ShellBadgedTabIcon(
                                             destination = dest,
                                             badgeCount = state.badgeCount(dest),
-                                            tint = if (active) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.72f),
+                                            tint = if (active) cs.primary else cs.onSurfaceVariant,
                                             iconSize = if (active) 22.dp else 18.dp,
                                             active = active,
                                         )
@@ -845,7 +845,7 @@ internal fun PspXmbShell(
                                         style = MaterialTheme.typography.labelSmall,
                                         fontSize = 10.sp,
                                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Light,
-                                        color = if (active) cs.onBackground else cs.onSurfaceVariant.copy(alpha = 0.72f),
+                                        color = if (active) cs.onBackground else cs.onSurfaceVariant,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )

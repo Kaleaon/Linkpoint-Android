@@ -442,4 +442,9 @@
     <string name="shell_update_up_to_date">You\'re on the latest version — v%1$s</string>
     <string name="shell_reconnecting_simulator_notice">Reconnecting to simulator. Simulator actions pause until connected.</string>
     <string name="shell_reconnecting_action_unavailable">Reconnecting to simulator. Please wait until connected.</string>
+    <string name="shell_login_unlock_saved_password">Unlock Saved Password</string>
+    <string name="shell_login_biometric_title">Unlock Saved Account</string>
+    <string name="shell_login_biometric_subtitle">Verify your identity to fill the saved password for %1$s</string>
+    <string name="shell_login_biometric_cancelled">Biometric unlock cancelled. Enter your password manually or try again.</string>
+    <string name="shell_login_biometric_failed">Biometric unlock failed: %1$s</string>
 </resources>
