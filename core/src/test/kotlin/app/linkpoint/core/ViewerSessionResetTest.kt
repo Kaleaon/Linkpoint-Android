@@ -183,7 +183,7 @@ class ViewerSessionResetTest {
             // Populate resident collections, names, mutes, chat, region, balance, parcel, offers, dialogs, scene, heightmap.
             getPrivateField<MutableStateFlow<List<Friend>>>(session, "_friends").value = listOf(Friend(peerId, "Peer Resident", true, 0, 0))
             getPrivateField<MutableStateFlow<List<GroupInfo>>>(session, "_groups").value = listOf(GroupInfo(groupId, "Test Group", true))
-            getPrivateField<MutableMap<UUID, String>>(session, "names")[peerId] = "Peer Resident"
+            getPrivateField<SynchronizedLruMap<UUID, String>>(session, "names")[peerId] = "Peer Resident"
             getPrivateField<MutableStateFlow<Map<UUID, String>>>(session, "_knownNames").value = mapOf(peerId to "Peer Resident")
             getPrivateField<MutableStateFlow<Map<UUID, AvatarName>>>(session, "_avatarNames").value = mapOf(peerId to AvatarName.fromLegacy(peerId, "Peer", "Resident", 10_000L))
             getPrivateField<MutableStateFlow<Map<UUID, List<AvatarGroupEntry>>>>(session, "_avatarGroups").value = mapOf(peerId to listOf(AvatarGroupEntry(groupId, "Test Group", "", UUID(0, 0))))
