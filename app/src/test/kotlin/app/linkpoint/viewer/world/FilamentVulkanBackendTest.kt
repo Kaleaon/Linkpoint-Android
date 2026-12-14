@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.world
 
+import android.content.SharedPreferences
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.PrefsKeyRegistry
 import com.google.android.filament.filamat.MaterialBuilder
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -8,6 +11,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import java.io.File
 import java.nio.file.Files
@@ -20,6 +24,101 @@ import java.util.concurrent.atomic.AtomicInteger
  * between `TargetApi.VULKAN` and `TargetApi.OPENGL`.
  */
 class FilamentVulkanBackendTest {
+
+    @Before
+    fun setUp() {
+        RenderBackendProbe.resetGpuRendererCacheForTests()
+    }
+
+    private class InMemorySharedPreferences : SharedPreferences {
+        private val data = LinkedHashMap<String, Any?>()
+
+        override fun getAll(): MutableMap<String, *> = LinkedHashMap(data)
+        override fun getString(key: String?, defValue: String?): String? = (data[key] as? String) ?: defValue
+
+        @Suppress("UNCHECKED_CAST")
+        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = (data[key] as? Set<String>)?.toMutableSet() ?: defValues
+
+        override fun getInt(key: String?, defValue: Int): Int = (data[key] as? Int) ?: defValue
+        override fun getLong(key: String?, defValue: Long): Long = (data[key] as? Long) ?: defValue
+        override fun getFloat(key: String?, defValue: Float): Float = (data[key] as? Float) ?: defValue
+        override fun getBoolean(key: String?, defValue: Boolean): Boolean = (data[key] as? Boolean) ?: defValue
+        override fun contains(key: String?): Boolean = data.containsKey(key)
+
+        override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
+            private val staged = LinkedHashMap<String, Any?>()
+            private val removals = HashSet<String>()
+            private var clearAll = false
+
+            override fun putString(key: String, value: String?): SharedPreferences.Editor = apply {
+                if (value == null) {
+                    removals += key
+                } else {
+                    removals -= key
+                    staged[key] = value
+                }
+            }
+
+            override fun putStringSet(key: String, values: MutableSet<String>?): SharedPreferences.Editor = apply {
+                if (values == null) {
+                    removals += key
+                } else {
+                    removals -= key
+                    staged[key] = values.toSet()
+                }
+            }
+
+            override fun putInt(key: String, value: Int): SharedPreferences.Editor = apply {
+                removals -= key
+                staged[key] = value
+            }
+
+            override fun putLong(key: String, value: Long): SharedPreferences.Editor = apply {
+                removals -= key
+                staged[key] = value
+            }
+
+            override fun putFloat(key: String, value: Float): SharedPreferences.Editor = apply {
+                removals -= key
+                staged[key] = value
+            }
+
+            override fun putBoolean(key: String, value: Boolean): SharedPreferences.Editor = apply {
+                removals -= key
+                staged[key] = value
+            }
+
+            override fun remove(key: String): SharedPreferences.Editor = apply {
+                staged.remove(key)
+                removals += key
+            }
+
+            override fun clear(): SharedPreferences.Editor = apply {
+                clearAll = true
+                staged.clear()
+                removals.clear()
+            }
+
+            override fun commit(): Boolean {
+                apply()
+                return true
+            }
+
+            override fun apply() {
+                if (clearAll) data.clear()
+                for (k in removals) data.remove(k)
+                data.putAll(staged)
+            }
+        }
+
+        override fun registerOnSharedPreferenceChangeListener(
+            listener: SharedPreferences.OnSharedPreferenceChangeListener?,
+        ) = Unit
+
+        override fun unregisterOnSharedPreferenceChangeListener(
+            listener: SharedPreferences.OnSharedPreferenceChangeListener?,
+        ) = Unit
+    }
 
     private fun vkVersion(major: Int, minor: Int, patch: Int = 0): Int = (major shl 22) or (minor shl 12) or patch
 
@@ -313,5 +412,198 @@ class FilamentVulkanBackendTest {
         assertEquals(FilamentGraphicsApi.AUTO, FilamentGraphicsApi.byKey("auto"))
         assertEquals(FilamentGraphicsApi.VULKAN, FilamentGraphicsApi.byKey("vulkan"))
         assertEquals(FilamentGraphicsApi.OPENGL_ES, FilamentGraphicsApi.byKey("opengl_es"))
+    }
+
+    @Test
+    fun `resolveGpuRenderer caches probed renderer in memory and Prefs across subsequent calls`() {
+        val prefs = Prefs(InMemorySharedPreferences())
+        val probeCalls = AtomicInteger(0)
+        val fingerprint = "vendor/budget_phone/12/SP1A.210812.016:user/release-keys"
+
+        // 1. Cold miss invokes probe and persists to Prefs
+        val cold = RenderBackendProbe.resolveGpuRenderer(
+            prefs = prefs,
+            buildFingerprint = fingerprint,
+            allowEglProbe = true,
+            eglProbe = {
+                probeCalls.incrementAndGet()
+                "  PowerVR Rogue GE8320  "
+            },
+        )
+        assertEquals("PowerVR Rogue GE8320", cold)
+        assertEquals(1, probeCalls.get())
+        assertEquals("PowerVR Rogue GE8320", prefs.cachedGpuRenderer)
+        assertEquals(fingerprint, prefs.cachedGpuRendererFingerprint)
+
+        // 2. Warm in-memory cache hit does not invoke probe
+        val memHit = RenderBackendProbe.resolveGpuRenderer(
+            prefs = prefs,
+            buildFingerprint = fingerprint,
+            allowEglProbe = true,
+            eglProbe = { error("In-memory cache should have hit") },
+        )
+        assertEquals("PowerVR Rogue GE8320", memHit)
+        assertEquals(1, probeCalls.get())
+
+        // 3. After clearing in-memory cache, Prefs cache hit avoids re-probing EGL
+        RenderBackendProbe.resetGpuRendererCacheForTests()
+        val prefsHit = RenderBackendProbe.resolveGpuRenderer(
+            prefs = prefs,
+            buildFingerprint = fingerprint,
+            allowEglProbe = true,
+            eglProbe = { error("Prefs cache should have hit") },
+        )
+        assertEquals("PowerVR Rogue GE8320", prefsHit)
+        assertEquals(1, probeCalls.get())
+    }
+
+    @Test
+    fun `resolveGpuRenderer invalidates cached renderer when Build fingerprint changes`() {
+        val prefs = Prefs(InMemorySharedPreferences())
+        prefs.cachedGpuRenderer = "PowerVR Rogue GE8320"
+        prefs.cachedGpuRendererFingerprint = "vendor/device/build-v1"
+        val probeCalls = AtomicInteger(0)
+
+        val updated = RenderBackendProbe.resolveGpuRenderer(
+            prefs = prefs,
+            buildFingerprint = "vendor/device/build-v2",
+            allowEglProbe = true,
+            eglProbe = {
+                probeCalls.incrementAndGet()
+                "Adreno (TM) 740"
+            },
+        )
+        assertEquals("Adreno (TM) 740", updated)
+        assertEquals(1, probeCalls.get())
+        assertEquals("Adreno (TM) 740", prefs.cachedGpuRenderer)
+        assertEquals("vendor/device/build-v2", prefs.cachedGpuRendererFingerprint)
+    }
+
+    @Test
+    fun `resolveGpuRenderer falls back to empty string on failed or blank probe without poisoning cache`() {
+        val prefs = Prefs(InMemorySharedPreferences())
+        val fingerprint = "vendor/device/build-v1"
+
+        val threw = RenderBackendProbe.resolveGpuRenderer(
+            prefs = prefs,
+            buildFingerprint = fingerprint,
+            allowEglProbe = true,
+            eglProbe = { throw IllegalStateException("EGL_NOT_INITIALIZED") },
+        )
+        assertEquals("", threw)
+        assertEquals("", prefs.cachedGpuRenderer)
+        assertEquals("", prefs.cachedGpuRendererFingerprint)
+
+        val blank = RenderBackendProbe.resolveGpuRenderer(
+            prefs = prefs,
+            buildFingerprint = fingerprint,
+            allowEglProbe = true,
+            eglProbe = { "   " },
+        )
+        assertEquals("", blank)
+        assertEquals("", prefs.cachedGpuRenderer)
+
+        val recovered = RenderBackendProbe.resolveGpuRenderer(
+            prefs = prefs,
+            buildFingerprint = fingerprint,
+            allowEglProbe = true,
+            eglProbe = { "Mali-G71 MP20" },
+        )
+        assertEquals("Mali-G71 MP20", recovered)
+        assertEquals("Mali-G71 MP20", prefs.cachedGpuRenderer)
+        assertEquals(fingerprint, prefs.cachedGpuRendererFingerprint)
+    }
+
+    @Test
+    fun `resolveGpuRenderer respects allowEglProbe false on cold start while serving cached metadata`() {
+        val prefs = Prefs(InMemorySharedPreferences())
+        val fingerprint = "vendor/device/build-v1"
+
+        val coldNonBlocking = RenderBackendProbe.resolveGpuRenderer(
+            prefs = prefs,
+            buildFingerprint = fingerprint,
+            allowEglProbe = false,
+            eglProbe = { error("Must not probe EGL when allowEglProbe is false") },
+        )
+        assertEquals("", coldNonBlocking)
+
+        prefs.cachedGpuRenderer = "Mali-G72"
+        prefs.cachedGpuRendererFingerprint = fingerprint
+        val warmNonBlocking = RenderBackendProbe.resolveGpuRenderer(
+            prefs = prefs,
+            buildFingerprint = fingerprint,
+            allowEglProbe = false,
+            eglProbe = { error("Must not probe EGL when cached value is available") },
+        )
+        assertEquals("Mali-G72", warmNonBlocking)
+    }
+
+    @Test
+    fun `resolveGpuRenderer populates denylist selection in evaluatePreFlight and excludes keys from backup`() {
+        assertTrue(PrefsKeyRegistry.isExcludedKey(Prefs.KEY_CACHED_GPU_RENDERER))
+        assertTrue(PrefsKeyRegistry.isExcludedKey(Prefs.KEY_CACHED_GPU_RENDERER_FINGERPRINT))
+        assertNull(PrefsKeyRegistry.resolve(Prefs.KEY_CACHED_GPU_RENDERER))
+        assertNull(PrefsKeyRegistry.resolve(Prefs.KEY_CACHED_GPU_RENDERER_FINGERPRINT))
+
+        val denylistedPrefs = Prefs(InMemorySharedPreferences())
+        val denylistedRenderer = RenderBackendProbe.resolveGpuRenderer(
+            prefs = denylistedPrefs,
+            buildFingerprint = "budget/phone/v1",
+            allowEglProbe = true,
+            eglProbe = { "PowerVR Rogue GE8320" },
+        )
+        val denylistedCap = vulkanCapability(
+            major = 1,
+            minor = 1,
+            hardwareLevel = 0,
+            sdkInt = 31,
+            gpuRenderer = denylistedRenderer,
+            deviceModel = "BudgetPhone",
+            board = "mt6765",
+        )
+        val autoDenylisted = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            vulkanCapability = denylistedCap,
+        )
+        assertEquals(FilamentBackendApi.OPENGL_ES, autoDenylisted.activeFilamentApi)
+        assertFalse(autoDenylisted.fallbackOccurred)
+
+        val forcedVulkan = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.VULKAN,
+            vulkanCapability = denylistedCap,
+        )
+        assertEquals(FilamentBackendApi.VULKAN, forcedVulkan.activeFilamentApi)
+
+        RenderBackendProbe.resetGpuRendererCacheForTests()
+        val flagshipPrefs = Prefs(InMemorySharedPreferences())
+        val flagshipRenderer = RenderBackendProbe.resolveGpuRenderer(
+            prefs = flagshipPrefs,
+            buildFingerprint = "flagship/phone/v1",
+            allowEglProbe = true,
+            eglProbe = { "Adreno (TM) 740" },
+        )
+        val flagshipCap = vulkanCapability(
+            major = 1,
+            minor = 3,
+            hardwareLevel = 1,
+            sdkInt = 34,
+            gpuRenderer = flagshipRenderer,
+            deviceModel = "Pixel 8",
+            board = "shiba",
+        )
+        val autoFlagship = RenderBackendProbe.evaluatePreFlight(
+            requested = RenderEngineBackend.FILAMENT,
+            glesMajor = 3,
+            glesMinor = 2,
+            filamentApiPreference = FilamentGraphicsApi.AUTO,
+            vulkanCapability = flagshipCap,
+        )
+        assertEquals(FilamentBackendApi.VULKAN, autoFlagship.activeFilamentApi)
     }
 }
