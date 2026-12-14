@@ -383,7 +383,14 @@ fun PlanetScreen(host: ViewerHost, session: WorldSession) {
                 update = { sv ->
                     sv.contentDescription = viewportDescription
                 },
-                onRelease = { sv -> (sv.tag as? PlanetRenderer)?.destroy() },
+                onRelease = { sv ->
+                    val renderer = sv.tag as? PlanetRenderer
+                    if (renderer != null) {
+                        sv.holder.removeCallback(renderer)
+                        renderer.destroy()
+                        sv.tag = null
+                    }
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .semantics {

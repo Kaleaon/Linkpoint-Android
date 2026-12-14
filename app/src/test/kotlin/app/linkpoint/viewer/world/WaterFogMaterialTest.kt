@@ -65,9 +65,9 @@ class WaterFogMaterialTest {
     // fogged materials; a changed constant moves a pinned value.
     private val noClipLines = listOf(
         "float t1 = -kd * pow(0.98, ks * e0);",
-        "float t2 = kd + ks * es;",
+        "float t2 = max(kd + ks * es, 1e-4);",
         "float t3 = pow(0.98, t2 * l) - 1.0;",
-        "float L = pow(min(t1 / t2 * t3, 1.0), 1.0 / 1.7);",
+        "float L = pow(clamp(t1 / t2 * t3, 0.0, 1.0), 1.0 / 1.7);",
         "float D = pow(0.98, l * kd);",
     )
 
