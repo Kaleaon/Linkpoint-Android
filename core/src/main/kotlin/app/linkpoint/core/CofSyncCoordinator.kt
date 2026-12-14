@@ -160,7 +160,11 @@ internal class CofSyncCoordinator(
             val targetId = inv.linkTargetId(rawItem)
             if (!existingTargetIds.add(targetId)) continue
             val effType = inv.effectiveAssetType(rawItem)
-            val linkInvType = if (effType == 5 || effType == 13) 18 else resolved.invType
+            val linkInvType = when (effType) {
+                5, 13 -> 18
+                ViewerSession.AT_GESTURE -> 20
+                else -> resolved.invType
+            }
             pendingLinks += PendingCofLink(
                 request = AisLinkRequest(
                     targetId = targetId.toString(),
