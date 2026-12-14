@@ -255,4 +255,46 @@ class XmlSupportTest {
         assertEquals(1, converted.submeshCount)
         assertEquals(1, converted.totalTriangles)
     }
+
+    @Test
+    fun llsdXmlEnforcesMaxNestingDepthOf64() {
+        fun nestedArrays(depth: Int): String = buildString {
+            append("<llsd>")
+            repeat(depth) { append("<array>") }
+            append("<integer>42</integer>")
+            repeat(depth) { append("</array>") }
+            append("</llsd>")
+        }
+
+        fun nestedMaps(depth: Int): String = buildString {
+            append("<llsd>")
+            repeat(depth) { append("<map><key>k</key>") }
+            append("<string>ok</string>")
+            repeat(depth) { append("</map>") }
+            append("</llsd>")
+        }
+
+        fun nestedSkipped(depth: Int): String = buildString {
+            append("<llsd><string>")
+            repeat(depth) { append("<x>") }
+            repeat(depth) { append("</x>") }
+            append("</string></llsd>")
+        }
+
+        // Depth 64 must still parse cleanly.
+        assertNotNull(Llsd.parseXml(nestedArrays(Llsd.MAX_DEPTH)))
+        assertNotNull(Llsd.parseXml(nestedMaps(Llsd.MAX_DEPTH)))
+        assertEquals("", Llsd.parseXml(nestedSkipped(Llsd.MAX_DEPTH)))
+
+        // Depth 65 must fail fast with IllegalArgumentException.
+        assertThrows(IllegalArgumentException::class.java) {
+            Llsd.parseXml(nestedArrays(Llsd.MAX_DEPTH + 1))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            Llsd.parseXml(nestedMaps(Llsd.MAX_DEPTH + 1))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            Llsd.parseXml(nestedSkipped(Llsd.MAX_DEPTH + 1))
+        }
+    }
 }

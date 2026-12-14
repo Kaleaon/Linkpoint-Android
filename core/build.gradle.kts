@@ -1,5 +1,6 @@
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
+import org.gradle.language.base.plugins.LifecycleBasePlugin
 import java.time.Duration
 
 plugins {
@@ -21,6 +22,24 @@ kotlin {
     }
 }
 
+val liveTest =
+    sourceSets.create("liveTest") {
+        compileClasspath += sourceSets.main.get().output
+        runtimeClasspath += sourceSets.main.get().output
+    }
+
+configurations.named(liveTest.implementationConfigurationName) {
+    extendsFrom(configurations.implementation.get())
+}
+
+configurations.named(liveTest.runtimeOnlyConfigurationName) {
+    extendsFrom(configurations.runtimeOnly.get())
+}
+
+kotlin.target.compilations.getByName("liveTest").associateWith(
+    kotlin.target.compilations.getByName("main"),
+)
+
 tasks.withType<JavaCompile> { options.release.set(17) }
 
 dependencies {
@@ -28,9 +47,30 @@ dependencies {
     api(libs.kotlinx.serialization.json)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    "liveTestImplementation"(testFixtures(project(":core")))
+    "liveTestImplementation"(libs.junit)
+    "liveTestImplementation"(libs.kotlinx.coroutines.test)
 }
 
 tasks.test {
+    useJUnit()
+    maxHeapSize = "2g"
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+    timeout.set(Duration.ofMinutes(5))
+    testLogging {
+        events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
+        exceptionFormat = TestExceptionFormat.FULL
+        showExceptions = true
+        showCauses = true
+        showStackTraces = true
+    }
+}
+
+tasks.register<Test>("liveTest") {
+    description = "Runs live simulator tests against a real OpenSim or Second Life grid."
+    group = LifecycleBasePlugin.VERIFICATION_GROUP
+    testClassesDirs = liveTest.output.classesDirs
+    classpath = liveTest.runtimeClasspath
     useJUnit()
     maxHeapSize = "4g"
     // Serial when live grid tests are enabled: OpenSim/SL live tests share one
