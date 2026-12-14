@@ -28,6 +28,7 @@ enum class AlertBackgroundChannel {
     LOCAL_CHAT,
     INVENTORY_OFFERS,
     WORLD_ALERTS,
+    KEYWORD_ALERTS,
 }
 
 /**
@@ -67,13 +68,38 @@ object AlertEventClassifier {
         ChatKind.SYSTEM -> null
     }
 
-    fun classifyChat(entry: ChatEntry): AlertClassification? {
+    fun classifyChat(
+        entry: ChatEntry,
+        keywordMatcher: KeywordAlertMatcher? = null,
+    ): AlertClassification? {
         if (entry.outgoing || entry.isHistorical) return null
+        val scope = when (entry.kind) {
+            ChatKind.LOCAL -> KeywordAlertScope.LOCAL_CHAT
+            ChatKind.IM, ChatKind.OBJECT_IM -> KeywordAlertScope.PRIVATE_IM
+            ChatKind.SYSTEM -> return null
+        }
+        if (keywordMatcher != null && keywordMatcher.matches(entry.text, scope)) {
+            return AlertClassification(
+                soundEffect = UiSoundEffect.KEYWORD_ALERT,
+                backgroundChannel = AlertBackgroundChannel.KEYWORD_ALERTS,
+                senderId = entry.fromId,
+            )
+        }
         return classifyChatKind(entry.kind)?.copy(senderId = entry.fromId)
     }
 
-    fun classifyGroupChat(entry: GroupChatEntry): AlertClassification? {
+    fun classifyGroupChat(
+        entry: GroupChatEntry,
+        keywordMatcher: KeywordAlertMatcher? = null,
+    ): AlertClassification? {
         if (entry.outgoing || entry.isHistorical) return null
+        if (keywordMatcher != null && keywordMatcher.matches(entry.text, KeywordAlertScope.GROUP_CHAT)) {
+            return AlertClassification(
+                soundEffect = UiSoundEffect.KEYWORD_ALERT,
+                backgroundChannel = AlertBackgroundChannel.KEYWORD_ALERTS,
+                senderId = entry.fromId,
+            )
+        }
         return AlertClassification(
             soundEffect = UiSoundEffect.IM_RECEIVED,
             backgroundChannel = AlertBackgroundChannel.GROUP_CHAT,
@@ -81,8 +107,18 @@ object AlertEventClassifier {
         )
     }
 
-    fun classifyConferenceChat(entry: ConferenceChatEntry): AlertClassification? {
+    fun classifyConferenceChat(
+        entry: ConferenceChatEntry,
+        keywordMatcher: KeywordAlertMatcher? = null,
+    ): AlertClassification? {
         if (entry.outgoing) return null
+        if (keywordMatcher != null && keywordMatcher.matches(entry.text, KeywordAlertScope.PRIVATE_IM)) {
+            return AlertClassification(
+                soundEffect = UiSoundEffect.KEYWORD_ALERT,
+                backgroundChannel = AlertBackgroundChannel.KEYWORD_ALERTS,
+                senderId = entry.fromId,
+            )
+        }
         return AlertClassification(
             soundEffect = UiSoundEffect.IM_RECEIVED,
             backgroundChannel = AlertBackgroundChannel.PRIVATE_IM,
