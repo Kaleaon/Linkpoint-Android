@@ -259,8 +259,28 @@ class LitMaterialTest {
                 src.contains("vec2 euv = khrUv(uv, materialParams.uKhrEmissiveXform, materialParams.uKhrEmissiveRotation);"),
             )
             assertTrue(
-                "$name: normal khrUv must transform unmodified post-TE uv",
-                src.contains("vec2 nuv = khrUv(uv, materialParams.uKhrNormalXform, materialParams.uKhrNormalRotation);"),
+                "$name: uLegacyNormalUv parameter must be declared",
+                src.contains("{ type : float,  name : uLegacyNormalUv }"),
+            )
+            assertTrue(
+                "$name: teUv helper must use Second Life TextureEntry center pivot and (-sin, +sin) rotation",
+                src.contains("return vec2(centered.x * cs - centered.y * sn, centered.x * sn + centered.y * cs) * repeat + vec2(0.5) + offset;"),
+            )
+            assertTrue(
+                "$name: raw getUV0() must be preserved in rawUv before diffuse TE transform",
+                src.contains("vec2 rawUv = getUV0();"),
+            )
+            assertTrue(
+                "$name: legacy normal map must transform rawUv with teUv",
+                src.contains("teUv(rawUv, materialParams.uKhrNormalXform.zw, materialParams.uKhrNormalXform.xy, materialParams.uKhrNormalRotation)"),
+            )
+            assertTrue(
+                "$name: glTF normal khrUv must transform unmodified post-TE uv",
+                src.contains("khrUv(uv, materialParams.uKhrNormalXform, materialParams.uKhrNormalRotation);"),
+            )
+            assertTrue(
+                "$name: normal UV selection must branch on uLegacyNormalUv > 0.5",
+                src.contains("vec2 nuv = materialParams.uLegacyNormalUv > 0.5"),
             )
             assertTrue(
                 "$name: khrUv must use glTF KHR_texture_transform rotation matrix sign",
@@ -313,6 +333,10 @@ class LitMaterialTest {
         assertEquals(legacyNorm, resolveEffectiveNormalTextureId(pbr = null, legacyMaterial = legacy))
         assertTrue(resolveDiffuseAlphaEmissiveMask(pbr = null, legacyMaterial = legacy, hud = false))
         assertFalse(resolveDiffuseAlphaEmissiveMask(pbr = null, legacyMaterial = legacy, hud = true))
+        assertTrue(resolveLegacyNormalUv(pbr = null, legacyMaterial = legacy, hud = false))
+        assertFalse(resolveLegacyNormalUv(pbr = null, legacyMaterial = legacy, hud = true))
+        assertFalse(resolveLegacyNormalUv(pbr = null, legacyMaterial = LegacyMaterial(normMap = null), hud = false))
+        assertFalse(resolveLegacyNormalUv(pbr = null, legacyMaterial = null, hud = false))
 
         // Explicit glTF PBR (even with default metallic = 1.0f) strictly overrides legacy material.
         val explicitGltf = ResolvedPbr.resolve(null, null)
@@ -321,6 +345,7 @@ class LitMaterialTest {
         assertEquals(1.0f, withGltf.metallic, 0f)
         assertNull(resolveEffectiveNormalTextureId(pbr = explicitGltf, legacyMaterial = legacy))
         assertFalse(resolveDiffuseAlphaEmissiveMask(pbr = explicitGltf, legacyMaterial = legacy, hud = false))
+        assertFalse(resolveLegacyNormalUv(pbr = explicitGltf, legacyMaterial = legacy, hud = false))
     }
 
     @Test
@@ -340,6 +365,25 @@ class LitMaterialTest {
         val blendOff = LitMaterialKey.ofBlend(face, 1L, pbr, xform, 0L, xform, 0L, xform, 0L, xform, emissiveMask = false)
         val blendOn = LitMaterialKey.ofBlend(face, 1L, pbr, xform, 0L, xform, 0L, xform, 0L, xform, emissiveMask = true)
         assertNotEquals(blendOff, blendOn)
+    }
+
+    @Test
+    fun litMaterialKeysSeparateLegacyNormalUvInstancesAcrossOpaqueMaskedAndBlend() {
+        val face = app()
+        val pbr = LitMaterial.LEGACY_PRIM_PBR
+        val xform = TextureTransform(offsetU = 0.1f, scaleU = 2f, scaleV = 3f, rotation = 0.5f)
+
+        val opaqueGltf = LitMaterialKey.ofOpaque(face, 1L, pbr, xform, 2L, xform, 0L, xform, 0L, xform, legacyNormalUv = false)
+        val opaqueLegacy = LitMaterialKey.ofOpaque(face, 1L, pbr, xform, 2L, xform, 0L, xform, 0L, xform, legacyNormalUv = true)
+        assertNotEquals(opaqueGltf, opaqueLegacy)
+
+        val maskedGltf = LitMaterialKey.ofMasked(face, 1L, pbr, xform, 2L, xform, 0L, xform, 0L, xform, cutoff = 0.5f, legacyNormalUv = false)
+        val maskedLegacy = LitMaterialKey.ofMasked(face, 1L, pbr, xform, 2L, xform, 0L, xform, 0L, xform, cutoff = 0.5f, legacyNormalUv = true)
+        assertNotEquals(maskedGltf, maskedLegacy)
+
+        val blendGltf = LitMaterialKey.ofBlend(face, 1L, pbr, xform, 2L, xform, 0L, xform, 0L, xform, legacyNormalUv = false)
+        val blendLegacy = LitMaterialKey.ofBlend(face, 1L, pbr, xform, 2L, xform, 0L, xform, 0L, xform, legacyNormalUv = true)
+        assertNotEquals(blendGltf, blendLegacy)
     }
 
     @Test

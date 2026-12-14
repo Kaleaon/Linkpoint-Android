@@ -99,6 +99,12 @@
     <string name="settings_graphics_settings_save_custom_graphics_profiles_e">保存自定义图形配置文件( 如 Clubbbing, Sailing, Photology) 以切换到一个自带.</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">在Filament PBR和Linkpoint的Lumiya-励志OpenGL ES 3.0引擎之间切换(带有自动ES 2.0回落).</string>
     <string name="settings_graphics_settings_reset_graphics_to_recommended">重置推荐图形( %1$s)</string>
+    <string name="settings_graphics_settings_reset_graphics_to_recommended_cd">将图形质量重置为推荐的 %1$s 预设</string>
+    <string name="settings_graphics_settings_detected_tier">检测到的设备等级：%1$s · 推荐：%2$s</string>
+    <string name="settings_graphics_tier_low_ram">低内存</string>
+    <string name="settings_graphics_tier_budget">入门级</string>
+    <string name="settings_graphics_tier_mid_range">中端</string>
+    <string name="settings_graphics_tier_high_end">高端</string>
     <string name="settings_graphics_settings_save_graphics_preset">保存图形预设</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">存储您的当前 Draw District, LOD, Shadows, Glow, Sky, VRAM, 和 ARC 作为可重复使用的预置.</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">预设名称( 如 Clubbbing, Photo)</string>

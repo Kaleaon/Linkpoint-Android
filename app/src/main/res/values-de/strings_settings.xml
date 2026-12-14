@@ -99,6 +99,12 @@
     <string name="settings_graphics_settings_save_custom_graphics_profiles_e">Speichern Sie benutzerdefinierte Grafikprofile (z. B. Clubbing, Sailing, Photography), um mit einem Tippen zu wechseln.</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">Wechseln Sie zwischen Filament PBR und Lumiya OpenGL ES 3.0 Motor Linkpoint (mit automatischem ES 2.0 Fallback).</string>
     <string name="settings_graphics_settings_reset_graphics_to_recommended">Zurücksetzen von Grafiken auf Empfohlen (%1$s)</string>
+    <string name="settings_graphics_settings_reset_graphics_to_recommended_cd">Grafikqualität auf empfohlene Voreinstellung %1$s zurücksetzen</string>
+    <string name="settings_graphics_settings_detected_tier">Erkannte Gerätestufe: %1$s · Empfohlen: %2$s</string>
+    <string name="settings_graphics_tier_low_ram">Wenig RAM</string>
+    <string name="settings_graphics_tier_budget">Einsteiger</string>
+    <string name="settings_graphics_tier_mid_range">Mittelklasse</string>
+    <string name="settings_graphics_tier_high_end">Oberklasse</string>
     <string name="settings_graphics_settings_save_graphics_preset">Speichern von Grafik Preset</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">Speichern Sie Ihre aktuelle Draw Distance, LOD, Shadows, Glow, Sky, VRAM und ARC als wiederverwendbare Voreinstellung.</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">Voreingestellter Name (z. B. Clubbing, Foto)</string>

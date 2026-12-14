@@ -99,6 +99,12 @@
     <string name="settings_graphics_settings_save_custom_graphics_profiles_e">Salvar perfis gráficos personalizados (por exemplo, clube, vela, fotografia) para trocar em uma torneira.</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">Troque entre Filament PBR e Linkpoint Lumiya-inspirado OpenGL ES 3.0 motor (com automático ES 2.0 retorno).</string>
     <string name="settings_graphics_settings_reset_graphics_to_recommended">Reset Gráficos para Recomendado (%1$s)</string>
+    <string name="settings_graphics_settings_reset_graphics_to_recommended_cd">Redefinir qualidade gráfica para a predefinição recomendada %1$s</string>
+    <string name="settings_graphics_settings_detected_tier">Nível do dispositivo detectado: %1$s · Recomendado: %2$s</string>
+    <string name="settings_graphics_tier_low_ram">Pouca RAM</string>
+    <string name="settings_graphics_tier_budget">Básico</string>
+    <string name="settings_graphics_tier_mid_range">Intermediário</string>
+    <string name="settings_graphics_tier_high_end">Avançado</string>
     <string name="settings_graphics_settings_save_graphics_preset">Salvar os gráficos predefinidos</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">Guarde sua atual distância de desenho, LOD, Sombras, Glow, Sky, VRAM, e ARC como uma predefinição reutilizável.</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">Nome predefinido (por exemplo, clube, foto)</string>

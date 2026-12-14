@@ -525,6 +525,13 @@
     <string name="social_alt_switch_biometric_subtitle">تحقق من هويتك لتسجيل الدخول باسم %1$s</string>
     <string name="social_alt_switch_biometric_cancelled">تم إلغاء الفتح بالقياسات الحيوية. تم إلغاء تبديل الحساب.</string>
     <string name="social_alt_switch_biometric_failed">فشل الفتح بالقياسات الحيوية: %1$s</string>
+    <string name="chat_queued_will_send_on_reconnect">في قائمة الانتظار · سيتم الإرسال عند إعادة الاتصال</string>
+    <string name="chat_queued_sending">جارٍ الإرسال…</string>
+    <string name="chat_queued_failed">فشل الإرسال</string>
+    <string name="chat_queued_cancel">إلغاء</string>
+    <string name="chat_queue_full_error">صندوق الصادر ممتلئ. انتظر إعادة الاتصال أو ألغِ رسالة في قائمة الانتظار.</string>
+    <string name="notif_direct_reply_queued_status">في قائمة الانتظار · سيتم الإرسال عند إعادة الاتصال</string>
+    <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
     <string name="notif_channel_keyword_alerts_name">تنبيهات الكلمات المفتاحية</string>
     <string name="notif_channel_keyword_alerts_desc">تنبيهات عالية الأولوية عند ظهور الكلمات المفتاحية المخصصة في قنوات الدردشة المراقبة أثناء عمل Linkpoint في الخلفية</string>
 </resources>

@@ -99,6 +99,12 @@
     <string name="settings_graphics_settings_save_custom_graphics_profiles_e">カスタムグラフィックプロファイル(例えば、クラブ、セーリング、写真)を保存して、ワンタップで切り替えます。</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">Filament PBRとLinkpointのLumiyaインスパイアOpenGL ES 3.0エンジン(自動ES 2.0フォールバック付き)の間で切り替えます。</string>
     <string name="settings_graphics_settings_reset_graphics_to_recommended">推奨グラフィックスのリセット(%1$s)</string>
+    <string name="settings_graphics_settings_reset_graphics_to_recommended_cd">グラフィック品質を推奨プリセット(%1$s)にリセット</string>
+    <string name="settings_graphics_settings_detected_tier">検出されたデバイス層: %1$s · 推奨: %2$s</string>
+    <string name="settings_graphics_tier_low_ram">低RAM</string>
+    <string name="settings_graphics_tier_budget">エントリー</string>
+    <string name="settings_graphics_tier_mid_range">ミドルレンジ</string>
+    <string name="settings_graphics_tier_high_end">ハイエンド</string>
     <string name="settings_graphics_settings_save_graphics_preset">グラフィックプリセットを保存</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">現在のDraw距離、LOD、Shadows、Glow、Sky、VRAM、ARCを再利用可能なプリセットとして保存します。</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">プリセット名(例:クラブ、写真)</string>
