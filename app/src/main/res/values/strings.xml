@@ -114,6 +114,8 @@
     </plurals>
     <string name="inventory_bulk_move">Move</string>
     <string name="inventory_bulk_delete">Delete</string>
+    <string name="inventory_bulk_restore">Restore</string>
+    <string name="inventory_bulk_delete_permanently">Delete Permanently</string>
     <string name="inventory_bulk_wear_add">Wear / Add</string>
     <string name="inventory_bulk_detach">Detach</string>
     <string name="inventory_bulk_share">Share</string>
@@ -124,6 +126,13 @@
         <item quantity="other">Move %1$d selected items to Trash?</item>
     </plurals>
     <string name="inventory_bulk_delete_confirm">Move to Trash</string>
+    <string name="inventory_bulk_permanent_delete_title">Delete permanently?</string>
+    <plurals name="inventory_bulk_permanent_delete_body">
+        <item quantity="one">Permanently delete %1$d selected item? This cannot be undone.</item>
+        <item quantity="other">Permanently delete %1$d selected items? This cannot be undone.</item>
+    </plurals>
+    <string name="inventory_bulk_permanent_delete_confirm">Delete Permanently</string>
+    <string name="inventory_bulk_errors_heading">Some items could not be updated:</string>
     <plurals name="inventory_bulk_move_title">
         <item quantity="one">Move %1$d item</item>
         <item quantity="other">Move %1$d items</item>
@@ -139,11 +148,15 @@
     <string name="inventory_bulk_protected_hint">System folders cannot be moved or deleted.</string>
     <string name="inventory_bulk_verb_moving">Moving</string>
     <string name="inventory_bulk_verb_deleting">Moving to Trash</string>
+    <string name="inventory_bulk_verb_restoring">Restoring</string>
+    <string name="inventory_bulk_verb_purging">Deleting permanently</string>
     <string name="inventory_bulk_verb_wearing">Wearing</string>
     <string name="inventory_bulk_verb_detaching">Detaching</string>
     <string name="inventory_bulk_verb_sharing">Sharing</string>
     <string name="inventory_bulk_past_moved">Moved</string>
     <string name="inventory_bulk_past_trashed">Moved to Trash</string>
+    <string name="inventory_bulk_past_restored">Restored</string>
+    <string name="inventory_bulk_past_deleted">Deleted permanently</string>
     <string name="inventory_bulk_past_worn">Wore/added</string>
     <string name="inventory_bulk_past_detached">Detached</string>
     <string name="inventory_bulk_past_shared">Shared</string>
