@@ -417,10 +417,10 @@ class AttachmentProtocolAndNameValueTest {
                 }
                 assertEquals(Pair(5 or 0x80, listOf(9001L)), sim.objectAttaches[0])
 
-                // Enable RLVa @detach:chest=n -> blocks detaching the Chest attachment
+                // Enable RLVa @detach:chest=n,addattach=n -> blocks attaching world objects and detaching the Chest attachment
                 session.setRlvaEnabled(true)
                 val collar = UUID.randomUUID()
-                session.rlva.processCommand(collar, "Collar", "@detach:chest=n,addoutfit=n")
+                val _ = session.rlva.processCommand(collar, "Collar", "@detach:chest=n,addattach=n")
                 assertFalse(session.attachWorldObject(localId = 9002L, attachmentPt = 0, add = true))
                 assertFalse(session.detachSceneObject(attachChildLocalId))
                 assertTrue(sim.objectDetaches.isEmpty())
@@ -485,8 +485,8 @@ class AttachmentProtocolAndNameValueTest {
 
                 session.setRlvaEnabled(true)
                 val collar = UUID.randomUUID()
-                // Global @detach=n must block detachWornObject("Top Right").
-                session.rlva.processCommand(collar, "Collar", "@detach=n")
+                // Global @remattach=n must block detachWornObject("Top Right").
+                val _ = session.rlva.processCommand(collar, "Collar", "@remattach=n")
                 assertFalse(session.detachWornObject(hudLocalId, "Top Right"))
                 assertTrue(sim.objectDetaches.isEmpty())
 

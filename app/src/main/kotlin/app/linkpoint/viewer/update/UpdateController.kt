@@ -4,9 +4,11 @@ import android.app.Application
 import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /** UI states for the self-update flow, observed by both the popup gate and the Settings row. */
@@ -66,7 +68,34 @@ class UpdateController(
     companion object {
         /** Automatic checks hit the network at most once per 6 hours. */
         const val AUTO_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
+
+        /**
+         * Delete stale downloaded APKs (and partial files) in [updatesDir], optionally
+         * preserving [keepFile] when an install-permission flow still references it.
+         */
+        internal fun pruneUpdateApks(
+            updatesDir: File,
+            keepFile: File? = null,
+        ): Int {
+            if (!updatesDir.isDirectory) return 0
+            val keepPath =
+                keepFile?.let { f ->
+                    runCatching { f.canonicalPath }.getOrElse { f.absolutePath }
+                }
+            var deleted = 0
+            for (file in updatesDir.listFiles().orEmpty()) {
+                if (!file.isFile) continue
+                val path = runCatching { file.canonicalPath }.getOrElse { file.absolutePath }
+                if (keepPath != null && path == keepPath) continue
+                if (runCatching { file.delete() }.getOrDefault(false)) {
+                    deleted++
+                }
+            }
+            return deleted
+        }
     }
+
+    private fun updatesDir(): File = File(app.cacheDir, "updates")
 
     private fun currentVersion() = AppVersion.read(app)
 
@@ -84,9 +113,15 @@ class UpdateController(
      */
     fun checkAuto(nowMs: Long = System.currentTimeMillis()) {
         if (busy()) return
+        if (_state.value !is UpdateUiState.NeedsInstallPermission) {
+            val dir = updatesDir()
+            val _ = scope.launch(Dispatchers.IO) {
+                val _ = pruneUpdateApks(dir)
+            }
+        }
         if (nowMs - prefs.updateLastCheckMs < AUTO_CHECK_INTERVAL_MS) return
         prefs.updateLastCheckMs = nowMs
-        scope.launch {
+        val _ = scope.launch {
             val release = checker.fetchLatest() ?: return@launch
             if (isUpdateAvailable(release, currentRun(), prefs.updateSkippedTag)) {
                 _state.value = UpdateUiState.Available(release, currentVersion().versionName)
@@ -132,8 +167,12 @@ class UpdateController(
                 return
             }
         _state.value = UpdateUiState.Downloading(release, 0L, asset.sizeBytes)
-        scope.launch {
-            val dest = File(File(app.cacheDir, "updates"), asset.name)
+        val _ = scope.launch {
+            val dir = updatesDir()
+            withContext(Dispatchers.IO) {
+                val _ = pruneUpdateApks(dir)
+            }
+            val dest = File(dir, asset.name)
             var lastPercent = -1
             val result =
                 checker.download(asset, dest) { downloaded, total ->
@@ -205,13 +244,23 @@ class UpdateController(
 
     /** "Skip this version": never pop this tag again (a newer tag still pops). */
     fun skip(release: ReleaseInfo) {
+        val pendingApk = (_state.value as? UpdateUiState.NeedsInstallPermission)?.apk
         prefs.updateSkippedTag = release.tag
         _state.value = UpdateUiState.Idle
+        if (pendingApk != null) {
+            val _ = runCatching { pendingApk.delete() }
+        }
     }
 
     /** "Later" / dismiss: close the popup without recording a skip. */
     fun dismiss() {
-        if (_state.value !is UpdateUiState.Downloading) _state.value = UpdateUiState.Idle
+        val current = _state.value
+        if (current !is UpdateUiState.Downloading) {
+            _state.value = UpdateUiState.Idle
+            if (current is UpdateUiState.NeedsInstallPermission) {
+                val _ = runCatching { current.apk.delete() }
+            }
+        }
     }
 
     /** Retry from a failure: re-download when the failure had a release, else re-check. */
