@@ -453,3 +453,161 @@ jobs:
             app/build/outputs/mapping/release/configuration.txt
             app/build/reports/lint-results-*.*
           if-no-files-found: ignore
+
+  app-instrumentation:
+    name: Android App Instrumentation & JNI Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+
+      - name: Detect changed files
+        id: changes
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CHANGED="$(git diff --name-only --no-renames HEAD^1 HEAD || true)"
+          if [ -z "$CHANGED" ]; then
+            echo "code=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          NON_DOC="$(printf '%s\n' "$CHANGED" | grep -vE '(\.md$|^docs/)' || true)"
+          if [ -z "$NON_DOC" ]; then
+            echo "Docs-only pull request detected; skipping Android Managed Device instrumentation tests."
+            echo "code=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "code=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Verify repository guardrails
+        run: |
+          test -x tools/ci/check_repo_guardrails.sh
+          ./tools/ci/check_repo_guardrails.sh
+
+      - name: Enable KVM access when available
+        if: steps.changes.outputs.code == 'true'
+        run: |
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm || true
+          fi
+
+      # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
+      # (class file version 65), so Gradle and instrumentation builds must run on JDK 21+.
+      - name: Set up JDK 21
+        if: steps.changes.outputs.code == 'true'
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Locate Android SDK
+        id: android-sdk
+        if: steps.changes.outputs.code == 'true'
+        run: |
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          CACHE_DIR="${HOME}/.cache/android-sdk-37"
+          if command -v sudo >/dev/null 2>&1; then
+            sudo mkdir -p \
+              "$SDK_DIR/platforms" \
+              "$SDK_DIR/build-tools" \
+              "$SDK_DIR/licenses" 2>/dev/null || true
+            sudo chown "$(id -u):$(id -g)" \
+              "$SDK_DIR" \
+              "$SDK_DIR/platforms" \
+              "$SDK_DIR/build-tools" 2>/dev/null || true
+            sudo chown -R "$(id -u):$(id -g)" \
+              "$SDK_DIR/licenses" 2>/dev/null || true
+          fi
+          mkdir -p "$CACHE_DIR"
+          echo "dir=$SDK_DIR" >> "$GITHUB_OUTPUT"
+          echo "cache_dir=$CACHE_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Android SDK platform 37.0 and build-tools 37.0.0
+        id: cache-android-sdk
+        if: steps.changes.outputs.code == 'true'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ${{ steps.android-sdk.outputs.cache_dir }}/platforms/android-37.0
+            ${{ steps.android-sdk.outputs.cache_dir }}/build-tools/37.0.0
+          key: android-sdk-linux-37.0-37.0.0-v2
+
+      - name: Accept Android SDK licenses and install SDK 37 packages
+        if: steps.changes.outputs.code == 'true'
+        env:
+          SDK_CACHE_HIT: ${{ steps.cache-android-sdk.outputs.cache-hit }}
+          SDK_DIR: ${{ steps.android-sdk.outputs.dir }}
+          SDK_CACHE_DIR: ${{ steps.android-sdk.outputs.cache_dir }}
+        run: |
+          SDKMANAGER=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -1)
+          echo "sdkmanager: $SDKMANAGER"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          if [ "$SDK_CACHE_HIT" != "true" ] || [ ! -f "$SDK_CACHE_DIR/platforms/android-37.0/android.jar" ] || [ ! -f "$SDK_CACHE_DIR/build-tools/37.0.0/aapt2" ]; then
+            if command -v sudo >/dev/null 2>&1; then
+              sudo rm -rf "$SDK_DIR/platforms/android-37.0" "$SDK_DIR/build-tools/37.0.0" 2>/dev/null || true
+            else
+              rm -rf "$SDK_DIR/platforms/android-37.0" "$SDK_DIR/build-tools/37.0.0" 2>/dev/null || true
+            fi
+            "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0"
+            rm -rf "$SDK_CACHE_DIR/platforms/android-37.0" "$SDK_CACHE_DIR/build-tools/37.0.0"
+            mkdir -p "$SDK_CACHE_DIR/platforms" "$SDK_CACHE_DIR/build-tools"
+            mv "$SDK_DIR/platforms/android-37.0" "$SDK_CACHE_DIR/platforms/android-37.0"
+            mv "$SDK_DIR/build-tools/37.0.0" "$SDK_CACHE_DIR/build-tools/37.0.0"
+          else
+            echo "Using cached Android SDK platform 37.0 and build-tools 37.0.0"
+          fi
+          if command -v sudo >/dev/null 2>&1; then
+            sudo rm -rf "$SDK_DIR/platforms/android-37.0" "$SDK_DIR/build-tools/37.0.0" 2>/dev/null || true
+          else
+            rm -rf "$SDK_DIR/platforms/android-37.0" "$SDK_DIR/build-tools/37.0.0" 2>/dev/null || true
+          fi
+          ln -s "$SDK_CACHE_DIR/platforms/android-37.0" "$SDK_DIR/platforms/android-37.0"
+          ln -s "$SDK_CACHE_DIR/build-tools/37.0.0" "$SDK_DIR/build-tools/37.0.0"
+
+      - name: Set up Gradle
+        if: steps.changes.outputs.code == 'true'
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+
+      - name: Run Gradle Managed Device instrumentation and JNI tests
+        id: app-instrumentation-tests
+        if: steps.changes.outputs.code == 'true'
+        run: >-
+          ./gradlew
+          :app:pixel6Api34AtdDebugAndroidTest
+          -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+          --dependency-verification=strict
+          --build-cache
+          --no-daemon
+          --stacktrace
+
+      - name: Publish instrumentation JUnit test report
+        if: always() && steps.changes.outputs.code == 'true'
+        env:
+          STEP_OUTCOME: ${{ steps.app-instrumentation-tests.outcome }}
+        run: |
+          python3 tools/ci/report_junit.py \
+            --title "Android App Instrumentation & JNI Tests" \
+            --results-dir app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd \
+            --step-outcome "$STEP_OUTCOME"
+
+      - name: Upload instrumentation JUnit XML and HTML failure reports
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: app-instrumentation-reports-${{ github.run_attempt }}
+          path: |
+            app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd/**/*.xml
+            app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd/**
+          if-no-files-found: ignore

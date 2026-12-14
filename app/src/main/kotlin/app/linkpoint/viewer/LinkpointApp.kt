@@ -6,7 +6,7 @@ import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 
-class LinkpointApp : Application() {
+open class LinkpointApp : Application() {
     lateinit var bugReporter: AutoBugReporter
         private set
     lateinit var host: ViewerHost
@@ -17,11 +17,19 @@ class LinkpointApp : Application() {
         val prefs = Prefs(this)
         // Install automatic crash/ANR/error capture before native graphics initialization.
         bugReporter = AutoBugReporter(this, prefs)
+        initNativeGraphics()
+        host = ViewerHost(this, prefs, bugReporter)
+        host.streamingCache.installCoilImageLoader()
+    }
+
+    /**
+     * Loads native Filament and mobile material-compiler libraries.
+     * Overridden as a no-op by Robolectric JVM tests where Android `.so` libraries are absent.
+     */
+    protected open fun initNativeGraphics() {
         com.google.android.filament.Filament.init() // load the native renderer library
         runCatching { MobileMaterialCompiler.ensureInitialized() }
             .onFailure { bugReporter.captureException(it, title = "filamat-android mobile init failed") }
-        host = ViewerHost(this, prefs, bugReporter)
-        host.streamingCache.installCoilImageLoader()
     }
 
     override fun onTrimMemory(level: Int) {

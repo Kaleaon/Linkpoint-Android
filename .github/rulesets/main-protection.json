@@ -47,6 +47,10 @@
             "integration_id": 15368
           },
           {
+            "context": "verify / Android App Instrumentation & JNI Tests",
+            "integration_id": 15368
+          },
+          {
             "context": "OpenSim Live Gate",
             "integration_id": 15368
           }

@@ -1,5 +1,6 @@
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
+import org.gradle.process.CommandLineArgumentProvider
 import java.time.Duration
 
 plugins {
@@ -9,6 +10,29 @@ plugins {
     // (first publish run on the new toolchain, Dec 1, 2026). The Compose
     // compiler plugin below is still applied explicitly.
     alias(libs.plugins.kotlin.compose)
+}
+
+val robolectricSdk =
+    configurations.create("robolectricSdk") {
+        isCanBeConsumed = false
+        isCanBeResolved = true
+    }
+
+val prepareRobolectricDependencies =
+    tasks.register<Sync>("prepareRobolectricDependencies") {
+        from(robolectricSdk)
+        into(layout.buildDirectory.dir("robolectric-deps"))
+    }
+
+class RobolectricOfflineArgProvider(
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    val dependencyDir: Provider<java.io.File>,
+) : CommandLineArgumentProvider {
+    override fun asArguments(): Iterable<String> = listOf(
+        "-Drobolectric.offline=true",
+        "-Drobolectric.dependency.dir=${dependencyDir.get().absolutePath}",
+    )
 }
 
 android {
@@ -63,6 +87,7 @@ android {
         // outputs via androidComponents below.
         versionCode = 1
         versionName = "2.0.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         val bugReportEndpoint =
             (
@@ -175,16 +200,32 @@ android {
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
         unitTests.all { test ->
             test.maxHeapSize = "2g"
             test.maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
             test.timeout.set(Duration.ofMinutes(5))
+            test.dependsOn(prepareRobolectricDependencies)
+            test.jvmArgumentProviders.add(
+                RobolectricOfflineArgProvider(
+                    prepareRobolectricDependencies.map { it.destinationDir },
+                ),
+            )
             test.testLogging {
                 events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
                 exceptionFormat = TestExceptionFormat.FULL
                 showExceptions = true
                 showCauses = true
                 showStackTraces = true
+            }
+        }
+        managedDevices {
+            localDevices {
+                create("pixel6Api34Atd") {
+                    device = "Pixel 6"
+                    apiLevel = 34
+                    systemImageSource = "aosp-atd"
+                }
             }
         }
     }
@@ -284,9 +325,25 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(testFixtures(project(":core")))
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core.ktx)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.compose.ui.test.junit4)
+    robolectricSdk(libs.robolectric.android.all)
     // Real org.json for JVM unit tests (android.jar's copy is a stub that
     // returns defaults); the app itself uses the platform's org.json.
     testImplementation(libs.org.json)
+    debugImplementation(platform(libs.compose.bom))
+    debugImplementation(libs.compose.ui.test.manifest)
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
+    androidTestImplementation(libs.androidx.test.core.ktx)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.rules)
+    androidTestImplementation(libs.compose.ui.test.junit4)
 }
 
 // Kotlin 2.4 removed the legacy android.kotlinOptions String jvmTarget
