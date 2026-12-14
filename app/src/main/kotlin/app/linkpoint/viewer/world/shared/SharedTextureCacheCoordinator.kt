@@ -4,6 +4,7 @@ import app.linkpoint.core.image.KeyedTextureLruTracker
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
+import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.viewer.world.TextureUploadBudget
@@ -34,6 +35,8 @@ data class TextureCacheKey(
  */
 interface TextureCacheBackend<T : Any> {
     fun isPreviewMip(texture: T): Boolean
+    fun targetMaxDimension(texture: T): Int
+    fun supportsFormat(format: TexturePixelFormat): Boolean
     fun isValid(texture: T): Boolean = true
     fun estimateBytes(data: TextureData): Long
     fun estimateBytes(
@@ -214,6 +217,35 @@ class SharedTextureCacheCoordinator<T : Any>(
         )
     }
 
+    private fun shouldPromote(existing: T, candidate: TextureData): Boolean {
+        if (!backend.isPreviewMip(existing)) return false
+        return !candidate.isPreviewMip || candidate.targetMaxDimension > backend.targetMaxDimension(existing)
+    }
+
+    private fun purgeIncompatible(id: UUID) {
+        val _ = sharedPool?.removeTexture(id)
+        fetcher.release(id)
+    }
+
+    private fun requestCompatibleDecode(
+        id: UUID,
+        highPriority: Boolean,
+        targetMaxDimension: Int,
+    ): Boolean = when {
+        highPriority -> fetcher.requestAvatarProgressive(id)
+        targetMaxDimension < fetcher.maxDimension -> fetcher.requestForDistance(id, targetMaxDimension, highPriority = false)
+        else -> fetcher.request(id, highPriority = false)
+    }
+
+    private fun purgeIncompatibleAndReRequest(
+        id: UUID,
+        highPriority: Boolean,
+        targetMaxDimension: Int,
+    ) {
+        purgeIncompatible(id)
+        val _ = requestCompatibleDecode(id, highPriority, targetMaxDimension)
+    }
+
     private fun tryUploadSharedEntry(req: PriorityTextureLoadQueue.Request, entry: SharedTextureEntry): Boolean {
         val id = req.id
         if (mediaTextures.containsKey(id)) return false
@@ -226,7 +258,12 @@ class SharedTextureCacheCoordinator<T : Any>(
             val existing = textures[key]
             if (existing != null) {
                 lru.recordTouch(key)
-                if (!backend.isPreviewMip(existing) || entry.data.isPreviewMip) continue
+                if (!backend.isPreviewMip(existing)) continue
+                if (!backend.supportsFormat(entry.data.pixelFormat)) {
+                    purgeIncompatibleAndReRequest(id, highPriority = req.highPriority, targetMaxDimension = req.targetMaxDimension)
+                    return anyUploaded
+                }
+                if (!shouldPromote(existing, entry.data)) continue
                 val upgraded = promoteFromPreview(key, existing, entry.data, entry, allowCompactRgb565)
                 if (upgraded === existing && uploadBudget.deferredThisFrame) {
                     sharedPool?.textureStreamer?.requeueReadyForGpu(req)
@@ -234,6 +271,10 @@ class SharedTextureCacheCoordinator<T : Any>(
                 }
                 if (upgraded !== existing) anyUploaded = true
                 continue
+            }
+            if (!backend.supportsFormat(entry.data.pixelFormat)) {
+                purgeIncompatibleAndReRequest(id, highPriority = req.highPriority, targetMaxDimension = req.targetMaxDimension)
+                return anyUploaded
             }
             val b = backend.estimateBytes(entry.data, colorSpace, allowCompactRgb565)
             val nowNs = clockNs()
@@ -247,10 +288,10 @@ class SharedTextureCacheCoordinator<T : Any>(
                 sharedPool?.textureStreamer?.requeueReadyForGpu(req)
                 return anyUploaded
             }
-            uploadBudget.recordUpload(b)
-            evictFor(b)
             val uploaded = backend.upload(id, entry.data, entry, colorSpace, allowCompactRgb565)
             if (!backend.isValid(uploaded)) continue
+            uploadBudget.recordUpload(b)
+            evictFor(b)
             recordResident(key, uploaded, b, markUsedThisFrame = true)
             anyUploaded = true
         }
@@ -289,12 +330,21 @@ class SharedTextureCacheCoordinator<T : Any>(
         if (mediaTextures.containsKey(id) || textures.containsKey(key)) return false
         val pooled = sharedPool?.peekTexture(id)
         val mip = pooled?.data ?: fetcher.peekMip(id) ?: return false
+        if (!backend.supportsFormat(mip.pixelFormat)) {
+            purgeIncompatible(id)
+            if (mip.isPreviewMip) {
+                val _ = fetcher.requestMip(id, mip.targetMaxDimension)
+            } else {
+                val _ = requestCompatibleDecode(id, highPriority = false, targetMaxDimension = mip.targetMaxDimension)
+            }
+            return false
+        }
         val b = backend.estimateBytes(mip, colorSpace, allowCompactRgb565)
         if (!uploadBudget.canPreload(b, nowNanos = clockNs())) return false
-        uploadBudget.recordUpload(b)
-        evictFor(b)
         val uploaded = backend.upload(id, mip, pooled, colorSpace, allowCompactRgb565)
         if (!backend.isValid(uploaded)) return false
+        uploadBudget.recordUpload(b)
+        evictFor(b)
         recordResident(key, uploaded, b, markUsedThisFrame = false)
         if (pooled == null) {
             if (sharedPool != null && sharedPool.isBackendSwapPinned) {
@@ -321,82 +371,114 @@ class SharedTextureCacheCoordinator<T : Any>(
         if (existing != null) {
             lru.recordTouch(key)
             if (!backend.isPreviewMip(existing)) return existing
-            val pooledFull = sharedPool?.peekTexture(id)?.takeUnless { it.data.isPreviewMip }
-            if (pooledFull != null) return promoteFromPreview(key, existing, pooledFull.data, pooledFull, allowCompactRgb565)
-            if (targetMaxDimension < fetcher.maxDimension && !highPriority) {
-                val _ = fetcher.requestForDistance(id, targetMaxDimension, highPriority = false)
-            } else {
-                val _ = fetcher.request(id, highPriority = highPriority)
+            var current = existing
+            val pooled = sharedPool?.peekTexture(id)
+            if (pooled != null) {
+                if (!backend.supportsFormat(pooled.data.pixelFormat)) {
+                    purgeIncompatible(id)
+                } else if (shouldPromote(current, pooled.data)) {
+                    current = promoteFromPreview(key, current, pooled.data, pooled, allowCompactRgb565)
+                    if (!backend.isPreviewMip(current)) return current
+                }
             }
-            val fullData = fetcher.peek(id)
-            if (fullData != null) {
-                val entry = if (sharedPool?.isBackendSwapPinned == true) sharedPool.putTexture(id, fullData) else null
-                val upgraded = promoteFromPreview(key, existing, fullData, entry, allowCompactRgb565)
-                if (upgraded !== existing) fetcher.release(id)
-                return upgraded
+            val needsHigherTarget =
+                highPriority ||
+                    targetMaxDimension > backend.targetMaxDimension(current) ||
+                    targetMaxDimension >= fetcher.maxDimension
+            if (needsHigherTarget) {
+                if (targetMaxDimension < fetcher.maxDimension && !highPriority) {
+                    val _ = fetcher.requestForDistance(id, targetMaxDimension, highPriority = false)
+                } else {
+                    val _ = fetcher.request(id, highPriority = highPriority)
+                }
             }
-            return existing
+            val candidate = fetcher.peek(id)
+            if (candidate != null) {
+                if (!backend.supportsFormat(candidate.pixelFormat)) {
+                    purgeIncompatibleAndReRequest(id, highPriority = highPriority, targetMaxDimension = targetMaxDimension)
+                    return current
+                }
+                if (shouldPromote(current, candidate)) {
+                    val entry = if (sharedPool?.isBackendSwapPinned == true) sharedPool.putTexture(id, candidate) else null
+                    val upgraded = promoteFromPreview(key, current, candidate, entry, allowCompactRgb565)
+                    if (upgraded !== current) {
+                        if (candidate.isPreviewMip) fetcher.releaseMip(id) else fetcher.release(id)
+                    }
+                    return upgraded
+                }
+            }
+            return current
         }
 
         val pooled = sharedPool?.getTexture(id)
         if (pooled != null) {
             val data = pooled.data
-            if (data.isPreviewMip) {
-                if (highPriority) {
-                    val _ = fetcher.requestAvatarProgressive(id)
-                } else {
-                    val _ = fetcher.requestForDistance(id, targetMaxDimension, highPriority = false)
-                }
-                val fullData = fetcher.peek(id)
-                if (fullData != null) {
-                    val fullBytes = backend.estimateBytes(fullData, colorSpace, allowCompactRgb565)
-                    if (!uploadBudget.canUpload(fullBytes, nowNanos = clockNs())) {
-                        uploadBudget.markDeferred()
-                        return null
+            if (!backend.supportsFormat(data.pixelFormat)) {
+                purgeIncompatible(id)
+            } else {
+                if (data.isPreviewMip) {
+                    val needsHigherTarget =
+                        highPriority ||
+                            targetMaxDimension > data.targetMaxDimension ||
+                            targetMaxDimension >= fetcher.maxDimension
+                    if (needsHigherTarget) {
+                        val _ = requestCompatibleDecode(id, highPriority, targetMaxDimension)
                     }
-                    uploadBudget.recordUpload(fullBytes)
-                    evictFor(fullBytes)
-                    val uploadedFull = backend.upload(id, fullData, null, colorSpace, allowCompactRgb565)
-                    if (backend.isValid(uploadedFull)) {
-                        if (sharedPool.isBackendSwapPinned) {
-                            val _ = sharedPool.putTexture(id, fullData)
+                    val fullData = fetcher.peek(id)
+                    if (fullData != null) {
+                        if (!backend.supportsFormat(fullData.pixelFormat)) {
+                            purgeIncompatibleAndReRequest(id, highPriority = highPriority, targetMaxDimension = targetMaxDimension)
+                        } else if (!fullData.isPreviewMip || fullData.targetMaxDimension > data.targetMaxDimension) {
+                            val fullBytes = backend.estimateBytes(fullData, colorSpace, allowCompactRgb565)
+                            if (!uploadBudget.canUpload(fullBytes, nowNanos = clockNs())) {
+                                uploadBudget.markDeferred()
+                                return null
+                            }
+                            val uploadedFull = backend.upload(id, fullData, null, colorSpace, allowCompactRgb565)
+                            if (backend.isValid(uploadedFull)) {
+                                uploadBudget.recordUpload(fullBytes)
+                                evictFor(fullBytes)
+                                if (sharedPool.isBackendSwapPinned) {
+                                    val _ = sharedPool.putTexture(id, fullData)
+                                }
+                                recordResident(key, uploadedFull, fullBytes, markUsedThisFrame = true)
+                                if (fullData.isPreviewMip) fetcher.releaseMip(id) else fetcher.release(id)
+                                return uploadedFull
+                            }
                         }
-                        recordResident(key, uploadedFull, fullBytes, markUsedThisFrame = true)
-                        fetcher.release(id)
-                        return uploadedFull
                     }
                 }
+                val b = backend.estimateBytes(data, colorSpace, allowCompactRgb565)
+                if (!uploadBudget.canUpload(b, nowNanos = clockNs())) {
+                    uploadBudget.markDeferred()
+                    return null
+                }
+                val uploaded = backend.upload(id, data, pooled, colorSpace, allowCompactRgb565)
+                if (!backend.isValid(uploaded)) return null
+                uploadBudget.recordUpload(b)
+                evictFor(b)
+                recordResident(key, uploaded, b, markUsedThisFrame = true)
+                return uploaded
             }
-            val b = backend.estimateBytes(data, colorSpace, allowCompactRgb565)
-            if (!uploadBudget.canUpload(b, nowNanos = clockNs())) {
-                uploadBudget.markDeferred()
-                return null
-            }
-            uploadBudget.recordUpload(b)
-            evictFor(b)
-            val uploaded = backend.upload(id, data, pooled, colorSpace, allowCompactRgb565)
-            if (!backend.isValid(uploaded)) return null
-            recordResident(key, uploaded, b, markUsedThisFrame = true)
-            return uploaded
         }
 
-        val queued = when {
-            highPriority -> fetcher.requestAvatarProgressive(id)
-            targetMaxDimension < fetcher.maxDimension -> fetcher.requestForDistance(id, targetMaxDimension, highPriority = false)
-            else -> fetcher.request(id, highPriority = false)
-        }
+        val queued = requestCompatibleDecode(id, highPriority, targetMaxDimension)
         if (!queued) return null
         val data = fetcher.peek(id) ?: fetcher.peekMip(id) ?: return null
+        if (!backend.supportsFormat(data.pixelFormat)) {
+            purgeIncompatibleAndReRequest(id, highPriority = highPriority, targetMaxDimension = targetMaxDimension)
+            return null
+        }
         val b = backend.estimateBytes(data, colorSpace, allowCompactRgb565)
         if (!uploadBudget.canUpload(b, nowNanos = clockNs())) {
             uploadBudget.markDeferred()
             return null
         }
-        uploadBudget.recordUpload(b)
-        evictFor(b)
         val uploaded = backend.upload(id, data, null, colorSpace, allowCompactRgb565)
         if (!backend.isValid(uploaded)) return null
-        if (sharedPool != null && sharedPool.isBackendSwapPinned) {
+        uploadBudget.recordUpload(b)
+        evictFor(b)
+        if (sharedPool?.isBackendSwapPinned == true) {
             val _ = sharedPool.putTexture(id, data)
         }
         recordResident(key, uploaded, b, markUsedThisFrame = true)
@@ -420,16 +502,20 @@ class SharedTextureCacheCoordinator<T : Any>(
         entry: SharedTextureEntry?,
         allowCompactRgb565: Boolean,
     ): T {
+        if (!backend.supportsFormat(fullData.pixelFormat)) {
+            purgeIncompatibleAndReRequest(key.id, highPriority = false, targetMaxDimension = fullData.targetMaxDimension)
+            return existing
+        }
         val newBytes = backend.estimateBytes(fullData, key.colorSpace, allowCompactRgb565)
         if (!uploadBudget.canUpload(newBytes, nowNanos = clockNs())) {
             uploadBudget.markDeferred()
             return existing
         }
+        val upgraded = backend.upload(key.id, fullData, entry, key.colorSpace, allowCompactRgb565)
+        if (!backend.isValid(upgraded)) return existing
         uploadBudget.recordUpload(newBytes)
         val oldBytes = lru.bytesOf(key)
         evictFor((newBytes - oldBytes).coerceAtLeast(0L))
-        val upgraded = backend.upload(key.id, fullData, entry, key.colorSpace, allowCompactRgb565)
-        if (!backend.isValid(upgraded)) return existing
         backend.destroyPromotedPreview(key.id, existing, upgraded)
         textures[key] = upgraded
         if (!backend.isPreviewMip(upgraded)) {

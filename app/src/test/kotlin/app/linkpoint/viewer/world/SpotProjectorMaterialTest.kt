@@ -42,13 +42,26 @@ class SpotProjectorMaterialTest {
     private val masked get() = mat("prim_lit_mask.mat")
     private val blend get() = mat("prim_lit_blend.mat")
 
-    // The whole projector term, from the use-flag gate to the postLighting
-    // assignment — the two materials must carry the identical term.
-    private val term get() = lit.substringAfter("if (materialParams.uUseProjector > 0.5) {")
-        .substringBefore("material.postLightingColor = vec4(projDiffuse + projAmb, 1.0);")
+    private val allStaticLit get() = listOf(
+        "prim_lit.mat" to lit,
+        "prim_lit_mask.mat" to masked,
+        "prim_lit_blend.mat" to blend,
+    )
 
-    @Test fun projectorParametersDeclaredInBothMaterials() {
-        for ((name, src) in listOf("prim_lit.mat" to lit, "prim_lit_mask.mat" to masked, "prim_lit_blend.mat" to blend)) {
+    // Strip comment lines so prim_lit_blend.mat (which omits verbose comments) can be compared
+    // directly with prim_lit.mat and prim_lit_mask.mat.
+    private fun projectorTerm(src: String): String = src
+        .substringAfter("if (materialParams.uUseProjector > 0.5) {")
+        .substringBefore("postAdd += projDiffuse + projAmb;")
+        .lineSequence()
+        .filterNot { it.trimStart().startsWith("//") }
+        .joinToString("\n")
+
+    // The whole projector term, from the use-flag gate to the postAdd accumulation.
+    private val term get() = projectorTerm(lit)
+
+    @Test fun projectorParametersDeclaredInAllStaticLitMaterials() {
+        for ((name, src) in allStaticLit) {
             assertTrue("$name: use flag", src.contains("{ type : float,  name : uUseProjector }"))
             assertTrue("$name: origin", src.contains("{ type : float3, name : uProjOrigin }"))
             assertTrue("$name: axis", src.contains("{ type : float3, name : uProjAxis }"))
@@ -73,18 +86,40 @@ class SpotProjectorMaterialTest {
         }
     }
 
-    @Test fun maskedAndOpaqueCarryTheIdenticalTerm() {
-        val maskedTerm = masked.substringAfter("if (materialParams.uUseProjector > 0.5) {")
-            .substringBefore("material.postLightingColor = vec4(projDiffuse + projAmb, 1.0);")
-        assertEquals("masked sibling must carry the identical projector term", term, maskedTerm)
+    @Test fun allStaticLitMaterialsCarryTheIdenticalTerm() {
+        assertEquals("masked sibling must carry the identical projector term", term, projectorTerm(masked))
+        assertEquals("blend sibling must carry the identical projector term", term, projectorTerm(blend))
     }
 
-    @Test fun termGatedOnTheUseFlag() {
-        assertTrue("gate", lit.contains("if (materialParams.uUseProjector > 0.5) {"))
-        assertTrue(
-            "postLighting output",
-            lit.contains("material.postLightingColor = vec4(projDiffuse + projAmb, 1.0);"),
-        )
+    @Test fun postLightingBlendingAndNonDestructiveAlphaConfiguredInAllStaticLitMaterials() {
+        assertTrue("prim_lit.mat: postLightingBlending : add", lit.contains("postLightingBlending : add,"))
+        assertTrue("prim_lit_mask.mat: postLightingBlending : transparent", masked.contains("postLightingBlending : transparent,"))
+        assertTrue("prim_lit_blend.mat: postLightingBlending : add", blend.contains("postLightingBlending : add,"))
+        for ((name, src) in allStaticLit) {
+            assertTrue("$name: gate", src.contains("if (materialParams.uUseProjector > 0.5) {"))
+            assertTrue("$name: accumulates into postAdd", src.contains("postAdd += projDiffuse + projAmb;"))
+            assertTrue(
+                "$name: must never overwrite postLightingColor with alpha 1.0",
+                !src.contains("material.postLightingColor = vec4(projDiffuse + projAmb, 1.0);"),
+            )
+        }
+        assertTrue("prim_lit.mat: writes postAdd with alpha 0.0", lit.contains("material.postLightingColor = vec4(postAdd, 0.0);"))
+        assertTrue("prim_lit_mask.mat: writes postAdd with alpha 0.0 above water", masked.contains("material.postLightingColor = vec4(postAdd, 0.0);"))
+        assertTrue("prim_lit_blend.mat: writes postAdd + waterFogAdd with alpha 0.0", blend.contains("material.postLightingColor = vec4(postAdd + waterFogAdd, 0.0);"))
+    }
+
+    @Test fun prepareMaterialRunsAfterNormalMapAndProjectorUsesWorldNormal() {
+        for ((name, src) in allStaticLit) {
+            val normalMapIdx = src.indexOf("if (materialParams.uUseNormalMap > 0.5) {")
+            val prepareIdx = src.indexOf("prepareMaterial(material);")
+            val worldNormalIdx = src.indexOf("vec3 worldNormal = getWorldNormalVector();")
+            val projNlIdx = src.indexOf("float projNl = max(dot(worldNormal, projL), 0.0);")
+            assertTrue("$name: uUseNormalMap block must exist", normalMapIdx >= 0)
+            assertTrue("$name: prepareMaterial must come after uUseNormalMap", prepareIdx > normalMapIdx)
+            assertTrue("$name: getWorldNormalVector must come after prepareMaterial", worldNormalIdx > prepareIdx)
+            assertTrue("$name: projNl must dot worldNormal with projL", projNlIdx > worldNormalIdx)
+            assertTrue("$name: projNl must not dot tangent-space material.normal", !src.contains("dot(material.normal, projL)"))
+        }
     }
 
     @Test fun clipAndConeTestMatchTheViewer() {
@@ -161,7 +196,7 @@ class SpotProjectorMaterialTest {
             "light direction from the origin",
             term.contains("vec3 projL = normalize(materialParams.uProjOrigin - projPos);"),
         )
-        assertTrue("NdotL", term.contains("float projNl = max(dot(material.normal, projL), 0.0);"))
+        assertTrue("NdotL", term.contains("float projNl = max(dot(worldNormal, projL), 0.0);"))
         // PBR diffuse (spotLightF:319): intensity = dist_atten × dlit × 3.25
         // × shadow; the forward BRDF is albedo/π × NdotL.
         assertTrue("shadow fallback to uProjShadow", term.contains("float projShadow = materialParams.uProjShadow;"))

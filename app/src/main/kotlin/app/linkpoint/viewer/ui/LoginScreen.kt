@@ -1355,7 +1355,7 @@ fun LoginScreen(host: ViewerHost) {
                 // Manifold world: display name + Enter. No password, MFA,
                 // splash or ToS — those are SL-login-only, and federated
                 // identity/cache stay segregated from SL credentials/cache.
-                OutlinedTextField(
+                ThemedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Display name") },
@@ -1368,9 +1368,8 @@ fun LoginScreen(host: ViewerHost) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurfaceVariant,
                 )
-                Button(
+                ThemedButton(
                     onClick = { host.enterWorld(grid, name) },
-                    shape = MaterialTheme.shapes.small,
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)

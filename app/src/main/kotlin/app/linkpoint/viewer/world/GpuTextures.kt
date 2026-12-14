@@ -29,6 +29,7 @@ class GpuTexture(
     val width: Int,
     val isFullyTransparent: Boolean = false,
     val isPreviewMip: Boolean = false,
+    val targetMaxDimension: Int = width,
 )
 
 /**
@@ -101,6 +102,8 @@ class GpuTextures(
 
     private val backend = object : TextureCacheBackend<GpuTexture> {
         override fun isPreviewMip(texture: GpuTexture): Boolean = texture.isPreviewMip
+        override fun targetMaxDimension(texture: GpuTexture): Int = texture.targetMaxDimension
+        override fun supportsFormat(format: TexturePixelFormat): Boolean = supportsFormat(compressionProfile, format)
         override fun estimateBytes(data: TextureData): Long = TextureEviction.gpuBytes(data)
 
         override fun estimateBytes(
@@ -433,7 +436,14 @@ class GpuTextures(
         if (!d.isPreviewMip) {
             sharedPool?.consumeAfterGpuUpload(id)
         }
-        return GpuTexture(t, d.hasAlpha, d.width, d.isFullyTransparent, isPreviewMip = d.isPreviewMip)
+        return GpuTexture(
+            t,
+            d.hasAlpha,
+            d.width,
+            d.isFullyTransparent,
+            isPreviewMip = d.isPreviewMip,
+            targetMaxDimension = d.targetMaxDimension,
+        )
     }
 
     fun destroy() {
@@ -529,6 +539,13 @@ class GpuTextures(
         internal fun probeCompressionProfile(engine: Engine): TextureCompressionProfile = selectCompressionProfile { format ->
             probeFormatSupport(engine, format)
         }
+
+        internal fun supportsFormat(
+            profile: TextureCompressionProfile,
+            format: TexturePixelFormat,
+        ): Boolean = format == TexturePixelFormat.RGBA8 ||
+            format == profile.opaqueFormat ||
+            format == profile.alphaFormat
 
         internal fun filamentInternalFormat(
             format: TexturePixelFormat,

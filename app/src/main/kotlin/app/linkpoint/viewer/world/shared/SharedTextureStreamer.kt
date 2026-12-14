@@ -388,11 +388,19 @@ class SharedTextureStreamer internal constructor(
     }
 
     internal fun onTextureConsumed(id: UUID) {
-        readyForGpuQueue.remove(id)
+        val _ = readyForGpuQueue.remove(id)
         untrackReadyBytes(id)
         if (!activeIds.contains(id)) {
-            tracks.remove(id)
+            val _ = tracks.remove(id)
         }
+    }
+
+    internal fun onTexturePurged(id: UUID) {
+        val _ = pendingQueue.remove(id)
+        val _ = readyForGpuQueue.remove(id)
+        untrackReadyBytes(id)
+        val _ = tracks.remove(id)
+        val _ = activeIds.remove(id)
     }
 
     fun isVisibleTrack(id: UUID): Boolean = tracks[id]?.let { !it.isPrefetchOnly } ?: false

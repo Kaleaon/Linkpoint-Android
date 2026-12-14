@@ -60,14 +60,14 @@ class ReflectionsManager(
     private var formatChecked = false
     private var formatSupported = false
 
+    /** The live world skybox currently owned by this manager (flat-colour or cubemap), or null after [destroy]. */
+    val activeSkybox: Skybox? get() = skybox
+
     /** The cubemap texture feeding IndirectLight.reflections, or null while unavailable. */
     val reflections: Texture? get() = texture
 
     /** True once a cubemap skybox has replaced the initial flat-colour skybox. */
     val installed: Boolean get() = texture != null
-
-    /** The currently owned world skybox (initial flat colour, cubemap, or uninstalled flat colour). */
-    val activeSkybox: Skybox? get() = skybox
 
     /** Cubemap rebuilds since creation (surfaced as WorldStats.reflectionsRebuilds). */
     var rebuilds: Int = 0
@@ -98,14 +98,16 @@ class ReflectionsManager(
         if (fp != lastFingerprint) {
             val _ = scheduler.request(fp, sample, ambient)
         }
-        return pollAndInstall(engine, scene, attachToScene) != null
+        return pollAndInstall(engine, scene, attachToScene = attachToScene) != null
     }
 
     /**
      * Polls for a completed background cubemap matching the latest requested generation and
      * installs it atomically on the Filament render thread. Returns [InstalledReflections]
      * when a new Texture + Skybox was installed so the caller can update water bindings and
-     * [IndirectLightManager] on the same frame before calling [destroyRetired].
+     * [IndirectLightManager] on the same frame before calling [destroyRetired]. When
+     * [attachToScene] is false (e.g. while a studio backdrop overrides the world sky),
+     * `scene.skybox` is left untouched while [activeSkybox] still tracks the live world skybox.
      */
     fun pollAndInstall(
         engine: Engine,
@@ -150,8 +152,15 @@ class ReflectionsManager(
     }
 
     /**
-     * Flag-off path: invalidates any in-flight background cubemap build, tears the cubemap
-     * skybox and its texture down, and installs a fresh flat-colour skybox from [sky].
+     * Flag-off path (design §6 "Dynamic sky lighting"): invalidates any in-flight background
+     * cubemap build, tears the cubemap skybox and its texture down, and installs a fresh
+     * flat-colour skybox from [sky] (Lighting.sky), exposed via [activeSkybox] so the caller
+     * can keep calling setColor on it while the flag is off. Resets the fingerprint, so the
+     * next [update] after the flag comes back on rebuilds from scratch. The manager keeps
+     * owning the flat skybox: a later [update] destroys it when the first cubemap skybox
+     * installs, exactly as it did the WorldRenderer's original flat skybox. When
+     * [attachToScene] is false (e.g. while a studio backdrop overrides the world sky),
+     * `scene.skybox` is left untouched.
      */
     fun uninstall(engine: Engine, scene: Scene, sky: FloatArray, attachToScene: Boolean = true) {
         scheduler.invalidate()
