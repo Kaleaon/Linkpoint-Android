@@ -629,4 +629,21 @@
     <string name="world_tool_dock_detent_peek">Kopfzeilen-Vorschau</string>
     <string name="world_tool_dock_detent_compact">Kompakte Höhe</string>
     <string name="world_tool_dock_detent_expanded">Erweiterte Höhe</string>
+    <string name="hud_layout_section_title">HUD-Overlays &amp; Randabstand</string>
+    <string name="hud_layout_panel_subtitle">Skalierung %1$d%% · Abstand H %2$d%% · O %3$d%% · U %4$d%%</string>
+    <string name="hud_layout_panel_summary">Skaliert getragene HUDs global und passt den Randabstand des Ansichtsfensters an, damit Overlays frei von Notches, abgerundeten Rändern und unteren Steuerelementen bleiben.</string>
+    <string name="hud_layout_global_scale_label">Globale HUD-Skalierung</string>
+    <string name="hud_layout_global_scale_summary">Gilt für alle getragenen HUD-Overlays zusätzlich zur individuellen Pinch-Skalierung pro HUD.</string>
+    <string name="hud_layout_padding_presets_label">Randabstand-Voreinstellungen</string>
+    <string name="hud_layout_padding_preset_none">Keine</string>
+    <string name="hud_layout_padding_preset_compact">Kompakt</string>
+    <string name="hud_layout_padding_preset_comfortable">Komfortabel</string>
+    <string name="hud_layout_padding_preset_safe_inset">Sicherer Bereich</string>
+    <string name="hud_layout_padding_custom_badge">Benutzerdefiniert</string>
+    <string name="hud_layout_padding_horizontal_label">Horizontaler Abstand</string>
+    <string name="hud_layout_padding_top_label">Oberer Abstand</string>
+    <string name="hud_layout_padding_bottom_label">Unterer Abstand</string>
+    <string name="hud_layout_reset_button">HUD-Layout zurücksetzen</string>
+    <string name="hud_layout_preview_cd">Vorschau des HUD-Overlay-Layouts mit Skalierung %1$d%% und Abstand horizontal %2$d%%, oben %3$d%%, unten %4$d%%</string>
+    <string name="world_hud_menu_scale_padding">Globale Skalierung &amp; Abstand…</string>
 </resources>

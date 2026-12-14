@@ -640,4 +640,21 @@
     <string name="world_tool_dock_detent_peek">Vista rápida del encabezado</string>
     <string name="world_tool_dock_detent_compact">Altura compacta</string>
     <string name="world_tool_dock_detent_expanded">Altura expandida</string>
+    <string name="hud_layout_section_title">Superposiciones HUD y márgenes</string>
+    <string name="hud_layout_panel_subtitle">Escala %1$d%% · Margen H %2$d%% · S %3$d%% · I %4$d%%</string>
+    <string name="hud_layout_panel_summary">Cambia el tamaño de los HUD puestos de forma global y ajusta el margen de los bordes para evitar muescas, biseles curvos y controles inferiores.</string>
+    <string name="hud_layout_global_scale_label">Escala global de HUD</string>
+    <string name="hud_layout_global_scale_summary">Se aplica a todas las superposiciones HUD puestas junto con cualquier escala individual mediante pellizco.</string>
+    <string name="hud_layout_padding_presets_label">Preajustes de margen de borde</string>
+    <string name="hud_layout_padding_preset_none">Ninguno</string>
+    <string name="hud_layout_padding_preset_compact">Compacto</string>
+    <string name="hud_layout_padding_preset_comfortable">Cómodo</string>
+    <string name="hud_layout_padding_preset_safe_inset">Margen seguro</string>
+    <string name="hud_layout_padding_custom_badge">Personalizado</string>
+    <string name="hud_layout_padding_horizontal_label">Margen horizontal</string>
+    <string name="hud_layout_padding_top_label">Margen superior</string>
+    <string name="hud_layout_padding_bottom_label">Margen inferior</string>
+    <string name="hud_layout_reset_button">Restablecer diseño del HUD</string>
+    <string name="hud_layout_preview_cd">Vista previa del diseño del HUD con escala %1$d%% y margen horizontal %2$d%%, superior %3$d%% e inferior %4$d%%</string>
+    <string name="world_hud_menu_scale_padding">Escala global y márgenes…</string>
 </resources>
