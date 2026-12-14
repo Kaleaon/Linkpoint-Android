@@ -1,6 +1,10 @@
 package app.linkpoint.viewer.world
 
 import android.os.Build
+import app.linkpoint.core.diagnostics.DiagnosticPickHit
+import app.linkpoint.core.diagnostics.RayTestableEntity
+import app.linkpoint.core.diagnostics.SceneObjectCategory
+import app.linkpoint.core.diagnostics.SceneObjectDiagnostics
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.net.Http
@@ -8,9 +12,12 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.*
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
+import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
+import app.linkpoint.viewer.world.shared.SharedPendingRayTarget
 import app.linkpoint.viewer.world.shared.SharedPredictivePreloadCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
+import app.linkpoint.viewer.world.shared.SharedViewportPickCoordinator
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import app.linkpoint.viewer.world.shared.SharedWornHudTracker
 import kotlinx.coroutines.CoroutineScope
@@ -26,6 +33,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 
 class SharedWorldHelpersTest {
 
@@ -504,6 +513,363 @@ class SharedWorldHelpersTest {
         }
     }
 
+    // ---- SharedViewportPickCoordinator ----
+
+    private fun testHudControls(
+        scene: SceneStore,
+        onTap: (Float, Float, Int, Int) -> Boolean,
+    ): SharedHudControlCoordinator = SharedHudControlCoordinator(
+        multiHudState = MultiHudState(),
+        wornHudTracker = SharedWornHudTracker(scene) { null },
+        isDestroyed = { false },
+        isStereoPreviewEnabled = { false },
+        isDiagnosticPickMode = { false },
+        surfaceProvider = { null },
+        invalidateVirtualNodes = {},
+        performHaptic = { _, _ -> },
+        focusedHudNodeProvider = { null },
+        surfaceSizeProvider = { 1000 to 1000 },
+        pickAt = { _, _, _, _ -> null },
+        pickHud = { _, _, _, _, _ -> null },
+        onTap = onTap,
+        activateVirtualPrim = { _, _, _, _, _ -> false },
+        beginTouchObject = { _, _, _, _, _ -> true },
+        updateTouchObject = { _, _, _, _, _ -> },
+        endTouchObject = { _, _, _, _, _ -> },
+    )
+
+    private fun sampleDiagnosticObject(localId: Long, pos: Vec3, scale: Vec3 = Vec3(1f, 1f, 1f)): SceneObjectDiagnostics = SceneObjectDiagnostics(
+        localId = localId,
+        fullId = null,
+        displayName = "Box #$localId",
+        rawSimName = "Box #$localId",
+        hoverText = null,
+        category = SceneObjectCategory.WORLD_PRIM,
+        renderState = "DRAWN",
+        ownerAvatarId = null,
+        ownerName = null,
+        attachmentPointName = null,
+        worldPos = pos,
+        worldRot = Quat.IDENTITY,
+        scale = scale,
+        boundingRadius = scale.length() * 0.5f,
+        distanceMeters = 5f,
+        screenFillPercent = 10f,
+        inFrustum = true,
+        cameraInsideBounds = false,
+        geometryKind = "Prim",
+        assetId = null,
+        lod = null,
+        skinningMode = "Static",
+        meshAnomalySummary = null,
+        labels = emptyList(),
+        suspectScore = 0,
+        faces = emptyList(),
+    )
+
+    @Test
+    fun `SharedViewportPickCoordinator gates HUD hits and falls through HUD misses to 3D ray picking`() {
+        val scene = SceneStore()
+        val box = SimObject(localId = 101L, pcode = PCode.PRIM, position = Vec3(0f, 5f, 0f), scale = Vec3(2f, 2f, 2f), params = PrimParams())
+        scene.putForTest(box)
+        val pool = SharedRenderResourcePool()
+        val support = SharedWorldPickingSupport(scene, pool, { 1f }, { _, _ -> null }, {}, { false }, { null })
+        var hudHitResult = true
+        val hudControls = testHudControls(scene) { _, _, _, _ -> hudHitResult }
+        hudControls.setHudVisible(900L, true)
+
+        val queued = ArrayDeque<Runnable>()
+        val worldHits = ArrayList<PickHit>()
+        val coordinator = SharedViewportPickCoordinator(
+            scene = scene,
+            cameraRig = CameraRig(),
+            hudControls = hudControls,
+            pickingSupport = support,
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { false },
+            isStereoHeadTrackingPaused = { false },
+            lastStereoEyesProvider = { null },
+            lastCameraPoseProvider = { CameraPose(Vec3(0f, 0f, 0f), Vec3(0f, 5f, 0f), Vec3(0f, 0f, 1f)) },
+            targetProvider = { Vec3(0f, 5f, 0f) },
+            fovDegreesProvider = { 60f },
+            isDiagnosticPickMode = { false },
+            setDiagnosticPickMode = {},
+            ownLocalIdProvider = { null },
+            selfAvatarIdProvider = { null },
+            assetBlacklistProvider = { AssetBlacklistSnapshot.EMPTY },
+            buildDiagnosticRayTargets = { _, _ -> emptyList() },
+            onWorldPickProvider = { { hit -> worldHits += hit } },
+            onDiagnosticPickProvider = { null },
+            pickExecutor = Executor { queued.addLast(it) },
+        )
+
+        try {
+            // 1. Invalid dimensions return false immediately
+            assertFalse(coordinator.dispatchViewportTap(null, 50f, 50f, 0, 100) { it() })
+            assertTrue(queued.isEmpty())
+
+            // 2. HUD hit consumes tap and does not enqueue 3D pick
+            assertTrue(coordinator.dispatchViewportTap(null, 500f, 500f, 1000, 1000) { it() })
+            assertTrue(queued.isEmpty())
+
+            // 3. HUD edit mode suppresses tap (returns false) and does not enqueue 3D pick
+            hudControls.startEditingHud(900L)
+            assertFalse(coordinator.dispatchViewportTap(null, 500f, 500f, 1000, 1000) { it() })
+            assertTrue(queued.isEmpty())
+            hudControls.hudEditLayoutMode = false
+
+            // 4. HUD miss falls through to 3D ray picking and delivers PickHit
+            hudHitResult = false
+            assertTrue(coordinator.dispatchViewportTap(null, 500f, 500f, 1000, 1000) { it() })
+            assertEquals(1, queued.size)
+            queued.removeFirst().run()
+            assertEquals(1, worldHits.size)
+            assertEquals(101L, worldHits[0].obj.localId)
+        } finally {
+            pool.shutdown()
+        }
+    }
+
+    @Test
+    fun `SharedViewportPickCoordinator cancels stale in-flight picks when superseded by newer tap`() {
+        val scene = SceneStore()
+        val leftBox = SimObject(localId = 201L, pcode = PCode.PRIM, position = Vec3(-4f, 6f, 0f), scale = Vec3(2f, 2f, 2f), params = PrimParams())
+        val rightBox = SimObject(localId = 202L, pcode = PCode.PRIM, position = Vec3(4f, 6f, 0f), scale = Vec3(2f, 2f, 2f), params = PrimParams())
+        scene.putForTest(leftBox)
+        scene.putForTest(rightBox)
+        val pool = SharedRenderResourcePool()
+        val support = SharedWorldPickingSupport(scene, pool, { 1f }, { _, _ -> null }, {}, { false }, { null })
+        val hudControls = testHudControls(scene) { _, _, _, _ -> false }
+
+        val queued = ArrayDeque<Runnable>()
+        val delivered = ArrayList<Long>()
+        var activePose = CameraPose(Vec3(-4f, 0f, 0f), Vec3(-4f, 6f, 0f), Vec3(0f, 0f, 1f))
+        val coordinator = SharedViewportPickCoordinator(
+            scene = scene,
+            cameraRig = CameraRig(),
+            hudControls = hudControls,
+            pickingSupport = support,
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { false },
+            isStereoHeadTrackingPaused = { false },
+            lastStereoEyesProvider = { null },
+            lastCameraPoseProvider = { activePose },
+            targetProvider = { Vec3(0f, 6f, 0f) },
+            fovDegreesProvider = { 60f },
+            isDiagnosticPickMode = { false },
+            setDiagnosticPickMode = {},
+            ownLocalIdProvider = { null },
+            selfAvatarIdProvider = { null },
+            assetBlacklistProvider = { AssetBlacklistSnapshot.EMPTY },
+            buildDiagnosticRayTargets = { _, _ -> emptyList() },
+            onWorldPickProvider = { { hit -> delivered += hit.obj.localId } },
+            onDiagnosticPickProvider = { null },
+            pickExecutor = Executor { queued.addLast(it) },
+        )
+
+        try {
+            assertTrue(coordinator.dispatchViewportTap(null, 500f, 500f, 1000, 1000) { it() })
+            activePose = CameraPose(Vec3(4f, 0f, 0f), Vec3(4f, 6f, 0f), Vec3(0f, 0f, 1f))
+            assertTrue(coordinator.dispatchViewportTap(null, 500f, 500f, 1000, 1000) { it() })
+            assertEquals(2, queued.size)
+
+            // Running the stale first task must be ignored
+            queued.removeFirst().run()
+            assertTrue("Superseded pick must not deliver callback", delivered.isEmpty())
+
+            // Running the latest task delivers only the second hit
+            queued.removeFirst().run()
+            assertEquals(listOf(202L), delivered)
+        } finally {
+            pool.shutdown()
+        }
+    }
+
+    @Test
+    fun `SharedViewportPickCoordinator resolves stereo eye viewports for tap, pickAtScreen, and pickCenter`() {
+        val scene = SceneStore()
+        val leftObj = SimObject(localId = 301L, pcode = PCode.PRIM, position = Vec3(-10f, 5f, 0f), scale = Vec3(2f, 2f, 2f), params = PrimParams())
+        val rightObj = SimObject(localId = 302L, pcode = PCode.PRIM, position = Vec3(10f, 5f, 0f), scale = Vec3(2f, 2f, 2f), params = PrimParams())
+        scene.putForTest(leftObj)
+        scene.putForTest(rightObj)
+        val pool = SharedRenderResourcePool()
+        val support = SharedWorldPickingSupport(scene, pool, { 1f }, { _, _ -> null }, {}, { false }, { null })
+        val hudControls = testHudControls(scene) { _, _, _, _ -> false }
+
+        val leftEye = CameraPose(Vec3(-10f, 0f, 0f), Vec3(-10f, 5f, 0f), Vec3(0f, 0f, 1f))
+        val rightEye = CameraPose(Vec3(10f, 0f, 0f), Vec3(10f, 5f, 0f), Vec3(0f, 0f, 1f))
+        val delivered = ArrayList<Long>()
+        val coordinator = SharedViewportPickCoordinator(
+            scene = scene,
+            cameraRig = CameraRig(),
+            hudControls = hudControls,
+            pickingSupport = support,
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { true },
+            isStereoHeadTrackingPaused = { false },
+            lastStereoEyesProvider = { leftEye to rightEye },
+            lastCameraPoseProvider = { CameraPose(Vec3(0f, 0f, 0f), Vec3(0f, 5f, 0f), Vec3(0f, 0f, 1f)) },
+            targetProvider = { Vec3(0f, 5f, 0f) },
+            fovDegreesProvider = { 60f },
+            isDiagnosticPickMode = { false },
+            setDiagnosticPickMode = {},
+            ownLocalIdProvider = { null },
+            selfAvatarIdProvider = { null },
+            assetBlacklistProvider = { AssetBlacklistSnapshot.EMPTY },
+            buildDiagnosticRayTargets = { _, _ -> emptyList() },
+            onWorldPickProvider = { { hit -> delivered += hit.obj.localId } },
+            onDiagnosticPickProvider = { null },
+            pickExecutor = Executor { it.run() },
+        )
+
+        try {
+            // Left-eye half tap -> leftObj, right-eye half tap -> rightObj
+            assertTrue(coordinator.dispatchViewportTap(null, 250f, 500f, 1000, 1000) { it() })
+            assertTrue(coordinator.dispatchViewportTap(null, 750f, 500f, 1000, 1000) { it() })
+            assertEquals(listOf(301L, 302L), delivered)
+
+            // Synchronous pickAtScreen matches stereo eye mapping
+            assertEquals(301L, coordinator.pickAtScreen(250f, 500f, 1000, 1000)?.obj?.localId)
+            assertEquals(302L, coordinator.pickAtScreen(750f, 500f, 1000, 1000)?.obj?.localId)
+
+            // Center reticle in stereo mode casts from left eye
+            assertEquals(301L, coordinator.pickCenter(1000, 1000, 1f)?.obj?.localId)
+        } finally {
+            pool.shutdown()
+        }
+    }
+
+    @Test
+    fun `SharedViewportPickCoordinator hydrates diagnostic ray targets and toggles diagnosticPickMode in pickDiagnosticCenter`() {
+        val scene = SceneStore()
+        val boxPos = Vec3(0f, 5f, 0f)
+        val box = SimObject(localId = 401L, pcode = PCode.PRIM, position = boxPos, scale = Vec3(2f, 2f, 2f), params = PrimParams())
+        scene.putForTest(box)
+        val pool = SharedRenderResourcePool()
+        val support = SharedWorldPickingSupport(scene, pool, { 1f }, { _, _ -> null }, {}, { false }, { null })
+        val hudControls = testHudControls(scene) { _, _, _, _ -> false }
+
+        var diagnosticMode = false
+        val diagHits = ArrayList<List<DiagnosticPickHit>>()
+        val targetEntity = RayTestableEntity(
+            diagnostics = sampleDiagnosticObject(401L, boxPos, Vec3(2f, 2f, 2f)),
+            worldCenter = boxPos,
+            worldRot = Quat.IDENTITY,
+            scale = Vec3(2f, 2f, 2f),
+            boundingHalfExtents = Vec3(1f, 1f, 1f),
+            faces = null,
+        )
+        val coordinator = SharedViewportPickCoordinator(
+            scene = scene,
+            cameraRig = CameraRig(),
+            hudControls = hudControls,
+            pickingSupport = support,
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { false },
+            isStereoHeadTrackingPaused = { false },
+            lastStereoEyesProvider = { null },
+            lastCameraPoseProvider = { CameraPose(Vec3(0f, 0f, 0f), boxPos, Vec3(0f, 0f, 1f)) },
+            targetProvider = { boxPos },
+            fovDegreesProvider = { 60f },
+            isDiagnosticPickMode = { diagnosticMode },
+            setDiagnosticPickMode = { diagnosticMode = it },
+            ownLocalIdProvider = { null },
+            selfAvatarIdProvider = { null },
+            assetBlacklistProvider = { AssetBlacklistSnapshot.EMPTY },
+            buildDiagnosticRayTargets = { _, _ ->
+                assertTrue("diagnosticPickMode must be active while building diagnostic targets", diagnosticMode)
+                listOf(SharedPendingRayTarget(targetEntity, box, 5f))
+            },
+            onWorldPickProvider = { null },
+            onDiagnosticPickProvider = { { hits -> diagHits += hits } },
+            pickExecutor = Executor { it.run() },
+        )
+
+        try {
+            assertTrue(coordinator.pickDiagnosticCenter(null, 1000, 1000) { it() })
+            assertFalse("pickDiagnosticCenter must restore diagnosticPickMode in finally", diagnosticMode)
+            assertEquals(1, diagHits.size)
+            assertEquals(1, diagHits[0].size)
+            assertEquals(401L, diagHits[0][0].obj.localId)
+            assertEquals("Triangle", diagHits[0][0].hitSource)
+        } finally {
+            pool.shutdown()
+        }
+    }
+
+    @Test
+    fun `SharedViewportPickCoordinator shutdown invalidates queued picks and shuts down executor service`() {
+        val scene = SceneStore()
+        val box = SimObject(localId = 501L, pcode = PCode.PRIM, position = Vec3(0f, 5f, 0f), scale = Vec3(2f, 2f, 2f), params = PrimParams())
+        scene.putForTest(box)
+        val pool = SharedRenderResourcePool()
+        val support = SharedWorldPickingSupport(scene, pool, { 1f }, { _, _ -> null }, {}, { false }, { null })
+        val hudControls = testHudControls(scene) { _, _, _, _ -> false }
+
+        // 1. Queued pick suppressed after shutdown() even if executed manually
+        val queued = ArrayDeque<Runnable>()
+        val delivered = ArrayList<PickHit>()
+        val manualCoordinator = SharedViewportPickCoordinator(
+            scene = scene,
+            cameraRig = CameraRig(),
+            hudControls = hudControls,
+            pickingSupport = support,
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { false },
+            isStereoHeadTrackingPaused = { false },
+            lastStereoEyesProvider = { null },
+            lastCameraPoseProvider = { CameraPose(Vec3(0f, 0f, 0f), Vec3(0f, 5f, 0f), Vec3(0f, 0f, 1f)) },
+            targetProvider = { Vec3(0f, 5f, 0f) },
+            fovDegreesProvider = { 60f },
+            isDiagnosticPickMode = { false },
+            setDiagnosticPickMode = {},
+            ownLocalIdProvider = { null },
+            selfAvatarIdProvider = { null },
+            assetBlacklistProvider = { AssetBlacklistSnapshot.EMPTY },
+            buildDiagnosticRayTargets = { _, _ -> emptyList() },
+            onWorldPickProvider = { { delivered += it } },
+            onDiagnosticPickProvider = { null },
+            pickExecutor = Executor { queued.addLast(it) },
+        )
+        assertTrue(manualCoordinator.dispatchViewportTap(null, 500f, 500f, 1000, 1000) { it() })
+        manualCoordinator.shutdown()
+        queued.removeFirst().run()
+        assertTrue("shutdown() must increment pickGeneration and suppress queued callbacks", delivered.isEmpty())
+
+        // 2. ExecutorService is shut down by shutdown()
+        val executorService = Executors.newSingleThreadExecutor()
+        val serviceCoordinator = SharedViewportPickCoordinator(
+            scene = scene,
+            cameraRig = CameraRig(),
+            hudControls = hudControls,
+            pickingSupport = support,
+            isDestroyed = { false },
+            isStereoPreviewEnabled = { false },
+            isStereoHeadTrackingPaused = { false },
+            lastStereoEyesProvider = { null },
+            lastCameraPoseProvider = { CameraPose(Vec3(0f, 0f, 0f), Vec3(0f, 5f, 0f), Vec3(0f, 0f, 1f)) },
+            targetProvider = { Vec3(0f, 5f, 0f) },
+            fovDegreesProvider = { 60f },
+            isDiagnosticPickMode = { false },
+            setDiagnosticPickMode = {},
+            ownLocalIdProvider = { null },
+            selfAvatarIdProvider = { null },
+            assetBlacklistProvider = { AssetBlacklistSnapshot.EMPTY },
+            buildDiagnosticRayTargets = { _, _ -> emptyList() },
+            onWorldPickProvider = { null },
+            onDiagnosticPickProvider = { null },
+            pickExecutor = executorService,
+        )
+        try {
+            assertFalse(executorService.isShutdown)
+            serviceCoordinator.shutdown()
+            assertTrue("shutdown() must shut down the underlying ExecutorService", executorService.isShutdown)
+        } finally {
+            executorService.shutdownNow()
+            pool.shutdown()
+        }
+    }
+
     // ---- Cross-backend delegation & drift prevention contract ----
 
     @Test
@@ -517,12 +883,19 @@ class SharedWorldHelpersTest {
 
         for ((name, src) in listOf("WorldRenderer" to filament, "GlesWorldRenderer" to gles)) {
             assertTrue("$name must use SharedWorldPickingSupport", src.contains("SharedWorldPickingSupport("))
+            assertTrue("$name must use SharedViewportPickCoordinator", src.contains("SharedViewportPickCoordinator("))
             assertTrue("$name must use SharedHudControlCoordinator", src.contains("SharedHudControlCoordinator("))
             assertTrue("$name must use SharedSurfaceFrameRateApplier", src.contains("SharedSurfaceFrameRateApplier("))
             assertTrue("$name must use SharedPredictivePreloadCoordinator", src.contains("SharedPredictivePreloadCoordinator("))
             assertTrue("$name must delegate isRiggedMeshObject", src.contains("= pickingSupport.isRiggedMeshObject(o)"))
             assertTrue("$name must delegate pickTransformForObject", src.contains("= pickingSupport.pickTransformForObject(o)"))
             assertTrue("$name must delegate cpuFacesForPick", src.contains("= pickingSupport.cpuFacesForPick(o, distance)"))
+            assertTrue("$name must delegate dispatchViewportTap to SharedViewportPickCoordinator", src.contains("viewportPicker.dispatchViewportTap("))
+            assertTrue("$name must delegate pickCenter to SharedViewportPickCoordinator", src.contains("viewportPicker.pickCenter("))
+            assertTrue("$name must delegate pickDiagnosticCenter to SharedViewportPickCoordinator", src.contains("viewportPicker.pickDiagnosticCenter("))
+            assertTrue("$name must delegate pick executor teardown to SharedViewportPickCoordinator", src.contains("viewportPicker.shutdown()"))
+            assertFalse("$name must not keep a local pickExecutor field", src.contains("private val pickExecutor"))
+            assertFalse("$name must not keep a local pickGeneration field", src.contains("private val pickGeneration"))
         }
 
         assertTrue(
