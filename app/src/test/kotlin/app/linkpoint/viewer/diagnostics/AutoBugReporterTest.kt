@@ -16,21 +16,23 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
 
 /**
- * Regression checks ensuring bug-report ingest credentials stay scoped to release builds
- * and never leak into debug builds or unit-test runs.
+ * Regression checks for bug-report ingest credentials in debug builds: a key
+ * explicitly configured for a debug / AI Studio build (Joe, Dec 14, 2026) must
+ * reach BuildConfig so emulator reports upload, while unit-test runs must
+ * never POST to the production endpoint even when a key is present.
  */
 class AutoBugReporterTest {
 
     @Test
-    fun debugBuildLeavesBugReportKeyBlank() {
+    fun debugBuildConfigEndpointIsConfigured() {
         assertTrue(
-            "BuildConfig.BUG_REPORT_KEY must remain blank in debug and unit-test builds",
-            BuildConfig.BUG_REPORT_KEY.isBlank(),
+            "BuildConfig.BUG_REPORT_ENDPOINT must default to the collector endpoint",
+            BuildConfig.BUG_REPORT_ENDPOINT.startsWith("https://"),
         )
     }
 
     @Test
-    fun defaultAutoBugReporterHasNoConfiguredAppKeyInDebugTests() {
+    fun unitTestsNeverUploadToRemoteEndpointEvenWithKey() {
         val reportsDir = Files.createTempDirectory("linkpoint-autobugreporter-key-test").toFile()
         try {
             val reporter = AutoBugReporter(
@@ -38,10 +40,19 @@ class AutoBugReporterTest {
                 prefs = Prefs(InMemorySharedPreferences()),
                 reportsDir = reportsDir,
                 installDefaultHandler = false,
+                appKey = "test-key",
+            )
+            assertTrue(
+                "Explicitly configured ingest key must be carried by the reporter",
+                reporter.hasConfiguredAppKey,
+            )
+            assertTrue(
+                "Unit-test runs must never upload to a remote reporting endpoint",
+                reporter.isRemoteUploadBlocked(BuildConfig.BUG_REPORT_ENDPOINT),
             )
             assertFalse(
-                "Default AutoBugReporter must not carry a live ingest key during debug unit tests",
-                reporter.hasConfiguredAppKey,
+                "Loopback endpoints stay usable for local upload tests",
+                reporter.isRemoteUploadBlocked("http://127.0.0.1:18789/report"),
             )
         } finally {
             reportsDir.deleteRecursively()
