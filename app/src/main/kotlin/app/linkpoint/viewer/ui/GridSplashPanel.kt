@@ -80,28 +80,24 @@ internal fun selectHttpsSplashUrl(vararg candidates: String?): String = candidat
 /** Returns true when a WebView navigation target must be blocked (anything other than valid `https://`). */
 internal fun shouldBlockSplashNavigation(target: String): Boolean = LoginClient.sanitizeOptionalHttpsUrl(target).isEmpty()
 
-/**
- * Theme-matched startup Grid Splash, Destinations Guide & live Grid Info panel.
- * Tapping any `secondlife://`, `maps.secondlife.com/secondlife/`, or `hop://` SLurl inside
- * the Splash or Destinations guide calls [onSelectDestination] so Login's "Start at" location
- * automatically locks onto that region and coordinates.
- */
+/** Shared live-grid status loader state for both login splash and in-session Help & Grid Status. */
+internal data class GridLiveInfoState(
+    val info: GridLiveInfo?,
+    val error: String?,
+    val loading: Boolean,
+    val refreshNonce: Int,
+    val onRefresh: () -> Unit,
+)
+
 @Composable
-fun GridSplashPanel(
+internal fun rememberGridLiveInfoState(
     host: ViewerHost,
     grid: Grid,
-    selectedDestination: SlurlDestination?,
-    onSelectDestination: (SlurlDestination) -> Unit,
-    onClearDestination: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var activeTab by rememberSaveable { mutableStateOf(GridSplashTab.SPLASH) }
-    var openWebDialogTab by rememberSaveable { mutableStateOf<GridSplashTab?>(null) }
+): GridLiveInfoState {
     var liveInfo by remember(grid.key) { mutableStateOf<GridLiveInfo?>(null) }
     var infoError by remember(grid.key) { mutableStateOf<String?>(null) }
     var loadingInfo by remember(grid.key) { mutableStateOf(false) }
     var refreshNonce by remember { mutableIntStateOf(0) }
-    val cs = MaterialTheme.colorScheme
 
     LaunchedEffect(grid.key, refreshNonce) {
         if (grid.kind == DestinationKind.LINKPOINT_WORLD) {
@@ -124,6 +120,39 @@ fun GridSplashPanel(
         }
     }
 
+    return GridLiveInfoState(
+        info = liveInfo,
+        error = infoError,
+        loading = loadingInfo,
+        refreshNonce = refreshNonce,
+        onRefresh = { refreshNonce++ },
+    )
+}
+
+/**
+ * Theme-matched startup Grid Splash, Destinations Guide & live Grid Info panel.
+ * Tapping any `secondlife://`, `maps.secondlife.com/secondlife/`, or `hop://` SLurl inside
+ * the Splash or Destinations guide calls [onSelectDestination] so Login's "Start at" location
+ * automatically locks onto that region and coordinates.
+ */
+@Composable
+fun GridSplashPanel(
+    host: ViewerHost,
+    grid: Grid,
+    selectedDestination: SlurlDestination?,
+    onSelectDestination: (SlurlDestination) -> Unit,
+    onClearDestination: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var activeTab by rememberSaveable { mutableStateOf(GridSplashTab.SPLASH) }
+    var openWebDialogTab by rememberSaveable { mutableStateOf<GridSplashTab?>(null) }
+    val liveState = rememberGridLiveInfoState(host = host, grid = grid)
+    val liveInfo = liveState.info
+    val infoError = liveState.error
+    val loadingInfo = liveState.loading
+    val refreshNonce = liveState.refreshNonce
+    val cs = MaterialTheme.colorScheme
+
     val splashTargetUrl = remember(grid, liveInfo) {
         selectHttpsSplashUrl(liveInfo?.welcomeUrl, grid.splashUrl, grid.destinationsUrl)
     }
@@ -137,7 +166,7 @@ fun GridSplashPanel(
         modifier = modifier.testTag("grid_splash_panel"),
         headerActions = {
             IconButton(
-                onClick = { refreshNonce++ },
+                onClick = liveState.onRefresh,
                 modifier = Modifier.testTag("grid_splash_refresh").minimumInteractiveComponentSize(),
             ) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Refresh grid info", modifier = Modifier.size(18.dp))
@@ -309,7 +338,7 @@ fun GridSplashPanel(
                     info = liveInfo,
                     error = infoError,
                     loading = loadingInfo,
-                    onRefresh = { refreshNonce++ },
+                    onRefresh = liveState.onRefresh,
                 )
             }
         }
@@ -351,15 +380,18 @@ fun GridSplashPanel(
 }
 
 @Composable
-private fun GridInfoDetails(
+internal fun GridInfoDetails(
     grid: Grid,
     info: GridLiveInfo?,
     error: String?,
     loading: Boolean,
     onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+    showSectionTitle: Boolean = true,
+    showEndpoints: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (loading) {
             LinkpointLoadingState(
                 layout = LinkpointLoadingLayout.Inline,
@@ -368,7 +400,9 @@ private fun GridInfoDetails(
                 modifier = Modifier.testTag("grid_info_loading_state"),
             )
         }
-        ThemedSectionTitle("Live Grid Status")
+        if (showSectionTitle) {
+            ThemedSectionTitle(stringResource(R.string.shell_help_live_grid_status_title))
+        }
         Surface(
             shape = MaterialTheme.shapes.small,
             color = cs.surfaceContainerHighest.copy(alpha = 0.6f),
@@ -452,7 +486,7 @@ private fun GridInfoDetails(
         }
 
         if (!info?.activeIncidents.isNullOrEmpty()) {
-            ThemedSectionTitle("Active Grid Notices & Incidents")
+            ThemedSectionTitle(stringResource(R.string.shell_help_active_incidents_title))
             for (incident in info.activeIncidents) {
                 Surface(
                     shape = MaterialTheme.shapes.small,
@@ -469,53 +503,58 @@ private fun GridInfoDetails(
             }
         }
 
-        ThemedSectionTitle("Endpoints")
-        val splashUrl = LoginClient.sanitizeOptionalHttpUrl(info?.welcomeUrl.orEmpty())
-            .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.splashUrl) }
-        val destinationsUrl = LoginClient.sanitizeOptionalHttpUrl(grid.destinationsUrl)
-        val helpUrl = LoginClient.sanitizeOptionalHttpUrl(info?.helpUrl.orEmpty())
-            .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.helpUrl) }
-        val registerUrl = LoginClient.sanitizeOptionalHttpUrl(info?.registerUrl.orEmpty())
-            .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.registerUrl) }
-        val passwordUrl = LoginClient.sanitizeOptionalHttpUrl(info?.passwordUrl.orEmpty())
-            .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.passwordUrl) }
+        if (showEndpoints) {
+            ThemedSectionTitle("Endpoints")
+            val splashUrl = LoginClient.sanitizeOptionalHttpUrl(info?.welcomeUrl.orEmpty())
+                .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.splashUrl) }
+            val destinationsUrl = LoginClient.sanitizeOptionalHttpUrl(grid.destinationsUrl)
+            val helpUrl = LoginClient.sanitizeOptionalHttpUrl(info?.helpUrl.orEmpty())
+                .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.helpUrl) }
+            val registerUrl = LoginClient.sanitizeOptionalHttpUrl(info?.registerUrl.orEmpty())
+                .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.registerUrl) }
+            val passwordUrl = LoginClient.sanitizeOptionalHttpUrl(info?.passwordUrl.orEmpty())
+                .ifBlank { LoginClient.sanitizeOptionalHttpUrl(grid.passwordUrl) }
 
-        InfoKeyValue("Login URI", grid.loginUrl)
-        if (splashUrl.isNotEmpty()) {
-            InfoLinkRow("Splash URL", splashUrl, modifier = Modifier.testTag("grid_info_splash_link"))
-        } else {
-            InfoKeyValue("Splash URL", "—")
-        }
-        if (destinationsUrl.isNotEmpty()) {
-            InfoLinkRow("Destinations", destinationsUrl, modifier = Modifier.testTag("grid_info_destinations_link"))
-        } else {
-            InfoKeyValue("Destinations", "—")
-        }
-        if (helpUrl.isNotEmpty()) {
-            InfoLinkRow(
-                label = stringResource(R.string.shell_grid_splash_endpoint_help),
-                url = helpUrl,
-                modifier = Modifier.testTag("grid_info_help_link"),
-            )
-        }
-        if (registerUrl.isNotEmpty()) {
-            InfoLinkRow(
-                label = stringResource(R.string.shell_grid_splash_endpoint_sign_up),
-                url = registerUrl,
-                modifier = Modifier.testTag("grid_info_register_link"),
-            )
-        }
-        if (passwordUrl.isNotEmpty()) {
-            InfoLinkRow(
-                label = stringResource(R.string.shell_grid_splash_endpoint_reset_password),
-                url = passwordUrl,
-                modifier = Modifier.testTag("grid_info_password_link"),
-            )
+            InfoKeyValue("Login URI", grid.loginUrl)
+            if (splashUrl.isNotEmpty()) {
+                InfoLinkRow("Splash URL", splashUrl, modifier = Modifier.testTag("grid_info_splash_link"))
+            } else {
+                InfoKeyValue("Splash URL", "—")
+            }
+            if (destinationsUrl.isNotEmpty()) {
+                InfoLinkRow("Destinations", destinationsUrl, modifier = Modifier.testTag("grid_info_destinations_link"))
+            } else {
+                InfoKeyValue("Destinations", "—")
+            }
+            if (helpUrl.isNotEmpty()) {
+                InfoLinkRow(
+                    label = stringResource(R.string.shell_grid_splash_endpoint_help),
+                    url = helpUrl,
+                    modifier = Modifier.testTag("grid_info_help_link"),
+                )
+            }
+            if (registerUrl.isNotEmpty()) {
+                InfoLinkRow(
+                    label = stringResource(R.string.shell_grid_splash_endpoint_sign_up),
+                    url = registerUrl,
+                    modifier = Modifier.testTag("grid_info_register_link"),
+                )
+            }
+            if (passwordUrl.isNotEmpty()) {
+                InfoLinkRow(
+                    label = stringResource(R.string.shell_grid_splash_endpoint_reset_password),
+                    url = passwordUrl,
+                    modifier = Modifier.testTag("grid_info_password_link"),
+                )
+            }
         }
 
         ThemedButton(
             onClick = onRefresh,
-            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("grid_info_refresh_btn"),
             variant = ThemedButtonVariant.OUTLINED,
         ) {
             Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -534,15 +573,16 @@ private fun InfoKeyValue(label: String, value: String) {
 }
 
 @Composable
-private fun InfoLinkRow(
+internal fun InfoLinkRow(
     label: String,
     url: String,
     modifier: Modifier = Modifier,
+    showExternalIcon: Boolean = false,
 ) {
     val safeUrl = LoginClient.sanitizeOptionalHttpUrl(url)
     if (safeUrl.isEmpty()) return
     val uriHandler = LocalUriHandler.current
-    Column(
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
@@ -551,23 +591,34 @@ private fun InfoLinkRow(
                 val _ = runCatching { uriHandler.openUri(safeUrl) }
             }
             .padding(vertical = 6.dp),
-        verticalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(
-            text = safeUrl,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.primary,
-            textDecoration = TextDecoration.Underline,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = safeUrl,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+                textDecoration = TextDecoration.Underline,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (showExternalIcon) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun SlurlWebView(
+internal fun SlurlWebView(
     url: String,
     reloadKey: String,
     onSlurlSelected: (SlurlDestination) -> Unit,
