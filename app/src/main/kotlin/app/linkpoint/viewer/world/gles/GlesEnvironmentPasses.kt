@@ -197,6 +197,7 @@ internal class GlesEnvironmentPasses(
     private var cloudTint = floatArrayOf(0.95f, 0.96f, 0.98f, 0.45f)
     private var starIntensity = 0f
     private var waterNormalGlId = 0
+    private var waterNormalFlipY = false
     private var waterFresnel = floatArrayOf(0.4f, 0.25f)
     private var waterWaveDirs = floatArrayOf(1.0f, 0.3f, 0.4f, 0.75f)
 
@@ -218,6 +219,7 @@ internal class GlesEnvironmentPasses(
     private val detailApplied = BooleanArray(4)
     private val detailIds = arrayOfNulls<UUID>(4)
     private val detailIsPreview = BooleanArray(4)
+    private val detailFlipY = BooleanArray(4)
 
     // ---- Water ----
     private var waterVbo = 0
@@ -307,7 +309,9 @@ internal class GlesEnvironmentPasses(
         waterWaveDirs[1] = w.wave1Direction[1].toFloat()
         waterWaveDirs[2] = w.wave2Direction[0].toFloat()
         waterWaveDirs[3] = w.wave2Direction[1].toFloat()
-        waterNormalGlId = textures.get(w.normalMap)?.glId ?: 0
+        val waterNormalTex = textures.get(w.normalMap)
+        waterNormalGlId = waterNormalTex?.glId ?: 0
+        waterNormalFlipY = waterNormalTex?.isTopDown == true
 
         lighting.lightDir =
             floatArrayOf(st.lightDirection[0].toFloat(), st.lightDirection[1].toFloat(), st.lightDirection[2].toFloat())
@@ -342,6 +346,8 @@ internal class GlesEnvironmentPasses(
                 detailIds = detailIds,
                 detailIsPreview = detailIsPreview,
                 resolveTexture = { id -> textures.get(id)?.let { it.glId to it.isPreviewMip } },
+                detailFlipY = detailFlipY,
+                resolveTopDown = { id -> textures.peekResident(id)?.isTopDown == true },
             )
         }
         if (h.patchCount == 0) return
@@ -513,6 +519,13 @@ internal class GlesEnvironmentPasses(
             if (detailApplied[1]) 1f else 0f,
             if (detailApplied[2]) 1f else 0f,
             if (detailApplied[3]) 1f else 0f,
+        )
+        GLES20.glUniform4f(
+            program.uniform("uDetailFlipY"),
+            if (detailApplied[0] && detailGlIds[0] != 0 && detailFlipY[0]) 1f else 0f,
+            if (detailApplied[1] && detailGlIds[1] != 0 && detailFlipY[1]) 1f else 0f,
+            if (detailApplied[2] && detailGlIds[2] != 0 && detailFlipY[2]) 1f else 0f,
+            if (detailApplied[3] && detailGlIds[3] != 0 && detailFlipY[3]) 1f else 0f,
         )
         if (isEs3) {
             val lvpLoc = program.uniform("uLightViewProj")
@@ -795,6 +808,7 @@ internal class GlesEnvironmentPasses(
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, if (hasNorm) waterNormalGlId else textures.whiteTextureId)
         GLES20.glUniform1i(program.uniform("uNormalMap"), 0)
         GLES20.glUniform1f(program.uniform("uUseNormalMap"), if (hasNorm) 1f else 0f)
+        GLES20.glUniform1f(program.uniform("uNormalMapFlipY"), if (hasNorm && waterNormalFlipY) 1f else 0f)
 
         // 1. Region water plane
         if (waterVbo != 0 && waterIbo != 0) {
@@ -972,13 +986,10 @@ internal class GlesEnvironmentPasses(
                     texId == FaceAppearance.NULL_ID ||
                         texId == FaceAppearance.BLANK_ID ||
                         AvatarTextureSlots.isInvisibleTexture(texId)
-                val glTex =
-                    if (useWhite) {
-                        textures.whiteTextureId
-                    } else {
-                        textures.peekResident(texId)?.glId ?: textures.whiteTextureId
-                    }
+                val particleTex = if (useWhite) null else textures.peekResident(texId)
+                val glTex = particleTex?.glId ?: textures.whiteTextureId
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, glTex)
+                GLES20.glUniform1f(program.uniform("uTexFlipY"), if (particleTex?.isTopDown == true) 1f else 0f)
                 GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, if (emissive) GLES20.GL_ONE else GLES20.GL_ONE_MINUS_SRC_ALPHA)
                 GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, particleData.remaining(), particleData)
                 GLES20.glDrawElements(GLES20.GL_TRIANGLES, batchCount * 6, GLES20.GL_UNSIGNED_SHORT, 0)
@@ -1012,6 +1023,7 @@ internal class GlesEnvironmentPasses(
             )
             particleData.flip()
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textures.whiteTextureId)
+            GLES20.glUniform1f(program.uniform("uTexFlipY"), 0f)
             GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
             GLES20.glBufferSubData(GLES20.GL_ARRAY_BUFFER, 0, particleData.remaining(), particleData)
             GLES20.glDrawElements(GLES20.GL_TRIANGLES, 6, GLES20.GL_UNSIGNED_SHORT, 0)
@@ -1354,6 +1366,7 @@ internal class GlesEnvironmentPasses(
         oldGlId: Int,
         replacementGlId: Int?,
     ) {
+        val replacementFlipY = replacementGlId?.takeIf { it != 0 }?.let { textures.isTopDownGlId(it) } ?: false
         handleGlesTerrainDetailTextureDestroy(
             oldGlId = oldGlId,
             replacementGlId = replacementGlId,
@@ -1361,9 +1374,13 @@ internal class GlesEnvironmentPasses(
             detailApplied = detailApplied,
             detailIds = detailIds,
             detailIsPreview = detailIsPreview,
+            detailFlipY = detailFlipY,
+            replacementFlipY = replacementFlipY,
         )
         if (oldGlId != 0 && waterNormalGlId == oldGlId) {
-            waterNormalGlId = replacementGlId?.takeIf { it != 0 } ?: 0
+            val validReplacement = replacementGlId?.takeIf { it != 0 }
+            waterNormalGlId = validReplacement ?: 0
+            waterNormalFlipY = if (validReplacement != null) replacementFlipY else false
         }
     }
 
@@ -1391,8 +1408,10 @@ internal class GlesEnvironmentPasses(
             detailApplied[i] = false
             detailIds[i] = null
             detailIsPreview[i] = false
+            detailFlipY[i] = false
         }
         waterNormalGlId = 0
+        waterNormalFlipY = false
         val bufs =
             intArrayOf(skyVbo, skyIbo, waterVbo, waterIbo, particleVbo, particleIbo, weatherVbo, weatherIbo)
                 .filter {
@@ -1753,6 +1772,7 @@ internal class GlesHudPass(
             onDrawCommand = { cmd ->
                 GLES20.glUniformMatrix4fv(program.uniform("uModel"), 1, false, cmd.modelMatrix, 0)
                 ops.bindTexture2d(cmd.glTextureId)
+                GLES20.glUniform1f(program.uniform("uTexFlipY"), if (cmd.textureFlipY) 1f else 0f)
                 GLES20.glUniform4f(program.uniform("uColor"), cmd.r, cmd.g, cmd.b, cmd.a)
                 GLES20.glUniform4f(
                     program.uniform("uUvTransform"),
@@ -1976,6 +1996,7 @@ internal data class GlesHudDrawCommand<T>(
     val offsetV: Float,
     val rotation: Float,
     val alphaCutoff: Float,
+    val textureFlipY: Boolean = false,
 )
 
 internal data class GlesHudDrawPlan<T>(
@@ -2057,6 +2078,7 @@ internal object GlesHudDrawPlanner {
                 offsetV = app?.offsetV ?: 0f,
                 rotation = app?.rotation ?: 0f,
                 alphaCutoff = if (resolvedAlpha.isBlended) 0.01f else 0f,
+                textureFlipY = tex?.isTopDown == true,
             )
             if (resolvedAlpha.isBlended) {
                 blended += cmd
@@ -2113,6 +2135,8 @@ internal fun reconcileGlesTerrainDetailSlots(
     detailIds: Array<UUID?>,
     detailIsPreview: BooleanArray,
     resolveTexture: (UUID) -> Pair<Int, Boolean>?,
+    detailFlipY: BooleanArray? = null,
+    resolveTopDown: ((UUID) -> Boolean)? = null,
 ) {
     for (i in 0..3) {
         val id = detailTextureIds.getOrNull(i) ?: FaceAppearance.NULL_ID
@@ -2121,6 +2145,7 @@ internal fun reconcileGlesTerrainDetailSlots(
             detailApplied[i] = false
             detailIds[i] = null
             detailIsPreview[i] = false
+            detailFlipY?.set(i, false)
             continue
         }
         if (detailIds[i] != id) {
@@ -2128,6 +2153,7 @@ internal fun reconcileGlesTerrainDetailSlots(
             detailApplied[i] = false
             detailIds[i] = id
             detailIsPreview[i] = false
+            detailFlipY?.set(i, false)
         }
         if (detailApplied[i] && detailGlIds[i] != 0 && !detailIsPreview[i]) continue
         val resolved = resolveTexture(id)
@@ -2135,6 +2161,7 @@ internal fun reconcileGlesTerrainDetailSlots(
             detailGlIds[i] = 0
             detailApplied[i] = false
             detailIsPreview[i] = false
+            detailFlipY?.set(i, false)
             continue
         }
         val (glId, isPreview) = resolved
@@ -2142,6 +2169,7 @@ internal fun reconcileGlesTerrainDetailSlots(
         detailApplied[i] = true
         detailIds[i] = id
         detailIsPreview[i] = isPreview
+        detailFlipY?.set(i, resolveTopDown?.invoke(id) == true)
     }
 }
 
@@ -2152,6 +2180,8 @@ internal fun handleGlesTerrainDetailTextureDestroy(
     detailApplied: BooleanArray,
     detailIds: Array<UUID?>,
     detailIsPreview: BooleanArray,
+    detailFlipY: BooleanArray? = null,
+    replacementFlipY: Boolean = false,
 ) {
     if (oldGlId == 0) return
     val validReplacement = replacementGlId?.takeIf { it != 0 }
@@ -2161,11 +2191,13 @@ internal fun handleGlesTerrainDetailTextureDestroy(
                 detailGlIds[i] = validReplacement
                 detailApplied[i] = true
                 detailIsPreview[i] = false
+                detailFlipY?.set(i, replacementFlipY)
             } else {
                 detailGlIds[i] = 0
                 detailApplied[i] = false
                 detailIds[i] = null
                 detailIsPreview[i] = false
+                detailFlipY?.set(i, false)
             }
         }
     }

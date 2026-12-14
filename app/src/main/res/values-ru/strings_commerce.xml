@@ -58,6 +58,10 @@
     <string name="commerce_grid_search_show_on_map">Показать на карте</string>
     <string name="commerce_grid_search_filters">Фильтры</string>
     <string name="commerce_grid_search_filters_count">Фильтры (%1$d)</string>
+    <string name="commerce_grid_search_apply_filters">Применить фильтры</string>
+    <string name="commerce_grid_search_reset_filters">Сбросить</string>
+    <string name="commerce_grid_search_loading">Загрузка</string>
+    <string name="commerce_grid_search_joining_group">Вступление…</string>
     <string name="commerce_grid_search_max_price">Макс. цена (L$)</string>
     <string name="commerce_grid_search_min_area">Мин. площадь (м²)</string>
     <string name="commerce_inventory_shopping_too_retry">Повторить</string>
