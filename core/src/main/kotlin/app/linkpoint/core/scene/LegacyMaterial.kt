@@ -4,17 +4,17 @@ import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.Http
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.io.ByteArrayOutputStream
 import java.util.UUID
 import java.util.zip.Deflater
 import java.util.zip.Inflater
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 
 /**
  * Legacy Blinn-Phong diffuse alpha modes (`LLMaterial::eDiffuseAlphaMode` / LSL
@@ -23,10 +23,13 @@ import kotlinx.coroutines.sync.withPermit
 enum class LegacyAlphaMode(val wireValue: Int) {
     /** `PRIM_ALPHA_MODE_NONE` (0): ignore diffuse texture alpha channel. */
     NONE(0),
+
     /** `PRIM_ALPHA_MODE_BLEND` (1): standard alpha blending from diffuse alpha channel. */
     BLEND(1),
+
     /** `PRIM_ALPHA_MODE_MASK` (2): binary alpha cutout using `AlphaMaskCutoff / 255`. */
     MASK(2),
+
     /** `PRIM_ALPHA_MODE_EMISSIVE` (3): diffuse alpha channel drives emissive mask, not transparency. */
     EMISSIVE(3),
     ;
@@ -36,6 +39,7 @@ enum class LegacyAlphaMode(val wireValue: Int) {
 
         fun fromLlsd(value: Any?): LegacyAlphaMode? = when (value) {
             is Number -> fromWire(value.toInt())
+
             is String -> when (value.uppercase()) {
                 "NONE", "PRIM_ALPHA_MODE_NONE" -> NONE
                 "BLEND", "PRIM_ALPHA_MODE_BLEND" -> BLEND
@@ -43,26 +47,142 @@ enum class LegacyAlphaMode(val wireValue: Int) {
                 "EMISSIVE", "PRIM_ALPHA_MODE_EMISSIVE" -> EMISSIVE
                 else -> value.toIntOrNull()?.let(::fromWire)
             }
+
             else -> null
         }
     }
 }
 
 /**
- * Alpha-routing subset of a legacy Blinn-Phong material decoded from the simulator's
- * `RenderMaterials` capability. Full normal/specular shading is intentionally out of scope.
+ * Legacy Blinn-Phong material decoded from the simulator's `RenderMaterials` capability
+ * (`LLMaterial`). Includes alpha routing (`DiffuseAlphaMode`, `AlphaMaskCutoff`), normal/specular
+ * texture UUIDs and UV transforms, specular tint/exponent (`SpecColor`, `SpecExp`), and
+ * environment reflection intensity (`EnvIntensity`).
  */
 data class LegacyMaterial(
     val diffuseAlphaMode: LegacyAlphaMode = LegacyAlphaMode.BLEND,
     /** Raw 0..255 cutoff from `AlphaMaskCutoff`. */
     val alphaMaskCutoff: Int = 0,
+    /** Normal map texture UUID from `NormMap`, or null when absent / null UUID. */
+    val normMap: UUID? = null,
+    /** Normal map UV transform decoded from `NormOffsetX/Y`, `NormRepeatX/Y`, `NormRotation`. */
+    val normTransform: TextureTransform = TextureTransform(),
+    /** Specular map texture UUID from `SpecMap`, or null when absent / null UUID. */
+    val specMap: UUID? = null,
+    /** Specular map UV transform decoded from `SpecOffsetX/Y`, `SpecRepeatX/Y`, `SpecRotation`. */
+    val specTransform: TextureTransform = TextureTransform(),
+    /** Specular light tint RGBA in `[0f, 1f]` decoded from `SpecColor` (default opaque white). */
+    val specColorR: Float = 1f,
+    val specColorG: Float = 1f,
+    val specColorB: Float = 1f,
+    val specColorA: Float = 1f,
+    /** Raw 0..255 Blinn-Phong specular exponent (`SpecExp`, Second Life default 51). */
+    val specExp: Int = DEFAULT_SPEC_EXP,
+    /** Raw 0..255 environment reflection intensity (`EnvIntensity`, Second Life default 0). */
+    val envIntensity: Int = DEFAULT_ENV_INTENSITY,
 ) {
     /** Normalized alpha mask threshold in `[0f, 1f]` (`alphaMaskCutoff / 255f`). */
     val normalizedAlphaCutoff: Float
         get() = alphaMaskCutoff.coerceIn(0, 255) / 255f
 
-    /** Stable non-zero fingerprint so renderers detect async material arrival. */
-    fun fingerprint(): Int = 31 * (diffuseAlphaMode.ordinal + 1) + alphaMaskCutoff.coerceIn(0, 255)
+    /** Specular tint as a 4-element RGBA float array in `[0f, 1f]`. */
+    val specColor: FloatArray
+        get() = floatArrayOf(specColorR, specColorG, specColorB, specColorA)
+
+    /** True when the diffuse texture alpha channel drives emissive intensity (`PRIM_ALPHA_MODE_EMISSIVE`). */
+    val isEmissiveMask: Boolean
+        get() = diffuseAlphaMode == LegacyAlphaMode.EMISSIVE
+
+    /**
+     * Convert this legacy Blinn-Phong material into a dielectric [ResolvedPbr] representation
+     * (`metallic = 0.0f`) for Filament's metallic-roughness PBR shaders when no glTF PBR material
+     * or `0x4175` override is present.
+     *
+     * Routes [normMap] and [normTransform] into [TextureSlot.NORMAL] and derives bounded dielectric
+     * roughness from [specExp], [envIntensity], and specular color peak.
+     */
+    fun toDielectricPbr(): ResolvedPbr {
+        val roughness = deriveDielectricRoughness(
+            specExp = specExp,
+            envIntensity = envIntensity,
+            specColorR = specColorR,
+            specColorG = specColorG,
+            specColorB = specColorB,
+        )
+        val alphaMode = when (diffuseAlphaMode) {
+            LegacyAlphaMode.MASK -> AlphaMode.MASK
+            LegacyAlphaMode.BLEND -> AlphaMode.BLEND
+            LegacyAlphaMode.NONE, LegacyAlphaMode.EMISSIVE -> AlphaMode.OPAQUE
+        }
+        val textures = if (normMap != null) mapOf(TextureSlot.NORMAL to normMap) else emptyMap()
+        val transforms = if (normMap != null) mapOf(TextureSlot.NORMAL to normTransform) else emptyMap()
+        return ResolvedPbr(
+            baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+            metallic = 0.0f,
+            roughness = roughness,
+            emissive = floatArrayOf(0f, 0f, 0f),
+            alphaMode = alphaMode,
+            alphaCutoff = if (alphaMode == AlphaMode.MASK) normalizedAlphaCutoff else 0.5f,
+            doubleSided = false,
+            textures = textures,
+            transforms = transforms,
+        )
+    }
+
+    /** Stable non-zero fingerprint across all decoded fields so renderers detect async material arrival. */
+    fun fingerprint(): Int {
+        var h = 17
+        h = 31 * h + (diffuseAlphaMode.ordinal + 1)
+        h = 31 * h + alphaMaskCutoff.coerceIn(0, 255)
+        h = 31 * h + hashUuid(normMap)
+        h = 31 * h + normTransform.hashCode()
+        h = 31 * h + hashUuid(specMap)
+        h = 31 * h + specTransform.hashCode()
+        h = 31 * h + specColorR.toBits()
+        h = 31 * h + specColorG.toBits()
+        h = 31 * h + specColorB.toBits()
+        h = 31 * h + specColorA.toBits()
+        h = 31 * h + specExp.coerceIn(0, 255)
+        h = 31 * h + envIntensity.coerceIn(0, 255)
+        return if (h == 0) 1 else h
+    }
+
+    private fun hashUuid(id: UUID?): Int {
+        if (id == null) return 0
+        var h = 1
+        h = 31 * h + id.mostSignificantBits.hashCode()
+        h = 31 * h + id.leastSignificantBits.hashCode()
+        return if (h == 0) 1 else h
+    }
+
+    companion object {
+        /** `LLMaterial::DEFAULT_SPECULAR_LIGHT_EXPONENT` (51 / 255 ≈ 20% glossiness). */
+        const val DEFAULT_SPEC_EXP: Int = 51
+
+        /** `LLMaterial::DEFAULT_ENV_INTENSITY` (0 = no environment reflection boost). */
+        const val DEFAULT_ENV_INTENSITY: Int = 0
+
+        /** Lower roughness floor to keep Filament GGX specular highlights stable on mobile GPUs. */
+        const val MIN_DIELECTRIC_ROUGHNESS: Float = 0.08f
+
+        /**
+         * Derive a bounded Filament dielectric roughness in `[MIN_DIELECTRIC_ROUGHNESS, 1.0f]`
+         * from legacy Blinn-Phong `SpecExp` (0..255), `EnvIntensity` (0..255), and `SpecColor` RGB.
+         */
+        fun deriveDielectricRoughness(
+            specExp: Int,
+            envIntensity: Int,
+            specColorR: Float = 1f,
+            specColorG: Float = 1f,
+            specColorB: Float = 1f,
+        ): Float {
+            val specPeak = maxOf(specColorR, specColorG, specColorB).coerceIn(0f, 1f)
+            val gloss = (specExp.coerceIn(0, 255) / 255f) * specPeak
+            val env = envIntensity.coerceIn(0, 255) / 255f
+            val raw = (1f - gloss) * (1f - 0.5f * env)
+            return raw.coerceIn(MIN_DIELECTRIC_ROUGHNESS, 1.0f)
+        }
+    }
 }
 
 /**
@@ -71,6 +191,7 @@ data class LegacyMaterial(
  */
 object LegacyMaterialCodec {
     private const val MAX_DECOMPRESSED_BYTES: Int = 4 * 1024 * 1024
+    private const val FIXED_POINT_UV_SCALE: Float = 10_000f
 
     fun uuidToBytes(id: UUID): ByteArray {
         val out = ByteArray(16)
@@ -116,7 +237,9 @@ object LegacyMaterialCodec {
                     emptyList<Any?>()
                 }
             }
+
             is List<*> -> root
+
             else -> emptyList<Any?>()
         }
         val out = LinkedHashMap<UUID, LegacyMaterial>(entries.size)
@@ -129,11 +252,100 @@ object LegacyMaterialCodec {
         return out
     }
 
-    /** Decode `DiffuseAlphaMode` and `AlphaMaskCutoff` from a single LLSD `Material` map. */
+    /**
+     * Decode legacy Blinn-Phong material channels from a single LLSD `Material` map:
+     * `DiffuseAlphaMode`, `AlphaMaskCutoff`, `NormMap`, `SpecMap`, `SpecColor`, `SpecExp`,
+     * `EnvIntensity`, and normal/specular UV transforms (`NormOffsetX/Y`, `NormRepeatX/Y`,
+     * `NormRotation`, `SpecOffsetX/Y`, `SpecRepeatX/Y`, `SpecRotation`).
+     */
     fun decodeMaterialMap(map: Map<*, *>): LegacyMaterial {
         val mode = LegacyAlphaMode.fromLlsd(map["DiffuseAlphaMode"]) ?: LegacyAlphaMode.BLEND
         val cutoff = ((map["AlphaMaskCutoff"] as? Number)?.toInt() ?: 0).coerceIn(0, 255)
-        return LegacyMaterial(diffuseAlphaMode = mode, alphaMaskCutoff = cutoff)
+        val normMap = parseId(map["NormMap"])?.takeUnless { it == FaceAppearance.NULL_ID }
+        val normTransform = decodeUvTransform(
+            offsetX = map["NormOffsetX"],
+            offsetY = map["NormOffsetY"],
+            repeatX = map["NormRepeatX"],
+            repeatY = map["NormRepeatY"],
+            rotation = map["NormRotation"],
+        )
+        val specMap = parseId(map["SpecMap"])?.takeUnless { it == FaceAppearance.NULL_ID }
+        val specTransform = decodeUvTransform(
+            offsetX = map["SpecOffsetX"],
+            offsetY = map["SpecOffsetY"],
+            repeatX = map["SpecRepeatX"],
+            repeatY = map["SpecRepeatY"],
+            rotation = map["SpecRotation"],
+        )
+        val specColor = decodeColor4(map["SpecColor"])
+        val specExp = ((map["SpecExp"] as? Number)?.toInt() ?: LegacyMaterial.DEFAULT_SPEC_EXP).coerceIn(0, 255)
+        val envIntensity = ((map["EnvIntensity"] as? Number)?.toInt() ?: LegacyMaterial.DEFAULT_ENV_INTENSITY).coerceIn(0, 255)
+        return LegacyMaterial(
+            diffuseAlphaMode = mode,
+            alphaMaskCutoff = cutoff,
+            normMap = normMap,
+            normTransform = normTransform,
+            specMap = specMap,
+            specTransform = specTransform,
+            specColorR = specColor[0],
+            specColorG = specColor[1],
+            specColorB = specColor[2],
+            specColorA = specColor[3],
+            specExp = specExp,
+            envIntensity = envIntensity,
+        )
+    }
+
+    private fun decodeUvTransform(
+        offsetX: Any?,
+        offsetY: Any?,
+        repeatX: Any?,
+        repeatY: Any?,
+        rotation: Any?,
+    ): TextureTransform = TextureTransform(
+        offsetU = decodeUvScalar(offsetX, default = 0f),
+        offsetV = decodeUvScalar(offsetY, default = 0f),
+        scaleU = decodeUvScalar(repeatX, default = 1f),
+        scaleV = decodeUvScalar(repeatY, default = 1f),
+        rotation = decodeUvScalar(rotation, default = 0f),
+    )
+
+    /**
+     * `LLMaterial::asLLSD()` stores UV offsets, repeats, and rotations as fixed-point integers
+     * multiplied by 10,000; tolerate unscaled floating-point LLSD reals as well.
+     */
+    private fun decodeUvScalar(raw: Any?, default: Float): Float {
+        val value = when (raw) {
+            is Int -> raw / FIXED_POINT_UV_SCALE
+            is Long -> raw / FIXED_POINT_UV_SCALE
+            is Short -> raw / FIXED_POINT_UV_SCALE
+            is Byte -> raw / FIXED_POINT_UV_SCALE
+            is Float -> raw
+            is Double -> raw.toFloat()
+            else -> return default
+        }
+        return if (value.isFinite()) value else default
+    }
+
+    private fun decodeColor4(raw: Any?): FloatArray {
+        val list = raw as? List<*> ?: return floatArrayOf(1f, 1f, 1f, 1f)
+        if (list.size < 3) return floatArrayOf(1f, 1f, 1f, 1f)
+        return floatArrayOf(
+            decodeColorChannel(list.getOrNull(0), default = 1f),
+            decodeColorChannel(list.getOrNull(1), default = 1f),
+            decodeColorChannel(list.getOrNull(2), default = 1f),
+            decodeColorChannel(list.getOrNull(3), default = 1f),
+        )
+    }
+
+    private fun decodeColorChannel(raw: Any?, default: Float): Float = when (raw) {
+        is Int -> raw.coerceIn(0, 255) / 255f
+        is Long -> raw.coerceIn(0L, 255L).toFloat() / 255f
+        is Short -> raw.toInt().coerceIn(0, 255) / 255f
+        is Byte -> (raw.toInt() and 0xFF) / 255f
+        is Float -> if (!raw.isFinite()) default else (if (raw > 1f) raw / 255f else raw).coerceIn(0f, 1f)
+        is Double -> if (!raw.isFinite()) default else (if (raw > 1.0) (raw / 255.0).toFloat() else raw.toFloat()).coerceIn(0f, 1f)
+        else -> default
     }
 
     private fun parseId(raw: Any?): UUID? = when (raw) {
