@@ -512,6 +512,11 @@
     <string name="world_always_run_off_cd">Toujours courir désactivé. Appuyez sur pour courir</string>
     <string name="world_always_run_state_on">À</string>
     <string name="world_always_run_state_off">Désactive</string>
+    <string name="world_always_run_locked_cd">Course permanente verrouillée par RLVa</string>
+    <string name="world_always_run_state_locked">Verrouillé par RLVa</string>
+    <string name="world_rlva_locked_state">Verrouillé par RLVa</string>
+    <string name="world_action_sit_blocked_rlva">S’asseoir bloqué par RLVa</string>
+    <string name="world_action_sit_blocked_rlva_max">S’asseoir bloqué par RLVa (max %1$.1f m)</string>
     <string name="world_joystick_mode_turn_cd">Mode horizontal du joystick : Tournez. Appuyez sur pour passer à Strafe</string>
     <string name="world_joystick_mode_strafe_cd">Mode horizontal Joystick : Strafe. Appuyez pour passer à Tourner</string>
     <string name="world_movement_reveal_cd">Afficher le tampon de mouvement</string>

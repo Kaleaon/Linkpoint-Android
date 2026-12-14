@@ -424,7 +424,10 @@ class RlvaEngine(
 
     // ---- High-level enforcement gates ----
     fun canSit(): Boolean = !isRestricted("sit")
+    fun canSitGround(): Boolean = !isRestricted("sitground")
     fun canUnsit(): Boolean = !isRestricted("unsit")
+    fun canAlwaysRun(): Boolean = !isRestricted("alwaysrun")
+    fun canTempRun(): Boolean = !isRestricted("temprun")
     fun canTeleportLandmark(): Boolean = !isRestricted("tplm")
     fun canTeleportLocation(): Boolean = !isRestricted("tploc")
     fun canAcceptTeleportLure(senderId: UUID? = null): Boolean = !isRestricted("tplure") || (senderId != null && hasException("tplure", senderId.toString()))
@@ -572,6 +575,25 @@ class RlvaEngine(
                 if (k == "fartouch") {
                     limit = minOf(limit ?: 1.5f, 1.5f)
                 } else if (k.startsWith("fartouch:")) {
+                    val d = k.substringAfter(':').toFloatOrNull()
+                    if (d != null && d >= 0f) {
+                        limit = minOf(limit ?: d, d)
+                    }
+                }
+            }
+        }
+        return limit
+    }
+
+    /** Maximum sit-teleport distance in meters (`@sittp` / `@sittp:<dist>`), or null if unrestricted. */
+    fun maxSitDistanceMeters(): Float? {
+        if (!enabled) return null
+        var limit: Float? = null
+        for (set in byObject.values) {
+            for (k in set) {
+                if (k == "sittp") {
+                    limit = minOf(limit ?: 1.5f, 1.5f)
+                } else if (k.startsWith("sittp:")) {
                     val d = k.substringAfter(':').toFloatOrNull()
                     if (d != null && d >= 0f) {
                         limit = minOf(limit ?: d, d)

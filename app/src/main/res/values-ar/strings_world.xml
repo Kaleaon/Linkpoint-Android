@@ -527,6 +527,11 @@
     <string name="world_always_run_off_cd">دائماً أركضوا مُعاقين</string>
     <string name="world_always_run_state_on">على</string>
     <string name="world_always_run_state_off">قبالة</string>
+    <string name="world_always_run_locked_cd">الجري الدائم مقفل بواسطة RLVa</string>
+    <string name="world_always_run_state_locked">مقفل بواسطة RLVa</string>
+    <string name="world_rlva_locked_state">مقفل بواسطة RLVa</string>
+    <string name="world_action_sit_blocked_rlva">الجلوس محظور بواسطة RLVa</string>
+    <string name="world_action_sit_blocked_rlva_max">الجلوس محظور بواسطة RLVa (الحد الأقصى %1$.1f م)</string>
     <string name="world_joystick_mode_turn_cd">\"الطريقة الأفقية لـ \"جوستيك استدر، قفز إلى \"ستراف</string>
     <string name="world_joystick_mode_strafe_cd">طريقة (جوستيك) الأفقية: (سترايف)</string>
     <string name="world_movement_reveal_cd">محرك العرض</string>

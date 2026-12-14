@@ -433,4 +433,83 @@ class GroundSitTest {
             }
         }
     }
+
+    @Test
+    fun rlvaSitGroundSittpAndForceSitBypassWorkEndToEnd() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "RLVa Sit", "pw", deviceId = "rlva-sit"),
+                )
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                val notices = session.notices.recordIn(scope)
+                session.connect(login)
+                assertEquals(ConnectionState.CONNECTED, session.state.value)
+                val _ = session.scene.awaitObject(40L)
+
+                session.setRlvaEnabled(true)
+                val controllerId = UUID.randomUUID()
+
+                // 1. @sitground=n blocks sitOnGround() and emits an RLVa error notice.
+                grid.sendOwnerSay(controllerId, "Restrictor", "@sitground=n")
+                val _ = session.rlvaRestrictions.awaitState(what = "sitground active") { !session.rlva.canSitGround() }
+                assertFalse("RLVa @sitground=n must block sitOnGround()", session.sitOnGround())
+                val _ = notices.awaitStateValue(what = "RLVa sitground error notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull {
+                        it.text == "Ground sitting is restricted by RLVa"
+                    }
+                }
+                assertEquals(0, grid.sitOnGroundCount.get())
+                assertFalse(session.isGroundSitting.value)
+
+                // 2. @sittp=n (1.5 m default) blocks sitting on a distant object (> 1.5 m) and allows within range.
+                val farSeatId = UUID(0x5555, 1L)
+                val nearSeatId = UUID(0x5555, 2L)
+                val avatarPos = session.scene.get(40L)?.position ?: app.linkpoint.core.scene.Vec3(128f, 128f, 25f)
+                session.scene.putForTest(
+                    app.linkpoint.core.scene.SimObject(
+                        localId = 9001L,
+                        fullId = farSeatId,
+                        position = app.linkpoint.core.scene.Vec3(avatarPos.x + 5.0f, avatarPos.y, avatarPos.z),
+                    ),
+                )
+                session.scene.putForTest(
+                    app.linkpoint.core.scene.SimObject(
+                        localId = 9002L,
+                        fullId = nearSeatId,
+                        position = app.linkpoint.core.scene.Vec3(avatarPos.x + 1.0f, avatarPos.y, avatarPos.z),
+                    ),
+                )
+                grid.sendOwnerSay(controllerId, "Restrictor", "@sittp=n")
+                val _ = session.rlvaRestrictions.awaitState(what = "sittp active") {
+                    session.rlva.maxSitDistanceMeters() != null
+                }
+                assertFalse("RLVa @sittp must block distant sitOn()", session.sitOn(farSeatId))
+                val _ = notices.awaitStateValue(what = "RLVa sittp error notice") { list ->
+                    list.filterIsInstance<ViewerNotice.Error>().firstOrNull {
+                        it.text == "Object is too far to sit (RLVa limit: 1.5 m)"
+                    }
+                }
+                assertFalse(session.isSeated.value)
+
+                // Within 1.5 m is allowed.
+                assertTrue("RLVa @sittp must allow sitOn() within limit", session.sitOn(nearSeatId))
+                val _ = session.isSeated.awaitState(what = "seated on near object") { it }
+                assertTrue(session.standUp())
+                val _ = session.isSeated.awaitState(what = "stood up from near object") { !it }
+
+                // 3. @sit:<uuid>=force bypasses both @sit=n and @sittp even for the distant object.
+                grid.sendOwnerSay(controllerId, "Restrictor", "@sit=n,sit:$farSeatId=force")
+                val _ = session.isSeated.awaitState(what = "force-seated on distant object") { it }
+                assertFalse(session.rlva.canSit())
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }

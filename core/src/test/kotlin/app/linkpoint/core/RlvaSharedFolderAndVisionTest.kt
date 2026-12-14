@@ -249,6 +249,58 @@ class RlvaSharedFolderAndVisionTest {
     }
 
     @Test
+    fun `run and sit gates support alwaysrun temprun sitground bare sittp numeric sittp min distance and detach release`() {
+        val rlva = RlvaEngine(enabled = false)
+        val collarId = UUID.randomUUID()
+        val cuffId = UUID.randomUUID()
+
+        // Opt-in when disabled: commands are ignored and all run/sit gates allow access.
+        rlva.processCommand(collarId, "Collar", "@alwaysrun=n,temprun=n,sitground=n,sittp=n")
+        assertTrue(rlva.canAlwaysRun())
+        assertTrue(rlva.canTempRun())
+        assertTrue(rlva.canSitGround())
+        assertNull(rlva.maxSitDistanceMeters())
+
+        // Enable RLVa and apply bare @sittp (1.5 m default) + run/sitground locks.
+        rlva.enabled = true
+        rlva.processCommand(collarId, "Collar", "@alwaysrun=n,temprun=n,sitground=n,sittp=n")
+        assertFalse(rlva.canAlwaysRun())
+        assertFalse(rlva.canTempRun())
+        assertFalse(rlva.canSitGround())
+        assertEquals(1.5f, rlva.maxSitDistanceMeters() ?: -1f, 1e-3f)
+
+        // Second object imposes a stricter numeric @sittp:0.8 -> minimum distance wins.
+        rlva.processCommand(cuffId, "Cuff", "@sittp:0.8=n")
+        assertEquals(0.8f, rlva.maxSitDistanceMeters() ?: -1f, 1e-3f)
+
+        // A looser rule from the same object does not weaken the stricter limit.
+        rlva.processCommand(cuffId, "Cuff", "@sittp:3.5=n")
+        assertEquals(0.8f, rlva.maxSitDistanceMeters() ?: -1f, 1e-3f)
+
+        // Detaching the cuff releases @sittp:0.8 and restores collar's 1.5 m bare @sittp limit.
+        rlva.releaseObject(cuffId)
+        assertEquals(1.5f, rlva.maxSitDistanceMeters() ?: -1f, 1e-3f)
+        assertFalse(rlva.canAlwaysRun())
+        assertFalse(rlva.canTempRun())
+        assertFalse(rlva.canSitGround())
+
+        // Detaching the collar clears all remaining restrictions.
+        rlva.releaseObject(collarId)
+        assertTrue(rlva.canAlwaysRun())
+        assertTrue(rlva.canTempRun())
+        assertTrue(rlva.canSitGround())
+        assertNull(rlva.maxSitDistanceMeters())
+
+        // Numeric @sittp alone (including 0 m) and negative values ignored.
+        rlva.processCommand(collarId, "Collar", "@sittp:-2=n,sittp:2.5=n")
+        assertEquals(2.5f, rlva.maxSitDistanceMeters() ?: -1f, 1e-3f)
+        rlva.processCommand(cuffId, "Cuff", "@sittp:0=n")
+        assertEquals(0f, rlva.maxSitDistanceMeters() ?: -1f, 1e-3f)
+        rlva.clearAll()
+        assertNull(rlva.maxSitDistanceMeters())
+    }
+
+    @Test
     fun `viewer session enforces fartouch tplure teleportHome and setenv gates end to end`(): Unit = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)

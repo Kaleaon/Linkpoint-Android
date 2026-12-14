@@ -507,6 +507,11 @@
     <string name="world_always_run_off_cd">Immer deaktiviert laufen. Tippen Sie auf laufen</string>
     <string name="world_always_run_state_on">am</string>
     <string name="world_always_run_state_off">Ausgeschaltet</string>
+    <string name="world_always_run_locked_cd">Immer rennen durch RLVa gesperrt</string>
+    <string name="world_always_run_state_locked">Durch RLVa gesperrt</string>
+    <string name="world_rlva_locked_state">Durch RLVa gesperrt</string>
+    <string name="world_action_sit_blocked_rlva">Sitzen durch RLVa blockiert</string>
+    <string name="world_action_sit_blocked_rlva_max">Sitzen durch RLVa blockiert (max. %1$.1f m)</string>
     <string name="world_joystick_mode_turn_cd">Joystick-Horizontalmodus: Tippen Sie auf Strafe</string>
     <string name="world_joystick_mode_strafe_cd">Joystick-Horizontalmodus: Strafe. Tippen Sie auf Turn</string>
     <string name="world_movement_reveal_cd">Anzeige-Bewegungs-Pad</string>
