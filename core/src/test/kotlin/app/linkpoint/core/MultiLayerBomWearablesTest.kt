@@ -102,6 +102,7 @@ class MultiLayerBomWearablesTest {
                         val _ = r.u8() // type
                         val name = r.str1()
                         val _ = createdFolders.add(folderId to name)
+                        activitySignal.signal()
                     }
 
                     Msg.LinkInventoryItem -> {
@@ -261,7 +262,9 @@ class MultiLayerBomWearablesTest {
                 wearables = wearables,
             ),
         )
-        val _ = session.wornWearables.awaitState(what = "initial wearables synced") { it.isNotEmpty() }
+        val _ = session.wornWearables.awaitState(timeoutMs = 2_000L, what = "initial worn wearables") {
+            it.isNotEmpty()
+        }
     }
 
     @Test
@@ -373,7 +376,7 @@ class MultiLayerBomWearablesTest {
                 assertTrue(session.moveWearableLayer(tat3.id, -1))
                 val reordered = session.wornWearables.value[WearableType.TATTOO].orEmpty()
                 assertEquals(listOf(tat1.id, tat3.id, tat2.id), reordered.map { it.itemId })
-                sim.activitySignal.awaitCondition(what = "AgentIsNowWearing with reordered tattoos") {
+                sim.activitySignal.awaitCondition(timeoutMs = 2_000L, what = "reordered tattoo AgentIsNowWearing") {
                     sim.nowWearing.lastOrNull()?.filter { it.second == WearableType.TATTOO.code }?.map { it.first } ==
                         listOf(tat1.id, tat3.id, tat2.id)
                 }
@@ -391,7 +394,7 @@ class MultiLayerBomWearablesTest {
                 sim.linkedItems.clear()
                 val savedFolderId = session.saveCurrentOutfitAs("Layered Glow")
                 assertTrue(savedFolderId != null)
-                sim.activitySignal.awaitCondition(what = "saved outfit links received") {
+                sim.activitySignal.awaitCondition(timeoutMs = 2_000L, what = "saved outfit linked items") {
                     sim.linkedItems.any { it.first == savedFolderId && it.second == tat2.id }
                 }
                 val savedLinks = sim.linkedItems.filter { it.first == savedFolderId }.map { it.second }
@@ -440,7 +443,7 @@ class MultiLayerBomWearablesTest {
                     ),
                 )
 
-                val _ = session.wornWearables.awaitState(what = "ALPHA layers synced") {
+                val _ = session.wornWearables.awaitState(timeoutMs = 2_000L, what = "two stacked alpha wearables") {
                     it[WearableType.ALPHA]?.size == 2
                 }
                 val alphas = session.wornWearables.value[WearableType.ALPHA].orEmpty()

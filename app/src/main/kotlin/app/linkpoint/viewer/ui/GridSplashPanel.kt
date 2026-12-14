@@ -43,6 +43,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
+import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.login.LoginClient
@@ -103,6 +104,12 @@ fun GridSplashPanel(
     val cs = MaterialTheme.colorScheme
 
     LaunchedEffect(grid.key, refreshNonce) {
+        if (grid.kind == DestinationKind.LINKPOINT_WORLD) {
+            liveInfo = null
+            infoError = null
+            loadingInfo = false
+            return@LaunchedEffect
+        }
         loadingInfo = true
         infoError = null
         try {

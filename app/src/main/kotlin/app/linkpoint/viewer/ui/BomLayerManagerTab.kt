@@ -42,8 +42,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.AppearanceSyncState
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.model.WearableType
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -74,6 +78,8 @@ fun BomLayerManagerTab(
     val inv by host.session.inventory.collectAsState()
     val liveMap by host.session.wornWearables.collectAsState()
     val objectProps by host.session.objectProperties.collectAsState()
+    val syncState by host.session.appearanceSyncState.collectAsState()
+    val isSyncActive = syncState.isActive
     val appearanceRevision by host.session.scene.appearanceRevision.collectAsState()
     val structuralRevision by host.session.scene.structuralRevision.collectAsState()
     val materialRevision by host.materials.completionRevision.collectAsState()
@@ -106,6 +112,12 @@ fun BomLayerManagerTab(
     }
     val selfAttachments = remember(meObj, structuralRevision, appearanceRevision) {
         meObj?.let { host.session.scene.bodyAttachmentsOf(it.localId) }.orEmpty()
+    }
+    val wornHuds = remember(meObj, structuralRevision, appearanceRevision) {
+        meObj?.let { host.session.scene.wornHudCandidates(it.localId) }.orEmpty()
+    }
+    val allSelfAttachments = remember(selfAttachments, wornHuds) {
+        selfAttachments + wornHuds
     }
     val appearanceState = remember(selfId, appearanceRevision) {
         selfId?.let { host.session.scene.avatarAppearance(it) }
@@ -155,14 +167,31 @@ fun BomLayerManagerTab(
     }
 
     val wornLayerIds = remember(mergedLayers) { mergedLayers.mapTo(HashSet()) { it.itemId } }
-    val attachmentSummaries = remember(cofItems, inv, selfAttachments, objectProps, meObj, wornLayerIds) {
+    val attachmentSummaries = remember(
+        cofItems,
+        inv,
+        allSelfAttachments,
+        objectProps,
+        meObj,
+        wornLayerIds,
+        structuralRevision,
+        materialRevision,
+    ) {
         BomLayerManagerLogic.buildAttachmentSummaries(
             cofItems = cofItems,
             inv = inv,
-            sceneObjects = selfAttachments,
+            sceneObjects = allSelfAttachments,
             objectProperties = objectProps,
             selfLocalId = meObj?.localId,
             wornWearableItemIds = wornLayerIds,
+            baseColorResolver = { obj, faceIndex ->
+                val matOverride = host.session.scene.overridesFor(obj.localId)?.get(faceIndex)
+                matOverride?.textures?.getOrNull(TextureSlot.BASE_COLOR.ordinal)
+                    ?: obj.materialIds.getOrNull(faceIndex)
+                        ?.takeUnless { it == FaceAppearance.NULL_ID }
+                        ?.let { id -> host.materials.peek(id)?.textures?.get(TextureSlot.BASE_COLOR) }
+            },
+            hasPbrOverrides = { obj -> !host.session.scene.overridesFor(obj.localId).isNullOrEmpty() },
         )
     }
     val attachedTargetIds = remember(attachmentSummaries) {
@@ -209,8 +238,10 @@ fun BomLayerManagerTab(
                                         val err = executeInventoryFolderFetch("Could not refresh Current Outfit folder.") {
                                             host.session.fetchInventoryFolder(cofId)
                                         }
+                                        statusIsError = err != null
                                         status = err ?: "Synced wearables & Current Outfit"
                                     } else {
+                                        statusIsError = false
                                         status = "Requested simulator wearables update"
                                     }
                                 } catch (e: CancellationException) {
@@ -240,16 +271,27 @@ fun BomLayerManagerTab(
                     }
                     ThemedButton(
                         variant = ThemedButtonVariant.OUTLINED,
+                        enabled = !isSyncActive,
                         onClick = {
+                            status = null
+                            statusIsError = false
                             val _ = runCatching { host.session.rebakeAvatarTextures() }
-                                .onSuccess { status = "Requested Bakes on Mesh texture rebake" }
-                                .onFailure { status = it.message ?: "Rebake unavailable" }
+                                .onFailure {
+                                    statusIsError = true
+                                    status = it.message ?: "Rebake unavailable"
+                                }
                         },
                         modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).testTag("bom_rebake_button"),
                     ) {
-                        Icon(Icons.Filled.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.size(6.dp))
-                        Text("Rebake BoM", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (isSyncActive) {
+                            CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                            Spacer(Modifier.size(6.dp))
+                            Text("Rebaking…", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        } else {
+                            Icon(Icons.Filled.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text("Rebake BoM", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
                 if (refreshing) {
@@ -260,6 +302,49 @@ fun BomLayerManagerTab(
                     ) {
                         CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
                         Text("Syncing wearable layers…", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                when (val st = syncState) {
+                    is AppearanceSyncState.Idle -> Unit
+
+                    is AppearanceSyncState.Uploading -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.linkpointPoliteStatus(st.message, mergeDescendants = true),
+                        ) {
+                            CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                            Text(st.message, style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                        }
+                    }
+
+                    is AppearanceSyncState.Baking -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.linkpointPoliteStatus(st.message, mergeDescendants = true),
+                        ) {
+                            CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                            Text(st.message, style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                        }
+                    }
+
+                    is AppearanceSyncState.Succeeded -> {
+                        Text(
+                            text = st.message,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.primary,
+                            modifier = Modifier.linkpointPoliteStatus(),
+                        )
+                    }
+
+                    is AppearanceSyncState.Failed -> {
+                        Text(
+                            text = st.message,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.error,
+                            modifier = Modifier.linkpointPoliteStatus(),
+                        )
                     }
                 }
                 status?.let { msg ->
@@ -385,22 +470,27 @@ fun BomLayerManagerTab(
                         stack = stack,
                         onAddLayer = { openPicker(slot = stack.wearableType) },
                         onClearSlot = {
-                            val ok = runCatching { host.session.takeOffWearable(stack.wearableType) }.getOrDefault(false)
-                            statusIsError = !ok
-                            status = if (ok) "Cleared ${stack.wearableType.label}" else "Could not clear ${stack.wearableType.label}"
+                            val result = runCatching { host.session.takeOffWearableResult(stack.wearableType) }
+                                .getOrElse { OutfitActionResult.Failed(it.message ?: "Could not clear ${stack.wearableType.label}") }
+                            statusIsError = !result.isSuccess
+                            status = InventoryActionLogic.formatOutfitActionResult(result) {
+                                "Cleared ${stack.wearableType.label}"
+                            }
                         },
                         onMoveLayer = { itemId, delta ->
-                            val ok = runCatching { host.session.moveWearableLayer(itemId, delta) }.getOrDefault(false)
-                            statusIsError = !ok
-                            status = if (ok) "Updated layer order for ${stack.wearableType.label}" else "Could not reorder layer"
+                            val result = runCatching { host.session.moveWearableLayerResult(itemId, delta) }
+                                .getOrElse { OutfitActionResult.Failed(it.message ?: "Could not reorder layer") }
+                            statusIsError = !result.isSuccess
+                            status = InventoryActionLogic.formatOutfitActionResult(result) {
+                                "Updated layer order for ${stack.wearableType.label}"
+                            }
                         },
                         onRemoveLayer = { layer ->
-                            val ok = runCatching { host.session.takeOffWearableItem(layer.itemId) }.getOrDefault(false)
-                            statusIsError = !ok
-                            status = if (ok) {
+                            val result = runCatching { host.session.takeOffWearableItemResult(layer.itemId) }
+                                .getOrElse { OutfitActionResult.Failed(it.message ?: "Cannot remove ${stack.wearableType.label}") }
+                            statusIsError = !result.isSuccess
+                            status = InventoryActionLogic.formatOutfitActionResult(result) {
                                 "Took off ${layer.name.ifBlank { stack.wearableType.label }}"
-                            } else {
-                                "Cannot remove ${stack.wearableType.label}"
                             }
                         },
                     )
@@ -459,10 +549,14 @@ fun BomLayerManagerTab(
                         summary = att,
                         onDetach = {
                             val detachId = att.detachItemId ?: return@AttachmentSummaryRow
-                            val ok = runCatching {
-                                host.session.detachInventoryItem(detachId, att.attachmentPointLabel)
-                            }.getOrDefault(false)
-                            status = if (ok) "Detached ${att.name}" else "Blocked by RLVa"
+                            val pointName = if (att.attachmentPoint != 0) att.attachmentPointLabel else ""
+                            val result = runCatching {
+                                host.session.detachInventoryItemResult(detachId, pointName)
+                            }.getOrElse { OutfitActionResult.Failed(it.message ?: "Could not detach ${att.name}") }
+                            statusIsError = !result.isSuccess
+                            status = InventoryActionLogic.formatOutfitActionResult(result) {
+                                "Detached ${att.name}"
+                            }
                         },
                     )
                 }
@@ -478,15 +572,14 @@ fun BomLayerManagerTab(
             wornWearableIds = wornLayerIds,
             attachedIds = attachedTargetIds,
             onWearItem = { item, replaceSlot ->
-                val ok = runCatching {
-                    host.session.wearItem(item, replace = replaceSlot)
-                }.getOrDefault(false)
-                status = if (ok) {
+                val result = runCatching {
+                    host.session.wearItemResult(item, replace = replaceSlot)
+                }.getOrElse { OutfitActionResult.Failed(it.message ?: "Could not equip ${item.name}") }
+                statusIsError = !result.isSuccess
+                status = InventoryActionLogic.formatOutfitActionResult(result) {
                     if (replaceSlot) "Equipped ${item.name}" else "Added layer ${item.name}"
-                } else {
-                    "Could not equip ${item.name} (RLVa or disconnected)"
                 }
-                if (ok) pickerOpen = false
+                if (result.isSuccess) pickerOpen = false
             },
             onDismiss = { pickerOpen = false },
         )
