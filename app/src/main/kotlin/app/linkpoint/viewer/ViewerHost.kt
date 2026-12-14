@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.StatFs
 import android.os.SystemClock
+import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.TransportRecoveryTrigger
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.SoundFetcher
@@ -194,9 +195,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -205,8 +208,10 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -847,6 +852,7 @@ class ViewerHost(
         scope = scope,
         settings = audioSettings,
         soundStageDir = File(caches.rootDirectory(), "sound_stage"),
+        powerProfile = session.powerProfile,
     )
 
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
@@ -1676,6 +1682,9 @@ class ViewerHost(
         session.configureLovense(lovenseConfig.value)
         session.setRlvaOwnerVerificationMode(prefs.rlvaOwnerVerificationMode)
         session.setRlvaTrustedOwners(rlvaTrustedOwners.value)
+        val avatarPrefetchEnabled = session.powerProfile
+            .map { it.avatarPrefetchEnabled }
+            .stateIn(scope, SharingStarted.Eagerly, session.powerProfile.value.avatarPrefetchEnabled)
         backgroundCache.start()
         backgroundCache.startAvatarPrefetcher(
             sceneProvider = { if (session.state.value == ConnectionState.CONNECTED) session.scene else null },
@@ -1690,6 +1699,7 @@ class ViewerHost(
                 requestSculpt = { sculpts.request(it) },
                 requestAnim = { animations.request(it) },
             ),
+            enabled = avatarPrefetchEnabled,
         )
         try {
             worldInput.refreshConnectedGamepads()
@@ -1998,8 +2008,10 @@ class ViewerHost(
         }
         // Periodic 1s stand-cycling ticker for client-side AO when enabled & standing.
         scope.launch {
-            while (true) {
-                delay(1_000L)
+            runAoStandCycleLoop(
+                powerProfile = session.powerProfile,
+                intervalMs = 1_000L,
+            ) {
                 if (session.state.value == ConnectionState.CONNECTED && aoProfile.value.enabled) {
                     evaluateAoNow()
                 }
@@ -6534,3 +6546,25 @@ internal fun removeSavedLookPreset(
     existing: List<SavedLookPreset>,
     id: String,
 ): List<SavedLookPreset> = existing.filterNot { it.id == id }
+
+/**
+ * Power-aware ticker for client-side AO stand cycling.
+ * Suspends with zero wakeups while [BackgroundPowerProfile.aoStandCycleEnabled] is `false`,
+ * and resumes firing [onTick] every [intervalMs] once foreground resumes.
+ */
+internal suspend fun runAoStandCycleLoop(
+    powerProfile: StateFlow<BackgroundPowerProfile>,
+    intervalMs: Long = 1_000L,
+    onTick: () -> Unit,
+) {
+    while (currentCoroutineContext().isActive) {
+        if (!powerProfile.value.aoStandCycleEnabled) {
+            val _ = powerProfile.first { it.aoStandCycleEnabled }
+        }
+        val pausedDuringWait = withTimeoutOrNull(intervalMs) {
+            powerProfile.first { !it.aoStandCycleEnabled }
+        } != null
+        if (pausedDuringWait) continue
+        onTick()
+    }
+}
