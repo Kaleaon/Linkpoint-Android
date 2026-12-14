@@ -75,6 +75,45 @@ internal class WornAttachmentTracker {
         selfId: UUID?,
     ): String? = resolvePointId(itemId, scene, selfId)?.let(::canonicalNameForPointId)
 
+    /**
+     * Return all attachment inventory item IDs currently worn on [pointId] (`1..55`)
+     * for our own avatar, combining live [scene] attachment roots with [fallbackPointIds].
+     */
+    fun itemIdsAtPoint(
+        pointId: Int,
+        scene: SceneStore,
+        selfId: UUID?,
+    ): Set<UUID> {
+        val normalizedPt = pointId and ATTACHMENT_POINT_MASK
+        if (normalizedPt <= 0) return emptySet()
+        val out = LinkedHashSet<UUID>()
+        val myLocalId = selfId?.let { scene.findByFullId(it)?.localId }
+        if (myLocalId != null) {
+            for (obj in scene.wornHudCandidates(myLocalId)) {
+                if (obj.parentId == myLocalId && obj.attachmentPoint == normalizedPt) {
+                    obj.attachItemId?.let { out += it }
+                }
+            }
+            for (obj in scene.bodyAttachmentsOf(myLocalId)) {
+                if (obj.parentId == myLocalId && obj.attachmentPoint == normalizedPt) {
+                    obj.attachItemId?.let { out += it }
+                }
+            }
+        }
+        for ((itemId, fallbackPt) in fallbackPointIds) {
+            if (fallbackPt != normalizedPt) continue
+            val liveObj = scene.findByAttachItemId(itemId)
+            val liveOnSelf =
+                liveObj != null &&
+                    myLocalId != null &&
+                    liveObj.parentId == myLocalId &&
+                    liveObj.attachmentPoint > 0
+            if (liveOnSelf && liveObj.attachmentPoint != normalizedPt) continue
+            out += itemId
+        }
+        return out
+    }
+
     companion object {
         private const val ATTACHMENT_POINT_MASK = 0x7F
         private val WHITESPACE_REGEX = Regex("""\s+""")
