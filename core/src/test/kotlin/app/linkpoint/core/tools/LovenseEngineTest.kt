@@ -1,7 +1,9 @@
 package app.linkpoint.core.tools
 
 import app.linkpoint.core.FakeSim
+import app.linkpoint.core.TestSignal
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.awaitState
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.net.Http
@@ -43,6 +45,7 @@ class LovenseEngineTest {
         },
     ) : Http {
         val posts = CopyOnWriteArrayList<RecordedPost>()
+        val postSignal = TestSignal()
 
         override suspend fun get(
             url: String,
@@ -61,6 +64,7 @@ class LovenseEngineTest {
         ): HttpResponse {
             val text = body.toString(Charsets.UTF_8)
             posts += RecordedPost(url, text, contentType, timeoutMs)
+            postSignal.signal()
             return responseProvider(text)
         }
     }
@@ -85,18 +89,6 @@ class LovenseEngineTest {
         mfaHash = null,
         raw = emptyMap(),
     )
-
-    private suspend fun <T> eventually(
-        timeoutMs: Long = 5000,
-        f: () -> T?,
-    ): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
-    }
 
     private fun ownerSayPacket(
         fromName: String,
@@ -263,7 +255,7 @@ class LovenseEngineTest {
 
             // Approving replays the queued command, clamped to intensityCap = 12 and timeout <= 1500 ms.
             engine.approvePrompt(objId, approveOwnerForSession = false, trustOwnerPermanently = false)
-            eventually { http.posts.takeIf { it.size == 1 } }
+            http.postSignal.awaitCondition(what = "approved lovense post") { http.posts.size == 1 }
             val sent = http.posts.first()
             assertEquals("http://127.0.0.1:20010/command", sent.url)
             assertTrue("Timeout must be <= 1500 ms (got ${sent.timeoutMs})", sent.timeoutMs <= 1_500)
@@ -310,7 +302,7 @@ class LovenseEngineTest {
             }
 
             // Wait for the single trailing coalesced flush to complete.
-            eventually { http.posts.takeIf { it.size >= 2 } }
+            http.postSignal.awaitCondition(what = "coalesced trailing lovense post") { http.posts.size >= 2 }
             delay(160)
             assertEquals("Burst should coalesce to 1 immediate + 1 trailing dispatch", 2, http.posts.size)
             val firstAction =
@@ -353,11 +345,11 @@ class LovenseEngineTest {
                 "Owner",
                 """{"command":"Preset","name":"wave","timeSec":10}""",
             )
-            eventually { http.posts.takeIf { it.size == 1 } }
+            http.postSignal.awaitCondition(what = "initial preset post") { http.posts.size == 1 }
             assertEquals(1, engine.status.value.activeSessions.size)
 
             engine.panicStop()
-            eventually { http.posts.takeIf { it.size == 2 } }
+            http.postSignal.awaitCondition(what = "panic stop post") { http.posts.size == 2 }
             val stopJson = Json.parseToJsonElement(http.posts[1].body).jsonObject
             assertEquals("Stop", stopJson["action"]?.jsonPrimitive?.contentOrNull)
             assertTrue(engine.status.value.panicStopped)
@@ -387,7 +379,7 @@ class LovenseEngineTest {
                 "Owner",
                 """{"command":"Function","action":"Vibrate:8","timeSec":3}""",
             )
-            eventually { http.posts.takeIf { it.size == 3 } }
+            http.postSignal.awaitCondition(what = "resumed lovense post") { http.posts.size == 3 }
         } finally {
             scope.cancel()
         }
@@ -415,7 +407,7 @@ class LovenseEngineTest {
                 session.connect(loginFor(sim))
                 // Wait for FakeSim's connect-time "welcome" chat packet to arrive before sampling
                 // chat counts so it cannot race with later interception assertions.
-                eventually { session.chat.value.firstOrNull { it.text == "welcome" } }
+                val _ = session.chat.awaitState(what = "welcome chat") { it.any { c -> c.text == "welcome" } }
 
                 fun chatFromViewerReplies(): List<Pair<Int, String>> = sim.packets
                     .filter {
@@ -443,10 +435,10 @@ class LovenseEngineTest {
                         """{"command":"Function","action":"Vibrate:10","timeSec":5}""",
                     ),
                 )
-                eventually {
-                    session.chat.value.firstOrNull {
-                        it.kind == ChatKind.OBJECT_IM &&
-                            it.text.contains("Vibrate:10")
+                val _ = session.chat.awaitState(what = "object IM vibrate") {
+                    it.any { c ->
+                        c.kind == ChatKind.OBJECT_IM &&
+                            c.text.contains("Vibrate:10")
                     }
                 }
                 assertTrue("Disabled Lovense must make zero HTTP requests", http.posts.isEmpty())
@@ -461,7 +453,9 @@ class LovenseEngineTest {
                 )
                 val objectChatCountBefore = session.chat.value.count { it.kind == ChatKind.OBJECT_IM }
                 sim.inject(ownerSayPacket("Club Chair", objId, ownerId, """{"command":"GetToys","channel":4242}"""))
-                val reply = eventually { chatFromViewerReplies().firstOrNull { it.first == 4242 }?.second }
+                val reply = sim.awaitState(what = "ChatFromViewer reply on channel 4242") {
+                    chatFromViewerReplies().firstOrNull { it.first == 4242 }?.second
+                }
                 assertTrue("Channel reply should contain discovered toy ID", reply.contains("lush1"))
                 assertTrue("Channel reply should contain toy name", reply.contains("Lush 3"))
                 assertEquals(
@@ -483,7 +477,9 @@ class LovenseEngineTest {
                         """{"command":"Function","action":"Vibrate:12","timeSec":10}""",
                     ),
                 )
-                eventually { http.posts.firstOrNull { it.body.contains("Vibrate:12") } }
+                http.postSignal.awaitCondition(what = "Vibrate:12 post") {
+                    http.posts.any { it.body.contains("Vibrate:12") }
+                }
                 assertEquals(
                     "Intercepted Function must not appear in chat",
                     objectChatCountBefore,
@@ -495,7 +491,9 @@ class LovenseEngineTest {
                 )
 
                 session.standUp()
-                eventually { http.posts.lastOrNull()?.takeIf { it.body.contains("\"action\":\"Stop\"") } }
+                http.postSignal.awaitCondition(what = "Stop post after standUp") {
+                    http.posts.lastOrNull()?.body?.contains("\"action\":\"Stop\"") == true
+                }
 
                 // 4) Drive toy again, then teleport -> automatic safety Stop!
                 val stopsBeforeTp = http.posts.count { it.body.contains("\"action\":\"Stop\"") }
@@ -507,15 +505,12 @@ class LovenseEngineTest {
                         """{"command":"Preset","name":"pulse","timeSec":10}""",
                     ),
                 )
-                eventually { http.posts.firstOrNull { it.body.contains("\"command\":\"Preset\"") } }
+                http.postSignal.awaitCondition(what = "Preset post") {
+                    http.posts.any { it.body.contains("\"command\":\"Preset\"") }
+                }
                 session.startTeleportSession("Second Life")
-                eventually {
-                    http.posts
-                        .count {
-                            it.body.contains(
-                                "\"action\":\"Stop\"",
-                            )
-                        }.takeIf { it > stopsBeforeTp }
+                http.postSignal.awaitCondition(what = "Stop post after teleport") {
+                    http.posts.count { it.body.contains("\"action\":\"Stop\"") } > stopsBeforeTp
                 }
 
                 // 5) Drive toy again, then logout -> automatic safety Stop!
@@ -528,13 +523,12 @@ class LovenseEngineTest {
                         """{"command":"Pattern","rule":"V:1;F:v;S:1000#","strength":"5;10","timeSec":10}""",
                     ),
                 )
-                eventually { http.posts.firstOrNull { it.body.contains("\"command\":\"Pattern\"") } }
+                http.postSignal.awaitCondition(what = "Pattern post") {
+                    http.posts.any { it.body.contains("\"command\":\"Pattern\"") }
+                }
                 session.logout()
-                eventually {
-                    http.posts.count { it.body.contains("\"action\":\"Stop\"") }.takeIf {
-                        it >
-                            stopsBeforeLogout
-                    }
+                http.postSignal.awaitCondition(what = "Stop post after logout") {
+                    http.posts.count { it.body.contains("\"action\":\"Stop\"") } > stopsBeforeLogout
                 }
                 assertNotNull(session.lovenseStatus.value)
             } finally {

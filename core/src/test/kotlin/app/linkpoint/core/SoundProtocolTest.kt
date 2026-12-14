@@ -21,12 +21,9 @@ import app.linkpoint.core.scene.ObjectSound
 import app.linkpoint.core.scene.SoundFlags
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -36,7 +33,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
-import java.util.concurrent.ConcurrentLinkedQueue
 
 /** Wire formats of sounds and parcel media (layouts from the official message template), and what the session does with them. */
 class SoundProtocolTest {
@@ -297,32 +293,11 @@ class SoundProtocolTest {
         raw = emptyMap(),
     )
 
-    private suspend fun <T> eventually(
-        timeoutMs: Long = 5000,
-        f: () -> T?,
-    ): T {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            f()?.let { return it }
-            delay(25)
-        }
-        throw AssertionError("condition not met in ${timeoutMs}ms")
-    }
-
-    /** Waits until [cond] is true (the plain `eventually { boolean }` would return at once on `false`, which is non-null). */
-    private suspend fun until(
-        timeoutMs: Long = 5000,
-        cond: () -> Boolean,
-    ) {
-        eventually(timeoutMs) { true.takeIf { cond() } }
-    }
-
     @Test fun soundMessagesBecomeSoundEvents() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()
             val s = ViewerSession(noHttp, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-            val events = java.util.concurrent.CopyOnWriteArrayList<SoundEvent>()
-            sc.launch(start = CoroutineStart.UNDISPATCHED) { s.soundEvents.collect { events += it } }
+            val recorded = s.soundEvents.recordIn(sc)
             s.connect(login(sim))
             sim.inject(
                 Outgoing(
@@ -366,7 +341,7 @@ class SoundProtocolTest {
                     true,
                 ),
             )
-            eventually { events.takeIf { it.size >= 4 } }
+            val events = recorded.awaitState(timeoutMs = 5_000) { it.size >= 4 }
             val t = events.filterIsInstance<SoundEvent.Trigger>().single()
             assertEquals(snd, t.soundId)
             assertEquals(Vec3(11f, 22f, 33f), t.position)
@@ -391,7 +366,7 @@ class SoundProtocolTest {
                     false,
                 ),
             )
-            val o = eventually { s.scene.get(70)?.takeIf { it.sound != null } }
+            val o = s.scene.awaitSceneValue(timeoutMs = 5_000) { it.get(70)?.takeIf { obj -> obj.sound != null } }
             assertEquals(snd, o.sound!!.soundId)
             s.logout()
             sc.cancel()
@@ -400,9 +375,9 @@ class SoundProtocolTest {
 
     // ---- parcel media ----------------------------------------------------------------------------
 
-    /** Seed capability + event queue serving whatever events the test queues. */
+    /** Seed capability + channel-backed event queue serving whatever events the test queues. */
     private class EventCaps {
-        val queue = ConcurrentLinkedQueue<Map<String, Any?>>()
+        val queue = ScriptedEventQueue()
 
         fun http() = FakeHttp { url, _ ->
             when {
@@ -411,13 +386,7 @@ class SoundProtocolTest {
                 }
 
                 url.endsWith("/eq") -> {
-                    val events = generateSequence { queue.poll() }.toList()
-                    if (events.isEmpty()) {
-                        delay(30)
-                        HttpResponse(499, ByteArray(0))
-                    } else {
-                        HttpResponse(200, Llsd.toXml(mapOf("id" to 1, "events" to events)).toByteArray())
-                    }
+                    queue.pollResponse()
                 }
 
                 else -> {
@@ -458,7 +427,7 @@ class SoundProtocolTest {
                 ViewerSession(caps.http(), sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, "http://caps.test/seed"))
             val tex = UUID.randomUUID()
-            caps.queue +=
+            caps.queue.enqueue(
                 parcelEvent(
                     mapOf("MediaURL" to "http://example.test/clip.mp4", "MediaID" to tex, "MediaAutoScale" to true),
                     mapOf(
@@ -468,8 +437,9 @@ class SoundProtocolTest {
                         "MediaHeight" to 240,
                         "MediaLoop" to true,
                     ),
-                )
-            val m = eventually { s.parcelMedia.value }
+                ),
+            )
+            val m = s.parcelMedia.awaitStateValue(timeoutMs = 5_000) { it }
             assertEquals("http://example.test/clip.mp4", m.url)
             assertEquals(tex, m.mediaId)
             assertTrue(m.autoScale)
@@ -493,8 +463,8 @@ class SoundProtocolTest {
             val s =
                 ViewerSession(caps.http(), sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, "http://caps.test/seed"))
-            caps.queue += parcelEvent(mapOf("MediaURL" to "", "MediaID" to UUID(0, 0)))
-            eventually { s.parcel.value }
+            caps.queue.enqueue(parcelEvent(mapOf("MediaURL" to "", "MediaID" to UUID(0, 0))))
+            val _ = s.parcel.awaitStateValue(timeoutMs = 5_000) { it }
             assertNull(s.parcelMedia.value)
             s.logout()
             sc.cancel()
@@ -508,7 +478,7 @@ class SoundProtocolTest {
             val s =
                 ViewerSession(caps.http(), sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, "http://caps.test/seed"))
-            caps.queue +=
+            caps.queue.enqueue(
                 parcelEvent(
                     mapOf("MediaURL" to "http://example.test/s.mp3", "MediaID" to UUID(0, 0)),
                     mapOf(
@@ -518,8 +488,9 @@ class SoundProtocolTest {
                         "MediaHeight" to 0,
                         "MediaLoop" to false,
                     ),
-                )
-            assertEquals("", eventually { s.parcelMedia.value }.type)
+                ),
+            )
+            assertEquals("", s.parcelMedia.awaitStateValue(timeoutMs = 5_000) { it }.type)
             sim.inject(
                 Outgoing(
                     Msg.ParcelMediaUpdate,
@@ -539,7 +510,7 @@ class SoundProtocolTest {
             )
             assertEquals(
                 "http://example.test/t.mp3",
-                eventually { s.parcelMedia.value?.takeIf { it.url.endsWith("t.mp3") } }.url,
+                s.parcelMedia.awaitStateValue(timeoutMs = 5_000) { it?.takeIf { media -> media.url.endsWith("t.mp3") } }.url,
             )
             assertEquals("", s.parcelMedia.value!!.type)
             assertTrue("with no type the address decides: .mp3 is audio", s.parcelMedia.value!!.isAudioOnly)
@@ -555,8 +526,8 @@ class SoundProtocolTest {
             val s =
                 ViewerSession(caps.http(), sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             s.connect(login(sim, "http://caps.test/seed"))
-            caps.queue += parcelEvent(mapOf("MediaURL" to "", "MediaID" to UUID.randomUUID()))
-            assertNotNull(eventually { s.parcelMedia.value })
+            caps.queue.enqueue(parcelEvent(mapOf("MediaURL" to "", "MediaID" to UUID.randomUUID())))
+            assertNotNull(s.parcelMedia.awaitStateValue(timeoutMs = 5_000) { it })
             s.logout()
             sc.cancel()
         }
@@ -584,7 +555,7 @@ class SoundProtocolTest {
                     true,
                 ),
             )
-            val m = eventually { s.parcelMedia.value }
+            val m = s.parcelMedia.awaitStateValue(timeoutMs = 5_000) { it }
             assertEquals("http://example.test/live.mp3", m.url)
             assertTrue(m.isAudioOnly)
             sim.inject(
@@ -598,7 +569,7 @@ class SoundProtocolTest {
                     true,
                 ),
             )
-            until { s.parcelMedia.value == null }
+            val _ = s.parcelMedia.awaitState(timeoutMs = 5_000) { it == null }
             s.logout()
             sc.cancel()
         }
@@ -629,30 +600,26 @@ class SoundProtocolTest {
             command(sim, 2)
             assertEquals(
                 MediaState.PLAYING,
-                eventually {
-                    s.mediaPlayback.value.takeIf {
-                        it.state ==
-                            MediaState.PLAYING
-                    }
-                }.state,
+                s.mediaPlayback.awaitState(timeoutMs = 5_000) { it.state == MediaState.PLAYING }.state,
             )
             command(sim, 6, 90f)
-            assertEquals(90f, eventually { s.mediaPlayback.value.takeIf { it.timeSeconds == 90f } }.timeSeconds, 0f)
+            assertEquals(
+                90f,
+                s.mediaPlayback.awaitState(timeoutMs = 5_000) { it.timeSeconds == 90f }.timeSeconds,
+                0f,
+            )
             assertEquals("seeking does not change play state", MediaState.PLAYING, s.mediaPlayback.value.state)
             command(sim, 1)
-            eventually { s.mediaPlayback.value.takeIf { it.state == MediaState.PAUSED } }
+            val _ = s.mediaPlayback.awaitState(timeoutMs = 5_000) { it.state == MediaState.PAUSED }
             assertEquals("pause keeps the position", 90f, s.mediaPlayback.value.timeSeconds, 0f)
             command(sim, 3)
             val looping =
-                eventually {
-                    s.mediaPlayback.value.takeIf {
-                        it.state == MediaState.PLAYING &&
-                            it.loop
-                    }
+                s.mediaPlayback.awaitState(timeoutMs = 5_000) {
+                    it.state == MediaState.PLAYING && it.loop
                 }
             assertEquals(90f, looping.timeSeconds, 0f)
             command(sim, 0)
-            val stopped = eventually { s.mediaPlayback.value.takeIf { it.state == MediaState.STOPPED } }
+            val stopped = s.mediaPlayback.awaitState(timeoutMs = 5_000) { it.state == MediaState.STOPPED }
             assertEquals(0f, stopped.timeSeconds, 0f)
             s.logout()
             sc.cancel()
@@ -675,11 +642,11 @@ class SoundProtocolTest {
                     true,
                 ),
             )
-            eventually { s.parcelMedia.value }
+            val _ = s.parcelMedia.awaitStateValue(timeoutMs = 5_000) { it }
             command(sim, 2)
-            eventually { s.mediaPlayback.value.takeIf { it.state == MediaState.PLAYING } }
+            val _ = s.mediaPlayback.awaitState(timeoutMs = 5_000) { it.state == MediaState.PLAYING }
             command(sim, 8)
-            until { s.parcelMedia.value == null }
+            val _ = s.parcelMedia.awaitState(timeoutMs = 5_000) { it == null }
             assertEquals(MediaPlayback(), s.mediaPlayback.value)
             s.logout()
             sc.cancel()
@@ -689,12 +656,7 @@ class SoundProtocolTest {
     @Test fun mediaDoesNotFollowYouToAnotherRegion() = runBlocking {
         FakeSim("West", 1000, 1001).use { west ->
             FakeSim("East", 1001, 1001).use { east ->
-                val caps =
-                    object {
-                        val q = HashMap<String, ConcurrentLinkedQueue<Map<String, Any?>>>()
-                    }
-
-                fun queue(n: String) = caps.q.getOrPut(n) { ConcurrentLinkedQueue() }
+                val queues = ScriptedEventQueues()
                 val http =
                     FakeHttp { url, _ ->
                         val sim = url.removePrefix("http://caps.test/").substringBefore('/')
@@ -710,19 +672,7 @@ class SoundProtocolTest {
                             }
 
                             url.endsWith("/eq") -> {
-                                val ev = generateSequence { queue(sim).poll() }.toList()
-                                if (ev.isEmpty()) {
-                                    delay(30)
-                                    HttpResponse(499, ByteArray(0))
-                                } else {
-                                    HttpResponse(
-                                        200,
-                                        Llsd
-                                            .toXml(
-                                                mapOf("id" to 1, "events" to ev),
-                                            ).toByteArray(),
-                                    )
-                                }
+                                queues.queue(sim).pollResponse()
                             }
 
                             else -> {
@@ -733,17 +683,14 @@ class SoundProtocolTest {
                 val sc = scope()
                 val s = ViewerSession(http, sc, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 s.connect(login(west, "http://caps.test/west/seed"))
-                queue("west") +=
-                    parcelEvent(mapOf("MediaURL" to "http://example.test/west.mp4", "MediaID" to UUID.randomUUID()))
-                eventually { s.parcelMedia.value }
+                queues.queue("west").enqueue(
+                    parcelEvent(mapOf("MediaURL" to "http://example.test/west.mp4", "MediaID" to UUID.randomUUID())),
+                )
+                val _ = s.parcelMedia.awaitStateValue(timeoutMs = 5_000) { it }
+                val _ = queues.queue("west").pollCount.awaitState(timeoutMs = 5_000) { it >= 2 }
                 command(west, 2)
-                eventually {
-                    s.mediaPlayback.value.takeIf {
-                        it.state ==
-                            MediaState.PLAYING
-                    }
-                }
-                queue("west") +=
+                val _ = s.mediaPlayback.awaitState(timeoutMs = 5_000) { it.state == MediaState.PLAYING }
+                queues.queue("west").enqueue(
                     mapOf(
                         "message" to "CrossedRegion",
                         "body" to
@@ -757,8 +704,9 @@ class SoundProtocolTest {
                                         ),
                                     ),
                             ),
-                    )
-                until { s.region.value?.name == "East" }
+                    ),
+                )
+                val _ = s.region.awaitState(timeoutMs = 5_000) { it?.name == "East" }
                 assertNull("the old parcel's media is dropped on arrival", s.parcelMedia.value)
                 assertEquals(MediaPlayback(), s.mediaPlayback.value)
                 s.logout()
