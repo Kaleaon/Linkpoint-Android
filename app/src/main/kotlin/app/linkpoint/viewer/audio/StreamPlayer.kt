@@ -64,9 +64,13 @@ internal class StreamPlayer(
     private val context: Context,
     private val scope: CoroutineScope,
     private val cacheController: StreamingCacheController? = null,
+    private val onPlayerChanged: (ExoPlayer?) -> Unit = {},
     private val onChange: (StreamStatus, String?, StreamMeta) -> Unit,
 ) {
     private var player: ExoPlayer? = null
+
+    val activePlayer: ExoPlayer?
+        get() = player
     private var requestedUrl: String? = null
     private var candidates: List<String> = emptyList()
     private var candidateIndex = 0
@@ -147,11 +151,13 @@ internal class StreamPlayer(
         reconnectJob = null
         reconnectAttempt = 0
         pendingSeekMs = null
-        player?.let { p ->
-            val _ = runCatching { p.stop() }
-            val _ = runCatching { p.release() }
-        }
+        val previousPlayer = player
         player = null
+        if (previousPlayer != null) {
+            onPlayerChanged(null)
+            val _ = runCatching { previousPlayer.stop() }
+            val _ = runCatching { previousPlayer.release() }
+        }
         candidates = emptyList()
         candidateIndex = 0
         meta = StreamMeta()
@@ -305,6 +311,7 @@ internal class StreamPlayer(
                         sawBlockedTarget = true
                         null
                     }
+
                     isCleartextBlocked(e) -> {
                         sawCleartextBlocked = true
                         val httpsCandidate = upgradeToHttpsIfHttp(url)
@@ -313,10 +320,12 @@ internal class StreamPlayer(
                         }
                         null
                     }
+
                     queue.isEmpty() && lastHttpFailure == null && !sawBlockedTarget && !sawCleartextBlocked -> {
                         // Transient IO errors may still succeed via ExoPlayer or next candidate.
                         ProbeOutcome.Playable(listOf(url), initialIsHls || StreamUrlResolver.isHlsUrl(url), discoveredTitle)
                     }
+
                     else -> null
                 }
             }
@@ -326,12 +335,15 @@ internal class StreamPlayer(
 
         val errMsg = when (val code = lastHttpFailure) {
             404, 410 -> "Stream offline (HTTP $code)"
+
             401, 403 -> "Stream access denied (HTTP $code)"
+
             null -> when {
                 sawBlockedTarget -> "Blocked non-public stream URL"
                 sawCleartextBlocked -> "Stream requires HTTPS (cleartext HTTP blocked)"
                 else -> "No playable stream URL found"
             }
+
             else -> "Stream unavailable (HTTP $code)"
         }
         return ProbeOutcome.Failed(errMsg)
@@ -380,7 +392,12 @@ internal class StreamPlayer(
         meta = meta.copy(resolvedUrl = url)
         emit(StreamStatus.PREPARING, null, meta)
 
-        player?.let { val _ = runCatching { it.release() } }
+        val previousPlayer = player
+        player = null
+        if (previousPlayer != null) {
+            onPlayerChanged(null)
+            val _ = runCatching { previousPlayer.release() }
+        }
         val audioAttrs = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -512,6 +529,7 @@ internal class StreamPlayer(
         exo.playWhenReady = wantPlaying
         exo.prepare()
         player = exo
+        onPlayerChanged(exo)
     }
 
     private fun findHttpResponseCode(error: Throwable?): Int? {

@@ -46,6 +46,9 @@ class SharedAvatarPoseCoordinator(
         var cachedComplexitySettingsVersion: Long = Long.MIN_VALUE,
         var cachedMaterialVersion: Long = Long.MIN_VALUE,
         var cachedReadyAttachmentsVersion: Long = Long.MIN_VALUE,
+        var cachedMeshDecodeVersion: Long = Long.MIN_VALUE,
+        var hasMeshAttachments: Boolean = false,
+        var wasInFrustum: Boolean = true,
         var cachedIsSelf: Boolean = false,
         var lastCollisionPlane: Vec4? = null,
     )
@@ -60,6 +63,7 @@ class SharedAvatarPoseCoordinator(
         var indexedJointPosOverrides: IndexedJointPosOverrides = IndexedJointPosOverrides.fromMap(jointPosOverrides),
         val poseWorkspace: AvatarPoseWorkspace = AvatarPoseWorkspace(),
         var overridesDirty: Boolean = false,
+        var wasInFrustum: Boolean = true,
     )
 
     private val states = HashMap<Long, AvatarState>()
@@ -209,6 +213,11 @@ class SharedAvatarPoseCoordinator(
         readyAttachmentsVersion: Long = UNVERSIONED,
         materialVersion: Long = UNVERSIONED,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
+        triangleLookup: ((SimObject) -> Int)? = null,
+        meshDecodeVersion: Long = UNVERSIONED,
+        frustumCuller: FrustumCuller? = null,
+        batterySaverEnabled: Boolean = false,
+        governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
         seen.clear()
@@ -225,7 +234,15 @@ class SharedAvatarPoseCoordinator(
                 bodyAttachments.getOrPut(avatar.localId) { ArrayList() }.add(o)
             } else if (o.isAnimesh && o.sculpt?.kind == SculptKind.MESH) {
                 seenAnimesh += o.localId
-                processAnimesh(o, dt, nowNanos)
+                processAnimesh(
+                    o = o,
+                    scene = scene,
+                    dt = dt,
+                    nowNanos = nowNanos,
+                    frustumCuller = frustumCuller,
+                    batterySaverEnabled = batterySaverEnabled,
+                    governorTier = governorTier,
+                )
             }
         }
 
@@ -245,6 +262,11 @@ class SharedAvatarPoseCoordinator(
                 readyAttachmentsVersion = readyAttachmentsVersion,
                 materialVersion = materialVersion,
                 baseColorResolver = baseColorResolver,
+                triangleLookup = triangleLookup,
+                meshDecodeVersion = meshDecodeVersion,
+                frustumCuller = frustumCuller,
+                batterySaverEnabled = batterySaverEnabled,
+                governorTier = governorTier,
             )
         }
 
@@ -268,6 +290,11 @@ class SharedAvatarPoseCoordinator(
         readyAttachmentsVersion: Long = UNVERSIONED,
         materialVersion: Long = UNVERSIONED,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
+        triangleLookup: ((SimObject) -> Int)? = null,
+        meshDecodeVersion: Long = UNVERSIONED,
+        frustumCuller: FrustumCuller? = null,
+        batterySaverEnabled: Boolean = false,
+        governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
         seen.clear()
@@ -276,7 +303,15 @@ class SharedAvatarPoseCoordinator(
         for (o in scene.animeshObjects()) {
             if (o.sculpt?.kind == SculptKind.MESH) {
                 seenAnimesh += o.localId
-                processAnimesh(o, dt, nowNanos)
+                processAnimesh(
+                    o = o,
+                    scene = scene,
+                    dt = dt,
+                    nowNanos = nowNanos,
+                    frustumCuller = frustumCuller,
+                    batterySaverEnabled = batterySaverEnabled,
+                    governorTier = governorTier,
+                )
             }
         }
 
@@ -295,6 +330,11 @@ class SharedAvatarPoseCoordinator(
                 readyAttachmentsVersion = readyAttachmentsVersion,
                 materialVersion = materialVersion,
                 baseColorResolver = baseColorResolver,
+                triangleLookup = triangleLookup,
+                meshDecodeVersion = meshDecodeVersion,
+                frustumCuller = frustumCuller,
+                batterySaverEnabled = batterySaverEnabled,
+                governorTier = governorTier,
             )
         }
 
@@ -304,7 +344,22 @@ class SharedAvatarPoseCoordinator(
         if (animeshJointOverrides.isNotEmpty()) animeshJointOverrides.keys.retainAll(seenAnimesh)
     }
 
-    private fun processAnimesh(o: SimObject, dt: Float, nowNanos: Long) {
+    private fun processAnimesh(
+        o: SimObject,
+        scene: SceneStore,
+        dt: Float,
+        nowNanos: Long,
+        frustumCuller: FrustumCuller?,
+        batterySaverEnabled: Boolean,
+        governorTier: AdaptiveFrameGovernor.BudgetTier,
+    ) {
+        val inFrustum = if (frustumCuller != null) {
+            val pos = scene.interpolatedWorldTransform(o, nowNanos)?.first ?: o.position
+            val radius = (maxOf(o.scale.x, o.scale.y, o.scale.z) * 0.87f).coerceAtLeast(1.5f)
+            frustumCuller.intersectsSphere(pos.x, pos.y, pos.z, radius)
+        } else {
+            true
+        }
         val st = animeshStates[o.localId]
         val overrides = animeshJointOverrides[o.localId].orEmpty()
         if (st == null) {
@@ -324,10 +379,18 @@ class SharedAvatarPoseCoordinator(
                 jointPosOverrides = overrides,
                 indexedJointPosOverrides = indexedOverrides,
                 poseWorkspace = workspace,
+                wasInFrustum = inFrustum,
             )
         } else {
             st.phaseSeconds += dt
-            if (st.overridesDirty || nowNanos - st.lastSkinNanos >= IDLE_SKIN_INTERVAL_NS) {
+            if (!inFrustum) {
+                st.wasInFrustum = false
+                return
+            }
+            val reenteredFrustum = !st.wasInFrustum
+            st.wasInFrustum = true
+            val cadence = IDLE_SKIN_INTERVAL_NS * nonSelfCadenceMultiplier(batterySaverEnabled, governorTier)
+            if (reenteredFrustum || st.overridesDirty || nowNanos - st.lastSkinNanos >= cadence) {
                 st.overridesDirty = false
                 st.pose = AvatarRig.computePoseInto(
                     workspace = st.poseWorkspace,
@@ -355,6 +418,11 @@ class SharedAvatarPoseCoordinator(
         readyAttachmentsVersion: Long = UNVERSIONED,
         materialVersion: Long = UNVERSIONED,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
+        triangleLookup: ((SimObject) -> Int)? = null,
+        meshDecodeVersion: Long = UNVERSIONED,
+        frustumCuller: FrustumCuller? = null,
+        batterySaverEnabled: Boolean = false,
+        governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
     ) {
         val wt = scene.interpolatedWorldTransform(o, nowNanos) ?: return
         val pos = wt.first
@@ -365,10 +433,19 @@ class SharedAvatarPoseCoordinator(
         val hasPbr = baseColorResolver != null || pbrResolver != null
         val effectiveReadyVer = if (readyAttachmentIds == null) NO_READY_FILTER_VERSION else readyAttachmentsVersion
         val effectiveMatVer = if (!hasPbr) NO_PBR_VERSION else materialVersion
+        val effectiveMeshDecodeVer = if (triangleLookup == null) NO_MESH_TRIANGLE_VERSION else meshDecodeVersion
+        val effectiveTriangleLookup = triangleLookup ?: DEFAULT_TRIANGLE_LOOKUP
+        val inFrustum = if (isSelf || frustumCuller == null) {
+            true
+        } else {
+            val avatarRadius = (o.scale.z.coerceIn(0.8f, 4.0f) * 1.25f).coerceAtLeast(1.8f)
+            frustumCuller.intersectsSphere(pos.x, pos.y, pos.z, avatarRadius)
+        }
 
         val existing = states[o.localId]
         if (existing == null) {
             val attachments = precomputedAttachments ?: scene.bodyAttachmentsOf(o.localId)
+            val hasMeshAttachments = hasAnyMeshAttachment(attachments)
             val hidden = AvatarAppearanceResolver.hiddenClassicSlots(
                 attachments = attachments,
                 readyAttachmentIds = readyAttachmentIds,
@@ -380,6 +457,7 @@ class SharedAvatarPoseCoordinator(
             val report = AvatarComplexity.evaluate(
                 avatar = o,
                 bodyAttachments = attachments,
+                triangleLookup = effectiveTriangleLookup,
                 maxComplexity = maxAvatarComplexity,
                 isSelf = isSelf,
                 override = override,
@@ -395,7 +473,8 @@ class SharedAvatarPoseCoordinator(
             val vpBytes = appState?.visualParams ?: EMPTY_BYTES
             val morph = VisualParams.decode(vpBytes)
             val player = AnimationPlayer()
-            val procedural = if (animFetcher != null && activeAnimIds.isNotEmpty()) {
+            val allowCustomAnims = !report.isJellyDoll && inFrustum
+            val procedural = if (allowCustomAnims && animFetcher != null && activeAnimIds.isNotEmpty()) {
                 AvatarRig.proceduralLocalRotations(motion, 0f)
             } else {
                 null
@@ -456,19 +535,28 @@ class SharedAvatarPoseCoordinator(
                 cachedComplexitySettingsVersion = settingsVer,
                 cachedMaterialVersion = effectiveMatVer,
                 cachedReadyAttachmentsVersion = effectiveReadyVer,
+                cachedMeshDecodeVersion = effectiveMeshDecodeVer,
+                hasMeshAttachments = hasMeshAttachments,
+                wasInFrustum = inFrustum,
                 cachedIsSelf = isSelf,
                 lastCollisionPlane = o.collisionPlane,
             )
         } else {
+            val wasJellyDolled = existing.jellyDolled
             val readyDirty = (readyAttachmentIds != null && readyAttachmentsVersion < 0L) ||
                 effectiveReadyVer != existing.cachedReadyAttachmentsVersion
             val matDirty = (hasPbr && materialVersion < 0L) ||
                 effectiveMatVer != existing.cachedMaterialVersion
+            val meshDecodeDirty = existing.hasMeshAttachments && (
+                (triangleLookup != null && meshDecodeVersion < 0L) ||
+                    effectiveMeshDecodeVer != existing.cachedMeshDecodeVersion
+                )
             val bomDirty = structuralVer != existing.cachedBomStructuralVersion || readyDirty || matDirty
             val arcDirty = structuralVer != existing.cachedArcStructuralVersion ||
                 settingsVer != existing.cachedComplexitySettingsVersion ||
                 isSelf != existing.cachedIsSelf ||
-                o.fullId != existing.fullId
+                o.fullId != existing.fullId ||
+                meshDecodeDirty
 
             if (bomDirty || arcDirty) {
                 val attachments = precomputedAttachments ?: scene.bodyAttachmentsOf(o.localId)
@@ -489,17 +577,21 @@ class SharedAvatarPoseCoordinator(
                     val report = AvatarComplexity.evaluate(
                         avatar = o,
                         bodyAttachments = attachments,
+                        triangleLookup = effectiveTriangleLookup,
                         maxComplexity = maxAvatarComplexity,
                         isSelf = isSelf,
                         override = override,
                     )
                     existing.complexity = report
                     existing.jellyDolled = report.isJellyDoll
+                    existing.hasMeshAttachments = hasAnyMeshAttachment(attachments)
                     existing.cachedArcStructuralVersion = structuralVer
                     existing.cachedComplexitySettingsVersion = settingsVer
+                    existing.cachedMeshDecodeVersion = effectiveMeshDecodeVer
                     existing.cachedIsSelf = isSelf
                 }
             }
+            val unJellyDolled = wasJellyDolled && !existing.jellyDolled
 
             existing.fullId = o.fullId
             val instantSpeed = if (o.parentId == 0L && o.motionTimestampNanos > 0L) {
@@ -545,6 +637,13 @@ class SharedAvatarPoseCoordinator(
             existing.lastCollisionPlane = o.collisionPlane
             existing.phaseSeconds += dt
 
+            if (!isSelf && !inFrustum) {
+                existing.wasInFrustum = false
+                return
+            }
+            val reenteredFrustum = !existing.wasInFrustum
+            existing.wasInFrustum = true
+
             val camDistSq = if (cameraPos != null) {
                 val cx = pos.x - cameraPos.x
                 val cy = pos.y - cameraPos.y
@@ -556,20 +655,31 @@ class SharedAvatarPoseCoordinator(
             val hasCustomAnims = existing.animPlayer.trackIds().isNotEmpty() || activeAnimIds.isNotEmpty()
             val isActive = motion != AvatarMotionPose.STAND || hasCustomAnims
             val baseCadence = when {
+                isSelf && isActive && batterySaverEnabled -> SELF_BATTERY_SAVER_SKIN_INTERVAL_NS
                 isSelf && isActive -> SELF_ACTIVE_SKIN_INTERVAL_NS
                 isActive -> ACTIVE_SKIN_INTERVAL_NS
                 else -> IDLE_SKIN_INTERVAL_NS
             }
+            val tierMultiplier = nonSelfCadenceMultiplier(batterySaverEnabled, governorTier)
+            val isJelly = existing.jellyDolled && !isSelf
             val cadence = when {
                 isSelf -> baseCadence
-                camDistSq > 32f * 32f -> baseCadence * 3L
-                camDistSq > 16f * 16f -> baseCadence * 2L
-                else -> baseCadence
+                isJelly -> JELLYDOLL_SKIN_INTERVAL_NS * tierMultiplier
+                camDistSq > 32f * 32f -> baseCadence * 3L * tierMultiplier
+                camDistSq > 16f * 16f -> baseCadence * 2L * tierMultiplier
+                else -> baseCadence * tierMultiplier
             }
 
-            if (motionChanged || morphChanged || hoverChanged || scaleChanged || planeChanged || existing.overridesDirty || nowNanos - existing.lastSkinNanos >= cadence) {
+            val shouldRecompute = if (isJelly) {
+                reenteredFrustum || nowNanos - existing.lastSkinNanos >= cadence
+            } else {
+                reenteredFrustum || unJellyDolled || motionChanged || morphChanged || hoverChanged ||
+                    scaleChanged || planeChanged || existing.overridesDirty || nowNanos - existing.lastSkinNanos >= cadence
+            }
+
+            if (shouldRecompute) {
                 existing.overridesDirty = false
-                val procedural = if (animFetcher != null && hasCustomAnims) {
+                val procedural = if (!isJelly && animFetcher != null && hasCustomAnims) {
                     AvatarRig.proceduralLocalRotations(motion, existing.phaseSeconds)
                 } else {
                     null
@@ -789,14 +899,34 @@ class SharedAvatarPoseCoordinator(
         seenAnimesh.clear()
     }
 
+    private fun hasAnyMeshAttachment(attachments: List<SimObject>): Boolean {
+        for (i in attachments.indices) {
+            if (attachments[i].sculpt?.kind == SculptKind.MESH) return true
+        }
+        return false
+    }
+
+    private fun nonSelfCadenceMultiplier(
+        batterySaverEnabled: Boolean,
+        governorTier: AdaptiveFrameGovernor.BudgetTier,
+    ): Long = when {
+        batterySaverEnabled || governorTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE -> 3L
+        governorTier == AdaptiveFrameGovernor.BudgetTier.BALANCED -> 2L
+        else -> 1L
+    }
+
     private companion object {
         val UNIT_SCALE = Vec3(1f, 1f, 1f)
         val EMPTY_BYTES = ByteArray(0)
+        val DEFAULT_TRIANGLE_LOOKUP: (SimObject) -> Int = AvatarComplexity::defaultTriangleEstimate
         const val UNVERSIONED = -1L
         const val NO_READY_FILTER_VERSION = -2L
         const val NO_PBR_VERSION = -3L
+        const val NO_MESH_TRIANGLE_VERSION = -4L
         const val SELF_ACTIVE_SKIN_INTERVAL_NS = 16_000_000L
+        const val SELF_BATTERY_SAVER_SKIN_INTERVAL_NS = 33_000_000L
         const val ACTIVE_SKIN_INTERVAL_NS = 33_000_000L
         const val IDLE_SKIN_INTERVAL_NS = 100_000_000L
+        const val JELLYDOLL_SKIN_INTERVAL_NS = 250_000_000L
     }
 }

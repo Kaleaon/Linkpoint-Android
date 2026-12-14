@@ -22,6 +22,7 @@ string:frame_rate_cap_60
 string:group_meta_summary
 string:inventory_bulk_progress
 string:mcp_bridge_mode_lan
+string:planet_readout_position
 string:presence_widget_quick_link_cd
 string:presence_widget_quick_link_with_badge
 string:qr_summary_slurl
@@ -153,6 +154,7 @@ string:more_section_viewer_system
 string:more_teleport_label
 string:notif_channel_private_im_name
 string:parcel_prim_usage_label
+string:planet_status_subtitle
 string:presence_status_offline
 string:presence_status_online
 string:presence_widget_status_badge_cd

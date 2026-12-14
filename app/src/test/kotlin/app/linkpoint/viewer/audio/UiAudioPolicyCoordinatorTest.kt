@@ -26,7 +26,9 @@ import java.util.concurrent.atomic.AtomicInteger
 @OptIn(ExperimentalCoroutinesApi::class)
 class UiAudioPolicyCoordinatorTest {
 
-    private class FakeSystemAudioBridge : UiAudioPolicyCoordinator.SystemAudioBridge {
+    private class FakeSystemAudioBridge :
+        SystemAudioPolicyGate.PolicyBridge,
+        AppAudioFocusCoordinator.FocusBridge {
         var currentAudioMode: Int = AudioManager.MODE_NORMAL
         var currentRingerMode: Int = AudioManager.RINGER_MODE_NORMAL
         var interruptionFilter: Int = NotificationManager.INTERRUPTION_FILTER_ALL
@@ -42,6 +44,8 @@ class UiAudioPolicyCoordinatorTest {
 
         var focusRequestCount: Int = 0
         var focusAbandonCount: Int = 0
+        var mediaRequestCount: Int = 0
+        var mediaAbandonCount: Int = 0
         var invalidateCount: Int = 0
 
         override fun getAudioMode(): Int {
@@ -64,13 +68,26 @@ class UiAudioPolicyCoordinatorTest {
             return soundEffectsEnabled
         }
 
-        override fun requestTransientFocus(): Int {
+        override fun requestVoiceFocus(onFocusChange: (Int) -> Unit): Int = AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+
+        override fun abandonVoiceFocus() = Unit
+
+        override fun requestMediaFocus(onFocusChange: (Int) -> Unit): Int {
+            mediaRequestCount++
+            return AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        }
+
+        override fun abandonMediaFocus() {
+            mediaAbandonCount++
+        }
+
+        override fun requestUiChimeFocus(): Int {
             focusRequestCount++
             if (throwOnRequestFocus) error("requestAudioFocus failed")
             return nextFocusResult
         }
 
-        override fun abandonTransientFocus() {
+        override fun abandonUiChimeFocus() {
             focusAbandonCount++
             if (throwOnAbandonFocus) error("abandonAudioFocusRequest failed")
         }
@@ -79,6 +96,18 @@ class UiAudioPolicyCoordinatorTest {
             invalidateCount++
         }
     }
+
+    private fun createCoordinator(
+        bridge: FakeSystemAudioBridge,
+        audioFocusCoordinator: AppAudioFocusCoordinator = AppAudioFocusCoordinator(bridge),
+        isAppInForeground: () -> Boolean,
+        isVoiceActive: () -> Boolean,
+    ): UiAudioPolicyCoordinator = UiAudioPolicyCoordinator(
+        policyGate = SystemAudioPolicyGate(bridge),
+        audioFocusCoordinator = audioFocusCoordinator,
+        isAppInForeground = isAppInForeground,
+        isVoiceActive = isVoiceActive,
+    )
 
     private class FakeUiSoundPoolHandle(
         var throwOnPlay: Throwable? = null,
@@ -136,7 +165,7 @@ class UiAudioPolicyCoordinatorTest {
         runTest {
             val bridge = FakeSystemAudioBridge()
             var inForeground = false
-            val coordinator = UiAudioPolicyCoordinator(
+            val coordinator = createCoordinator(
                 bridge = bridge,
                 isAppInForeground = { inForeground },
                 isVoiceActive = { false },
@@ -179,7 +208,7 @@ class UiAudioPolicyCoordinatorTest {
     @Test
     fun suppressesAutomaticChimesInSilentAndVibrateRingerModes() {
         val bridge = FakeSystemAudioBridge()
-        val coordinator = UiAudioPolicyCoordinator(
+        val coordinator = createCoordinator(
             bridge = bridge,
             isAppInForeground = { true },
             isVoiceActive = { false },
@@ -201,7 +230,7 @@ class UiAudioPolicyCoordinatorTest {
     @Test
     fun suppressesAutomaticChimesUnderOsDoNotDisturbAndAllowsAllOrUnknown() {
         val bridge = FakeSystemAudioBridge()
-        val coordinator = UiAudioPolicyCoordinator(
+        val coordinator = createCoordinator(
             bridge = bridge,
             isAppInForeground = { true },
             isVoiceActive = { false },
@@ -233,7 +262,7 @@ class UiAudioPolicyCoordinatorTest {
         runTest {
             val bridge = FakeSystemAudioBridge()
             var voiceActive = true
-            val coordinator = UiAudioPolicyCoordinator(
+            val coordinator = createCoordinator(
                 bridge = bridge,
                 isAppInForeground = { true },
                 isVoiceActive = { voiceActive },
@@ -290,7 +319,7 @@ class UiAudioPolicyCoordinatorTest {
             }
             var inForeground = true
             var voiceActive = false
-            val coordinator = UiAudioPolicyCoordinator(
+            val coordinator = createCoordinator(
                 bridge = bridge,
                 isAppInForeground = { inForeground },
                 isVoiceActive = { voiceActive },
@@ -361,7 +390,7 @@ class UiAudioPolicyCoordinatorTest {
             val _ = pendingRefreshTasks.add(runnable)
         }
 
-        val bridge = UiAudioPolicyCoordinator.AndroidSystemAudioBridge(
+        val bridge = SystemAudioPolicyGate.AndroidPolicyBridge(
             audioModeProvider = {
                 val _ = queryCount.incrementAndGet()
                 audioMode
@@ -374,7 +403,8 @@ class UiAudioPolicyCoordinatorTest {
             refreshExecutor = manualExecutor,
         )
         val coordinator = UiAudioPolicyCoordinator(
-            bridge = bridge,
+            policyGate = SystemAudioPolicyGate(bridge),
+            audioFocusCoordinator = AppAudioFocusCoordinator(FakeSystemAudioBridge()),
             isAppInForeground = { true },
             isVoiceActive = { false },
         )
@@ -415,7 +445,7 @@ class UiAudioPolicyCoordinatorTest {
     fun respectsVolumeThresholdAndUiMuteIndependentlyOfWorldMasterMute() = withTempDir { dir ->
         runTest {
             val bridge = FakeSystemAudioBridge()
-            val coordinator = UiAudioPolicyCoordinator(
+            val coordinator = createCoordinator(
                 bridge = bridge,
                 isAppInForeground = { true },
                 isVoiceActive = { false },
@@ -458,7 +488,7 @@ class UiAudioPolicyCoordinatorTest {
     fun overlappingChimesShareSingleTransientFocusLeaseAndAbandonOnceAfterLastCompletes() = withTempDir { dir ->
         runTest {
             val bridge = FakeSystemAudioBridge()
-            val coordinator = UiAudioPolicyCoordinator(
+            val coordinator = createCoordinator(
                 bridge = bridge,
                 isAppInForeground = { true },
                 isVoiceActive = { false },
@@ -507,7 +537,7 @@ class UiAudioPolicyCoordinatorTest {
     fun skipsPlaybackWithoutFocusLeakWhenRequestAudioFocusIsFailedOrDelayed() = withTempDir { dir ->
         runTest {
             val bridge = FakeSystemAudioBridge()
-            val coordinator = UiAudioPolicyCoordinator(
+            val coordinator = createCoordinator(
                 bridge = bridge,
                 isAppInForeground = { true },
                 isVoiceActive = { false },
@@ -545,7 +575,7 @@ class UiAudioPolicyCoordinatorTest {
         runTest {
             val bridge = FakeSystemAudioBridge()
             var inForeground = true
-            val coordinator = UiAudioPolicyCoordinator(
+            val coordinator = createCoordinator(
                 bridge = bridge,
                 isAppInForeground = { inForeground },
                 isVoiceActive = { false },
@@ -590,7 +620,7 @@ class UiAudioPolicyCoordinatorTest {
                 throwOnGetInterruptionFilter = true
                 throwOnIsSoundEffectsEnabled = true
             }
-            val coordinator = UiAudioPolicyCoordinator(
+            val coordinator = createCoordinator(
                 bridge = bridge,
                 isAppInForeground = { true },
                 isVoiceActive = { false },
@@ -634,6 +664,105 @@ class UiAudioPolicyCoordinatorTest {
     }
 
     @Test
+    fun uiChimeCoMixesWithActiveParcelMusicKeepingMediaGainedWithoutExternalFocusRequest() = withTempDir { dir ->
+        runTest {
+            val bridge = FakeSystemAudioBridge()
+            val focusCoordinator = AppAudioFocusCoordinator(bridge)
+            assertEquals(MediaFocusState.GAINED, focusCoordinator.setMediaPlaybackWanted(true))
+            assertTrue(focusCoordinator.isMediaFocusHeld)
+
+            val coordinator = createCoordinator(
+                bridge = bridge,
+                audioFocusCoordinator = focusCoordinator,
+                isAppInForeground = { true },
+                isVoiceActive = { false },
+            )
+            val pool = FakeUiSoundPoolHandle()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val sounds = LocalUiSounds(
+                scope = this,
+                settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.7f)),
+                cacheDir = dir,
+                policyCoordinator = coordinator,
+                poolFactory = { pool },
+                clockMs = { testScheduler.currentTime },
+                ioDispatcher = dispatcher,
+            )
+
+            sounds.play(UiSoundEffect.IM_RECEIVED)
+            runCurrent()
+            assertEquals(1, pool.playedStreamIds.size)
+            assertEquals(0, bridge.focusRequestCount)
+            assertEquals(MediaFocusState.GAINED, focusCoordinator.mediaFocusState.value)
+            assertTrue(focusCoordinator.isMediaFocusHeld)
+
+            advanceUntilIdle()
+            assertEquals(0, bridge.focusRequestCount)
+            assertEquals(0, bridge.focusAbandonCount)
+            assertEquals(MediaFocusState.GAINED, focusCoordinator.mediaFocusState.value)
+        }
+    }
+
+    @Test
+    fun suppressesUiChimesWhileIncomingCallRingtoneFocusIsActive() = withTempDir { dir ->
+        runTest {
+            val bridge = FakeSystemAudioBridge()
+            val focusCoordinator = AppAudioFocusCoordinator(bridge)
+            val ringtoneOwner = Any()
+            assertEquals(AudioManager.AUDIOFOCUS_REQUEST_GRANTED, focusCoordinator.requestRingtoneFocus(ringtoneOwner) {})
+            assertTrue(focusCoordinator.isRingtoneFocusActive)
+
+            val coordinator = createCoordinator(
+                bridge = bridge,
+                audioFocusCoordinator = focusCoordinator,
+                isAppInForeground = { true },
+                isVoiceActive = { false },
+            )
+            val pool = FakeUiSoundPoolHandle()
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val sounds = LocalUiSounds(
+                scope = this,
+                settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.7f)),
+                cacheDir = dir,
+                policyCoordinator = coordinator,
+                poolFactory = { pool },
+                clockMs = { testScheduler.currentTime },
+                ioDispatcher = dispatcher,
+            )
+
+            sounds.play(UiSoundEffect.IM_RECEIVED)
+            sounds.play(UiSoundEffect.ALERT, userInitiated = true)
+            advanceUntilIdle()
+
+            assertEquals(0, pool.playedStreamIds.size)
+            assertEquals(0, bridge.focusRequestCount)
+            focusCoordinator.abandonRingtoneFocus(ringtoneOwner)
+        }
+    }
+
+    @Test
+    fun userInitiatedPreviewBypassesSoundEffectsDisabledButNeverSilentVibrateOrDnd() {
+        val bridge = FakeSystemAudioBridge().apply { soundEffectsEnabled = false }
+        val coordinator = createCoordinator(
+            bridge = bridge,
+            isAppInForeground = { true },
+            isVoiceActive = { false },
+        )
+
+        assertTrue(coordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f, userInitiated = true))
+
+        bridge.currentRingerMode = AudioManager.RINGER_MODE_SILENT
+        assertFalse(coordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f, userInitiated = true))
+
+        bridge.currentRingerMode = AudioManager.RINGER_MODE_VIBRATE
+        assertFalse(coordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f, userInitiated = true))
+
+        bridge.currentRingerMode = AudioManager.RINGER_MODE_NORMAL
+        bridge.interruptionFilter = NotificationManager.INTERRUPTION_FILTER_PRIORITY
+        assertFalse(coordinator.canPlay(UiSoundEffect.IM_RECEIVED, 0.7f, userInitiated = true))
+    }
+
+    @Test
     fun viewerHostAndSoundScreenWirePolicyCoordinatorContracts() {
         val rootDir = listOf(File("."), File("..")).first {
             File(it, "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").exists()
@@ -641,6 +770,11 @@ class UiAudioPolicyCoordinatorTest {
         val viewerHostSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
         assertTrue(viewerHostSrc.contains("isAppInForeground = { appInForeground.value }"))
         assertTrue(viewerHostSrc.contains("uiSounds.onAppBackgrounded()"))
+        assertTrue(viewerHostSrc.contains("notificationTonePreview.stop()"))
+        assertTrue(viewerHostSrc.contains("policyGate = systemAudioPolicyGate"))
+        assertTrue(viewerHostSrc.contains("audioFocusCoordinator = audioFocusCoordinator"))
+        assertTrue(viewerHostSrc.contains("incomingCallRingtone.isRinging.value"))
+        assertTrue(viewerHostSrc.contains("audioFocusCoordinator.isRingtoneFocusActive"))
         assertTrue(
             viewerHostSrc.contains("onPlayAlertSound = { record -> foregroundAlertRouter.onNotificationPresented(record) }"),
         )
@@ -651,6 +785,9 @@ class UiAudioPolicyCoordinatorTest {
         val soundScreenSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt").readText()
         assertTrue(soundScreenSrc.contains("host.uiSounds.playPreview(UiSoundEffect.IM_RECEIVED)"))
         assertTrue(soundScreenSrc.contains("host.uiSounds.playPreview(UiSoundEffect.TELEPORT)"))
+        assertTrue(soundScreenSrc.contains("host.previewNotificationTone(channel)"))
+        assertTrue(soundScreenSrc.contains("host.stopNotificationTonePreview()"))
+        assertTrue(soundScreenSrc.contains("Lifecycle.Event.ON_PAUSE"))
         assertTrue(soundScreenSrc.contains("userInitiated = true"))
     }
 }
