@@ -555,4 +555,41 @@
     <string name="service_status_audio_muted">Audio del mundo silenciado</string>
     <string name="service_status_voice_active">Voz activa</string>
     <string name="service_status_music_playing">Reproduciendo música</string>
+
+    <!-- Unified QR pairing & zero-permission scanner -->
+    <string name="qr_action_show">Mostrar QR</string>
+    <string name="qr_action_scan">Escanear QR</string>
+    <string name="qr_action_close">Cerrar hoja de QR</string>
+    <string name="qr_sheet_title_mcp">Vincular cliente MCP</string>
+    <string name="qr_sheet_title_local_region">Compartir región local</string>
+    <string name="qr_sheet_title_slurl">Compartir destino</string>
+    <string name="qr_screen_capture_blocked">Captura de pantalla bloqueada mientras se muestran secretos</string>
+    <string name="qr_mcp_include_secrets_title">Incluir tokens secretos</string>
+    <string name="qr_mcp_include_secrets_summary">Inserta el token portador de Android Keystore en el código QR</string>
+    <string name="qr_mcp_secrets_warning_title">¿Incluir tokens secretos en el código QR?</string>
+    <string name="qr_mcp_secrets_warning_body">Cualquier persona que escanee este código QR recibirá tu token portador de MCP (y el token de retransmisión si está activado) y podrá controlar esta sesión. La captura de pantalla se bloqueará mientras se muestren secretos.</string>
+    <string name="qr_mcp_secrets_warning_confirm">Incluir tokens</string>
+    <string name="qr_summary_endpoint">Punto de conexión</string>
+    <string name="qr_summary_tls">TLS</string>
+    <string name="qr_summary_login_url">URL de inicio de sesión</string>
+    <string name="qr_summary_invite_code">Código de invitación</string>
+    <string name="qr_summary_destination">Destino</string>
+    <string name="qr_summary_slurl">SLurl</string>
+    <string name="qr_copy_client_config">Copiar configuración del cliente</string>
+    <string name="qr_copy_invite">Copiar invitación</string>
+    <string name="qr_copy_slurl">Copiar SLurl</string>
+    <string name="qr_copied_notice">¡Copiado!</string>
+    <string name="qr_code_content_description">Código QR para %1$s</string>
+    <string name="qr_encode_error">No se pudo generar un código QR para estos datos.</string>
+    <string name="qr_fallback_dialog_title">Escanear QR desde imagen</string>
+    <string name="qr_fallback_dialog_body">El escaneo QR en vivo requiere Servicios de Google Play. Aún puedes decodificar una captura de código QR guardada en tu dispositivo.</string>
+    <string name="qr_fallback_choose_image">Elegir imagen QR</string>
+    <string name="qr_scan_error_unrecognized">No se encontró una SLurl ni un código de vinculación de Linkpoint compatible en ese código QR.</string>
+    <string name="qr_scan_error_no_qr_in_image">No se encontró ningún código QR legible en la imagen seleccionada.</string>
+    <string name="qr_scan_error_non_lan">Código QR de región local rechazado: solo se permiten direcciones privadas de Wi-Fi/LAN.</string>
+    <string name="qr_scan_confirm_local_region_title">¿Unirse a la región local escaneada?</string>
+    <string name="qr_scan_confirm_local_region_body">Revisa la URL de inicio de sesión LAN y el código de invitación de 8 dígitos antes de rellenarlos. Conéctate solo en redes Wi-Fi de confianza.</string>
+    <string name="qr_scan_confirm_apply">Rellenar detalles</string>
+    <string name="qr_places_share_current_cd">Mostrar código QR de la ubicación actual</string>
+    <string name="qr_places_share_item_cd">Mostrar código QR de %1$s</string>
 </resources>

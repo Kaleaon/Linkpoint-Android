@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Search
@@ -128,6 +129,7 @@ import app.linkpoint.core.tools.LinkResult
 import app.linkpoint.core.tools.LinkService
 import app.linkpoint.core.tools.LovenseConfig
 import app.linkpoint.core.tools.LovenseLocalTlsPolicy
+import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.BuildConfig
@@ -182,6 +184,8 @@ import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
+import app.linkpoint.viewer.ui.qr.QrPairingSheet
+import app.linkpoint.viewer.ui.qr.QrSummaryRow
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.WorldRenderOptimization
@@ -2608,6 +2612,10 @@ internal fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.
                 )
             }
             if (shareable && inviteCode != null) {
+                var showLocalRegionQr by rememberSaveable { mutableStateOf(false) }
+                val localRegionQrPayload = remember(loginUrl, inviteCode) {
+                    PairingPayloadCodec.encodeLocalRegion(loginUrl = loginUrl, inviteCode = inviteCode)
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         stringResource(R.string.shell_more_invite_code, inviteCode),
@@ -2627,6 +2635,45 @@ internal fun LocalRegionSettingsPanel(accentColor: androidx.compose.ui.graphics.
                             }
                         },
                     )
+                }
+                if (localRegionQrPayload != null) {
+                    ThemedButton(
+                        onClick = { showLocalRegionQr = true },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("settings_local_region_show_qr"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.QrCode2,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.qr_action_show))
+                    }
+                    if (showLocalRegionQr) {
+                        QrPairingSheet(
+                            title = stringResource(R.string.qr_sheet_title_local_region),
+                            qrPayload = localRegionQrPayload,
+                            summaryRows = listOf(
+                                QrSummaryRow(stringResource(R.string.qr_summary_login_url), loginUrl),
+                                QrSummaryRow(stringResource(R.string.qr_summary_invite_code), inviteCode),
+                            ),
+                            isSensitive = true,
+                            copyActionLabel = stringResource(R.string.qr_copy_invite),
+                            onCopyClick = {
+                                scope.launch {
+                                    clipboard.setClipEntry(
+                                        ClipData.newPlainText("Local region invite", localRegionQrPayload).toClipEntry(),
+                                    )
+                                    clipboardNotice = "Copied local region pairing URI to clipboard"
+                                }
+                            },
+                            onDismiss = { showLocalRegionQr = false },
+                        )
+                    }
                 }
                 Text(
                     stringResource(R.string.shell_more_add_this_login_url_as),

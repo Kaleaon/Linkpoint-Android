@@ -108,12 +108,14 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 
@@ -847,6 +849,7 @@ fun NotificationCenterDrawer(
         baseScrimAlpha = 0.55f,
         reducedMotion = reducedMotion,
     ).scrimAlpha
+    val performUiAudio = rememberUiAudioPerformer()
 
     AccessibleModalOverlayHost(
         paneTitle = drawerTitle,
@@ -912,7 +915,10 @@ fun NotificationCenterDrawer(
                                 }
                             }
                             IconButton(
-                                onClick = onDismiss,
+                                onClick = {
+                                    performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                                    onDismiss()
+                                },
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("notification_drawer_close"),

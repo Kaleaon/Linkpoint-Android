@@ -109,6 +109,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -173,6 +174,7 @@ import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.crystal.TeleportModalSheet
+import app.linkpoint.viewer.ui.crystal.localizedTeleportFailureNotice
 import app.linkpoint.viewer.ui.logo.LinkpointLogo
 import app.linkpoint.viewer.ui.logo.LinkpointLogoVariant
 import app.linkpoint.viewer.update.UpdateGate
@@ -478,6 +480,7 @@ private fun Main(
         host.reportZenMode(zenMode)
     }
 
+    val context = LocalContext.current
     LaunchedEffect(session) {
         session.notices.collect { n ->
             when (n) {
@@ -488,7 +491,13 @@ private fun Main(
 
                 is ViewerNotice.Error -> {
                     if (session.teleportSession.value == null) {
-                        snack.showSnackbar(n.text)
+                        snack.showSnackbar(
+                            localizedTeleportFailureNotice(
+                                context = context,
+                                reasonCode = n.reasonCode,
+                                fallbackText = n.text,
+                            ),
+                        )
                     }
                 }
             }
@@ -2982,6 +2991,7 @@ private fun LcarsSplitFrameShell(
                                         alternate = cs.scrim,
                                         minRatio = ColorContrast.WCAG_AA_TEXT,
                                     )
+                                val performSubViewAudio = rememberUiAudioPerformer()
                                 Column(
                                     modifier =
                                     Modifier
@@ -3010,7 +3020,12 @@ private fun LcarsSplitFrameShell(
                                                 ).background(segBg)
                                                 .selectable(
                                                     selected = isSubActive,
-                                                    onClick = { host.subViews.select(subViewKey, entry.id) },
+                                                    onClick = {
+                                                        if (!isSubActive) {
+                                                            performSubViewAudio(UiInteractionSound.TAB_SWITCH)
+                                                        }
+                                                        host.subViews.select(subViewKey, entry.id)
+                                                    },
                                                     role = Role.Tab,
                                                 ).padding(horizontal = 6.dp, vertical = 4.dp)
                                                 .testTag("lcars_subview_${subViewKey.lowercase()}_${entry.id}"),
