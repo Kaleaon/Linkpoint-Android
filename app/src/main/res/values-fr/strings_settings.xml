@@ -99,6 +99,12 @@
     <string name="settings_graphics_settings_save_custom_graphics_profiles_e">Enregistrer des profils graphiques personnalisés (p. ex., le frottement, la voile, la photographie) pour changer d\'un seul robinet.</string>
     <string name="settings_graphics_settings_switch_between_filament_pbr_and">Interrupteur entre Filament PBR et le moteur OpenGL ES 3.0 inspiré par Linkpoint (avec rétrogradation automatique ES 2.0).</string>
     <string name="settings_graphics_settings_reset_graphics_to_recommended">Réinitialiser les graphiques en suivant les recommandations (%1$s)</string>
+    <string name="settings_graphics_settings_reset_graphics_to_recommended_cd">Réinitialiser la qualité graphique au préréglage recommandé %1$s</string>
+    <string name="settings_graphics_settings_detected_tier">Niveau de l\'appareil détecté : %1$s · Recommandé : %2$s</string>
+    <string name="settings_graphics_tier_low_ram">Faible RAM</string>
+    <string name="settings_graphics_tier_budget">Entrée de gamme</string>
+    <string name="settings_graphics_tier_mid_range">Milieu de gamme</string>
+    <string name="settings_graphics_tier_high_end">Haut de gamme</string>
     <string name="settings_graphics_settings_save_graphics_preset">Enregistrer les graphiques préréglés</string>
     <string name="settings_graphics_settings_store_your_current_draw_distance">Conservez votre distance de dessin actuelle, LOD, Ombres, Glow, Sky, VRAM et ARC comme préréglage réutilisable.</string>
     <string name="settings_graphics_settings_preset_name_e_g_clubbing">Nom du préréglage (par exemple, le frottement, la photo)</string>
