@@ -761,6 +761,7 @@ object AvatarRig {
         workspace.overridePresent.fill(false)
         workspace.overridePos.fill(0f)
         workspace.clearAnimWorkspace()
+        workspace.constraintStateCount = 0
         return computePoseInto(
             workspace = workspace,
             avatarScaleZ = avatarScaleZ,
@@ -1091,10 +1092,22 @@ object AvatarRig {
                     pelvisZ = pelvisZ,
                     constraints = workspace.animConstraints,
                     sampleTimesSec = workspace.animConstraintSampleTimes,
+                    collisionPlane = collisionPlane,
+                    avatarWorldPos = avatarWorldPos,
                 )
+            } else {
+                workspace.constraintStateCount = 0
             }
         } else if (blendedPose != null && blendedPose.constraints.isNotEmpty()) {
-            AnimConstraints.applyInPlace(workspace, pelvisZ, blendedPose.constraints)
+            AnimConstraints.applyInPlace(
+                workspace = workspace,
+                pelvisZ = pelvisZ,
+                applications = blendedPose.constraints,
+                collisionPlane = collisionPlane,
+                avatarWorldPos = avatarWorldPos,
+            )
+        } else {
+            workspace.constraintStateCount = 0
         }
 
         // Compose all 157 column-major 4x4 TRS matrices once directly into the flat buffer.
@@ -1290,6 +1303,13 @@ class AvatarPoseWorkspace {
     internal val animPos = FloatArray(jointCount * 3)
     internal val animConstraints = ArrayList<KeyframeAnim.AnimConstraint>(INITIAL_ANIM_CONSTRAINT_CAPACITY)
     internal var animConstraintSampleTimes = FloatArray(INITIAL_ANIM_CONSTRAINT_CAPACITY)
+
+    // Preallocated per-constraint smoothed reachability state (zero per-frame allocations).
+    internal val constraintKeys = LongArray(AnimConstraints.MAX_TRACKED_CONSTRAINTS)
+    internal val constraintReachWeights = FloatArray(AnimConstraints.MAX_TRACKED_CONSTRAINTS)
+    internal val constraintLastFrame = IntArray(AnimConstraints.MAX_TRACKED_CONSTRAINTS)
+    internal var constraintStateCount: Int = 0
+    internal var constraintFrameStamp: Int = 0
 
     internal fun clearAnimWorkspace() {
         animPosCount = 0

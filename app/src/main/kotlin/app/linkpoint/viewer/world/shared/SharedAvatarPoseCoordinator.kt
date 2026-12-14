@@ -477,6 +477,7 @@ class SharedAvatarPoseCoordinator(
                 override = override,
             )
             val activeAnimIds = appState?.animations.orEmpty()
+            val activeAnimSequences = appState?.animationSequences.orEmpty()
             val initialSpeed = if (o.parentId == 0L && o.motionTimestampNanos > 0L) {
                 sqrt(o.velocity.x * o.velocity.x + o.velocity.y * o.velocity.y).coerceAtMost(12f)
             } else {
@@ -494,10 +495,11 @@ class SharedAvatarPoseCoordinator(
             val hoverZ = appState?.hoverHeight?.z ?: 0f
             val scaleZ = o.scale.z
             val workspace = AvatarPoseWorkspace()
-            val useWorkspaceAnim = allowCustomAnims && animFetcher != null && activeAnimIds.isNotEmpty()
+            val useWorkspaceAnim = allowCustomAnims && animFetcher != null &&
+                (activeAnimIds.isNotEmpty() || activeAnimSequences.isNotEmpty())
             if (useWorkspaceAnim) {
                 AvatarRig.writeProceduralLocalRotationsInto(workspace, motion, 0f)
-                stepAnimationsInto(player, activeAnimIds, 0f, workspace)
+                stepAnimationsInto(player, activeAnimSequences, 0f, workspace)
             }
             val pose = AvatarRig.computePoseInto(
                 workspace = workspace,
@@ -632,6 +634,7 @@ class SharedAvatarPoseCoordinator(
             }
 
             val activeAnimIds = appState?.animations.orEmpty()
+            val activeAnimSequences = appState?.animationSequences.orEmpty()
             val rawMotion = AvatarAnimations.classify(activeAnimIds, existing.speedMps)
             val motion = resolveSeatedMotion(o, rawMotion)
             val motionChanged = motion != existing.motion
@@ -655,7 +658,9 @@ class SharedAvatarPoseCoordinator(
             } else {
                 0f
             }
-            val hasCustomAnims = existing.animPlayer.hasTracks() || activeAnimIds.isNotEmpty()
+            val hasCustomAnims = existing.animPlayer.hasTracks() ||
+                activeAnimIds.isNotEmpty() ||
+                activeAnimSequences.isNotEmpty()
             val isActive = motion != AvatarMotionPose.STAND || hasCustomAnims
             val baseCadence = when {
                 isSelf && isActive && batterySaverEnabled -> SELF_BATTERY_SAVER_SKIN_INTERVAL_NS
@@ -691,7 +696,7 @@ class SharedAvatarPoseCoordinator(
                     )
                     stepAnimationsInto(
                         existing.animPlayer,
-                        activeAnimIds,
+                        activeAnimSequences,
                         existing.phaseSeconds,
                         existing.poseWorkspace,
                     )
@@ -718,12 +723,12 @@ class SharedAvatarPoseCoordinator(
 
     private fun stepAnimationsInto(
         player: AnimationPlayer,
-        animIds: List<UUID>,
+        animSequences: List<Pair<UUID, Int>>,
         nowSec: Float,
         workspace: AvatarPoseWorkspace,
     ) {
         if (animFetcher == null) return
-        player.syncActive(animIds, nowSec)
+        player.syncActiveSequenced(animSequences, nowSec)
         if (!player.hasTracks()) return
         val _ = player.evaluateInto(nowSec, workspace, resolveAnim)
     }

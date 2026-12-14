@@ -35,17 +35,21 @@ data class BlendedPose(
 class AnimationPlayer {
     internal class ActiveTrack(
         val id: UUID,
-        val startTimeSec: Float,
+        var sequenceId: Int,
+        var startTimeSec: Float? = null,
+        var assetResolved: Boolean = false,
         var stopTimeSec: Float? = null,
         var syncGeneration: Int = 0,
     )
 
     private val tracks = LinkedHashMap<UUID, ActiveTrack>()
     private val trackList = ArrayList<ActiveTrack>(INITIAL_TRACK_CAPACITY)
+    private var nextSyntheticSeq = 0
     private var syncGeneration: Int = 0
 
     // Reusable flat scratch buffers for zero-allocation `evaluateInto`.
     private var liveAnims = arrayOfNulls<KeyframeAnim>(INITIAL_TRACK_CAPACITY)
+    private var liveSequenceIds = IntArray(INITIAL_TRACK_CAPACITY)
     private var liveSampleTimes = FloatArray(INITIAL_TRACK_CAPACITY)
     private var liveWeights = FloatArray(INITIAL_TRACK_CAPACITY)
 
@@ -56,11 +60,13 @@ class AnimationPlayer {
     private val posTouched = IntArray(jointCount)
 
     private var rotPri = IntArray(INITIAL_ROT_POOL_CAPACITY)
+    private var rotSeq = IntArray(INITIAL_ROT_POOL_CAPACITY)
     private var rotWeight = FloatArray(INITIAL_ROT_POOL_CAPACITY)
     private var rotQuat = FloatArray(INITIAL_ROT_POOL_CAPACITY * 4)
     private var rotNext = IntArray(INITIAL_ROT_POOL_CAPACITY)
 
     private var posPri = IntArray(INITIAL_POS_POOL_CAPACITY)
+    private var posSeq = IntArray(INITIAL_POS_POOL_CAPACITY)
     private var posWeight = FloatArray(INITIAL_POS_POOL_CAPACITY)
     private var posVec = FloatArray(INITIAL_POS_POOL_CAPACITY * 3)
     private var posNext = IntArray(INITIAL_POS_POOL_CAPACITY)
@@ -70,8 +76,7 @@ class AnimationPlayer {
     /** True when at least one active or easing-out track is registered. */
     fun hasTracks(): Boolean = tracks.isNotEmpty()
 
-    /** Sync the player's track set against the simulator's currently active animation UUID list. */
-    fun syncActive(activeIds: List<UUID>, nowSec: Float) {
+    private fun nextSyncGeneration(): Int {
         var gen = ++syncGeneration
         if (gen == 0) {
             for (i in trackList.indices) {
@@ -80,11 +85,39 @@ class AnimationPlayer {
             gen = 1
             syncGeneration = 1
         }
+        return gen
+    }
+
+    private fun pruneMissingTracks(gen: Int, nowSec: Float) {
+        var idx = 0
+        while (idx < trackList.size) {
+            val track = trackList[idx]
+            if (track.syncGeneration != gen) {
+                if (!track.assetResolved) {
+                    val _ = tracks.remove(track.id)
+                    val _ = trackList.removeAt(idx)
+                    continue
+                } else if (track.stopTimeSec == null) {
+                    track.stopTimeSec = nowSec
+                }
+            }
+            idx++
+        }
+    }
+
+    /** Sync the player's track set against the simulator's currently active animation UUID list. */
+    fun syncActive(activeIds: List<UUID>, nowSec: Float) {
+        val gen = nextSyncGeneration()
         for (i in activeIds.indices) {
             val id = activeIds[i]
             val existing = tracks[id]
             if (existing == null) {
-                val created = ActiveTrack(id, startTimeSec = nowSec, syncGeneration = gen)
+                val created = ActiveTrack(
+                    id = id,
+                    sequenceId = ++nextSyntheticSeq,
+                    startTimeSec = nowSec,
+                    syncGeneration = gen,
+                )
                 tracks[id] = created
                 trackList.add(created)
             } else {
@@ -95,12 +128,51 @@ class AnimationPlayer {
                 }
             }
         }
-        for (i in trackList.indices) {
-            val track = trackList[i]
-            if (track.syncGeneration != gen && track.stopTimeSec == null) {
-                track.stopTimeSec = nowSec
+        pruneMissingTracks(gen, nowSec)
+    }
+
+    /**
+     * Sync the player's track set against `(UUID, AnimSequenceID)` pairs from `AvatarAnimation`.
+     *
+     * When an already-active UUID arrives with a strictly higher `sequenceId`, its playback timer
+     * resets so the re-triggered animation plays from `t = 0`. Tracks removed before their `.anim`
+     * asset ever resolves are pruned immediately instead of entering ease-out.
+     */
+    fun syncActiveSequenced(activeAnims: List<Pair<UUID, Int>>, nowSec: Float) {
+        val gen = nextSyncGeneration()
+        for (i in activeAnims.indices) {
+            val pair = activeAnims[i]
+            val id = pair.first
+            val seqId = pair.second
+            val existing = tracks[id]
+            if (existing == null) {
+                val created = ActiveTrack(
+                    id = id,
+                    sequenceId = seqId,
+                    startTimeSec = nowSec,
+                    syncGeneration = gen,
+                )
+                tracks[id] = created
+                trackList.add(created)
+            } else if (existing.syncGeneration != gen) {
+                existing.syncGeneration = gen
+                if (seqId > existing.sequenceId) {
+                    existing.sequenceId = seqId
+                    existing.startTimeSec = nowSec
+                    existing.assetResolved = false
+                    existing.stopTimeSec = null
+                } else if (existing.stopTimeSec != null) {
+                    // Re-triggered before ease-out finished: resume cleanly.
+                    existing.stopTimeSec = null
+                }
+            } else if (seqId > existing.sequenceId) {
+                existing.sequenceId = seqId
+                existing.startTimeSec = nowSec
+                existing.assetResolved = false
+                existing.stopTimeSec = null
             }
         }
+        pruneMissingTracks(gen, nowSec)
     }
 
     /** Currently active + easing-out animation UUIDs. */
@@ -133,14 +205,21 @@ class AnimationPlayer {
             val track = trackList[idx]
             val anim = resolve(track.id)
             if (anim == null) {
+                // Asset is still downloading/decoding: clear any tentative start timestamp so
+                // playback starts from t = 0 on the first frame the decoded clip resolves.
+                if (!track.assetResolved) {
+                    track.startTimeSec = null
+                }
                 idx++
                 continue
             }
-            val elapsed = (nowSec - track.startTimeSec).coerceAtLeast(0f)
+            track.assetResolved = true
+            val startAt = track.startTimeSec ?: nowSec.also { track.startTimeSec = it }
+            val elapsed = (nowSec - startAt).coerceAtLeast(0f)
 
             // Non-looping animations auto-stop once they reach their end.
             if (!anim.loop && anim.duration > 0f && elapsed >= anim.duration && track.stopTimeSec == null) {
-                track.stopTimeSec = track.startTimeSec + anim.duration
+                track.stopTimeSec = startAt + anim.duration
             }
 
             val easeInW = if (anim.easeInDuration > 1e-4f) {
@@ -170,6 +249,7 @@ class AnimationPlayer {
 
             ensureLiveCapacity(liveCount + 1)
             liveAnims[liveCount] = anim
+            liveSequenceIds[liveCount] = track.sequenceId
             liveSampleTimes[liveCount] = anim.sampleTime(elapsed)
             liveWeights[liveCount] = weight
             liveCount++
@@ -185,6 +265,7 @@ class AnimationPlayer {
 
         for (s in 0 until liveCount) {
             val anim = liveAnims[s]!!
+            val seqId = liveSequenceIds[s]
             val sampleTime = liveSampleTimes[s]
             val weight = liveWeights[s]
             val basePriority = anim.basePriority
@@ -193,13 +274,14 @@ class AnimationPlayer {
                 val jt = joints[ji]
                 val jIdx = jt.jointIndex
                 if (jIdx < 0) continue
-                val pri = maxOf(jt.priority, basePriority)
+                val pri = if (jt.priority >= 0) jt.priority else basePriority
 
                 if (jt.rotations.isNotEmpty()) {
                     ensureRotPoolCapacity(rotPoolSize + 1)
                     if (anim.sampleRotationInto(jt, sampleTime, rotQuat, rotPoolSize * 4)) {
                         val node = rotPoolSize++
                         rotPri[node] = pri
+                        rotSeq[node] = seqId
                         rotWeight[node] = weight
                         val head = rotHead[jIdx]
                         if (head == -1) {
@@ -207,10 +289,10 @@ class AnimationPlayer {
                             rotNext[node] = -1
                             rotTouched[rotTouchedCount++] = jIdx
                         } else {
-                            // Insert in stable descending priority order (equal priorities keep track order).
+                            // Insert in stable descending `(priority, sequenceId)` order.
                             var prev = -1
                             var cur = head
-                            while (cur != -1 && rotPri[cur] >= pri) {
+                            while (cur != -1 && (rotPri[cur] > pri || (rotPri[cur] == pri && rotSeq[cur] >= seqId))) {
                                 prev = cur
                                 cur = rotNext[cur]
                             }
@@ -229,6 +311,7 @@ class AnimationPlayer {
                     if (anim.samplePositionInto(jt, sampleTime, posVec, posPoolSize * 3)) {
                         val node = posPoolSize++
                         posPri[node] = pri
+                        posSeq[node] = seqId
                         posWeight[node] = weight
                         val head = posHead[jIdx]
                         if (head == -1) {
@@ -236,10 +319,10 @@ class AnimationPlayer {
                             posNext[node] = -1
                             posTouched[posTouchedCount++] = jIdx
                         } else {
-                            // Insert in stable descending priority order (equal priorities keep track order).
+                            // Insert in stable descending `(priority, sequenceId)` order.
                             var prev = -1
                             var cur = head
-                            while (cur != -1 && posPri[cur] >= pri) {
+                            while (cur != -1 && (posPri[cur] > pri || (posPri[cur] == pri && posSeq[cur] >= seqId))) {
                                 prev = cur
                                 cur = posNext[cur]
                             }
@@ -273,48 +356,58 @@ class AnimationPlayer {
             while (cur != -1) {
                 if (remaining <= 1e-4f) break
                 val take = (rotWeight[cur] * remaining).coerceIn(0f, remaining)
-                val c4 = cur * 4
-                if (totalApplied <= 1e-4f) {
-                    // First (highest-priority) contribution: cross-fade from the underlying
-                    // procedural pose already stored in `workspace.localRot`.
+                if (take > 1e-6f) {
+                    val c4 = cur * 4
+                    if (totalApplied <= 1e-4f) {
+                        accX = rotQuat[c4]
+                        accY = rotQuat[c4 + 1]
+                        accZ = rotQuat[c4 + 2]
+                        accW = rotQuat[c4 + 3]
+                    } else {
+                        val ratio = take / (totalApplied + take)
+                        KeyframeAnim.slerpQuatInto(
+                            accX,
+                            accY,
+                            accZ,
+                            accW,
+                            rotQuat[c4],
+                            rotQuat[c4 + 1],
+                            rotQuat[c4 + 2],
+                            rotQuat[c4 + 3],
+                            ratio,
+                            scratch,
+                            0,
+                        )
+                        accX = scratch[0]
+                        accY = scratch[1]
+                        accZ = scratch[2]
+                        accW = scratch[3]
+                    }
+                    totalApplied += take
+                    remaining -= take
+                }
+                cur = rotNext[cur]
+            }
+            if (totalApplied > 1e-4f) {
+                if (remaining > 1e-4f) {
                     KeyframeAnim.slerpQuatInto(
                         localRot[j4],
                         localRot[j4 + 1],
                         localRot[j4 + 2],
                         localRot[j4 + 3],
-                        rotQuat[c4],
-                        rotQuat[c4 + 1],
-                        rotQuat[c4 + 2],
-                        rotQuat[c4 + 3],
-                        take,
-                        scratch,
-                        0,
-                    )
-                } else {
-                    val ratio = take / (totalApplied + take)
-                    KeyframeAnim.slerpQuatInto(
                         accX,
                         accY,
                         accZ,
                         accW,
-                        rotQuat[c4],
-                        rotQuat[c4 + 1],
-                        rotQuat[c4 + 2],
-                        rotQuat[c4 + 3],
-                        ratio,
+                        totalApplied.coerceIn(0f, 1f),
                         scratch,
                         0,
                     )
+                    accX = scratch[0]
+                    accY = scratch[1]
+                    accZ = scratch[2]
+                    accW = scratch[3]
                 }
-                accX = scratch[0]
-                accY = scratch[1]
-                accZ = scratch[2]
-                accW = scratch[3]
-                totalApplied += take
-                remaining -= take
-                cur = rotNext[cur]
-            }
-            if (totalApplied > 1e-4f) {
                 val len = sqrt(accX * accX + accY * accY + accZ * accZ + accW * accW)
                 if (len > 1e-6f) {
                     val inv = 1f / len
@@ -386,6 +479,7 @@ class AnimationPlayer {
         if (needed <= liveAnims.size) return
         val newCap = maxOf(liveAnims.size * 2, needed)
         liveAnims = liveAnims.copyOf(newCap)
+        liveSequenceIds = liveSequenceIds.copyOf(newCap)
         liveSampleTimes = liveSampleTimes.copyOf(newCap)
         liveWeights = liveWeights.copyOf(newCap)
     }
@@ -394,6 +488,7 @@ class AnimationPlayer {
         if (needed <= rotPri.size) return
         val newCap = maxOf(rotPri.size * 2, needed)
         rotPri = rotPri.copyOf(newCap)
+        rotSeq = rotSeq.copyOf(newCap)
         rotWeight = rotWeight.copyOf(newCap)
         rotQuat = rotQuat.copyOf(newCap * 4)
         rotNext = rotNext.copyOf(newCap)
@@ -403,6 +498,7 @@ class AnimationPlayer {
         if (needed <= posPri.size) return
         val newCap = maxOf(posPri.size * 2, needed)
         posPri = posPri.copyOf(newCap)
+        posSeq = posSeq.copyOf(newCap)
         posWeight = posWeight.copyOf(newCap)
         posVec = posVec.copyOf(newCap * 3)
         posNext = posNext.copyOf(newCap)
@@ -413,12 +509,9 @@ class AnimationPlayer {
      * pruning finished non-looping / fully-eased-out tracks.
      *
      * [baseRotations] is the underlying procedural pose (see
-     * [AvatarRig.proceduralLocalRotations]): a partially-eased track cross-fades
-     * from the procedural rotation for each joint, not from bind pose — so a
-     * joint mid-ease-in sits between locomotion and the clip, and at full ease
-     * the clip wins exactly. Joints absent from [baseRotations] fall back to
-     * bind pose ([Quat.IDENTITY]); callers that pass no base keep the old
-     * bind-pose cross-fade.
+     * [AvatarRig.proceduralLocalRotations]): animation tracks accumulate strictly in descending
+     * `(jointPriority, sequenceId)` order, and only the leftover `remaining` weight after all
+     * active tracks is blended from [baseRotations] (falling back to [Quat.IDENTITY]).
      */
     fun evaluate(
         nowSec: Float,
@@ -429,6 +522,7 @@ class AnimationPlayer {
 
         data class Sample(
             val anim: KeyframeAnim,
+            val sequenceId: Int,
             val sampleTime: Float,
             val weight: Float,
         )
@@ -439,14 +533,21 @@ class AnimationPlayer {
             val track = trackList[idx]
             val anim = resolve(track.id)
             if (anim == null) {
+                // Asset is still downloading/decoding: clear any tentative start timestamp so
+                // playback starts from t = 0 on the first frame the decoded clip resolves.
+                if (!track.assetResolved) {
+                    track.startTimeSec = null
+                }
                 idx++
                 continue
             }
-            val elapsed = (nowSec - track.startTimeSec).coerceAtLeast(0f)
+            track.assetResolved = true
+            val startAt = track.startTimeSec ?: nowSec.also { track.startTimeSec = it }
+            val elapsed = (nowSec - startAt).coerceAtLeast(0f)
 
             // Non-looping animations auto-stop once they reach their end.
             if (!anim.loop && anim.duration > 0f && elapsed >= anim.duration && track.stopTimeSec == null) {
-                track.stopTimeSec = track.startTimeSec + anim.duration
+                track.stopTimeSec = startAt + anim.duration
             }
 
             val easeInW = if (anim.easeInDuration > 1e-4f) {
@@ -473,48 +574,45 @@ class AnimationPlayer {
                 idx++
                 continue
             }
-            live += Sample(anim, anim.sampleTime(elapsed), weight)
+            live += Sample(anim, track.sequenceId, anim.sampleTime(elapsed), weight)
             idx++
         }
 
         if (live.isEmpty()) return BlendedPose()
 
-        // Sort highest priority first (tie-break by later track so newer overrides older).
-        data class JointRotContrib(val priority: Int, val weight: Float, val rot: Quat)
-        data class JointPosContrib(val priority: Int, val weight: Float, val pos: Vec3)
+        // Sort highest joint priority first, then highest AnimSequenceID so newer overrides older.
+        data class JointRotContrib(val priority: Int, val sequenceId: Int, val weight: Float, val rot: Quat)
+        data class JointPosContrib(val priority: Int, val sequenceId: Int, val weight: Float, val pos: Vec3)
 
         val rotContribs = HashMap<String, ArrayList<JointRotContrib>>()
         val posContribs = HashMap<String, ArrayList<JointPosContrib>>()
 
         for (s in live) {
             for (jt in s.anim.joints) {
-                val pri = maxOf(jt.priority, s.anim.basePriority)
+                val pri = if (jt.priority >= 0) jt.priority else s.anim.basePriority
                 s.anim.sampleRotation(jt, s.sampleTime)?.let { q ->
                     rotContribs.getOrPut(jt.name) { ArrayList(2) }
-                        .add(JointRotContrib(pri, s.weight, q))
+                        .add(JointRotContrib(pri, s.sequenceId, s.weight, q))
                 }
                 s.anim.samplePosition(jt, s.sampleTime)?.let { p ->
                     posContribs.getOrPut(jt.name) { ArrayList(2) }
-                        .add(JointPosContrib(pri, s.weight, p))
+                        .add(JointPosContrib(pri, s.sequenceId, s.weight, p))
                 }
             }
         }
 
         val finalRots = HashMap<String, Quat>(rotContribs.size)
         for ((joint, list) in rotContribs) {
-            list.sortByDescending { it.priority }
+            list.sortWith(compareByDescending<JointRotContrib> { it.priority }.thenByDescending { it.sequenceId })
             var acc = Quat.IDENTITY
             var remaining = 1f
             var totalApplied = 0f
             for (c in list) {
                 if (remaining <= 1e-4f) break
                 val take = (c.weight * remaining).coerceIn(0f, remaining)
+                if (take <= 1e-6f) continue
                 if (totalApplied <= 1e-4f) {
-                    // First (highest-priority) contribution: cross-fade from the
-                    // underlying procedural pose, not from bind pose — a joint
-                    // mid-ease-in holds between locomotion and the clip.
-                    val base = baseRotations[joint] ?: Quat.IDENTITY
-                    acc = KeyframeAnim.slerpQuat(base, c.rot, take)
+                    acc = c.rot
                 } else {
                     val ratio = take / (totalApplied + take)
                     acc = KeyframeAnim.slerpQuat(acc, c.rot, ratio)
@@ -523,13 +621,17 @@ class AnimationPlayer {
                 remaining -= take
             }
             if (totalApplied > 1e-4f) {
+                if (remaining > 1e-4f) {
+                    val base = baseRotations[joint] ?: Quat.IDENTITY
+                    acc = KeyframeAnim.slerpQuat(base, acc, totalApplied.coerceIn(0f, 1f))
+                }
                 finalRots[joint] = acc
             }
         }
 
         val finalPos = HashMap<String, Vec3>(posContribs.size)
         for ((joint, list) in posContribs) {
-            list.sortByDescending { it.priority }
+            list.sortWith(compareByDescending<JointPosContrib> { it.priority }.thenByDescending { it.sequenceId })
             var rx = 0f
             var ry = 0f
             var rz = 0f
@@ -562,6 +664,7 @@ class AnimationPlayer {
     fun clear() {
         tracks.clear()
         trackList.clear()
+        nextSyntheticSeq = 0
     }
 
     private companion object {
