@@ -246,7 +246,7 @@
     <string name="world_quick_prefs_reset_0_00m">Reset 0.00m</string>
     <string name="world_sound_stream_status">Stream status: %1$s</string>
     <string name="world_sound_custom_stream_url_override_optional">Custom stream URL override (optional)</string>
-    <string name="world_sound_https_stream_example_com_listen">https://stream.example.com/listen.pls</string>
+    <string name="world_sound_https_stream_example_com_listen" translatable="false">https://stream.example.com/listen.pls</string>
     <string name="world_sound_enter_an_http_or_https">Enter an http:// or https:// stream URL.</string>
     <string name="world_sound_play_stream">Play Stream</string>
     <string name="world_sound_use_parcel_stream">Use Parcel Stream</string>
@@ -370,14 +370,14 @@
     <string name="world_tools_poser_on">Poser · ON</string>
     <string name="world_tools_minimap">Mini-Map</string>
     <string name="world_tools_minimap_on">Mini-Map · ON</string>
-    <string name="world_tools_ao">AO</string>
+    <string name="world_tools_ao" translatable="false">AO</string>
     <string name="world_tools_quick_touch">Quick-Touch</string>
     <string name="world_tools_teleports">Teleports</string>
     <string name="world_tools_stats">Stats</string>
     <string name="world_tools_stats_on">Stats · ON</string>
-    <string name="world_tools_rlva">RLVa</string>
+    <string name="world_tools_rlva" translatable="false">RLVa</string>
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
-    <string name="world_tools_lovense">Lovense</string>
+    <string name="world_tools_lovense" translatable="false">Lovense</string>
     <string name="world_tools_lovense_paused">Lovense · Paused</string>
     <string name="world_tools_panic_stop">Panic Stop</string>
     <string name="world_tools_kill_switch">Kill Switch</string>
