@@ -97,9 +97,15 @@ class PersistentConnectionTest {
             try {
                 s.connect(login(sim.socket.localPort, sim.agent))
                 val c = s.currentCircuit!!
-                sim.awaitCondition(what = "two ping checks and pong recorded") {
-                    it.pingChecksSeen.size >= 2 && c.lastPongAt > 0L
+                sim.awaitCondition(what = "two ping checks") {
+                    it.pingChecksSeen.size >= 2
                 }
+                val markerSeen = sc.async(start = CoroutineStart.UNDISPATCHED) {
+                    c.messages.awaitEvent(what = "post-pong marker") { it.id == Msg.ChatFromSimulator }
+                }
+                sim.inject(Outgoing(Msg.ChatFromSimulator, ByteArray(0), false))
+                val _ = markerSeen.await()
+                assertTrue("Expected lastPongAt to be recorded after CompletePingCheck", c.lastPongAt > 0L)
                 assertEquals(0, c.unansweredPings)
                 assertTrue("Expected non-negative RTT after CompletePingCheck", c.lastPingRttMs >= 0L)
                 assertEquals(ConnectionState.CONNECTED, s.state.value)

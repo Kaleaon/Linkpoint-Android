@@ -304,10 +304,10 @@ class TeleportEventQueueRecoveryTest {
                     val _ = s.state.awaitState(timeoutMs = 5_000, what = "DISCONNECTED") {
                         it == ConnectionState.DISCONNECTED
                     }
-                    assertTrue(
-                        notices.value.filterIsInstance<ViewerNotice.Disconnected>()
-                            .any { it.reason.contains("expired", ignoreCase = true) },
-                    )
+                    val _ = notices.awaitStateValue(timeoutMs = 5_000, what = "expired Disconnected notice") { list ->
+                        list.filterIsInstance<ViewerNotice.Disconnected>()
+                            .firstOrNull { it.reason.contains("expired", ignoreCase = true) }
+                    }
                     val noticesCountBeforeReconnect = notices.value.size
 
                     // 2) Auto-reconnect into Clove with a fresh seed and complete a teleport.
