@@ -22,10 +22,10 @@ import android.view.KeyboardShortcutGroup
 import android.view.Menu
 import android.view.MotionEvent
 import android.view.Window
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.widgets.PresenceWidgetDeepLink
@@ -36,7 +36,7 @@ import kotlinx.coroutines.launch
 import app.linkpoint.viewer.ui.LinkpointApp as Root
 
 class MainActivity :
-    ComponentActivity(),
+    FragmentActivity(),
     InputManager.InputDeviceListener {
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
     private lateinit var host: ViewerHost

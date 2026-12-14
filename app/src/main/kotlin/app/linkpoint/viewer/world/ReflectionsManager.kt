@@ -66,6 +66,9 @@ class ReflectionsManager(
     /** True once a cubemap skybox has replaced the initial flat-colour skybox. */
     val installed: Boolean get() = texture != null
 
+    /** The currently owned world skybox (initial flat colour, cubemap, or uninstalled flat colour). */
+    val activeSkybox: Skybox? get() = skybox
+
     /** Cubemap rebuilds since creation (surfaced as WorldStats.reflectionsRebuilds). */
     var rebuilds: Int = 0
         private set
@@ -76,7 +79,13 @@ class ReflectionsManager(
      * and skybox were installed during this call; never blocks the render thread on
      * [DynamicCubemap.generate].
      */
-    fun update(engine: Engine, scene: Scene, sample: EnvSample, ambient: FloatArray): Boolean {
+    fun update(
+        engine: Engine,
+        scene: Scene,
+        sample: EnvSample,
+        ambient: FloatArray,
+        attachToScene: Boolean = true,
+    ): Boolean {
         val fp = DynamicSH.fingerprint(
             sample.shIrradiance,
             DynamicSH.iblIntensity(ambient, sample.sky.reflectionProbeAmbiance),
@@ -89,7 +98,7 @@ class ReflectionsManager(
         if (fp != lastFingerprint) {
             val _ = scheduler.request(fp, sample, ambient)
         }
-        return pollAndInstall(engine, scene) != null
+        return pollAndInstall(engine, scene, attachToScene) != null
     }
 
     /**
@@ -98,7 +107,11 @@ class ReflectionsManager(
      * when a new Texture + Skybox was installed so the caller can update water bindings and
      * [IndirectLightManager] on the same frame before calling [destroyRetired].
      */
-    fun pollAndInstall(engine: Engine, scene: Scene): InstalledReflections? {
+    fun pollAndInstall(
+        engine: Engine,
+        scene: Scene,
+        attachToScene: Boolean = true,
+    ): InstalledReflections? {
         val ready = scheduler.takeReady() ?: return null
         val newTexture = buildTexture(engine, ready.cubemap)
         if (newTexture == null) {
@@ -112,14 +125,15 @@ class ReflectionsManager(
             scheduler.clearRequestedOnFailure(ready.fingerprint)
             return null
         }
-        // Install: point the scene at the new skybox first, then destroy the old skybox.
-        // Defer destroying the old texture until after consumers (water, IndirectLight)
-        // have switched to the new texture via destroyRetired(engine).
+        // Install: point the scene at the new skybox first (when not overridden by
+        // Studio Backdrop), then destroy the old skybox. Defer destroying the old
+        // texture until after consumers (water, IndirectLight) have switched to the
+        // new texture via destroyRetired(engine).
         val oldSkybox = skybox
         val oldTexture = texture
         skybox = newSkybox
         texture = newTexture
-        scene.skybox = newSkybox
+        if (attachToScene) scene.skybox = newSkybox
         oldSkybox?.let { engine.destroySkybox(it) }
         retiredTexture?.let { engine.destroyTexture(it) }
         retiredTexture = oldTexture
@@ -139,19 +153,18 @@ class ReflectionsManager(
      * Flag-off path: invalidates any in-flight background cubemap build, tears the cubemap
      * skybox and its texture down, and installs a fresh flat-colour skybox from [sky].
      */
-    fun uninstall(engine: Engine, scene: Scene, sky: FloatArray): Skybox {
+    fun uninstall(engine: Engine, scene: Scene, sky: FloatArray, attachToScene: Boolean = true) {
         scheduler.invalidate()
         val flat = Skybox.Builder().color(sky[0], sky[1], sky[2], 1f).build(engine)
         val oldSkybox = skybox
         val oldTexture = texture
         skybox = flat
         texture = null
-        scene.skybox = flat
+        if (attachToScene) scene.skybox = flat
         oldSkybox?.let { engine.destroySkybox(it) }
         oldTexture?.let { engine.destroyTexture(it) }
         destroyRetired(engine)
         lastFingerprint = null
-        return flat
     }
 
     /**
