@@ -158,10 +158,10 @@ internal fun resolveRenderBackendCapabilities(status: RenderBackendStatus): Rend
         sunMoonBadge = if (isEs2Only) "ES 3.0+" else null,
         projectorsBadge = filamentBadge,
         statusLine = statusLine,
-        dynamicResolutionEnabled = !isGles,
-        dynamicResolutionBadge = filamentBadge,
-        dynamicResolutionUnsupportedSummary = if (isGles) {
-            "Dynamic resolution scaling requires the Filament PBR engine — OpenGL ES renders at native viewport resolution"
+        dynamicResolutionEnabled = !isEs2Only,
+        dynamicResolutionBadge = if (isEs2Only) "ES 3.0+" else null,
+        dynamicResolutionUnsupportedSummary = if (isEs2Only) {
+            "Dynamic resolution scaling requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)"
         } else {
             null
         },
@@ -176,10 +176,10 @@ internal fun resolveRenderBackendCapabilities(status: RenderBackendStatus): Rend
         auroraWeatherBadge = null,
         cinematicLookEnabled = !isEs2Only,
         cinematicLookBadge = if (isEs2Only) "ES 3.0+" else null,
-        phototoolsGlesNotice = if (isGles) {
-            "OpenGL ES active · Dynamic resolution, Sky IBL, and spot projectors require Filament PBR"
-        } else {
-            null
+        phototoolsGlesNotice = when {
+            isEs2Only -> "OpenGL ES 2.0 active · Dynamic resolution requires ES 3.0+; Sky IBL and spot projectors require Filament PBR"
+            isGles -> "OpenGL ES active · Sky IBL and spot projectors require Filament PBR"
+            else -> null
         },
     )
 }
