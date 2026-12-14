@@ -1307,6 +1307,7 @@ class ViewerHost(
         state: ConnectionState = session.state.value,
         keepWifi: Boolean = keepWifiOn.value,
         agentPaused: Boolean = session.isAgentPaused.value,
+        voiceContinuityActive: Boolean = session.voice.voiceContinuityActive.value,
     ) {
         val sessionActive = state == ConnectionState.CONNECTED ||
             state == ConnectionState.CONNECTING ||
@@ -1315,6 +1316,7 @@ class ViewerHost(
             keepWifiOn = keepWifi,
             sessionActive = sessionActive,
             agentPaused = agentPaused,
+            voiceContinuityActive = voiceContinuityActive,
         )
     }
 
@@ -1801,6 +1803,24 @@ class ViewerHost(
                 wasOnline = online
             }
         }
+        val dozeExitCoordinator = DozeExitRecoveryCoordinator(
+            scope = scope,
+            connectionStateProvider = { session.state.value },
+            wakeAutoReconnect = { autoReconnectController.wakeScheduledBackoff() },
+            withWakeLock = { reason, timeoutMs, block ->
+                powerAndWifiLocks.withWakeLock(reason, timeoutMs) {
+                    block()
+                }
+            },
+            probeSession = { session.probeOrReconnectAfterHandover() },
+            onDozeExitBreadcrumb = { st ->
+                bugReporter.recordBreadcrumb(
+                    "power",
+                    "Doze exit detected (state=${st.name}); waking reconnect and probing circuit",
+                )
+            },
+        )
+        connectivityObserver.onDozeExit = { dozeExitCoordinator.onDozeExited() }
         NetworkHandoverCoordinator(
             scope = scope,
             networkMonitor = networkMonitor,
@@ -1855,6 +1875,11 @@ class ViewerHost(
         scope.launch {
             session.isAgentPaused.collect { paused ->
                 syncPowerWifiLock(agentPaused = paused)
+            }
+        }
+        scope.launch {
+            session.voice.voiceContinuityActive.collect { active ->
+                syncPowerWifiLock(voiceContinuityActive = active)
             }
         }
         scope.launch {

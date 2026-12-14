@@ -1,5 +1,6 @@
 package app.linkpoint.core.voice
 
+import app.linkpoint.core.BackgroundPowerProfile
 import app.linkpoint.core.net.Http
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +46,7 @@ class VoiceController(
     private val iceDisconnectGraceMs: Long = VoiceChannelSession.ICE_DISCONNECT_GRACE_MS,
     private val iceRetryBaseBackoffMs: Long = DEFAULT_ICE_RETRY_BASE_BACKOFF_MS,
     private val incomingCallTimeoutMs: Long = DEFAULT_INCOMING_CALL_TIMEOUT_MS,
+    private val powerProfile: StateFlow<BackgroundPowerProfile> = MutableStateFlow(BackgroundPowerProfile.FOREGROUND),
     private val capabilities: () -> Map<String, String>,
 ) {
     private val signaling = VoiceSignaling(http)
@@ -608,6 +610,7 @@ class VoiceController(
             onIceConnected = {
                 currentIceRetryAttempt = 0
             },
+            powerProfile = powerProfile,
         )
         session = s
         synchronized(knownParticipantsLock) { knownSessionParticipants.clear() }

@@ -1490,6 +1490,7 @@ class ViewerSession(
             scope = scope,
             capabilities = { _capabilities.value },
             isOnline = { networkMonitor?.isOnline?.value ?: errorRecoveryManager?.isOnline?.value ?: true },
+            powerProfile = powerProfile,
         )
 
     private val _activeVoiceChannelLabel = MutableStateFlow<String?>(null)
@@ -2202,12 +2203,24 @@ class ViewerSession(
      * us to open a circuit to each (UseCircuitCode) so that a region crossing or teleport can hand our agent over;
      * without them OpenSim answers a crossing with "agent update failed".
      */
-    private class Child(val circuit: Circuit, @Volatile var job: Job? = null, val openedAt: Long, val circuitCode: Int, @Volatile var handshake: Received?) {
+    private class Child(
+        val circuit: Circuit,
+        @Volatile var job: Job? = null,
+        val openedAt: Long,
+        val circuitCode: Int,
+        @Volatile var handshake: Received?,
+        val handle: Long? = null,
+    ) {
         /** True once the neighbour has sent us anything: its side of the child agent exists. */
         @Volatile var heard = false
     }
+    private data class PendingChild(val circuitCode: Int, val handle: Long? = null)
     private val children = java.util.concurrent.ConcurrentHashMap<String, Child>()
-    private val pendingChildren = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private val pendingChildren = java.util.concurrent.ConcurrentHashMap<String, PendingChild>()
+    internal val childCircuitCount: Int get() = children.size
+    internal val pendingChildCount: Int get() = pendingChildren.size
+    internal fun hasChildCircuit(ip: String, port: Int): Boolean = children.containsKey("$ip:$port")
+    internal fun hasPendingChild(ip: String, port: Int): Boolean = pendingChildren.containsKey("$ip:$port")
 
     private data class PendingInventoryCreation(
         val callbackId: Long,
@@ -2545,13 +2558,13 @@ class ViewerSession(
     @Volatile private var teleportAskedAt = 0L
     private val teleportInFlight get() = teleportAskedAt != 0L && monotonicClock() - teleportAskedAt < 60_000
 
-    internal fun enableChild(ip: String, port: Int, circuitCode: Int = login!!.circuitCode) {
+    internal fun enableChild(ip: String, port: Int, circuitCode: Int = login!!.circuitCode, handle: Long? = null) {
         if (_state.value == ConnectionState.DISCONNECTED) return
         endpointPolicy.resolveAndValidate(ip)
         // Opening a child circuit while a teleport is under way makes OpenSim race our UseCircuitCode against the
         // teleport's agent update (it throws and the teleport fails); we will be told about the neighbours again on arrival.
         if (teleportInFlight) {
-            pendingChildren["$ip:$port"] = circuitCode
+            pendingChildren["$ip:$port"] = PendingChild(circuitCode, handle)
             return
         }
         pendingChildren.remove("$ip:$port")
@@ -2559,7 +2572,7 @@ class ViewerSession(
         val root = circuit?.remote
         if (children.containsKey(key) || (root != null && root.address.hostAddress == ip && root.port == port)) return
         val c = createCircuit(scope, ip, port)
-        val child = Child(circuit = c, job = null, openedAt = monotonicClock(), circuitCode = circuitCode, handshake = null)
+        val child = Child(circuit = c, job = null, openedAt = monotonicClock(), circuitCode = circuitCode, handshake = null, handle = handle)
         if (children.putIfAbsent(key, child) != null) {
             c.close()
             return
@@ -2585,14 +2598,61 @@ class ViewerSession(
         c.send(Messages.useCircuitCode(circuitCode, sessionId, agentId))
     }
 
+    internal fun disableChild(ip: String, port: Int) {
+        val key = "$ip:$port"
+        pendingChildren.remove(key)
+        children.remove(key)?.let { child ->
+            child.job?.cancel()
+            child.circuit.close()
+        }
+    }
+
+    internal fun disableChildByHandle(handle: Long) {
+        for ((key, pending) in pendingChildren.entries.toList()) {
+            if (pending.handle == handle) {
+                pendingChildren.remove(key)
+            }
+        }
+        for ((key, child) in children.entries.toList()) {
+            if (child.handle == handle) {
+                children.remove(key)?.let { removed ->
+                    removed.job?.cancel()
+                    removed.circuit.close()
+                }
+            }
+        }
+    }
+
+    private fun parseSimulatorIp(raw: Any?): String? = when (raw) {
+        is ByteArray -> raw.takeIf { it.size == 4 }?.joinToString(".") { (it.toInt() and 0xFF).toString() }
+        is String -> raw.takeIf { it.isNotBlank() }
+        else -> null
+    }
+
+    private fun parseRegionHandle(raw: Any?): Long? = when (raw) {
+        is Number -> raw.toLong()
+
+        is ByteArray -> if (raw.size == 8) {
+            var value = 0L
+            for (b in raw) {
+                value = (value shl 8) or (b.toLong() and 0xFFL)
+            }
+            value
+        } else {
+            null
+        }
+
+        else -> null
+    }
+
     private fun processPendingChildren() {
         if (teleportInFlight) return
         val pending = pendingChildren.toMap()
-        for ((key, code) in pending) {
+        for ((key, entry) in pending) {
             val ip = key.substringBeforeLast(":")
             val portStr = key.substringAfterLast(":")
             val port = portStr.toIntOrNull() ?: continue
-            enableChild(ip, port, code)
+            enableChild(ip, port, entry.circuitCode, entry.handle)
         }
     }
 
@@ -3906,10 +3966,33 @@ class ViewerSession(
             "EnableSimulator" -> {
                 for (info in e.body["SimulatorInfo"].asLlsdList().orEmpty()) {
                     val m = info.asLlsdMap() ?: continue
-                    val ip = (m["IP"] as? ByteArray)?.takeIf { it.size == 4 }?.joinToString(".") { (it.toInt() and 0xFF).toString() } ?: continue
+                    val ip = parseSimulatorIp(m["IP"]) ?: continue
                     val port = (m["Port"] as? Number)?.toInt() ?: continue
                     val code = (m["CircuitCode"] as? Number)?.toInt() ?: login!!.circuitCode
-                    if (_state.value != ConnectionState.DISCONNECTED) enableChild(ip, port, code)
+                    val handle = parseRegionHandle(m["Handle"])
+                    if (_state.value != ConnectionState.DISCONNECTED) enableChild(ip, port, code, handle)
+                }
+            }
+
+            "DisableSimulator" -> {
+                fun disableFromMap(m: Map<String, Any?>) {
+                    val ip = parseSimulatorIp(m["IP"] ?: m["SimIP"])
+                    val port = ((m["Port"] ?: m["SimPort"]) as? Number)?.toInt()
+                    if (ip != null && port != null) {
+                        disableChild(ip, port)
+                    }
+                    val handle = parseRegionHandle(m["Handle"])
+                    if (handle != null) {
+                        disableChildByHandle(handle)
+                    }
+                }
+                val simInfos = e.body["SimulatorInfo"].asLlsdList()
+                if (!simInfos.isNullOrEmpty()) {
+                    for (info in simInfos) {
+                        info.asLlsdMap()?.let(::disableFromMap)
+                    }
+                } else {
+                    disableFromMap(e.body)
                 }
             }
 
