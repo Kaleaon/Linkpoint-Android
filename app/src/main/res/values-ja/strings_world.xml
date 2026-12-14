@@ -241,7 +241,6 @@
     <string name="world_phototools_saved_camera_presets">保存されたカメラプリセット</string>
     <string name="world_poser_save_pose_name">ポーズ名を保存</string>
     <string name="world_poser_save">保存</string>
-    <string name="world_quick_prefs_hover_height">フーバーの高さ・%1$s</string>
     <string name="world_quick_prefs_reset_0_00m">リセット 0.00m</string>
     <string name="world_sound_stream_status">ストリームステータス: %1$s</string>
     <string name="world_sound_custom_stream_url_override_optional">カスタムストリームURLオーバーライド(オプション)</string>
@@ -594,4 +593,19 @@
     <string name="world_quick_prefs_audio_offers">提供</string>
     <string name="world_quick_prefs_audio_world">ワールド</string>
     <string name="world_quick_prefs_audio_camera">カメラ</string>
+    <string name="world_sound_world_audio_master">ワールドオーディオマスター</string>
+    <string name="world_sound_world_audio_muted">ワールドオーディオ消音中</string>
+    <string name="world_sound_world_master_percent">ワールドマスター %1$d%%</string>
+    <string name="world_sound_unmute_world_audio">ワールドオーディオのミュート解除</string>
+    <string name="world_sound_mute_world_audio">ワールドオーディオをミュート</string>
+    <string name="world_sound_world_master_volume">ワールドマスター音量</string>
+    <string name="world_sound_world_master_note">3Dサウンド、区画音楽、区画メディアをミュートします。UI通知音は独立して維持されます。</string>
+    <string name="world_sound_stereo_test">ステレオテスト L→R</string>
+    <string name="world_world_chat_bar_dictate_start">ローカルチャットを音声入力</string>
+    <string name="world_world_chat_bar_dictate_stop">音声入力を停止</string>
+    <string name="world_world_chat_bar_dictate_state_listening">聞き取り中</string>
+    <string name="world_world_chat_bar_dictate_state_idle">待機中</string>
+    <string name="world_world_chat_bar_dictate_listening">ローカルチャットを聞き取り中…</string>
+    <string name="world_world_chat_bar_dictate_listening_voice_muted">聞き取り中… 空間ボイスを一時的にミュート中</string>
+    <string name="world_world_chat_bar_dictate_permission_denied">音声入力にはマイクの権限が必要です。</string>
 </resources>

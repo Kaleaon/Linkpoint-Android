@@ -245,7 +245,6 @@
     <string name="world_phototools_saved_camera_presets">Predefinições da câmera salvas</string>
     <string name="world_poser_save_pose_name">Salvar o Nome da Pose</string>
     <string name="world_poser_save">Salvar</string>
-    <string name="world_quick_prefs_hover_height">Hover Height · %1$s</string>
     <string name="world_quick_prefs_reset_0_00m">Reinicie 0,00m.</string>
     <string name="world_sound_stream_status">Situação do fluxo: %1$s</string>
     <string name="world_sound_custom_stream_url_override_optional">Substituir URL de fluxo personalizado (opcional)</string>
@@ -616,4 +615,19 @@
     <string name="world_quick_prefs_audio_offers">Ofertas</string>
     <string name="world_quick_prefs_audio_world">Mundo</string>
     <string name="world_quick_prefs_audio_camera">Câmera</string>
+    <string name="world_sound_world_audio_master">Áudio principal do mundo</string>
+    <string name="world_sound_world_audio_muted">ÁUDIO DO MUNDO SILENCIADO</string>
+    <string name="world_sound_world_master_percent">Principal do mundo %1$d%%</string>
+    <string name="world_sound_unmute_world_audio">Ativar áudio do mundo</string>
+    <string name="world_sound_mute_world_audio">Silenciar áudio do mundo</string>
+    <string name="world_sound_world_master_volume">Volume principal do mundo</string>
+    <string name="world_sound_world_master_note">Silencia som 3D, música do terreno e mídia do terreno. Os tons da interface permanecem independentes.</string>
+    <string name="world_sound_stereo_test">Teste estéreo E→D</string>
+    <string name="world_world_chat_bar_dictate_start">Ditar chat local</string>
+    <string name="world_world_chat_bar_dictate_stop">Parar ditado por voz</string>
+    <string name="world_world_chat_bar_dictate_state_listening">Ouvindo</string>
+    <string name="world_world_chat_bar_dictate_state_idle">Inativo</string>
+    <string name="world_world_chat_bar_dictate_listening">Ouvindo para o chat local…</string>
+    <string name="world_world_chat_bar_dictate_listening_voice_muted">Ouvindo… Voz espacial silenciada temporariamente</string>
+    <string name="world_world_chat_bar_dictate_permission_denied">A permissão de microfone é necessária para o ditado por voz.</string>
 </resources>

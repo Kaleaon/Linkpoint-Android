@@ -378,4 +378,22 @@
     <string name="social_alt_switch_biometric_subtitle">%1$s(으)로 로그인하려면 본인 확인을 완료하세요</string>
     <string name="social_alt_switch_biometric_cancelled">생체 인식 잠금 해제가 취소되었습니다. 계정 전환이 중단되었습니다.</string>
     <string name="social_alt_switch_biometric_failed">생체 인식 잠금 해제 실패: %1$s</string>
+    <string name="chat_conference_invite_title">컨퍼런스 초대</string>
+    <string name="chat_conference_invite_from">%1$s님의 초대</string>
+    <string name="chat_conference_join">참여</string>
+    <string name="chat_conference_decline">거절</string>
+    <string name="chat_conference_leave">나가기</string>
+    <string name="chat_conference_roster">참여자</string>
+    <string name="chat_conference_roster_title">컨퍼런스 참여자</string>
+    <string name="chat_conference_roster_empty">아직 표시된 참여자가 없습니다.</string>
+    <string name="chat_conference_empty_transcript">이 컨퍼런스에 아직 메시지가 없습니다.</string>
+    <string name="chat_conference_tap_to_open">탭하여 컨퍼런스 열기</string>
+    <string name="social_conference_select">컨퍼런스</string>
+    <string name="social_conference_cancel">취소</string>
+    <string name="social_conference_selected_hint">주민 2명 이상을 선택하세요</string>
+    <string name="social_conference_start">컨퍼런스 시작</string>
+    <string name="social_conference_start_count">컨퍼런스 시작 (%1$d)</string>
+    <plurals name="chat_conference_participant_count">
+        <item quantity="other">참여자 %1$d명</item>
+    </plurals>
 </resources>

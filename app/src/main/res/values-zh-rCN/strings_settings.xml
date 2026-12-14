@@ -481,11 +481,20 @@
     <string name="sound_ui_category_camera_title">相机与界面</string>
     <string name="sound_ui_category_camera_summary">2D 与 360° 快照快门声</string>
     <string name="sound_ui_preview_section">试听音效</string>
-    <string name="sound_ui_preview_stereo">立体声左→右测试</string>
     <string name="sound_ui_preview_chat">本地聊天</string>
     <string name="sound_ui_preview_im">IM 提示音</string>
     <string name="sound_ui_preview_offer">赠送</string>
     <string name="sound_ui_preview_payment">付款</string>
     <string name="sound_ui_preview_teleport">传送</string>
     <string name="sound_ui_preview_shutter">快门</string>
+    <string name="settings_outfits_appearance_layers_header">图层</string>
+    <string name="settings_outfits_appearance_layers_active_count">%1$d 个启用</string>
+    <string name="settings_notifications_panel_subtitle_blocked">已在 Android 设置中屏蔽</string>
+    <string name="settings_notifications_blocked_title">Android 通知已关闭</string>
+    <string name="settings_notifications_blocked_body">在为 Linkpoint 启用通知之前，后台私信、世界提醒和语音来电无法显示。</string>
+    <string name="settings_notifications_allow_button">允许通知</string>
+    <string name="settings_notifications_open_settings_button">打开 Android 设置</string>
+    <string name="settings_auto_send_dictated_chat_title">自动发送听写消息</string>
+    <string name="settings_auto_send_dictated_chat_summary_on">已启用 — 3D 聊天栏中的语音听写在识别完成后立即发送</string>
+    <string name="settings_auto_send_dictated_chat_summary_off">已关闭 — 听写文本会保留在聊天栏中，便于发送前检查</string>
 </resources>

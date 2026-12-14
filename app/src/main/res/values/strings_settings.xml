@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="render_engine_filament_name" translatable="false">Filament (PBR)</string>
     <string name="render_engine_filament_subtitle">Physically based PBR materials, sky IBL, cascaded sun shadows, and bloom</string>
     <string name="render_engine_gles_name" translatable="false">OpenGL ES (Lumiya)</string>
@@ -230,7 +230,7 @@
     <string name="settings_outfits_appearance_showing_female_sliders">Showing female sliders</string>
     <string name="settings_outfits_appearance_showing_male_sliders">Showing male sliders</string>
     <string name="settings_outfits_appearance_layers_header">Layers</string>
-    <string name="settings_outfits_appearance_layers_active_count">%1$d active</string>
+    <string name="settings_outfits_appearance_layers_active_count" tools:ignore="PluralsCandidate">%1$d active</string>
     <string name="settings_parcel_admin_waiting_for_parcel_data_from">Waiting for parcel data from the region…</string>
     <string name="settings_parcel_admin_owner_uuid">Owner: %1$s</string>
     <string name="settings_parcel_admin_parcel_name">Parcel Name</string>
@@ -483,7 +483,6 @@
     <string name="sound_ui_category_camera_title">Camera &amp; UI</string>
     <string name="sound_ui_category_camera_summary">2D and 360° snapshot shutter clicks</string>
     <string name="sound_ui_preview_section">Preview Cues</string>
-    <string name="sound_ui_preview_stereo">Stereo L→R Test</string>
     <string name="sound_ui_preview_chat">Local Chat</string>
     <string name="sound_ui_preview_im">IM Chime</string>
     <string name="sound_ui_preview_offer">Offer</string>

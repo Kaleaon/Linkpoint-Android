@@ -1936,7 +1936,8 @@ class AppearanceBakeCoordinatorTest {
             assertEquals(AppearanceSyncState.Idle, states.last())
 
             // Verify executeSsaBake invoked directly via requestBakeAndAwait emits Idle on region change.
-            states.clear()
+            val directStates = CopyOnWriteArrayList<AppearanceSyncState>()
+            val directStateSignal = TestSignal()
             val directPostStarted = CompletableDeferred<Unit>()
             val allowDirectPost = CompletableDeferred<Unit>()
             val directHttp = object : Http {
@@ -1963,23 +1964,23 @@ class AppearanceBakeCoordinatorTest {
                 isConnected = { true },
                 debounceMs = 0L,
                 onBakeState = {
-                    states += it
-                    stateSignal.signal()
+                    directStates += it
+                    directStateSignal.signal()
                 },
             )
             directCoordinator.configureRegion("http://sim.test/caps/update-appearance", centralBakeVersion = 1)
             val directBake = async { directCoordinator.requestBakeAndAwait(emitBakeState = true) }
             directPostStarted.await()
-            val _ = stateSignal.awaitValue(what = "direct Baking state") { states.lastOrNull()?.takeIf { it is AppearanceSyncState.Baking } }
+            val _ = directStateSignal.awaitValue(what = "direct Baking state") { directStates.lastOrNull()?.takeIf { it is AppearanceSyncState.Baking } }
             directCoordinator.onRegionChanging()
             allowDirectPost.complete(Unit)
             assertFalse(directBake.await())
-            assertEquals(AppearanceSyncState.Idle, states.last())
+            assertEquals(AppearanceSyncState.Idle, directStates.last())
 
             // Verify onDisconnected also emits Idle.
-            states.clear()
+            directStates.clear()
             directCoordinator.onDisconnected()
-            assertEquals(listOf<AppearanceSyncState>(AppearanceSyncState.Idle), states.toList())
+            assertEquals(listOf<AppearanceSyncState>(AppearanceSyncState.Idle), directStates.toList())
         } finally {
             coordinator.onDisconnected()
             scope.cancel()
