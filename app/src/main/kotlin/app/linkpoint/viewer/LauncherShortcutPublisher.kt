@@ -81,6 +81,10 @@ object LauncherShortcutPlanner {
         savedAccounts: List<SavedAccountProfile>,
         favoriteLandmarks: List<InventoryItem>,
         maxTotalShortcuts: Int = MAX_TOTAL_SHORTCUTS,
+        formatSwitchAccountLongLabel: (resident: String, gridLabel: String) -> String =
+            { resident, gridLabel -> "Switch to $resident ($gridLabel)" },
+        formatTeleportLandmarkLongLabel: (landmarkName: String) -> String =
+            { landmarkName -> "Teleport to $landmarkName" },
     ): List<DynamicShortcutSpec> {
         val effectiveTotalCap = maxTotalShortcuts.coerceIn(0, MAX_TOTAL_SHORTCUTS)
         val dynamicBudget = (effectiveTotalCap - STATIC_SHORTCUT_COUNT).coerceAtLeast(0)
@@ -100,7 +104,7 @@ object LauncherShortcutPlanner {
                 DynamicShortcutSpec(
                     id = LauncherShortcutActions.ID_DYNAMIC_SAVED_ACCOUNT,
                     shortLabel = truncateLabel(resident, MAX_SHORT_LABEL_CHARS),
-                    longLabel = truncateLabel("Switch to $resident ($gridLabel)", MAX_LONG_LABEL_CHARS),
+                    longLabel = truncateLabel(formatSwitchAccountLongLabel(resident, gridLabel), MAX_LONG_LABEL_CHARS),
                     action = LauncherShortcutActions.ACTION_SWITCH_ACCOUNT,
                     rank = planned.size,
                     extras =
@@ -123,7 +127,7 @@ object LauncherShortcutPlanner {
                 DynamicShortcutSpec(
                     id = LauncherShortcutActions.ID_DYNAMIC_FAVORITE_LANDMARK,
                     shortLabel = truncateLabel(landmarkName, MAX_SHORT_LABEL_CHARS),
-                    longLabel = truncateLabel("Teleport to $landmarkName", MAX_LONG_LABEL_CHARS),
+                    longLabel = truncateLabel(formatTeleportLandmarkLongLabel(landmarkName), MAX_LONG_LABEL_CHARS),
                     action = LauncherShortcutActions.ACTION_TELEPORT_LANDMARK,
                     rank = planned.size,
                     extras =
@@ -228,10 +232,17 @@ object LauncherShortcutPublisher {
             ShortcutManagerCompat.getMaxShortcutCountPerActivity(context)
         }.getOrDefault(LauncherShortcutPlanner.MAX_TOTAL_SHORTCUTS)
         val effectiveCap = if (launcherCap > 0) launcherCap else LauncherShortcutPlanner.MAX_TOTAL_SHORTCUTS
+        val localized = LocalizedContextProvider.wrap(context)
         val specs = LauncherShortcutPlanner.planDynamicShortcuts(
             savedAccounts = savedAccounts,
             favoriteLandmarks = favoriteLandmarks,
             maxTotalShortcuts = effectiveCap,
+            formatSwitchAccountLongLabel = { resident, gridLabel ->
+                localized.getString(R.string.shortcut_switch_account_long, resident, gridLabel)
+            },
+            formatTeleportLandmarkLongLabel = { landmarkName ->
+                localized.getString(R.string.shortcut_teleport_landmark_long, landmarkName)
+            },
         )
         val shortcuts = specs.map { spec ->
             val launchIntent = Intent(context, MainActivity::class.java).apply {
