@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.coroutineContext
 
 /**
  * One WebRTC voice channel session: one engine peer connection, one
@@ -129,8 +130,9 @@ class VoiceChannelSession(
     @Volatile
     private var microphoneEnabled: Boolean = true
 
-    private var peer: VoicePeerConnection? = null
-    private var dataChannel: VoiceDataChannel? = null
+    @Volatile private var peer: VoicePeerConnection? = null
+
+    @Volatile private var dataChannel: VoiceDataChannel? = null
     private var viewerSession: String? = null
 
     @Volatile private var remoteDescriptionSet = false
@@ -138,6 +140,8 @@ class VoiceChannelSession(
     @Volatile private var iceGatheringComplete = false
 
     @Volatile private var joinSent = false
+    private val leaving = AtomicBoolean(false)
+    private val iceFailureHandled = AtomicBoolean(false)
     private val iceGraceLock = Any()
     private var iceDisconnectGraceJob: Job? = null
     private var trickleFlushJob: Job? = null
@@ -289,10 +293,12 @@ class VoiceChannelSession(
             }
         } catch (e: VoiceException) {
             fail(e.message ?: "Voice failed")
+            scope.cancel()
             closePeer()
             throw e
         } catch (e: Exception) {
             fail(e.message ?: "Voice failed")
+            scope.cancel()
             closePeer()
             throw VoiceException(e.message ?: "Voice failed")
         }
@@ -304,12 +310,15 @@ class VoiceChannelSession(
             VoiceSessionState.CLOSED, VoiceSessionState.CLOSING -> return
             else -> Unit
         }
+        if (!leaving.compareAndSet(false, true)) return
         _state.value = VoiceSessionState.CLOSING
-        cancelIceDisconnectGraceTimer()
+        val callerJob = coroutineContext[Job]
         // NonCancellable: a caller being cancelled mid-leave (a region
         // switch cancelling the caps job is the realistic case) must not
         // strand the engine peer half-closed.
         withContext(NonCancellable) {
+            cancelIceDisconnectGraceTimer()
+            cancelSessionCoroutines(callerJob)
             try {
                 if (dataChannel?.isOpen == true) sendData(SlData.leaveFrame())
             } catch (e: Exception) { /* channel already gone */ }
@@ -322,7 +331,15 @@ class VoiceChannelSession(
             }
             closePeer()
             _state.value = VoiceSessionState.CLOSED
-            scope.cancel()
+        }
+    }
+
+    private suspend fun cancelSessionCoroutines(callerJob: Job?) {
+        val scopeJob = scope.coroutineContext[Job]
+        val siblingJobs = scopeJob?.children?.filter { it !== callerJob }?.toList().orEmpty()
+        scope.cancel()
+        for (job in siblingJobs) {
+            job.join()
         }
     }
 
@@ -332,14 +349,16 @@ class VoiceChannelSession(
     }
 
     private fun closePeer() {
-        try {
-            dataChannel?.close()
-        } catch (e: Exception) { /* already gone */ }
-        try {
-            peer?.close()
-        } catch (e: Exception) { /* already gone */ }
+        val dc = dataChannel
+        val currentPeer = peer
         dataChannel = null
         peer = null
+        try {
+            dc?.close()
+        } catch (e: Exception) { /* already gone */ }
+        try {
+            currentPeer?.close()
+        } catch (e: Exception) { /* already gone */ }
         moderatorMutedSelf = false
         _hasMicrophoneCapture.value = false
         _listenOnly.value = false
@@ -446,8 +465,12 @@ class VoiceChannelSession(
 
     private fun sendData(frame: String): Boolean {
         val dc = dataChannel ?: return false
-        if (!dc.isOpen) return false
-        return dc.send(frame)
+        return try {
+            if (!dc.isOpen) return false
+            dc.send(frame)
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun maybeSendJoin() {
@@ -623,7 +646,7 @@ class VoiceChannelSession(
             if (_state.value != VoiceSessionState.CONNECTED || peer !== pc) return
             pc.setRemoteDescription(answerSdp)
             startTrickleFlush()
-            startIceDisconnectGraceTimer()
+            startIceDisconnectGraceTimer(reset = true)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -631,9 +654,14 @@ class VoiceChannelSession(
         }
     }
 
-    private fun startIceDisconnectGraceTimer() {
+    private fun startIceDisconnectGraceTimer(reset: Boolean = false) {
         synchronized(iceGraceLock) {
-            if (iceDisconnectGraceJob?.isActive == true) return
+            if (reset) {
+                iceDisconnectGraceJob?.cancel()
+                iceDisconnectGraceJob = null
+            } else if (iceDisconnectGraceJob?.isActive == true) {
+                return
+            }
             iceDisconnectGraceJob = scope.launch {
                 delay(iceDisconnectGraceMs)
                 if (_state.value == VoiceSessionState.CONNECTED) {
@@ -651,20 +679,23 @@ class VoiceChannelSession(
     }
 
     private suspend fun handleIceFailure(reason: String) {
-        if (_state.value != VoiceSessionState.CONNECTED) return
-        cancelIceDisconnectGraceTimer()
-        _events.tryEmit(VoiceEvent.IceConnectionFailed)
-        fail(reason)
-        // The viewer logs the voice session out on ICE failure.
-        val session = viewerSession
-        val provisionUrl = caps()["ProvisionVoiceAccountRequest"]
-        if (session != null && provisionUrl != null) {
-            try {
-                signaling.logout(provisionUrl, session)
-            } catch (e: Exception) { /* teardown continues */ }
+        if (_state.value != VoiceSessionState.CONNECTED || !iceFailureHandled.compareAndSet(false, true)) return
+        val callerJob = coroutineContext[Job]
+        withContext(NonCancellable) {
+            cancelIceDisconnectGraceTimer()
+            _events.tryEmit(VoiceEvent.IceConnectionFailed)
+            fail(reason)
+            cancelSessionCoroutines(callerJob)
+            // The viewer logs the voice session out on ICE failure.
+            val session = viewerSession
+            val provisionUrl = caps()["ProvisionVoiceAccountRequest"]
+            if (session != null && provisionUrl != null) {
+                try {
+                    signaling.logout(provisionUrl, session)
+                } catch (e: Exception) { /* teardown continues */ }
+            }
+            closePeer()
         }
-        closePeer()
-        scope.cancel()
     }
 
     // ------------------------------------------------------------------

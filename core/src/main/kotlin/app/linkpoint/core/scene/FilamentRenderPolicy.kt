@@ -217,16 +217,22 @@ object FilamentRenderPolicy {
 
     /** Opaque sky dome draws first in opaque pass (depthWrite off, depthCulling on). */
     const val PRIORITY_SKY: Int = 0
+
     /** Additive stars & sky aurora curtains draw first in transparent pass, behind clouds. */
     const val PRIORITY_STARS_AND_AURORA: Int = 1
+
     /** Overhead Z-up cloud layer draws over stars/aurora and behind water/prims. */
     const val PRIORITY_CLOUDS: Int = 2
+
     /** Default opaque terrain, prims, and avatars. */
     const val PRIORITY_OPAQUE_WORLD: Int = 4
+
     /** Region water surface, underwater surface, and custom water prims/walls. */
     const val PRIORITY_WATER: Int = 5
+
     /** Alpha-blended prims and camera-facing particles draw cleanly over water. */
     const val PRIORITY_TRANSPARENT_AND_PARTICLES: Int = 6
+
     /** Crepuscular god-ray shafts draw last in transparent pass while depth-occluded by world geometry. */
     const val PRIORITY_GOD_RAYS: Int = 7
 
@@ -240,6 +246,7 @@ object FilamentRenderPolicy {
 
     /** Maximum altitude above region water before refraction pass skips when looking level/up with no water prims. */
     const val REFRACTION_LOOK_UP_ALTITUDE_METERS: Float = 64f
+
     /** Absolute altitude above region water where ocean refraction detail is negligible (skyboxes/platforms). */
     const val REFRACTION_MAX_ALTITUDE_METERS: Float = 180f
 
@@ -270,6 +277,75 @@ object FilamentRenderPolicy {
             if (altitudeAboveWater > REFRACTION_LOOK_UP_ALTITUDE_METERS && cameraForwardZ > 0.15f) return false
         }
         return true
+    }
+
+    // --- Offscreen Refraction Pass Adaptive Cadence & Camera-Delta Throttling ---
+
+    /** Minimum eye translation (meters) before a stationary camera triggers a refraction redraw. */
+    const val REFRACTION_CAMERA_POS_EPSILON_METERS: Float = 0.08f
+
+    /** Minimum forward-direction delta (`1 - dot`) before a stationary camera triggers a refraction redraw. */
+    const val REFRACTION_CAMERA_DIR_EPSILON: Float = 0.0004f
+
+    /** Large camera jump (meters) that bypasses cadence throttling to avoid visible refraction lag. */
+    const val REFRACTION_CAMERA_SNAP_METERS: Float = 2.0f
+
+    /** Large camera rotation (`1 - dot`, ~18 deg) that bypasses cadence throttling. */
+    const val REFRACTION_CAMERA_SNAP_DIR_DELTA: Float = 0.05f
+
+    /** Offscreen refraction redraw cadence during steady camera motion (every 2nd frame = 50% draw reduction). */
+    const val REFRACTION_STEADY_CADENCE_FRAMES: Int = 2
+
+    /** Reduced offscreen refraction redraw cadence under moderate load (every 3rd frame). */
+    const val REFRACTION_MODERATE_LOAD_CADENCE_FRAMES: Int = 3
+
+    /** Maximum frames to hold a cached refraction target before refreshing animated behind-water content. */
+    const val REFRACTION_MAX_STALE_FRAMES: Int = 12
+
+    /**
+     * Decide whether to re-render the offscreen [RefractionPass] on the current frame when
+     * refraction is enabled and water is visible, or reuse the previously rendered offscreen
+     * texture to avoid redundant full-scene draws.
+     */
+    fun shouldRedrawRefractionPass(
+        hasValidTarget: Boolean,
+        wasActivePreviousFrame: Boolean,
+        framesSinceLastRedraw: Int,
+        previousPose: CameraPose?,
+        currentPose: CameraPose,
+        moderateLoad: Boolean,
+        waterVisibilityChanged: Boolean = false,
+    ): Boolean {
+        if (!hasValidTarget || !wasActivePreviousFrame || previousPose == null || waterVisibilityChanged) {
+            return true
+        }
+        val dx = currentPose.eye.x - previousPose.eye.x
+        val dy = currentPose.eye.y - previousPose.eye.y
+        val dz = currentPose.eye.z - previousPose.eye.z
+        val posDeltaSq = dx * dx + dy * dy + dz * dz
+        val prevFwd = (previousPose.center - previousPose.eye).normalized()
+        val currFwd = (currentPose.center - currentPose.eye).normalized()
+        val dirDelta = 1f - prevFwd.dot(currFwd).coerceIn(-1f, 1f)
+
+        if (posDeltaSq >= REFRACTION_CAMERA_SNAP_METERS * REFRACTION_CAMERA_SNAP_METERS ||
+            dirDelta >= REFRACTION_CAMERA_SNAP_DIR_DELTA
+        ) {
+            return true
+        }
+
+        val cameraMoved = posDeltaSq >= REFRACTION_CAMERA_POS_EPSILON_METERS * REFRACTION_CAMERA_POS_EPSILON_METERS ||
+            dirDelta >= REFRACTION_CAMERA_DIR_EPSILON
+
+        if (!cameraMoved) {
+            return framesSinceLastRedraw >= REFRACTION_MAX_STALE_FRAMES
+        }
+
+        val cadence = if (moderateLoad) {
+            REFRACTION_MODERATE_LOAD_CADENCE_FRAMES
+        } else {
+            REFRACTION_STEADY_CADENCE_FRAMES
+        }
+        return framesSinceLastRedraw >= cadence
     }
 
     /** Half-thickness (meters) of the region-water slab tested against the camera frustum. */
@@ -338,6 +414,7 @@ object FilamentRenderPolicy {
         shadowDetail: Int,
         gpuOverloaded: Boolean = false,
         batterySaver: Boolean = false,
+        cascadeReduction: Int = 0,
     ): Int {
         if (shadowDetail <= 0) return 0
         val baseCascades = when (shadowDetail) {
@@ -345,10 +422,16 @@ object FilamentRenderPolicy {
             2 -> 3
             else -> 4
         }
-        return when {
+        val reduced = when {
             gpuOverloaded -> (baseCascades - 1).coerceAtLeast(1)
             batterySaver -> baseCascades.coerceAtMost(2)
             else -> baseCascades
+        }
+        val safeReduction = cascadeReduction.coerceAtLeast(0)
+        return if (safeReduction > 0) {
+            minOf(reduced, (baseCascades - safeReduction).coerceAtLeast(1))
+        } else {
+            reduced
         }
     }
 
@@ -391,10 +474,12 @@ object FilamentRenderPolicy {
                 val pad2 = ((pad1 + 1f) * 0.5f).coerceIn(pad1 + 0.005f, 0.995f)
                 floatArrayOf(s1, pad1, pad2)
             }
+
             3 -> {
                 val pad2 = ((s2 + 1f) * 0.5f).coerceIn(s2 + 0.005f, 0.995f)
                 floatArrayOf(s0, s2, pad2)
             }
+
             else -> floatArrayOf(s0, s1, s2)
         }
     }
@@ -446,8 +531,7 @@ object FilamentRenderPolicy {
      * Suppress rendering of textured particle batches while their texture is still downloading so
      * pending particle systems never show up as solid opaque white squares.
      */
-    fun shouldRenderParticleBatch(hasRequestedTexture: Boolean, textureResident: Boolean): Boolean =
-        !hasRequestedTexture || textureResident
+    fun shouldRenderParticleBatch(hasRequestedTexture: Boolean, textureResident: Boolean): Boolean = !hasRequestedTexture || textureResident
 
     /** Clamp particle sprite dimensions to Second Life's valid `[0.01m, 4.0m]` range. */
     fun sanitizeParticleScale(rawSize: Float): Float {

@@ -96,7 +96,11 @@ class VoiceAudioFocusController internal constructor(
             val _ = runCatching { bridge.registerAudioDeviceCallback { refreshCommunicationRouting() } }
             refreshCommunicationRouting()
         } else {
-            val _ = runCatching { bridge.registerScoStateReceiver { state -> onScoAudioStateUpdated(state) } }
+            val _ = runCatching {
+                bridge.registerScoStateReceiver { state, isInitialSticky ->
+                    onScoAudioStateUpdated(state, isInitialSticky)
+                }
+            }
             val _ = runCatching { bridge.registerAudioDeviceCallback { refreshLegacyRouting() } }
             refreshLegacyRouting()
         }
@@ -201,8 +205,11 @@ class VoiceAudioFocusController internal constructor(
 
     // Legacy SCO state constants are only used on the API 26-30 fallback path (API 31+ uses setCommunicationDevice).
     @Suppress("DEPRECATION")
-    internal fun onScoAudioStateUpdated(state: Int) {
-        if (!acquired.get() || sdkInt >= Build.VERSION_CODES.S) return
+    internal fun onScoAudioStateUpdated(
+        state: Int,
+        isInitialSticky: Boolean = false,
+    ) {
+        if (isInitialSticky || !acquired.get() || sdkInt >= Build.VERSION_CODES.S) return
         when (state) {
             AudioManager.SCO_AUDIO_STATE_CONNECTED -> {
                 val _ = runCatching { bridge.setSpeakerphoneOn(false) }
@@ -211,8 +218,13 @@ class VoiceAudioFocusController internal constructor(
             }
 
             AudioManager.SCO_AUDIO_STATE_DISCONNECTED -> {
-                scoRequested = false
-                val _ = runCatching { bridge.setBluetoothScoOn(false) }
+                if (scoRequested) {
+                    scoRequested = false
+                    val _ = runCatching { bridge.setBluetoothScoOn(false) }
+                    val _ = runCatching { bridge.stopBluetoothSco() }
+                } else {
+                    val _ = runCatching { bridge.setBluetoothScoOn(false) }
+                }
                 val _ = runCatching { bridge.setSpeakerphoneOn(false) }
                 activeCommunicationDeviceType = selectLegacyFallbackDeviceType(bridge.getAvailableOutputDeviceTypes())
             }
@@ -278,7 +290,7 @@ class VoiceAudioFocusController internal constructor(
         fun unregisterAudioDeviceCallback()
         fun registerAudioBecomingNoisyReceiver(onNoisy: () -> Unit)
         fun unregisterAudioBecomingNoisyReceiver()
-        fun registerScoStateReceiver(onScoState: (Int) -> Unit)
+        fun registerScoStateReceiver(onScoState: (Int, Boolean) -> Unit)
         fun unregisterScoStateReceiver()
     }
 
@@ -289,6 +301,7 @@ class VoiceAudioFocusController internal constructor(
         private val audioManager: AudioManager? =
             appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
+        private val focusLock = Any()
         private var focusRequest: AudioFocusRequest? = null
         private var noisyReceiver: BroadcastReceiver? = null
         private var scoReceiver: BroadcastReceiver? = null
@@ -315,6 +328,14 @@ class VoiceAudioFocusController internal constructor(
                 return coordinator.requestVoiceFocus(this, onFocusChange)
             }
             val am = audioManager ?: return AudioManager.AUDIOFOCUS_REQUEST_FAILED
+            val previous = synchronized(focusLock) {
+                val existing = focusRequest
+                focusRequest = null
+                existing
+            }
+            if (previous != null) {
+                val _ = am.abandonAudioFocusRequest(previous)
+            }
             val attrs = AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
@@ -324,8 +345,27 @@ class VoiceAudioFocusController internal constructor(
                 .setAcceptsDelayedFocusGain(false)
                 .setOnAudioFocusChangeListener { change -> onFocusChange(change) }
                 .build()
-            focusRequest = req
-            return am.requestAudioFocus(req)
+            synchronized(focusLock) {
+                focusRequest = req
+            }
+            val result = try {
+                am.requestAudioFocus(req)
+            } catch (t: Throwable) {
+                synchronized(focusLock) {
+                    if (focusRequest === req) {
+                        focusRequest = null
+                    }
+                }
+                throw t
+            }
+            if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                synchronized(focusLock) {
+                    if (focusRequest === req) {
+                        focusRequest = null
+                    }
+                }
+            }
+            return result
         }
 
         override fun abandonAudioFocus() {
@@ -337,9 +377,12 @@ class VoiceAudioFocusController internal constructor(
                 coordinator.abandonVoiceFocus(this, externalLoss = externalLoss)
                 return
             }
-            val req = focusRequest ?: return
-            focusRequest = null
-            audioManager?.abandonAudioFocusRequest(req)
+            val req = synchronized(focusLock) {
+                val existing = focusRequest
+                focusRequest = null
+                existing
+            } ?: return
+            val _ = audioManager?.abandonAudioFocusRequest(req)
         }
 
         override fun getAvailableCommunicationDeviceTypes(): List<Int> {
@@ -486,16 +529,17 @@ class VoiceAudioFocusController internal constructor(
         }
 
         @Suppress("DEPRECATION")
-        override fun registerScoStateReceiver(onScoState: (Int) -> Unit) {
+        override fun registerScoStateReceiver(onScoState: (Int, Boolean) -> Unit) {
             unregisterScoStateReceiver()
             val receiver = object : BroadcastReceiver() {
                 override fun onReceive(context: Context?, intent: Intent?) {
+                    if (isInitialStickyBroadcast) return
                     if (intent?.action == AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED) {
                         val state = intent.getIntExtra(
                             AudioManager.EXTRA_SCO_AUDIO_STATE,
                             AudioManager.SCO_AUDIO_STATE_DISCONNECTED,
                         )
-                        onScoState(state)
+                        onScoState(state, false)
                     }
                 }
             }
@@ -524,6 +568,7 @@ class VoiceAudioFocusController internal constructor(
             AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
             AudioDeviceInfo.TYPE_WIRED_HEADSET,
             AudioDeviceInfo.TYPE_USB_HEADSET,
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
             AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
         )
 
@@ -532,6 +577,7 @@ class VoiceAudioFocusController internal constructor(
         fun selectLegacyFallbackDeviceType(availableTypes: Collection<Int>): Int = when {
             AudioDeviceInfo.TYPE_WIRED_HEADSET in availableTypes -> AudioDeviceInfo.TYPE_WIRED_HEADSET
             AudioDeviceInfo.TYPE_USB_HEADSET in availableTypes -> AudioDeviceInfo.TYPE_USB_HEADSET
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES in availableTypes -> AudioDeviceInfo.TYPE_WIRED_HEADPHONES
             else -> AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
         }
     }

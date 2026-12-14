@@ -12,6 +12,7 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -31,21 +32,34 @@ class VoiceSessionTest {
 
     private class FakeDataChannel : VoiceDataChannel {
         override var listener: VoiceDataChannelListener? = null
-        override var isOpen: Boolean = false
+        private var openState: Boolean = false
+        override var isOpen: Boolean
+            get() {
+                if (closed && throwAfterClose) throw IllegalStateException("DataChannel has been disposed.")
+                return openState
+            }
+            set(value) {
+                openState = value
+            }
         val sent = CopyOnWriteArrayList<String>()
 
         @Volatile var closed = false
+
+        @Volatile var throwAfterClose = false
+        var onClose: (() -> Unit)? = null
         override fun send(text: String): Boolean {
-            if (!isOpen) return false
+            if (closed && throwAfterClose) throw IllegalStateException("DataChannel has been disposed.")
+            if (!openState) return false
             sent += text
             return true
         }
         override fun close() {
             closed = true
-            isOpen = false
+            openState = false
+            onClose?.invoke()
         }
         fun open() {
-            isOpen = true
+            openState = true
             listener?.onOpen()
         }
         fun incoming(text: String) = listener?.onMessage(text)
@@ -62,6 +76,7 @@ class VoiceSessionTest {
         var micCaptureAttached: Boolean = true
 
         @Volatile var closed = false
+        var onClose: (() -> Unit)? = null
         var restartIceCount = 0
         var createOfferIceRestartCount = 0
         val offerIceRestartFlags = CopyOnWriteArrayList<Boolean>()
@@ -109,6 +124,7 @@ class VoiceSessionTest {
         }
         override fun close() {
             closed = true
+            onClose?.invoke()
         }
         fun iceCandidate(candidate: String) = listener?.onIceCandidate(VoiceCandidate(candidate, "0", 0))
         fun iceComplete() = listener?.onIceGatheringComplete()
@@ -1829,6 +1845,507 @@ class VoiceSessionTest {
         assertEquals(5, engine.peers.size)
         assertEquals(VoiceSessionState.IDLE, controller.state.value)
         sc.cancel()
+    }
+
+    @Test fun voiceContinuityActiveStaysTrueAcrossTransitionsAndClearsOnLeaveDisabledParcelAndExhaustion() = runBlocking {
+        var currentParcel = parcelReplyFor(15, "sip:region-a-parcel15")
+        val http = FakeHttp { url, body ->
+            when {
+                url == "https://sim/seed" -> ok(mapOf("SimulatorFeatures" to mapOf("VoiceServerType" to "webrtc")))
+                url == "https://sim/parcelvoice" -> ok(currentParcel)
+                url == "https://sim/provision" && body.contains("logout") -> ok(emptyMap())
+                url == "https://sim/provision" -> ok(turnAnswerReply)
+                url == "https://sim/signaling" -> ok(emptyMap())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val sc = scope()
+        val engine = FakeEngine()
+        val controller = VoiceController(
+            http = http,
+            scope = sc,
+            capabilities = { caps },
+            iceDisconnectGraceMs = 80,
+            iceRetryBaseBackoffMs = 20,
+        ).apply {
+            this.engine = engine
+            gridKey = "agni"
+        }
+
+        // Entering a region before joining voice keeps continuity false.
+        assertFalse(controller.voiceContinuityActive.value)
+        controller.onRegionEntered("https://sim/seed")
+        assertFalse(controller.voiceContinuityActive.value)
+
+        // Joining sets voiceContinuityActive to true.
+        controller.joinLocal()
+        assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
+        assertTrue(controller.voiceContinuityActive.value)
+
+        // Track continuity transitions while crossing regions, switching parcels, and retrying ICE.
+        val continuityValues = CopyOnWriteArrayList<Boolean>()
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) {
+            controller.voiceContinuityActive.collect { continuityValues += it }
+        }
+
+        // 1. Region crossing tears down old spatial session (transient IDLE) but preserves continuity.
+        controller.onRegionEntered("https://sim/seed")
+        assertEquals(VoiceSessionState.IDLE, controller.state.value)
+        assertTrue("voiceContinuityActive must stay true during region crossing", controller.voiceContinuityActive.value)
+
+        // 2. Parcel channel switch in new region rejoins without dropping continuity.
+        currentParcel = parcelReplyFor(22, "sip:region-b-parcel22")
+        controller.refreshParcelVoice()
+        assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
+        assertTrue(controller.voiceContinuityActive.value)
+
+        // 3. Switching to a different enabled parcel in the same region preserves continuity.
+        currentParcel = parcelReplyFor(23, "sip:region-b-parcel23")
+        controller.refreshParcelVoice()
+        assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
+        assertTrue(controller.voiceContinuityActive.value)
+
+        // 4. ICE reprovision retries keep continuity true across transient FAILED/IDLE/CONNECTING.
+        val peerBeforeRetry = engine.peers.lastIndex
+        engine.peers[peerBeforeRetry].iceFailed()
+        eventually {
+            if (engine.peers.size == peerBeforeRetry + 2 && controller.state.value == VoiceSessionState.CONNECTED) {
+                Unit
+            } else {
+                null
+            }
+        }
+        assertTrue("voiceContinuityActive must never dip to false during region/parcel/ICE transitions", continuityValues.all { it })
+        collector.cancel()
+
+        // 5. Moving onto a voice-disabled parcel clears continuity immediately.
+        currentParcel = parcelReplyFor(24, "")
+        controller.refreshParcelVoice()
+        assertEquals(VoiceSessionState.IDLE, controller.state.value)
+        assertFalse("voiceContinuityActive must clear when parcel voice is disabled", controller.voiceContinuityActive.value)
+
+        // 6. Explicit leave() clears continuity immediately.
+        currentParcel = parcelReplyFor(25, "sip:region-b-parcel25")
+        controller.refreshParcelVoice()
+        assertEquals(VoiceSessionState.CONNECTED, controller.state.value)
+        assertTrue(controller.voiceContinuityActive.value)
+        controller.leave()
+        assertFalse("voiceContinuityActive must clear immediately on leave()", controller.voiceContinuityActive.value)
+
+        // 7. Exhausting MAX_ICE_REPROVISION_ATTEMPTS clears continuity.
+        controller.joinLocal()
+        assertTrue(controller.voiceContinuityActive.value)
+        repeat(VoiceController.MAX_ICE_REPROVISION_ATTEMPTS) {
+            val idx = engine.peers.lastIndex
+            engine.peers[idx].iceFailed()
+            eventually {
+                if (engine.peers.size == idx + 2 && controller.state.value == VoiceSessionState.CONNECTED) {
+                    Unit
+                } else {
+                    null
+                }
+            }
+            assertTrue(controller.voiceContinuityActive.value)
+        }
+        engine.peers.last().iceFailed()
+        eventually {
+            if (controller.state.value == VoiceSessionState.FAILED && !controller.voiceContinuityActive.value) {
+                Unit
+            } else {
+                null
+            }
+        }
+        assertFalse("voiceContinuityActive must clear after exhausting ICE retries", controller.voiceContinuityActive.value)
+
+        // 8. Explicit disconnect (preserveIntent = false) clears continuity immediately.
+        controller.joinLocal()
+        assertTrue(controller.voiceContinuityActive.value)
+        controller.onDisconnected(preserveIntent = false)
+        assertFalse(controller.voiceContinuityActive.value)
+
+        sc.cancel()
+    }
+
+    @Test fun offlineIceFailureDefersRecoveryUntilOnlineNetworkHandoverAndClearsOnRegionSwitchOrLeave() = runBlocking {
+        val http = FakeHttp { url, body ->
+            when {
+                url == "https://sim/seed" -> ok(mapOf("SimulatorFeatures" to mapOf("VoiceServerType" to "webrtc")))
+                url == "https://sim/parcelvoice" -> ok(parcelReply)
+                url == "https://sim/provision" && body.contains("logout") -> ok(emptyMap())
+                url == "https://sim/provision" -> ok(turnAnswerReply)
+                url == "https://sim/signaling" -> ok(emptyMap())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        var online = true
+        val sc = scope()
+        val engine = FakeEngine()
+        val controller = VoiceController(
+            http = http,
+            scope = sc,
+            capabilities = { caps },
+            isOnline = { online },
+            iceDisconnectGraceMs = 80,
+            iceRetryBaseBackoffMs = 60,
+        ).apply {
+            this.engine = engine
+            gridKey = "agni"
+        }
+
+        controller.onRegionEntered("https://sim/seed")
+        controller.joinLocal()
+        assertEquals(1, engine.peers.size)
+        assertTrue(controller.voiceContinuityActive.value)
+
+        // 1. IceConnectionFailed while offline: no retry scheduled, continuity stays true.
+        online = false
+        engine.peers[0].iceFailed()
+        eventually { if (controller.state.value == VoiceSessionState.FAILED) Unit else null }
+        delay(120)
+        assertEquals("Offline ICE failure must not spin retries", 1, engine.peers.size)
+        assertTrue("voiceContinuityActive must stay true while offline handover recovery is pending", controller.voiceContinuityActive.value)
+
+        // Calling onNetworkHandover() while still offline must do nothing.
+        controller.onNetworkHandover()
+        delay(80)
+        assertEquals(1, engine.peers.size)
+
+        // Coming back online and calling onNetworkHandover() reprovisions the channel to CONNECTED.
+        online = true
+        controller.onNetworkHandover()
+        eventually {
+            if (engine.peers.size == 2 && controller.state.value == VoiceSessionState.CONNECTED) {
+                Unit
+            } else {
+                null
+            }
+        }
+        assertTrue(controller.voiceContinuityActive.value)
+
+        // 2. iceRetryJob waking up offline defers recovery instead of dropping the call.
+        engine.peers[1].iceFailed()
+        // Drop offline during the 60ms retry backoff before iceRetryJob wakes up.
+        delay(15)
+        online = false
+        delay(120)
+        assertEquals("Retry job waking up offline must not launch joinInternal", 2, engine.peers.size)
+        assertTrue(controller.voiceContinuityActive.value)
+
+        online = true
+        controller.onNetworkHandover()
+        eventually {
+            if (engine.peers.size == 3 && controller.state.value == VoiceSessionState.CONNECTED) {
+                Unit
+            } else {
+                null
+            }
+        }
+
+        // 3. Explicit leave() clears pending offline recovery so returning online never rejoins.
+        online = false
+        engine.peers[2].iceFailed()
+        eventually { if (controller.state.value == VoiceSessionState.FAILED) Unit else null }
+        controller.leave()
+        assertFalse(controller.voiceContinuityActive.value)
+        online = true
+        controller.onNetworkHandover()
+        delay(100)
+        assertEquals("Pending offline recovery must be cleared by leave()", 3, engine.peers.size)
+
+        // 4. Region switch clears stale pending offline recovery.
+        controller.joinLocal()
+        assertEquals(4, engine.peers.size)
+        online = false
+        engine.peers[3].iceFailed()
+        eventually { if (controller.state.value == VoiceSessionState.FAILED) Unit else null }
+        controller.onRegionEntered("https://sim/seed")
+        online = true
+        controller.onNetworkHandover()
+        delay(100)
+        assertEquals("Stale pending offline recovery must not rejoin after region switch", 4, engine.peers.size)
+
+        controller.leave()
+        sc.cancel()
+    }
+
+    @Test fun slowReofferResetsPostReofferIceDisconnectGraceTimerAfterSetRemoteDescription() = runBlocking {
+        val reofferDelayMs = 200L
+        val graceMs = 300L
+        val http = FakeHttp { url, body ->
+            when {
+                url == "https://sim/seed" -> ok(mapOf("SimulatorFeatures" to mapOf("VoiceServerType" to "webrtc")))
+
+                url == "https://sim/parcelvoice" -> ok(parcelReply)
+
+                url == "https://sim/provision" && body.contains("logout") -> ok(emptyMap())
+
+                url == "https://sim/provision" -> ok(answerReply)
+
+                url == "https://sim/signaling" && body.contains("<key>jsep</key>") -> {
+                    delay(reofferDelayMs)
+                    ok(reofferAnswerReply)
+                }
+
+                url == "https://sim/signaling" -> ok(emptyMap())
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val engine = FakeEngine()
+        val sc = scope()
+        val s = VoiceChannelSession(
+            signaling = VoiceSignaling(http),
+            caps = { caps },
+            engine = engine,
+            parentScope = sc,
+            gridKey = { "agni" },
+            trickleFlushIntervalMs = 20,
+            spatialIntervalMs = 20,
+            iceDisconnectGraceMs = graceMs,
+            iceGatheringTimeoutMs = 500,
+        )
+
+        s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
+        val peer = engine.peers.single()
+        peer.iceConnected()
+
+        // Trigger handover where signaling.reoffer takes 200 ms of the 300 ms grace window.
+        s.onNetworkHandover()
+        eventually {
+            if (peer.remoteSdp?.replace("\r\n", "\n") == REOFFER_ANSWER_SDP.replace("\r\n", "\n")) {
+                Unit
+            } else {
+                null
+            }
+        }
+
+        // Wait 180 ms after setRemoteDescription (~380 ms since onNetworkHandover > 300 ms).
+        // Without resetting the grace timer post-reoffer, the session would already have FAILED.
+        delay(180)
+        assertEquals(
+            "Post-reoffer ICE checks must receive the full grace window after setRemoteDescription",
+            VoiceSessionState.CONNECTED,
+            s.state.value,
+        )
+
+        // ICE connects within the fresh post-reoffer grace window -> session stays CONNECTED.
+        peer.iceConnected()
+        delay(250)
+        assertEquals(VoiceSessionState.CONNECTED, s.state.value)
+
+        s.leave()
+        sc.cancel()
+    }
+
+    @Test fun leaveCancelsBackgroundCoroutinesBeforeClosingPeer() = runBlocking {
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
+        val events = CopyOnWriteArrayList<String>()
+        val restartStarted = CompletableDeferred<Unit>()
+        val restartGate = CompletableDeferred<String>()
+        engine.configure = { peer ->
+            peer.suspendOfferHook = { iceRestart ->
+                if (!iceRestart) {
+                    OFFER_SDP
+                } else {
+                    restartStarted.complete(Unit)
+                    try {
+                        restartGate.await()
+                    } finally {
+                        events += "restartOfferCancelled"
+                    }
+                }
+            }
+            peer.channel.onClose = { events += "channelClosed" }
+            peer.onClose = { events += "peerClosed" }
+        }
+        val s = session(http, engine, sc)
+        s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
+        val peer = engine.peers.single()
+        peer.channel.open()
+        eventually { peer.channel.sent.firstOrNull { it == "{\"j\":{\"p\":true}}" } }
+
+        // Start a background ICE restart coroutine and wait until it is suspended in createOffer().
+        s.onNetworkHandover()
+        restartStarted.await()
+
+        s.leave()
+        assertEquals(VoiceSessionState.CLOSED, s.state.value)
+        assertTrue(peer.channel.closed)
+        assertTrue(peer.closed)
+
+        val cancelledIdx = events.indexOf("restartOfferCancelled")
+        val channelClosedIdx = events.indexOf("channelClosed")
+        val peerClosedIdx = events.indexOf("peerClosed")
+        assertTrue("Expected restartOfferCancelled before channelClosed, events=$events", cancelledIdx in 0 until channelClosedIdx)
+        assertTrue("Expected channelClosed before peerClosed, events=$events", channelClosedIdx < peerClosedIdx)
+        sc.cancel()
+    }
+
+    @Test fun iceFailureCancelsBackgroundCoroutinesBeforeClosingPeer() = runBlocking {
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
+        val events = CopyOnWriteArrayList<String>()
+        val restartStarted = CompletableDeferred<Unit>()
+        val restartGate = CompletableDeferred<String>()
+        engine.configure = { peer ->
+            peer.suspendOfferHook = { iceRestart ->
+                if (!iceRestart) {
+                    OFFER_SDP
+                } else {
+                    restartStarted.complete(Unit)
+                    try {
+                        restartGate.await()
+                    } finally {
+                        events += "restartOfferCancelled"
+                    }
+                }
+            }
+            peer.channel.onClose = { events += "channelClosed" }
+            peer.onClose = { events += "peerClosed" }
+        }
+        val s = session(http, engine, sc)
+        s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
+        val peer = engine.peers.single()
+        peer.channel.open()
+
+        // Start an in-flight ICE restart coroutine, then trigger ICE failure from the engine callback.
+        s.onNetworkHandover()
+        restartStarted.await()
+        peer.iceFailed()
+
+        eventually { if (peer.closed && s.state.value == VoiceSessionState.FAILED) Unit else null }
+        eventually { bodies(http, "https://sim/provision").firstOrNull { it["logout"] == true } }
+
+        val cancelledIdx = events.indexOf("restartOfferCancelled")
+        val channelClosedIdx = events.indexOf("channelClosed")
+        val peerClosedIdx = events.indexOf("peerClosed")
+        assertTrue("Expected restartOfferCancelled before channelClosed, events=$events", cancelledIdx in 0 until channelClosedIdx)
+        assertTrue("Expected channelClosed before peerClosed, events=$events", channelClosedIdx < peerClosedIdx)
+        sc.cancel()
+    }
+
+    @Test fun iceDisconnectGraceTimeoutCompletesTeardownInsideNonCancellable() = runBlocking {
+        val http = http()
+        val engine = FakeEngine()
+        val sc = scope()
+        val restartGate = CompletableDeferred<String>()
+        engine.configure = { peer ->
+            peer.suspendOfferHook = { iceRestart ->
+                if (!iceRestart) OFFER_SDP else restartGate.await()
+            }
+        }
+        val s = VoiceChannelSession(
+            signaling = VoiceSignaling(http),
+            caps = { caps },
+            engine = engine,
+            parentScope = sc,
+            gridKey = { "agni" },
+            trickleFlushIntervalMs = 20,
+            spatialIntervalMs = 20,
+            iceDisconnectGraceMs = 40,
+        )
+        s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
+        val peer = engine.peers.single()
+
+        // Disconnect starts the grace timer; when the grace timer itself calls handleIceFailure(),
+        // NonCancellable must keep logout and closePeer() alive after cancelling sibling coroutines.
+        peer.iceDisconnected()
+        eventually { if (peer.closed && s.state.value == VoiceSessionState.FAILED) Unit else null }
+        val logouts = bodies(http, "https://sim/provision").filter { it["logout"] == true }
+        assertEquals(1, logouts.size)
+        assertTrue(peer.channel.closed)
+        assertTrue(peer.closed)
+        sc.cancel()
+    }
+
+    @Test fun concurrentControlsDuringLeaveAndIceFailureAreSafe() = runBlocking {
+        val target = UUID(71, 72)
+
+        // 1. Concurrent controls during leave() with a channel that throws after close().
+        run {
+            val http = http()
+            val engine = FakeEngine()
+            val sc = scope()
+            val s = session(http, engine, sc)
+            s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
+            val peer = engine.peers.single()
+            peer.channel.throwAfterClose = true
+            peer.channel.open()
+
+            val stopHammer = AtomicBoolean(false)
+            val errors = CopyOnWriteArrayList<Throwable>()
+            val hammer = launch(Dispatchers.Default) {
+                var toggle = false
+                while (!stopHammer.get()) {
+                    try {
+                        toggle = !toggle
+                        s.setPeerMuted(target, toggle)
+                        s.setPeerVolume(target, if (toggle) 0.5f else 0.8f, initialJoin = false)
+                        s.setPrimary(toggle)
+                        s.setMicrophoneEnabled(toggle)
+                    } catch (t: Throwable) {
+                        errors += t
+                    }
+                }
+            }
+            delay(15)
+            s.leave()
+            delay(15)
+            stopHammer.set(true)
+            hammer.join()
+
+            // Calls after teardown must also remain safe.
+            s.setPeerMuted(target, true)
+            s.setPeerVolume(target, 0.25f, initialJoin = false)
+            s.setPrimary(false)
+
+            assertTrue("Unexpected errors during leave(): $errors", errors.isEmpty())
+            assertEquals(VoiceSessionState.CLOSED, s.state.value)
+            assertTrue(peer.closed)
+            sc.cancel()
+        }
+
+        // 2. Concurrent controls during handleIceFailure() with a channel that throws after close().
+        run {
+            val http = http()
+            val engine = FakeEngine()
+            val sc = scope()
+            val s = session(http, engine, sc)
+            s.join(VoiceChannelSpec.Local(), primary = true, availability = VoiceAvailability.WebRtc)
+            val peer = engine.peers.single()
+            peer.channel.throwAfterClose = true
+            peer.channel.open()
+
+            val stopHammer = AtomicBoolean(false)
+            val errors = CopyOnWriteArrayList<Throwable>()
+            val hammer = launch(Dispatchers.Default) {
+                var toggle = false
+                while (!stopHammer.get()) {
+                    try {
+                        toggle = !toggle
+                        s.setPeerMuted(target, toggle)
+                        s.setPeerVolume(target, if (toggle) 0.3f else 0.9f, initialJoin = false)
+                        s.setPrimary(toggle)
+                    } catch (t: Throwable) {
+                        errors += t
+                    }
+                }
+            }
+            delay(15)
+            peer.iceFailed()
+            eventually { if (peer.closed && s.state.value == VoiceSessionState.FAILED) Unit else null }
+            delay(15)
+            stopHammer.set(true)
+            hammer.join()
+
+            assertTrue("Unexpected errors during handleIceFailure(): $errors", errors.isEmpty())
+            assertEquals(VoiceSessionState.FAILED, s.state.value)
+            assertTrue(peer.closed)
+            sc.cancel()
+        }
     }
     companion object {
         private const val ANSWER_SDP = "v=0\r\no=- 2 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=rtpmap:111 opus/48000/2\r\n"

@@ -3,6 +3,9 @@ package app.linkpoint.core.inventory
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
+import app.linkpoint.core.model.InventoryItemPropertiesUpdate
+import app.linkpoint.core.model.InventoryPermissions
+import app.linkpoint.core.model.InventorySaleType
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -468,38 +471,72 @@ class AisClientTest {
     }
 
     @Test
-    fun testCopyItemSendsHttpCopyAndExtractsNewItemId() = runBlocking {
-        val calls = mutableListOf<Triple<String, String, Map<String, String>>>()
-        val transport = OkHttpAisTransport { method, url, _, headers ->
-            calls += Triple(method, url, headers)
-            AisHttpResponse(
-                200,
-                """{"_embedded":{"items":[{"item_id":"copied-item-5555","name":"Denim Jacket"}]}}""",
-            )
+    fun testCopyItemThrows501WithoutCallingTransport() = runBlocking {
+        var transportCalls = 0
+        val transport = OkHttpAisTransport { _, _, _, _ ->
+            transportCalls++
+            AisHttpResponse(200, """{"_embedded":{"items":[{"item_id":"copied-item-5555"}]}}""")
         }
         val aisClient = AisClient(transport, "http://grid.example/ais/")
 
-        val copiedId = aisClient.copyItem("item-42", "target-folder-9")
-        assertEquals("copied-item-5555", copiedId)
-        assertEquals(1, calls.size)
-        assertEquals("COPY", calls[0].first)
-        assertEquals("http://grid.example/ais/item/item-42", calls[0].second)
-        assertEquals("http://grid.example/ais/category/target-folder-9", calls[0].third["Destination"])
+        try {
+            aisClient.copyItem("item-42", "target-folder-9", "Denim Jacket Copy")
+            fail("Expected AisCapabilityUnavailableException(501) for copyItem")
+        } catch (e: AisCapabilityUnavailableException) {
+            assertEquals(501, e.statusCode)
+        }
+        assertEquals("copyItem must not send WebDAV COPY over transport", 0, transportCalls)
     }
 
     @Test
-    fun testCopyItemThrowsCapabilityUnavailableOn405() = runBlocking {
-        val transport = OkHttpAisTransport { _, _, _, _ ->
-            AisHttpResponse(405, "Method Not Allowed")
+    fun testUpdateItemPropertiesSendsLlsdXmlWithUuidGroupId() = runBlocking {
+        val groupUuid = UUID.fromString("33333333-4444-4000-8000-555555555555")
+        var seenMethod = ""
+        var seenUrl = ""
+        var seenBody = ""
+        var seenHeaders: Map<String, String> = emptyMap()
+        val transport = OkHttpAisTransport { method, url, body, headers ->
+            seenMethod = method
+            seenUrl = url
+            seenBody = body.orEmpty()
+            seenHeaders = headers
+            AisHttpResponse(200, """{"item_id":"item-42"}""")
         }
-        val aisClient = AisClient(transport, "http://grid.example/ais")
+        val aisClient = AisClient(transport, "http://grid.example/ais/")
 
-        try {
-            aisClient.copyItem("item-42", "target-folder-9")
-            fail("Expected AisCapabilityUnavailableException for COPY HTTP 405")
-        } catch (e: AisCapabilityUnavailableException) {
-            assertEquals(405, e.statusCode)
-        }
+        val resultId = aisClient.updateItemProperties(
+            itemId = "item-42",
+            update = InventoryItemPropertiesUpdate(
+                name = "Jacket <Deluxe> & Co",
+                description = "Updated description",
+                nextOwnerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER,
+                groupMask = InventoryPermissions.PERM_COPY,
+                everyoneMask = 0L,
+                saleType = InventorySaleType.COPY,
+                salePrice = 250,
+                groupId = groupUuid,
+                groupOwned = true,
+            ),
+        )
+
+        assertEquals("item-42", resultId)
+        assertEquals("PATCH", seenMethod)
+        assertEquals("http://grid.example/ais/item/item-42", seenUrl)
+        assertEquals(AisClient.CONTENT_TYPE_LLSD_XML, seenHeaders["Content-Type"])
+        assertTrue("group_id must be encoded as LLSD <uuid>", seenBody.contains("<key>group_id</key><uuid>$groupUuid</uuid>"))
+
+        val parsed = Llsd.parseXml(seenBody).asLlsdMap()!!
+        assertEquals("Jacket <Deluxe> & Co", parsed["name"])
+        assertEquals("Updated description", parsed["desc"])
+        val permissions = parsed["permissions"].asLlsdMap()!!
+        assertEquals((InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_TRANSFER).toInt(), permissions["next_owner_mask"])
+        assertEquals(InventoryPermissions.PERM_COPY.toInt(), permissions["group_mask"])
+        assertEquals(0, permissions["everyone_mask"])
+        assertEquals(groupUuid, permissions["group_id"])
+        assertEquals(true, permissions["is_owner_group"])
+        val saleInfo = parsed["sale_info"].asLlsdMap()!!
+        assertEquals(InventorySaleType.COPY, saleInfo["sale_type"])
+        assertEquals(250, saleInfo["sale_price"])
     }
 
     @Test

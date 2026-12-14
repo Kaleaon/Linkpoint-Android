@@ -5,33 +5,42 @@ import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.app.RemoteAction
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.graphics.drawable.Icon
+import android.hardware.display.DisplayManager
 import android.hardware.input.InputManager
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.util.Rational
+import android.view.Display
 import android.view.KeyEvent
 import android.view.KeyboardShortcutGroup
 import android.view.Menu
 import android.view.MotionEvent
 import android.view.Window
-import androidx.activity.ComponentActivity
+import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.net.toUri
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.widgets.PresenceWidgetDeepLink
 import app.linkpoint.viewer.widgets.PresenceWidgetDestination
+import app.linkpoint.viewer.world.WorldRenderOptimization
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import app.linkpoint.viewer.ui.LinkpointApp as Root
 
 class MainActivity :
-    ComponentActivity(),
+    FragmentActivity(),
     InputManager.InputDeviceListener {
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
     private lateinit var host: ViewerHost
@@ -54,13 +63,16 @@ class MainActivity :
             handleIncomingIntent(host, intent)
         }
         host.setPictureInPictureMode(isInPictureInPictureMode)
+        updateWindowColorMode(host.batterySaverEnabled.value)
         observePictureInPictureState()
+        observeWindowColorMode()
         setContent { Root(host) }
     }
 
     override fun onStart() {
         super.onStart()
         if (::host.isInitialized) {
+            updateWindowColorMode(host.batterySaverEnabled.value)
             host.onActivityStarted()
             ensureVoiceCallAcceptCoordinator(host).onActivityStarted()
         }
@@ -109,6 +121,51 @@ class MainActivity :
         }
         inputManager?.unregisterInputDeviceListener(this)
         super.onDestroy()
+    }
+
+    private fun observeWindowColorMode() {
+        lifecycleScope.launch {
+            host.batterySaverEnabled.collect { batterySaver ->
+                updateWindowColorMode(batterySaver)
+            }
+        }
+    }
+
+    private fun isDisplayWideColorGamut(): Boolean {
+        val activeDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching { display }.getOrNull()
+        } else {
+            null
+        } ?: getSystemService(DisplayManager::class.java)?.getDisplay(Display.DEFAULT_DISPLAY)
+        return runCatching { activeDisplay?.isWideColorGamut == true }.getOrDefault(false)
+    }
+
+    private fun updateWindowColorMode(batterySaverEnabled: Boolean) {
+        val powerManager = getSystemService(PowerManager::class.java)
+        val osPowerSaveMode = runCatching { powerManager?.isPowerSaveMode == true }.getOrDefault(false)
+        val thermalThrottling = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching {
+                (powerManager?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE) >=
+                    PowerManager.THERMAL_STATUS_MODERATE
+            }.getOrDefault(false)
+        } else {
+            false
+        }
+        val profile = WorldRenderOptimization.resolveColorGradingOutputProfile(
+            phototoolsGradingActive = false,
+            displayWideColorGamut = isDisplayWideColorGamut(),
+            batterySaverEnabled = batterySaverEnabled,
+            osPowerSaveMode = osPowerSaveMode,
+            thermalThrottling = thermalThrottling,
+        )
+        val desiredColorMode = if (profile.wideColorGamutEnabled) {
+            ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
+        } else {
+            ActivityInfo.COLOR_MODE_DEFAULT
+        }
+        if (window.colorMode != desiredColorMode) {
+            window.colorMode = desiredColorMode
+        }
     }
 
     private fun isDevicePipSupported(): Boolean = packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
@@ -294,13 +351,95 @@ class MainActivity :
             host.requestAppNavigation(tab = destination.tabName)
             return
         }
+        LauncherShortcutPlanner.parseFromIntent(intent)?.let { shortcutAction ->
+            LauncherShortcutPlanner.clearFromIntent(intent)
+            LauncherShortcutPublisher.reportUsed(applicationContext, shortcutAction)
+            host.handleLauncherShortcut(shortcutAction)
+            return
+        }
         NotificationDeepLink.parseFromIntent(intent)?.let { deepLink ->
             NotificationDeepLink.clearFromIntent(intent)
             host.handleNotificationDeepLink(deepLink)
         }
-        if (intent.action == android.content.Intent.ACTION_VIEW) {
-            intent.dataString?.let { host.handleExternalSlurl(it) }
+        if (intent.action == Intent.ACTION_SEND) {
+            val mimeType = intent.type
+            val parsed = InboundShareParser.parseIntent(intent)
+            val sourceAppLabel = resolveReferrerAppLabel()
+            InboundShareParser.clearFromIntent(intent)
+            when (parsed) {
+                is InboundShareResult.SharedImage -> {
+                    val sharedUri = runCatching { parsed.uriString.toUri() }.getOrNull()
+                    if (sharedUri == null) {
+                        Toast.makeText(this, getString(R.string.inbound_share_error_invalid_uri), Toast.LENGTH_SHORT).show()
+                        return
+                    }
+                    lifecycleScope.launch {
+                        val staged = withContext(Dispatchers.IO) {
+                            InboundShareStager.stageSharedUri(applicationContext, sharedUri)
+                        }
+                        when (staged) {
+                            is StagedShareImageResult.Ready -> {
+                                host.handleInboundSharedImage(
+                                    filePath = staged.file.absolutePath,
+                                    displayName = staged.displayName,
+                                    sourceAppLabel = sourceAppLabel,
+                                )
+                            }
+
+                            is StagedShareImageResult.TooLarge -> {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    getString(R.string.inbound_share_error_too_large, InboundShareParser.MAX_SHARED_IMAGE_MB),
+                                    Toast.LENGTH_LONG,
+                                ).show()
+                            }
+
+                            is StagedShareImageResult.Error -> {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    getString(R.string.inbound_share_error_unreadable),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
+                    }
+                }
+
+                is InboundShareResult.SharedSlurl -> {
+                    val _ = host.handleExternalSlurl(parsed.slurl)
+                }
+
+                is InboundShareResult.SharedText -> {
+                    host.handleInboundSharedText(parsed.text, parsed.subject)
+                }
+
+                is InboundShareResult.InvalidUri -> {
+                    Toast.makeText(this, getString(R.string.inbound_share_error_invalid_uri), Toast.LENGTH_SHORT).show()
+                }
+
+                InboundShareResult.Unsupported -> {
+                    if (mimeType?.startsWith("text/", ignoreCase = true) == true) {
+                        Toast.makeText(this, getString(R.string.inbound_share_error_empty_text), Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            return
         }
+        if (intent.action == Intent.ACTION_VIEW) {
+            intent.dataString?.let {
+                val _ = host.handleExternalSlurl(it)
+            }
+        }
+    }
+
+    private fun resolveReferrerAppLabel(): String? {
+        val refPackage = referrer?.takeIf { it.scheme == "android-app" }?.host?.takeIf { it.isNotBlank() }
+            ?: return null
+        if (refPackage == packageName) return null
+        return runCatching {
+            val appInfo = packageManager.getApplicationInfo(refPackage, 0)
+            packageManager.getApplicationLabel(appInfo).toString().trim().takeIf { it.isNotEmpty() }
+        }.getOrNull()
     }
 
     /**

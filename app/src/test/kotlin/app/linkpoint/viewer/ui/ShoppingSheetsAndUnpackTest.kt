@@ -7,6 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.util.Locale
 
 class ShoppingSheetsAndUnpackTest {
 
@@ -22,8 +23,8 @@ class ShoppingSheetsAndUnpackTest {
 
     @Test
     fun objectBuySheetLogicComputesAffordabilityAndRemainingBalance() {
-        assertEquals("1,420", ObjectBuySheetLogic.formatLinden(1420))
-        assertEquals("250", ObjectBuySheetLogic.formatLinden(250))
+        assertEquals("1,420", ObjectBuySheetLogic.formatLinden(1420, Locale.US))
+        assertEquals("250", ObjectBuySheetLogic.formatLinden(250, Locale.US))
 
         assertEquals(1170, ObjectBuySheetLogic.remainingBalance(1420, 250))
         assertFalse(ObjectBuySheetLogic.isUnaffordable(1420, 250))
@@ -60,6 +61,15 @@ class ShoppingSheetsAndUnpackTest {
         )
         assertEquals("Starter Box", state.itemName)
         assertEquals(12345L, state.boxLocalId)
+        assertFalse(state.hasNoCopyContents)
+
+        val noCopyState = UnpackProgressState.Unconfirmed(
+            itemName = "Rare Box",
+            reason = "Kept in-world",
+            boxLocalId = 67890L,
+            hasNoCopyContents = true,
+        )
+        assertTrue(noCopyState.hasNoCopyContents)
     }
 
     @Test
@@ -102,7 +112,8 @@ class ShoppingSheetsAndUnpackTest {
         assertTrue(buildSrc.contains("contents_copy_and_wear"))
         assertTrue(buildSrc.contains("contents_copy_item"))
         assertTrue(buildSrc.contains("contents_delete_confirm"))
-        assertTrue(buildSrc.contains("wearFolderOutfitItems"))
+        assertTrue(buildSrc.contains("host.unpackRezzedObject(selectedObject, boxName, alsoWear = true)"))
+        assertTrue(hostSrc.contains("wearFolderOutfitItems"))
         assertTrue(buildSrc.contains("linkpointPoliteStatus"))
     }
 

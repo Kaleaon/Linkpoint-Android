@@ -442,4 +442,225 @@ class WorldHudCoordinatorTest {
         assertTrue("WorldMinimapOverlay must support 168.dp compact width", minimap.contains(".width(168.dp)"))
         assertTrue("WorldMinimapOverlay must use 140.dp compact radar canvas constant", minimap.contains("HUD_MINIMAP_COMPACT_CANVAS"))
     }
+
+    @Test
+    fun twoDimensionalViewportBudgetsPreventOverlapsAcross360x640_390x844_And720x360() {
+        val viewports = listOf(
+            360f to 640f,
+            390f to 844f,
+            720f to 360f,
+        )
+        for ((width, height) in viewports) {
+            for (placement in ThumbstickPlacement.entries) {
+                for (bannerActive in listOf(false, true)) {
+                    val bottom = WorldHudSlotLayout.solveBottomSlots(
+                        viewportWidthDp = width,
+                        viewportHeightDp = height,
+                        placement = placement,
+                        useDpad = false,
+                        movementPadRevealed = true,
+                        isSeated = false,
+                        hasWornHud = false,
+                        chatBarVisible = true,
+                    )
+                    val rightBottomTop = if (WorldHudSlotLayout.resolve(placement).camFlyHorizontalAlignment == androidx.compose.ui.Alignment.End) {
+                        bottom.actionClusterBounds.top
+                    } else {
+                        bottom.movementPadBounds.top
+                    }
+                    val top = WorldHudSlotLayout.solveTopSlots(
+                        viewportWidthDp = width,
+                        viewportHeightDp = height,
+                        zenMode = false,
+                        mcpKillSwitchVisible = true,
+                        mcpKillSwitchWidthDp = 112f,
+                        bannerActive = bannerActive,
+                        bannerHeightDp = 56f,
+                        minimapVisible = true,
+                        bottomReservedHeightDp = (height - rightBottomTop).coerceAtLeast(0f),
+                    )
+                    val label = "${width.toInt()}x${height.toInt()} $placement banner=$bannerActive"
+                    val topStart = requireNotNull(top.topStartBounds)
+                    val minimap = requireNotNull(top.minimapBounds)
+                    val chatBar = requireNotNull(bottom.chatBarBounds)
+
+                    assertFalse("Top-start must not overlap top-end ($label)", topStart.overlaps(top.topEndBounds))
+                    assertFalse("Minimap must not overlap top-start ($label)", minimap.overlaps(topStart))
+                    assertFalse("Minimap must not overlap top-end ($label)", minimap.overlaps(top.topEndBounds))
+                    assertFalse("Minimap must not overlap movement pad ($label)", minimap.overlaps(bottom.movementPadBounds))
+                    assertFalse("Minimap must not overlap action cluster ($label)", minimap.overlaps(bottom.actionClusterBounds))
+                    assertFalse("Minimap must not overlap chat bar ($label)", minimap.overlaps(chatBar))
+                    assertFalse("Movement pad must not overlap action cluster ($label)", bottom.movementPadBounds.overlaps(bottom.actionClusterBounds))
+                    assertFalse("Movement pad must not overlap chat bar ($label)", bottom.movementPadBounds.overlaps(chatBar))
+                    assertFalse("Action cluster must not overlap chat bar ($label)", bottom.actionClusterBounds.overlaps(chatBar))
+
+                    val banner = top.bannerBounds
+                    if (banner != null) {
+                        assertFalse("Banner must not overlap top-start ($label)", banner.overlaps(topStart))
+                        assertFalse("Banner must not overlap top-end ($label)", banner.overlaps(top.topEndBounds))
+                        assertFalse("Banner must not overlap minimap ($label)", banner.overlaps(minimap))
+                        assertFalse("Banner must not overlap movement pad ($label)", banner.overlaps(bottom.movementPadBounds))
+                        assertFalse("Banner must not overlap action cluster ($label)", banner.overlaps(bottom.actionClusterBounds))
+                    }
+
+                    if (height < HUD_SHORT_VIEWPORT_MAX_HEIGHT.value) {
+                        assertEquals(
+                            "Short-height viewport ($label) must scale joystick down to 88dp",
+                            HUD_SHORT_JOYSTICK_DIAMETER.value,
+                            bottom.joystickDiameterDp,
+                            1e-3f,
+                        )
+                        assertTrue(
+                            "720x360dp landscape viewport ($label) must collapse minimap to compact 48dp pill",
+                            top.minimapCollapsedToPill && minimap.height == HUD_MINIMAP_COLLAPSED_PILL_HEIGHT.value,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun shortViewportMinimapCapsCanvasHeightBeforeCollapsingToPill() {
+        // Intermediate open vertical gap (200dp) -> caps canvas to 200 - 96 = 104dp without collapsing.
+        val capped = computeMinimapBudget(viewportWidthDp = 720.dp, availableHeightDp = 200.dp)
+        assertFalse("200dp gap should cap minimap canvas rather than collapsing", capped.collapsedToPill)
+        assertEquals(104.dp, capped.canvasSizeDp)
+        assertEquals(200.dp, capped.totalHeightDp)
+
+        // Tight vertical gap below min canvas + chrome (184dp) -> collapses to 48dp pill.
+        val collapsed = computeMinimapBudget(viewportWidthDp = 720.dp, availableHeightDp = 120.dp)
+        assertTrue("120dp gap must collapse minimap to compact pill", collapsed.collapsedToPill)
+        assertEquals(HUD_MINIMAP_COLLAPSED_PILL_HEIGHT, collapsed.totalHeightDp)
+    }
+
+    @Test
+    fun narrow360dpViewportWithAllJoystickTogglesMaintainsEightDpHorizontalGap() {
+        for (placement in ThumbstickPlacement.entries) {
+            for (hasWornHud in listOf(false, true)) {
+                val geom = WorldHudSlotLayout.solveBottomSlots(
+                    viewportWidthDp = 360f,
+                    viewportHeightDp = 640f,
+                    placement = placement,
+                    useDpad = false,
+                    movementPadRevealed = true,
+                    isSeated = false,
+                    hasWornHud = hasWornHud,
+                    hudAdjustActive = hasWornHud,
+                    chatBarVisible = true,
+                )
+                val (leftRect, rightRect) = if (geom.movementPadBounds.left < geom.actionClusterBounds.left) {
+                    geom.movementPadBounds to geom.actionClusterBounds
+                } else {
+                    geom.actionClusterBounds to geom.movementPadBounds
+                }
+                val gap = leftRect.horizontalGapTo(rightRect)
+                assertTrue(
+                    "Expected >= 8dp horizontal gap on 360dp viewport ($placement, wornHud=$hasWornHud), got ${gap}dp",
+                    gap >= 8f,
+                )
+            }
+        }
+        val world = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        assertTrue(
+            "WorldScreen must render compact 2-column joystick toolbar grid on narrow widths",
+            world.contains("world_joystick_toolbar_grid"),
+        )
+    }
+
+    @Test
+    fun performanceMonitorOverlayFitsInsideSlot1On360dpViewportWithMcpKillSwitch() {
+        for (mcpWidth in listOf(112f, 124f)) {
+            val top = WorldHudSlotLayout.solveTopSlots(
+                viewportWidthDp = 360f,
+                viewportHeightDp = 640f,
+                zenMode = false,
+                mcpKillSwitchVisible = true,
+                mcpKillSwitchWidthDp = mcpWidth,
+            )
+            val topStart = requireNotNull(top.topStartBounds)
+            val topStartEndPadding = computeHudTopStartEndPadding(
+                measuredTopEndWidth = (mcpWidth + 8f + 48f + 8f).dp,
+            )
+            val perfMaxWidth = computeTopStartAvailableWidth(
+                viewportWidthDp = 360.dp,
+                topStartEndPadding = topStartEndPadding,
+            )
+            assertTrue(
+                "Slot 1 perf overlay maxWidth ($perfMaxWidth) must be >= 148.dp on 360dp viewport with MCP chip (${mcpWidth}dp)",
+                perfMaxWidth >= HUD_PERF_OVERLAY_MIN_WIDTH,
+            )
+            val perfRect = HudRect(
+                left = topStart.left,
+                top = topStart.bottom + 6f,
+                right = topStart.left + perfMaxWidth.value,
+                bottom = topStart.bottom + 122f,
+            )
+            assertFalse(
+                "Performance overlay ($perfRect) must not overlap Slot 2 (${top.topEndBounds}) on 360dp viewport",
+                perfRect.right > top.topEndBounds.left - HUD_SLOT_HORIZONTAL_GUTTER.value,
+            )
+        }
+        val perfSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldPerformanceOverlay.kt")
+        assertTrue("WorldPerformanceMonitorOverlay must accept dynamic maxWidth", perfSrc.contains("maxWidth: Dp"))
+        assertTrue("WorldPerformanceMonitorOverlay must allow shrinking down to HUD_PERF_OVERLAY_MIN_WIDTH (148.dp)", perfSrc.contains("HUD_PERF_OVERLAY_MIN_WIDTH"))
+        assertFalse("WorldPerformanceMonitorOverlay must not hardcode min = 240.dp", perfSrc.contains("min = 240.dp"))
+    }
+
+    @Test
+    fun rootSuppressesLovenseAndAutopilotBannersOnWorldWhileKeepingNonWorldDestinationsActive() {
+        assertFalse(
+            "Root must suppress LovenseConsentBanner when NavDestination.WORLD is active",
+            shouldShowRootLovenseConsentBanner(isZen = false, destination = NavDestination.WORLD),
+        )
+        assertFalse(
+            "Root must suppress AutoPilotFloatingChip when NavDestination.WORLD is active",
+            shouldShowRootAutoPilotChip(isZen = false, destination = NavDestination.WORLD),
+        )
+        for (dest in listOf(NavDestination.CHAT, NavDestination.INVENTORY, NavDestination.MORE)) {
+            assertTrue(
+                "Root must keep LovenseConsentBanner active on $dest",
+                shouldShowRootLovenseConsentBanner(isZen = false, destination = dest),
+            )
+            assertTrue(
+                "Root must keep AutoPilotFloatingChip active on $dest",
+                shouldShowRootAutoPilotChip(isZen = false, destination = dest),
+            )
+            assertFalse(
+                "Root must suppress LovenseConsentBanner in Zen mode on $dest",
+                shouldShowRootLovenseConsentBanner(isZen = true, destination = dest),
+            )
+            assertFalse(
+                "Root must suppress AutoPilotFloatingChip in Zen mode on $dest",
+                shouldShowRootAutoPilotChip(isZen = true, destination = dest),
+            )
+        }
+        val rootSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        assertTrue("Root.kt must gate LovenseConsentBanner with shouldShowRootLovenseConsentBanner", rootSrc.contains("shouldShowRootLovenseConsentBanner("))
+        assertTrue("Root.kt must gate AutoPilotFloatingChip with shouldShowRootAutoPilotChip", rootSrc.contains("shouldShowRootAutoPilotChip("))
+    }
+
+    @Test
+    fun chatMiniFeedExpansionCoordinatesOverlayStateMinimapHidingAndBackDismissal() {
+        val initial = WorldHudOverlayState()
+        assertFalse(initial.chatMiniFeedExpanded)
+        assertFalse(initial.anyTransientOverlayOpen)
+
+        val expanded = initial.setChatMiniFeedExpanded(true)
+        assertTrue("Expanding chat mini-feed must update WorldHudOverlayState", expanded.chatMiniFeedExpanded)
+        assertTrue("Expanded chat mini-feed must count toward anyTransientOverlayOpen", expanded.anyTransientOverlayOpen)
+        assertTrue("Expanded chat mini-feed must be Back-dismissible", expanded.hasBackDismissibleOverlay)
+
+        val dismissed = expanded.dismissTopOverlayOnBack()
+        assertFalse("Back press must dismiss expanded chat mini-feed", dismissed.chatMiniFeedExpanded)
+        assertFalse("No transient overlays should remain after dismissing chat mini-feed", dismissed.anyTransientOverlayOpen)
+
+        val chatBarSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt")
+        val worldSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        assertTrue("WorldChatBar must expose feedExpanded parameter", chatBarSrc.contains("feedExpanded: Boolean? = null"))
+        assertTrue("WorldChatBar must expose onFeedExpandedChange callback", chatBarSrc.contains("onFeedExpandedChange: ((Boolean) -> Unit)? = null"))
+        assertTrue("WorldScreen must wire chatMiniFeedExpanded into WorldChatBar", worldSrc.contains("feedExpanded = chatMiniFeedExpanded"))
+        assertTrue("WorldScreen must hide minimap via anyBottomSheetExpanded when chatMiniFeedExpanded is true", worldSrc.contains("chatMiniFeedExpanded") && worldSrc.contains("showMinimap = !anyBottomSheetExpanded"))
+        assertTrue("WorldScreen must fade movement pad when chatMiniFeedExpanded is true", worldSrc.contains("chatMiniFeedExpanded -> 0.3f"))
+    }
 }
