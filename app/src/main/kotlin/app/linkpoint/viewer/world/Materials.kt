@@ -685,6 +685,25 @@ class Materials(
     }
 
     /**
+     * Retire all cached material instances isolated for [isolationKey] (typically an animated
+     * prim's `localId`) into the deferred reclamation set so they are safely destroyed once
+     * detached from all Filament renderables. Never retires shared (`isolationKey == 0L`) entries.
+     */
+    fun retireIsolated(isolationKey: Long): Int {
+        if (isolationKey == 0L) return 0
+        var retired = 0
+        retired += instances.evictWhere { it.isolationKey == isolationKey }
+        retired += litInstances.evictWhere { it.isolationKey == isolationKey }
+        retired += litMaskedInstances.evictWhere { it.isolationKey == isolationKey }
+        retired += litBlendInstances.evictWhere { it.isolationKey == isolationKey }
+        retired += litSkinnedInstances.evictWhere { it.isolationKey == isolationKey }
+        retired += litSkinnedMaskedInstances.evictWhere { it.isolationKey == isolationKey }
+        retired += litSkinnedBlendInstances.evictWhere { it.isolationKey == isolationKey }
+        retired += unlitSkinnedInstances.evictWhere { it.isolationKey == isolationKey }
+        return retired
+    }
+
+    /**
      * Evict cached [MaterialInstance] entries into the retired set so [reclaimUnusedRetired]
      * can safely destroy those no longer bound to any live world or HUD renderable.
      *
@@ -865,9 +884,15 @@ class Materials(
     }
 
     /** A shared material instance for one face appearance (colour, glow, texture and its transform). */
-    fun face(app: FaceAppearance, texture: Texture?, blend: Boolean, light: Lighting): MaterialInstance {
+    fun face(
+        app: FaceAppearance,
+        texture: Texture?,
+        blend: Boolean,
+        light: Lighting,
+        isolationKey: Long = 0L,
+    ): MaterialInstance {
         val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val key = UnlitMaterialKey.of(app, safeTextureNativeObject(validTex), blend)
+        val key = UnlitMaterialKey.of(app, safeTextureNativeObject(validTex), blend, isolationKey)
         return instances.getOrPut(key) {
             (if (blend) primBlend else prim).createInstance().also { mi ->
                 mi.setParameter("uColor", app.color[0], app.color[1], app.color[2], app.color[3])
@@ -935,6 +960,7 @@ class Materials(
         mrKhr: TextureTransform? = null,
         emissiveTexture: Texture? = null,
         emissiveKhr: TextureTransform? = null,
+        isolationKey: Long = 0L,
     ): MaterialInstance {
         val resolved = pbr ?: ResolvedPbr.resolve(null, null)
         val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
@@ -956,6 +982,7 @@ class Materials(
             khrMr = km,
             emissiveNative = safeTextureNativeObject(validEmissive),
             khrEmissive = ke,
+            isolationKey = isolationKey,
         )
         return litInstances.getOrPut(key) {
             primLit.createInstance().also { mi ->
@@ -989,6 +1016,7 @@ class Materials(
         emissiveTexture: Texture? = null,
         emissiveKhr: TextureTransform? = null,
         cutoff: Float = 0.5f,
+        isolationKey: Long = 0L,
     ): MaterialInstance {
         val resolved = pbr ?: ResolvedPbr.resolve(null, null)
         val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
@@ -1011,6 +1039,7 @@ class Materials(
             emissiveNative = safeTextureNativeObject(validEmissive),
             khrEmissive = ke,
             cutoff = cutoff,
+            isolationKey = isolationKey,
         )
         return litMaskedInstances.getOrPut(key) {
             primLitMask.createInstance().also { mi ->
@@ -1038,6 +1067,7 @@ class Materials(
         mrKhr: TextureTransform? = null,
         emissiveTexture: Texture? = null,
         emissiveKhr: TextureTransform? = null,
+        isolationKey: Long = 0L,
     ): MaterialInstance {
         val resolved = pbr ?: ResolvedPbr.resolve(null, null)
         val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
@@ -1059,6 +1089,7 @@ class Materials(
             khrMr = km,
             emissiveNative = safeTextureNativeObject(validEmissive),
             khrEmissive = ke,
+            isolationKey = isolationKey,
         )
         return litBlendInstances.getOrPut(key) {
             primLitBlend.createInstance().also { mi ->
@@ -1437,6 +1468,7 @@ class Materials(
         mrKhr: TextureTransform? = null,
         emissiveTexture: Texture? = null,
         emissiveKhr: TextureTransform? = null,
+        isolationKey: Long = 0L,
     ): MaterialInstance? {
         val mat = primLitSkinned ?: return null
         val resolved = pbr ?: ResolvedPbr.resolve(null, null)
@@ -1459,6 +1491,7 @@ class Materials(
             khrNormal = kn,
             khrMr = km,
             khrEmissive = ke,
+            isolationKey = isolationKey,
         )
         return litSkinnedInstances.getOrPut(key) {
             createLitSkinnedInstance(
@@ -1496,6 +1529,7 @@ class Materials(
         emissiveTexture: Texture? = null,
         emissiveKhr: TextureTransform? = null,
         cutoff: Float = 0.5f,
+        isolationKey: Long = 0L,
     ): MaterialInstance? {
         val mat = primLitSkinnedMask ?: return null
         val resolved = pbr ?: ResolvedPbr.resolve(null, null)
@@ -1519,6 +1553,7 @@ class Materials(
             khrNormal = kn,
             khrMr = km,
             khrEmissive = ke,
+            isolationKey = isolationKey,
         )
         return litSkinnedMaskedInstances.getOrPut(key) {
             createLitSkinnedInstance(
@@ -1556,6 +1591,7 @@ class Materials(
         mrKhr: TextureTransform? = null,
         emissiveTexture: Texture? = null,
         emissiveKhr: TextureTransform? = null,
+        isolationKey: Long = 0L,
     ): MaterialInstance? {
         val mat = primLitSkinnedBlend ?: return null
         val resolved = pbr ?: ResolvedPbr.resolve(null, null)
@@ -1578,6 +1614,7 @@ class Materials(
             khrNormal = kn,
             khrMr = km,
             khrEmissive = ke,
+            isolationKey = isolationKey,
         )
         return litSkinnedBlendInstances.getOrPut(key) {
             createLitSkinnedInstance(
@@ -1658,10 +1695,11 @@ class Materials(
         texture: Texture?,
         light: Lighting,
         doubleSided: Boolean = false,
+        isolationKey: Long = 0L,
     ): MaterialInstance? {
         val mat = primUnlitSkinned ?: return null
         val validTex = texture?.takeIf { safeTextureNativeObject(it) != 0L }
-        val key = UnlitSkinnedMaterialKey.of(app, safeTextureNativeObject(validTex), doubleSided)
+        val key = UnlitSkinnedMaterialKey.of(app, safeTextureNativeObject(validTex), doubleSided, isolationKey)
         return unlitSkinnedInstances.getOrPut(key) {
             mat.createInstance().also { mi ->
                 mi.setParameter("uColor", app.color[0], app.color[1], app.color[2], app.color[3])
