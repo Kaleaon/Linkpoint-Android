@@ -17,8 +17,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +51,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -72,6 +75,8 @@ fun WorldAoDrawer(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     embeddedInSheet: Boolean = false,
+    collapsedOverride: Boolean? = null,
+    onToggleCollapsedOverride: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val profile by host.aoProfile.collectAsState()
@@ -119,11 +124,41 @@ fun WorldAoDrawer(
             else -> "Active · ${runtime.detectedSlot.shortLabel} (no override assigned)"
         }
 
+    var localCollapsed by rememberSaveable { mutableStateOf(false) }
+    val collapsed = collapsedOverride ?: localCollapsed
+    val toggleCollapsed: () -> Unit = {
+        if (onToggleCollapsedOverride != null) {
+            onToggleCollapsedOverride()
+        } else {
+            localCollapsed = !localCollapsed
+        }
+    }
+
     ThemedToolPanel(
         title = "Animation Overrider",
         subtitle = liveSubtitle,
         accentColor = cs.primary,
         onClose = onClose,
+        showBody = !collapsed,
+        headerActions = {
+            IconButton(
+                onClick = toggleCollapsed,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("ao_collapse_toggle"),
+            ) {
+                Icon(
+                    imageVector = if (collapsed) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = stringResource(
+                        if (collapsed) {
+                            R.string.world_tool_dock_expand
+                        } else {
+                            R.string.world_tool_dock_collapse
+                        },
+                    ),
+                )
+            }
+        },
         scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("world_ao_drawer"),
@@ -413,7 +448,7 @@ fun WorldAoDrawer(
     }
 
     if (showCreateSetDialog) {
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { showCreateSetDialog = false },
             title = { Text(stringResource(R.string.world_world_ao_new_ao_set)) },
             text = {
@@ -457,7 +492,7 @@ fun WorldAoDrawer(
                     loadedAnimations.filter { it.name.lowercase().contains(q) }
                 }
             }
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { showAnimPicker = false },
             modifier = Modifier.testTag("ao_anim_picker_dialog"),
             title = { Text(stringResource(R.string.world_world_ao_add_animation, selectedSlot.label)) },
@@ -562,7 +597,7 @@ fun WorldAoDrawer(
                     loadedNotecards.filter { it.name.lowercase().contains(q) }
                 }
             }
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = {
                 if (!importingNotecard) {
                     showNotecardPicker = false
@@ -699,7 +734,7 @@ fun WorldAoDrawer(
     }
 
     importResult?.let { result ->
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { importResult = null },
             modifier = Modifier.testTag("ao_import_result_dialog"),
             title = { Text(stringResource(R.string.world_world_ao_import_result_title)) },
@@ -796,7 +831,7 @@ fun AddAnimationToAoDialog(
     val activeSet = profile.activeSet()
     var chosenSlot by remember { mutableStateOf(AoSlot.STAND) }
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag("inventory_add_to_ao_dialog"),
         title = { Text(stringResource(R.string.world_world_ao_add_to_client_side_ao)) },

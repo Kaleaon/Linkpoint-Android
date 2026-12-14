@@ -60,6 +60,7 @@ import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CenterFocusWeak
@@ -244,7 +245,7 @@ internal enum class ActiveWorldTool(val presentationMode: WorldToolPresentationM
     NONE(WorldToolPresentationMode.NONE),
     TOOLS_MENU(WorldToolPresentationMode.MODAL_SHEET),
     QUICK_PREFS(WorldToolPresentationMode.DOCKED_VIEWPORT),
-    AO(WorldToolPresentationMode.MODAL_SHEET),
+    AO(WorldToolPresentationMode.DOCKED_VIEWPORT),
     PHOTOTOOLS(WorldToolPresentationMode.DOCKED_VIEWPORT),
     EEP_EDITOR(WorldToolPresentationMode.DOCKED_VIEWPORT),
     POSER(WorldToolPresentationMode.DOCKED_VIEWPORT),
@@ -404,6 +405,10 @@ fun WorldScreen(
     LaunchedEffect(renderer, shadowDetail) { renderer.shadowDetail = shadowDetail }
     val glowOn by host.glowOn.collectAsState()
     LaunchedEffect(renderer, glowOn) { renderer.glowOn = glowOn }
+    val showHoverText by host.showHoverText.collectAsState()
+    LaunchedEffect(renderer, showHoverText) { renderer.showHoverTextLabels = showHoverText }
+    val showAvatarNameplates by host.showAvatarNameplates.collectAsState()
+    LaunchedEffect(renderer, showAvatarNameplates) { renderer.showAvatarNameplateLabels = showAvatarNameplates }
     val antiAliasingMode by host.antiAliasingMode.collectAsState()
     LaunchedEffect(renderer, antiAliasingMode) { renderer.antiAliasingMode = antiAliasingMode }
     val ssaoQuality by host.ssaoQuality.collectAsState()
@@ -528,6 +533,12 @@ fun WorldScreen(
     val quickTouch by host.quickTouchEnabled.collectAsState()
     val rlvaEnabled by host.rlvaEnabled.collectAsState()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val allowAvatarNames = remember(rlvaEnabled, rlvaRestrictions) {
+        !(rlvaEnabled && !host.session.rlva.canShowNames())
+    }
+    LaunchedEffect(renderer, allowAvatarNames) {
+        renderer.allowAvatarNameplateLabels = allowAvatarNames
+    }
     val rlvaVisionSphere by host.session.rlvaVisionSphere.collectAsState()
     val lovenseConfig by host.lovenseConfig.collectAsState()
     val lovenseStatus by host.lovenseStatus.collectAsState()
@@ -1180,8 +1191,8 @@ fun WorldScreen(
     LaunchedEffect(pitchDownPressed) { if (pitchDownPressed) performHaptic(HapticEffect.MOVEMENT_PRESS) }
 
     val decoupledYawState = remember(host.session) { DecoupledYawAccumulator(host.session.bodyYawRadians) }
-    LaunchedEffect(isSeated, isFlying) {
-        if (isSeated || !isFlying) {
+    LaunchedEffect(isSeated, isFlying, scriptControls.hasVerticalCapture) {
+        if (!shouldShowVerticalButtons(isSeated, scriptControls) || (!isFlying && !scriptControls.hasVerticalCapture)) {
             upStepJob?.cancel()
             stepUp = 0
         }
@@ -1790,6 +1801,14 @@ fun WorldScreen(
         }
 
         if (isActive && !isInPip) {
+            // Projected 2D hover text & avatar nameplate overlay: strictly above WorldSurfaceView
+            // and beneath the RLVa vision-sphere scrim, center reticle, and HUD controls.
+            ProjectedWorldLabelOverlay(
+                labelsFlow = renderer.projectedWorldLabels,
+                visible = !zenMode && !capturing360 && (showHoverText || (showAvatarNameplates && allowAvatarNames)),
+                allowAvatarNames = allowAvatarNames,
+            )
+
             // RLVa @setsphere vision-sphere vignette drawn over the 3D viewport and strictly beneath HUD / emergency controls.
             if (rlvaEnabled && rlvaVisionSphere.active) {
                 val sphereAlpha = rlvaVisionSphere.computeOverlayAlpha(renderer.cameraRig.distance)
@@ -2896,9 +2915,10 @@ fun WorldScreen(
                             }
                         }
 
-                        if (!isSeated) {
-                            val upLabel = stringResource(if (isFlying) R.string.world_world_up else R.string.world_world_jump)
-                            val downLabel = stringResource(if (isFlying) R.string.world_world_down else R.string.world_world_crouch)
+                        if (shouldShowVerticalButtons(isSeated, scriptControls)) {
+                            val useFlightLabels = shouldUseFlightVerticalLabels(isFlying, isSeated, scriptControls)
+                            val upLabel = stringResource(if (useFlightLabels) R.string.world_world_up else R.string.world_world_jump)
+                            val downLabel = stringResource(if (useFlightLabels) R.string.world_world_down else R.string.world_world_crouch)
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -3148,7 +3168,7 @@ fun WorldScreen(
                     }
                 }
 
-                // Persistent bottom-center HUD controls (single Stand button when seated, quick-touch toast, context sheet, & non-modal docked tools)
+                // Persistent bottom-center HUD controls (single Stand button when seated, quick-touch toast, context sheet, & non-modal docked tools/camera)
                 val dockedToolActive = !zenMode &&
                     pick == null &&
                     !showSnapshotPreview &&
@@ -3812,6 +3832,15 @@ fun WorldScreen(
                                                 modifier = Modifier.fillMaxWidth(),
                                             )
 
+                                            activeTool == ActiveWorldTool.AO -> WorldAoDrawer(
+                                                host = host,
+                                                onClose = { activeTool = ActiveWorldTool.NONE },
+                                                embeddedInSheet = true,
+                                                collapsedOverride = dockedPeekCollapsed,
+                                                onToggleCollapsedOverride = ::toggleDockedPeek,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+
                                             activeTool == ActiveWorldTool.PHOTOTOOLS -> PhototoolsDrawer(
                                                 host = host,
                                                 cameraRig = renderer.cameraRig,
@@ -4136,6 +4165,18 @@ fun WorldScreen(
                                                                 }
                                                                 .testTag("world_stats_toggle_chip"),
                                                         )
+                                                        WorldToolGridChip(
+                                                            label = stringResource(R.string.world_tools_quick_routines),
+                                                            icon = Icons.Filled.AutoAwesome,
+                                                            selected = false,
+                                                            onClick = {
+                                                                selectedPick = null
+                                                                activeTool = ActiveWorldTool.QUICK_PREFS
+                                                            },
+                                                            modifier = Modifier
+                                                                .weight(1f)
+                                                                .testTag("world_quick_routines_chip"),
+                                                        )
                                                         if (developerMode) {
                                                             WorldToolGridChip(
                                                                 label = stringResource(R.string.world_world_diagnostics_inspect),
@@ -4309,13 +4350,6 @@ fun WorldScreen(
                                             }
                                         }
 
-                                        ActiveWorldTool.AO -> WorldAoDrawer(
-                                            host = host,
-                                            onClose = { activeTool = ActiveWorldTool.NONE },
-                                            embeddedInSheet = true,
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
-
                                         ActiveWorldTool.VOICE_MIXER -> if (!isSplitCockpitDocked) {
                                             VoiceControlsSheet(
                                                 host = host,
@@ -4348,7 +4382,7 @@ fun WorldScreen(
                 }
 
                 // Persistent 3D local chat bar anchored at the bottom (lifts flush above soft keyboard via shell IME insets).
-                if (chatBarVisible && !dockedToolActive) {
+                if (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) {
                     WorldChatBar(
                         host = host,
                         focusRequester = worldChatFocusRequester,
@@ -4682,13 +4716,27 @@ private fun BoxScope.WorldMinimapHud(
     compact: Boolean = false,
     minimapRestoreFocusRequester: FocusRequester? = null,
 ) {
-    val rlvaCanShowMinimap = !rlvaEnabled || host.session.rlva.canShowMinimap()
-    val rlvaCanShowLocation = !rlvaEnabled || host.session.rlva.canShowLocation()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsState()
+    val rlvaCanShowMinimap = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShowMinimap()
+    }
+    val rlvaCanShowLocation = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShowLocation()
+    }
+    val rlvaCanShowNames = remember(rlvaEnabled, rlvaRestrictions) {
+        !rlvaEnabled || host.session.rlva.canShowNames()
+    }
     if (!showMinimap || !miniMapState.visible || !rlvaCanShowMinimap) return
     val nearbyAvatars by host.session.nearby.collectAsState()
     val agentPos by host.session.agentPosition.collectAsState()
     val selfPosVec = agentPos ?: Vec3(128f, 128f, 25f)
     val cameraYawRad by cameraYawFlow.collectAsState()
+    val region by host.session.region.collectAsState()
+    val mapServerUrl by host.session.mapServerUrl.collectAsState()
+    val terrainVersion by host.session.terrainVersion.collectAsState()
+    val friends by host.session.friends.collectAsState()
+    val mutedIds by host.session.mutedIds.collectAsState()
+    val friendIds = remember(friends) { friends.mapTo(HashSet()) { it.id } }
     WorldMinimapOverlay(
         state = miniMapState,
         selfPos = selfPosVec,
@@ -4697,6 +4745,13 @@ private fun BoxScope.WorldMinimapHud(
         nearbyAvatars = nearbyAvatars,
         rlvaCanShowMinimap = rlvaCanShowMinimap,
         rlvaCanShowLocation = rlvaCanShowLocation,
+        rlvaCanShowNames = rlvaCanShowNames,
+        region = region,
+        mapServerUrl = mapServerUrl,
+        heightmap = host.session.heightmap,
+        terrainVersion = terrainVersion,
+        friendIds = friendIds,
+        mutedIds = mutedIds,
         onTapWalk = { x, y ->
             if (host.session.state.value == ConnectionState.CONNECTED) {
                 host.startWalkToWaypoint(x, y, z = null, label = "Mini-Map")
@@ -4933,6 +4988,17 @@ internal fun shouldShowFireButton(
     isMouselook: Boolean,
     scriptControls: ScriptControlState,
 ): Boolean = isMouselook || scriptControls.hasButtonCapture
+
+internal fun shouldShowVerticalButtons(
+    isSeated: Boolean,
+    scriptControls: ScriptControlState,
+): Boolean = !isSeated || scriptControls.hasVerticalCapture
+
+internal fun shouldUseFlightVerticalLabels(
+    isFlying: Boolean,
+    isSeated: Boolean,
+    scriptControls: ScriptControlState,
+): Boolean = isFlying || (isSeated && scriptControls.hasVerticalCapture)
 
 internal fun resolvePrimaryFireActive(
     touchFirePressed: Boolean,

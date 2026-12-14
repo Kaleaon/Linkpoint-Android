@@ -31,6 +31,7 @@ class WorldToolHostSplitTest {
     fun activeWorldToolPresentationModeClassifiesAllToolsDeterministically() {
         val dockedTools = setOf(
             ActiveWorldTool.QUICK_PREFS,
+            ActiveWorldTool.AO,
             ActiveWorldTool.BODY_SHAPE,
             ActiveWorldTool.PHOTOTOOLS,
             ActiveWorldTool.EEP_EDITOR,
@@ -39,7 +40,6 @@ class WorldToolHostSplitTest {
         )
         val modalTools = setOf(
             ActiveWorldTool.TOOLS_MENU,
-            ActiveWorldTool.AO,
             ActiveWorldTool.VOICE_MIXER,
             ActiveWorldTool.RLVA_AUDIT,
             ActiveWorldTool.LOVENSE_CONTROL,
@@ -177,8 +177,14 @@ class WorldToolHostSplitTest {
         assertTrue("Docked host must expose interactive drag handle", dockedBlock.contains("testTag(\"world_docked_drag_handle\")"))
         assertTrue("Docked drag handle must support vertical dragging", dockedBlock.contains("Orientation.Vertical"))
         assertTrue("Docked drag handle must enforce 48dp minHeight", dockedBlock.contains("defaultMinSize(minHeight = 48.dp)"))
-        assertTrue("Docked host must wrap Camera Controls in ThemedToolPanel", dockedBlock.contains("camControlsExpanded ->") && dockedBlock.contains("ThemedToolPanel(") && dockedBlock.contains("testTag(\"world_cam_bottom_sheet\")"))
-        for (tool in listOf("QUICK_PREFS", "PHOTOTOOLS", "EEP_EDITOR", "POSER", "BODY_SHAPE", "BUILD_STUDIO")) {
+        assertTrue(
+            "Docked host must wrap Camera Controls in ThemedToolPanel",
+            dockedBlock.contains("camControlsExpanded ->") &&
+                dockedBlock.contains("ThemedToolPanel(") &&
+                dockedBlock.contains("testTag(\"world_cam_bottom_sheet\")") &&
+                dockedBlock.contains("testTag(\"world_camera_controls_panel\")"),
+        )
+        for (tool in listOf("QUICK_PREFS", "AO", "PHOTOTOOLS", "EEP_EDITOR", "POSER", "BODY_SHAPE", "BUILD_STUDIO")) {
             assertTrue("Docked host must route ActiveWorldTool.$tool", dockedBlock.contains("ActiveWorldTool.$tool"))
         }
 
@@ -193,10 +199,23 @@ class WorldToolHostSplitTest {
             "TOOLS_MENU must use ThemedToolPanel with embeddedInSheet = true",
             modalBlock.contains("ThemedToolPanel(") && modalBlock.contains("embeddedInSheet = true"),
         )
-        assertFalse("Modal host must no longer route QUICK_PREFS", modalBlock.contains("ActiveWorldTool.QUICK_PREFS"))
-        for (tool in listOf("TOOLS_MENU", "AO", "VOICE_MIXER", "RLVA_AUDIT", "LOVENSE_CONTROL")) {
+        for (tool in listOf("TOOLS_MENU", "VOICE_MIXER", "RLVA_AUDIT", "LOVENSE_CONTROL")) {
             assertTrue("Modal host must route ActiveWorldTool.$tool", modalBlock.contains("ActiveWorldTool.$tool"))
         }
+        for (dockedTool in listOf("QUICK_PREFS", "AO")) {
+            assertFalse(
+                "Modal host must not route docked ActiveWorldTool.$dockedTool",
+                modalBlock.contains("ActiveWorldTool.$dockedTool ->"),
+            )
+        }
+
+        val chatBarGuard = worldSrc
+            .substringAfter("// Persistent 3D local chat bar")
+            .substringBefore("WorldChatBar(")
+        assertTrue(
+            "WorldChatBar must hide while docked Camera Controls is open",
+            chatBarGuard.contains("!camControlsExpanded"),
+        )
     }
 
     @Test
@@ -260,5 +279,53 @@ class WorldToolHostSplitTest {
                 src.contains("heightIn(max = $oldCap)"),
             )
         }
+    }
+
+    @Test
+    fun sharedMediaSheetComposesOutsideBottomCenterHudGuardAndStaysZenGated() {
+        val worldSrc = readAppSource("app/linkpoint/viewer/ui/WorldScreen.kt")
+        val bottomCenterGuard =
+            "if (!zenMode && (isSeated || banner != null || pick != null || dockedToolActive)) {"
+        val bottomCenterBlock = extractBalancedBraceBlock(worldSrc, bottomCenterGuard)
+
+        assertFalse(
+            "SharedMediaSheet must not compose inside the bottom-center HUD guard",
+            bottomCenterBlock.contains("SharedMediaSheet("),
+        )
+        assertFalse(
+            "sharedMediaTarget must not be gated by the bottom-center HUD guard",
+            bottomCenterBlock.contains("sharedMediaTarget?.let"),
+        )
+
+        val afterBottomCenter = worldSrc
+            .substringAfter(bottomCenterBlock)
+            .substringBefore("// Floating 3D Mini-Map HUD")
+        val zenGatedSharedMediaBlock = extractBalancedBraceBlock(afterBottomCenter, "if (!zenMode) {")
+        assertTrue(
+            "Hoisted SharedMediaSheet must remain gated by !zenMode before WorldMinimapHud",
+            zenGatedSharedMediaBlock.contains("sharedMediaTarget?.let") &&
+                zenGatedSharedMediaBlock.contains("SharedMediaSheet("),
+        )
+    }
+
+    private fun extractBalancedBraceBlock(source: String, startToken: String): String {
+        val startIdx = source.indexOf(startToken)
+        assertTrue("Expected token '$startToken' in source", startIdx >= 0)
+        val openBraceIdx = source.indexOf('{', startIdx)
+        assertTrue("Expected opening brace after '$startToken'", openBraceIdx >= 0)
+        var depth = 0
+        for (i in openBraceIdx until source.length) {
+            when (source[i]) {
+                '{' -> depth++
+
+                '}' -> {
+                    depth--
+                    if (depth == 0) {
+                        return source.substring(startIdx, i + 1)
+                    }
+                }
+            }
+        }
+        error("Unbalanced braces starting at '$startToken'")
     }
 }
