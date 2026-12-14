@@ -580,6 +580,7 @@ object RenderBackendProbe {
         preloadedCorePayloads: Map<String, PreparedMaterialPayload>? = null,
         deferOptionalMaterials: Boolean = preloadedCorePayloads != null,
         filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.DEFAULT,
+        memoryBudgetProfile: app.linkpoint.viewer.MemoryBudgetProfile = app.linkpoint.viewer.MemoryBudgetProfile.forAndroidContext(context),
         deviceTier: DeviceTier = DeviceTier.STANDARD,
     ): Pair<WorldRenderEngine, RenderBackendStatus> {
         val (major, minor) = detectDeviceGlEsVersion(context)
@@ -606,6 +607,7 @@ object RenderBackendProbe {
                 predictivePreloader = predictivePreloader,
                 sharedPool = sharedResourcePool,
                 legacyMaterialFetcher = legacyMaterialFetcher,
+                memoryBudgetProfile = memoryBudgetProfile,
             )
             return gles to preFlight
         }
@@ -624,6 +626,7 @@ object RenderBackendProbe {
                 preloadedCorePayloads = preloadedCorePayloads,
                 deferOptionalMaterials = deferOptionalMaterials,
                 requestedFilamentApi = preFlight.activeFilamentApi,
+                memoryBudgetProfile = memoryBudgetProfile,
                 deviceTier = deviceTier,
             )
             val resolvedStatus = filament.vulkanFallbackReason?.let { reason ->
@@ -659,6 +662,7 @@ object RenderBackendProbe {
                 predictivePreloader = predictivePreloader,
                 sharedPool = sharedResourcePool,
                 legacyMaterialFetcher = legacyMaterialFetcher,
+                memoryBudgetProfile = memoryBudgetProfile,
             )
             gles to fallbackStatus
         }
