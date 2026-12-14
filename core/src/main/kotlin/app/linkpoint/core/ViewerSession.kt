@@ -3404,6 +3404,10 @@ class ViewerSession(
                     val effects = rlva.processCommand(m.sourceId, m.fromName, m.message)
                     _rlvaRestrictions.value = rlva.activeRestrictions()
                     _rlvaVisionSphere.value = rlva.visionSphereState()
+                    if (!rlva.canFly() && (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L || _locomotion.value.isFlying)) {
+                        clearFlightState(clearPending = true)
+                        if (_state.value == ConnectionState.CONNECTED) sendAgentUpdate()
+                    }
                     dispatchRlvaEffects(effects)
                     return
                 }
@@ -16545,8 +16549,9 @@ class ViewerSession(
             horizDist
         }
         val yaw = if (horizDist > 0.05f) kotlin.math.atan2(dy.toDouble(), dx.toDouble()).toFloat() else bodyYaw
-        val wasFlying = _isFlying.value || (controlFlags and AgentControl.FLY) != 0L
-        val verticalArrived = !hasTargetZ || kotlin.math.abs(dz) <= AUTOPILOT_ARRIVAL_Z_TOLERANCE
+        val canFly = rlva.canFly()
+        val wasFlying = canFly && (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L)
+        val verticalArrived = !canFly || !hasTargetZ || kotlin.math.abs(dz) <= AUTOPILOT_ARRIVAL_Z_TOLERANCE
 
         when (ap) {
             is AutoPilotState.WalkingTo -> {
@@ -16575,7 +16580,7 @@ class ViewerSession(
             }
         }
 
-        val shouldFly = wasFlying || (hasTargetZ && kotlin.math.abs(dz) > AUTOPILOT_ARRIVAL_Z_TOLERANCE)
+        val shouldFly = canFly && (wasFlying || (hasTargetZ && kotlin.math.abs(dz) > AUTOPILOT_ARRIVAL_Z_TOLERANCE))
         val up = when {
             shouldFly && dz > AUTOPILOT_VERTICAL_THRUST_Z -> 1
             shouldFly && dz < -AUTOPILOT_VERTICAL_THRUST_Z -> -1
@@ -17106,11 +17111,12 @@ class ViewerSession(
             cancelPendingSit()
         }
         val scriptCtrl = _scriptControls.value
+        val effectiveFly = fly && !_isSeated.value && rlva.canFly()
         val prevFlying = _isFlying.value
-        if (fly != prevFlying) {
-            pendingFlyState = fly
+        if (effectiveFly != prevFlying) {
+            pendingFlyState = effectiveFly
             pendingFlyUntilMs = clock() + FLY_TRANSITION_GRACE_MS
-            _isFlying.value = fly
+            _isFlying.value = effectiveFly
         }
         var f = 0L
         if (forward > 0) {
@@ -17135,7 +17141,7 @@ class ViewerSession(
             f = f or AgentControl.YAW_NEG
             if (!scriptCtrl.isBlocked(AgentControl.YAW_NEG)) f = f or AgentControl.TURN_RIGHT
         }
-        if (fly) f = f or AgentControl.FLY
+        if (effectiveFly) f = f or AgentControl.FLY
         if (mouselook) f = f or AgentControl.MOUSELOOK
         val forwardBlocked = (forward > 0 && scriptCtrl.isBlocked(AgentControl.AT_POS)) ||
             (forward < 0 && scriptCtrl.isBlocked(AgentControl.AT_NEG))
@@ -17158,7 +17164,7 @@ class ViewerSession(
         if (fastRequested) {
             if (localForward != 0) f = f or AgentControl.FAST_AT
             if (localStrafe != 0) f = f or AgentControl.FAST_LEFT
-            if (fly && localUp != 0) f = f or AgentControl.FAST_UP
+            if (effectiveFly && localUp != 0) f = f or AgentControl.FAST_UP
         }
 
         if (primaryFire) {
@@ -17178,14 +17184,14 @@ class ViewerSession(
         bodyYaw = yaw
         val seated = _isSeated.value
         val groundSitting = _isGroundSitting.value
-        val clearPosture = fly || seated || groundSitting
+        val clearPosture = effectiveFly || seated || groundSitting
         _locomotion.update { cur ->
             AoLocomotionState(
                 forward = localForward,
                 strafe = localStrafe,
                 up = localUp,
                 turn = localTurn,
-                isFlying = fly,
+                isFlying = effectiveFly,
                 isRunning = runActive,
                 isSeated = seated,
                 isGroundSitting = groundSitting,
