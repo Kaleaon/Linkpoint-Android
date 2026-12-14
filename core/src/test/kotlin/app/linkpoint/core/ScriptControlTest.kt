@@ -27,9 +27,9 @@ import java.nio.ByteOrder
 import java.util.UUID
 
 /**
- * Script control capture wire protocol (`ScriptControlChange` Low 193, `ForceScriptControlRelease`
- * Low 192, `AgentControl` bits 28-31) and `ViewerSession` state, locomotion suppression, primary
- * fire edge transitions, release, and lifecycle cleanup.
+ * Script control capture wire protocol (`ScriptControlChange` Low 189, `ForceScriptControlRelease`
+ * Low 192, `ScriptAnswerYes` Low 132, `AgentControl` bits 28-31) and `ViewerSession` state,
+ * locomotion suppression, primary fire edge transitions, release, and lifecycle cleanup.
  */
 class ScriptControlTest {
 
@@ -48,12 +48,15 @@ class ScriptControlTest {
     @Test
     fun scriptControlWireIdsAndAgentControlBitsMatchMessageTemplate() {
         // message_template.msg:
+        //   ScriptAnswerYes           Low 132 NotTrusted Unencoded (0xFFFF0084)
+        //   ScriptControlChange       Low 189 Trusted    Unencoded (0xFFFF00BD)
         //   ForceScriptControlRelease Low 192 NotTrusted Unencoded (0xFFFF00C0)
-        //   ScriptControlChange       Low 193 Trusted    Unencoded (0xFFFF00C1)
+        val wire132 = 0xFFFF0084L.toInt()
+        val wire189 = 0xFFFF00BDL.toInt()
         val wire192 = 0xFFFF00C0L.toInt()
-        val wire193 = 0xFFFF00C1L.toInt()
+        assertEquals(wire132, Msg.ScriptAnswerYes)
+        assertEquals(wire189, Msg.ScriptControlChange)
         assertEquals(wire192, Msg.ForceScriptControlRelease)
-        assertEquals(wire193, Msg.ScriptControlChange)
 
         // AgentControl bits 28..31 (llagentconstants.h)
         assertEquals(1L shl 28, AgentControl.LBUTTON_DOWN)
@@ -69,11 +72,11 @@ class ScriptControlTest {
         val changePacket = PacketCodec.encode(
             1,
             0,
-            wire193,
+            wire189,
             controlChangeBody(Triple(true, AgentControl.AT_POS or AgentControl.ML_LBUTTON_DOWN, false)),
         )
         assertArrayEquals(
-            byteArrayOf(0xFF.toByte(), 0xFF.toByte(), 0x00, 0xC1.toByte()),
+            byteArrayOf(0xFF.toByte(), 0xFF.toByte(), 0x00, 0xBD.toByte()),
             changePacket.copyOfRange(6, 10),
         )
         val decodedChange = PacketCodec.decode(changePacket)
@@ -97,6 +100,27 @@ class ScriptControlTest {
         assertEquals(agentId, r.uuid())
         assertEquals(sessionId, r.uuid())
         assertEquals(0, r.remaining)
+
+        val taskId = UUID.randomUUID()
+        val itemId = UUID.randomUUID()
+        val questions = 0x10 or 0x04
+        val answer = Messages.scriptAnswerYes(agentId, sessionId, taskId, itemId, questions)
+        assertEquals(wire132, answer.id)
+        assertTrue(answer.reliable)
+        val answerPacket = PacketCodec.encode(3, 0, answer.id, answer.body)
+        assertArrayEquals(
+            byteArrayOf(0xFF.toByte(), 0xFF.toByte(), 0x00, 0x84.toByte()),
+            answerPacket.copyOfRange(6, 10),
+        )
+        val decodedAnswer = PacketCodec.decode(answerPacket)
+        assertEquals(wire132, decodedAnswer.messageId)
+        val rAnswer = WireReader(decodedAnswer.body)
+        assertEquals(agentId, rAnswer.uuid())
+        assertEquals(sessionId, rAnswer.uuid())
+        assertEquals(taskId, rAnswer.uuid())
+        assertEquals(itemId, rAnswer.uuid())
+        assertEquals(questions, rAnswer.s32())
+        assertEquals(0, rAnswer.remaining)
     }
 
     @Test

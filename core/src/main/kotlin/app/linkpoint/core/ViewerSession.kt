@@ -819,7 +819,7 @@ class ViewerSession(
     val scriptPermissions: StateFlow<List<ScriptPermissionPrompt>> = _scriptPermissions
     private val _scriptControls = MutableStateFlow(ScriptControlState.NONE)
 
-    /** Active script-captured avatar controls from simulator `ScriptControlChange` (Low 193). */
+    /** Active script-captured avatar controls from simulator `ScriptControlChange` (Low 189). */
     val scriptControls: StateFlow<ScriptControlState> = _scriptControls
 
     /** Coordinates Avatar Health recovery actions (stop animations, revoke permissions, refresh attachments, rebake). */
