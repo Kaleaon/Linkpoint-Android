@@ -172,16 +172,18 @@ android {
         compose = true
         buildConfig = true
     }
-    bundle {
-        language {
-            enableSplit = false
-        }
-    }
 
     androidResources {
         generateLocaleConfig = true
     }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    bundle {
+        language {
+            // Keep all language resources packaged so the in-app language picker works
+            // offline without Play Core dynamic language splits.
+            enableSplit = false
+        }
+    }
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.all { test ->

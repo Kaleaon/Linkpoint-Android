@@ -29,6 +29,11 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getString("layout", "polished") ?: "polished"
         set(v) = sp.edit { putString("layout", v) }
 
+    /** Persisted BCP-47 language tag, or empty string for System default. */
+    var appLanguageTag: String
+        get() = sp.getString(KEY_APP_LANGUAGE_TAG, "") ?: ""
+        set(v) = sp.edit { putString(KEY_APP_LANGUAGE_TAG, v) }
+
     /** Persisted BCP-47 language tags for per-app locale wrapping on API 26–32 (empty = system default). */
     var appLocaleTags: String
         get() = sp.getString(KEY_APP_LOCALE_TAGS, "") ?: ""
@@ -353,6 +358,7 @@ class Prefs(private val sp: SharedPreferences) {
         private const val MCP_BEARER_TOKEN = "mcp_bearer_token"
         private const val MCP_RELAY_TOKEN = "mcp_relay_token"
         const val KEY_KEEP_WIFI_ON = "keep_wifi_on"
+        const val KEY_APP_LANGUAGE_TAG = "app_language_tag"
         const val KEY_APP_LOCALE_TAGS = "app_locale_tags"
         const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"
         const val KEY_BIOMETRIC_PAYMENT_THRESHOLD = "biometric_payment_threshold_linden"
@@ -368,6 +374,10 @@ class Prefs(private val sp: SharedPreferences) {
         internal const val KEY_NOTIFY_TONE_PREFIX = "notify_tone_"
         internal const val KEY_NOTIFY_REVISION_PREFIX = "notify_channel_rev_"
         internal const val KEY_NOTIFY_CHAT_BUBBLES = "notify_chat_bubbles"
+
+        fun readAppLanguageTag(context: Context): String = context.getSharedPreferences("linkpoint", Context.MODE_PRIVATE)
+            .getString(KEY_APP_LANGUAGE_TAG, "")
+            .orEmpty()
     }
 
     fun loadCustomGrids(): List<Grid> = Grid.decodeCustomList(sp.getString("custom_grids", null))

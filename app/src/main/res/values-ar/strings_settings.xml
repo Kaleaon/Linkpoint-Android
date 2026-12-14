@@ -538,4 +538,13 @@
     <string name="settings_auto_send_dictated_chat_title">إرسال الرسائل المُملاة تلقائياً</string>
     <string name="settings_auto_send_dictated_chat_summary_on">مفعّل — يُرسل الإملاء الصوتي في شريط الدردشة ثلاثية الأبعاد فوراً عند انتهاء التعرف</string>
     <string name="settings_auto_send_dictated_chat_summary_off">متوقف — يبقى النص المُملى في شريط الدردشة لمراجعته قبل الإرسال</string>
+    <string name="settings_language_title">اللغة</string>
+    <string name="settings_language_close_cd">إغلاق منتقي اللغة</string>
+    <string name="settings_language_search_placeholder">البحث عن اللغات</string>
+    <string name="settings_language_clear_search_cd">مسح بحث اللغة</string>
+    <string name="settings_language_system_default">افتراضي النظام</string>
+    <string name="settings_language_system_default_summary">افتراضي النظام (%1$s)</string>
+    <string name="settings_language_selected_cd">محدد</string>
+    <string name="settings_language_no_results">لا توجد لغات تطابق \"%1$s\".</string>
+    <string name="settings_language_change_action">تغيير اللغة</string>
 </resources>

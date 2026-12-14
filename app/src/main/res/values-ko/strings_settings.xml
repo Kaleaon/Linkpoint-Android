@@ -503,4 +503,13 @@
     <string name="settings_auto_send_dictated_chat_title">음성 입력 메시지 자동 전송</string>
     <string name="settings_auto_send_dictated_chat_summary_on">사용 — 3D 채팅 바의 음성 입력이 인식 완료 즉시 전송됩니다</string>
     <string name="settings_auto_send_dictated_chat_summary_off">꺼짐 — 전송 전에 검토할 수 있도록 음성 입력 텍스트가 채팅 바에 유지됩니다</string>
+    <string name="settings_language_title">언어</string>
+    <string name="settings_language_close_cd">언어 선택기 닫기</string>
+    <string name="settings_language_search_placeholder">언어 검색</string>
+    <string name="settings_language_clear_search_cd">언어 검색 지우기</string>
+    <string name="settings_language_system_default">시스템 기본값</string>
+    <string name="settings_language_system_default_summary">시스템 기본값 (%1$s)</string>
+    <string name="settings_language_selected_cd">선택됨</string>
+    <string name="settings_language_no_results">\"%1$s\"와 일치하는 언어가 없습니다.</string>
+    <string name="settings_language_change_action">언어 변경</string>
 </resources>
