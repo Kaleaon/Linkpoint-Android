@@ -716,4 +716,7 @@
     <string name="teleport_maturity_raise_and_retry">Augmenter le niveau et réessayer</string>
     <string name="teleport_maturity_raising">Mise à jour du niveau…</string>
     <string name="teleport_maturity_settings">Paramètres de maturité</string>
+    <string name="offline_grid_cached_grids_title">Grilles en cache</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · Actif</string>
+    <string name="offline_grid_cached_grids_cleared_notice">Cache vidé pour %1$s.</string>
 </resources>
