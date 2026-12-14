@@ -54,6 +54,7 @@ import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
@@ -63,7 +64,6 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.launch
-import java.util.Locale
 import java.util.UUID
 
 /**
@@ -754,13 +754,8 @@ fun GridSearchScreen(host: ViewerHost) {
                             }
                             SearchResultCard(
                                 title = parcel.name,
-                                subtitle = String.format(
-                                    Locale.US,
-                                    "L$%,d · %,d m² · %s",
-                                    parcel.salePrice,
-                                    parcel.actualArea,
-                                    listingKind,
-                                ),
+                                subtitle = "${LocaleFormatters.formatLinden(parcel.salePrice, template = "L$%s")} · " +
+                                    "${LocaleFormatters.formatInteger(parcel.actualArea)} m² · $listingKind",
                                 actionLabel = "Inspect",
                                 onAction = openLandInspector,
                             )
