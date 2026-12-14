@@ -52,6 +52,7 @@ class TerrainDetailLifecycleTest {
         val ids = arrayOfNulls<UUID>(4)
         val isPreview = BooleanArray(4)
         val samplerBindings = Array<FakeTex>(4) { white }
+        val unboundIds = mutableListOf<UUID>()
         var detailUseUpdates = 0
 
         val cache = mutableMapOf<UUID, Pair<FakeTex, Boolean>>(
@@ -69,6 +70,7 @@ class TerrainDetailLifecycleTest {
                 resolveTexture = { cache[it] },
                 bindSlot = { slot, texture -> samplerBindings[slot] = texture },
                 updateDetailUse = { detailUseUpdates++ },
+                onUnbindTexture = { unboundIds.add(it) },
             )
         }
 
@@ -80,6 +82,7 @@ class TerrainDetailLifecycleTest {
         assertEquals(uuidA, ids[0])
         assertFalse(isPreview[0])
         assertEquals(1, detailUseUpdates)
+        assertTrue(unboundIds.isEmpty())
 
         // Region teleport: slot 0 changes to uuidE which is still downloading (not in cache yet).
         tick(listOf(uuidE, FaceAppearance.NULL_ID, FaceAppearance.NULL_ID, FaceAppearance.NULL_ID))
@@ -88,6 +91,7 @@ class TerrainDetailLifecycleTest {
         assertSame("Sampler must reset to fallback white texture", white, samplerBindings[0])
         assertEquals(uuidE, ids[0])
         assertEquals(2, detailUseUpdates)
+        assertEquals(listOf(uuidA), unboundIds)
 
         // New region texture finishes uploading.
         cache[uuidE] = texE to false
@@ -97,6 +101,7 @@ class TerrainDetailLifecycleTest {
         assertSame(texE, samplerBindings[0])
         assertEquals(uuidE, ids[0])
         assertEquals(3, detailUseUpdates)
+        assertEquals(listOf(uuidA), unboundIds)
 
         // Slot becomes NULL_ID -> resets to fallback.
         tick(listOf(FaceAppearance.NULL_ID, FaceAppearance.NULL_ID, FaceAppearance.NULL_ID, FaceAppearance.NULL_ID))
@@ -106,6 +111,7 @@ class TerrainDetailLifecycleTest {
         assertNull(ids[0])
         assertFalse(isPreview[0])
         assertEquals(4, detailUseUpdates)
+        assertEquals(listOf(uuidA, uuidE), unboundIds)
     }
 
     @Test

@@ -188,6 +188,16 @@ fun WorldActionSheet(
             if (rlvaEnabled) session.rlva.maxTouchDistanceMeters() else null
         }
     val touchBlockedByRlva = maxTouchDist != null && hit.distance > maxTouchDist
+    val canSitByRlva =
+        remember(rlvaEnabled, rlvaRestrictions) {
+            !rlvaEnabled || session.rlva.canSit()
+        }
+    val maxSitDist =
+        remember(rlvaEnabled, rlvaRestrictions) {
+            if (rlvaEnabled) session.rlva.maxSitDistanceMeters() else null
+        }
+    val sitTooFarByRlva = maxSitDist != null && hit.distance > maxSitDist + 1e-3f
+    val sitBlockedByRlva = !canSitByRlva || sitTooFarByRlva
     val cs = MaterialTheme.colorScheme
 
     val obj = hit.obj
@@ -481,7 +491,7 @@ fun WorldActionSheet(
                 }
             } else {
                 val touchLabel = props?.touchName?.takeIf { it.isNotBlank() } ?: "Touch"
-                val sitLabel = props?.sitName?.takeIf { it.isNotBlank() } ?: "Sit"
+                val sitLabel = props?.sitName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_world_sit)
 
                 if (mediaFace != null) {
                     val activeMediaUrl = SharedMediaLogic.activeUrlFor(mediaFace.entry, mediaImpl)
@@ -567,7 +577,7 @@ fun WorldActionSheet(
                     )
                     if (isSeated) {
                         ThemedHudChip(
-                            label = "Stand",
+                            label = stringResource(R.string.world_world_action_stand),
                             icon = Icons.Filled.EventSeat,
                             active = true,
                             accent = cs.tertiary,
@@ -582,18 +592,29 @@ fun WorldActionSheet(
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_stand"),
                         )
-                    } else if (targetId != null) {
+                    }
+                    if (targetId != null) {
                         ThemedHudChip(
                             label = sitLabel,
                             icon = Icons.Filled.EventSeat,
+                            enabled = !sitBlockedByRlva,
+                            stateDescription = if (sitBlockedByRlva) stringResource(R.string.world_rlva_locked_state) else null,
                             onClick = {
-                                var ok = false
-                                if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
-                                        val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
-                                        ok = session.sitOn(targetId, sitOffset)
+                                if (sitBlockedByRlva) {
+                                    statusMsg = if (sitTooFarByRlva) {
+                                        "Sit blocked by RLVa (max %.1f m)".format(maxSitDist)
+                                    } else {
+                                        "Sit blocked by RLVa"
                                     }
-                                ) {
-                                    statusMsg = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
+                                } else {
+                                    var ok = false
+                                    if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                                            val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
+                                            ok = session.sitOn(targetId, sitOffset)
+                                        }
+                                    ) {
+                                        statusMsg = if (ok) "Sitting on $displayName" else "Sit blocked by RLVa"
+                                    }
                                 }
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_sit"),
@@ -664,6 +685,29 @@ fun WorldActionSheet(
                                 )
                             },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_pay"),
+                        )
+                    }
+                }
+                if (!isSeated && targetId != null && sitBlockedByRlva) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.testTag("world_action_sit_rlva_notice"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Block,
+                            contentDescription = null,
+                            tint = cs.tertiary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = if (sitTooFarByRlva) {
+                                stringResource(R.string.world_action_sit_blocked_rlva_max, maxSitDist)
+                            } else {
+                                stringResource(R.string.world_action_sit_blocked_rlva)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.tertiary,
                         )
                     }
                 }
@@ -1347,7 +1391,8 @@ fun ObjectDetailsDialog(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_stand"),
                         variant = ThemedButtonVariant.OUTLINED,
                     ) { Text(stringResource(R.string.world_world_action_stand)) }
-                } else if (targetId != null) {
+                }
+                if (targetId != null) {
                     ThemedButton(
                         onClick = {
                             val sitOffset = WorldPicker.localSitOffset(hit, session.scene)
@@ -1356,7 +1401,7 @@ fun ObjectDetailsDialog(
                         },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("object_dialog_sit"),
                         variant = ThemedButtonVariant.OUTLINED,
-                    ) { Text(props?.sitName?.takeIf { it.isNotBlank() } ?: "Sit") }
+                    ) { Text(props?.sitName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.world_world_sit)) }
                 }
 
                 if (props?.isForSale == true) {

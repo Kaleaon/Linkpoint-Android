@@ -548,7 +548,77 @@ class AndroidSoundBackendBinauralTest {
 
     // ---- Test doubles ----
 
+    @Test
+    fun `trimMemory evicts idle pcmCache entries while preserving active playing sounds`() {
+        val clipBytes = 2_000 * 4L // 8,000 bytes per clip
+        val harness = BinauralHarness(maxPcmCacheBytes = clipBytes * 4L)
+        try {
+            val activeId = UUID.randomUUID()
+            val idle1 = UUID.randomUUID()
+            val idle2 = UUID.randomUUID()
+            val idle3 = UUID.randomUUID()
+            val pcm = FloatArray(2_000) { 0.25f }
+
+            harness.seedSound(activeId, fakeOggVorbis(), pcm)
+            harness.seedSound(idle1, fakeOggVorbis(), pcm)
+            harness.seedSound(idle2, fakeOggVorbis(), pcm)
+            harness.seedSound(idle3, fakeOggVorbis(), pcm)
+
+            // Play active looping sound + 3 short one-shot sounds that finish and become idle in pcmCache.
+            harness.backend.play(channel = 1, soundId = activeId, loop = true, left = 1f, right = 1f)
+            harness.backend.play(channel = 2, soundId = idle1, loop = false, left = 1f, right = 1f)
+            harness.backend.play(channel = 3, soundId = idle2, loop = false, left = 1f, right = 1f)
+            harness.backend.play(channel = 4, soundId = idle3, loop = false, left = 1f, right = 1f)
+
+            harness.awaitFinishedChannel(2)
+            harness.awaitFinishedChannel(3)
+            harness.awaitFinishedChannel(4)
+            assertEquals(4, harness.backend.pcmCacheEntryCountForTesting())
+            assertEquals(clipBytes * 4L, harness.backend.pcmCacheBytesForTesting())
+
+            // Non-aggressive trim reduces cache down to <= 50% of maxPcmCacheBytes.
+            harness.backend.trimMemory(aggressive = false)
+            assertTrue(
+                "Non-aggressive trim must shrink pcmCacheBytes (${harness.backend.pcmCacheBytesForTesting()}) <= ${clipBytes * 2L}",
+                harness.backend.pcmCacheBytesForTesting() <= clipBytes * 2L,
+            )
+
+            // Aggressive trim evicts all remaining idle entries while keeping the active looping sound.
+            harness.backend.trimMemory(aggressive = true)
+            assertEquals(1, harness.backend.pcmCacheEntryCountForTesting())
+            assertEquals(clipBytes, harness.backend.pcmCacheBytesForTesting())
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun `scaled maxPcmCacheBytes evicts oldest idle PCM buffers on insert`() {
+        val clipBytes = 2_000 * 4L // 8,000 bytes per clip
+        val harness = BinauralHarness(maxPcmCacheBytes = clipBytes * 2L)
+        try {
+            val pcm = FloatArray(2_000) { 0.2f }
+            val ids = List(4) { UUID.randomUUID() }
+            ids.forEachIndexed { idx, id ->
+                harness.seedSound(id, fakeOggVorbis(), pcm)
+                harness.backend.play(channel = idx + 1, soundId = id, loop = false, left = 1f, right = 1f)
+                harness.awaitFinishedChannel(idx + 1)
+            }
+            assertTrue(
+                "PCM cache bytes (${harness.backend.pcmCacheBytesForTesting()}) must stay <= ${clipBytes * 2L}",
+                harness.backend.pcmCacheBytesForTesting() <= clipBytes * 2L,
+            )
+            assertTrue(
+                "PCM cache entries (${harness.backend.pcmCacheEntryCountForTesting()}) must stay <= 2",
+                harness.backend.pcmCacheEntryCountForTesting() <= 2,
+            )
+        } finally {
+            harness.close()
+        }
+    }
+
     private class BinauralHarness(
+        maxPcmCacheBytes: Long = AndroidSoundBackend.DEFAULT_MAX_PCM_CACHE_BYTES,
         private val beforeDecode: (UUID?) -> Unit = {},
     ) {
         val dir: File = Files.createTempDirectory("android-sound-binaural-test").toFile()
@@ -621,6 +691,7 @@ class AndroidSoundBackendBinauralTest {
             callbackScheduler = scheduler,
             ioExecutor = ioExecutor,
             shutdownIoExecutorOnRelease = true,
+            maxPcmCacheBytes = maxPcmCacheBytes,
         ).also { b ->
             b.onFinished = { ch ->
                 finishedChannels += ch
