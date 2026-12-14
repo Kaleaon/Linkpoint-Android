@@ -906,6 +906,91 @@ class SharedTextureCacheCoordinatorTest {
     }
 
     @Test
+    fun `flushCachedTextures evicts all asset textures via destroyEvictedTexture, preserves media, and resets residency`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
+                )
+
+            val assetId1 = UUID.randomUUID()
+            val assetId2 = UUID.randomUUID()
+            val queuedId = UUID.randomUUID()
+            val mediaId = UUID.randomUUID()
+            val texData = sampleTexture(32)
+            pool.putTexture(assetId1, texData)
+            pool.putTexture(assetId2, texData)
+            pool.putTexture(queuedId, texData)
+
+            coordinator.beginFrameBudget()
+            val h1Linear = coordinator.get(assetId1, colorSpace = TextureColorSpace.LINEAR)
+            val h1Srgb = coordinator.get(assetId1, colorSpace = TextureColorSpace.SRGB)
+            val h2Linear = coordinator.get(assetId2, colorSpace = TextureColorSpace.LINEAR)
+            assertNotNull(h1Linear)
+            assertNotNull(h1Srgb)
+            assertNotNull(h2Linear)
+
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(8, 8), 0xFF112233.toInt(), clearFirst = false))
+            val mediaHandle = coordinator.peekResident(mediaId)
+            assertNotNull(mediaHandle)
+            val expectedMediaBytes = 8L * 8L * 4L
+
+            coordinator.enqueuePriorityLocal(
+                id = queuedId,
+                priorityTier = PriorityTextureLoadQueue.TIER_SELF_AVATAR,
+                distanceSq = 1f,
+                targetMaxDimension = 512,
+                highPriority = true,
+            )
+
+            assertTrue(coordinator.textureBytesUsed > 0L)
+            assertTrue(coordinator.isResidentFull(assetId1, TextureColorSpace.LINEAR))
+            assertTrue(coordinator.isResidentFull(assetId1, TextureColorSpace.SRGB))
+            assertTrue(coordinator.isResidentFull(assetId2, TextureColorSpace.LINEAR))
+            assertTrue(coordinator.isResidentFull(mediaId))
+
+            coordinator.flushCachedTextures()
+
+            // Every cached asset texture (both color spaces) must be destroyed via destroyEvictedTexture.
+            assertEquals(3, backend.destroyEvents.size)
+            assertTrue(backend.destroyEvents.all { it.kind == "evicted" && it.replacement == null })
+            val destroyedHandles = backend.destroyEvents.map { it.oldHandle }.toSet()
+            assertEquals(setOf(h1Linear, h1Srgb, h2Linear), destroyedHandles)
+
+            // Asset residency and byte accounting must be fully reset.
+            assertEquals(0L, coordinator.textureBytesUsed)
+            assertNull(coordinator.peekResident(assetId1, TextureColorSpace.LINEAR))
+            assertNull(coordinator.peekResident(assetId1, TextureColorSpace.SRGB))
+            assertNull(coordinator.peekResident(assetId2, TextureColorSpace.LINEAR))
+            assertFalse(coordinator.isResidentFull(assetId1))
+            assertFalse(coordinator.isResidentFull(assetId1, TextureColorSpace.LINEAR))
+            assertFalse(coordinator.isResidentFull(assetId1, TextureColorSpace.SRGB))
+            assertFalse(coordinator.isResidentFull(assetId2))
+
+            // Queued pre-flush uploads must be cleared.
+            coordinator.beginFrameBudget()
+            assertTrue(coordinator.drainPriorityQueueAndCollectUploaded().isEmpty())
+            assertNull(coordinator.peekResident(queuedId))
+
+            // Active media textures must stay intact.
+            assertSame(mediaHandle, coordinator.peekResident(mediaId))
+            assertTrue(coordinator.isResidentFull(mediaId))
+            assertEquals(expectedMediaBytes, coordinator.mediaTextureBytesUsed)
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun `queuedHints pruned after full resolution upload via local queue and shared pool`() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val pool = SharedRenderResourcePool()

@@ -314,8 +314,11 @@ class Lazy3dInitAndIdlePauseTest {
         assertTrue("WorldScreen must call NativeGraphicsLoader.ensureInitialized before evaluatePreFlight", wsInitIdx in 1 until wsProbeIdx)
 
         val psInitIdx = planetScreen.indexOf("NativeGraphicsLoader.ensureInitialized(host.bugReporter)")
-        val psErrIdx = planetScreen.indexOf("FilamentRuntimeState.initError")
-        assertTrue("PlanetScreen must call NativeGraphicsLoader.ensureInitialized before reading FilamentRuntimeState.initError", psInitIdx in 1 until psErrIdx)
+        val psProbeIdx = planetScreen.indexOf("RenderBackendProbe.createPlanetRendererWithFallback(")
+        assertTrue(
+            "PlanetScreen must call NativeGraphicsLoader.ensureInitialized before creating/probing the planet renderer",
+            psInitIdx in 1 until psProbeIdx,
+        )
 
         // PiP policy remains intact in WorldScreen while hidden tabs always call renderer.stop().
         assertTrue(worldScreen.contains("PictureInPicturePolicy.shouldRenderWorldViewport("))
