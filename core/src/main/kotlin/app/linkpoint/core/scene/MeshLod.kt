@@ -35,8 +35,21 @@ object MeshLod {
     /** Minimum `RenderVolumeLODFactor` (`llappviewer.cpp:570`). */
     const val MIN_LOD_FACTOR = 0.01f
 
+    /** Hysteresis band fraction (10%) applied around threshold crossings when [currentDetail] is known. */
+    const val HYSTERESIS_MARGIN = 0.10f
+
     /** LOD header keys in `LlMesh` order, indexed by viewer detail (0 = lowest). */
     val LOD_NAMES = listOf("lowest_lod", "low_lod", "medium_lod", "high_lod")
+
+    /**
+     * Resolve a viewer detail index (0 = lowest, 3 = highest) from an `LlMesh`
+     * header key, or `null` if [lodName] is null or unrecognized.
+     */
+    fun detailFromName(lodName: String?): Int? {
+        if (lodName == null) return null
+        val idx = LOD_NAMES.indexOf(lodName)
+        return if (idx >= 0) idx else null
+    }
 
     /**
      * The viewer detail (0 = lowest, 3 = highest) for an object [distance]
@@ -44,27 +57,57 @@ object MeshLod {
      * given `RenderVolumeLODFactor`. A non-positive or NaN distance means the
      * camera is inside the object: highest detail. A zero radius subtends
      * nothing: lowest detail.
+     *
+     * When [currentDetail] is provided (in `0..3`), a [HYSTERESIS_MARGIN] (10%)
+     * band around each threshold prevents oscillation when an object sits near
+     * a LOD boundary.
      */
-    fun selectDetail(distance: Float, radius: Float, lodFactor: Float = DEFAULT_LOD_FACTOR): Int {
+    fun selectDetail(
+        distance: Float,
+        radius: Float,
+        lodFactor: Float = DEFAULT_LOD_FACTOR,
+        currentDetail: Int? = null,
+    ): Int {
         if (distance <= 0f || distance.isNaN()) return 3
         if (radius <= 0f || radius.isNaN()) return 0
         val factor = maxOf(lodFactor, MIN_LOD_FACTOR)
+        val rawTan = factor * radius / distance
         // ll_round(tan_angle, 0.01f): round to the nearest hundredth first —
         // the rounding moves the effective boundaries (e.g. tan 0.0345 rounds
         // to 0.03, so detail 0 holds a little past the raw 0.03 threshold).
-        val tan = round(factor * radius / distance * 100f) / 100f
-        return when {
+        val tan = round(rawTan * 100f) / 100f
+        val rawDetail = when {
             tan <= DETAIL_THRESHOLDS[0] -> 0
             tan <= DETAIL_THRESHOLDS[1] -> 1
             tan <= DETAIL_THRESHOLDS[2] -> 2
             else -> 3
         }
+        if (currentDetail != null && currentDetail in 0..3 && rawDetail != currentDetail) {
+            if (rawDetail > currentDetail) {
+                var detail = currentDetail
+                while (detail < rawDetail && rawTan > DETAIL_THRESHOLDS[detail] * (1f + HYSTERESIS_MARGIN)) {
+                    detail++
+                }
+                return detail
+            } else {
+                var detail = currentDetail
+                while (detail > rawDetail && rawTan < DETAIL_THRESHOLDS[detail - 1] * (1f - HYSTERESIS_MARGIN)) {
+                    detail--
+                }
+                return detail
+            }
+        }
+        return rawDetail
     }
 
     /** The `LlMesh` header key for a viewer [detail] (0 = lowest, 3 = highest). */
     fun lodName(detail: Int): String = LOD_NAMES[detail.coerceIn(0, 3)]
 
     /** The `LlMesh` header key for an object [distance] metres away. */
-    fun selectLodName(distance: Float, radius: Float, lodFactor: Float = DEFAULT_LOD_FACTOR): String =
-        lodName(selectDetail(distance, radius, lodFactor))
+    fun selectLodName(
+        distance: Float,
+        radius: Float,
+        lodFactor: Float = DEFAULT_LOD_FACTOR,
+        currentLod: String? = null,
+    ): String = lodName(selectDetail(distance, radius, lodFactor, detailFromName(currentLod)))
 }

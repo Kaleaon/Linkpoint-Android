@@ -90,11 +90,14 @@ material {
         { type : float,  name : uProjFalloff },
         { type : float,  name : uProjSize },
         { type : float3, name : uProjCenter },
-        // Shadow factor for the diffuse term only (spotLightF:319 multiplies
-        // the diffuse by shadow; :330 leaves the ambiance unshadowed).
-        // Always 1.0 in this chunk: the bound projector is excluded from the
-        // spot shadow slots, so no shadow map exists for it yet.
+        // Shadow factor fallback for the diffuse term only (spotLightF:319
+        // multiplies the diffuse by shadow; :330 leaves the ambiance
+        // unshadowed). Used as 1.0 when uUseProjShadowMap is 0 (shadows
+        // disabled or Battery Saver active).
         { type : float,  name : uProjShadow },
+        { type : float,  name : uUseProjShadowMap },
+        { type : mat4,   name : uProjLightSpaceMatrix },
+        { type : sampler2d, name : uProjShadowMap },
         { type : sampler2d, name : uProjMap },
         // Analytic amblit term (design §6, E-6 remainder, session 262; pinned
         // softenLightF.glsl:174 + atmosphericsFuncs.glsl at cf58687): the
@@ -133,13 +136,22 @@ fragment {
     }
 
     void material(inout MaterialInputs material) {
-        prepareMaterial(material);
         // Texture-entry transform: rotate about the face centre, repeat, then offset
         // (identical to prim.mat, so a face looks the same whichever path serves it).
         vec2 uv = getUV0() - vec2(0.5);
         float cs = cos(materialParams.uRotation);
         float sn = sin(materialParams.uRotation);
         uv = vec2(uv.x * cs - uv.y * sn, uv.x * sn + uv.y * cs) * materialParams.uUvXform.xy + vec2(0.5) + materialParams.uUvXform.zw;
+        // Normal map (design §6, step 5; pinned pbropaqueF.glsl:85 — decode
+        // * 2.0 - 1.0, tangent space). Assigned before prepareMaterial so
+        // Filament transforms material.normal into world space for shading.
+        // Without the map material.normal stays at the geometric normal, which
+        // is what the viewer's flat-normal fallback decodes to.
+        if (materialParams.uUseNormalMap > 0.5) {
+            vec2 nuv = khrUv(uv, materialParams.uKhrNormalXform, materialParams.uKhrNormalRotation);
+            material.normal = normalize(texture(materialParams_uNormalMap, nuv).rgb * 2.0 - 1.0);
+        }
+        prepareMaterial(material);
         // Material KHR_texture_transform, applied after the TE transform (design §6,
         // step 4; pinned textureUtilV.glsl — TE matrix first, KHR second). Identity
         // when no material texture supplies one.
@@ -199,15 +211,7 @@ fragment {
         // material.emissive, so the fragment exceeds 1.0 and the Filament
         // bloom threshold fires. Zero glow adds nothing.
         emissive += c.rgb * materialParams.uGlow;
-        material.emissive = vec4(emissive, 1.0);
-        // Normal map (design §6, step 5; pinned pbropaqueF.glsl:85 — decode
-        // * 2.0 - 1.0, tangent space). Without the map material.normal stays at
-        // the geometric normal, which is what the viewer's flat-normal fallback
-        // decodes to.
-        if (materialParams.uUseNormalMap > 0.5) {
-            vec2 nuv = khrUv(uv, materialParams.uKhrNormalXform, materialParams.uKhrNormalRotation);
-            material.normal = normalize(texture(materialParams_uNormalMap, nuv).rgb * 2.0 - 1.0);
-        }
+        material.emissive = vec4(emissive, 0.0);
         // Spot-light projector postLighting term (design §6, E-3 material
         // pass, session 246; pinned spotLightF.glsl + deferredUtil.glsl at
         // cf58687). The viewer runs one deferred pass per spot; the trunk is
@@ -266,9 +270,31 @@ fragment {
                     // Half-vector light direction uses the ORIGIN (spotLightF:245).
                     vec3 projL = normalize(materialParams.uProjOrigin - projPos);
                     float projNl = max(dot(material.normal, projL), 0.0);
+                    // Dedicated 512x512 reversed-Z depth shadow map with 2x2 PCF
+                    // comparison; falls back to uProjShadow (1.0) when shadows
+                    // are disabled or Battery Saver is active.
+                    float projShadow = materialParams.uProjShadow;
+                    if (materialParams.uUseProjShadowMap > 0.5) {
+                        vec4 projClip = materialParams.uProjLightSpaceMatrix * vec4(projPos, 1.0);
+                        if (projClip.w > 0.0) {
+                            vec3 projNdc = projClip.xyz / projClip.w;
+                            vec2 projShadowUv = uvToRenderTargetUV(projNdc.xy * 0.5 + vec2(0.5));
+                            if (all(greaterThanEqual(projShadowUv, vec2(0.0))) && all(lessThanEqual(projShadowUv, vec2(1.0)))) {
+                                float projBias = max(0.005 * (1.0 - projNl), 0.001) * projNdc.z;
+                                float projRefDepth = projNdc.z + projBias;
+                                vec2 projTexel = vec2(1.0 / 512.0);
+                                float projPcf = 0.0;
+                                projPcf += step(texture(materialParams_uProjShadowMap, projShadowUv + vec2(-0.5, -0.5) * projTexel).r, projRefDepth);
+                                projPcf += step(texture(materialParams_uProjShadowMap, projShadowUv + vec2( 0.5, -0.5) * projTexel).r, projRefDepth);
+                                projPcf += step(texture(materialParams_uProjShadowMap, projShadowUv + vec2(-0.5,  0.5) * projTexel).r, projRefDepth);
+                                projPcf += step(texture(materialParams_uProjShadowMap, projShadowUv + vec2( 0.5,  0.5) * projTexel).r, projRefDepth);
+                                projShadow = projPcf * 0.25;
+                            }
+                        }
+                    }
                     // PBR diffuse (spotLightF:319): intensity = dist_atten ×
                     // dlit × 3.25 × shadow; the forward BRDF is albedo/π × NdotL.
-                    vec3 projDiffuse = projDlit * 3.25 * projDistAtten * materialParams.uProjShadow
+                    vec3 projDiffuse = projDlit * 3.25 * projDistAtten * projShadow
                         * (material.baseColor.rgb / 3.14159265) * projNl;
                     // Ambiance (getProjectedLightAmbiance, :423-442): sampled at
                     // full projLod, NO focus ramp; radial falloff
