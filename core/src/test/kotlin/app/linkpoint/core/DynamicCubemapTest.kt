@@ -98,7 +98,9 @@ class DynamicCubemapTest {
         assertEquals(32, cube.levelSize(1))
         assertEquals(1, cube.levelSize(6))
         assertEquals(64 * 64 * 4, cube.faceBytes(0))
+        assertEquals(6 * 64 * 64 * 4, cube.levelBytes(0))
         assertEquals(4, cube.faceBytes(6))
+        assertEquals(6 * 4, cube.levelBytes(6))
         // 6 faces x (16384 + 4096 + 1024 + 256 + 64 + 16 + 4).
         assertEquals(6 * 21844, cube.totalBytes())
         for (level in 0 until cube.levels) {
@@ -337,6 +339,38 @@ class DynamicCubemapTest {
                 expected.get(expectedBytes)
                 assertArrayEquals("mismatch at level=$level face=$face", expectedBytes, actual)
             }
+        }
+    }
+
+    @Test fun packLevelIntoMatchesLevelBuffer() {
+        val cube = DynamicCubemap.generate(noonSample().sky, noonSample().state, 16)
+        val scratch = java.nio.ByteBuffer.allocateDirect(cube.levelBytes(0)).order(ByteOrder.nativeOrder())
+        for (level in 0 until cube.levels) {
+            val expected = cube.levelBuffer(level)
+            val packed = cube.packLevelInto(level, scratch)
+            assertSame("packLevelInto must reuse caller buffer", scratch, packed)
+            assertEquals(cube.levelBytes(level), packed.remaining())
+            assertEquals(ByteOrder.nativeOrder(), packed.order())
+            assertEquals(expected, packed)
+        }
+    }
+
+    @Test fun scratchReuseMatchesFreshGenerate() {
+        val scratch = DynamicCubemap.Scratch(DynamicCubemap.BASE_SIZE)
+        val noon = noonSample()
+        val night = midnightSample()
+
+        val first = DynamicCubemap.generate(noon.sky, noon.state, scratch)
+        val freshNoon = DynamicCubemap.generate(noon.sky, noon.state, DynamicCubemap.BASE_SIZE)
+        for (level in 0 until freshNoon.levels) {
+            assertEquals("noon mismatch at level=$level", freshNoon.levelBuffer(level), first.levelBuffer(level))
+        }
+
+        val second = DynamicCubemap.generate(night.sky, night.state, scratch)
+        assertSame("Scratch.generate must reuse its Cubemap view", first, second)
+        val freshNight = DynamicCubemap.generate(night.sky, night.state, DynamicCubemap.BASE_SIZE)
+        for (level in 0 until freshNight.levels) {
+            assertEquals("night mismatch at level=$level", freshNight.levelBuffer(level), second.levelBuffer(level))
         }
     }
 }

@@ -90,43 +90,161 @@ class ReflectionsManagerAsyncTest {
     }
 
     @Test
-    fun `pooled cubemap face uploads allocate zero new direct buffers after initial warmup`() {
-        val sample = RegionEnvironment.FALLBACK.sample(7200.0)
-        val cubemap = DynamicCubemap.generate(sample.sky, sample.state, size = DynamicCubemap.BASE_SIZE)
-        val expectedFaceUploads = cubemap.levels * DynamicCubemap.FACE_COUNT
-        assertEquals(42, expectedFaceUploads)
+    fun `pooled cubemap level uploads allocate zero new direct buffers after initial warmup`() {
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val sample1 = RegionEnvironment.FALLBACK.sample(3600.0)
+            val sample2 = RegionEnvironment.FALLBACK.sample(7200.0)
+            val ambient = floatArrayOf(0.4f, 0.4f, 0.4f)
+            val expectedLevelUploads = DynamicCubemap.levelsFor(DynamicCubemap.BASE_SIZE)
+            assertEquals(7, expectedLevelUploads)
 
-        val pool = NativeBufferPool(
-            minSlabBytes = NativeBufferPool.DEFAULT_MIN_SLAB_BYTES,
-            maxRetainedSlabBytes = 64 * 1024,
-            maxTotalRetainedBytes = 512L * 1024L,
-        )
-
-        // First rebuild warms the pool; completion callbacks run after upload submission.
-        val callbacks1 = ArrayList<Runnable>(expectedFaceUploads)
-        ReflectionsManager.uploadCubemapFaces(cubemap, pool) { _, _, _, buf, onComplete ->
-            assertTrue("Upload slab must be direct", buf.isDirect)
-            callbacks1.add(onComplete)
-        }
-        assertEquals(expectedFaceUploads, callbacks1.size)
-        for (cb in callbacks1) cb.run()
-        val missesAfterWarmup = pool.missCount
-        assertEquals("Warmup should allocate once per face upload", expectedFaceUploads.toLong(), missesAfterWarmup)
-
-        // Subsequent rebuilds must reuse pooled slabs with zero new direct ByteBuffer allocations.
-        for (rebuild in 0 until 3) {
-            val callbacks = ArrayList<Runnable>(expectedFaceUploads)
-            ReflectionsManager.uploadCubemapFaces(cubemap, pool) { _, _, _, _, onComplete ->
-                callbacks.add(onComplete)
-            }
-            for (cb in callbacks) cb.run()
-            assertEquals(
-                "Rebuild #$rebuild must allocate zero new direct ByteBuffers after warmup",
-                missesAfterWarmup,
-                pool.missCount,
+            val pool = NativeBufferPool(
+                minSlabBytes = NativeBufferPool.DEFAULT_MIN_SLAB_BYTES,
+                maxRetainedSlabBytes = ReflectionsManager.DEFAULT_MAX_RETAINED_SLAB_BYTES,
+                maxTotalRetainedBytes = 512L * 1024L,
             )
+            val scheduler = AsyncCubemapScheduler(
+                executor = executor,
+                stagingPool = pool,
+                ownsExecutor = false,
+            )
+
+            fun awaitReady(): AsyncCubemapScheduler.ReadyCubemap {
+                var ready: AsyncCubemapScheduler.ReadyCubemap? = null
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+                while (ready == null && System.nanoTime() < deadline) {
+                    ready = scheduler.takeReady()
+                    if (ready == null) Thread.sleep(2)
+                }
+                return requireNotNull(ready) { "Expected worker to publish ReadyCubemap within timeout" }
+            }
+
+            // First rebuild warms the 7 per-level slabs (including the 96 KiB level-0 slab).
+            assertTrue(scheduler.request(100L, sample1, ambient))
+            val warmupReady = awaitReady()
+            assertEquals(DynamicCubemap.BASE_SIZE, warmupReady.size)
+            assertEquals(expectedLevelUploads, warmupReady.levels)
+            assertEquals(expectedLevelUploads, warmupReady.levelBuffers.size)
+            val callbacks1 = ArrayList<Runnable>(expectedLevelUploads)
+            ReflectionsManager.uploadCubemapLevels(
+                warmupReady.size,
+                warmupReady.levels,
+                warmupReady.levelBuffers,
+                pool,
+            ) { level, levelSize, buf, onComplete ->
+                assertTrue("Upload slab must be direct", buf.isDirect)
+                assertEquals(DynamicCubemap.BASE_SIZE shr level, levelSize)
+                assertEquals(DynamicCubemap.FACE_COUNT * levelSize * levelSize * 4, buf.remaining())
+                callbacks1.add(onComplete)
+            }
+            assertEquals(expectedLevelUploads, callbacks1.size)
+            for (cb in callbacks1) cb.run()
+            scheduler.markInstalled(warmupReady.fingerprint)
+
+            val missesAfterWarmup = pool.missCount
+            assertEquals("Warmup should allocate once per mip level", expectedLevelUploads.toLong(), missesAfterWarmup)
+            assertEquals("96 KiB level-0 slab must not be an oversized allocation", 0L, pool.oversizedAllocations)
+            assertEquals(expectedLevelUploads, pool.pooledCount)
+
+            // Subsequent rebuilds must reuse the 7 pooled slabs with zero new direct ByteBuffer allocations.
+            for (rebuild in 0 until 3) {
+                val sample = if (rebuild % 2 == 0) sample2 else sample1
+                val fp = 200L + rebuild
+                assertTrue(scheduler.request(fp, sample, ambient))
+                val ready = awaitReady()
+                val callbacks = ArrayList<Runnable>(expectedLevelUploads)
+                ReflectionsManager.uploadCubemapLevels(ready.size, ready.levels, ready.levelBuffers, pool) { _, _, _, onComplete ->
+                    callbacks.add(onComplete)
+                }
+                assertEquals(expectedLevelUploads, callbacks.size)
+                for (cb in callbacks) cb.run()
+                scheduler.markInstalled(fp)
+                assertEquals(
+                    "Rebuild #$rebuild must allocate zero new direct ByteBuffers after warmup",
+                    missesAfterWarmup,
+                    pool.missCount,
+                )
+            }
+            assertEquals((expectedLevelUploads * 3).toLong(), pool.hitCount)
+            assertEquals(0L, pool.oversizedAllocations)
+            assertEquals(expectedLevelUploads, pool.pooledCount)
+        } finally {
+            val _ = executor.shutdownNow()
         }
-        assertEquals((expectedFaceUploads * 3).toLong(), pool.hitCount)
+    }
+
+    @Test
+    fun `stale superseded invalidated and failed uploads release pooled slabs cleanly`() {
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val pool = NativeBufferPool(
+                minSlabBytes = NativeBufferPool.DEFAULT_MIN_SLAB_BYTES,
+                maxRetainedSlabBytes = ReflectionsManager.DEFAULT_MAX_RETAINED_SLAB_BYTES,
+                maxTotalRetainedBytes = 512L * 1024L,
+            )
+            val sample1 = RegionEnvironment.FALLBACK.sample(3600.0)
+            val sample2 = RegionEnvironment.FALLBACK.sample(7200.0)
+            val ambient = floatArrayOf(0.4f, 0.4f, 0.4f)
+            val expectedLevels = DynamicCubemap.levelsFor(4)
+
+            val scheduler = AsyncCubemapScheduler(
+                executor = executor,
+                stagingPool = pool,
+                ownsExecutor = false,
+                generator = { sky, state -> DynamicCubemap.generate(sky, state, size = 4) },
+            )
+
+            // 1. Complete a build, then supersede it before takeReady() -> slabs must return to pool.
+            assertTrue(scheduler.request(1L, sample1, ambient))
+            executor.submit { }.get(5, TimeUnit.SECONDS)
+            assertEquals("Slabs are checked out while pendingResult is held", 0, pool.pooledCount)
+            assertTrue(scheduler.request(2L, sample2, ambient))
+            executor.submit { }.get(5, TimeUnit.SECONDS)
+
+            // 2. Invalidate while pendingResult is held -> all slabs must return to pool.
+            scheduler.invalidate()
+            assertEquals("All acquired slabs must be returned after invalidate", pool.missCount.toInt(), pool.pooledCount)
+            assertNull(scheduler.takeReady())
+
+            // 3. Partial upload failure releases unsubmitted slabs immediately.
+            assertTrue(scheduler.request(3L, sample1, ambient))
+            executor.submit { }.get(5, TimeUnit.SECONDS)
+            val ready = scheduler.takeReady()
+            assertNotNull(ready)
+            val submittedCallbacks = ArrayList<Runnable>()
+            var threw = false
+            try {
+                ReflectionsManager.uploadCubemapLevels(
+                    ready!!.size,
+                    ready.levels,
+                    ready.levelBuffers,
+                    pool,
+                ) { level, _, _, onComplete ->
+                    if (level == 1) throw IllegalStateException("simulated upload failure")
+                    submittedCallbacks.add(onComplete)
+                }
+            } catch (_: IllegalStateException) {
+                threw = true
+            }
+            assertTrue("uploadCubemapLevels must propagate upload failure", threw)
+            assertEquals(1, submittedCallbacks.size)
+            assertEquals(
+                "Unsubmitted slabs (levels 1..${expectedLevels - 1}) must be released immediately on throw",
+                expectedLevels - 1,
+                pool.pooledCount,
+            )
+            submittedCallbacks.forEach { it.run() }
+            assertEquals("All slabs must be returned once submitted callback completes", expectedLevels, pool.pooledCount)
+
+            // 4. Shutdown releases any pending result cleanly.
+            assertTrue(scheduler.request(4L, sample2, ambient))
+            executor.submit { }.get(5, TimeUnit.SECONDS)
+            scheduler.shutdown()
+            assertEquals("Shutdown must release all pending slabs", expectedLevels, pool.pooledCount)
+        } finally {
+            val _ = executor.shutdownNow()
+        }
     }
 
     @Test
@@ -152,6 +270,18 @@ class ReflectionsManagerAsyncTest {
             "ReflectionsManager uses upload completion callbacks for pooled slabs",
             reflectionsSrc.contains("callbackExecutor = DIRECT_CALLBACK_EXECUTOR") &&
                 reflectionsSrc.contains("callback = onComplete"),
+        )
+        assertFalse(
+            "ReflectionsManager must not pack faces on the render thread",
+            reflectionsSrc.contains("packFaceInto(") || reflectionsSrc.contains("packPixel("),
+        )
+        assertTrue(
+            "ReflectionsManager uploads all 6 faces per mip level in one call",
+            reflectionsSrc.contains("0, 0, 0, levelSize, levelSize, DynamicCubemap.FACE_COUNT"),
+        )
+        assertTrue(
+            "ReflectionsManager raises default maxRetainedSlabBytes to 128 KiB",
+            reflectionsSrc.contains("DEFAULT_MAX_RETAINED_SLAB_BYTES = 128 * 1024"),
         )
     }
 }
