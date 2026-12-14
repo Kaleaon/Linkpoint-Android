@@ -78,11 +78,13 @@ import app.linkpoint.core.scene.WaterPrimRender
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.core.scene.effectiveBaseColorTexture
 import app.linkpoint.core.scene.effectiveSlotTexture
+import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.MemoryTrimTier
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.BoundedGpuGeometryCache
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.DevicePowerState
+import app.linkpoint.viewer.world.DrawnRetentionPolicy
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.Geometry
 import app.linkpoint.viewer.world.HudLayoutTransform
@@ -121,7 +123,6 @@ import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.SharedViewportPickCoordinator
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
-import app.linkpoint.viewer.world.shared.effectiveVramBudgetMb
 import kotlinx.coroutines.flow.StateFlow
 import java.util.Collections
 import java.util.IdentityHashMap
@@ -151,6 +152,7 @@ class GlesWorldRenderer(
     private val predictivePreloader: PredictiveTexturePreloader = PredictiveTexturePreloader(),
     private val sharedPool: SharedRenderResourcePool = SharedRenderResourcePool(),
     private val legacyMaterialFetcher: LegacyMaterialFetcher? = null,
+    private val memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(context),
 ) : WorldRenderEngine,
     SurfaceHolder.Callback,
     Choreographer.FrameCallback {
@@ -204,18 +206,18 @@ class GlesWorldRenderer(
     private val flexDrawnIds: MutableSet<Long> get() = dynamicDrawnIndex.flexDrawnIds
     private var readyAttachmentsVersion: Long = 0L
     private val primCache = BoundedGpuGeometryCache<PrimCacheKey, GlesMeshBuffer>(
-        maxEntries = MAX_PRIM_CACHE_ENTRIES,
-        maxEstimatedBytes = MAX_PRIM_CACHE_BYTES,
+        maxEntries = memoryBudgetProfile.gpuPrimCacheEntries,
+        maxEstimatedBytes = memoryBudgetProfile.gpuPrimCacheBytes,
         estimateFaceBytes = GlesMeshBuffer::estimatedGpuBytes,
     )
     private val meshCache = BoundedGpuGeometryCache<MeshCacheKey, GlesMeshBuffer>(
-        maxEntries = MAX_MESH_CACHE_ENTRIES,
-        maxEstimatedBytes = MAX_MESH_CACHE_BYTES,
+        maxEntries = memoryBudgetProfile.gpuMeshCacheEntries,
+        maxEstimatedBytes = memoryBudgetProfile.gpuMeshCacheBytes,
         estimateFaceBytes = GlesMeshBuffer::estimatedGpuBytes,
     )
     private val sculptCache = BoundedGpuGeometryCache<String, GlesMeshBuffer>(
-        maxEntries = MAX_SCULPT_CACHE_ENTRIES,
-        maxEstimatedBytes = MAX_SCULPT_CACHE_BYTES,
+        maxEntries = memoryBudgetProfile.gpuSculptCacheEntries,
+        maxEstimatedBytes = memoryBudgetProfile.gpuSculptCacheBytes,
         estimateFaceBytes = GlesMeshBuffer::estimatedGpuBytes,
     )
     private val pickingSupport = SharedWorldPickingSupport(session.scene, meshes, sculpts, sharedPool) { lodFactor }
@@ -484,7 +486,7 @@ class GlesWorldRenderer(
     private var viewportWidth = 1
     private var viewportHeight = 1
     private var aspect = 1f
-    private var pendingVramBudgetBytes: Long = app.linkpoint.core.image.TextureEviction.DEFAULT_BUDGET_BYTES
+    private var pendingVramBudgetBytes: Long = memoryBudgetProfile.gpuTextureBudgetBytes
 
     private var ownLocalId: Long? = null
     private var targetX = 128f
@@ -600,17 +602,22 @@ class GlesWorldRenderer(
     )
 
     override fun setVramBudgetMb(mb: Int) {
-        val (totalMemBytes, isLowRam) = app.linkpoint.viewer.world.DeviceCapabilityProbe.probeMemory(context)
-        val bytes = effectiveVramBudgetMb(
-            requestedMb = mb,
-            maxHeapBytes = Runtime.getRuntime().maxMemory(),
-            totalMemBytes = totalMemBytes,
-            isLowRamDevice = isLowRam,
-        ).toLong() * 1024L * 1024L
+        val (probedTotalMemBytes, isLowRam) = app.linkpoint.viewer.world.DeviceCapabilityProbe.probeMemory(context)
+        val totalMemBytes = if (probedTotalMemBytes > 0L) probedTotalMemBytes else memoryBudgetProfile.totalDeviceRamBytes
+        val profile = MemoryBudgetProfile.forDevice(
+            maxHeapBytes = memoryBudgetProfile.maxHeapBytes,
+            totalDeviceRamBytes = totalMemBytes,
+            vramBudgetMb = mb,
+            isLowRamDevice = isLowRam || memoryBudgetProfile.isLowRamDevice,
+        )
+        val bytes = profile.gpuTextureBudgetBytes
         pendingVramBudgetBytes = bytes
         textures?.budgetBytes = bytes
-        sharedPool.configureDeviceMemory(totalMemBytes, isLowRam)
-        sharedPool.updateVramBudgetMb(mb, totalMemBytes, isLowRam)
+        primCache.updateLimits(profile.gpuPrimCacheEntries, profile.gpuPrimCacheBytes)
+        meshCache.updateLimits(profile.gpuMeshCacheEntries, profile.gpuMeshCacheBytes)
+        sculptCache.updateLimits(profile.gpuSculptCacheEntries, profile.gpuSculptCacheBytes)
+        sharedPool.configureDeviceMemory(totalMemBytes, profile.isLowRamDevice)
+        sharedPool.applyBudgetProfile(profile)
     }
 
     override fun setAvatarComplexitySettings(
@@ -1423,35 +1430,50 @@ class GlesWorldRenderer(
                 }
             val sig = objectSignature(o, lod, ownerAv?.localId ?: 0L, maxBonesSupported)
 
-            var d = drawn[o.localId]
-            if (d != null && d.signature != sig) {
-                d.destroy()
-                drawn.remove(o.localId)
-                dynamicDrawnIndex.remove(o.localId)
-                readyAttachmentsVersion++
-                d = null
-                drawSetMutated = true
-            }
-
+            val existing = drawn[o.localId]
+            val d =
+                DrawnRetentionPolicy.resolveDrawn(
+                    existing = existing,
+                    signatureMatches = existing != null && existing.signature == sig,
+                    created = created,
+                    maxCreatePerSync = budget.maxCreatePerSync,
+                    onCapDeferred = { forceSync = true },
+                    buildReplacement = {
+                        buildDrawnObject(
+                            o,
+                            sig,
+                            lod,
+                            ownerAv,
+                            attachRoot,
+                            selfLocalId,
+                            canGpuSkin,
+                            maxBonesSupported,
+                        ).also { built ->
+                            if (built == null) {
+                                val s = o.sculpt
+                                if (s?.kind == SculptKind.MESH) {
+                                    if (meshes.failure(s.assetId) != null) meshesFailed++ else meshesPending++
+                                }
+                            }
+                        }
+                    },
+                    onReplace = { old, replacement ->
+                        drawn[o.localId] = replacement
+                        if (old != null) {
+                            old.destroy()
+                            dynamicDrawnIndex.remove(o.localId)
+                        }
+                        dynamicDrawnIndex.register(o, replacement)
+                        readyAttachmentsVersion++
+                        created++
+                        drawSetMutated = true
+                    },
+                )
             if (d == null) {
                 if (created >= budget.maxCreatePerSync) {
                     keep += o.localId
-                    forceSync = true
-                    continue
                 }
-                d = buildDrawnObject(o, sig, lod, ownerAv, attachRoot, selfLocalId, canGpuSkin, maxBonesSupported)
-                if (d == null) {
-                    val s = o.sculpt
-                    if (s?.kind == SculptKind.MESH) {
-                        if (meshes.failure(s.assetId) != null) meshesFailed++ else meshesPending++
-                    }
-                    continue
-                }
-                drawn[o.localId] = d
-                dynamicDrawnIndex.register(o, d)
-                readyAttachmentsVersion++
-                created++
-                drawSetMutated = true
+                continue
             }
 
             keep += o.localId
@@ -3185,18 +3207,20 @@ class GlesWorldRenderer(
     ) {
         val warmed =
             predictivePreloadCoordinator.run(
-                nowNanos,
-                currentBudget.predictivePreloadsAllowed,
-                predictiveTexturePreloadingEnabled,
-                lastCameraPose,
-                aspect,
-                fovDegrees,
-                drawDistanceMeters,
-                batterySaverEnabled,
-                tex::isResidentFull,
-                tex::warmReadyPrefetches,
-                tex::warmPreviewMip,
-            ) { tex.peekResident(it) != null }
+                nowNanos = nowNanos,
+                allowed = currentBudget.predictivePreloadsAllowed,
+                enabled = predictiveTexturePreloadingEnabled,
+                pose = lastCameraPose,
+                aspect = aspect,
+                fovDegrees = fovDegrees,
+                drawDistanceMeters = drawDistanceMeters,
+                batterySaver = batterySaverEnabled,
+                isResidentFull = tex::isResidentFull,
+                warmReadyPrefetches = tex::warmReadyPrefetches,
+                warmPreviewMip = tex::warmPreviewMip,
+                isResident = { tex.peekResident(it) != null },
+                recordPrefetchHint = tex::recordPrefetchHint,
+            )
         if (warmed > 0 && hasPendingDrawTextures) retainedDrawCache.invalidate()
     }
 
