@@ -665,6 +665,7 @@ fun SoundScreen(host: ViewerHost) {
                                 host.uiSounds.playInteraction(
                                     sound = UiInteractionSound.DRAWER_OPEN,
                                     navChrome = activePack.navChrome,
+                                    userInitiated = true,
                                 )
                             },
                             enabled = cfg.effectiveUiInteractionOn,
@@ -677,6 +678,7 @@ fun SoundScreen(host: ViewerHost) {
                                 host.uiSounds.playInteraction(
                                     sound = UiInteractionSound.LAYOUT_SWITCH,
                                     navChrome = activePack.navChrome,
+                                    userInitiated = true,
                                 )
                             },
                             enabled = cfg.effectiveUiInteractionOn,

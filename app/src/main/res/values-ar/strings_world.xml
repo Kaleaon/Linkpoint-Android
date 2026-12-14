@@ -683,4 +683,7 @@
     <string name="teleport_error_payment_info_required">تتطلب الوجهة وجود معلومات دفع مسجلة في الحساب.</string>
     <string name="teleport_error_in_progress">هناك انتقال فوري آخر قيد التنفيذ بالفعل.</string>
     <string name="teleport_error_cancelled">تم إلغاء الانتقال الفوري.</string>
+    <string name="world_planet_leave">مغادرة</string>
+    <string name="world_planet_leave_confirm_title">مغادرة العالم؟</string>
+    <string name="world_planet_leave_confirm_message">هل تريد مغادرة %1$s والعودة إلى شاشة تسجيل الدخول؟</string>
 </resources>
