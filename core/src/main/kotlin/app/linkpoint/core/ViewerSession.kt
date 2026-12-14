@@ -4499,11 +4499,38 @@ class ViewerSession(
                     rlva.isRlvaCommand(m.message) && rlva.isAuthorizedOwner(m.ownerId, agentId)
                 ) {
                     val effects = rlva.processCommand(m.sourceId, m.fromName, m.message)
-                    _rlvaRestrictions.value = rlva.activeRestrictions()
-                    _rlvaVisionSphere.value = rlva.visionSphereState()
+                    var needsAgentUpdate = false
                     if (!rlva.canFly() && (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L || _locomotion.value.isFlying)) {
                         clearFlightState(clearPending = true)
-                        if (_state.value == ConnectionState.CONNECTED) sendAgentUpdate()
+                        needsAgentUpdate = true
+                    }
+                    var runStateCleared = false
+                    if (!rlva.canAlwaysRun() && _alwaysRun.value) {
+                        _alwaysRun.value = false
+                        runStateCleared = true
+                    }
+                    if (!rlva.canTempRun() && transientRunActive) {
+                        transientRunActive = false
+                        runStateCleared = true
+                    }
+                    val effectiveRunAllowed = (_alwaysRun.value && rlva.canAlwaysRun()) || (transientRunActive && rlva.canTempRun())
+                    if (!effectiveRunAllowed) {
+                        val fastMask = AgentControl.FAST_AT or AgentControl.FAST_LEFT or AgentControl.FAST_UP
+                        if ((controlFlags and fastMask) != 0L) {
+                            controlFlags = controlFlags and fastMask.inv()
+                            needsAgentUpdate = true
+                        }
+                        if (_locomotion.value.isRunning) {
+                            _locomotion.update { it.copy(isRunning = false) }
+                        }
+                    }
+                    _rlvaRestrictions.value = rlva.activeRestrictions()
+                    _rlvaVisionSphere.value = rlva.visionSphereState()
+                    if (runStateCleared || !effectiveRunAllowed) {
+                        syncSimulatorAlwaysRun()
+                    }
+                    if (needsAgentUpdate && _state.value == ConnectionState.CONNECTED) {
+                        sendAgentUpdate()
                     }
                     dispatchRlvaEffects(effects)
                     return
@@ -9814,13 +9841,31 @@ class ViewerSession(
         agentUpdateWake.trySend(Unit)
     }
 
-    /** Request to sit on an in-world object. Respects RLVa `@sit=n` and `@unsit=n` while seated. */
+    /** Request to sit on an in-world object. Respects RLVa `@sit=n`, `@sittp`, and `@unsit=n` while seated. */
     fun sitOn(targetId: UUID, offset: Vec3 = Vec3.ZERO): Boolean {
         if (_state.value != ConnectionState.CONNECTED) return false
         if (circuit == null) return false
         if (!rlva.canSit()) {
             _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa"))
             return false
+        }
+        val maxSit = rlva.maxSitDistanceMeters()
+        if (maxSit != null) {
+            val sceneObj = scene.findByFullId(targetId)
+            val targetPos = sceneObj?.let { scene.worldTransform(it)?.first }
+            val selfAvatar = scene.findByFullId(agentId)
+            val ownPos = selfAvatar?.let { scene.worldTransform(it)?.first }
+                ?: _agentPosition.value
+            if (targetPos != null && ownPos != null) {
+                val dx = targetPos.x - ownPos.x
+                val dy = targetPos.y - ownPos.y
+                val dz = targetPos.z - ownPos.z
+                val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+                if (dist > maxSit + 1e-3f) {
+                    _notices.tryEmit(ViewerNotice.Error("Object is too far to sit (RLVa limit: %.1f m)".format(maxSit)))
+                    return false
+                }
+            }
         }
         if (_isSeated.value && !rlva.canUnsit()) {
             _notices.tryEmit(ViewerNotice.Error("Standing up is restricted by RLVa"))
@@ -9859,11 +9904,15 @@ class ViewerSession(
         agentUpdateWake.trySend(Unit)
     }
 
-    /** Request to sit on the ground. Respects RLVa `@sit=n` and `@unsit=n` while seated. */
+    /** Request to sit on the ground. Respects RLVa `@sit=n`, `@sitground=n`, and `@unsit=n` while seated. */
     fun sitOnGround(): Boolean {
         if (_state.value != ConnectionState.CONNECTED) return false
         if (!rlva.canSit()) {
             _notices.tryEmit(ViewerNotice.Error("Sitting is restricted by RLVa"))
+            return false
+        }
+        if (!rlva.canSitGround()) {
+            _notices.tryEmit(ViewerNotice.Error("Ground sitting is restricted by RLVa"))
             return false
         }
         val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
@@ -16400,6 +16449,10 @@ class ViewerSession(
 
     /** Toggle persistent Always Run preference on the simulator (SetAlwaysRun Low 88). */
     fun setAlwaysRun(enabled: Boolean) {
+        if (enabled && !rlva.canAlwaysRun()) {
+            _notices.tryEmit(ViewerNotice.Error("Always Run is restricted by RLVa"))
+            return
+        }
         _alwaysRun.value = enabled
         syncSimulatorAlwaysRun()
     }
@@ -16409,7 +16462,7 @@ class ViewerSession(
      * transitions while connected, preventing packet spam on 96 ms movement refresh ticks.
      */
     private fun syncSimulatorAlwaysRun() {
-        val effectiveRun = _alwaysRun.value || transientRunActive
+        val effectiveRun = (_alwaysRun.value && rlva.canAlwaysRun()) || (transientRunActive && rlva.canTempRun())
         if (_state.value != ConnectionState.CONNECTED) return
         if (lastSentAlwaysRun == effectiveRun) return
         lastSentAlwaysRun = effectiveRun
@@ -22317,7 +22370,7 @@ class ViewerSession(
                 up = up,
                 yaw = yaw,
                 fly = shouldFly,
-                fast = horizDist > 8.0f,
+                fast = horizDist > 8.0f && rlva.canTempRun(),
                 fromAutoPilot = true,
             )
         }
@@ -23011,8 +23064,10 @@ class ViewerSession(
         val localTurn = if (turnBlocked) 0 else turn
 
         val movingHorizontally = localForward != 0 || localStrafe != 0
-        transientRunActive = fast && movingHorizontally
-        val fastRequested = fast || _alwaysRun.value
+        val allowedTransientFast = fast && rlva.canTempRun()
+        val allowedAlwaysRun = _alwaysRun.value && rlva.canAlwaysRun()
+        transientRunActive = allowedTransientFast && movingHorizontally
+        val fastRequested = allowedTransientFast || allowedAlwaysRun
         val runActive = fastRequested && movingHorizontally
         if (fastRequested) {
             if (localForward != 0) f = f or AgentControl.FAST_AT
