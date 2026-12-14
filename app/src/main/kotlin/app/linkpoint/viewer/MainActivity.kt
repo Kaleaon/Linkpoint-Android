@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.PendingIntent
 import android.app.PictureInPictureParams
 import android.app.RemoteAction
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -23,10 +24,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.widgets.PresenceWidgetDeepLink
 import app.linkpoint.viewer.widgets.PresenceWidgetDestination
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import app.linkpoint.viewer.ui.LinkpointApp as Root
 
@@ -37,6 +41,10 @@ class MainActivity :
     private lateinit var host: ViewerHost
     private var voiceCallAcceptCoordinator: IncomingVoiceCallAcceptCoordinator? = null
     private var inputManager: InputManager? = null
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocaleController.wrapContext(newBase, Prefs.readAppLanguageTag(newBase)))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,7 +63,17 @@ class MainActivity :
         }
         host.setPictureInPictureMode(isInPictureInPictureMode)
         observePictureInPictureState()
+        observeAppLanguageChanges()
         setContent { Root(host) }
+    }
+
+    private fun observeAppLanguageChanges() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return
+        lifecycleScope.launch {
+            host.appLanguageTag.drop(1).collect {
+                recreate()
+            }
+        }
     }
 
     override fun onStart() {

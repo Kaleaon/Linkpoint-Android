@@ -114,6 +114,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -127,6 +128,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -198,9 +200,21 @@ fun LinkpointApp(host: ViewerHost) {
     val reduceMotionEnabled by host.reduceMotionEnabled.collectAsState()
     val crtEffectsEnabled by host.crtEffectsEnabled.collectAsState()
     val glassEffectsEnabled by host.glassEffectsEnabled.collectAsState()
+    val appLanguageTag by host.appLanguageTag.collectAsState()
+    val systemLayoutDirection = LocalLayoutDirection.current
+    val resolvedLayoutDirection = remember(appLanguageTag, systemLayoutDirection) {
+        if (appLanguageTag.isBlank()) {
+            systemLayoutDirection
+        } else if (app.linkpoint.viewer.locale.AppLanguages.isRtl(appLanguageTag)) {
+            LayoutDirection.Rtl
+        } else {
+            LayoutDirection.Ltr
+        }
+    }
     CompositionLocalProvider(
         LocalHapticsEnabled provides hapticsEnabled,
         LocalReduceMotionPreference provides reduceMotionEnabled,
+        LocalLayoutDirection provides resolvedLayoutDirection,
     ) {
         LinkpointTheme(
             palette = Palettes.byKey(paletteKey),
@@ -214,9 +228,12 @@ fun LinkpointApp(host: ViewerHost) {
                 val worldSession by host.worldSession.collectAsState()
                 when {
                     worldSession != null -> PlanetScreen(host, worldSession!!)
+
                     state == ConnectionState.DISCONNECTED -> LoginScreen(host)
+
                     state == ConnectionState.CONNECTING || state == ConnectionState.LOGGING_OUT ->
                         ConnectingScreen(host, state)
+
                     else -> Main(host, state, isInPip)
                 }
                 if (state != ConnectionState.DISCONNECTED && !isInPip) {

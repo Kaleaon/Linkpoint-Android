@@ -138,6 +138,8 @@ import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpLayoutPackSwitcher
 import app.linkpoint.viewer.layout.LpLayoutState
+import app.linkpoint.viewer.locale.AppLanguages
+import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.OkHttpViewerHttp
 import app.linkpoint.viewer.theme.LayoutPack
@@ -870,6 +872,9 @@ class ViewerHost(
     val unpackProgress = MutableStateFlow<UnpackProgressState>(UnpackProgressState.Idle)
     val palette: MutableStateFlow<String> = MutableStateFlow(Palettes.byKey(prefs.paletteKey).key)
     val layout: MutableStateFlow<String> = MutableStateFlow(LayoutPacks.byKey(prefs.layoutKey).key)
+    val appLanguageTag: MutableStateFlow<String> = MutableStateFlow(
+        AppLocaleController.readInitialTag(app, prefs.appLanguageTag),
+    )
 
     /** Layout pack switcher backed by persisted per-pack panel/slot overrides in [Prefs]. */
     val layoutPackSwitcher: LpLayoutPackSwitcher = LpLayoutPackSwitcher
@@ -3077,6 +3082,13 @@ class ViewerHost(
     fun setGlassEffectsEnabled(enabled: Boolean) {
         prefs.glassEffectsEnabled = enabled
         glassEffectsEnabled.value = enabled
+    }
+
+    fun setAppLanguage(tag: String) {
+        val normalized = AppLanguages.normalizeTag(tag)
+        prefs.appLanguageTag = normalized
+        appLanguageTag.value = normalized
+        AppLocaleController.applyAppLocale(app, normalized)
     }
 
     fun setDynamicSkyIbl(on: Boolean) {

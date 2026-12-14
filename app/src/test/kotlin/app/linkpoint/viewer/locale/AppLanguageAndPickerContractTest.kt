@@ -1,0 +1,186 @@
+package app.linkpoint.viewer.locale
+
+import android.content.SharedPreferences
+import app.linkpoint.viewer.data.Prefs
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.util.Locale
+
+/**
+ * Behavioral and structural contract tests for the top-bar language pill, shared
+ * [LanguagePickerSheet], `SettingsScreen` Language panel, `android:localeConfig`,
+ * and `LoginScreen` localization.
+ */
+class AppLanguageAndPickerContractTest {
+
+    private fun readAppFile(relPath: String): String = listOf(File(relPath), File("app", relPath)).first { it.exists() }.readText()
+
+    @Test
+    fun normalizeTagAndLookupHandleCanonicalAndRegionalTags() {
+        assertEquals("", AppLanguages.normalizeTag(null))
+        assertEquals("", AppLanguages.normalizeTag(""))
+        assertEquals("", AppLanguages.normalizeTag("   "))
+        assertEquals("en", AppLanguages.normalizeTag("en-US"))
+        assertEquals("es", AppLanguages.normalizeTag("es-MX"))
+        assertEquals("pt", AppLanguages.normalizeTag("pt_BR"))
+        assertEquals("zh-Hans", AppLanguages.normalizeTag("zh-CN"))
+        assertEquals("zh-Hans", AppLanguages.normalizeTag("zh-Hans-CN"))
+        assertEquals("ar", AppLanguages.normalizeTag("ar-SA"))
+        assertEquals("", AppLanguages.normalizeTag("xx-UNKNOWN"))
+    }
+
+    @Test
+    fun nativeAutonymsAndPillCodesArePreservedAndRtlIsDetected() {
+        val expectedAutonyms = mapOf(
+            "en" to ("EN" to "English"),
+            "es" to ("ES" to "Español"),
+            "fr" to ("FR" to "Français"),
+            "de" to ("DE" to "Deutsch"),
+            "pt" to ("PT" to "Português"),
+            "ja" to ("JA" to "日本語"),
+            "ko" to ("KO" to "한국어"),
+            "zh-Hans" to ("ZH" to "简体中文"),
+            "ar" to ("AR" to "العربية"),
+        )
+        assertEquals(expectedAutonyms.size, AppLanguages.ALL.size)
+        for ((tag, pair) in expectedAutonyms) {
+            val lang = AppLanguages.byTag(tag)!!
+            assertEquals(pair.first, lang.shortCode)
+            assertEquals(pair.second, lang.nativeName)
+            assertEquals(pair.first, AppLanguages.pillCode(tag, Locale.US))
+        }
+        assertTrue(AppLanguages.isRtl("ar", Locale.US))
+        assertFalse(AppLanguages.isRtl("en", Locale.US))
+        assertFalse(AppLanguages.isRtl("ja", Locale.US))
+        assertEquals("FR", AppLanguages.pillCode("", Locale.FRANCE))
+    }
+
+    @Test
+    fun filterMatchesNativeScriptEnglishNameTagAndSystemDefault() {
+        val (allSystem, allLangs) = AppLanguages.filter("", "System default", Locale.US)
+        assertTrue(allSystem)
+        assertEquals(AppLanguages.ALL.size, allLangs.size)
+
+        val (jaSystem, jaLangs) = AppLanguages.filter("日本語", "System default", Locale.US)
+        assertFalse(jaSystem)
+        assertEquals(listOf("ja"), jaLangs.map { it.tag })
+
+        val (esSystem, esLangs) = AppLanguages.filter("Spanish", "System default", Locale.US)
+        assertFalse(esSystem)
+        assertEquals(listOf("es"), esLangs.map { it.tag })
+
+        val (arSystem, arLangs) = AppLanguages.filter("العربية", "System default", Locale.US)
+        assertFalse(arSystem)
+        assertEquals(listOf("ar"), arLangs.map { it.tag })
+
+        val (sysMatch, _) = AppLanguages.filter("system", "System default", Locale.US)
+        assertTrue(sysMatch)
+
+        val (noneSystem, noneLangs) = AppLanguages.filter("klingon", "System default", Locale.US)
+        assertFalse(noneSystem)
+        assertTrue(noneLangs.isEmpty())
+    }
+
+    @Test
+    fun prefsPersistsAppLanguageTagAcrossInstances() {
+        val sp = InMemorySharedPreferences()
+        val prefs1 = Prefs(sp)
+        assertEquals("", prefs1.appLanguageTag)
+        prefs1.appLanguageTag = "ja"
+
+        val prefs2 = Prefs(sp)
+        assertEquals("ja", prefs2.appLanguageTag)
+
+        prefs2.appLanguageTag = ""
+        assertEquals("", Prefs(sp).appLanguageTag)
+    }
+
+    @Test
+    fun manifestAndLocaleConfigDeclareAllSupportedLanguages() {
+        val manifest = readAppFile("src/main/AndroidManifest.xml")
+        assertTrue(
+            "AndroidManifest.xml must declare android:localeConfig",
+            manifest.contains("android:localeConfig=\"@xml/locales_config\""),
+        )
+        assertTrue(
+            "AndroidManifest.xml must keep android:supportsRtl=\"true\"",
+            manifest.contains("android:supportsRtl=\"true\""),
+        )
+        val localeConfig = readAppFile("src/main/res/xml/locales_config.xml")
+        for (lang in AppLanguages.ALL) {
+            assertTrue(
+                "locales_config.xml must declare ${lang.tag}",
+                localeConfig.contains("android:name=\"${lang.tag}\""),
+            )
+        }
+    }
+
+    @Test
+    fun loginScreenAndSettingsScreenShareLanguagePickerAndKeepScrollIndicesAccurate() {
+        val loginSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")
+        assertTrue(loginSrc.contains("login_language_button"))
+        assertTrue(loginSrc.contains("Icons.Filled.Language"))
+        assertTrue(loginSrc.contains("LanguagePickerSheet(host = host"))
+        assertTrue(loginSrc.contains("LoginSubmitBlocker"))
+
+        val moreSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt")
+        assertTrue(moreSrc.contains("item(key = \"settings_language_panel\")"))
+        assertTrue(moreSrc.contains("settings_language_picker_button"))
+        assertTrue(moreSrc.contains("LanguagePickerSheet(host = host"))
+        assertTrue(
+            "SETTINGS_NOTIFICATIONS_PANEL_KEY scroll index must be updated to 4",
+            moreSrc.contains("SETTINGS_NOTIFICATIONS_PANEL_KEY -> 4"),
+        )
+        assertTrue(
+            "SETTINGS_CONNECTION_PANEL_KEY scroll index must be updated to 5",
+            moreSrc.contains("SETTINGS_CONNECTION_PANEL_KEY -> 5"),
+        )
+
+        val mainActivitySrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/MainActivity.kt")
+        assertTrue(mainActivitySrc.contains("override fun attachBaseContext"))
+        assertTrue(mainActivitySrc.contains("AppLocaleController.wrapContext"))
+    }
+
+    private class InMemorySharedPreferences : SharedPreferences {
+        private val map = LinkedHashMap<String, Any?>()
+
+        override fun getAll(): MutableMap<String, *> = HashMap(map)
+        override fun getString(key: String?, defValue: String?): String? = map[key] as? String ?: defValue
+        override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? = defValues
+        override fun getInt(key: String?, defValue: Int): Int = map[key] as? Int ?: defValue
+        override fun getLong(key: String?, defValue: Long): Long = map[key] as? Long ?: defValue
+        override fun getFloat(key: String?, defValue: Float): Float = map[key] as? Float ?: defValue
+        override fun getBoolean(key: String?, defValue: Boolean): Boolean = map[key] as? Boolean ?: defValue
+        override fun contains(key: String?): Boolean = map.containsKey(key)
+        override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+        override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener?) = Unit
+
+        override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
+            private val pending = LinkedHashMap<String, Any?>()
+            private val removals = HashSet<String>()
+            private var cleared = false
+
+            override fun putString(key: String?, value: String?) = apply { if (key != null) pending[key] = value }
+            override fun putStringSet(key: String?, values: MutableSet<String>?) = this
+            override fun putInt(key: String?, value: Int) = apply { if (key != null) pending[key] = value }
+            override fun putLong(key: String?, value: Long) = apply { if (key != null) pending[key] = value }
+            override fun putFloat(key: String?, value: Float) = apply { if (key != null) pending[key] = value }
+            override fun putBoolean(key: String?, value: Boolean) = apply { if (key != null) pending[key] = value }
+            override fun remove(key: String?) = apply { if (key != null) removals.add(key) }
+            override fun clear() = apply { cleared = true }
+            override fun commit(): Boolean {
+                apply()
+                return true
+            }
+
+            override fun apply() {
+                if (cleared) map.clear()
+                for (r in removals) map.remove(r)
+                map.putAll(pending)
+            }
+        }
+    }
+}

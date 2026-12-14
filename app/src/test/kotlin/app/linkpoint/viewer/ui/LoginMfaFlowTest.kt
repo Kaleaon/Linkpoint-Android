@@ -239,8 +239,10 @@ class LoginMfaFlowTest {
             hasSelectedDestination = false,
             mfaInput = "",
         )
-        assertNotNull(missingBoth)
-        assertTrue(missingBoth!!.contains("avatar name", ignoreCase = true))
+        assertEquals(
+            LoginSubmitBlocker(app.linkpoint.viewer.R.string.shell_login_blocker_enter_name_and_password),
+            missingBoth,
+        )
 
         // Missing password only
         val missingPass = LoginMfaUiLogic.submitBlockerReason(
@@ -253,8 +255,10 @@ class LoginMfaFlowTest {
             hasSelectedDestination = false,
             mfaInput = "",
         )
-        assertNotNull(missingPass)
-        assertTrue(missingPass!!.contains("password", ignoreCase = true))
+        assertEquals(
+            LoginSubmitBlocker(app.linkpoint.viewer.R.string.shell_login_blocker_enter_password),
+            missingPass,
+        )
 
         // Invalid custom start destination
         val invalidStart = LoginMfaUiLogic.submitBlockerReason(
@@ -267,8 +271,10 @@ class LoginMfaFlowTest {
             hasSelectedDestination = false,
             mfaInput = "",
         )
-        assertNotNull(invalidStart)
-        assertTrue(invalidStart!!.contains("region", ignoreCase = true))
+        assertEquals(
+            LoginSubmitBlocker(app.linkpoint.viewer.R.string.shell_login_blocker_invalid_start_location),
+            invalidStart,
+        )
 
         // Missing MFA code during NeedsMfa
         val missingMfa = LoginMfaUiLogic.submitBlockerReason(
@@ -281,8 +287,10 @@ class LoginMfaFlowTest {
             hasSelectedDestination = false,
             mfaInput = "",
         )
-        assertNotNull(missingMfa)
-        assertTrue(missingMfa!!.contains("authenticator", ignoreCase = true))
+        assertEquals(
+            LoginSubmitBlocker(app.linkpoint.viewer.R.string.shell_login_blocker_enter_mfa_code),
+            missingMfa,
+        )
 
         // Unchecked ToS on external grid names the grid clearly
         val missingTos = LoginMfaUiLogic.submitBlockerReason(
@@ -296,7 +304,10 @@ class LoginMfaFlowTest {
             mfaInput = "",
             requiresTos = LoginMfaUiLogic.requiresTermsAcceptance(Grid.AGNI.key),
         )
-        assertEquals("Accept ${Grid.AGNI.label} Terms of Service to log in.", missingTos)
+        assertEquals(
+            LoginSubmitBlocker(app.linkpoint.viewer.R.string.shell_login_blocker_accept_grid_tos, Grid.AGNI.label),
+            missingTos,
+        )
 
         // On-device Local Region bypasses ToS gating completely
         assertFalse(LoginMfaUiLogic.requiresTermsAcceptance(Grid.LOCAL.key))
