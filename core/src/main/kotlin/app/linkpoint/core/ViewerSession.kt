@@ -1926,6 +1926,30 @@ class ViewerSession(
     private val requestedGroupNames = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val startedGroupSessions = java.util.concurrent.ConcurrentHashMap.newKeySet<UUID>()
     private val groupSessionOrder = LinkedHashSet<UUID>()
+    private val reconnectSnapshotLock = Any()
+
+    @Volatile private var currentGridKey: String = ""
+
+    @Volatile private var reconnectSnapshot: ReconnectSessionSnapshot? = null
+
+    @Volatile private var pendingGroupRejoinIds: List<UUID> = emptyList()
+
+    private fun normalizeGridKey(grid: Grid?): String = grid?.key?.trim()?.lowercase()?.ifEmpty { null }
+        ?: capabilitySeparator.activeGridKey().trim().lowercase()
+
+    /** Discards any buffered reconnect continuity snapshot and pending group rejoins. */
+    fun clearReconnectSnapshot() {
+        synchronized(reconnectSnapshotLock) {
+            reconnectSnapshot = null
+            pendingGroupRejoinIds = emptyList()
+        }
+    }
+
+    internal fun currentReconnectSnapshotForTesting(): ReconnectSessionSnapshot? = synchronized(reconnectSnapshotLock) { reconnectSnapshot }
+
+    internal suspend fun triggerTransientDisconnectForTesting() {
+        teardown(preserveVoiceIntent = true, preserveReconnectState = true)
+    }
     private var movementDone: CompletableDeferred<Unit>? = null
     private var logoutDone: CompletableDeferred<Unit>? = null
     private class RegionNameSearchWait(
@@ -1968,6 +1992,8 @@ class ViewerSession(
         } else {
             capabilitySeparator.clearActiveCapabilities()
         }
+        val targetGridKey = normalizeGridKey(grid)
+        currentGridKey = targetGridKey
         _capabilities.value = emptyMap()
         _gridCapabilityProfile.value = baselineProfile
         _chat.value = emptyList()
@@ -2144,6 +2170,25 @@ class ViewerSession(
             val cachedMutes = muteCacheStore.load(agentId)
             applyMuteEntries(cachedMutes?.entries.orEmpty(), persistToCache = false)
             restoreNotificationsForAgent(agentId)
+            val matchingSnapshot = synchronized(reconnectSnapshotLock) {
+                val existing = reconnectSnapshot
+                if (existing != null && existing.agentId == agentId && existing.gridKey == targetGridKey) {
+                    pendingGroupRejoinIds = existing.groupSessionOrder.takeLast(MAX_ACTIVE_GROUP_SESSIONS)
+                    existing
+                } else {
+                    reconnectSnapshot = null
+                    pendingGroupRejoinIds = emptyList()
+                    null
+                }
+            }
+            if (matchingSnapshot != null) {
+                _groupChat.value = matchingSnapshot.groupChat
+                synchronized(unreadCursorLock) {
+                    groupChatReadCursorIds.clear()
+                    groupChatReadCursorIds.putAll(matchingSnapshot.groupChatReadCursorIds)
+                }
+                recomputeChatUnreadState()
+            }
             _typingPeers.value = emptySet()
             resetOutgoingTypingState()
             val rootFolderId = result.inventoryRootId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
@@ -2170,6 +2215,13 @@ class ViewerSession(
             enterSimulator(result.simIp, result.simPort, result.seedCapability, startCapabilities = false)
             loginTimestampSecBacking = (clock() / 1000L).coerceAtLeast(0L)
             _state.value = ConnectionState.CONNECTED
+            if (matchingSnapshot != null) {
+                synchronized(reconnectSnapshotLock) {
+                    if (reconnectSnapshot === matchingSnapshot) {
+                        reconnectSnapshot = null
+                    }
+                }
+            }
             resetAgentPauseState(rescheduleIfBackgrounded = true)
             val rlvCh = Channel<RlvaEffect>(Channel.UNLIMITED)
             rlvaSharedEffectsChannel = rlvCh
@@ -2182,6 +2234,7 @@ class ViewerSession(
             jobs += scope.launch { watchdog() }
             requestNames(_friends.value.map { it.id })
             circuit?.send(Messages.moneyBalanceRequest(agentId, sessionId))
+            replayPresenceAnimationsIfNeeded()
             // Start capabilities after CONNECTED and session jobs are registered so an immediate
             // permanent seed error cannot tear down the session before connect() finishes.
             startCaps(result.seedCapability)
@@ -3124,6 +3177,7 @@ class ViewerSession(
         val initialCaps = if (reuseExistingCaps && _capabilities.value.isNotEmpty()) _capabilities.value else null
         if (seed.isBlank() && initialCaps == null) {
             requestOfflineMsgsUdpFallback()
+            replayPendingGroupSessions()
             return
         }
         val capGridKey = capabilitySeparator.activeGridKey()
@@ -3172,6 +3226,9 @@ class ViewerSession(
                         configureRegionAppearanceSsa(updatedProfile.capabilities, seedResult.simulatorFeatures)
                         _capabilities.value = updatedProfile.capabilities
                         _gridCapabilityProfile.value = updatedProfile
+                        if (goneRefreshes == 0) {
+                            replayPendingGroupSessions()
+                        }
                         if (caps.containsKey("ObjectMedia")) {
                             scene.markAllMediaDirty()
                             checkObjectMedia()
@@ -4523,7 +4580,7 @@ class ViewerSession(
                     ),
                 )
                 scope.launch {
-                    teardown(preserveVoiceIntent = true)
+                    teardown(preserveVoiceIntent = true, preserveReconnectState = false)
                 }
             }
 
@@ -14547,6 +14604,17 @@ class ViewerSession(
         }
     }
 
+    private fun replayPresenceAnimationsIfNeeded() {
+        if (_state.value != ConnectionState.CONNECTED) return
+        val animId = when (_presenceConfig.value.status) {
+            PresenceStatus.AWAY -> PresenceStatus.AWAY_ANIM_ID
+            PresenceStatus.BUSY -> PresenceStatus.BUSY_ANIM_ID
+            PresenceStatus.ONLINE -> return
+        }
+        sendAnimations(listOf(animId to true))
+        sendAgentUpdate()
+    }
+
     /** Answer a ScriptQuestion runtime permission prompt (Grant or Deny) and log a nearby-chat audit entry. */
     fun answerScriptPermission(prompt: ScriptPermissionPrompt, grant: Boolean) {
         requireConnected()
@@ -18211,6 +18279,19 @@ class ViewerSession(
         }
     }
 
+    private fun replayPendingGroupSessions() {
+        if (_state.value != ConnectionState.CONNECTED) return
+        val groupIds = synchronized(reconnectSnapshotLock) {
+            val pending = pendingGroupRejoinIds
+            pendingGroupRejoinIds = emptyList()
+            pending
+        }
+        for (groupId in groupIds.takeLast(MAX_ACTIVE_GROUP_SESSIONS)) {
+            if (_state.value != ConnectionState.CONNECTED) return
+            startGroupSession(groupId)
+        }
+    }
+
     /** Send a message to a group chat session (`IM_SESSION_SEND`, dialog = 17), starting the session lazily if needed. */
     fun sendGroupChat(groupId: UUID, text: String) {
         requireConnected()
@@ -21313,14 +21394,15 @@ class ViewerSession(
     }
 
     /** Immediately aborts an in-flight connection or logout without waiting on simulator replies. */
-    suspend fun cancelConnection() {
+    suspend fun cancelConnection(preserveReconnectState: Boolean = false) {
         if (_state.value == ConnectionState.DISCONNECTED) {
             voice.onDisconnected(preserveIntent = false)
+            if (!preserveReconnectState) clearReconnectSnapshot()
             return
         }
         logoutDone?.cancel()
         logoutDone = null
-        teardown(preserveVoiceIntent = false)
+        teardown(preserveVoiceIntent = false, preserveReconnectState = preserveReconnectState)
     }
 
     suspend fun logout() {
@@ -21331,6 +21413,7 @@ class ViewerSession(
             pendingOutgoingVoiceCall = null
             _activeVoiceChannelLabel.value = null
             _activeMultiagentCall.value = null
+            clearReconnectSnapshot()
             return
         }
         _state.value = ConnectionState.LOGGING_OUT
@@ -21339,11 +21422,47 @@ class ViewerSession(
         withTimeoutOrNull(5_000) { done.await() }
         if (logoutDone === done && _state.value == ConnectionState.LOGGING_OUT) {
             logoutDone = null
-            teardown(preserveVoiceIntent = false)
+            teardown(preserveVoiceIntent = false, preserveReconnectState = false)
         }
     }
 
-    private suspend fun teardown(preserveVoiceIntent: Boolean = false) {
+    private suspend fun teardown(
+        preserveVoiceIntent: Boolean = false,
+        preserveReconnectState: Boolean = preserveVoiceIntent,
+    ) {
+        val wasEstablished = _state.value == ConnectionState.CONNECTED || _state.value == ConnectionState.RECONNECTING
+        if (preserveReconnectState) {
+            if (wasEstablished && ::agentId.isInitialized) {
+                val orderedGroups = synchronized(groupSessionOrder) {
+                    groupSessionOrder.toList().takeLast(MAX_ACTIVE_GROUP_SESSIONS)
+                }
+                val liveGroupChat = LinkedHashMap<UUID, List<GroupChatEntry>>()
+                for ((gid, entries) in _groupChat.value) {
+                    val live = entries.filterNot { it.isHistorical }
+                    if (live.isNotEmpty()) {
+                        liveGroupChat[gid] = live
+                    }
+                }
+                val cursors = synchronized(unreadCursorLock) {
+                    HashMap(groupChatReadCursorIds)
+                }
+                val snapshot = ReconnectSessionSnapshot(
+                    agentId = agentId,
+                    gridKey = currentGridKey,
+                    groupSessionOrder = orderedGroups,
+                    groupChat = liveGroupChat,
+                    groupChatReadCursorIds = cursors,
+                    unreadGroupCounts = HashMap(_unreadGroupCounts.value),
+                    presenceStatus = _presenceConfig.value.status,
+                )
+                synchronized(reconnectSnapshotLock) {
+                    reconnectSnapshot = snapshot
+                    pendingGroupRejoinIds = emptyList()
+                }
+            }
+        } else {
+            clearReconnectSnapshot()
+        }
         resetAgentPauseState(rescheduleIfBackgrounded = false)
         while (circuitTimeoutSignal.tryReceive().isSuccess) { /* drain stale signals */ }
         loginTimestampSecBacking = null
