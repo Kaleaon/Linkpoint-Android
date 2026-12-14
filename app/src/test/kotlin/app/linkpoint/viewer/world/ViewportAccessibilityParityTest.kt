@@ -74,6 +74,17 @@ class ViewportAccessibilityParityTest {
             "GlesSceneDiagnostics.projectVirtualWorldNodes must accept stereo sub-viewport bounds",
             glesDiag.contains("viewportOffsetX: Int = 0") && glesDiag.contains("viewportWidth: Int = width"),
         )
+        val filamentA11y = filament.substringAfter("private fun buildVirtualAccessibilityNodes(").substringBefore("private fun handleVirtualNodeClick(")
+        assertTrue(
+            "WorldRenderer.buildVirtualAccessibilityNodes must delegate to SharedSceneDiagnostics.buildVirtualAccessibilityNodes while retaining HUD merging",
+            filamentA11y.contains("SharedSceneDiagnostics.buildVirtualAccessibilityNodes(") &&
+                filamentA11y.contains("combined.addAll(hudNodes)") &&
+                filamentA11y.contains("combined.addAll(sceneNodes)"),
+        )
+        assertTrue(
+            "GlesSceneDiagnostics.projectVirtualWorldNodes must delegate to SharedSceneDiagnostics.buildVirtualAccessibilityNodes",
+            glesDiag.substringAfter("fun projectVirtualWorldNodes(").contains("SharedSceneDiagnostics.buildVirtualAccessibilityNodes("),
+        )
         assertTrue(
             "WorldSurfaceView must expose focusedVirtualNode and thread-safe invalidateVirtualNodes",
             surface.contains("fun focusedVirtualNode(): VirtualWorldNode?") && surface.contains("Looper.getMainLooper()"),

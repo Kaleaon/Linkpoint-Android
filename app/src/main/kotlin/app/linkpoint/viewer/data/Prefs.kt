@@ -111,6 +111,12 @@ class Prefs(private val sp: SharedPreferences) {
     var uiSoundsVolume: Float
         get() = sp.getFloat("ui_sounds_volume", 0.7f).coerceIn(0f, 1f)
         set(v) = sp.edit { putFloat("ui_sounds_volume", v.coerceIn(0f, 1f)) }
+    var uiInteractionSoundsOn: Boolean
+        get() = sp.getBoolean("ui_interaction_sounds_on", true)
+        set(v) = sp.edit { putBoolean("ui_interaction_sounds_on", v) }
+    var uiPackAudioThemeEnabled: Boolean
+        get() = sp.getBoolean("ui_pack_audio_theme_enabled", true)
+        set(v) = sp.edit { putBoolean("ui_pack_audio_theme_enabled", v) }
     var earsAtCamera: Boolean
         get() = sp.getBoolean("ears_at_camera", true)
         set(v) = sp.edit { putBoolean("ears_at_camera", v) }
@@ -218,6 +224,16 @@ class Prefs(private val sp: SharedPreferences) {
         get() = sp.getBoolean("ssr_enabled", false)
         set(v) = sp.edit { putBoolean("ssr_enabled", v) }
 
+    // Interior bounce light + adaptive exposure (Afterlight study,
+    // core/scene/InteriorLight.kt): preset-driven, off at Mid and below.
+    var bounceLightLevel: Int
+        get() = sp.getInt("bounce_light_level", app.linkpoint.core.scene.BOUNCE_LIGHT_DEFAULT)
+        set(v) = sp.edit { putInt("bounce_light_level", v.coerceIn(0, 2)) }
+
+    var adaptiveExposure: Boolean
+        get() = sp.getBoolean("adaptive_exposure", app.linkpoint.core.scene.ADAPTIVE_EXPOSURE_DEFAULT)
+        set(v) = sp.edit { putBoolean("adaptive_exposure", v) }
+
     // Object-media auto-play (design §6, Phase 5 playback): the viewer's
     // ParcelMediaAutoPlayEnable (S32, default 1 — 0 no autoplay, 1 autoplay,
     // 2 ask; the trunk reads it as a boolean, on for 1 and 2) and
@@ -320,6 +336,7 @@ class Prefs(private val sp: SharedPreferences) {
         internal const val KEY_NOTIFY_GROUP_CHAT = "notify_group_chat"
         internal const val KEY_NOTIFY_LOCAL_CHAT = "notify_local_chat"
         internal const val KEY_NOTIFY_WORLD_ALERTS = "notify_world_alerts"
+        internal const val KEY_NOTIFY_CHAT_BUBBLES = "notify_chat_bubbles"
     }
 
     fun loadCustomGrids(): List<Grid> = Grid.decodeCustomList(sp.getString("custom_grids", null))
@@ -695,6 +712,11 @@ class Prefs(private val sp: SharedPreferences) {
     val unacknowledgedCrashId: String?
         get() = sp.getString("bug_unacknowledged_crash_id", null)?.takeIf { it.isNotBlank() }
 
+    /**
+     * Async update using `apply()` for normal UI and background-worker paths.
+     * Reserve [setUnacknowledgedCrashIdSync] (`commit = true`) strictly for the dying
+     * `UncaughtExceptionHandler` path so the UI thread never blocks on disk flushes.
+     */
     fun setUnacknowledgedCrashId(reportId: String?) {
         val normalized = reportId?.takeIf { it.isNotBlank() }
         if (normalized == unacknowledgedCrashId) return
@@ -851,6 +873,11 @@ class Prefs(private val sp: SharedPreferences) {
     var notificationPermissionRequested: Boolean
         get() = sp.getBoolean("notification_permission_requested", false)
         set(v) = sp.edit { putBoolean("notification_permission_requested", v) }
+
+    /** Publish Android Conversation Shortcuts and BubbleMetadata for Private IM and Group Chat notifications (API 30+). */
+    var notifyChatBubbles: Boolean
+        get() = sp.getBoolean(KEY_NOTIFY_CHAT_BUBBLES, true)
+        set(v) = sp.edit { putBoolean(KEY_NOTIFY_CHAT_BUBBLES, v) }
 
     private fun migrateLegacyNotificationPrefsIfNeeded() {
         migrateLegacyNotificationPrefs(

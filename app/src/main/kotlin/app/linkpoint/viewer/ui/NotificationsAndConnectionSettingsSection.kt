@@ -85,6 +85,7 @@ internal fun NotificationsSettingsPanel(
     val notifyGroupChat by host.notifyGroupChat.collectAsState()
     val notifyLocalChat by host.notifyLocalChat.collectAsState()
     val notifyWorldAlerts by host.notifyWorldAlerts.collectAsState()
+    val notifyChatBubbles by host.notifyChatBubbles.collectAsState()
     val permissionVersion by host.notificationPermissionVersion.collectAsState()
 
     var osNotificationsEnabled by remember(ctx, permissionVersion) {
@@ -283,6 +284,17 @@ internal fun NotificationsSettingsPanel(
             onOpenChannelSettings = ::openChannelSettings,
             toggleTag = "settings_notify_world_alerts_toggle",
             channelButtonTag = "settings_notify_world_alerts_channel_button",
+        )
+        ThemedSwitchRow(
+            title = stringResource(R.string.settings_notify_chat_bubbles_title),
+            summary = if (notifyChatBubbles) {
+                stringResource(R.string.settings_notify_chat_bubbles_summary_on)
+            } else {
+                stringResource(R.string.settings_notify_chat_bubbles_summary_off)
+            },
+            checked = notifyChatBubbles,
+            onCheckedChange = { host.setNotifyChatBubbles(it) },
+            modifier = Modifier.testTag("settings_notify_chat_bubbles_toggle"),
         )
     }
 }
