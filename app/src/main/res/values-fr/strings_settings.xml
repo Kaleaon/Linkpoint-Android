@@ -493,11 +493,24 @@
     <string name="sound_ui_category_camera_title">Caméra et interface</string>
     <string name="sound_ui_category_camera_summary">Déclencheurs des captures 2D et 360°</string>
     <string name="sound_ui_preview_section">Aperçu des signaux</string>
-    <string name="sound_ui_preview_stereo">Test stéréo G→D</string>
     <string name="sound_ui_preview_chat">Chat local</string>
     <string name="sound_ui_preview_im">Son MI</string>
     <string name="sound_ui_preview_offer">Offre</string>
     <string name="sound_ui_preview_payment">Paiement</string>
     <string name="sound_ui_preview_teleport">Téléportation</string>
     <string name="sound_ui_preview_shutter">Déclencheur</string>
+    <string name="settings_outfits_appearance_layers_header">Calques</string>
+    <plurals name="settings_outfits_appearance_layers_active_count">
+        <item quantity="one">%1$d actif</item>
+        <item quantity="many">%1$d actifs</item>
+        <item quantity="other">%1$d actifs</item>
+    </plurals>
+    <string name="settings_notifications_panel_subtitle_blocked">Bloquées dans les paramètres Android</string>
+    <string name="settings_notifications_blocked_title">Les notifications Android sont désactivées</string>
+    <string name="settings_notifications_blocked_body">Les IM en arrière-plan, les alertes du monde et les appels vocaux entrants ne peuvent pas s\'afficher tant que les notifications ne sont pas activées pour Linkpoint.</string>
+    <string name="settings_notifications_allow_button">Autoriser les notifications</string>
+    <string name="settings_notifications_open_settings_button">Ouvrir les paramètres Android</string>
+    <string name="settings_auto_send_dictated_chat_title">Envoyer automatiquement les messages dictés</string>
+    <string name="settings_auto_send_dictated_chat_summary_on">Activé — la dictée vocale dans la barre de chat 3D est envoyée immédiatement à la fin de la reconnaissance</string>
+    <string name="settings_auto_send_dictated_chat_summary_off">Désactivé — le texte dicté reste dans la barre de chat afin que vous puissiez le relire avant l\'envoi</string>
 </resources>
