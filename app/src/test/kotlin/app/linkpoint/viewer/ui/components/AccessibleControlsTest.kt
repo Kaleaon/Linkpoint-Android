@@ -260,6 +260,21 @@ class AccessibleControlsTest {
 
         assertEquals("You · Alex Resident", AccessibleControlsDefaults.formatChatSenderHeader(outgoing))
         assertEquals("Incoming · Sam Builder", AccessibleControlsDefaults.formatChatSenderHeader(incoming))
+        assertEquals(
+            "You · Alex Resident",
+            AccessibleControlsDefaults.formatChatSenderHeader(fromName = "Alex Resident", outgoing = true),
+        )
+        assertEquals(
+            "Incoming · Sam Builder",
+            AccessibleControlsDefaults.formatChatSenderHeader(fromName = "Sam Builder", outgoing = false),
+        )
+        assertEquals("You", AccessibleControlsDefaults.formatChatSenderHeader(fromName = "   ", outgoing = true))
+        assertEquals("Incoming", AccessibleControlsDefaults.formatChatSenderHeader(fromName = "", outgoing = false))
+        assertEquals("You", AccessibleControlsDefaults.formatChatSenderHeader(fromName = " you ", outgoing = true))
+        assertEquals(
+            "Incoming",
+            AccessibleControlsDefaults.formatChatSenderHeader(fromName = "INCOMING", outgoing = false),
+        )
         assertEquals("(shouts) Welcome!", AccessibleControlsDefaults.formatChatBodyText(incoming))
         assertEquals(
             "Incoming · Sam Builder, 12:30 PM: (shouts) Welcome!",
