@@ -232,4 +232,97 @@ class ProjectorShadowPassTest {
             matsDestroy in 0 until shadowDestroy,
         )
     }
+
+    @Test
+    fun projectorShadowBindingLogicSkipsMissingUniformsWithoutThrowing() {
+        val floats = mutableMapOf<String, Float>()
+        val matrices = mutableMapOf<String, FloatArray>()
+        val textures = mutableMapOf<String, String>()
+        val declaredOnlyFallback = setOf(ProjectorShadowBindingLogic.PARAM_SHADOW_FALLBACK)
+        val identity = FloatArray(16) { if (it % 5 == 0) 1f else 0f }
+
+        ProjectorShadowBindingLogic.applyShadowParams(
+            shadowTexture = "depthTex",
+            fallbackTexture = "whiteTex",
+            lightSpaceMatrix = identity,
+            hasParameter = { name -> name in declaredOnlyFallback },
+            setFloat = { name, value ->
+                assertTrue("Must not write undeclared float '$name'", name in declaredOnlyFallback)
+                floats[name] = value
+            },
+            setMat4 = { name, matrix ->
+                assertTrue("Must not write undeclared mat4 '$name'", name in declaredOnlyFallback)
+                matrices[name] = matrix
+            },
+            setTexture = { name, tex ->
+                assertTrue("Must not write undeclared texture '$name'", name in declaredOnlyFallback)
+                textures[name] = tex
+            },
+        )
+
+        assertEquals(mapOf(ProjectorShadowBindingLogic.PARAM_SHADOW_FALLBACK to 1f), floats)
+        assertTrue("No mat4 uniforms written when shadow-map uniforms are absent", matrices.isEmpty())
+        assertTrue("No texture uniforms written when shadow-map uniforms are absent", textures.isEmpty())
+    }
+
+    @Test
+    fun projectorShadowBindingLogicBindsAndUnbindsWhenAllUniformsDeclared() {
+        val declared = setOf(
+            ProjectorShadowBindingLogic.PARAM_USE_SHADOW_MAP,
+            ProjectorShadowBindingLogic.PARAM_LIGHT_SPACE_MATRIX,
+            ProjectorShadowBindingLogic.PARAM_SHADOW_MAP,
+            ProjectorShadowBindingLogic.PARAM_SHADOW_FALLBACK,
+        )
+        val identity = FloatArray(16) { if (it % 5 == 0) 1f else 0f }
+
+        val enabledFloats = mutableMapOf<String, Float>()
+        val enabledMatrices = mutableMapOf<String, FloatArray>()
+        val enabledTextures = mutableMapOf<String, String>()
+        ProjectorShadowBindingLogic.applyShadowParams(
+            shadowTexture = "depthTex",
+            fallbackTexture = "whiteTex",
+            lightSpaceMatrix = identity,
+            hasParameter = { it in declared },
+            setFloat = { k, v -> enabledFloats[k] = v },
+            setMat4 = { k, v -> enabledMatrices[k] = v },
+            setTexture = { k, v -> enabledTextures[k] = v },
+        )
+        assertEquals(1f, enabledFloats[ProjectorShadowBindingLogic.PARAM_USE_SHADOW_MAP])
+        assertEquals(1f, enabledFloats[ProjectorShadowBindingLogic.PARAM_SHADOW_FALLBACK])
+        assertTrue(enabledMatrices.containsKey(ProjectorShadowBindingLogic.PARAM_LIGHT_SPACE_MATRIX))
+        assertEquals("depthTex", enabledTextures[ProjectorShadowBindingLogic.PARAM_SHADOW_MAP])
+
+        val disabledFloats = mutableMapOf<String, Float>()
+        val disabledMatrices = mutableMapOf<String, FloatArray>()
+        val disabledTextures = mutableMapOf<String, String>()
+        ProjectorShadowBindingLogic.applyShadowParams(
+            shadowTexture = null,
+            fallbackTexture = "whiteTex",
+            lightSpaceMatrix = null,
+            hasParameter = { it in declared },
+            setFloat = { k, v -> disabledFloats[k] = v },
+            setMat4 = { k, v -> disabledMatrices[k] = v },
+            setTexture = { k, v -> disabledTextures[k] = v },
+        )
+        assertEquals(0f, disabledFloats[ProjectorShadowBindingLogic.PARAM_USE_SHADOW_MAP])
+        assertEquals(1f, disabledFloats[ProjectorShadowBindingLogic.PARAM_SHADOW_FALLBACK])
+        assertTrue("Disabling shadow map should not write mat4", disabledMatrices.isEmpty())
+        assertEquals("whiteTex", disabledTextures[ProjectorShadowBindingLogic.PARAM_SHADOW_MAP])
+    }
+
+    @Test
+    fun materialsGuardsProjectorShadowMapUniformsAndInitializesTerrainShadowSampler() {
+        val src = worldFile("Materials.kt")
+        assertTrue(
+            "Materials.kt must check mat.hasParameter via ProjectorShadowBindingLogic",
+            src.contains("ProjectorShadowBindingLogic.applyShadowParams(") && src.contains("mat.hasParameter(name)"),
+        )
+        val registerTerrainBody = src
+            .substringAfter("fun registerTerrainInstance(")
+            .substringBefore("fun unregisterTerrainInstance(")
+        assertTrue(
+            "registerTerrainInstance must initialize projector shadow-map uniforms before applyCachedLitGlobals",
+            registerTerrainBody.contains("applyProjectorShadowToInstance(mi, null, null)"),
+        )
+    }
 }
