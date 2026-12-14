@@ -80,6 +80,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.TrackedFriendLocation
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.MapItemType
@@ -515,6 +516,9 @@ fun MapScreen(host: ViewerHost) {
         )
         return
     }
+    val sessionState by host.session.state.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val region by host.session.region.collectAsState()
     val nearby by host.session.nearby.collectAsState()
     val teleportHistory by host.session.teleportHistory.collectAsState()
@@ -697,10 +701,21 @@ fun MapScreen(host: ViewerHost) {
                 searchError = null
                 lastSearchQuery = query
                 try {
-                    val found = host.session.searchRegionsByName(query, timeoutMs = 8_000L)
-                    searchResults = found
-                    if (autoSelectFirst && found.isNotEmpty()) {
-                        selectSearchResult(found.first())
+                    var found: List<MapBlockInfo> = emptyList()
+                    val dispatched = runConnectedSessionAction(
+                        session = host.session,
+                        disconnectedMessage = disconnectedMsg,
+                        onDisconnected = { searchError = it },
+                    ) {
+                        found = host.session.searchRegionsByName(query, timeoutMs = 8_000L)
+                    }
+                    if (dispatched) {
+                        searchResults = found
+                        if (autoSelectFirst && found.isNotEmpty()) {
+                            selectSearchResult(found.first())
+                        }
+                    } else {
+                        searchResults = emptyList()
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -1489,12 +1504,20 @@ fun MapScreen(host: ViewerHost) {
                 return@launch
             }
             try {
-                host.session.teleport(
-                    dest.region,
-                    dest.x.toFloat(),
-                    dest.y.toFloat(),
-                    dest.z.toFloat(),
-                )
+                val _ = runConnectedSessionAction(
+                    session = host.session,
+                    disconnectedMessage = disconnectedMsg,
+                    onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                ) {
+                    host.session.teleport(
+                        dest.region,
+                        dest.x.toFloat(),
+                        dest.y.toFloat(),
+                        dest.z.toFloat(),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 if (host.session.teleportSession.value == null) {
                     snack.showSnackbar(e.message ?: "Teleport failed")
@@ -1525,6 +1548,10 @@ fun MapScreen(host: ViewerHost) {
                         .clip(layout.dragHandleShape())
                         .background(cs.outline.copy(alpha = 0.6f)),
                 )
+
+                if (!isConnected) {
+                    SimulatorReconnectingBanner(testTag = "map_reconnecting_banner")
+                }
 
                 Column(
                     modifier = Modifier
@@ -1691,6 +1718,7 @@ fun MapScreen(host: ViewerHost) {
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         ThemedButton(
+                                            enabled = isConnected,
                                             onClick = {
                                                 val friendBlock = mapBlocks[friendLoc.gridX to friendLoc.gridY]
                                                 val tz = MapScreenAccessibility.resolveLandingAltitude(
@@ -1699,14 +1727,22 @@ fun MapScreen(host: ViewerHost) {
                                                     targetWaterHeight = friendBlock?.waterHeight,
                                                 )
                                                 val label = "$friendRegionName (${friendLoc.localX.toInt()}, ${friendLoc.localY.toInt()}, ${tz.toInt()})"
-                                                host.session.teleportByRegionHandle(
-                                                    regionHandle = friendLoc.regionHandle,
-                                                    x = friendLoc.localX,
-                                                    y = friendLoc.localY,
-                                                    z = tz,
-                                                    destinationLabel = label,
-                                                )
-                                                scope.launch { snack.showSnackbar("Teleporting to $friendDisplayName at $label") }
+                                                if (runConnectedSessionAction(
+                                                        session = host.session,
+                                                        disconnectedMessage = disconnectedMsg,
+                                                        onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                                                    ) {
+                                                        host.session.teleportByRegionHandle(
+                                                            regionHandle = friendLoc.regionHandle,
+                                                            x = friendLoc.localX,
+                                                            y = friendLoc.localY,
+                                                            z = tz,
+                                                            destinationLabel = label,
+                                                        )
+                                                    }
+                                                ) {
+                                                    scope.launch { snack.showSnackbar("Teleporting to $friendDisplayName at $label") }
+                                                }
                                             },
                                             modifier = Modifier
                                                 .weight(1f)
@@ -1722,11 +1758,14 @@ fun MapScreen(host: ViewerHost) {
                                             )
                                         }
                                         ThemedButton(
+                                            enabled = isConnected,
                                             onClick = {
-                                                try {
+                                                val _ = runConnectedSessionAction(
+                                                    session = host.session,
+                                                    disconnectedMessage = disconnectedMsg,
+                                                    onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                                                ) {
                                                     host.session.findFriendOnMap(friendLoc.friendId)
-                                                } catch (_: IllegalStateException) {
-                                                    // Ignore refresh tap when session is not connected.
                                                 }
                                             },
                                             variant = ThemedButtonVariant.TONAL,
@@ -1806,13 +1845,13 @@ fun MapScreen(host: ViewerHost) {
                             },
                         )
                         ThemedButton(
-                            enabled = destination.isNotBlank() && !isSearching,
+                            enabled = isConnected && destination.isNotBlank() && !isSearching,
                             variant = ThemedButtonVariant.TONAL,
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("map_find_button"),
                             onClick = { triggerRegionSearch(destination, false) },
                         ) { Text(stringResource(R.string.world_map_find)) }
                         ThemedButton(
-                            enabled = destination.isNotBlank(),
+                            enabled = isConnected && destination.isNotBlank(),
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("map_teleport_button"),
                             onClick = triggerTeleport,
                         ) { Text(stringResource(R.string.world_map_go)) }
@@ -2000,19 +2039,28 @@ fun MapScreen(host: ViewerHost) {
                             )
                         }
                         ThemedButton(
+                            enabled = isConnected,
                             onClick = {
                                 val tx = resolvedX
                                 val ty = resolvedY
                                 val tz = resolvedZ
                                 val label = "${sel.regionName} (${tx.toInt()}, ${ty.toInt()}, ${tz.toInt()})"
-                                host.session.teleportByRegionHandle(
-                                    regionHandle = sel.regionHandle,
-                                    x = tx,
-                                    y = ty,
-                                    z = tz,
-                                    destinationLabel = label,
-                                )
-                                scope.launch { snack.showSnackbar("Teleporting to $label") }
+                                if (runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                                    ) {
+                                        host.session.teleportByRegionHandle(
+                                            regionHandle = sel.regionHandle,
+                                            x = tx,
+                                            y = ty,
+                                            z = tz,
+                                            destinationLabel = label,
+                                        )
+                                    }
+                                ) {
+                                    scope.launch { snack.showSnackbar("Teleporting to $label") }
+                                }
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2073,14 +2121,22 @@ fun MapScreen(host: ViewerHost) {
                             isBeaconActive = isBeaconHere,
                             onTeleport = {
                                 val label = "${simInfoSnapshot.regionName} (${simInfoSnapshot.localX.toInt()}, ${simInfoSnapshot.localY.toInt()}, ${simInfoSnapshot.localZ.toInt()})"
-                                host.session.teleportByRegionHandle(
-                                    regionHandle = simInfoSnapshot.regionHandle,
-                                    x = simInfoSnapshot.localX,
-                                    y = simInfoSnapshot.localY,
-                                    z = simInfoSnapshot.localZ,
-                                    destinationLabel = label,
-                                )
-                                scope.launch { snack.showSnackbar("Teleporting to $label") }
+                                if (runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                                    ) {
+                                        host.session.teleportByRegionHandle(
+                                            regionHandle = simInfoSnapshot.regionHandle,
+                                            x = simInfoSnapshot.localX,
+                                            y = simInfoSnapshot.localY,
+                                            z = simInfoSnapshot.localZ,
+                                            destinationLabel = label,
+                                        )
+                                    }
+                                ) {
+                                    scope.launch { snack.showSnackbar("Teleporting to $label") }
+                                }
                             },
                             onToggleBeacon = {
                                 if (isBeaconHere) {
@@ -2191,19 +2247,35 @@ fun MapScreen(host: ViewerHost) {
                             onTeleportLandmark = { lm: ResolvedLandmark ->
                                 when {
                                     lm.assetId != null -> {
-                                        host.session.teleportToLandmark(lm.assetId!!, lm.name)
-                                        scope.launch { snack.showSnackbar("Teleporting to ${lm.name}") }
+                                        if (runConnectedSessionAction(
+                                                session = host.session,
+                                                disconnectedMessage = disconnectedMsg,
+                                                onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                                            ) {
+                                                host.session.teleportToLandmark(lm.assetId!!, lm.name)
+                                            }
+                                        ) {
+                                            scope.launch { snack.showSnackbar("Teleporting to ${lm.name}") }
+                                        }
                                     }
 
                                     lm.regionHandle != null -> {
-                                        host.session.teleportByRegionHandle(
-                                            regionHandle = lm.regionHandle!!,
-                                            x = lm.localX,
-                                            y = lm.localY,
-                                            z = lm.localZ,
-                                            destinationLabel = lm.name,
-                                        )
-                                        scope.launch { snack.showSnackbar("Teleporting to ${lm.name}") }
+                                        if (runConnectedSessionAction(
+                                                session = host.session,
+                                                disconnectedMessage = disconnectedMsg,
+                                                onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                                            ) {
+                                                host.session.teleportByRegionHandle(
+                                                    regionHandle = lm.regionHandle!!,
+                                                    x = lm.localX,
+                                                    y = lm.localY,
+                                                    z = lm.localZ,
+                                                    destinationLabel = lm.name,
+                                                )
+                                            }
+                                        ) {
+                                            scope.launch { snack.showSnackbar("Teleporting to ${lm.name}") }
+                                        }
                                     }
                                 }
                             },
@@ -2221,8 +2293,16 @@ fun MapScreen(host: ViewerHost) {
                         verticalSpacing = 8.dp,
                     ) {
                         ThemedButton(
-                            enabled = teleportHistory.canGoBack,
-                            onClick = { host.session.teleportBack() },
+                            enabled = isConnected && teleportHistory.canGoBack,
+                            onClick = {
+                                val _ = runConnectedSessionAction(
+                                    session = host.session,
+                                    disconnectedMessage = disconnectedMsg,
+                                    onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                                ) {
+                                    host.session.teleportBack()
+                                }
+                            },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("map_teleport_back_button"),
@@ -2233,8 +2313,16 @@ fun MapScreen(host: ViewerHost) {
                             Text(stringResource(R.string.world_map_back))
                         }
                         ThemedButton(
-                            enabled = teleportHistory.canGoForward,
-                            onClick = { host.session.teleportForward() },
+                            enabled = isConnected && teleportHistory.canGoForward,
+                            onClick = {
+                                val _ = runConnectedSessionAction(
+                                    session = host.session,
+                                    disconnectedMessage = disconnectedMsg,
+                                    onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                                ) {
+                                    host.session.teleportForward()
+                                }
+                            },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("map_teleport_forward_button"),
@@ -2245,7 +2333,16 @@ fun MapScreen(host: ViewerHost) {
                             Text(stringResource(R.string.world_map_fwd))
                         }
                         ThemedButton(
-                            onClick = { host.session.teleportHome() },
+                            enabled = isConnected,
+                            onClick = {
+                                val _ = runConnectedSessionAction(
+                                    session = host.session,
+                                    disconnectedMessage = disconnectedMsg,
+                                    onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                                ) {
+                                    host.session.teleportHome()
+                                }
+                            },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("map_teleport_home_button"),
@@ -2264,10 +2361,20 @@ fun MapScreen(host: ViewerHost) {
                         verticalSpacing = 8.dp,
                     ) {
                         ThemedButton(
+                            enabled = isConnected,
                             onClick = {
-                                val ok = host.session.setHomeHere()
-                                scope.launch {
-                                    snack.showSnackbar(if (ok) "Home location set to current position" else "Could not set Home location")
+                                var ok = false
+                                if (runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                                    ) {
+                                        ok = host.session.setHomeHere()
+                                    }
+                                ) {
+                                    scope.launch {
+                                        snack.showSnackbar(if (ok) "Home location set to current position" else "Could not set Home location")
+                                    }
                                 }
                             },
                             modifier = Modifier
@@ -2280,6 +2387,7 @@ fun MapScreen(host: ViewerHost) {
                             Text(stringResource(R.string.world_map_set_home))
                         }
                         ThemedButton(
+                            enabled = isConnected,
                             onClick = {
                                 val pos = host.session.agentPosition.value
                                 val px = (pos?.x ?: 128f).toInt()
@@ -2338,6 +2446,9 @@ fun MapScreen(host: ViewerHost) {
                         .fillMaxWidth()
                         .widthIn(max = 560.dp),
                 ) {
+                    if (!isConnected) {
+                        SimulatorReconnectingBanner(testTag = "map_reconnecting_banner")
+                    }
                     val miniSize = minOf(availW - 48.dp, 320.dp).coerceAtLeast(200.dp)
                     Box(
                         modifier = Modifier
@@ -2443,7 +2554,16 @@ fun MapScreen(host: ViewerHost) {
                             Text(stringResource(R.string.world_map_mini_recenter))
                         }
                         ThemedButton(
-                            onClick = { host.session.teleportHome() },
+                            enabled = isConnected,
+                            onClick = {
+                                val _ = runConnectedSessionAction(
+                                    session = host.session,
+                                    disconnectedMessage = disconnectedMsg,
+                                    onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                                ) {
+                                    host.session.teleportHome()
+                                }
+                            },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("map_mini_home_button"),
@@ -2454,6 +2574,7 @@ fun MapScreen(host: ViewerHost) {
                             Text(stringResource(R.string.world_map_mini_home))
                         }
                         ThemedButton(
+                            enabled = isConnected,
                             onClick = {
                                 bookmarkNameInput = r.name.orEmpty()
                                 showBookmarkDialog = true
@@ -2540,21 +2661,31 @@ fun MapScreen(host: ViewerHost) {
             },
             confirmButton = {
                 ThemedButton(
+                    enabled = isConnected,
                     onClick = {
                         val pinned = bookmarkPinToFavorites
-                        val id = host.session.createLandmarkHere(
-                            customName = bookmarkNameInput,
-                            addToFavorites = pinned,
-                        )
-                        showBookmarkDialog = false
-                        scope.launch {
-                            snack.showSnackbar(
-                                when {
-                                    id == null -> "Could not create landmark"
-                                    pinned -> "Landmark saved and pinned to Favorites"
-                                    else -> "Landmark created in Inventory"
-                                },
-                            )
+                        var id: java.util.UUID? = null
+                        if (runConnectedSessionAction(
+                                session = host.session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                            ) {
+                                id = host.session.createLandmarkHere(
+                                    customName = bookmarkNameInput,
+                                    addToFavorites = pinned,
+                                )
+                            }
+                        ) {
+                            showBookmarkDialog = false
+                            scope.launch {
+                                snack.showSnackbar(
+                                    when {
+                                        id == null -> "Could not create landmark"
+                                        pinned -> "Landmark saved and pinned to Favorites"
+                                        else -> "Landmark created in Inventory"
+                                    },
+                                )
+                            }
                         }
                     },
                     modifier = Modifier

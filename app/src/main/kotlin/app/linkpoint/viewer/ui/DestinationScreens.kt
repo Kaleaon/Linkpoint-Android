@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.login.SlurlParser
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
@@ -208,6 +209,8 @@ fun TransactionsScreen(
     val ctx = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    val sessionState by session.state.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
     val balance by session.balance.collectAsState()
     val notices by session.paymentNotices.collectAsState()
     val subViewSelections by host.subViews.activeSubViews.collectAsState()
@@ -224,8 +227,12 @@ fun TransactionsScreen(
     val lindexErrorText = stringResource(R.string.transactions_buy_lindex_error)
     val receiptCopiedText = stringResource(R.string.transactions_receipt_copied)
 
-    LaunchedEffect(session) {
-        session.refreshBalance()
+    LaunchedEffect(isConnected) {
+        if (isConnected) {
+            val _ = runConnectedSessionAction(session) {
+                session.refreshBalance()
+            }
+        }
     }
 
     Box(
@@ -243,6 +250,9 @@ fun TransactionsScreen(
                 .fillMaxSize()
                 .widthIn(max = 760.dp),
         ) {
+            if (!isConnected) {
+                SimulatorReconnectingBanner(testTag = "transactions_reconnecting_banner")
+            }
             ThemedFlowActionRow(
                 modifier = Modifier.fillMaxWidth().testTag("transactions_subview_tabs"),
                 horizontalSpacing = 8.dp,
@@ -264,7 +274,6 @@ fun TransactionsScreen(
                     )
                 }
             }
-
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 color = cs.surfaceContainerLow,
@@ -299,7 +308,12 @@ fun TransactionsScreen(
                             )
                         }
                         ThemedButton(
-                            onClick = { session.refreshBalance() },
+                            enabled = isConnected,
+                            onClick = {
+                                val _ = runConnectedSessionAction(session) {
+                                    session.refreshBalance()
+                                }
+                            },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("transactions_refresh_button"),
@@ -564,12 +578,21 @@ fun TeleportScreen(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val sessionState by host.session.state.collectAsState()
+    val isConnected = sessionState == ConnectionState.CONNECTED
+    val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val recentLocations by host.recentTeleportLocations.collectAsState()
     val teleportHistory by host.session.teleportHistory.collectAsState()
     val inv by host.session.inventory.collectAsState()
     val scope = rememberCoroutineScope()
     var slurlInput by remember { mutableStateOf("") }
     var statusText by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(isConnected) {
+        if (isConnected && statusText == disconnectedMsg) {
+            statusText = null
+        }
+    }
 
     val landmarks = remember(inv.items) {
         inv.items.values
@@ -595,6 +618,9 @@ fun TeleportScreen(
                 .fillMaxSize()
                 .widthIn(max = 760.dp),
         ) {
+            if (!isConnected) {
+                SimulatorReconnectingBanner(testTag = "teleport_reconnecting_banner")
+            }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 12.dp),
@@ -620,20 +646,28 @@ fun TeleportScreen(
                                 .testTag("teleport_slurl_input"),
                         )
                         ThemedButton(
-                            enabled = slurlInput.isNotBlank(),
+                            enabled = isConnected && slurlInput.isNotBlank(),
                             onClick = {
                                 val raw = slurlInput.trim()
                                 val parsed = SlurlParser.parseUrl(raw)
                                 if (parsed != null) {
                                     scope.launch {
-                                        host.session.teleport(
-                                            parsed.region,
-                                            parsed.x.toFloat(),
-                                            parsed.y.toFloat(),
-                                            parsed.z.toFloat(),
-                                        )
+                                        if (runConnectedSessionAction(
+                                                host.session,
+                                                disconnectedMsg,
+                                                { statusText = it },
+                                            ) {
+                                                host.session.teleport(
+                                                    parsed.region,
+                                                    parsed.x.toFloat(),
+                                                    parsed.y.toFloat(),
+                                                    parsed.z.toFloat(),
+                                                )
+                                            }
+                                        ) {
+                                            statusText = parsed.toDisplayLabel()
+                                        }
                                     }
-                                    statusText = parsed.toDisplayLabel()
                                 } else {
                                     val parts = raw.split('/').map { it.trim() }.filter { it.isNotEmpty() }
                                     val region = parts.firstOrNull().orEmpty()
@@ -642,9 +676,17 @@ fun TeleportScreen(
                                         val y = parts.getOrNull(2)?.toFloatOrNull() ?: 128f
                                         val z = parts.getOrNull(3)?.toFloatOrNull() ?: 25f
                                         scope.launch {
-                                            host.session.teleport(region, x, y, z)
+                                            if (runConnectedSessionAction(
+                                                    host.session,
+                                                    disconnectedMsg,
+                                                    { statusText = it },
+                                                ) {
+                                                    host.session.teleport(region, x, y, z)
+                                                }
+                                            ) {
+                                                statusText = "$region (${x.roundToInt()}, ${y.roundToInt()}, ${z.roundToInt()})"
+                                            }
                                         }
-                                        statusText = "$region (${x.roundToInt()}, ${y.roundToInt()}, ${z.roundToInt()})"
                                     }
                                 }
                             },
@@ -676,8 +718,16 @@ fun TeleportScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             ThemedButton(
-                                onClick = { host.session.teleportBack() },
-                                enabled = teleportHistory.canGoBack,
+                                onClick = {
+                                    val _ = runConnectedSessionAction(
+                                        host.session,
+                                        disconnectedMsg,
+                                        { statusText = it },
+                                    ) {
+                                        host.session.teleportBack()
+                                    }
+                                },
+                                enabled = isConnected && teleportHistory.canGoBack,
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp),
@@ -688,8 +738,16 @@ fun TeleportScreen(
                                 Text(stringResource(R.string.shell_root_tp_back))
                             }
                             ThemedButton(
-                                onClick = { host.session.teleportForward() },
-                                enabled = teleportHistory.canGoForward,
+                                onClick = {
+                                    val _ = runConnectedSessionAction(
+                                        host.session,
+                                        disconnectedMsg,
+                                        { statusText = it },
+                                    ) {
+                                        host.session.teleportForward()
+                                    }
+                                },
+                                enabled = isConnected && teleportHistory.canGoForward,
                                 modifier = Modifier
                                     .weight(1f)
                                     .defaultMinSize(minHeight = 48.dp),
@@ -749,7 +807,7 @@ fun TeleportScreen(
                             },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .clickable(role = Role.Button) {
+                                .clickable(enabled = isConnected, role = Role.Button) {
                                     host.teleportToHistoryLocation(entry)
                                     statusText = entry.regionName
                                 }
@@ -787,10 +845,18 @@ fun TeleportScreen(
                             },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
-                                .clickable(role = Role.Button) {
+                                .clickable(enabled = isConnected, role = Role.Button) {
                                     lm.assetId?.let { assetId ->
-                                        host.session.teleportToLandmark(assetId, lm.name)
-                                        statusText = lm.name
+                                        if (runConnectedSessionAction(
+                                                host.session,
+                                                disconnectedMsg,
+                                                { statusText = it },
+                                            ) {
+                                                host.session.teleportToLandmark(assetId, lm.name)
+                                            }
+                                        ) {
+                                            statusText = lm.name
+                                        }
                                     }
                                 }
                                 .testTag("teleport_landmark_item"),
