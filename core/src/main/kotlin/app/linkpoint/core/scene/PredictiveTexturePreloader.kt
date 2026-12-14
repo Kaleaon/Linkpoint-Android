@@ -9,6 +9,15 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
 
+/** Semantic color-space usage hint for a predictive texture preload request. */
+enum class PredictiveTextureUsage {
+    /** Color texture sampled in sRGB on lit surfaces (diffuse faces, baked avatar slots, base color, emissive). */
+    SRGB_COLOR,
+
+    /** Non-color linear data map (normal, metallic-roughness / occlusion). */
+    LINEAR_DATA,
+}
+
 /**
  * Backend-agnostic texture usage hint bitmask attached to [PredictiveTextureRequest].
  *
@@ -36,6 +45,9 @@ value class PredictiveTextureUsageHint(
     /** Merge two hints without dropping either color space or relaxing a disabled RGB565 restriction. */
     fun merge(other: PredictiveTextureUsageHint): PredictiveTextureUsageHint = PredictiveTextureUsageHint(bits or other.bits)
 
+    /** Map this bitmask hint to the coarse [PredictiveTextureUsage] enum for single-usage callers. */
+    fun toUsage(): PredictiveTextureUsage = if (wantsSrgb) PredictiveTextureUsage.SRGB_COLOR else PredictiveTextureUsage.LINEAR_DATA
+
     companion object {
         private const val BIT_SRGB_COLOR = 1 shl 0
         private const val BIT_LINEAR_COLOR = 1 shl 1
@@ -49,6 +61,11 @@ value class PredictiveTextureUsageHint(
 
         /** PBR normal or metallic-roughness data map (linear data, compact RGB565 disabled). */
         val LINEAR_DATA = PredictiveTextureUsageHint(BIT_LINEAR_DATA)
+
+        fun fromUsage(usage: PredictiveTextureUsage): PredictiveTextureUsageHint = when (usage) {
+            PredictiveTextureUsage.SRGB_COLOR -> SRGB_COLOR
+            PredictiveTextureUsage.LINEAR_DATA -> LINEAR_DATA
+        }
     }
 }
 
@@ -60,6 +77,7 @@ data class PredictiveTextureRequest(
     val isAvatarAsset: Boolean,
     val inOuterFrustumZone: Boolean,
     val usageHint: PredictiveTextureUsageHint = PredictiveTextureUsageHint.SRGB_COLOR,
+    val usage: PredictiveTextureUsage = usageHint.toUsage(),
 )
 
 /** Live diagnostics emitted by [PredictiveTexturePreloader] for Settings UI and world HUD. */
@@ -123,6 +141,7 @@ class PredictiveTexturePreloader(
         nowMs: Long,
         peekMaterial: (UUID) -> GltfMaterial? = { null },
         isTextureAlreadyReadyOrQueued: (UUID) -> Boolean = { false },
+        isTextureAlreadyReadyOrQueuedForUsage: ((UUID, PredictiveTextureUsage) -> Boolean)? = null,
         requestMip: (UUID, Int) -> Boolean = { _, _ -> false },
         requestMipWithHint: ((PredictiveTextureRequest) -> Boolean)? = null,
         decodedMipsCount: () -> Long = { 0L },
@@ -169,6 +188,7 @@ class PredictiveTexturePreloader(
                 motion = motion,
                 peekMaterial = peekMaterial,
                 isTextureAlreadyReadyOrQueued = isTextureAlreadyReadyOrQueued,
+                isTextureAlreadyReadyOrQueuedForUsage = isTextureAlreadyReadyOrQueuedForUsage,
                 batterySaver = batterySaver,
                 maxRequests = maxRequestsPerPass,
             )
@@ -294,6 +314,7 @@ class PredictiveTexturePreloader(
             ),
         peekMaterial: (UUID) -> GltfMaterial? = { null },
         isTextureAlreadyReadyOrQueued: (UUID) -> Boolean = { false },
+        isTextureAlreadyReadyOrQueuedForUsage: ((UUID, PredictiveTextureUsage) -> Boolean)? = null,
         batterySaver: Boolean = false,
         maxRequests: Int = DEFAULT_MAX_REQUESTS_PER_PASS,
     ): Pair<Int, List<PredictiveTextureRequest>> {
@@ -423,7 +444,8 @@ class PredictiveTexturePreloader(
             ) {
                 return
             }
-            if (isTextureAlreadyReadyOrQueued(texId)) return
+            val usage = usageHint.toUsage()
+            if (isTextureAlreadyReadyOrQueuedForUsage?.invoke(texId, usage) ?: isTextureAlreadyReadyOrQueued(texId)) return
             val existing = bestByTexture[texId]
             if (existing == null) {
                 if (topKFilled && score > cutoffScore) return
@@ -435,6 +457,7 @@ class PredictiveTexturePreloader(
                         isAvatarAsset = isAvatar,
                         inOuterFrustumZone = inOuterZone,
                         usageHint = usageHint,
+                        usage = usage,
                     )
                 updateCutoff(score)
             } else {
@@ -443,9 +466,10 @@ class PredictiveTexturePreloader(
                 val nextAv = existing.isAvatarAsset || isAvatar
                 val nextOuter = existing.inOuterFrustumZone || inOuterZone
                 val nextHint = existing.usageHint.merge(usageHint)
+                val nextUsage = if (score < existing.priorityScore) usage else existing.usage
                 if (nextScore != existing.priorityScore || nextDim != existing.targetMaxDimension ||
                     nextAv != existing.isAvatarAsset || nextOuter != existing.inOuterFrustumZone ||
-                    nextHint != existing.usageHint
+                    nextHint != existing.usageHint || nextUsage != existing.usage
                 ) {
                     bestByTexture[texId] =
                         existing.copy(
@@ -454,6 +478,7 @@ class PredictiveTexturePreloader(
                             isAvatarAsset = nextAv,
                             inOuterFrustumZone = nextOuter,
                             usageHint = nextHint,
+                            usage = nextUsage,
                         )
                 }
             }
@@ -827,6 +852,11 @@ class PredictiveTexturePreloader(
             } else {
                 raw
             }
+        }
+
+        internal fun usageForSlot(slot: TextureSlot): PredictiveTextureUsage = when (slot) {
+            TextureSlot.BASE_COLOR, TextureSlot.EMISSIVE -> PredictiveTextureUsage.SRGB_COLOR
+            TextureSlot.NORMAL, TextureSlot.METALLIC_ROUGHNESS -> PredictiveTextureUsage.LINEAR_DATA
         }
 
         private fun boundingRadius(o: SimObject): Float {

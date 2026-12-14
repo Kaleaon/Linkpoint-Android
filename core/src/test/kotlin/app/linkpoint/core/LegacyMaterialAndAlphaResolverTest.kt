@@ -15,10 +15,15 @@ import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -207,6 +212,206 @@ class LegacyMaterialAndAlphaResolverTest {
         assertNull(fetcher.peek(id))
         assertFalse(fetcher.isPending(id))
         assertEquals(0, calls.get())
+    }
+
+    @Test
+    fun `LegacyMaterialFetcher dispatches up to maxConcurrent batches in parallel and caches all 512 materials`() = runBlocking {
+        for (maxConcurrent in listOf(2, 4)) {
+            val batchCount = 8
+            val batchSize = 64
+            val totalMaterials = batchCount * batchSize
+            val ids = List(totalMaterials) { idx -> UUID(0x2000_0000_0000_0000L, idx.toLong() + 1L) }
+
+            val inFlightPosts = AtomicInteger(0)
+            val peakInFlightPosts = AtomicInteger(0)
+            val completedPosts = AtomicInteger(0)
+            val allPostsDone = CompletableDeferred<Unit>()
+
+            val http = FakeHttp { _, reqBody ->
+                val current = inFlightPosts.incrementAndGet()
+                peakInFlightPosts.accumulateAndGet(current, Math::max)
+                try {
+                    delay(50L)
+                    val root = Llsd.parseXml(reqBody) as Map<*, *>
+                    val zipped = root["Zipped"] as ByteArray
+                    val reqIds = (LlsdBinary.parse(LegacyMaterialCodec.zlibDecompress(zipped)).value as List<*>)
+                        .mapNotNull { LegacyMaterialCodec.bytesToUuid(it as ByteArray) }
+                    val respEntries = reqIds.map { id ->
+                        id to mapOf("DiffuseAlphaMode" to 2, "AlphaMaskCutoff" to 96)
+                    }
+                    HttpResponse(200, buildZippedRenderMaterialsXml(respEntries))
+                } finally {
+                    inFlightPosts.decrementAndGet()
+                    if (completedPosts.incrementAndGet() == batchCount) {
+                        allPostsDone.complete(Unit)
+                    }
+                }
+            }
+
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val fetcher = LegacyMaterialFetcher(
+                    http = http,
+                    scope = scope,
+                    capability = { "https://sim.example/cap/render_materials" },
+                    maxEntries = totalMaterials,
+                    maxConcurrent = maxConcurrent,
+                    batchDelayMs = 16L,
+                    maxBatchSize = batchSize,
+                )
+
+                val startNs = System.nanoTime()
+                for (id in ids) {
+                    fetcher.request(id)
+                }
+
+                withTimeout(5_000L) {
+                    allPostsDone.await()
+                    repeat(200) {
+                        if (fetcher.cachedCount == totalMaterials && ids.none { fetcher.isPending(it) }) {
+                            return@repeat
+                        }
+                        delay(5L)
+                    }
+                }
+                val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+
+                assertEquals(
+                    "Expected $batchCount batched POSTs for maxConcurrent=$maxConcurrent",
+                    batchCount,
+                    completedPosts.get(),
+                )
+                assertEquals(
+                    "Peak in-flight POSTs should equal maxConcurrent=$maxConcurrent",
+                    maxConcurrent,
+                    peakInFlightPosts.get(),
+                )
+                assertEquals(totalMaterials, fetcher.cachedCount)
+                for (id in ids) {
+                    assertFalse("Material $id should no longer be pending", fetcher.isPending(id))
+                    assertEquals(LegacyMaterial(LegacyAlphaMode.MASK, 96), fetcher.peek(id))
+                }
+                assertTrue(
+                    "Expected concurrent drain (maxConcurrent=$maxConcurrent) to beat 512ms serial baseline, took ${elapsedMs}ms",
+                    elapsedMs < 450L,
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `LegacyMaterialFetcher clear cancels all active concurrent workers without negative-caching`() = runBlocking {
+        val maxConcurrent = 3
+        val totalMaterials = 64 * 6
+        val ids = List(totalMaterials) { idx -> UUID(0x3000_0000_0000_0000L, idx.toLong() + 1L) }
+
+        val activeWorkers = AtomicInteger(0)
+        val cancelledWorkers = AtomicInteger(0)
+        val allWorkersActive = CompletableDeferred<Unit>()
+        val allWorkersCancelled = CompletableDeferred<Unit>()
+        val holdInFlight = CompletableDeferred<Unit>()
+        val postClearId = UUID(0x3000_0000_0000_0001L, 1L)
+
+        val http = FakeHttp { _, reqBody ->
+            val root = Llsd.parseXml(reqBody) as Map<*, *>
+            val zipped = root["Zipped"] as ByteArray
+            val reqIds = (LlsdBinary.parse(LegacyMaterialCodec.zlibDecompress(zipped)).value as List<*>)
+                .mapNotNull { LegacyMaterialCodec.bytesToUuid(it as ByteArray) }
+
+            if (reqIds.contains(postClearId)) {
+                val respEntries = reqIds.map { id ->
+                    id to mapOf("DiffuseAlphaMode" to 1, "AlphaMaskCutoff" to 128)
+                }
+                return@FakeHttp HttpResponse(200, buildZippedRenderMaterialsXml(respEntries))
+            }
+
+            if (activeWorkers.incrementAndGet() == maxConcurrent) {
+                allWorkersActive.complete(Unit)
+            }
+            try {
+                holdInFlight.await()
+                HttpResponse(200, buildZippedRenderMaterialsXml(emptyList()))
+            } catch (e: CancellationException) {
+                if (cancelledWorkers.incrementAndGet() == maxConcurrent) {
+                    allWorkersCancelled.complete(Unit)
+                }
+                throw e
+            }
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = LegacyMaterialFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/cap/render_materials" },
+                maxEntries = totalMaterials,
+                maxConcurrent = maxConcurrent,
+                batchDelayMs = 16L,
+                maxBatchSize = 64,
+            )
+
+            for (id in ids) {
+                fetcher.request(id)
+            }
+
+            withTimeout(5_000L) {
+                allWorkersActive.await()
+            }
+
+            fetcher.clear()
+
+            withTimeout(5_000L) {
+                allWorkersCancelled.await()
+            }
+
+            assertEquals(maxConcurrent, cancelledWorkers.get())
+            assertEquals(0, fetcher.cachedCount)
+            assertTrue(ids.none { fetcher.isPending(it) })
+            assertNull(fetcher.peek(ids.first()))
+
+            // Verify fetcher remains healthy and semaphore permits were released after cancellation.
+            fetcher.request(postClearId)
+            withTimeout(5_000L) {
+                repeat(200) {
+                    if (fetcher.peek(postClearId) != null) return@repeat
+                    delay(5L)
+                }
+            }
+            assertEquals(LegacyMaterial(LegacyAlphaMode.BLEND, 128), fetcher.peek(postClearId))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `LegacyMaterialFetcher clamps non-positive maxConcurrent to 1`() = runBlocking {
+        val id = UUID.fromString("40000000-0000-0000-0000-000000000001")
+        val http = FakeHttp { _, _ ->
+            HttpResponse(200, buildZippedRenderMaterialsXml(listOf(id to mapOf("DiffuseAlphaMode" to 0, "AlphaMaskCutoff" to 0))))
+        }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val fetcher = LegacyMaterialFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/cap/render_materials" },
+                maxConcurrent = 0,
+                batchDelayMs = 0L,
+            )
+            fetcher.request(id)
+            withTimeout(5_000L) {
+                repeat(200) {
+                    if (fetcher.peek(id) != null) return@repeat
+                    delay(5L)
+                }
+            }
+            assertEquals(LegacyMaterial(LegacyAlphaMode.NONE, 0), fetcher.peek(id))
+        } finally {
+            scope.cancel()
+        }
     }
 
     // ---- AlphaResolver ----

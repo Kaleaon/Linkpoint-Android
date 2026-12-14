@@ -512,6 +512,11 @@
     <string name="world_always_run_off_cd">Corsa continua disattiva. Tocca per correre</string>
     <string name="world_always_run_state_on">On</string>
     <string name="world_always_run_state_off">Off</string>
+    <string name="world_always_run_locked_cd">Corsa continua bloccata da RLVa</string>
+    <string name="world_always_run_state_locked">Bloccato da RLVa</string>
+    <string name="world_rlva_locked_state">Bloccato da RLVa</string>
+    <string name="world_action_sit_blocked_rlva">Sedersi bloccato da RLVa</string>
+    <string name="world_action_sit_blocked_rlva_max">Sedersi bloccato da RLVa (max %1$.1f m)</string>
     <string name="world_joystick_mode_turn_cd">Modalità orizzontale joystick: Ruota. Tocca per passare a Spostamento laterale</string>
     <string name="world_joystick_mode_strafe_cd">Modalità orizzontale joystick: Spostamento laterale. Tocca per passare a Ruota</string>
     <string name="world_movement_reveal_cd">Mostra pad di movimento</string>
@@ -716,4 +721,7 @@
     <string name="teleport_maturity_raise_and_retry">Aumenta classificazione e riprova</string>
     <string name="teleport_maturity_raising">Aggiornamento classificazione…</string>
     <string name="teleport_maturity_settings">Impostazioni classificazione</string>
+    <string name="offline_grid_cached_grids_title">Grid in cache</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · Attivo</string>
+    <string name="offline_grid_cached_grids_cleared_notice">Cache svuotata per %1$s.</string>
 </resources>

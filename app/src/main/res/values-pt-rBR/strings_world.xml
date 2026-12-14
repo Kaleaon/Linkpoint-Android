@@ -512,6 +512,11 @@
     <string name="world_always_run_off_cd">Sempre desativada.</string>
     <string name="world_always_run_state_on">Em frente.</string>
     <string name="world_always_run_state_off">Desligado.</string>
+    <string name="world_always_run_locked_cd">Correr sempre bloqueado pelo RLVa</string>
+    <string name="world_always_run_state_locked">Bloqueado pelo RLVa</string>
+    <string name="world_rlva_locked_state">Bloqueado pelo RLVa</string>
+    <string name="world_action_sit_blocked_rlva">Sentar bloqueado pelo RLVa</string>
+    <string name="world_action_sit_blocked_rlva_max">Sentar bloqueado pelo RLVa (máx. %1$.1f m)</string>
     <string name="world_joystick_mode_turn_cd">Toque para mudar para Strafe.</string>
     <string name="world_joystick_mode_strafe_cd">Toque para mudar para a rotação.</string>
     <string name="world_movement_reveal_cd">Mostre o bloco de movimento.</string>
@@ -716,4 +721,7 @@
     <string name="teleport_maturity_raise_and_retry">Aumentar classificação e tentar novamente</string>
     <string name="teleport_maturity_raising">Atualizando classificação…</string>
     <string name="teleport_maturity_settings">Configurações de maturidade</string>
+    <string name="offline_grid_cached_grids_title">Grids em cache</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · Ativo</string>
+    <string name="offline_grid_cached_grids_cleared_notice">Cache limpo para %1$s.</string>
 </resources>

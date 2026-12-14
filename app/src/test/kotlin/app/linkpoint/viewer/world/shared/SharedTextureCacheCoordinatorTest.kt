@@ -1818,4 +1818,191 @@ class SharedTextureCacheCoordinatorTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `warmReadyPrefetches with SRGB default uploads unhinted preview mip as SRGB and hits on viewport get without re-upload`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val uploads = ArrayList<Triple<UUID, TextureColorSpace, Boolean>>()
+            val backend =
+                object : FakeBackend() {
+                    override fun upload(
+                        id: UUID,
+                        data: TextureData,
+                        entry: SharedTextureEntry?,
+                        colorSpace: TextureColorSpace,
+                        allowCompactRgb565: Boolean,
+                    ): FakeHandle {
+                        uploads += Triple(id, colorSpace, allowCompactRgb565)
+                        return super.upload(id, data, entry, colorSpace, allowCompactRgb565)
+                    }
+                }
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
+                )
+
+            val id = UUID.randomUUID()
+            pool.putTexture(id, sampleTexture(32, isPreviewMip = true, targetMaxDimension = 32))
+            val _ = pool.enqueueReadyForGpuIfPooled(
+                id = id,
+                priorityTier = PriorityTextureLoadQueue.TIER_PREVIEW_MIP,
+                distanceSq = 100f,
+                highPriority = false,
+            )
+
+            coordinator.beginFrameBudget()
+            val warmed = coordinator.warmReadyPrefetches(maxItems = 2, defaultColorSpace = TextureColorSpace.SRGB)
+            assertEquals(1, warmed)
+            val preloadedHandle = coordinator.peekResident(id, TextureColorSpace.SRGB)
+            assertNotNull("Unhinted TIER_PREVIEW_MIP should upload under SRGB default", preloadedHandle)
+            assertNull("LINEAR slot must remain empty when defaultColorSpace is SRGB", coordinator.peekResident(id, TextureColorSpace.LINEAR))
+            assertEquals(listOf(Triple(id, TextureColorSpace.SRGB, true)), uploads)
+
+            // Object enters viewport and requests SRGB: must hit the resident preview mip with zero second upload.
+            val viewportHandle = coordinator.get(id, targetMaxDimension = 32, colorSpace = TextureColorSpace.SRGB)
+            assertSame(preloadedHandle, viewportHandle)
+            assertEquals("Viewport get(SRGB) must not trigger a second GPU upload", 1, uploads.size)
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `linear data prefetch hint uploads as LINEAR with allowCompactRgb565 false even when defaultColorSpace is SRGB`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val uploads = ArrayList<Triple<UUID, TextureColorSpace, Boolean>>()
+            val backend =
+                object : FakeBackend() {
+                    override fun upload(
+                        id: UUID,
+                        data: TextureData,
+                        entry: SharedTextureEntry?,
+                        colorSpace: TextureColorSpace,
+                        allowCompactRgb565: Boolean,
+                    ): FakeHandle {
+                        uploads += Triple(id, colorSpace, allowCompactRgb565)
+                        return super.upload(id, data, entry, colorSpace, allowCompactRgb565)
+                    }
+                }
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
+                )
+
+            val normalId = UUID.randomUUID()
+            pool.putTexture(normalId, sampleTexture(32, isPreviewMip = true, targetMaxDimension = 32))
+            val _ = pool.enqueueReadyForGpuIfPooled(
+                id = normalId,
+                priorityTier = PriorityTextureLoadQueue.TIER_PREVIEW_MIP,
+                distanceSq = 64f,
+                highPriority = false,
+            )
+
+            // Record linear data hint and verify a subsequent permissive hint never relaxes allowCompactRgb565 = false.
+            coordinator.recordHint(normalId, TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+            coordinator.recordHint(normalId, TextureColorSpace.LINEAR, allowCompactRgb565 = true)
+
+            coordinator.beginFrameBudget()
+            val warmed = coordinator.warmReadyPrefetches(maxItems = 2, defaultColorSpace = TextureColorSpace.SRGB)
+            assertEquals(1, warmed)
+            assertNotNull(coordinator.peekResident(normalId, TextureColorSpace.LINEAR))
+            assertNull(coordinator.peekResident(normalId, TextureColorSpace.SRGB))
+            assertEquals(listOf(Triple(normalId, TextureColorSpace.LINEAR, false)), uploads)
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `warmReadyPrefetches marks preloads evictable same frame and prunes hints on eviction or full promotion`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val backend = FakeBackend()
+            val coordinator =
+                SharedTextureCacheCoordinator(
+                    fetcher = fetcher,
+                    sharedPool = pool,
+                    backend = backend,
+                    maxUploadsPerFrame = 8,
+                    clockNs = { 1_000_000L },
+                )
+
+            val previewData = sampleTexture(16, isPreviewMip = true, targetMaxDimension = 16)
+            val fullData = sampleTexture(16, isPreviewMip = false, targetMaxDimension = 16)
+            val oneTexBytes = TextureEviction.gpuBytes(fullData)
+            coordinator.budgetBytes = oneTexBytes
+
+            // Case 1: Same-frame eviction under memory pressure prunes the preload hint.
+            val evictedPreloadId = UUID.randomUUID()
+            val foregroundId = UUID.randomUUID()
+            pool.putTexture(evictedPreloadId, previewData)
+            pool.putTexture(foregroundId, fullData)
+            val _ = pool.enqueueReadyForGpuIfPooled(
+                id = evictedPreloadId,
+                priorityTier = PriorityTextureLoadQueue.TIER_PREVIEW_MIP,
+                distanceSq = 100f,
+                highPriority = false,
+            )
+
+            coordinator.beginFrameBudget()
+            coordinator.recordHint(evictedPreloadId, TextureColorSpace.SRGB, allowCompactRgb565 = true)
+            assertTrue(coordinator.hasQueuedHints(evictedPreloadId))
+            assertEquals(1, coordinator.warmReadyPrefetches(maxItems = 2, defaultColorSpace = TextureColorSpace.SRGB))
+            assertNotNull(coordinator.peekResident(evictedPreloadId, TextureColorSpace.SRGB))
+            assertTrue("Hint should remain while preview mip awaits promotion", coordinator.hasQueuedHints(evictedPreloadId))
+
+            // Foreground upload in the SAME frame must evict the speculative preload (markUsedThisFrame = false) and prune its hint.
+            assertNotNull(coordinator.get(foregroundId, colorSpace = TextureColorSpace.SRGB))
+            assertNull(
+                "Speculative warmReadyPrefetches entry must be evictable in the same frame",
+                coordinator.peekResident(evictedPreloadId, TextureColorSpace.SRGB),
+            )
+            assertFalse("Evicting the last resident variant must prune preload hint", coordinator.hasQueuedHints(evictedPreloadId))
+
+            // Case 2: Full-resolution promotion via get() prunes the preload hint.
+            coordinator.budgetBytes = oneTexBytes * 4L
+            val promotedPreloadId = UUID.randomUUID()
+            pool.putTexture(promotedPreloadId, previewData)
+            val _ = pool.enqueueReadyForGpuIfPooled(
+                id = promotedPreloadId,
+                priorityTier = PriorityTextureLoadQueue.TIER_PREVIEW_MIP,
+                distanceSq = 100f,
+                highPriority = false,
+            )
+
+            coordinator.beginFrameBudget()
+            coordinator.recordHint(promotedPreloadId, TextureColorSpace.SRGB, allowCompactRgb565 = true)
+            assertEquals(1, coordinator.warmReadyPrefetches(maxItems = 2, defaultColorSpace = TextureColorSpace.SRGB))
+            assertTrue(coordinator.hasQueuedHints(promotedPreloadId))
+
+            // Full-res arrives and promotes via get(SRGB) -> hint must be pruned.
+            pool.putTexture(promotedPreloadId, fullData)
+            val promoted = coordinator.get(promotedPreloadId, highPriority = true, colorSpace = TextureColorSpace.SRGB)
+            assertNotNull(promoted)
+            assertFalse(promoted!!.isPreview)
+            assertTrue(coordinator.isResidentFull(promotedPreloadId, TextureColorSpace.SRGB))
+            assertFalse("Full-resolution promotion must prune preload hint", coordinator.hasQueuedHints(promotedPreloadId))
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
 }

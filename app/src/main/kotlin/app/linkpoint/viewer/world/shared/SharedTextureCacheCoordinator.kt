@@ -138,10 +138,15 @@ class SharedTextureCacheCoordinator<T : Any>(
 
     private fun normalizeColorSpace(colorSpace: TextureColorSpace): TextureColorSpace = if (forceLinearColorSpace) TextureColorSpace.LINEAR else colorSpace
 
-    private fun mergeQueuedHint(
+    /**
+     * Record a render-thread color-space and RGB565 compaction hint for [id] without inserting it
+     * into the foreground [loadQueue]. Never relaxes an existing `allowCompactRgb565 = false`
+     * restriction for linear data maps.
+     */
+    fun recordHint(
         id: UUID,
-        colorSpace: TextureColorSpace,
-        allowCompactRgb565: Boolean,
+        colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
+        allowCompactRgb565: Boolean = true,
     ) {
         val resolvedCs = normalizeColorSpace(colorSpace)
         val map = queuedHints.getOrPut(id) { LinkedHashMap(2) }
@@ -160,20 +165,20 @@ class SharedTextureCacheCoordinator<T : Any>(
         usageHint: PredictiveTextureUsageHint,
     ) {
         if (forceLinearColorSpace) {
-            mergeQueuedHint(id, TextureColorSpace.LINEAR, usageHint.allowCompactRgb565)
+            recordHint(id, TextureColorSpace.LINEAR, usageHint.allowCompactRgb565)
             return
         }
         var recordedAny = false
         if (usageHint.wantsSrgb) {
-            mergeQueuedHint(id, TextureColorSpace.SRGB, allowCompactRgb565 = true)
+            recordHint(id, TextureColorSpace.SRGB, allowCompactRgb565 = true)
             recordedAny = true
         }
         if (usageHint.wantsLinear) {
-            mergeQueuedHint(id, TextureColorSpace.LINEAR, allowCompactRgb565 = usageHint.allowCompactRgb565ForLinear)
+            recordHint(id, TextureColorSpace.LINEAR, allowCompactRgb565 = usageHint.allowCompactRgb565ForLinear)
             recordedAny = true
         }
         if (!recordedAny) {
-            mergeQueuedHint(id, TextureColorSpace.SRGB, allowCompactRgb565 = usageHint.allowCompactRgb565)
+            recordHint(id, TextureColorSpace.SRGB, allowCompactRgb565 = usageHint.allowCompactRgb565)
         }
     }
 
@@ -186,7 +191,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         colorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
         allowCompactRgb565: Boolean = true,
     ) {
-        mergeQueuedHint(id, colorSpace, allowCompactRgb565)
+        recordHint(id, colorSpace, allowCompactRgb565)
         loadQueue.enqueue(id, priorityTier, distanceSq, targetMaxDimension, highPriority)
     }
 
@@ -249,7 +254,10 @@ class SharedTextureCacheCoordinator<T : Any>(
         return uploadedIds
     }
 
-    fun warmReadyPrefetches(maxItems: Int = maxPreloadUploadsPerFrame): Int {
+    fun warmReadyPrefetches(
+        maxItems: Int = maxPreloadUploadsPerFrame,
+        defaultColorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
+    ): Int {
         if (maxItems <= 0) return 0
         val streamer = sharedPool?.textureStreamer ?: return 0
         return streamer.drainReadyForGpu(
@@ -257,7 +265,7 @@ class SharedTextureCacheCoordinator<T : Any>(
             maxPriorityTier = PriorityTextureLoadQueue.TIER_PREVIEW_MIP,
             shouldContinue = { uploadBudget.canPreload(0L, nowNanos = clockNs()) },
             consumer = { req, entry ->
-                val _ = tryUploadSharedEntry(req, entry)
+                val _ = tryUploadSharedEntry(req, entry, defaultColorSpace = defaultColorSpace)
                 uploadBudget.canPreload(0L, nowNanos = clockNs())
             },
         )
@@ -292,7 +300,11 @@ class SharedTextureCacheCoordinator<T : Any>(
         val _ = requestCompatibleDecode(id, highPriority, targetMaxDimension)
     }
 
-    private fun tryUploadSharedEntry(req: PriorityTextureLoadQueue.Request, entry: SharedTextureEntry): Boolean {
+    private fun tryUploadSharedEntry(
+        req: PriorityTextureLoadQueue.Request,
+        entry: SharedTextureEntry,
+        defaultColorSpace: TextureColorSpace = TextureColorSpace.LINEAR,
+    ): Boolean {
         val id = req.id
         if (mediaTextures.containsKey(id)) {
             pruneCompletedHints(id)
@@ -300,14 +312,17 @@ class SharedTextureCacheCoordinator<T : Any>(
         }
         val isPrefetchTier = req.priorityTier >= PriorityTextureLoadQueue.TIER_PREVIEW_MIP
         req.usageHint?.let { recordPrefetchHint(id, it) }
+        val fallbackColorSpace = normalizeColorSpace(if (isPrefetchTier) defaultColorSpace else TextureColorSpace.LINEAR)
         val hints = queuedHints[id]?.entries?.toList()
-            ?: listOf(java.util.AbstractMap.SimpleImmutableEntry(TextureColorSpace.LINEAR, true))
+            ?: listOf(java.util.AbstractMap.SimpleImmutableEntry(fallbackColorSpace, true))
         var anyUploaded = false
         for ((colorSpace, allowCompactRgb565) in hints) {
             val key = TextureCacheKey(id, colorSpace)
             val existing = textures[key]
             if (existing != null) {
-                lru.recordTouch(key)
+                if (!isPrefetchTier) {
+                    lru.recordTouch(key)
+                }
                 if (!backend.isPreviewMip(existing)) continue
                 if (!backend.supportsFormat(entry.data.pixelFormat)) {
                     purgeIncompatibleAndReRequest(id, highPriority = req.highPriority, targetMaxDimension = req.targetMaxDimension)
@@ -342,7 +357,7 @@ class SharedTextureCacheCoordinator<T : Any>(
             if (!backend.isValid(uploaded)) continue
             uploadBudget.recordUpload(b)
             evictFor(b)
-            recordResident(key, uploaded, b, markUsedThisFrame = true)
+            recordResident(key, uploaded, b, markUsedThisFrame = !isPrefetchTier)
             anyUploaded = true
         }
         if (!uploadBudget.deferredThisFrame) {

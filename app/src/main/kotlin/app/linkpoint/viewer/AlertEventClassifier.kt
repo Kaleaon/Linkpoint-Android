@@ -14,8 +14,20 @@ import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.audio.UiSoundCategory
+import app.linkpoint.viewer.audio.UiSoundCooldownBucket
 import app.linkpoint.viewer.audio.UiSoundEffect
 import java.util.UUID
+
+/**
+ * Priority tier for classified incoming alerts, separating routine traffic from high-priority
+ * direct messages, alerts, keyword matches, and financial permission prompts.
+ */
+enum class AlertPriority {
+    LOW,
+    NORMAL,
+    HIGH,
+    CRITICAL,
+}
 
 /**
  * Pure-Kotlin background notification channel classification shared between foreground audio
@@ -34,13 +46,15 @@ enum class AlertBackgroundChannel {
 /**
  * Unified classification of an incoming world/chat/notification event into its foreground
  * [UiSoundEffect] (and derived [UiSoundCategory]), background notification channel, optional
- * mute-filter [senderId], and Do Not Disturb policy.
+ * mute-filter [senderId], Do Not Disturb policy, [AlertPriority], and isolated [cooldownBucket].
  */
 data class AlertClassification(
     val soundEffect: UiSoundEffect,
     val backgroundChannel: AlertBackgroundChannel,
     val senderId: UUID? = null,
     val respectDoNotDisturb: Boolean = true,
+    val priority: AlertPriority = AlertPriority.NORMAL,
+    val cooldownBucket: UiSoundCooldownBucket = UiSoundCooldownBucket.defaultFor(soundEffect),
 ) {
     val soundCategory: UiSoundCategory get() = soundEffect.category
 }
@@ -58,11 +72,15 @@ object AlertEventClassifier {
         -> AlertClassification(
             soundEffect = UiSoundEffect.IM_RECEIVED,
             backgroundChannel = AlertBackgroundChannel.PRIVATE_IM,
+            priority = AlertPriority.HIGH,
+            cooldownBucket = UiSoundCooldownBucket.PRIVATE_IM,
         )
 
         ChatKind.LOCAL -> AlertClassification(
             soundEffect = UiSoundEffect.CHAT_MESSAGE,
             backgroundChannel = AlertBackgroundChannel.LOCAL_CHAT,
+            priority = AlertPriority.LOW,
+            cooldownBucket = UiSoundCooldownBucket.LOCAL_CHAT,
         )
 
         ChatKind.SYSTEM -> null
@@ -83,6 +101,8 @@ object AlertEventClassifier {
                 soundEffect = UiSoundEffect.KEYWORD_ALERT,
                 backgroundChannel = AlertBackgroundChannel.KEYWORD_ALERTS,
                 senderId = entry.fromId,
+                priority = AlertPriority.CRITICAL,
+                cooldownBucket = UiSoundCooldownBucket.KEYWORD_ALERT,
             )
         }
         return classifyChatKind(entry.kind)?.copy(senderId = entry.fromId)
@@ -98,12 +118,16 @@ object AlertEventClassifier {
                 soundEffect = UiSoundEffect.KEYWORD_ALERT,
                 backgroundChannel = AlertBackgroundChannel.KEYWORD_ALERTS,
                 senderId = entry.fromId,
+                priority = AlertPriority.CRITICAL,
+                cooldownBucket = UiSoundCooldownBucket.KEYWORD_ALERT,
             )
         }
         return AlertClassification(
             soundEffect = UiSoundEffect.IM_RECEIVED,
             backgroundChannel = AlertBackgroundChannel.GROUP_CHAT,
             senderId = entry.fromId,
+            priority = AlertPriority.NORMAL,
+            cooldownBucket = UiSoundCooldownBucket.IM_AND_GROUPS,
         )
     }
 
@@ -117,12 +141,16 @@ object AlertEventClassifier {
                 soundEffect = UiSoundEffect.KEYWORD_ALERT,
                 backgroundChannel = AlertBackgroundChannel.KEYWORD_ALERTS,
                 senderId = entry.fromId,
+                priority = AlertPriority.CRITICAL,
+                cooldownBucket = UiSoundCooldownBucket.KEYWORD_ALERT,
             )
         }
         return AlertClassification(
             soundEffect = UiSoundEffect.IM_RECEIVED,
             backgroundChannel = AlertBackgroundChannel.PRIVATE_IM,
             senderId = entry.fromId,
+            priority = AlertPriority.HIGH,
+            cooldownBucket = UiSoundCooldownBucket.PRIVATE_IM,
         )
     }
 
@@ -130,6 +158,8 @@ object AlertEventClassifier {
         soundEffect = UiSoundEffect.GROUP_NOTICE,
         backgroundChannel = AlertBackgroundChannel.GROUP_CHAT,
         senderId = notice.groupId,
+        priority = AlertPriority.NORMAL,
+        cooldownBucket = UiSoundCooldownBucket.IM_AND_GROUPS,
     )
 
     fun classifyOffer(offer: PendingOffer): AlertClassification = when (offer) {
@@ -137,6 +167,8 @@ object AlertEventClassifier {
             soundEffect = UiSoundEffect.OFFER_RECEIVED,
             backgroundChannel = AlertBackgroundChannel.INVENTORY_OFFERS,
             senderId = offer.fromAgentId,
+            priority = AlertPriority.NORMAL,
+            cooldownBucket = UiSoundCooldownBucket.INVENTORY_AND_COMMERCE,
         )
 
         is PendingOffer.Lure,
@@ -148,6 +180,8 @@ object AlertEventClassifier {
             soundEffect = UiSoundEffect.ALERT,
             backgroundChannel = AlertBackgroundChannel.WORLD_ALERTS,
             senderId = offer.fromAgentId,
+            priority = AlertPriority.HIGH,
+            cooldownBucket = UiSoundCooldownBucket.ALERT,
         )
     }
 
@@ -155,12 +189,20 @@ object AlertEventClassifier {
         soundEffect = UiSoundEffect.ALERT,
         backgroundChannel = AlertBackgroundChannel.WORLD_ALERTS,
         senderId = dialog.objectId,
+        priority = AlertPriority.HIGH,
+        cooldownBucket = UiSoundCooldownBucket.ALERT,
     )
 
     fun classifyScriptPermission(prompt: ScriptPermissionPrompt): AlertClassification = AlertClassification(
         soundEffect = UiSoundEffect.ALERT,
         backgroundChannel = AlertBackgroundChannel.WORLD_ALERTS,
         senderId = prompt.taskId,
+        priority = if (prompt.isDebitRequest) AlertPriority.CRITICAL else AlertPriority.HIGH,
+        cooldownBucket = if (prompt.isDebitRequest) {
+            UiSoundCooldownBucket.DEBIT_ALERT
+        } else {
+            UiSoundCooldownBucket.ALERT
+        },
     )
 
     fun classifyPaymentNotice(notice: PaymentNotice): AlertClassification? = when (notice.status) {
@@ -169,6 +211,8 @@ object AlertEventClassifier {
             backgroundChannel = AlertBackgroundChannel.INVENTORY_OFFERS,
             senderId = if (notice.direction == PaymentDirection.INCOMING) notice.targetId else null,
             respectDoNotDisturb = true,
+            priority = AlertPriority.NORMAL,
+            cooldownBucket = UiSoundCooldownBucket.INVENTORY_AND_COMMERCE,
         )
 
         PaymentStatus.CONFIRMED -> AlertClassification(
@@ -176,6 +220,8 @@ object AlertEventClassifier {
             backgroundChannel = AlertBackgroundChannel.INVENTORY_OFFERS,
             senderId = null,
             respectDoNotDisturb = false,
+            priority = AlertPriority.NORMAL,
+            cooldownBucket = UiSoundCooldownBucket.INVENTORY_AND_COMMERCE,
         )
 
         PaymentStatus.SENT,
@@ -196,6 +242,8 @@ object AlertEventClassifier {
             soundEffect = UiSoundEffect.ALERT,
             backgroundChannel = AlertBackgroundChannel.WORLD_ALERTS,
             senderId = parseUuidOrNull(record.senderId),
+            priority = AlertPriority.HIGH,
+            cooldownBucket = UiSoundCooldownBucket.ALERT,
         )
 
         NotificationKind.GROUP_NOTICE,

@@ -3218,9 +3218,10 @@ class GlesWorldRenderer(
                 isResidentFull = tex::isResidentFull,
                 warmReadyPrefetches = tex::warmReadyPrefetches,
                 warmPreviewMip = tex::warmPreviewMip,
-                recordPrefetchHint = tex::recordPrefetchHint,
-                warmPreviewMipWithHint = tex::warmPreviewMip,
-            ) { tex.peekResident(it) != null }
+                isResident = { tex.peekResident(it) != null },
+                recordPrefetchUsageHint = tex::recordPrefetchHint,
+                warmPreviewMipWithUsageHint = tex::warmPreviewMip,
+            )
         if (warmed > 0 && hasPendingDrawTextures) retainedDrawCache.invalidate()
     }
 

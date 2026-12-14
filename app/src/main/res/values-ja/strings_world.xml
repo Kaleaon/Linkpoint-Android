@@ -502,6 +502,11 @@
     <string name="world_always_run_off_cd">常に無効に実行します。 タップして実行します</string>
     <string name="world_always_run_state_on">にほんご</string>
     <string name="world_always_run_state_off">オフ</string>
+    <string name="world_always_run_locked_cd">常に走るはRLVaによりロックされています</string>
+    <string name="world_always_run_state_locked">RLVaによりロック中</string>
+    <string name="world_rlva_locked_state">RLVaによりロック中</string>
+    <string name="world_action_sit_blocked_rlva">着席はRLVaによりブロックされています</string>
+    <string name="world_action_sit_blocked_rlva_max">着席はRLVaによりブロックされています（最大 %1$.1f m）</string>
     <string name="world_joystick_mode_turn_cd">ジョイスティック水平モード: 回転します。 タップしてStrafeに切り替えます</string>
     <string name="world_joystick_mode_strafe_cd">ジョイスティック水平モード: Strafe。 タップして回転する</string>
     <string name="world_movement_reveal_cd">動きのパッドを表示する</string>
@@ -694,4 +699,7 @@
     <string name="teleport_maturity_raise_and_retry">レーティングを上げて再試行</string>
     <string name="teleport_maturity_raising">レーティングを更新中…</string>
     <string name="teleport_maturity_settings">レーティング設定</string>
+    <string name="offline_grid_cached_grids_title">キャッシュ済みグリッド</string>
+    <string name="offline_grid_cached_grids_active_summary">%1$s · 使用中</string>
+    <string name="offline_grid_cached_grids_cleared_notice">%1$s のキャッシュを消去しました。</string>
 </resources>

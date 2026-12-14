@@ -7,13 +7,18 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.core.app.ServiceCompat
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ConnectionState
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
@@ -1332,5 +1337,29 @@ class ViewerServiceLifecycleTest {
         val direct = File(relativePath)
         if (direct.exists()) return direct
         return File("app/$relativePath")
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = TestLinkpointApp::class, qualifiers = "fr")
+class ViewerServiceDisconnectingNotificationRobolectricTest {
+
+    @Test
+    fun `createSessionNotification renders localized disconnecting status instead of English sentinel`() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val expectedLocalized = context.getString(R.string.service_status_disconnecting)
+        assertNotEquals(ViewerService.DISCONNECTING_STATUS, expectedLocalized)
+
+        val notification = ViewerService.createSessionNotification(
+            context = context,
+            statusText = ViewerService.DISCONNECTING_STATUS,
+            voiceActive = false,
+            mediaActive = false,
+            nowPlaying = null,
+            connectionState = ConnectionState.LOGGING_OUT,
+        )
+
+        val contentText = notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+        assertEquals(expectedLocalized, contentText)
     }
 }
