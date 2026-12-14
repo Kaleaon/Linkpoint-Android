@@ -227,9 +227,9 @@ class AssetUploadLogicTest {
 
     @Test
     fun unknownBalancesAndUnquotedFeesRenderPlaceholderDash() {
-        assertEquals("—", AssetUploadLogic.formatLindenOrPlaceholder(null))
-        assertEquals("L$ 18", AssetUploadLogic.formatLindenOrPlaceholder(18))
-        assertEquals("L$ 1,250", AssetUploadLogic.formatLindenOrPlaceholder(1250))
+        assertEquals("—", AssetUploadLogic.formatLindenOrPlaceholder(null, java.util.Locale.US))
+        assertEquals("L$ 18", AssetUploadLogic.formatLindenOrPlaceholder(18, java.util.Locale.US))
+        assertEquals("L$ 1,250", AssetUploadLogic.formatLindenOrPlaceholder(1250, java.util.Locale.US))
         assertNull(AssetUploadLogic.remainingBalance(null, sampleQuote(18)))
         assertNull(AssetUploadLogic.remainingBalance(420, null))
     }

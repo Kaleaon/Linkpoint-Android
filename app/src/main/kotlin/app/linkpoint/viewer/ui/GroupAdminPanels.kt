@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GppBad
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -65,6 +64,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -487,7 +487,7 @@ internal fun RoleEditorDialog(
     var nameError by remember { mutableStateOf<String?>(null) }
     val nameRequiredText = stringResource(R.string.group_role_name_required)
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         shape = look.panelShape,
         title = {
@@ -632,7 +632,7 @@ internal fun DeleteRoleConfirmDialog(
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         shape = look.panelShape,
         title = { Text(stringResource(R.string.group_role_delete_confirm_title, role.name.ifBlank { "—" })) },
@@ -670,7 +670,7 @@ internal fun BanConfirmDialog(
 ) {
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         shape = look.panelShape,
         title = { Text(stringResource(R.string.group_ban_confirm_title, targetName)) },
@@ -728,7 +728,7 @@ internal fun BanResidentDialog(
             .toList()
     }
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         shape = look.panelShape,
         title = { Text(stringResource(R.string.group_ban_add_title)) },
@@ -831,7 +831,7 @@ internal fun AssignMemberRolesDialog(
         mutableStateOf(initialAssignedRoleIds + Messages.NULL_UUID)
     }
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         shape = look.panelShape,
         title = { Text(stringResource(R.string.group_assign_roles_title, memberName)) },
@@ -938,7 +938,7 @@ internal fun EditGroupInfoDialog(
     val invalidInsigniaMsg = stringResource(R.string.group_create_invalid_insignia)
     val invalidFeeMsg = stringResource(R.string.group_create_invalid_fee)
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         shape = look.panelShape,
         title = { Text(stringResource(R.string.group_edit_info_title, group.name.ifBlank { "—" })) },
@@ -1094,7 +1094,7 @@ internal fun CreateGroupDialog(
     val invalidFeeMsg = stringResource(R.string.group_create_invalid_fee)
     val genericFailMsg = stringResource(R.string.group_create_failed)
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = { if (!submitting) onDismiss() },
         shape = look.panelShape,
         title = { Text(stringResource(R.string.group_create_title)) },
@@ -1243,7 +1243,7 @@ internal fun CreateGroupDialog(
     )
 
     if (showFeeConfirm) {
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { showFeeConfirm = false },
             shape = look.panelShape,
             title = { Text(stringResource(R.string.group_create_confirm_title, name.trim())) },
